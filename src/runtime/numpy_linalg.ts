@@ -396,8 +396,8 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
 // call would be slower by the module's loading (as LU_ND_MIN's rule). For the factors alone (modes "r" and "raw") and
 // lstsq, whose unblocked code is slower, from 96 x 96 on.
 const QR_ND_MIN = 160 ** 3, QR_RAW_ND_MIN = 96 ** 3;
-// The largest m n min(m, n) of a real QR that scipy.linalg.qr computes in SciPy's summation orders
-const SCIPY_QR_MAX = 512;
+// Up to this m n min(m, n) scipy.linalg.qr computes a real QR in SciPy's summation orders
+const SCIPY_QR_WORK = 512;
 const qrNd = (m: number, n: number, min = QR_RAW_ND_MIN) => m * n * Math.min(m, n) >= min && useNd() && ndHasQr();
 
 // ndQr between two polls: the module can't be interrupted while it runs,
@@ -2328,6 +2328,12 @@ function pairSpectra(w: Float64Array, target: Float64Array, n: number): Int32Arr
   return out;
 }
 
+function indices(ix: Int32Array): NDArray {
+  const r = empty([ix.length], toDtype("int64"));
+  r.data.set(ix);
+  return r;
+}
+
 // complex eigenvectors: columns (re, im) pairs; normalize each to unit norm as LAPACK
 function eigNormalize(n: number, d: number[], e: number[], V: number[][]): [Float64Array, Float64Array, Float64Array] {
   const wr = Float64Array.from(d), wi = Float64Array.from(e);
@@ -3030,11 +3036,6 @@ newBuiltinModule("_nplinalg", (m) => {
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
-  const indices = (ix: Int32Array): NDArray => {
-    const r = empty([ix.length], toDtype("int64"));
-    r.data.set(ix);
-    return r;
-  };
   fn("scipy_qr", (a: NDArray, rq: boolean, mode: string, pivoting: boolean) => {
     const [m, n] = dims(a), k = Math.min(m, n), size = rq ? n : m;
     if (a.ndim !== 2 || !["float32", "float64", "complex64", "complex128"].includes(a.dt.name))
@@ -3043,7 +3044,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const nq = mode === "raw" || mode === "r" ? 0 : mode === "economic" ? k : size;
     // A real matrix, without pivoting: the QR that numpy.linalg.qr runs (float32 computed in double, and rounded). A
     // very small one takes SciPy's own summation orders below, so a pivot that is rounding error has SciPy's sign.
-    if (d === 1 && !rq && !pivoting && m * n * k > SCIPY_QR_MAX) {
+    if (d === 1 && !rq && !pivoting && m * n * k > SCIPY_QR_WORK) {
       const min = nq ? QR_ND_MIN : QR_RAW_ND_MIN;
       work(m * n + qrUnits(m, n, nq, min) + 2 * m * n + m * nq + n + k, "qr");
       const [A] = mat(a), F = qrJob(nq ? "q" : "r", A, m, n, nq, min);

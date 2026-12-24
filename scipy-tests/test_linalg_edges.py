@@ -169,3 +169,54 @@ for a, b in (([[1.0]], [1j]), ([[1j]], [1.0]), ([[1.0, 2], [3, 4]], [1j, 2]), ([
         print("solve-transposed", linalg.solve(a, b, transposed=True).dtype)
     except NotImplementedError:
         print("solve-transposed refused")
+
+# ---------------------------------------------------------------- eig's order and signs, real qr, eigh's diagonal
+# (up to 75 rows LAPACK finds the eigenvalues by the double-shift iteration, whose order is followed)
+r = np.random.RandomState(7)
+for n in (3, 4, 9, 30, 74, 75):
+    a = r.standard_normal((n, n))
+    w, v = linalg.eig(a)
+    check("eig-order-%d" % n, [w.real.tolist(), w.imag.tolist()], 1e-9, 1e-9)
+    check("eigvals-order-%d" % n, linalg.eigvals(a).real, 1e-9, 1e-9)
+    k = np.nonzero(w.imag == 0)[0]
+    check("eig-sign-%d" % n, v[:, k].real, 1e-7, 1e-7)
+    vl = linalg.eig(a, left=True, right=False)[1]
+    check("eig-left-sign-%d" % n, vl[:, k].real, 1e-7, 1e-7)
+a = r.standard_normal((76, 76))
+w = linalg.eigvals(a)
+check("eigvals-76", np.sort(w.real), 1e-9, 1e-9)
+w, vl, v = linalg.eig(a, left=True)
+print("eig-76", bool(np.abs(a @ v - v * w).max() < 1e-12), bool(np.abs(a.T @ vl.conj() - vl.conj() * w).max() < 1e-12))
+for a in ([[0.0, 1], [0, 0]], np.eye(4), np.zeros((5, 5)), np.diag([3.0, 1, 2]), np.array([[0.0, 1, 0], [0, 0, 1], [1, 0, 0]])):
+    w, v = linalg.eig(np.array(a))
+    check("eig-plain", np.concatenate([w.real, w.imag, np.abs(v).ravel()]), 1e-12, 1e-12)
+for t in ("f4", "f8", "i4"):
+    for m, n in ((8, 8), (9, 8), (8, 9), (40, 3), (3, 40), (60, 60), (170, 165), (165, 170)):
+        a = (r.standard_normal((m, n)) * 100).astype(t)
+        tol = 2e-3 if t == "f4" else 1e-9
+        for mode in ("full", "economic", "r", "raw"):
+            f = linalg.qr(a, mode=mode)
+            f = [*f[0], f[1]] if mode == "raw" else list(f)
+            if mode == "full":
+                f[0] = f[0][:, :min(m, n)]
+            for i, x in enumerate(f):
+                print("qr", t, m, n, mode, i, x.dtype, x.shape, x.flags.c_contiguous or x.flags.f_contiguous)
+                check("qr-%s-%dx%d-%s-%d" % (t, m, n, mode, i), x, tol, tol * 10)
+        q = linalg.qr(a)[0].astype("f8")
+        print(bool(np.abs(q.T @ q - np.eye(m)).max() < (1e-5 if t == "f4" else 1e-13)))
+a = r.standard_normal((20, 12))
+for x in (inf, nan):
+    b = a.copy()
+    b[4, 11] = x
+    q, f = linalg.qr(b, check_finite=False)
+    print("qr-nonfinite", x, np.isfinite(f[:, :11]).all(), np.isnan(f[11, 11]))
+    try:
+        linalg.qr(b)
+    except ValueError as e:
+        print(e)
+# (LAPACK doesn't look at the imaginary parts of a Hermitian matrix's diagonal)
+for scale in (1.0, 1e150, 1e-160, 1e300):
+    a = np.array([[1 + 2j, 0.5 - 1j], [0.3 + 0.1j, -0.7 + 0.4j]]) * scale
+    for lower in (False, True):
+        check("eigh-diagonal", linalg.eigvalsh(a, lower=lower) / scale, 1e-13)
+        check("eigh-diagonal", linalg.eigh(a, lower=lower)[0] / scale, 1e-13)
