@@ -294,13 +294,17 @@ def _texts(sess, call, data, attrs, width, left, behind=True):
     the width is below 0 (never for numbers with mode = "character", behind=False: e-mode-character)."""
     w, behind_too = _text_width(width, sess)
     left = left or behind_too
-    texts = ["NA" if s is None else s for s in data]
-    used = [_columns(s) for s in texts]
-    # (numbers get at most 999 columns, strings as many as asked for: dec-character-wide)
-    w = max(w if behind else min(w, 999), max(used))
-    held, build = _built(len(texts), lambda i: _padded([texts[i]], w, left and behind, used=used[i]))
-    with held:
-        return RVector("character", build(), attrs or None)
+    n = len(data)
+    # (the two lists made here are reserved with the result, before either exists)
+    with mem.reserve(n, "character", (n, "list"), (n, "integer")):
+        texts = ["NA" if s is None else s for s in data]
+        used = [_columns(s) for s in texts]
+        # (numbers get at most 999 columns, strings as many as asked for: dec-character-wide)
+        w = max(w if behind else min(w, 999), max(used))
+        with mem.covered(n * mem.ELEMENT_BYTES["character"]):
+            held, build = _built(n, lambda i: _padded([texts[i]], w, left and behind, used=used[i]))
+            with held:
+                return RVector("character", build(), attrs or None)
 
 
 def _text_width(width, sess):
@@ -360,9 +364,12 @@ def formatC(sess, call, args):
         with mem.reserve(len(x.data), "character", extra_bytes=mem.text_extra(x)):
             texts = _numbers_together(sess, call, x, width)
             return _texts(sess, call, texts, _shape(x, False), width, False, behind=False)
-    if mode:
-        x = _as(x, mode, call, sess)
-    form = _form(given, call)
+    return _converted(sess, call, x, mode or x.type,
+                      lambda x: _numbers(sess, call, args, x, _form(given, call), width, flag, attrs))
+
+
+def _numbers(sess, call, args, x, form, width, flag, attrs):
+    """formatC() of x in its mode, in the format `form` (None: not given)."""
     if form == "s":
         sess.warn('coercing argument to "character" for format="s"', call)
         with mem.reserve(len(x.data), "character", extra_bytes=mem.text_extra(x)):
@@ -370,8 +377,12 @@ def formatC(sess, call, args):
             return _texts(sess, call, texts, None, width, flag == "-")
     if form is None:
         form = "d" if x.type == "integer" else "g"
-    elif form == "d":
-        x = _as(x, "integer", call, sess)
+    return _converted(sess, call, x, "integer" if form == "d" else x.type,
+                      lambda x: _sized(sess, call, args, x, form, width, flag, attrs))
+
+
+def _sized(sess, call, args, x, form, width, flag, attrs):
+    """formatC() of x in the type that `form` writes."""
     digits, width = _sizes(sess, call, x, form, _arg(args, "digits"), width)
     attrs = {k: a for k, a in attrs.items() if k != "class"}
     return _vector(sess, args, call, x.data, form, digits, width, flag, attrs)
@@ -387,8 +398,17 @@ def _length(sess, call, x):
     return length_(sess, call, [("x", x)]).data[0]
 
 
-def _as(x, mode, call, sess):
-    return x if x.type == mode else RVector(mode, _to(x, mode, call, sess), x.attrs)
+def _converted(sess, call, x, mode, rest):
+    """rest(x as type mode). A converted copy is reserved together with the strings to come, before it is made, and
+    stays reserved until rest() is done; the strings' share is free again for what rest() reserves for them."""
+    if x.type == mode:
+        return rest(x)
+    n = len(x.data)
+    # (16 bytes more for each: the copy is a list that grows, a place in it is 8 bytes and some to spare)
+    with mem.reserve(n, "character", (n, mode), extra_bytes=16 * n):
+        x = RVector(mode, _to(x, mode, call, sess), x.attrs)
+        with mem.covered(n * mem.ELEMENT_BYTES["character"]):
+            return rest(x)
 
 
 def _sizes(sess, call, x, form, digits, width):
