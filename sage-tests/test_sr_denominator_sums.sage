@@ -48,5 +48,19 @@ print(len(bad), bad[:3])
 # Constants: Sage's sign and factor where the coefficients have roots or I, and many different denominators.
 for v in [[1/(sqrt(2)/x - 1)], [1/((1 + I)*x + 1)], [1/(I*x + 1) + 1/(I*x - 1)], [1/((2 + I)*x + 5)], [1/((1 + I)*x + 2)], [1/x + 1/(I*x + y)], [1/(x + k) for k in range(1, 23)]]:
     print(v[:3], '|', matrix(SR, [v]).denominator())
-print(matrix(SR, [[1/((1 + I)*x + 1), 1/((1 - I)*x + 1)]]).denominator().expand())
+d = matrix(SR, [[1/((1 + I)*x + 1), 1/((1 - I)*x + 1)]]).denominator().expand(); print((d/d.coefficient(x, 2)).expand())
 print(matrix(SR, 12, 12, lambda i, j: 1/(x + i + j + 1)).denominator() == prod([x + k for k in range(1, 24)]))
+# The same with many factors, with roots of variables, and a plain rational input's own sign and factor.
+var('a b c z')
+for v in [[1/x, 1/x^(3/2)] + [1/(x + k) for k in range(2, 7)], [1/sqrt(x), 1/x] + [1/(x + k) for k in range(2, 7)], [1/sqrt(x + y), 1/(x + y)] + [1/(x + k) for k in range(2, 7)],
+          [1/(I*x + 1)] + [1/(x + k) for k in range(2, 8)], [1/(x^2 - 1)] + [1/(x + k) for k in range(2, 7)], [1/(1 - x) + 1/x], [y/(y + z) + y/((3 - 3*y)*(x + 3))], [3/2/(x - 1) + y/((-3*x - 2)*(x*y - 1))],
+          [sqrt(2)/a, 1/a^2], [1/a^2, sqrt(2)/a], [sqrt(2)/x, 1/x^2, 1/(x + 1)], [1/(sqrt(2)*x), 1/x^2], [1/(I*x + sqrt(2)), 1/(x + 1)]]:
+    print(matrix(SR, [v]).denominator())
+for n in (6, 7, 12, 22):
+    print(matrix(SR, [[1/(2*x + k) for k in range(1, n + 1)]]).denominator())
+for n in (6, 12):
+    print(matrix(SR, [[1/(I*x + k) for k in range(1, n + 1)]]).denominator(), matrix(SR, [[1/(x*y + k*z) for k in range(1, n + 1)]]).denominator())
+print(matrix(SR, [[1/(-y) + 1/(-2*y), y/((-x + 1/2)*(-2*x - 4)), 1/(4*x - 2/3*y + 3)]]).denominator().expand())
+# No factor twice where one entry has a root and another one I.
+for v in [[sqrt(2)/((1 + I)*x + 1), 1/((1 + I)*x + 1)^2], [sqrt(x)/((1 + I)*x + 1), 1/((1 + I)*x + 1)^2], [1/((1 + I)*x + 1)^2, sqrt(3)/((1 + I)*x + 1), 1/(x + I)]]:
+    print(matrix(SR, [v]).denominator().expand().degree(x))
