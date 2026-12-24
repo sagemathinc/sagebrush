@@ -2124,6 +2124,7 @@ const handover = writerHandover({
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
   replaceDoc: (doc) => nb.replace(doc, { stored: true }),
+  takeBack: (was, wrote) => nb.takeBack(was, wrote),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
 // person's own exclusive create; only a workspace notebook has a place for them. Read back from the workspace to be
@@ -6852,7 +6853,10 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       void Promise.race([Promise.all([dropEntryNotebook(), draftsGone]), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path, how) => open(store, "cocalc:" + path, "cocalc", null, how?.reopen ? { attach: attachSeq, current: () => entryShown(path) } : null),
-      shown: (path) => entryShown(path), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      shown: (path) => entryShown(path),
+      // (with none open yet, what was typed or run on the empty page counts as one)
+      other: (path) => (current.id !== null ? !entryShown(path) : nb.snapshot().cells.some((c) => c.code?.trim() || c.outputs?.length)),
+      root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
       notebook: nb, historyAfter: ttBtn,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a

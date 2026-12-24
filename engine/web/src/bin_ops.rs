@@ -11,12 +11,15 @@
 //!   per-dimension cap (below);
 //! - `nmod_mat_mul(p, A, B)` -> [A B]: the product of an r x k and a k x c
 //!   `MAT1` of words, row-major (below);
+//! - `nmod_mat_mul_wide(n, A, B)` -> [A B]: the same over Z/n for n of
+//!   several words, prime or not (bin_ops/mat_mul_wide.rs).
 //! - `gf2_mat_pack(A)` -> [packed A], `gf2_mat_mul(c, A, B)` -> [packed A B]
 //!   and `gf2_echelon(c, A, flags)` -> the same reply as nmod_echelon.
 //!   Packed MAT1 columns count words. The scalar c counts logical columns
 //!   in the last matrix. For a product, B's row count gives A's width.
 //!
-//! p is a typed scalar (a `U641` of one word), prime, below 2^63.  A
+//! p is a typed scalar (a `U641` of one word), prime, below 2^63 (the wide
+//! product's n apart).  A
 //! polynomial is a `U641` of its coefficients,
 //! constant term first, each in [0, p), at least one, the last nonzero
 //! (one encoding per polynomial: the caller answers the zero polynomial),
@@ -54,6 +57,10 @@ use sagebrush_arith::{gf2_mat, nmod_poly, ntt};
 use sagebrush_wire::{self as wire, Code, OpSpec, U64s, WireError};
 
 use crate::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN};
+
+mod mat_mul_wide;
+pub use mat_mul_wide::{mat_mul_wide_reply_len, mat_mul_wide_request_len, mat_mul_wide_reservation, WIDE_MAX_WORDS};
+use mat_mul_wide::{mat_mul_wide, MAT_MUL_WIDE};
 
 /// The largest request of an op of `polys` polynomials of at most `len`
 /// coefficients: the header, a 32-byte name, the counts and lengths, the
@@ -118,7 +125,7 @@ fn spec(name: &str) -> Option<OpSpec> {
     if name == GF2_PACK {
         return Some(OpSpec { min_args: 1, max_args: 1, request_cap: wire::FRAME_CAP });
     }
-    if matches!(name, ECHELON | MAT_MUL | GF2_MUL | GF2_ECH) {
+    if matches!(name, ECHELON | MAT_MUL | MAT_MUL_WIDE | GF2_MUL | GF2_ECH) {
         return Some(OpSpec { min_args: 3, max_args: 3, request_cap: wire::FRAME_CAP });
     }
     if name == POWMOD {
@@ -252,6 +259,9 @@ fn run_with(req: &[u8], frame_cap: usize) -> Result<Vec<u8>, WireError> {
     }
     if f.op == MAT_MUL || f.op == GF2_MUL {
         return mat_mul(&f);
+    }
+    if f.op == MAT_MUL_WIDE {
+        return mat_mul_wide(&f);
     }
     if f.op == POWMOD {
         return powmod(&f);

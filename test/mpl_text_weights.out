@@ -1,0 +1,32 @@
+title bold normal
+rc title bold medium 650 normal
+label bold bold
+cla normal
+rc label, Axes made before normal
+then cleared bold
+rc label bold normal normal
+text normal
+heavy
+rc text bold bold normal
+legend normal normal 10.0
+legend bold normal 10.0
+legend normal bold 10.0
+800 8.0
+suptitle S normal 12.0 (0.5, 0.98)
+bold normal 12.0
+bold normal
+font.weight 700
+axes.titleweight 'semibold'
+ValueError weight='Bold' is invalid
+k
+ValueError weight=2000 is invalid
+ValueError weight=-1 is invalid
+TypeError Got both 'weight' and 'fontweight', which are aliases of one another
+ok 700
+ok 650
+ok bold
+ok medium
+ok bold
+ValueError Key font.weight: Bold is not a valid font weight.
+ValueError Key font.weight: None is not a valid font weight.
+ValueError Key font.weight: [1] is not a valid font weight.
