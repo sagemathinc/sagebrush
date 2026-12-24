@@ -26,10 +26,11 @@ import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
+import { withMark } from "../../src/exact-json.ts";
 export { safeSvg };
 import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, fitCells, fitSource, isObject, joinNote, splitNote, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, joinNote, splitNote, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -2865,26 +2866,14 @@ export function createNotebook(root, opts = {}) {
   //  sagebrush.hostOutputs; only exactly true marks it)
   function setHostOutputs(cell, on) {
     if (on === (cell.metadata?.sagebrush?.hostOutputs === true)) return;
-    const sb = { ...sbOf(cell) };
-    if (on) sb.hostOutputs = true;
-    else delete sb.hostOutputs;
-    const md = { ...(cell.metadata ?? {}) };
-    if (Object.keys(sb).length) md.sagebrush = sb;
-    else delete md.sagebrush;
-    cell.metadata = Object.keys(md).length ? md : null;
+    cell.metadata = withMark(cell.metadata, "hostOutputs", on || undefined);
   }
   // (an R cell whose run ended in R's error (execCell): marked failed, and kept so in its metadata, sagebrush.failed, so
   //  that the mark is shown again when the notebook is (load); only exactly true marks it)
   function setFailed(cell, on) {
     if (on) cell.el?.classList.add("error");
     if (on === (cell.metadata?.sagebrush?.failed === true)) return;
-    const sb = { ...sbOf(cell) };
-    if (on) sb.failed = true;
-    else delete sb.failed;
-    const md = { ...(cell.metadata ?? {}) };
-    if (Object.keys(sb).length) md.sagebrush = sb;
-    else delete md.sagebrush;
-    cell.metadata = Object.keys(md).length ? md : null;
+    cell.metadata = withMark(cell.metadata, "failed", on || undefined);
   }
   // (the outputs in `box` are a host's: the cell holding it is marked so)
   function hostCell(box) {
@@ -2892,13 +2881,7 @@ export function createNotebook(root, opts = {}) {
   }
   // A manual cell (kept in its metadata, sagebrush.manual) never reruns automatically.
   function setManual(cell, on) {
-    const sb = { ...sbOf(cell) };
-    if (on) sb.manual = true;
-    else delete sb.manual;
-    const md = { ...(cell.metadata ?? {}) };
-    if (Object.keys(sb).length) md.sagebrush = sb;
-    else delete md.sagebrush;
-    cell.metadata = Object.keys(md).length ? md : null;
+    cell.metadata = withMark(cell.metadata, "manual", on || undefined);
     if (on) kernel?.reactive?.wasManual.add(cell.id);
     showManual(cell);
     schedule();
@@ -4080,13 +4063,8 @@ export function createNotebook(root, opts = {}) {
   // m with sagebrush.figures set to f in its metadata (undefined: removed), and no empty metadata left; m itself unchanged
   function withFigures(m, f) {
     const { metadata, ...r } = m;
-    const md = { ...(metadata ?? {}) }, sb = isObject(md.sagebrush) ? { ...md.sagebrush } : {};
-    if (f === undefined && !("figures" in sb)) return m;
-    if (f === undefined) delete sb.figures;
-    else sb.figures = f;
-    if (Object.keys(sb).length) md.sagebrush = sb;
-    else delete md.sagebrush;
-    return Object.keys(md).length ? { ...r, metadata: md } : r;
+    const md = withMark(metadata, "figures", f);
+    return md ? { ...r, metadata: md } : r;
   }
   function setFigures(f) {
     if (!FIGURES.includes(f) || f === figures()) return;
