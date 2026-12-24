@@ -1,5 +1,6 @@
 // A function's variable that is not set, or not any more, is UnboundLocalError wherever it is read: the compiler leaves
-// the check out only where the variable is certain to be set. The answers are CPython 3.14's.
+// the check out only where the variable is certain to be set. What is evaluated first counts too: `x in y` is x, then y,
+// and a method is looked up before its arguments are read. The answers are CPython 3.14's.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as C from "../src/compile";
@@ -58,6 +59,24 @@ const ROWS: [body: string, answer: string][] = [
   ["if (u := 5) > 3: return u\nreturn 0", "5"],
   ["g = lambda: [0 and (k := 3), k]\nreturn g()", "unset k"],
   ["class C:\n    x = 1\n    del x\n    y = x\nreturn C", "NameError: name 'x' is not defined"],
+  ["return (u := 1) in [1, u]", "True"],
+  ["return (u := 1) not in [1, u]", "False"],
+  ["False and (u := 1)\nreturn None.append(u)", "AttributeError: 'NoneType' object has no attribute 'append'"],
+  ["False and (u := 1)\nreturn [].append(None.append([u]))", "AttributeError: 'NoneType' object has no attribute 'append'"],
+  ["False and (u := 1)\ntry: None.append(u)\nexcept AttributeError: return 5", "5"],
+  ["False and (u := 1)\nreturn [].append(u)", "unset u"],
+  ["return (u := u in (u := [1]))", "unset u"],
+  ["return [(u := u + 1) for i in [0]]", "unset u"],
+  ["u = 1\ndel u\nreturn [u for i in [0]]", "unset u"],
+  ["u = 1\ndel u\nreturn {i: [u for j in [0]] for i in [0]}", "unset u"],
+  ["u = 1\ndel u\nreturn list(u for i in [0])", "NameError: cannot access free variable 'u' where it is not associated with a value in enclosing scope"],
+  ["u = 1\ndel u\nreturn [(lambda: u)() for i in [0]]", "NameError: cannot access free variable 'u' where it is not associated with a value in enclosing scope"],
+  ["u = 1\ndel u\nreturn list([u for i in [0]] for j in [0])", "NameError: cannot access free variable 'u' where it is not associated with a value in enclosing scope"],
+  ["try: [(u := u + 1) for i in [0]]\nexcept UnboundLocalError: return 5", "5"],
+  ["l = []\nl.append(1) in [l.append(2)]\nreturn l", "[1, 2]"],
+  ["l = []\n(l.append(1) or 1) in (l.append(2) or [1]) in (l.append(3) or [True])\nreturn l", "[1, 2, 3]"],
+  ["u = 1\nreturn u in (u := [1]), u", "(True, [1])"],
+  ["u = [1]\nreturn (u := 1) in [u], 1 in [u]", "(True, True)"],
 ];
 test("reading a variable that is perhaps not set", async () => {
   await C.initParser();

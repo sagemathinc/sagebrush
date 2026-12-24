@@ -77,6 +77,8 @@ class Fn {
   assigned = new Set<string>();
   buf: Line[] = [];
   loops: { label: string | null }[] = [];
+  // the method calls whose arguments are being compiled: the temporary that holds the object, once one needs it
+  lookups: { t: string | null; attr: string }[] = [];
   // a module's or class body's annotated names: each statement's index, and
   // how one is marked executed (the module's __conditional_annotations__,
   // or the class body's own set)
@@ -234,7 +236,7 @@ export class Emitter {
   loadRes(r: Resolution, id: string, nameLoad = false, alt = id): string {
     switch (r.kind) {
       case "local":
-        return this.fn.assigned.has(id) && !this.fn.scope.deleted.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
+        return this.fn.assigned.has(id) && !this.fn.scope.deleted.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : ${this.unbound(id)})`;
       case "free":
         if (id === "__class__") this.useClass(r.scope);
         // (the fake-globals run's: a name of the __annotate__ function's own closure (not one a lambda in an
@@ -243,6 +245,8 @@ export class Emitter {
           this.fwdFree.add(id);
           return `(R.fwdAll() || ${js(id)} === undefined ? R.fwdName(${q(id)}, $fcells()[${q(id)}]) : ${js(id)})`;
         }
+        // (read in a comprehension inlined into the function that binds it, it is that function's own)
+        for (let c = this.fn.scope; c.inlined && c.parent !== null; c = c.parent) if (c.parent === r.scope) return `(${js(id)} !== undefined ? ${js(id)} : ${this.unbound(id)})`;
         return `(${js(id)} !== undefined ? ${js(id)} : unboundFree(${q(id)}))`;
       case "global": {
         const t = this.temp();
@@ -275,6 +279,11 @@ export class Emitter {
         this.useClass();
         return `classCellGet(${this.cellOf(r.scope)})`;
     }
+  }
+  // The error of reading a local that is not bound. In an argument of a call of a method, the method is looked up only
+  // after the arguments, where CPython looks it up before: an object without it is the error that comes first.
+  unbound(id: string): string {
+    return `unboundLocal(${[q(id), ...this.fn.lookups.flatMap((l) => [(l.t ??= this.temp()), q(l.attr)])].join(", ")})`;
   }
   // The names scopes inside `scope` declare nonlocal: a call can unbind
   // them (`nonlocal x; del x`), so an assignment seen here does not make
@@ -578,12 +587,20 @@ export class Emitter {
   }
 
   compare(e: Extract<A.Expr, { k: "Compare" }>): string {
-    const one = (op: string, a: string, b: string): string => {
+    // x in y: x is evaluated first, though contains takes y first. (A bare name in the code is a constant or a
+    // variable that is bound.)
+    const contains = (x: string, y: string, fixed: boolean) => {
+      if (fixed || (/^[\w$]+$/.test(x) && /^[\w$]+$/.test(y))) return `contains(${y}, ${x})`;
+      const t = this.temp();
+      return `(${t} = ${x}, contains(${y}, ${t}))`;
+    };
+    const constant = (x: A.Expr) => x.k === "Const";
+    const one = (op: string, a: string, b: string, fixed: boolean): string => {
       switch (op) {
         case "in":
-          return `contains(${b}, ${a})`;
+          return contains(a, b, fixed);
         case "not in":
-          return `!contains(${b}, ${a})`;
+          return `!${contains(a, b, fixed)}`;
         case "is":
           return b === "null" ? `(${a} === null)` : `is(${a}, ${b})`;
         case "is not":
@@ -592,7 +609,7 @@ export class Emitter {
           return `${CMP[op]}(${a}, ${b})`;
       }
     };
-    if (e.ops.length === 1) return one(e.ops[0], this.ex(e.left), this.ex(e.comparators[0]));
+    if (e.ops.length === 1) return one(e.ops[0], this.ex(e.left), this.ex(e.comparators[0]), constant(e.left) || constant(e.comparators[0]));
     // a < b < c: b evaluated once; stop at the first false result.
     let left = this.ex(e.left);
     const parts: string[] = [];
@@ -600,7 +617,8 @@ export class Emitter {
       const last = i === e.ops.length - 1;
       const right = last ? this.ex(e.comparators[i]) : `(${this.temp()} = ${this.ex(e.comparators[i])})`;
       const rtemp = last ? right : right.slice(1, right.indexOf(" ="));
-      parts.push(one(e.ops[i], left, right));
+      // (after the first, the left side is evaluated already)
+      parts.push(one(e.ops[i], left, right, i > 0 || constant(e.left)));
       left = rtemp;
     }
     let code = parts[parts.length - 1];
@@ -701,7 +719,11 @@ export class Emitter {
     if (simple) {
       if (f.k === "Attribute") {
         const s = this.site("siteCall", f.attr, e.args.length);
-        return `${s}(${[this.attrBase(f.value), ...e.args.map((a) => this.ex(a))].join(", ")})`;
+        const obj = this.attrBase(f.value), l = { t: null as string | null, attr: f.attr };
+        this.fn.lookups.push(l);
+        const args = e.args.map((a) => this.ex(a));
+        this.fn.lookups.pop();
+        return `${s}(${[l.t === null ? obj : `(${l.t} = ${obj})`, ...args].join(", ")})`;
       }
       // Evaluate the callee and arguments into temporaries so the generated
       // code stays linear in the nesting depth.
