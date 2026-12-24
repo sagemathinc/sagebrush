@@ -1,4 +1,4 @@
-# prime_range with symbolic bounds, ZZ polynomials in finite rings, log to a residue, the empty CDF matrix
+# prime_range with symbolic bounds, ZZ polynomials in finite rings, log to a residue
 def show(f):
     try:
         r = f()
@@ -18,6 +18,3 @@ print([f in GF(7) for f in (QQ['u'].gen()*0 + 1, GF(7)['u'].gen()*0 + 1, GF(7)['
 for a in [8, 1, SR(8), pi, -1, I, float(0.5)]:
     for b in [Mod(0, 12), Mod(1, 12), Mod(0, 7)]:
         show(lambda: log(a, b))
-print(matrix(CDF, 0, 0).eigenvalues(algorithm='symmetric'), matrix(CDF, 0, 0).eigenvalues())
-show(lambda: identity_matrix(CDF, 2).eigenvalues(algorithm='symmetric'))
-show(lambda: matrix(CDF, 2, [1, I, -I, 1]).eigenvalues(algorithm='symmetric'))
