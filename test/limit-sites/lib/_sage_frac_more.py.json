@@ -1,0 +1,7 @@
+{
+ "lib/_sage_frac_more.py :: partial_fraction_decomposition :: raise NotImplementedError(\"partial fractions over %r with a denominator of degree above 1 are not available in sagebrush yet\" % R.base_ring()) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials",
+  "reason": "Partial fractions over a real field need a factorization into real factors, which is unavailable above degree 1."
+ }
+}
