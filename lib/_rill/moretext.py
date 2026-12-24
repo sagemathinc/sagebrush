@@ -23,7 +23,7 @@ Memory (design §8.5): each reserves its result before it builds it; what captur
 
 from . import mem
 from .access import _to
-from .eval import PLAIN, Callback, Lang, LazyArg, NotSupported, RError
+from .eval import PLAIN, Callback, Formals, Lang, LazyArg, NotSupported, RError
 from .frames import is_df, make_unique, unique_bytes
 from .onneed import flag, needed, on_need
 from .strings import CHAR_BYTES, _arg, _as_chars, _chars_bytes, _keep_names, _trim_value
@@ -33,8 +33,15 @@ from .values import MISSING, NULL, RBuiltin, RClosure, RList, RVector, Sym, chr_
 STEP = 1 << 16
 # (how many of its calls can be at work inside each other, R 4.5.3: those for stdout, and all: the next is an error)
 NESTED, CONNECTIONS = 19, 125
-# (what shows a print method who called it, and with what; and sys.call() and its like)
+# (what shows a print method who called it, or with what: these, and sys.call() and the rest of its kind)
 _CALLER = frozenset(("substitute", "match.call", "parent.frame", "eval.parent", "dynGet"))
+_SYS = frozenset(("call", "calls", "frame", "frames", "function", "nframe", "on.exit", "parent", "parents", "status"))
+# (classes whose print method is R's own in capture.output(), whatever the program has: rill-tests/everyday/test_13.R)
+_RS_PRINT = frozenset(("noquote", "rle", "proc_time", "factor", "Date", "difftime", "data.frame", "table", "lm",
+                       "formula", "summaryDefault", "condition"))
+# (the classes of a value without a class attribute, and the default)
+_BASIC = ("default", "numeric", "integer", "double", "character", "logical", "complex", "list", "matrix", "array",
+          "function", "NULL", "name", "call", "environment", "expression")
 # (its formals after the dots, matched by their whole names)
 _AFTER_DOTS = frozenset(("file", "append", "type", "split"))
 
@@ -213,52 +220,80 @@ def _stream(v):
     raise RError("'arg' should be one of \u201coutput\u201d, \u201cmessage\u201d", PLAIN)
 
 
-def _asks_caller(e):
-    """The first name in the expression by which a function asks who called it, or with what; None without one."""
-    if isinstance(e, Sym):
-        return e.name if e.name in _CALLER or e.name.startswith("sys.") else None
-    if isinstance(e, Lang):
-        for part in [e.fn] + [v for _, v in e.args]:
-            found = _asks_caller(part)
-            if found:
-                return found
-    return None
+def _calls_of(sess, f):
+    """The names of the functions that f, a function of the program's, calls: in its defaults and its body, and in
+    those of the program's own functions it calls."""
+    names, seen, todo = set(), set(), [f.definition]
+    while todo:
+        e = todo.pop()
+        if isinstance(e, Formals):
+            todo += [v for _, v in e.items]
+        elif isinstance(e, Lang):
+            if isinstance(e.fn, Sym) and e.fn.name not in names:
+                names.add(e.fn.name)
+                called = sess.globals.get(e.fn.name)
+                if isinstance(called, RClosure) and id(called.definition) not in seen:
+                    seen.add(id(called.definition))
+                    todo.append(called.definition)
+            todo.append(e.fn)
+            todo += [v for _, v in e.args]
+    return names
 
 
 def _check_method(sess, v):
-    """Refuse v where R 4.5.3 prints it here by another method than at the prompt (rill-tests/everyday/test_13.R): one
-    the program has for a basic type is used, and R's own is where it has one, whatever the program has."""
-    from .attrs import _rs_class
+    """Refuse v where R 4.5.3 prints it, or an element of it, by another method than Rill does (rill-tests/everyday/
+    test_13.R): a method of the program's for a basic type is used, R's own is where it has one, whatever the program
+    has, and what a method sees of its caller differs."""
+    own = {name[6:]: f for name, f in sess.globals.items()
+           if name.startswith("print.") and isinstance(f, (RClosure, RBuiltin))}
+    if not own:
+        return
     from .formula import class_of
-    from .s3 import find_method
     from .values import user_marked
 
-    def own(c):
-        return find_method(sess, "print." + c, None)
-    classed = "class" in (getattr(v, "attrs", None) or ())
-    classes = list(class_of(v))
-    if not classed:
-        kind = getattr(v, "type", None)
-        for c in classes + ([kind, "numeric"] if kind in ("integer", "double") else [kind] if kind else []):
-            if own(c) is not None:
-                raise NotSupported("capture.output() of a value the program's own print.%s() is for" % c)
+    def refuse(c):
+        raise NotSupported("capture.output() of a value the program's own print.%s() is for" % c)
+    todo, outer = [v], True
+    while todo:
+        v = todo.pop()
+        classes = list(class_of(v))
+        if "class" not in (getattr(v, "attrs", None) or ()):
+            kind = getattr(v, "type", None)
+            # (an element of a list is printed by its class attribute alone)
+            for c in classes + ([kind, "numeric"] if kind in ("integer", "double") else [kind]) if outer else ():
+                if c in own:
+                    refuse(c)
+            if isinstance(v, RList):
+                todo += v.data
+        else:
+            found = next((c for c in classes if c in own or c in _RS_PRINT), "default")
+            if found in _RS_PRINT:
+                if user_marked(v) and (found in own or "default" in own):
+                    refuse(found if found in own else "default")
+            elif found in own:
+                if found == "default" or not user_marked(v):
+                    refuse(found)
+                _check_calls(sess, own, found)
+            elif isinstance(v, RList):
+                todo += v.data
+        outer = False
+
+
+def _check_calls(sess, own, c):
+    """Refuse the program's own print method for class c where what it calls gives something else in R."""
+    f = own[c]
+    if not isinstance(f, RClosure):
         return
-    for c in classes:
-        rs, f = _rs_class(c) or c in ("noquote", "proc_time", "rle"), own(c)
-        # (values whose class isn't one Rill keeps for the program print by R's method at the prompt too)
-        if rs and user_marked(v) and (f or own("default")) is not None:
-            raise NotSupported("capture.output() of a value the program's own print.%s() is for" % (
-                c if f is not None else "default"))
-        if isinstance(f, RClosure):
-            seen = _asks_caller(f.definition.args[1][1])
-            if seen:
-                raise NotSupported("capture.output() of a value whose print method uses %s()" % seen)
-            if not f.definition.args[0][1].items:
-                raise NotSupported("capture.output() of a value whose print method takes no arguments")
-        if rs or f is not None:
-            return
-    if own("default") is not None:
-        raise NotSupported("capture.output() of a value the program's own print.default() is for")
+    if not f.definition.args[0][1].items:
+        raise NotSupported("capture.output() of a value whose print method takes no arguments")
+    names = _calls_of(sess, f)
+    for name in sorted(names):
+        if name in _CALLER or name.startswith("sys.") and name[4:] in _SYS:
+            raise NotSupported("capture.output() of a value whose print method uses %s()" % name)
+    basic = next((b for b in _BASIC if b in own), None)
+    if basic and not names.isdisjoint(("print", "NextMethod")):
+        raise NotSupported("capture.output() of a value whose print method may call the program's own print.%s()"
+                           % basic)
 
 
 def _print(sess, v):

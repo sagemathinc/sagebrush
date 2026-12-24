@@ -173,6 +173,108 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"x\"     \"y ~ x\"\n"
+  },
+  {
+   "id": "captured-list-own-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\" \"[1] 1\" \"\"      \"$a\"    \"[1] 2\" \"\"     \n"
+  },
+  {
+   "id": "captured-list-own-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"     \"[1] a\"     \"Levels: a\" \"\"         \n"
+  },
+  {
+   "id": "captured-list-own-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"      \"mine\"       \"\"           \"[[2]]\"      \"[[2]][[1]]\"\n[6] \"mine\"       \"\"           \"\"          \n"
+  },
+  {
+   "id": "captured-list-own-noquote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"      \"[1] 1\"      \"\"           \"[[2]]\"      \"[[2]][[1]]\"\n[6] \"[1] a\"      \"\"           \"\"          \n"
+  },
+  {
+   "id": "captured-list-own-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"            \"[1] 1\"            \"attr(,\\\"class\\\")\" \"[1] \\\"zz\\\"\"      \n[5] \"\"                \n"
+  },
+  {
+   "id": "captured-own-method-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-simple-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<simpleError: a>\"\n"
+  },
+  {
+   "id": "captured-own-method-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"zz [1] 1 2 3\"      \"attr(,\\\"class\\\")\"  \"[1] \\\"zz\\\" \\\"yy\\\"\"\n[4] \"[1] 1\"             \"Levels: 1\"         \"[1] 1 2\"          \n"
+  },
+  {
+   "id": "captured-own-method-next-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"            \"attr(,\\\"class\\\")\" \"[1] \\\"zz\\\"\"      \n"
+  },
+  {
+   "id": "captured-own-method-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1 2 3\" \"[1] 5\"     \"[[1]]\"     \"[1] 1\"     \"\"         \n"
+  },
+  {
+   "id": "captured-own-method-print-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-caller-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" |\"\n"
+  },
+  {
+   "id": "captured-own-method-caller-helper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" |\"\n"
+  },
+  {
+   "id": "captured-own-method-recursive-helper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ok\"\n"
+  },
+  {
+   "id": "rapply-expression-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] \"k\"\n\n\n[[2]]\n[1] \"k\"\n\n"
+  },
+  {
+   "id": "rapply-extra-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
   }
  ],
  "file": "rill-tests/everyday/test_13.R",

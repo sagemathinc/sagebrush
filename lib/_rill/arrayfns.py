@@ -216,7 +216,8 @@ def _check_formals(f, n, extra, what):
     of its own."""
     if isinstance(f, RClosure):
         names = [name for name, _ in f.definition.args[0][1].items]
-        if "..." not in names and len(set(names) - {k for k, _ in extra}) < n:
+        tags = tuple(k for k, _ in extra if k)
+        if "..." not in names and sum(not tags or not name.startswith(tags) for name in names) < n:
             raise NotSupported("%s with a function that takes too few arguments" % what)
 
 
@@ -358,6 +359,8 @@ def _rapply(sess, call, args):
         with mem.reserve(len(v.data), "list"):
             out = []
             for e in v.data:
+                if isinstance(e, RExpr):
+                    raise NotSupported("rapply() of an expression")
                 if isinstance(e, RList):
                     e = yield from walk(e, depth + 1)
                 elif e is NULL:

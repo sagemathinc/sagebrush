@@ -57,3 +57,37 @@ kronecker(1:2, 3, function(a, b, k) a + b + k, k = 1)
 kronecker(1:2, 3, function(...) ..1 + ..2)
 #-- strtrim-list-formula
 strtrim(list("x", y ~ x), 5)
+#-- captured-list-own-numeric
+print.numeric <- function(x, ...) cat("mine\n"); capture.output(list(1, a = 2L))
+#-- captured-list-own-factor
+print.factor <- function(x, ...) cat("mine\n"); capture.output(list(factor("a")))
+#-- captured-list-own-class
+print.zz <- function(x, ...) cat("mine\n"); capture.output(list(structure(1, class = "zz"), list(structure(1, class = "zz"))))
+#-- captured-list-own-noquote
+print.noquote <- function(x, ...) cat("mine\n"); capture.output(list(1, list(noquote("a"))))
+#-- captured-list-own-default
+print.default <- function(x, ...) cat("mine\n"); capture.output(list(structure(1, class = "zz")))
+#-- captured-own-method-ordered
+print.ordered <- function(x, ...) cat("mine\n"); capture.output(factor("a", ordered = TRUE))
+#-- captured-own-method-simple-error
+print.simpleError <- function(x, ...) cat("mine\n"); capture.output(simpleError("a"))
+#-- captured-own-method-condition
+print.condition <- function(x, ...) cat("mine\n"); capture.output(simpleError("a"))
+#-- captured-own-method-next
+print.zz <- function(x, ...) {cat("zz "); NextMethod()}; capture.output(structure(1:3, class = c("zz", "yy")), factor(1), 1:2)
+#-- captured-own-method-next-default
+print.default <- function(x, ...) cat("mine\n"); print.zz <- function(x, ...) NextMethod(); capture.output(structure(1, class = "zz"))
+#-- captured-own-method-print
+print.zz <- function(x, ...) print(unclass(x)); capture.output(structure(1:3, class = "zz"), 5, list(1))
+#-- captured-own-method-print-numeric
+print.numeric <- function(x, ...) cat("mine\n"); print.zz <- function(x, ...) print(unclass(x)); capture.output(structure(1, class = "zz"))
+#-- captured-own-method-caller-default
+print.zz <- function(x, env = parent.frame(), ...) cat(environmentName(env), "|\n"); capture.output(structure(1, class = "zz"))
+#-- captured-own-method-caller-helper
+h <- function() environmentName(parent.frame(2)); print.zz <- function(x, ...) cat(h(), "|\n"); capture.output(structure(1, class = "zz"))
+#-- captured-own-method-recursive-helper
+print.zz <- function(x, ...) h(x); h <- function(x) if (length(x) > 1) h(x[-1]) else cat("ok\n"); capture.output(structure(1:3, class = "zz"))
+#-- rapply-expression-inside
+rapply(list(expression(a), 1), function(x) "k", how = "list")
+#-- rapply-extra-partial
+rapply(list(1), function(x, yy) x + yy, y = 5)

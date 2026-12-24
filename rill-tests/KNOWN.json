@@ -1589,6 +1589,51 @@
    "class": "not-implemented",
    "reason": "rapply() of an expression is refused; of a list it is there (A3: apply)",
    "sha256": "1c9a3d590f1c86c04435f539a051317604ae1e8304640590bc4f3012696380cc"
+  },
+  "rill-tests/everyday/test_13.R#captured-list-own-noquote": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "fe1e0864e7de965f1a3ff15d744beb10768d056d970276f07c656ecf6ce280fc"
+  },
+  "rill-tests/everyday/test_13.R#captured-list-own-default": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "9e11119fc41c22fadd025eb58fa59e8100d98ee547b9cc3a4d2128c7c6403eb2"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-ordered": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "3b8ce73609b25d8f6f201526780ba46cd9a50accf506d1ec305e54580d6e98ca"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-simple-error": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "d0b15d3ac3fedd963a2a6c425919229547d3271af6e44bb7aadbd6abab981f72"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-next-default": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "2627ef5fbaa745ed762b778ea4d0194573a51bbf6b26325ef33c1804c926fe3b"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-print-numeric": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "4328e89122bcc2ee57a7916f12b2000a0d711f895abc7cd245aef10a0d094a99"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-caller-default": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "356aa1fd3bd7aeff1e8fec774361002ace111d56cb26c727581521c03987c1c5"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-caller-helper": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "356aa1fd3bd7aeff1e8fec774361002ace111d56cb26c727581521c03987c1c5"
+  },
+  "rill-tests/everyday/test_13.R#rapply-expression-inside": {
+   "class": "not-implemented",
+   "reason": "rapply() of an expression is refused; of a list it is there (A3: apply)",
+   "sha256": "1c9a3d590f1c86c04435f539a051317604ae1e8304640590bc4f3012696380cc"
   }
  },
  "format": 1
