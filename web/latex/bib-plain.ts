@@ -661,7 +661,7 @@ function labelParts(type: string, f: Field, key: string, style: LabelStyle): { s
   const others = people.at(-1) === "others" && people.length > 1, n = people.length;
   const full = () => people.map((x, i) => (i === 0 ? "" : i < n - 1 ? ", " : others ? (style.rev ? " " : ", ") : `, ${and} `) + (i === n - 1 && others ? "et~al." : name(x))).join("");
   const short = style.three && n === 3 ? full() : name(people[0], style.initials) + (n === 1 ? "" : n > 2 || others ? " et~al." : ` ${and} ${name(people[1], style.initials)}`);
-  const long = n < 3 || style.noLong || (style.three && n === 3) ? "" : full();
+  const long = n < 3 || style.noLong ? "" : full();
   // (such a style leaves the year out when the entry's key is the label as it stands, "Young" or "Fox and Lee", too)
   const same = f("key") === short && !style.keyYear && style.fonts !== "all" && !(style.fonts && (others || n > 2));
   return { short, long, year: same ? "" : y || none };
