@@ -11,8 +11,8 @@ for n,K in [("ZZ",ZZ),("QQ",QQ),("QQbar",QQbar),("GF5",GF(5)),("RR",RR)]:
     except Exception: pass
     for l,a in T:
         for m,s in [("3/2",3/2),("1/2",1/2),("4/2",QQ(2)),("-1",-1),("SR2",SR(2)),("pi",pi),("RR2",RR(2)),("RR2.5",RR(2.5)),("2.0r",2.0r),("GF",GF(5)(2)),("Z6",Zmod(6)(2)),("AA2",AA(2)),("K2",QuadraticField(2,'w')(2)),("x",QQ['x'].gen()),("c2",QQ['x'](2))]:
-            if n=="GF5" and l!="t" and m in ("RR2","2.0r","AA2","K2","c2") or n=="RR" and l in ("x","t") or m=="c2" and l=="x" and n!="ZZ":
-                continue  # (whole numbers of another type: also taken here for a fraction over GF(5))
+            if n=="RR" and l in ("x","t") or m=="c2" and l=="x" and n!="ZZ":
+                continue
             go("%s %s ^ %s"%(n,l,m),lambda: a^s)
 x=QQ['x'].gen(); z=ZZ['x'].gen(); K=QuadraticField(2,'w'); k=K['x'].gen(); g=GF(4,'c')['x'].gen()
 for n,f in [("a",(-8/x^3)),("b",-4/x^2),("c",4*z^2/(9*(z+1)^2)),("d",2/x^2),("e",(x^2+2*x+1)/(4*x^4)),("f",0/x),("g",1/k),("h",1/g),("i",-1/z^2),("j",-1/z^3),("k",8/(27*z^3))]:
@@ -134,11 +134,29 @@ for R, L in [
 ]:
     for i, (g, h, c, p, q) in enumerate(L(R, R.gen())):
         e = QQ(p)/q
-        if c*g^q != -243:
-            go("%s %s: %s ^ %s" % (R.base_ring(), i, c*g^q, e), lambda: (c*g^q)^e)
-        if h and c*g^q != -243:
+        go("%s %s: %s ^ %s" % (R.base_ring(), i, c*g^q, e), lambda: (c*g^q)^e)
+        if h:
             go("%s %s: %s ^ %s" % (R.base_ring(), i, c*g^q/h^q, e), lambda: (c*g^q/h^q)^e)
             go("%s %s: %s ^ %s" % (R.base_ring(), i, g/h, e), lambda: (g/h)^e)
 x = QQ['x'].gen(); z = ZZ['x'].gen()
 for i, (f, e) in enumerate([(x^2 - 2*x + 1, 1/2), (z^2 - 2*z + 1, 3/2), (z^4 - 2*z^3 + z^2, 1/2), ((1 - z)^4, 1/4), ((1 - z)^4, 3/4), ((z - 1)^2/(z - 2)^2, 1/2), ((x - 1)^2/(x - 2)^2, -1/2), ((z^2 - 1)^2/z^2, 5/2), (4*z^0, 1/2), (x^0/4, 1/2), ((x - 1)^2/(2 - x)^4, 1/2)]):
     go("sign %s: %s ^ %s" % (i, f, e), lambda: f^e)
+
+# exponents of other types: arrays, Fraction, an index method, symbolic and algebraic numbers, polynomials
+import numpy as np
+from fractions import Fraction
+class Index:
+    def __index__(self):
+        return int(2)
+y = GF(5)['x'].gen(); t = QQ['x'].quotient(x^2 + 1, 't').gen(); k = QuadraticField(2, 'a')['x'].gen(); w = QQbar['x'].gen(); s = SR['x'].gen()
+exponents = [("array(2)", np.array(2r)), ("array(1.5)", np.array(1.5r)), ("float64(2)", np.float64(2)), ("bool_", np.bool_(True)), ("Fraction(2)", Fraction(2r)), ("Fraction(1/2)", Fraction(1r, 2r)),
+             ("Index", Index()), ("SR(2.0)", SR(2.0)), ("SR(1.5)", SR(1.5)), ("AA(2)", AA(2)), ("AA(1/2)", AA(1/2)), ("QQbar(sqrt(2))", QQbar(sqrt(2))), ("QQ['x'](2)", QQ['x'](2)), ("GF(5)(2)", GF(5)(2)), ("2.0", 2.0), ("RDF(2)", RDF(2))]
+for m, b in [("1/x", 1/x), ("4/z^2", 4/z^2), ("t", t), ("1/y", 1/y), ("1/k", 1/k), ("1/w", 1/w), ("1/s", 1/s)]:
+    for n, e in exponents:
+        if n != "QQ['x'](2)" or m in ("1/x", "4/z^2", "t", "1/y"):
+            go("%s ^ %s" % (m, n), lambda: b^e)
+go("y ^ array(1.5)", lambda: y^np.array(1.5r))
+# constants, and roots of a degree past the number's length
+for c in (z^0*4, x^0*4, z^0*-243, x^0*-243, z^0*-1, x^0/4, 4/z^0):
+    for e in (-1/2, -1/5, -3/2, 1/2^30, 2/(2^30 + 1)):
+        go("%s in %s ^ %s" % (c, c.parent(), e), lambda: c^e)

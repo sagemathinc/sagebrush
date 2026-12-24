@@ -370,26 +370,36 @@ def _whole_exponent(a, n):
         ...
         ValueError: not a 2nd power
     """
+    import operator
     from _sage_poly import Polynomial, _int_value
     k = _int_value(n)
-    if k is not None:
-        return k
-    if type(n).__module__ == "numpy" and hasattr(type(n), "__index__"):
-        return int(n)
     quotient = not isinstance(a, FractionFieldElement)
-    ff = _sys.modules.get("_sage_ff")
-    if quotient and type(a._S) is QuotientRing_ and not (ff is not None and isinstance(n, ff.IntegerMod)):
-        _no_common_parent(a, n, "^", False)
+    array = type(n).__module__ == "numpy" and not isinstance(n, float)
+    if k is not None and (quotient or not array or type(n).__name__ not in ("bool", "bool_")):
+        return k
+    if quotient and type(a._S) is QuotientRing_:
+        ff = _sys.modules.get("_sage_ff")
+        if array:
+            return operator.index(n)
+        if type(n) is _F and n.denominator == 1:
+            return int(n)
+        if not (ff is not None and isinstance(n, ff.IntegerMod)):
+            _no_common_parent(a, n, "^", False)
     if not quotient and type(a._num) is Polynomial:
-        return Polynomial._exponent(n)
+        return operator.index(n) if array and k is None else Polynomial._exponent(None if array else n)
+    finite = not quotient and type(a._num.parent().base_ring()).__name__ == "IntegerModRing_"  # (a prime field)
+    if finite and not hasattr(n, "parent"):
+        return operator.index(None if k is not None else n)
     try:
-        k = Polynomial._exponent(n)
+        k = Polynomial._exponent(None if array else n)
     except TypeError:
-        if isinstance(n, complex) or not isinstance(n, float) and not hasattr(n, "parent"):
+        if array or finite or isinstance(n, complex) or not isinstance(n, float) and not hasattr(n, "parent"):
             raise
         try:
             k = int(_sa().ZZ(n))
         except (TypeError, ValueError, ArithmeticError):
+            if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+                raise ValueError("Cannot coerce non-integral Algebraic Real %s to Integer" % (n,)) from None
             k = ()
     if type(k) is tuple:
         raise TypeError("non-integral exponents not supported")

@@ -1915,9 +1915,10 @@ class Polynomial:
                 if d.get(name) is t:
                     return int.__index__(t.lift(n))
         ex = _sys.modules.get("_sage_expr")
-        if ex is not None and ex.__dict__.get("Expression") is t:
+        E = None if ex is None else ex.__dict__.get("Expression")
+        if E is not None and any(k is E for k in _type_mro(t)):  # (SR(2.0) is of a class derived from it)
             try:
-                v = t.pyobject(n)
+                v = E.pyobject(n)
             except (TypeError, ValueError):
                 v = None
             k = _int_value(v)
@@ -1944,7 +1945,14 @@ class Polynomial:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
         r = self._nth_root(q)
-        return r ** p if p > 0 else self._ring.fraction_field()(1, r ** -p)
+        if p > 0:
+            return r ** p
+        if len(c) == 1:
+            # (a constant's inverse is a constant: over ZZ only a unit has one)
+            if self._ring._base is ZZ:
+                raise TypeError("no conversion of this rational to integer")
+            return self._ring(1 / _sa().QQ((r ** -p)[0]))
+        return self._ring.fraction_field()(1, r ** -p)
 
     def _nth_root(self, q):
         # the g in this ring with g^q = self (for even q the one whose lowest coefficient is positive, as Sage), else ValueError
@@ -1954,7 +1962,8 @@ class Polynomial:
             raise ValueError("cannot take even root of negative number")
         c = _F(c)
         g = None
-        if n % q == 0:
+        # (a number other than 1 and -1 is no q-th power for a q past its length in bits)
+        if n % q == 0 and all(abs(k) == 1 or q < int(k).bit_length() for k in (c.numerator, c.denominator)):
             try:
                 c = _F(int(nth_root(int(c.numerator), q)), int(nth_root(int(c.denominator), q)))
                 g = _sa().QQ[self._ring._name]([_sa().QQ(c)])
