@@ -449,3 +449,187 @@ b6 | [0 0|0 0]
 ('Kq', 'Kq', 'above') | [q, 0, 0, q, q, 1, 0, q]
 ('Kq', 'Kq', 'block diagonal') | [q, 0, 0, 0, 0, q, 0, 0, 0, 0, q, 1, 0, 0, 0, q]
 ('Kq', 'Kq', 'scalar block') | [q, 0, q, 0, 0, q, 0, q, 0, 0, 1, 0, 0, 0, 0, 1]
+c1 | [x, 0, 1, 0, 1, y, 0, 1]
+c2 | [False, True, False, True, False, False, True, False]
+c3 | [x, 0, 0, 0, 1, y, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+c4 | [1, 0, 0, 1, x, 0, 1, y]
+c5 | [x, 0, 3, 0, 1, y, 0, 3]
+c6 | TypeError
+c7 | [0, 1, y, 0, 0, 0, 0, y]
+('ZZxy', 'd1') | [1/x, y]
+('ZZxy', 'd2') | [1/x, 0, 0, y]
+('ZZxy', 'd3') | [1/x, y]
+('ZZxy', 'd4') | (1/x, y)
+('ZZxy', 'd5') | [1/x, y, x, 0, 7, x/y, 0, x]
+('ZZxy', 'ZZxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('ZZxy', 'ZZxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('ZZxy', 'ZZxy', 3) | [x/y, 0, 0, 1/x]
+('ZZxy', 'ZZxy', 4) | [1/x, y, x, 1/y]
+('ZZxy', 'QQxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('ZZxy', 'QQxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('ZZxy', 'QQxy', 3) | [x/y, 0, 0, 1/x]
+('ZZxy', 'QQxy', 4) | [1/x, y, x, 1/y]
+('ZZxy', '7xy', 1) | [(x*y, False), (0, True), (x, False), (0, True)]
+('ZZxy', '7xy', 2) | [(1/x, False), (0, True), (y, False), (0, True)]
+('ZZxy', '7xy', 3) | [x/y, 0, 0, 1/x]
+('ZZxy', '7xy', 4) | [1/x, y, x, 1/y]
+('ZZxy', 'Kxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('ZZxy', 'Kxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('ZZxy', 'Kxy', 3) | [x/y, 0, 0, 1/x]
+('ZZxy', 'Kxy', 4) | [1/x, y, x, 1/y]
+('ZZxy', '7x', 1) | [(x, False), (0, True), (x, False)]
+('ZZxy', '7x', 2) | [x, 0, 0, 0, x, 0]
+('ZZxy', '7y', 1) | [(x, False), (0, True), (y, False)]
+('ZZxy', '7y', 2) | [y, 0, 0, 0, x, 0]
+('ZZxy', 'Qx', 1) | [(x, False), (7, False), (x, False)]
+('ZZxy', 'Qx', 2) | [x, 0, 0, 0, x, 7]
+('ZZxy', 'Zz', 1) | TypeError
+('ZZxy', 'Zz', 2) | TypeError
+('ZZxy', 'Qyz', 1) | [(x, False), (7, False), (z, False)]
+('ZZxy', 'Qyz', 2) | [z, 0, 0, 0, x, 7]
+('ZZxy', '1/2', 1) | [(x, False), (7, False), (1/2, False)]
+('ZZxy', '1/2', 2) | [1/2, 0, 0, 0, x, 7]
+('ZZxy', 'G7', 1) | [(x, False), (0, True), (2, False)]
+('ZZxy', 'G7', 2) | [2, 0, 0, 0, x, 0]
+('ZZxy', 'G49', 1) | [(x, False), (0, True), (c, False)]
+('ZZxy', 'G49', 2) | [c, 0, 0, 0, x, 0]
+('ZZxy', '5', 1) | [(x, False), (2, False), (2, False)]
+('ZZxy', '5', 2) | [2, 0, 0, 0, x, 2]
+('ZZxy', 'Z4', 1) | [(x, False), (-1, False), (2, False)]
+('ZZxy', 'Z4', 2) | [2, 0, 0, 0, x, -1]
+('QQxy', 'd1') | [1/x, y]
+('QQxy', 'd2') | [1/x, 0, 0, y]
+('QQxy', 'd3') | [1/x, y]
+('QQxy', 'd4') | (1/x, y)
+('QQxy', 'd5') | [1/x, y, x, 0, 7, x/y, 0, x]
+('QQxy', 'ZZxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('QQxy', 'ZZxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('QQxy', 'ZZxy', 3) | [x/y, 0, 0, 1/x]
+('QQxy', 'ZZxy', 4) | [1/x, y, x, 1/y]
+('QQxy', 'QQxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('QQxy', 'QQxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('QQxy', 'QQxy', 3) | [x/y, 0, 0, 1/x]
+('QQxy', 'QQxy', 4) | [1/x, y, x, 1/y]
+('QQxy', '7xy', 1) | TypeError
+('QQxy', '7xy', 2) | TypeError
+('QQxy', '7xy', 3) | TypeError
+('QQxy', '7xy', 4) | TypeError
+('QQxy', 'Kxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('QQxy', 'Kxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('QQxy', 'Kxy', 3) | [x/y, 0, 0, 1/x]
+('QQxy', 'Kxy', 4) | [1/x, y, x, 1/y]
+('QQxy', '7x', 1) | TypeError
+('QQxy', '7x', 2) | TypeError
+('QQxy', '7y', 1) | TypeError
+('QQxy', '7y', 2) | TypeError
+('QQxy', 'Qx', 1) | [(x, False), (7, False), (x, False)]
+('QQxy', 'Qx', 2) | [x, 0, 0, 0, x, 7]
+('QQxy', 'Zz', 1) | TypeError
+('QQxy', 'Zz', 2) | TypeError
+('QQxy', 'Qyz', 1) | [(x, False), (7, False), (z, False)]
+('QQxy', 'Qyz', 2) | [z, 0, 0, 0, x, 7]
+('QQxy', '1/2', 1) | [(x, False), (7, False), (1/2, False)]
+('QQxy', '1/2', 2) | [1/2, 0, 0, 0, x, 7]
+('QQxy', 'G7', 1) | TypeError
+('QQxy', 'G7', 2) | TypeError
+('QQxy', 'G49', 1) | TypeError
+('QQxy', 'G49', 2) | TypeError
+('QQxy', '5', 1) | TypeError
+('QQxy', '5', 2) | TypeError
+('QQxy', 'Z4', 1) | TypeError
+('QQxy', 'Z4', 2) | TypeError
+('7xy', 'd1') | [1/x, y]
+('7xy', 'd2') | [1/x, 0, 0, y]
+('7xy', 'd3') | [1/x, y]
+('7xy', 'd4') | (1/x, y)
+('7xy', 'd5') | [1/x, y, x, 0, 0, x/y, 0, x]
+('7xy', 'ZZxy', 1) | [(x*y, False), (0, True), (x, False), (0, True)]
+('7xy', 'ZZxy', 2) | [(1/x, False), (0, True), (y, False), (0, True)]
+('7xy', 'ZZxy', 3) | [x/y, 0, 0, 1/x]
+('7xy', 'ZZxy', 4) | [1/x, y, x, 1/y]
+('7xy', 'QQxy', 1) | TypeError
+('7xy', 'QQxy', 2) | TypeError
+('7xy', 'QQxy', 3) | TypeError
+('7xy', 'QQxy', 4) | TypeError
+('7xy', '7xy', 1) | [(x*y, False), (0, True), (x, False), (0, True)]
+('7xy', '7xy', 2) | [(1/x, False), (0, True), (y, False), (0, True)]
+('7xy', '7xy', 3) | [x/y, 0, 0, 1/x]
+('7xy', '7xy', 4) | [1/x, y, x, 1/y]
+('7xy', 'Kxy', 1) | TypeError
+('7xy', 'Kxy', 2) | TypeError
+('7xy', 'Kxy', 3) | TypeError
+('7xy', 'Kxy', 4) | TypeError
+('7xy', '7x', 1) | [(x, False), (0, True), (x, False)]
+('7xy', '7x', 2) | [x, 0, 0, 0, x, 0]
+('7xy', '7y', 1) | [(x, False), (0, True), (y, False)]
+('7xy', '7y', 2) | [y, 0, 0, 0, x, 0]
+('7xy', 'Qx', 1) | TypeError
+('7xy', 'Qx', 2) | TypeError
+('7xy', 'Zz', 1) | TypeError
+('7xy', 'Zz', 2) | TypeError
+('7xy', 'Qyz', 1) | TypeError
+('7xy', 'Qyz', 2) | TypeError
+('7xy', '1/2', 1) | TypeError
+('7xy', '1/2', 2) | TypeError
+('7xy', 'G7', 1) | [(x, False), (0, True), (2, False)]
+('7xy', 'G7', 2) | [2, 0, 0, 0, x, 0]
+('7xy', 'G49', 1) | [(x, False), (0, True), (c, False)]
+('7xy', 'G49', 2) | [c, 0, 0, 0, x, 0]
+('7xy', '5', 1) | TypeError
+('7xy', '5', 2) | TypeError
+('7xy', 'Z4', 1) | TypeError
+('7xy', 'Z4', 2) | TypeError
+('Kxy', 'd1') | [1/x, y]
+('Kxy', 'd2') | [1/x, 0, 0, y]
+('Kxy', 'd3') | [1/x, y]
+('Kxy', 'd4') | (1/x, y)
+('Kxy', 'd5') | [1/x, y, x, 0, 7, x/y, 0, x]
+('Kxy', 'ZZxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('Kxy', 'ZZxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('Kxy', 'ZZxy', 3) | [x/y, 0, 0, 1/x]
+('Kxy', 'ZZxy', 4) | [1/x, y, x, 1/y]
+('Kxy', 'QQxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('Kxy', 'QQxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('Kxy', 'QQxy', 3) | [x/y, 0, 0, 1/x]
+('Kxy', 'QQxy', 4) | [1/x, y, x, 1/y]
+('Kxy', '7xy', 1) | TypeError
+('Kxy', '7xy', 2) | TypeError
+('Kxy', '7xy', 3) | TypeError
+('Kxy', '7xy', 4) | TypeError
+('Kxy', 'Kxy', 1) | [(x*y, False), (7, False), (x + 7, False), (14, False)]
+('Kxy', 'Kxy', 2) | [(1/x, False), (7, False), (y, False), (14, False)]
+('Kxy', 'Kxy', 3) | [x/y, 0, 0, 1/x]
+('Kxy', 'Kxy', 4) | [1/x, y, x, 1/y]
+('Kxy', '7x', 1) | TypeError
+('Kxy', '7x', 2) | TypeError
+('Kxy', '7y', 1) | TypeError
+('Kxy', '7y', 2) | TypeError
+('Kxy', 'Qx', 1) | [(x, False), (7, False), (x, False)]
+('Kxy', 'Qx', 2) | [x, 0, 0, 0, x, 7]
+('Kxy', 'Zz', 1) | TypeError
+('Kxy', 'Zz', 2) | TypeError
+('Kxy', 'Qyz', 1) | [(x, False), (7, False), (z, False)]
+('Kxy', 'Qyz', 2) | [z, 0, 0, 0, x, 7]
+('Kxy', '1/2', 1) | [(x, False), (7, False), (1/2, False)]
+('Kxy', '1/2', 2) | [1/2, 0, 0, 0, x, 7]
+('Kxy', 'G7', 1) | TypeError
+('Kxy', 'G7', 2) | TypeError
+('Kxy', 'G49', 1) | TypeError
+('Kxy', 'G49', 2) | TypeError
+('Kxy', '5', 1) | TypeError
+('Kxy', '5', 2) | TypeError
+('Kxy', 'Z4', 1) | TypeError
+('Kxy', 'Z4', 2) | TypeError
+e1 | TypeError
+f1 | [1/x, 4]
+f2 | [1/x, 4]
+f3 | (4, 1/x)
+f4 | [1/x, -3]
+f5 | (1/x, -3)
+f6 | TypeError
+('AA', 'g1') | [True, True, True]
+('AA', 'g2') | [True, True, True, True]
+('QQbar', 'g1') | [True, True, True]
+('QQbar', 'g2') | [True, True, True, True]
+('1/3', 'g1') | [True, True, True]
+('1/3', 'g2') | [True, True, True, True]

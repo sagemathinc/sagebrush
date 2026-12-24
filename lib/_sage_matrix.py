@@ -70,12 +70,13 @@ def _exact_matrix(base, rows, ncols=None):
 
 
 def _sr_entry(x):
-    """x as an entry over SR: a real number as SR(x) (it was read as a
-    rational: 1.5 as 3/2), SR's TypeError for None, a list or an element of
-    positive characteristic, and anything else as _symbolic_entry has it."""
-    if isinstance(x, (int, _F)) or type(x).__name__ == "Expression":
+    """x as an entry over SR: a number as SR(x) (1 is symbolic there, with
+    diff and subs, and 1.5 was read as 3/2), SR's TypeError for None, a list
+    or an element of positive characteristic, and anything else as
+    _symbolic_entry has it."""
+    if type(x).__name__ == "Expression":
         return x
-    if isinstance(x, str):
+    if isinstance(x, (int, _F, str)):
         return _sa().SR(x)
     if x is None:
         raise TypeError("no canonical coercion of None to Symbolic Ring")

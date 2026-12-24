@@ -5455,10 +5455,14 @@ def _rings_meet(P, Q):
         if type(a).__name__.startswith("NumberField") and b is sa.QQ and type(R).__name__ == "FractionField_":
             # (QQ(x) does not extend to K(x) in Sage)
             return False
+        if R is sa.QQ and _mod_ring(a) and type(P if R is Q else Q).__name__ in ("FractionField_", "_FractionField"):
+            # (1/2 is 4 in GF(7)(x))
+            return True
     if A is not P and B is not Q:
         # (rings of polynomials or series in different variables: ZZ[x] and
         # QQ[[t]]; two multivariate ones may meet in all their variables)
-        m, n = (set(map(str, R.variable_names())) if hasattr(R, "variable_names") else {str(R.variable_name())} for R in (P, Q))
+        m, n = (set(map(str, R.variable_names() if hasattr(R, "variable_names") else [R.variable_name()]))
+                for R in (R.ring() if type(R).__name__ == "_FractionField" else R for R in (P, Q)))
         if not (m <= n or n <= m) and not (len(m) > 1 and len(n) > 1):
             return False
     try:

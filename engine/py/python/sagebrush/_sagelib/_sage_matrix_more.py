@@ -717,12 +717,23 @@ def _polynomial_meet(grid):
     polynomials (_sage_ffmat._loose): that ring, or the identity when
     sagebrush knows only that the rings meet (QQ['x'] and QQ['x,y']), with
     Sage's TypeError when two of them don't.  None when there is no such
-    block or a symbolic one is beside it."""
+    block or a symbolic one is beside it.
+
+    TESTS::
+
+        sage: x, y = ZZ['x,y'].gens(); A = matrix([[x, 7]])
+        sage: block_matrix([[A, GF(7)['x'].gen()]]).list(), block_matrix([[A, matrix([[1/y]])]]).list()
+        ([x, 0, x], [x, 7, 1/y])
+        sage: block_matrix([[A, matrix([[GF(7)[['x']].gen()]])]])  # sagebrush only (Sage: [x 0 x])
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: block matrices over Multivariate Polynomial Ring in x, y over Integer Ring and Power Series Ring in x over Finite Field of size 7 are not available together in sagebrush yet
+    """
     f, sa = _ffmat(), _sa()
     is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix"
     blocks = [b for r in grid for b in r]
     if any(type(b).__name__ == "PadicMatrix" for b in blocks) or not any(
-            f._loose(b) if is_m(b) else (getattr(b, "_sb_ring_element", False) or f._poly_ring(_entry_parent(b))) and not _field_base(_entry_parent(b))
+            f._loose(b) if is_m(b) else (getattr(b, "_sb_ring_element", False) or type(_entry_parent(b)).__name__ in f._OVER_COEFFICIENTS) and not _field_base(_entry_parent(b))
             for b in blocks):
         return None
     rings = []
@@ -744,17 +755,43 @@ def _polynomial_meet(grid):
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (Q, P))
     if symbolic:
         return None
-    try:
-        P = rings[0]
-        for Q in rings[1:]:
-            P = f._meet_ring(P, Q)
-            if P is None:
+    P = rings[0]
+    for Q in rings[1:]:
+        try:
+            R = f._meet_ring(P, Q)
+        except (NotImplementedError, TypeError):
+            R = None
+        if R is None:
+            # (multivariate polynomials and their fractions: where their ones
+            # add, unless that loses the coefficients' floating point)
+            try:
+                R = (P(1) + Q(1)).parent()
+                C = f._vector_pushout(f._coefficient_ring(P), f._coefficient_ring(Q))
+                if C is not None and not _same_ring(f._coefficient_ring(R), C):
+                    break
+            except TypeError:
+                if not all(f._mod_ring(X) or type(X).__name__ in f._OVER_COEFFICIENTS and type(X).__name__ != "SeriesRing_" for X in (P, Q)):
+                    break  # (RR['x'] and AA meet in Sage, though not in the sum here)
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (P, Q)) from None
+            except (AttributeError, NotImplementedError, ValueError):
                 break
-        else:
-            return P
-    except (NotImplementedError, TypeError):
-        pass
-    return lambda x: x
+        P = R
+    else:
+        return P
+    others = [R for R in rings if R is not sa.ZZ and R is not sa.QQ]
+    ps = {int(C.characteristic()) if C is not None else -1 for C in map(f._coefficient_ring, others)}
+    if len(ps) > 1:
+        # (ZZ['x,y'] and GF(7)[['x']]: 7 is 0 where they meet, so nothing may stay as it is)
+        raise NotImplementedError("block matrices over %s are not available together in sagebrush yet" % " and ".join(map(str, others)))
+    return (lambda x: x) if ps == {0} else lambda x: others[0](x) if isinstance(x, (int, _F)) else x
+
+
+def _same_ring(A, B):
+    """Whether A and B are one ring, ZZ and QQ taken as one (the fractions
+    over ZZ[x] have rational coefficients)."""
+    sa = _sa()
+    A, B = (sa.QQ if X is sa.ZZ else X for X in (A, B))
+    return A is B or A == B
 
 
 def _block_matrix(*args, **kwds):
