@@ -3931,23 +3931,35 @@ def field_one(obj, name, ctx=None):
 # ------------------------------------------------------------------ assignment
 
 
-def peek(base, path):
-    """the value at a path (for `end` in an assignment's subscripts); [] if it is not there"""
+def peek(base, path, ctx=None):
+    """the value at a path (for `end` in an assignment's subscripts), read with the access of class ctx; None if it is
+    not there"""
     cur = base
     for kind, arg in path:
         if cur is None or isinstance(cur, Undef):
             return None
+        obj = None
         try:
             if kind == "f":
-                if type(cur) is not Struct or arg not in cur.fields:
+                if type(cur) is ObjArr and len(cur.a) == 1:
+                    cur = cur.a[0]
+                if type(cur) is Obj:
+                    if arg not in cur.props:
+                        return None
+                    obj, cur = cur, cur.props[arg]
+                elif type(cur) in (Builtin, Function, Namespace) or type(cur) is Struct and arg not in cur.fields:
                     return None
-                cur = field(cur, arg)
+                else:
+                    cur = field(cur, arg)
             elif kind == "p":
                 cur = index(cur, arg)
             else:
                 cur = brace(cur, arg)
         except MatlabError:
             return None
+        if obj is not None:
+            # (`end` reads the property: one this code may not read is refused, as o.name is)
+            _cd()._check_get(obj.cls, arg, ctx)
     return cur
 
 
@@ -7996,7 +8008,8 @@ def _cum(x, args, f, name):
         # (the cumulative functions' dim is one positive integer: no 'all', no vecdim)
         raise _err("%s: the dimension must be one positive integer." % name)
     cls = class_(x)
-    oc = "double" if cls in ("logical", "char") else cls
+    # (cummax and cummin keep a logical array logical: M has A's type, their pages say)
+    oc = "double" if cls == "char" or cls == "logical" and name not in ("cummax", "cummin") else cls
     A = _farr(x, name)
     if cls == "single":
         # (running sums and products of single accumulate in single, as sum and prod do)
@@ -8806,6 +8819,8 @@ def reshape_(x, *args):
     t = type(x)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr:
         return x._like([cp(e) for e in x.a], d)
+    if getattr(x, "mclass", None) in _DATE_CLASSES:
+        return x._like(x.a, d)
     r = _arr(x).reshape(_stored(d)).copy()
     return Char(r) if t is Char else _box(r)
 
@@ -8821,11 +8836,22 @@ def squeeze_(x):
     return reshape_(x, np.array([float(v) for v in nd]).reshape((len(nd), 1)))
 
 
+_DATE_CLASSES = ("datetime", "duration", "calendarDuration")
+
+
 @_bs("permute")
 def permute_(x, order):
     o = [int(v) - 1 for v in _arr(order).reshape(-1)]
     nd = len(o)
     d = list(_dims(x)) + [1] * (nd - len(_dims(x)))
+    if type(x) is Str:
+        return x
+    if type(x) in (Cell, Struct, StrArr, ObjArr) or getattr(x, "mclass", None) in _DATE_CLASSES:
+        # (a container: its elements' places permuted)
+        at = np.transpose(np.arange(_numel(x), dtype=np.int64).reshape(tuple(reversed(d))),
+                          [nd - 1 - o[nd - 1 - ax] for ax in range(nd)])
+        k, shape = _contig(at).reshape(-1), _canon_dims(tuple(reversed(at.shape)))
+        return x._like(x.a[k] if isinstance(x, ValueObj) else [cp(x.a[i]) for i in k.tolist()], shape)
     a = _arr(x).reshape(tuple(reversed(d)))
     # (MATLAB dimension k is stored axis nd-1-k)
     axes = [nd - 1 - o[nd - 1 - ax] for ax in range(nd)]
@@ -12385,7 +12411,8 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             # (a file on the search path before the built-in of its name, as the function that runs: 2, Codex round
             # 1 on #9949)
             return 2.0
-        if kind in (None, "builtin") and n in _B:
+        if kind in (None, "builtin") and (n in _B or n in ("clear", "clearvars", "exist", "who", "whos", "which", "run")):
+            # (the last ones: the compiler's own)
             return 5.0
         if kind == "dir" or kind == "file" or kind is None:
             import os
@@ -14573,6 +14600,12 @@ for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart
            "trimdata", "resize", "allfinite"):
     _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
 
+# (lib/_matlab_everyday.py: lazy too)
+for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
+           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
+           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
+    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
+
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
@@ -14925,7 +14958,7 @@ _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
 _lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
 _lazy_family("_matlab_text", ("strtok", "base2dec"))
-_lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf"))
+_lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf", "textscan"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 # (lib/_matlab_more.py, split, replace, pad and the others, dec2bin, sub2ind, ind2sub, mat2cell: lazy, in the chunk
 # matlab-text (web/lib-chunks.mts), imported by the first call of one of its built-ins)

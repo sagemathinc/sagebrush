@@ -10,7 +10,7 @@ use crate::func::pi_multiple;
 use crate::num::Num;
 
 #[derive(Clone, PartialEq)]
-enum Dir {
+pub enum Dir {
     /// a number of absolute value 1: 1 is +oo, -1 is -oo
     To(Expr),
     Unsigned,
@@ -35,7 +35,7 @@ pub fn directed(e: &Expr) -> Option<&Expr> {
     }
 }
 
-fn infinite(d: Dir) -> Expr {
+pub fn infinite(d: Dir) -> Expr {
     match d {
         Dir::Unsigned => constant(Const::UnsignedInfinity),
         Dir::To(d) if d.is_one() => infinity(),
@@ -204,7 +204,7 @@ pub fn arith(op: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 }
                 indeterminate("0 * infinity");
             }
-            (directed(b).is_some() && plain(a)).then(zero)
+            (plain(a) && !is_nan(a)).then(zero)
         }
         "pow" => {
             let d = directed(a)?;
