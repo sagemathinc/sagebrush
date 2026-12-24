@@ -10444,6 +10444,8 @@ newBuiltinModule("_numpy", (m) => {
       // (the shape as it is now: a.shape = () leaves nothing to index, which ends it, as NumPy's IndexError does)
       if (!(i < a.shape[0])) {
         this.done = true;
+        // (the array let go at the end, as NumPy's iterator does)
+        this.o = null;
         return Obj.DONE;
       }
       const v = this.num ? (a.shape.length === 1 ? pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]) : getitem(a, i))

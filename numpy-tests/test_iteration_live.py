@@ -128,7 +128,7 @@ for make in (lambda: array.array("i", [1, 2, 3, 4]), lambda: array.array("d", [1
         if i == 0:
             a[-1] = 9
             a[1] = 8
-    print(type(a).__name__, type(iter(a)).__name__, out)
+    print(type(a).__name__, type(iter(a)), type(iter(a)).__module__, out)
 a = array.array("i", [1, 2])
 out = []
 for x in a:

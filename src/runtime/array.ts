@@ -108,7 +108,7 @@ class ArrayIter {
     return DONE;
   }
 }
-Ty.iteratorType("arrayiterator", ArrayIter);
+Ty.iteratorType("arrayiterator", ArrayIter).$module = "array";
 
 export function arrayGetitem(o: PyArray, k: any): any {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) return o.get(k);
