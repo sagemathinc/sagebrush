@@ -8,7 +8,7 @@
 // view's read marks (a chat's `reader`) are merged by their own rules: none made in either tab is lost.
 //   bun web/workspace/agent-chat/test-thread-store.mjs
 const { mergeThread, mergeEntries } = await import("./thread-merge.ts");
-const { ChatStore, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
+const { ChatStore, broadcastChannel, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
 const { mergeSeq } = await import("./thread-merge.ts");
 
 const results = [];
@@ -30,6 +30,22 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   check(JSON.stringify(shape(m1)) === JSON.stringify(["u:one", "t:t1(1,completed)", "u:two", "t:t2(1,completed)"]), "a stale copy merged with the full one: every entry, in order, each turn its further copy", shape(m1));
   check(JSON.stringify(shape(m2)) === JSON.stringify(shape(m1)), "…the same either way round", shape(m2));
   check(m1.agent_seq === 9 && m2.agent_seq === 9 && m1.agent_instance === "I", "…the agent's log cursor the further one", [m1.agent_seq, m2.agent_seq]);
+  {
+    // (an open model's working folder: its name, the clear it was named at, the folders before it and the files opened
+    //  again are one copy's, never some of each)
+    const line = (id) => user(id, "Context cleared", { mode: "note", marker: "context-cleared" }), es = [user("u1", "one"), line("c1"), line("c2")];
+    const F = (omFolder, omFolderAt, omOld, omBack) => ({ ...(omFolder ? { omFolder } : {}), ...(omFolderAt === undefined ? {} : { omFolderAt }), ...(omOld ? { omOld } : {}), ...(omBack ? { omBack } : {}) });
+    const f0 = F("/A/one", "", []), f1 = F("/A/two", "c1", ["/A/one"]), f2 = F("/A/three", "c2", ["/A/one", "/A/two"]), f1b = F("/A/two", "c1", ["/A/one"], { at: "c1", paths: ["/A/one/x"] }), other = F("/A/four", "c1", ["/A/one", "/A/0"]);
+    const folderOf = (t) => F(t.omFolder, t.omFolderAt, t.omOld, t.omBack), T = (f) => thread("x", es, f), fm = (b, m, t) => folderOf(mergeThread(b && T(b), T(m), T(t)));
+    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1b, f2], ["both: the later clear's, theirs", f0, f1b, f2, f2], ["both at one clear: mine", f0, other, f1b, other], ["no base: the later clear's", null, f2, f1b, f2], ["no base, one clear: theirs", null, other, f1b, f1b], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, {}]];
+    const off = want.filter(([, b, m, t, w]) => JSON.stringify(fm(b, m, t)) !== JSON.stringify(w)).map(([n, b, m, t]) => [n, fm(b, m, t)]);
+    check(off.length === 0, "an open model's working folder and what goes with it: from one copy", off);
+    // (but the files opened again since the last clear: both copies', whichever's folder it is, each once)
+    const b = (at, ...paths) => ({ at, paths }), g = F("/A/three", "c2", ["/A/one", "/A/two"], b("c2", "/A/one/x")), h = F("/A/two", "c1", ["/A/one"], b("c2", "/A/two/y", "/A/one/x")), k = F("/A/two", "c1", ["/A/one"]);
+    const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/one/x", "/A/two/y"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
+    const bad = backs.map(([o, m, t, w]) => [fm(o, m, t), w]).filter(([r, w]) => r.omFolder !== "/A/three" && r.omFolderAt !== "c1" || JSON.stringify(r.omBack) !== JSON.stringify(b("c2", ...w)));
+    check(bad.length === 0, "…the files opened again since the last clear: both copies'", bad);
+  }
   // (each copy has messages the other lacks: all of them, each after what it followed)
   const a = thread("x", [user("u1", "one"), user("a2", "from A"), turn("t1", ["x"])]);
   const b = thread("x", [user("u1", "one"), turn("t1", ["x", "y"]), user("b3", "from B")]);
@@ -634,6 +650,68 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   const I2 = await tab(envI);
   seen.push(texts(I.x("J") ?? { entries: [] }).join(), texts(I2.x("J") ?? { entries: [] }).join());
   check(seen.at(-1) === "first,last" && seen.at(-2) === "first,last" && seen.every((x) => x === "" || x === "first,last"), `the journal written on ${order}: \`last\` never lost, on every reopen that has the chat`, seen);
+}
+
+{
+  // A page whose chats were read early, as its HTML was parsed, and whose bundle came late: a chat another tab deleted,
+  // and one it wrote in, between the two. The early read's channel heard both, and the store goes on with it
+  const early = async (env) => {
+    const ch = env.bus.make(), bc = { postMessage: (m) => ch.post(m), onmessage: null }, heard = [];
+    ch.listen((m) => bc.onmessage?.({ data: m }));
+    bc.onmessage = (e) => heard.push(e.data);
+    const readAt = Date.now(), recs = await env.backend.all();
+    await sleep(5);
+    return { readAt, recs, channel: () => broadcastChannel("t", { channel: bc, heard }) };
+  };
+  const late = (env, e, extra = {}) => ({ ...env, session: kv(), tab: "late" + Math.random(), readAt: e.readAt, changed: () => {}, failed: () => {}, ...extra });
+  const two = async () => {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, A = await tab(env);
+    A.state.threads.push(thread("X", [user("x1", "one"), user("x2", "two")]), thread("Y", [user("y1", "hi")]));
+    await A.store.flush();
+    return { env, A };
+  };
+  {
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    A.x("Y").entries.push(user("y2", "said meanwhile"));
+    await A.store.flush();
+    const removed = [], s = ChatStore.openNow(late(env, e, { channel: e.channel(), changed: (_i, r) => removed.push(...r) }), e.recs);
+    const st = s.loaded;
+    s.attach(st);
+    await sleep(80);
+    const after = await stored(env, "X");
+    check(!st.threads.some((t) => t.id === "X") && removed.join() === "X" && after.deleted !== undefined, "chats read early, one deleted in another tab before the store began: gone here too", { ids: st.threads.map((t) => t.id), removed });
+    check(st.threads.find((t) => t.id === "Y")?.entries.map((x) => x.text).join() === "hi,said meanwhile", "…and what that tab wrote in another chat meanwhile: here", st.threads.find((t) => t.id === "Y"));
+    A.x("Y").entries.push(user("y3", "later"));
+    await A.store.flush();
+    await sleep(80);
+    check(st.threads.find((t) => t.id === "Y")?.entries.length === 3, "…and what it writes from then on");
+  }
+  {
+    // (changed here before this tab heard of the deletion: never written back)
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    await A.store.flush();
+    await sleep(5);
+    const s = ChatStore.openNow(late(env, e, { channel: null }), e.recs), st = s.loaded;
+    s.attach(st);
+    st.threads.find((t) => t.id === "X").pinned = true;
+    s.save(st);
+    await s.flush();
+    check((await stored(env, "X")).deleted !== undefined && !st.threads.some((t) => t.id === "X"), "…pinned here before it was heard: still deleted, its messages never back in the store", await stored(env, "X"));
+  }
+  {
+    // (that tab closed as its write went through: its journal says the write is done, which the early read hasn't seen)
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    A.store.save(A.state);
+    A.store.pagehide();
+    await sleep(20);
+    const journal = [...env.local.m.keys()].find((k) => k.startsWith(JOURNAL_PREFIX));
+    if (!journal) env.local.setItem(JOURNAL_PREFIX + "gone", JSON.stringify({ at: Date.now(), tab: [...env.backend.meta.map.keys()].find((k) => k.startsWith("tab:")).slice(4), seq: 1, items: [], deleted: [{ id: "X", at: Date.now() }] }));
+    const s = await ChatStore.open(late(env, e, { channel: null, initial: e.recs }));
+    check(s.loaded.threads.every((t) => t.id !== "X") && s.loaded.threads.some((t) => t.id === "Y"), "…deleted by a tab that closed at once: gone here", s.loaded.threads.map((t) => t.id));
+  }
 }
 
 {

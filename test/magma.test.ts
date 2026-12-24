@@ -709,7 +709,7 @@ test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := map< A -> B | x :-> (function(y) return y; end function)(x) >;"), /_m\._not_supported\("a function expression inside a map rule"/);
 });
 
-test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit, and Python's sys.exit() or sys.exit(0), only end theirs", async () => {
+test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit ends it quietly; Python's sys.exit always fails its cell", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -730,15 +730,16 @@ test("notebook session: a Magma cell's error fails its cell, said as Magma says 
   for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i][0], ...cells[i][1] });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
-  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, false, false, true, true, false]);
+  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, true, true, true, true, false]);
   assert.equal(out(1, "stdout"), "42\n");
   assert.match(out(2, "stdout"), /User error: Identifier 'NotAnIntrinsic' has not been declared or assigned/);
-  assert.match(out(3, "stdout"), /Runtime error: no/);
+  assert.equal(out(3, "stdout"), "Runtime error: no\n");
+  assert.equal(out(3, "stderr"), "");
   assert.match(out(4, "stdout"), /Runtime error/);
   assert.match(out(5, "stderr"), /User error: bad syntax/);
   assert.equal(out(6, "stdout"), "43\n");
   assert.equal(out(7, "stdout"), "before\n");
-  assert.equal(out(10, "stderr"), "a message\n");
+  assert.equal(out(10, "stderr"), "SystemExit: a message\n");
   // (the session goes on, x as it was)
   assert.equal(out(11, "stdout"), "42\n");
 });
@@ -783,14 +784,14 @@ test("notebook session: an exit status as text is at most 4096 characters, and o
   await s.handle({ id: 3, code: "print('after')" });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const done = (id: number) => msgs.find((m) => m.id === id && m.done);
-  assert.equal(out(1, "stderr"), "x".repeat(4096) + "… (995904 more characters)\n");
+  assert.equal(out(1, "stderr"), "SystemExit: " + "x".repeat(4096) + "… (995904 more characters)\n");
   assert.ok(done(1)?.error);
-  assert.equal(out(2, "stderr"), "(an exit status that could not be written as text)\n");
+  assert.equal(out(2, "stderr"), "SystemExit: (an exit status that could not be written as text)\n");
   assert.ok(done(2)?.error, "it ends, failed");
   assert.equal(out(3, "stdout"), "after\n");
 });
 
-test("notebook session: an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
+test("notebook session: at the Console an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -800,7 +801,7 @@ test("notebook session: an exit status is an integer or not by its Python type (
     // (an int subclass's __bool__ is not asked: its integer as stored is the status, CORR-AD9-1)
     "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(3))", "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(0))",
     "import sys\nclass Bad(int):\n    def __bool__(self): raise RuntimeError('no')\nsys.exit(Bad(0))"];
-  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i] });
+  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], repl: true });
   const err = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stderr").map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
   // (as CPython: a float is no integer status, written; an integer, however large, is not written; True is 1, False 0)
@@ -1730,8 +1731,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   assert.equal(grid, "RngIntElt\n0\n".repeat(18) + "end\n", grid);
   // (two emptied sets of different number fields, or one and a set Magma
   // finds no universe with, are Magma's error, never the left one's field;
-  // integers and rationals go into it; a mix Magma resolves by a larger
-  // structure, Z[u] with Q[t], refused, not guessed: the correctness review CORR-011-1)
+  // integers and rationals go into it; Z[u] with Q[t] meet in
+  // Q[t], as Magma has it: the correctness review CORR-011-1)
   const two = "P<t>:=PolynomialRing(Rationals()); K<a>:=NumberField(t^2-2); L<b>:=NumberField(t^2-3); S:={a}; T:={b}; Exclude(~S,a); Exclude(~T,b); ";
   const bad = ["join", "meet", "diff", "sdiff"].flatMap((op) => [`R:=S ${op} T;`, `R:=T ${op} S;`]).concat(["R:=S join {b};", "R:={b} diff S;", "R:=S meet {b};", "R:=S join {GF(7)|};"]);
   for (const e of bad) {
@@ -1741,8 +1742,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   const good = run(["R:=S join S; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1}; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1/2}; Type(Setseq(R)[1]);",
     "R:=T sdiff {1}; Type(Setseq(R)[1]);"].map((e) => two + e).join("\n"));
   assert.equal(good, "FldNumElt\nFldNumElt\nFldNumElt\nFldNumElt\nend\n", good);
-  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T;");
-  assert.ok(mix.replace(/\s+/g, " ").includes("a set operation on an emptied set of a structure's elements and this other set is not supported yet"), mix);
+  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T; Universe(R) eq P; Include(~R,1/2); Type(Setseq(R)[1]); R:=T join S; Universe(R) eq P;");
+  assert.equal(mix, "true\nRngUPolElt\ntrue\nend\n", mix);
   // (a declared empty universe that is the witness's own structure, and
   // rationals into a real field or Q[y], keep it, as Magma's: checked
   // against Magma 2.18, the correctness review's narrowing on a4d77d7b)
