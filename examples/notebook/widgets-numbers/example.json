@@ -1,0 +1,16 @@
+{
+ "title": "Widgets 1: numbers and motion",
+ "summary": "Every numeric ipywidget: sliders, ranges, a log slider, number boxes, progress bars and Play, each driving a live result.",
+ "tags": [
+  "interactive",
+  "sagebrush"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "python",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

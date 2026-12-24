@@ -13,24 +13,30 @@ export { setImplied, registerPackageCommands } from "./engine/demo-machine.mjs";
 import {
   Engine, withChunks, installPythontex, once,
   declaresBeamer,
+  declaresExam,
   declaresFigures,
   declaresFrontmatter,
   declaresGeometry,
+  declaresMath,
   declaresNatbib,
   declaresTables,
+  declaresLengths,
   declaresRefNames,
   declaresSage,
 } from "./engine/pipeline.mjs";
 import {
   setKatex,
   installBeamer,
+  installExam,
   installFigures,
   installFrontmatter,
   installGeometry,
   installJournals,
   installDocNames,
+  installMathfix,
   installNatbib,
   installTables,
+  installLengths,
   installRefNames,
   installSageShow,
   installAlgorithms,
@@ -48,6 +54,7 @@ const ready = import(/* @vite-ignore */ new URL("sagebrush-math.js", self.locati
 // (beamer's code, engine/beamer.mjs: a chunk of its own beside this worker (same origin, the same dist/ as the worker
 //  itself), fetched once, when a render first says it needs it; a failed fetch stays failed until a reload)
 const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-beamer.js", self.location.href).href).then(installBeamer));
+const loadExam = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-exam.js", self.location.href).href).then(installExam));
 // (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
 // (journal classes' front matter, engine/frontmatter.mjs: a chunk of its own, fetched with KaTeX's when the class is
@@ -56,6 +63,8 @@ const loadFrontmatter = once(() => import(/* @vite-ignore */ new URL("sagebrush-
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
 // (the tables' code, engine/tables.mjs: the same, when the text has a table or a render meets one (needTables))
 const loadTables = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-tables.js", self.location.href).href).then(installTables));
+// (the lengths', engine/lengths.mjs: the same (needLengths))
+const loadLengths = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-lengths.js", self.location.href).href).then(installLengths));
 const loadAlgorithms = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-algorithms.js", self.location.href).href).then(installAlgorithms));
 // (geometry's options, engine/geometry.mjs: a chunk of its own, fetched with KaTeX's when the text loads geometry, else
 //  when a render says so (needGeometry))
@@ -72,6 +81,9 @@ const loadSageShow = once(() => import(/* @vite-ignore */ new URL("sagebrush-lat
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
 //  makes the .bbl from it; a failed fetch leaves the placeholder, as with no .bib)
 const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bib.js", self.location.href).href).then((m: any) => m.bblFor));
+// (the math fix-ups, engine/mathfix.mjs: a chunk of its own too, fetched with KaTeX's when the text uses what they are
+//  for (declaresMath), else when a render first has a formula KaTeX failed on or a command it doesn't know (needMath))
+const loadMath = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-math.js", self.location.href).href).then(installMathfix));
 // (the names of TeX Live's packages and LaTeX's commands, tex-names.ts: a chunk of its own, fetched when a render has a
 //  package the preview doesn't list or a command it doesn't know, and classify.mjs that uses them (names.ts); a failed
 //  fetch says the package as unsupported and the command as before)
@@ -83,17 +95,20 @@ self.onmessage = async (e: MessageEvent) => {
   const m = e.data || {};
   const echo = { doc: m.doc, rev: m.rev };
   try {
-    // (a document that declares beamer: its chunk fetched with KaTeX's, before the first render, so that render is the
-    //  only one; a failed fetch is withBeamer's below, the notice)
+    // (a document that declares beamer or exam: its chunk fetched with KaTeX's, before the first render, so that render is the
+    //  only one; a failed fetch is withChunks' below, the notice)
     const t0 = String(m.text ?? "");
     await Promise.all([
       ready,
       declaresBeamer(t0) && loadBeamer().catch(() => {}),
+      declaresExam(t0) && loadExam().catch(() => {}),
       declaresFigures(t0) && loadFigures().catch(() => {}),
       declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
+      declaresMath(t0) && loadMath().catch(() => {}),
       declaresNatbib(t0) && loadNatbib().catch(() => {}),
       declaresTables(t0) && loadTables().catch(() => {}),
+      declaresLengths(t0) && loadLengths().catch(() => {}),
       declaresRefNames(t0) && loadRefNames().catch(() => {}),
       declaresSage(t0) && loadSageShow().catch(() => {}),
     ]);
@@ -118,25 +133,30 @@ self.onmessage = async (e: MessageEvent) => {
     // (a table the text didn't declare, in an \input or made by a macro: its chunk first, and the inputs settled again with
     //  its cells read, as a \cite in one adds its entry to the .bbl and an overlay command asks for beamer)
     if (r.needTables && await loadTables().then(() => true, () => false)) r = settle(false);
-    const cited = hasBib ? JSON.stringify(r.cites?.keys) : "";
-    // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
+    const cited = hasBib ? JSON.stringify(r.cites) : "";
+    // (beamer's, PythonTeX's, exam's, the figures' and the math fix-ups' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
-    r = await withChunks(r, {
+    const chunks = (x: any) => withChunks(x, {
       beamer: loadBeamer,
       frontmatter: loadFrontmatter,
       pythontex: loadPythontex,
       algorithms: loadAlgorithms,
+      exam: loadExam,
       tables: loadTables,
+      lengths: loadLengths,
       figures: loadFigures,
       geometry: loadGeometry,
       journals: loadJournals,
       docnames: loadDocNames,
+      math: loadMath,
       natbib: loadNatbib,
       sageshow: loadSageShow,
       refnames: loadRefNames,
     }, () => eng.update(text, opts));
-    // (a \cite a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it)
-    if (hasBib && JSON.stringify(r.cites?.keys) !== cited) r = settle(false);
+    r = await chunks(r);
+    // (a \cite or \nocite{*} a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it, then the
+    //  chunks its new entry needs (a journal's name, a formula's fix-ups); this render has no notice of a chunk that failed: said again here)
+    if (hasBib && JSON.stringify(r.cites) !== cited) r = await chunks(settle(false));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)

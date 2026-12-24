@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** The Worker's script: `entry` (in this directory) bundled as the tests run it. */
 export function buildEntry(entry = "test-entry.ts") {
-  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 }
 
 /** Sharing's D1 migrations, every file in order, applied to `db`. */
@@ -98,7 +98,8 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
        * 2b-3), once each per socket and epoch, and get fgen 0, unless the message says `noClaim` (a test of claims) or
        * names its own fgen.  A claim is always answered, so its answer is awaited up to 30 s while the socket is open (a
        * slower one is logged, SLOW-CLAIM), unless the socket is told `revoked`; the request's own answer up to `o.wait` ms
-       * (default 3 s, then null).
+       * (then null): by default 30 s for a batch or a snapshot, which a loaded host can take seconds to commit, and 3 s
+       * for anything else.  A bound for a failure: an answer that comes sooner returns at once.
        */
       async ask(m, o = {}) {
         const answer = async (r, ms) => {
@@ -140,7 +141,7 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
         const send = () => {
           const r = ++req;
           s.send({ ...out, req: r });
-          return answer(r, o.wait ?? 3000);
+          return answer(r, o.wait ?? (out.t === "batch" || out.t === "snapshot" ? 30_000 : 3000));
         };
         return out.t === "batch" && sendBatch ? sendBatch(send) : send();
       },
@@ -152,11 +153,25 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
 
 // Only the cloud suite wraps the volume. Observe the pipe's rejections here too: workerd and Node are separate processes.
 const cloudEntry = `
-import { SyncVolume as Volume } from "./entry.mjs";
+import { SyncVolume as Volume, SyncAccount as Account } from "./entry.mjs";
 export { default } from "./entry.mjs";
 export * from "./entry.mjs";
 let unhandled = 0;
 addEventListener("unhandledrejection", () => unhandled++);
+export class SyncAccount extends Account {
+  /** (the next question of what a device is to the account goes unanswered) */
+  async testFailDevice() { this.failDevice = true; }
+  async cloudDevice(a) {
+    if (this.failDevice) { this.failDevice = false; throw new Error("no answer"); }
+    return super.cloudDevice(a);
+  }
+  /** (the next proof goes unanswered) */
+  async testFailProof() { this.failProof = true; }
+  async cloudProof(a) {
+    if (this.failProof) { this.failProof = false; throw new Error("no answer"); }
+    return super.cloudProof(a);
+  }
+}
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }
@@ -167,6 +182,14 @@ export class SyncVolume extends Volume {
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
+  /** (the next PUT of that key lands, and its answer is lost) */
+  async testLosePut(a) { this.losePut = a.suffix; }
+  /** (the next volume's row can't be written) */
+  async testFailIntent() { this.failIntent = true; }
+  async volumeIntent(a) {
+    if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
+    return super.volumeIntent(a);
+  }
   async testCorruptPut(a) { this.corruptPut = a.suffix; }
   bucket() {
     const b = super.bucket();
@@ -182,6 +205,11 @@ export class SyncVolume extends Volume {
       },
       list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
+        if (this.losePut && key.endsWith(this.losePut)) {
+          this.losePut = null;
+          await b.put(key, value, options);
+          throw new Error("the answer was lost");
+        }
         if (this.failPut && key.endsWith(this.failPut)) {
           this.failPut = null;
           throw new Error("put failed");

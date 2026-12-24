@@ -1,0 +1,26 @@
+# Sage 10.10. Coordinates refer to the original polynomial, including denominators.
+def err(f):
+    try: return f()
+    except Exception as e: return type(e).__name__
+x = polygen(QQ, 'x')
+K = NumberField(2*x^3-x/2+5, 'a')
+a = K.gen()
+b = 1/6-a/3+a^2/5
+print(list(b), b.vector(), vector(b), vector(a).base_ring(), b.vector().base_ring())
+print(a.denominator(), b.denominator(), K(0).denominator(), K(1/7).denominator())
+print(b.norm(K), b.trace(K=K), a.trace(QQ), a.norm(QQ), b.norm(), b.trace())
+print(K(3).norm(K=K), K(3).trace(K), K(3).norm(QQ), K(3).trace(QQ))
+print(a.galois_conjugates(K), K(3).galois_conjugates(K), a.galois_conjugates(QQ))
+print(err(lambda: a.galois_conjugates()))
+print(sorted([a,-a,a+1,K(0),a^2]), a < -a, -a < a, a > -a, -a > a, a <= a)
+R = NumberField(x^2-2,'r',embedding=-1.4)
+r = R.gen()
+print(sorted([r,-r,R(0),r+1]), r.galois_conjugates(R))
+print(r.norm(R), r.norm(QQ), err(lambda: r.trace(QQ)), err(lambda: r.trace(R)))
+J = NumberField(x^2+x+1,'j')
+j = J.gen()
+print(sorted([j,-j,J(0),j+1]), j.galois_conjugates(J))
+C = CyclotomicField(5,'z')
+print(C.gen().galois_conjugates(C))
+print([F.is_CM() for F in (J,R,K,C,CyclotomicField(2))])
+print([NumberField(f,'u').is_CM() for f in (x^4-2,x^4+1,x^6+x+1)])

@@ -72,9 +72,9 @@ test("a notebook or kernel cell (no recovery) still stops at its first error, an
   assert.doesNotMatch(undeclared.stdout, /\n2\n/);
   // one of Magma's intrinsics that Sagebrush lacks: said so, also when a
   // function reads it (where the function reads it), and never run
-  const lacking = run("function f(E) return HyperellipticCurve(E); end function;\nf(1);\n");
+  const lacking = run("function f(E) return K3Surface(E); end function;\nf(1);\n");
   assert.equal(lacking.status, 1);
-  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return HyperellipticCurve\(E\); end function;\n {24}\^\nUser error: 'HyperellipticCurve' is a Magma intrinsic not implemented in Sagebrush\n$/);
+  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return K3Surface\(E\); end function;\n {24}\^\nUser error: 'K3Surface' is a Magma intrinsic not implemented in Sagebrush\n$/);
   const runtime = run("1;\nerror \"stop\";\n2;\n");
   assert.equal(runtime.status, 1);
   assert.equal(runtime.stdout, "1\nRuntime error: stop\n");
@@ -1731,8 +1731,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   assert.equal(grid, "RngIntElt\n0\n".repeat(18) + "end\n", grid);
   // (two emptied sets of different number fields, or one and a set Magma
   // finds no universe with, are Magma's error, never the left one's field;
-  // integers and rationals go into it; a mix Magma resolves by a larger
-  // structure, Z[u] with Q[t], refused, not guessed: the correctness review CORR-011-1)
+  // integers and rationals go into it; Z[u] with Q[t] meet in
+  // Q[t], as Magma has it: the correctness review CORR-011-1)
   const two = "P<t>:=PolynomialRing(Rationals()); K<a>:=NumberField(t^2-2); L<b>:=NumberField(t^2-3); S:={a}; T:={b}; Exclude(~S,a); Exclude(~T,b); ";
   const bad = ["join", "meet", "diff", "sdiff"].flatMap((op) => [`R:=S ${op} T;`, `R:=T ${op} S;`]).concat(["R:=S join {b};", "R:={b} diff S;", "R:=S meet {b};", "R:=S join {GF(7)|};"]);
   for (const e of bad) {
@@ -1742,8 +1742,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   const good = run(["R:=S join S; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1}; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1/2}; Type(Setseq(R)[1]);",
     "R:=T sdiff {1}; Type(Setseq(R)[1]);"].map((e) => two + e).join("\n"));
   assert.equal(good, "FldNumElt\nFldNumElt\nFldNumElt\nFldNumElt\nend\n", good);
-  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T;");
-  assert.ok(mix.replace(/\s+/g, " ").includes("a set operation on an emptied set of a structure's elements and this other set is not supported yet"), mix);
+  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T; Universe(R) eq P; Include(~R,1/2); Type(Setseq(R)[1]); R:=T join S; Universe(R) eq P;");
+  assert.equal(mix, "true\nRngUPolElt\ntrue\nend\n", mix);
   // (a declared empty universe that is the witness's own structure, and
   // rationals into a real field or Q[y], keep it, as Magma's: checked
   // against Magma 2.18, the correctness review's narrowing on a4d77d7b)
@@ -2162,7 +2162,7 @@ test("an intrinsic Sagebrush lacks, captured by a function, never acts as a valu
   const cli = join(__dirname, "..", "src", "cli.js");
   const names: string[] = JSON.parse(spawnSync(process.execPath, [cli, "-c", "import json, _magma_docsearch as D; print(json.dumps(D.bound_names()))"], { encoding: "utf8" }).stdout);
   assert.ok(names.length > 100);
-  const X = "HyperellipticCurve";
+  const X = "K3Surface";
   // (each use in a function of its own, called; a marker before each)
   const uses = [
     ...names.flatMap((n) => [`${n}(${X})`, `${n}(1, ${X})`]),
@@ -2232,12 +2232,18 @@ test("BaseRing, CoefficientRing, CyclotomicField and a number field's Basis, as 
     [P + "M<w>:=CyclotomicField(7); [z, w];", "a collection of a cyclotomic field's elements and another cyclotomic field's element is not supported yet"],
     [P + "M<w>:=CyclotomicField(7); z eq w;", "of a cyclotomic field's element and an element of another cyclotomic field is not supported yet"],
     ["Basis(MaximalOrder(QuadraticField(5)));", "Basis of a RngQuad is not supported yet"],
-    ["ClassNumber(CyclotomicField(17));", "the class group or units of a cyclotomic field of degree more than 12 are not supported yet"],
+    // (of degree more than 12, answered only by the theorem below: h = 3 for
+    // 23 and 52, 2 for 39, and the units need the search)
+    ...["ClassNumber(CyclotomicField(23));", "ClassNumber(CyclotomicField(39));", "ClassNumber(CyclotomicField(52));", "ClassGroup(CyclotomicField(23));", "UnitGroup(CyclotomicField(17));", "Regulator(CyclotomicField(17));"].map((e): [string, string] =>
+      [e, "the class group or units of a cyclotomic field of degree more than 12 are not supported yet"]),
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end ") && !/Traceback|TypeError|ZeroDivision/.test(o), e + " => " + o);
   }
+  // (class number 1 by Masley and Montgomery's theorem, without a search:
+  // orders 17, 19 and 60, of degree 16, 18 and 16, and the largest, 84, of degree 24)
+  assert.equal(run("[ClassNumber(CyclotomicField(n)) : n in [17, 19, 60, 84]]; #ClassGroup(CyclotomicField(17));"), "[ 1, 1, 1, 1 ]\n1\nend\n");
 });
 
 test("a collection over a number field coerces its items as Magma's, declared or inferred, another cyclotomic field's where its field embeds (CORR-E65-1, CORR-E65-2)", () => {
@@ -2579,14 +2585,14 @@ test("a collection over a vector space is admitted by its total entries before a
   assert.deepEqual(lines, ["seq refused 0", "set refused 0", "append refused 0", "include refused 0", "insert refused 0", "index admitted 1", "assign refused 0", "fewer admitted " + k1], r.stdout + r.stderr);
 });
 
-test("IsIsomorphic as Magma's for quadratic fields and the symmetric and dihedral groups; its isomorphism refused", () => {
+test("IsIsomorphic as Magma's for number fields of any degree and the symmetric and dihedral groups; its isomorphism refused", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   // (the expected text is Magma 2.18's for the same lines; with false there is
   // no second value, as Magma's; with true Magma prints the isomorphism,
   // which Sagebrush refuses, so a true result is assigned before it is shown)
   const run = (src: string) => spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + "\n\"end\";\n", encoding: "utf8" }).stdout as string;
-  assert.equal(run("IsIsomorphic(QuadraticField(2), QuadraticField(3));\nb := IsIsomorphic(QuadraticField(5), QuadraticField(45)); b;\nb := IsIsomorphic(QuadraticField(-1), QuadraticField(-4)); b;\nP<x> := PolynomialRing(Rationals());\nb := IsIsomorphic(NumberField(x^2 - 5), QuadraticField(5)); b;\nb := IsIsomorphic(NumberField(x^2 + x + 1), QuadraticField(-3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(2)); b;\nb := IsIsomorphic(CyclotomicField(4), QuadraticField(-1)); b;\nb := IsIsomorphic(CyclotomicField(3), QuadraticField(-3)); b;\nb := IsIsomorphic(CyclotomicField(6), CyclotomicField(3)); b;\nb := IsIsomorphic(CyclotomicField(3), CyclotomicField(4)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), QuadraticField(2)); b;\nIsIsomorphic(CyclotomicField(5), QuadraticField(5));\nIsIsomorphic(Sym(4), Sym(5));\nIsIsomorphic(DihedralGroup(4), DihedralGroup(5));\nIsIsomorphic(Sym(4), DihedralGroup(12));\nIsIsomorphic(Sym(5), DihedralGroup(60));\nIsIsomorphic(Sym(3), DihedralGroup(4));\nb := IsIsomorphic(Sym(3), DihedralGroup(3)); b;\nb := IsIsomorphic(DihedralGroup(3), Sym(3)); b;\nb := IsIsomorphic(DihedralGroup(7), DihedralGroup(7)); b;\nb := IsIsomorphic(Sym(4), Sym(4)); b;\nb, f := IsIsomorphic(Sym(4), Sym(5)); b;\nb := IsIsomorphic(CyclotomicField(2), CyclotomicField(1)); b;\nIsIsomorphic(CyclotomicField(1), QuadraticField(2));"), "false\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nend\n");
+  assert.equal(run("IsIsomorphic(QuadraticField(2), QuadraticField(3));\nb := IsIsomorphic(QuadraticField(5), QuadraticField(45)); b;\nb := IsIsomorphic(QuadraticField(-1), QuadraticField(-4)); b;\nP<x> := PolynomialRing(Rationals());\nb := IsIsomorphic(NumberField(x^2 - 5), QuadraticField(5)); b;\nb := IsIsomorphic(NumberField(x^2 + x + 1), QuadraticField(-3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(2)); b;\nb := IsIsomorphic(CyclotomicField(4), QuadraticField(-1)); b;\nb := IsIsomorphic(CyclotomicField(3), QuadraticField(-3)); b;\nb := IsIsomorphic(CyclotomicField(6), CyclotomicField(3)); b;\nb := IsIsomorphic(CyclotomicField(3), CyclotomicField(4)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), QuadraticField(2)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 16)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 3)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 2)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 2)); b;\nIsIsomorphic(CyclotomicField(5), QuadraticField(5));\nIsIsomorphic(Sym(4), Sym(5));\nIsIsomorphic(DihedralGroup(4), DihedralGroup(5));\nIsIsomorphic(Sym(4), DihedralGroup(12));\nIsIsomorphic(Sym(5), DihedralGroup(60));\nIsIsomorphic(Sym(3), DihedralGroup(4));\nb := IsIsomorphic(Sym(3), DihedralGroup(3)); b;\nb := IsIsomorphic(DihedralGroup(3), Sym(3)); b;\nb := IsIsomorphic(DihedralGroup(7), DihedralGroup(7)); b;\nb := IsIsomorphic(Sym(4), Sym(4)); b;\nb, f := IsIsomorphic(Sym(4), Sym(5)); b;\nb := IsIsomorphic(CyclotomicField(2), CyclotomicField(1)); b;\nIsIsomorphic(CyclotomicField(1), QuadraticField(2));"), "false\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nend\n");
   const errs: [string, string][] = [
     ["x := IsIsomorphic(QuadraticField(2), Sym(3));", "Runtime error in 'IsIsomorphic': Bad argument types Argument types given: FldQuad[FldRat], GrpPerm"],
     ["x := IsIsomorphic(Rationals(), QuadraticField(2));", "Runtime error in 'IsIsomorphic': Bad argument types Argument types given: FldRat, FldQuad[FldRat]"],
@@ -2598,7 +2604,6 @@ test("IsIsomorphic as Magma's for quadratic fields and the symmetric and dihedra
     ["IsIsomorphic(Sym(3), DihedralGroup(3));", "the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet"],
     ["b, f := IsIsomorphic(Sym(3), Sym(3));", "the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet"],
     ["IsIsomorphic(QuadraticField(5), QuadraticField(20));", "the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet"],
-    ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x^3-2), NumberField(x^3-2));", "IsIsomorphic of number fields of degree more than 2 is not supported yet"],
     ["y := IsIsomorphic(VectorSpace(Rationals(),2), VectorSpace(Rationals(),2));", "IsIsomorphic of a ModTupFld and a ModTupFld is not supported yet"],
     // (Magma lowers a linear NumberField to the rationals: refused in both orders, the correctness review CORR-530-1)
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), QuadraticField(2));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
@@ -2885,12 +2890,16 @@ test("top-level GF's cold Conway search is bounded by ceil(1.1 C_max), C_max mea
   assert.deepEqual(fields.map(([p, n]) => p + "^" + n).sort(), domain.sort());
   assert.equal(fields.length, 555);
   const cmax = Math.max(...fields.map((f) => f[2]));
-  assert.deepEqual(fields.filter((f) => f[2] === cmax), [[11, 6, 594117177]]);
-  const cap = Math.floor((11 * cmax + 9) / 10);  // ceil(1.1 C_max), exactly
+  assert.deepEqual(fields.filter((f) => f[2] === cmax), [[11, 6, 594100799]]);
+  // the cap is ceil(1.1 * 594117177), GF(11^6)'s charge before the search for a
+  // cubic skipped candidates with the wrong constant term; it stays, so every
+  // field admitted then is admitted still, with ceil(1.1 C_max) below it
+  const cap = Math.floor((11 * 594117177 + 9) / 10);
   assert.equal(cap, 653528895);
+  assert.ok(cap >= Math.floor((11 * cmax + 9) / 10));
   // every field below the cap; those within 10% of it pinned
   assert.ok(fields.every((f) => f[2] < cap));
-  assert.deepEqual(fields.filter((f) => 10 * f[2] >= 9 * cap).sort((a, b) => a[2] - b[2]), [[3, 14, 593382146], [11, 6, 594117177]]);
+  assert.deepEqual(fields.filter((f) => 10 * f[2] >= 9 * cap).sort((a, b) => a[2] - b[2]), [[3, 14, 593382146], [11, 6, 594100799]]);
   const f = join(mkdtempSync(join(tmpdir(), "magma-conway-")), "check.py");
   writeFileSync(f, [
     "import _magma as m, _sage_ff as sff",
@@ -2926,10 +2935,10 @@ test("top-level GF's cold Conway search is bounded by ceil(1.1 C_max), C_max mea
     "sff._CONWAY.clear()",
     "for k, v in seed: sff._CONWAY[k] = list(v)",
     "b = [BIG]; sff._conway(2, 12, b); seeded = BIG - b[0]",
-    "print('seeded cheaper', 0 < seeded < 1770107)",
-    "attempt('short', 1770107 - 1)",
+    "print('seeded cheaper', 0 < seeded < 1770101)",
+    "attempt('short', 1770101 - 1)",
     "attempt('short-seeded', seeded - 1, seed)",
-    "attempt('exact', 1770107)",
+    "attempt('exact', 1770101)",
     "",
   ].join("\n"));
   // (the limits as a policy sets them, test/limits-finite.json: plan-c0 made the defaults unlimited)

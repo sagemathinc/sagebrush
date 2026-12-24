@@ -1933,7 +1933,7 @@ const tsapi = require("typescript-api");
  * version and its reviewed importers.  A TRUSTED boundary: the census does not walk into them, and a listed package
  * could itself import files of this tree, so the list is what the census checks, not proof of all Bun bundles. */
 const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }> = {
-  "marked": { version: "18.0.14", importers: ["web/board/svg.ts"] },
+  "marked": { version: "18.0.14", importers: ["web/board/svg.ts", "web/markdown-lexer.ts"] },
   "mathjax-full": { version: "3.2.2", importers: ["src/board-math.ts"] },
   // (`sagebrush latex`'s math: src/latex-cli.ts, in its own lazily loaded file, LAZY_REVIEWED below)
   "katex": { version: "0.19.0", importers: ["src/latex-cli.ts"] },
@@ -1966,9 +1966,11 @@ const { builtinModules } = require("node:module");
 const REPO = join(__dirname, "..", "..");
 const FAKE = "web/notebook/remote-fake.js";
 const CANON_ENTRY = "require.main?.filename ?? process.argv[1]";
-/** The closure's reviewed dynamic-code sites: the compiler's generated accessors and numpy's kernels, each a
- * `new Function` over its own parameters with no module in reach; their count per file, exactly (any other fails). */
-const DYNAMIC_REVIEWED: Record<string, number> = { "src/runtime/index.ts": 1, "src/runtime/numpy.ts": 3, "src/runtime/object.ts": 4 };
+/** The closure's reviewed dynamic-code sites: the compiler's generated accessors, numpy's kernels and the JIT's
+ * specialisations (src/jit/emit-js.ts: one `new Function("H", "INTR", "K", src)`, src emitted from the typed IR,
+ * reaching only the helpers H, INTR and K passed in), each a `new Function` over its own parameters with no module
+ * in reach; their count per file, exactly (any other fails). */
+const DYNAMIC_REVIEWED: Record<string, number> = { "src/runtime/index.ts": 1, "src/runtime/numpy.ts": 3, "src/runtime/object.ts": 4, "src/jit/emit-js.ts": 1 };
 /** The function declaration a node is in, or null. */
 function enclosingFn(n: any): any {
   for (let p = n.parent; p; p = p.parent) if (tsapi.isFunctionDeclaration(p)) return p;
