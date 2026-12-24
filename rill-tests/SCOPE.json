@@ -381,7 +381,9 @@
   "rill-tests/graphics/test_11.R",
   "rill-tests/graphics/test_12.R",
   "rill-tests/graphics/test_13.R",
-  "rill-tests/graphics/test_15.R"
+  "rill-tests/graphics/test_15.R",
+  "rill-tests/distributions/test_7.R",
+  "rill-tests/distributions/test_13.R"
  ],
  "format": 1,
  "note": "The case files the Rill corpus replay covers (design/rill.md §7; grader's conditions, Nov 7): whole files, never a held-out one; the scope only grows, and a removal needs a stated reason in its PR."
