@@ -550,7 +550,15 @@ def cat(vals, dim):
     parts = [v for v in vals if _m._numel(v) != 0]
     if not parts:
         v = next(v for v in vals if type(v) is Sparse)
-        return v
+        dims = [_m._dims(x) for x in vals if tuple(_m._dims(x)) != (0, 0)]
+        if not dims:
+            return v
+        # (their sizes joined; of sizes that do not fit, 0-by-0)
+        m, n = (0, 0) if not _m._empties_fit(vals, dim) else (sum(d[0] for d in dims), dims[0][1]) if dim == 1 else \
+            (dims[0][0], sum(d[1] for d in dims))
+        none = np.zeros(0, dtype=np.int64)
+        r = make(m, n, none, none, np.zeros(0, dtype=bool if cls == "logical" else np.float64))
+        return _cast(r, cls) if cls != "logical" else r
     mats = [_as_sparse(v) for v in parts]
     for A in mats[1:]:
         if (dim == 2 and A.m != mats[0].m) or (dim == 1 and A.n != mats[0].n):
