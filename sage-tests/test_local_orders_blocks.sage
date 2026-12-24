@@ -77,3 +77,19 @@ for nm in ('float16', 'float32', 'float64', 'longdouble', 'complex64', 'complex1
         c = complex if nm[0] == 'c' else float
     row("NumPy %s" % nm, lambda: (blk(A, c(1.5)), blk(c(1.5), B)))
 row("NumPy bool", lambda: blk(A, np.bool_(True))); row("NumPy array", lambda: blk(A, np.array([1.5]))); row("NumPy float32", lambda: blk(A, np.float32(1/3)))
+# membership over a ring that isn't a field: 2*x reduces no x.  Each value is Sage's; a refusal counts as right, since
+# there is no algorithm here yet for a basis with a leading coefficient that is no unit.
+def right(f, value):
+    try:
+        return bool(f()) == value
+    except NotImplementedError:
+        return True
+for n in (4, 6, 9):
+    for o in ('negdegrevlex', 'negdeglex', 'neglex'):
+        R = PolynomialRing(Zmod(n), 'x,y', order=o); x, y = R.gens(); a = 3 if n == 9 else 2
+        for gens in ([a*x, y], [a*x + a*x*y, y]):
+            I = R.ideal(gens)
+            print(n, o, [right(lambda: f in I, v) for f, v in ((x, False), (a*x, True), (x^2, False), (y, True), (a*x*y, True), (x + y, False), (R(1), False), (R(a), False), (R(0), True))],
+                  right(lambda: R.ideal(x) <= I, False), right(lambda: R.ideal(a*x) <= I, True))
+        J = R.ideal(x, y)
+        print(n, o, x in J, x + a*y in J, R(1) in J, R(a) in J)

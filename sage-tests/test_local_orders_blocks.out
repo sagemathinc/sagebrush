@@ -172,3 +172,30 @@ NumPy uint8 | (([1/2, 1], Rational Field, ['Rational Field']), ([1, 1], Integer 
 NumPy bool | ERR ValueError
 NumPy array | ERR ValueError
 NumPy float32 | ([0.5, 0.3333333432674408], Real Double Field, ['Real Double Field'])
+4 negdegrevlex [True, True, True, True, True, True, True, True, True] True True
+4 negdegrevlex [True, True, True, True, True, True, True, True, True] True True
+4 negdegrevlex True True False False
+4 negdeglex [True, True, True, True, True, True, True, True, True] True True
+4 negdeglex [True, True, True, True, True, True, True, True, True] True True
+4 negdeglex True True False False
+4 neglex [True, True, True, True, True, True, True, True, True] True True
+4 neglex [True, True, True, True, True, True, True, True, True] True True
+4 neglex True True False False
+6 negdegrevlex [True, True, True, True, True, True, True, True, True] True True
+6 negdegrevlex [True, True, True, True, True, True, True, True, True] True True
+6 negdegrevlex True True False False
+6 negdeglex [True, True, True, True, True, True, True, True, True] True True
+6 negdeglex [True, True, True, True, True, True, True, True, True] True True
+6 negdeglex True True False False
+6 neglex [True, True, True, True, True, True, True, True, True] True True
+6 neglex [True, True, True, True, True, True, True, True, True] True True
+6 neglex True True False False
+9 negdegrevlex [True, True, True, True, True, True, True, True, True] True True
+9 negdegrevlex [True, True, True, True, True, True, True, True, True] True True
+9 negdegrevlex True True False False
+9 negdeglex [True, True, True, True, True, True, True, True, True] True True
+9 negdeglex [True, True, True, True, True, True, True, True, True] True True
+9 negdeglex True True False False
+9 neglex [True, True, True, True, True, True, True, True, True] True True
+9 neglex [True, True, True, True, True, True, True, True, True] True True
+9 neglex True True False False

@@ -55,6 +55,10 @@
   "class": "none",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__contains__ :: raise NotImplementedError(\"membership in this ideal in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._equal_over_ring :: except (NotImplementedError, ZeroDivisionError): #0": {
   "class": "none",
   "owner": "ideals/varieties",

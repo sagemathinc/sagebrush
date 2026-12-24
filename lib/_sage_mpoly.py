@@ -6202,6 +6202,9 @@ class MPolynomialIdeal:
                 return self._local_contains(f)
             import _sage_mpoly_more
             G, D = list(self._groebner()), None
+            if not all(R._base(g._leading()[1]).is_unit() for g in G):
+                # (2*x reduces no x: with y in the ideal too, x was called an element)
+                raise NotImplementedError("membership in this ideal in a local term order over %s is not available in sagebrush yet" % (R._base,))
             if R._order._name in _sage_mpoly_more._DEGREE_FIRST:
                 D = _sage_mpoly_more._high_degree([g._leading()[0] for g in G], R)
             return not _sage_mpoly_more.normal_form(f, G, D)._d
