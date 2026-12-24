@@ -465,14 +465,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     return isPerson(x.by) ? yours(p, x) : x.kind === "proposal" ? rule(p, x) : el("article", "post", { "data-post": x.id }, el("div", "by", {}, el("b", "", {}, nameOf(x.by)), el("span", "", {}, x.kind === "question" ? "a question from an agent" : "information from an agent"), time(x.at, when(x.at))), quote(x.text));
   }
   /** Run a call from a card: its buttons wait, what went wrong is said in it, and the thread is read again. */
-  async function act(p: Pane, card: HTMLElement, method: string, params: unknown, done?: (r: any) => string | void) {
+  async function act(p: Pane, card: HTMLElement, method: string | (() => Promise<Answer>), params: unknown, done?: (r: any) => string | void) {
     if (acting.has(card)) return false;
     // (its boxes stay as they were sent: words typed while it's saved would go with the draft)
     const bs = [...card.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")], ts = [...card.querySelectorAll("textarea")];
     const k = `${p.host}/${p.id}/${card.dataset.post}`;
     acting.add(card); saving.add(k); card.setAttribute("aria-busy", "true"); for (const d of card.querySelectorAll("details")) d.open = false;
     for (const b of bs) b.disabled = true; for (const t of ts) t.readOnly = true;
-    const r = await boards.call(p.host, method, params);
+    const r = await (typeof method === "string" ? boards.call(p.host, method, params) : method());
     // (another card of it, drawn since: as it is once this is known)
     if (pane !== p && pane?.host === p.host && pane.id === p.id) { const q = pane; setTimeout(() => { if (pane === q && q.t) drawPosts(q); }, 0); }
     acting.delete(card); saving.delete(k); card.removeAttribute("aria-busy"); for (const b of bs) b.disabled = false; for (const t of ts) t.readOnly = false;
@@ -521,23 +521,67 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.holds && draft(`${p.host}/${p.id}/${x.id}/text`)) edit(p, x, c, false);
     return c;
   }
+  /** A post as its host has it now, wherever in its thread it is and whether or not it still holds. */
+  async function postNow(p: Pane, id: string): Promise<Post | undefined> {
+    for (let q: { before?: string; max: number } = { max: 100 }; ; ) {
+      const r = await boards.call<{ posts: Post[]; more: boolean }>(p.host, "board.thread", { thread: p.id, ...q });
+      if (!("ok" in r)) return undefined;
+      const x = r.ok.posts.find((y) => y.id === id);
+      if (x || !r.ok.more || !r.ok.posts.length) return x;
+      q = { before: r.ok.posts[0].id, max: 500 };
+    }
+  }
   function edit(p: Pane, x: Post, c: HTMLElement, focus = true) {
     p.editing.add(x.id);
     const key = `${p.host}/${p.id}/${x.id}/`, clear = () => { for (const k of ["text", "until", "to", "was"]) draft(key + k, ""); };
     // (begun before it was changed elsewhere: what it says now is shown, as saving replaces that)
-    const was = draft(key + "was"), since = was && was !== String(x.version) ? el("p", "seen", {}, `It was changed since you began this. It says now: ${x.text}`) : null;
-    const text = el("textarea", "", { rows: 4, "aria-label": "The instruction", value: draft(key + "text") || x.text }), until = el("input", "", { type: "date", "aria-label": "Holds until (optional)", value: draft(key + "until") || dateOf(x.until) }), who = whom(p.host, () => x.scope!, x.to ?? [], () => keep(), key + "to");
-    const keep = () => { draft(key + "text", text.value); draft(key + "until", until.value); if (!draft(key + "was")) draft(key + "was", String(x.version)); };
+    const was = draft(key + "was"), ends = draft(key + "until"), since = el("div", "since", { hidden: true });
+    const text = el("textarea", "", { rows: 4, "aria-label": "The instruction", value: draft(key + "text") || x.text }), until = el("input", "", { type: "date", "aria-label": "Holds until (optional)", value: ends === "none" ? "" : ends || dateOf(x.until) }), whose = () => whom(p.host, () => x.scope!, x.to ?? [], () => keep(), key + "to");
+    let who = whose(), from = 0;
+    const same = (a: string[] = [], b: string[] = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    // (its box has each line's end as \n: a text that differs in those alone isn't changed)
+    const typed = () => text.value !== x.text.replace(/\r\n?/g, "\n");
+    // (only what differs is a change: whom it's for or its date put back is as nobody touched it. "none": the date taken out)
+    const keep = () => { draft(key + "text", text.value); draft(key + "until", until.value === dateOf(x.until) ? "" : until.value || "none"); if (same(who.to(), x.to)) draft(key + "to", ""); if (!draft(key + "was")) draft(key + "was", String(x.version)); };
     text.oninput = () => { keep(); grow(text); }; until.onchange = until.oninput = keep;
     const stop = () => { clear(); p.editing.delete(x.id); cards.delete(x.id); drawPosts(p); };
-    const save = () => {
+    const no = button("Cancel", () => { if (performance.now() >= from) stop(); }), yes = button("Save", () => save(), "btn primary");
+    /** Both texts, and whose stays: the person's choice. */
+    const ask = () => { since.replaceChildren(el("p", "seen", {}, "It was changed since you began this. It says now:"), el("div", "text words", {}, x.reads ?? x.text)); since.hidden = false; no.textContent = "Keep theirs"; yes.textContent = "Keep mine (replace theirs)"; };
+    const save = async () => {
+      // (the second click of a double click on Save is no answer to the question that came up there)
+      if (performance.now() < from) return;
       const to = who.to(), d = dateOf(x.until);
-      const what = { ...(text.value !== x.text ? { text: text.value } : {}), ...(JSON.stringify(to) !== JSON.stringify(x.to ?? []) ? { to } : {}), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
+      const what = { ...(typed() ? { text: text.value } : {}), ...(!same(to, x.to) ? { to } : {}), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
       if (!Object.keys(what).length) { stop(); return; }
-      void act(p, c, "board.edit", { post: x.id, ...what }, () => { clear(); return "Changed. Agents that had it get it again, marked as changed."; });
+      let now = undefined as Post | undefined;
+      const sent = await act(p, c, async () => {
+        const call = (w: object) => boards.call(p.host, "board.edit", { post: x.id, ...w }), { text: mine, ...rest } = what;
+        if (mine === undefined) return call(rest);
+        const r = await call({ ...what, seen: x.text });
+        if ("ok" in r || r.unsure) return r;
+        // (refused: it may read differently now; or an older host, which doesn't take `seen`: the page compares, just before.
+        //  Never with what the page has: that may be as old as what the change was begun from)
+        const older = r.no === "there's no field seen", m = await postNow(p, x.id);
+        if (!m) return { no: "Not saved: what it says now couldn't be read, so whether it was changed elsewhere isn't known. What you typed is kept." };
+        now = m;
+        if (now.text === x.text) return older ? call(what) : r;
+        // (these very words are there: saved by a call whose answer was lost)
+        if (now.text === mine) return Object.keys(rest).length ? call(rest) : { ok: {} };
+        return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
+      }, null, () => { clear(); return "Changed. Agents that had it get it again, marked as changed."; });
+      // (left, or cancelled, meanwhile: its draft is as that made it)
+      if (sent || pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return;
+      // (what the person typed and chose stays in its boxes; what they left alone is as it is now)
+      const kept = same(who.to(), x.to);
+      if (until.value === dateOf(x.until)) until.value = dateOf(now.until);
+      x = now;
+      if (kept) { draft(key + "to", ""); const w = whose(); who.el.replaceWith(w.el); who = w; }
+      keep(); ask(); from = performance.now() + 600;
     };
-    text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) save(); } else if (e.key === "Escape") { e.stopPropagation(); if (text.value === x.text) stop(); } };
-    c.replaceChildren(el("div", "by", {}, el("b", "", {}, "Change your instruction")), ...(since ? [since] : []), text, el("div", "opts", {}, who.el, el("label", "", {}, "Until ", until)), el("div", "acts", {}, el("span", "grow"), button("Cancel", stop), button("Save", save, "btn primary")));
+    text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) void save(); } else if (e.key === "Escape") { e.stopPropagation(); if (!typed()) stop(); } };
+    c.replaceChildren(el("div", "by", {}, el("b", "", {}, "Change your instruction")), since, text, el("div", "opts", {}, who.el, el("label", "", {}, "Until ", until)), el("div", "acts", {}, el("span", "grow"), no, yes));
+    if (was && was !== String(x.version)) ask();
     if (focus) { grow(text); text.focus(); } else requestAnimationFrame(() => grow(text));
   }
 

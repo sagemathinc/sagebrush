@@ -3391,20 +3391,22 @@ def _axes_style():
     css("axes.labelcolor", "label_color")
     css("xtick.color", "xtick_color")
     css("ytick.color", "ytick_color")
-    css("grid.color", "grid_color")
     tc = g("axes.titlecolor")
     if tc is None or tc == "auto":
         css("text.color", "title_color")  # (auto: the text's color)
     else:
         st["title_color"] = to_color(tc)
-    for key, opt in (("axes.linewidth", "frame_width"), ("grid.linewidth", "grid_width"), ("grid.alpha", "grid_alpha")):
+    for key, opt in (("axes.linewidth", "frame_width"),):
         if g(key) is not None:
-            st[opt] = float(g(key))
-    ls = g("grid.linestyle")
-    if ls is not None:
-        st["grid_dash"] = _dash(ls, st.get("grid_width", 0.8))
+            st[opt] = float(g(key)) * PT  # (points, drawn in pixels)
+    if any(g(k) is not None for k in ("grid.color", "grid.linewidth", "grid.alpha", "grid.linestyle")):
+        from matplotlib._grid import rc_style
+        st.update(rc_style())
     if rcParams["axes.grid"]:
         st["grid"] = True
+        if (rcParams["axes.grid.axis"], rcParams["axes.grid.which"]) != ("both", "major"):
+            from matplotlib._grid import rc_state
+            st["_grid_on"] = rc_state()
     if rcParams["axes.axisbelow"] is False:
         st["grid_above"] = True
     elif rcParams["axes.axisbelow"] == "line":
@@ -6643,6 +6645,11 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
+        # (grid_color, grid_alpha, grid_linewidth, grid_linestyle...: the grid lines' style)
+        gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
+        if gs or kw.get("reset"):
+            from matplotlib import _grid
+            _grid.tick_params(self, axis, which, _grid.changes(gs), kw.get("reset"))
         for a in ("x", "y"):
             if axis not in (a, "both"):
                 continue
@@ -7044,8 +7051,10 @@ class Axes:
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
         for ax in self._group("x"):
-            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos", "_xsubs"):
                 ax._opts.pop(k, None)
+            if s == "log" and kw.get("subs") is not None:
+                ax._opts["_xsubs"] = kw["subs"]  # (the minor ticks of each decade)
         self._group("x")[0].__dict__["_ticks_of_x"] = self._scale_owner("x")
         old = self._opts.get("xscale", "linear")
         if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_xview_auto", False):
@@ -7076,8 +7085,10 @@ class Axes:
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
         for ax in self._group("y"):
-            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos", "_ysubs"):
                 ax._opts.pop(k, None)
+            if s == "log" and kw.get("subs") is not None:
+                ax._opts["_ysubs"] = kw["subs"]  # (the minor ticks of each decade)
         self._group("y")[0].__dict__["_ticks_of_y"] = self._scale_owner("y")
         old = self._opts.get("yscale", "linear")
         if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_yview_auto", False):
@@ -7296,8 +7307,12 @@ class Axes:
         far = a == "x" and self._opts.get("xminor_labels") is False and bool(self._opts.get("_xminor_labels_other"))
         return [TickText(v, t, rot, a, far) for v, t in zip(pos, labs)]
 
-    def grid(self, visible=True, **kw):
-        self._opts["grid"] = bool(visible)
+    def grid(self, visible=None, which="major", axis="both", **kw):
+        """Grid lines at the ticks: visible (switched when neither it nor a style is given), which= "major", "minor" or
+        "both" ticks, axis= "x", "y" or "both", and the lines' style (color, linestyle, linewidth, alpha), kept for
+        the next call, as matplotlib's."""
+        from matplotlib import _grid
+        _grid.grid(self, visible, which, axis, kw)
 
     def _legend_handles(self):
         """The artists a legend can show, in matplotlib's order: the axes'
@@ -8035,7 +8050,7 @@ class Axes:
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (_frameon, which matplotlib's cla keeps); the ticks are drawn again)
-        self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
+        self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect", "exact")}
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
         self._style["_tick_weight"] = _rc_weights()
@@ -8357,6 +8372,9 @@ class Axes:
             # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
             if self._opts.get("_" + a + "sticky") and getattr(self, "use_sticky_edges", True):
                 o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
+        if o.get("grid") and ("_grid_state" in self._opts or "_grid_on" in self._style or "_grid_dash" in self._style):
+            from matplotlib import _grid
+            o["gridlines"] = _grid.drawn(self)
         # (set_axis_off, axis('off'): no grid or background patch either, as matplotlib's)
         if self._opts.get("_axis_off"):
             o["grid"] = False

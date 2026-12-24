@@ -40,9 +40,9 @@ process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_REQUESTS = join(home, "requests.jsonl");
 process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
-// (what the test does before one of the page's calls is answered)
+// (what the test does before one of the page's calls is answered; what it returns, if anything, is the answer)
 const before = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); return call0.call(this, name, raw, ctx); };
+VerbTable.prototype.call = async function (name, raw, ctx) { return (await before[name]?.(raw)) ?? call0.call(this, name, raw, ctx); };
 // (a clock the test can hold still: the board keeps the one there is as the host starts)
 const clock = Date.now; let still = 0;
 Date.now = () => still || clock();
@@ -299,6 +299,80 @@ try {
     await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(rank)); await has(MAIN, /being saved/, 5000);
     const box = await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`), bs = await ev(`[...document.querySelectorAll(${JSON.stringify(mine + " button")})].length`); go1(); delete before["board.edit"];
     ok("B-edit-reopened", shut && !box && bs === 0 && await has(mine, /alone, please\.[^]*changed just now/, 8000) && !(await ev(`!!document.querySelector(${JSON.stringify(mine + " textarea")})`)), "a change being saved, its thread left and opened again: nothing to type in until it's saved, then the new words", [shut, box, bs, await text(mine)]); }
+  // (changed in another browser while its editor is open here: said, both texts shown, nothing saved until one is chosen;
+  //  the same with a host that doesn't know `seen` yet)
+  for (const old of [false, true]) {
+    const id = old ? "B-edit-both-older" : "B-edit-both", post = (await read(rank))[0].id, theirs = `Theirs${old ? " again" : ""}: leave the archive folder alone.`, own = `Mine${old ? " again" : ""}: @builder has the empty matrix.`, T = mine + " textarea";
+    if (old) before["board.edit"] = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
+    await press("Edit", mine); await type(T, own);
+    await verb(c1, "board.edit", { post, text: theirs }); await press("Save", mine);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
+    ok(id, said && t.includes(theirs) && (await val(T)) === own && (await read(rank))[0].text === theirs, "a Save over words changed elsewhere since: it says so, shows the other text, keeps what was typed, and the other text still stands on the host", [said, t, await val(T), (await read(rank))[0]]);
+    await press("Keep mine", mine); await sleep(100);
+    ok(`${id}-twice`, (await read(rank))[0].text === theirs && (await val(T)) === own, "...the second click of a double click chooses nothing", (await read(rank))[0].text);
+    await sleep(700); await shot(id); await wide(); await press("Keep theirs", mine);
+    ok(`${id}-theirs`, await seen(`!document.querySelector(${JSON.stringify(T)})`, 5000) && (await text(mine)).includes(theirs) && (await read(rank))[0].text === theirs, "...Keep theirs: it stays as it is", await text(mine));
+    // (and again, theirs with another date, which stays when only the words are replaced)
+    const until = new Date(new Date().getFullYear() + 1, 5, 1, 23, 59, 59).getTime();
+    await press("Edit", mine); await type(T, own); await verb(c1, "board.edit", { post, text: `${theirs} Always.`, until }); await press("Save", mine);
+    await has(mine, /Not saved/, 5000); await sleep(700); await press("Keep mine", mine); await seen(`!document.querySelector(${JSON.stringify(T)})`, 5000);
+    const x = (await read(rank))[0];
+    ok(`${id}-mine`, x.text === own && x.until === until, "...Keep mine: the person's words replace it, and the date set elsewhere stays", x);
+    await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
+    delete before["board.edit"];
+  }
+  // (what the page compares with is the post as the host has it at that moment, not what the page read before: here each
+  //  change elsewhere is one the page hasn't heard of, and it isn't in the list of what holds either, as its date passed)
+  const T1 = mine + " textarea", D1 = mine + " input[type=date]", first = async () => (await read(rank))[0], olderHost = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
+  const setDate = (v) => ev(`(() => { const d = document.querySelector(${JSON.stringify(D1)}); d.value = "${v}"; d.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  const unheard = async (text) => { const x = H.board.person.get((await first()).id), r = H.board.person.change(x.id, { text, until: Date.now() + 100 }, { device: x.device }); if (!r.ok) throw new Error(r.why); await sleep(200); };
+  const closed = () => seen(`!document.querySelector(${JSON.stringify(T1)})`, 5000);
+  for (const old of [false, true]) for (const seenMine of [false, true]) {
+    const id = `B-edit-unheard${seenMine ? "-mine" : ""}${old ? "-older" : ""}`, theirs = `Theirs, unheard of (${id}).`, own = `Mine (${id}).`, post = (await first()).id, day = `${new Date().getFullYear() + 2}-03-04`;
+    if (old) before["board.edit"] = olderHost;
+    await press("Edit", mine); await type(T1, own); await setDate(day);
+    // (the very words typed here were there once, as the page has heard: they aren't now)
+    if (seenMine) { await verb(c1, "board.edit", { post, text: own }); await sleep(900); }
+    await unheard(theirs);
+    // (and it's further back in its thread than one answer goes)
+    before["board.thread"] = (raw) => { raw.max = 1; };
+    await press("Save", mine);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
+    delete before["board.thread"];
+    const x = await first();
+    ok(id, said && t.includes(theirs) && /Keep theirs/.test(t) && /Keep mine/.test(t) && (await val(T1)) === own && (await val(D1)) === day && x.text === theirs && x.holds === false, `a change elsewhere the page hasn't heard of${seenMine ? ", after one to the very words typed here" : ""}${old ? ", an older host" : ""}: the first Save shows both and saves neither`, [said, t, await val(T1), x]);
+    await sleep(700); await press("Keep mine", mine); const shut = await closed(), y = await first();
+    ok(`${id}-kept`, shut && y.text === own && y.holds === true, "...Keep mine: it's the person's words, and holds", y);
+    delete before["board.edit"];
+    await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
+  }
+  // (what it says now can't be read: said, and nothing is written)
+  for (const old of [false, true]) {
+    const was = await first(), own = `Mine, unchecked${old ? " there" : ""}.`;
+    await press("Edit", mine); await type(T1, own);
+    before["board.edit"] = old ? olderHost : (raw) => ("seen" in raw ? { error: { code: -32602, message: "it reads differently now than what you were shown: read it again" } } : undefined);
+    before["board.thread"] = () => ({ error: { code: -32000, message: "the board can't be read" } });
+    await press("Save", mine);
+    const said = await has(mine, /couldn't be read, so whether it was changed elsewhere isn't known\. What you typed is kept/, 5000); delete before["board.edit"]; delete before["board.thread"];
+    const x = await first();
+    ok(`B-edit-unread${old ? "-older" : ""}`, said && x.text === was.text && x.version === was.version && (await val(T1)) === own, "what the host has can't be read: nothing is saved, the words stay in their box, and that's said", [said, await text(mine), x]);
+    await press("Cancel", mine); await closed();
+  }
+  // (what was taken back, or taken out, is so after the thread was left too)
+  { const post = (await first()).id, away = async () => { await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); }, back = async () => { await click(row(rank)); await has(MAIN, /Change your instruction/, 5000); };
+    const words = "Leave the archive\r\nfolder alone.", end = new Date(new Date().getFullYear() + 1, 5, 1, 23, 59, 59).getTime();
+    await verb(c1, "board.edit", { post, text: words, until: end }); await has(mine, /archive[^]*folder alone/, 5000);
+    await press("Edit", mine); await setDate(`${new Date().getFullYear() + 1}-07-02`); await press("Save", mine); await closed();
+    { const x = await first(); ok("B-edit-date-alone", x.text === words && new Date(x.until).getMonth() === 6, "only the date changed: the words stay to the letter, their lines' ends too", x); }
+    await sleep(300); await press("Edit", mine); await type(T1, "With no end."); await setDate(""); await away(); await back();
+    const v = await val(D1); await press("Save", mine); await closed();
+    { const x = await first(); ok("B-edit-date-out", v === "" && x.text === "With no end." && x.until === undefined, "its date taken out, the thread left and opened again: still none, and none is saved", [v, x]); }
+    await sleep(300); await press("Edit", mine); await type(T1, "For whom it is for.");
+    const tick = () => ev(`(() => { const b = document.querySelector(${JSON.stringify(mine + " .whom input")}); b.click(); return true; })()`);
+    await ev(`(document.querySelector(${JSON.stringify(mine + " .whom")}).open = true)`); await seen(`!!document.querySelector(${JSON.stringify(mine + " .whom input")})`, 5000); await tick(); await tick();
+    await away(); await verb(c1, "board.edit", { post, to: ["docs"] }); await back(); await press("Keep mine", mine) || await press("Save", mine); await closed();
+    { const x = await first(); ok("B-edit-whom-back", x.text === "For whom it is for." && x.to?.join() === "docs", "whom it's for chosen and taken back, then narrowed elsewhere: it stays narrowed", x); }
+    await verb(c1, "board.edit", { post, to: [] }); await seen(`!/for @docs|@docs/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
   await has(mine, /1 of 3 agents have it/, 30000);
