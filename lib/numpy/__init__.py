@@ -4099,11 +4099,12 @@ def _around0(a, decimals=0, out=None):
         a = asarray(a)
     if out is not None:
         return _around_out(a, decimals, out)
-    if a.dtype.kind in "iub" and decimals >= 0:
+    dt = a.dtype
+    if dt.kind in "iub" and decimals >= 0:
         return a.copy() if a.ndim else a[()]
     r = _round_float(a, decimals)
-    if a.dtype.kind in "iu" or (decimals and not a.dtype.isnative):
-        r = r.astype(a.dtype)  # (an integer array stays one, and a byte-swapped one except at 0 decimals, as in NumPy)
+    if dt.kind in "iu" or (decimals and not dt.isnative):
+        r = r.astype(dt)  # (an integer array stays one, and a byte-swapped one except at 0 decimals, as in NumPy)
     return r if a.ndim else r[()]
 
 
@@ -4210,7 +4211,8 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     casting = kw.get("casting", "same_kind")
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
-    _general_dtype(kw.get("dtype"))
+    if kw:
+        _general_dtype(kw.get("dtype"))
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
     # Two-sided float clip keeps the input on equality (including its zero sign).
