@@ -381,11 +381,15 @@ test("Core API: a registry package's undeclared submodules aren't recorded; earl
   const reg = JSON.parse(readFileSync(join(ROOT, "packages/registry.json"), "utf8"));
   assert.ok(api.modules.mpmath, "mpmath, which pypi-mpmath declares, is recorded");
   assert.deepEqual(Object.keys(api.modules).filter((k) => k.startsWith("mpmath.")), [], "none of its undeclared submodules (mpmath.ctx_mp, mpmath.libmp, ...)");
-  const roots = Object.keys(reg.modules).filter((m) => m !== "mpmath");
+  assert.deepEqual(Object.keys(api.modules).filter((k) => k.startsWith("networkx.")), [], "none of networkx's either");
+  // (networkx is the later package: its own entry comes with the next stamp of the Core API)
+  const roots = Object.keys(reg.modules).filter((m) => m !== "mpmath" && m !== "networkx");
   const keys = Object.keys(api.modules).filter((k) => roots.some((r) => k === r || k.startsWith(r + "."))).sort();
   assert.deepEqual(keys, ["scipy.io", "scipy.io.matlab", "sortedcontainers", "sortedcontainers.sorteddict", "sortedcontainers.sortedlist", "sortedcontainers.sortedset", "tabulate"]);
-  const h = createHash("sha256").update(JSON.stringify(keys.map((k) => [k, api.modules[k]]))).digest("hex");
-  assert.equal(h, "2275c9889ccfaed2d0ffceeb5d24ea8e207b4c3e71743aad4ace47057188923a", "their recorded entries, byte for byte");
+  // (scipy.io has grown since: scripts/core-api-surface.mjs judges its additions, its names are looked at here)
+  for (const k of ["loadmat", "savemat", "whosmat"]) assert.ok(api.modules["scipy.io"].names[k], "scipy.io." + k + " is still recorded");
+  const h = createHash("sha256").update(JSON.stringify(keys.filter((k) => !/^scipy\.io(\.|$)/.test(k)).map((k) => [k, api.modules[k]]))).digest("hex");
+  assert.equal(h, "18d089dbea344d4f19cbd0dc2f9e4f55a23ed652da9100e47755ce8e0639f8de", "the others' recorded entries, byte for byte");
 });
 
 // Codex round 1 of PR #12708, mpmath 1.3.0's output (pure Python, CPython 3.14): from_man_exp's exponent takes
