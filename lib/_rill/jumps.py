@@ -2,7 +2,7 @@
 ends, a return() with no function of its own running (in a loop of the global environment, eval()'s and with()'s), and
 the end of the host's own stack in deeply nested evaluations."""
 
-from .eval import LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, RError, _Promise, _ReturnJump
+from .eval import LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, RError, _own_entry, _Promise, _ReturnJump
 from .values import NULL, Lang, Sym
 
 # (a return() in an argument, in a loop at top level, R 4.5.3.  Of the first, called with at least so many arguments, it
@@ -203,13 +203,19 @@ def returned(sess, e, val, konts):
     if sess.frame is not None and sess.frame.left:
         from .errors import context_call
         raise RError("no function to return from, jumping to top level", context_call(sess))
-    if sess.masked():
-        from .errors import context_call
-        err = RError("no function to return from, jumping to top level", context_call(sess, body=False))
-        err.callless = err.call is None
-        raise err
     jump = _ReturnJump(sess.frame, val, sess.visible)
-    if sess.scopes or sess.data_columns is not None:
+    jump.written = _own_entry(sess.scopes)
+    if sess.masked():
+        # (the call its error in a dplyr verb's argument is under: dplyr/mask.py's jumps)
+        from .errors import context_call
+        jump.call = context_call(sess, body=False)
+    if jump.written is not None:
+        if jump.written[1]:
+            raise jump
+        # (written in a with() that has ended, R 4.5.3: h <- with(list(y = 2), F(return(y))); h() is an error in h())
+        raise RError("no function to return from, jumping to top level", _argument_call(sess, konts))
+    if sess.data_columns is not None:
+        # (by_eval and in_variable end it)
         raise jump
     if sess.frame is None:
         outer, i, context = None, len(konts) - 1, False
@@ -226,6 +232,10 @@ def returned(sess, e, val, konts):
         if (k[1] if k[0] in ("closure", "closure_exit") else k[4] if k[0] == "environment" else
                 k[1][4] if k[0] == "eval_exit" else UNFORCED) is sess.frame:
             raise jump
+    from .withdata import NULLS
+    if (sess.frame, None) in NULLS:
+        # (a with(NULL, ...) that runs in the environment the return() is written in ends with it)
+        raise jump
     raise RError("no function to return from, jumping to top level", _argument_call(sess, konts) or (e if context else None))
 
 
@@ -233,15 +243,18 @@ def by_eval(sess, expr):
     """expr's value where R's own code evaluates it with eval(), a formula's subset =: a return() in it ends it with its
     value, and a break or next finds no loop (R 4.5.3, rill-tests/ctrl/ subset-*)."""
     from .eval import PLAIN, _LoopJump
-    frame = sess.frame
+    frame, entry = sess.frame, _own_entry(sess.scopes)
     try:
         return sess.evaluate(expr)
     except _ReturnJump as jump:
-        if jump.frame is not frame:
+        if jump.frame is not frame or jump.written is not entry:
             # (an argument's of the function around, f(return(1)): it leaves the caller)
             raise
         return jump.value
-    except _LoopJump:
+    except _LoopJump as jump:
+        if jump.scope[0] is not frame or jump.scope[1] is not entry:
+            # (one of the caller's: h <- function(s) xtabs(~ g, d, subset = s); h(break) leaves the caller's loop)
+            raise
         raise RError("no loop for break/next, jumping to top level", PLAIN)
 
 
@@ -253,11 +266,11 @@ def in_variable(sess, expr):
     try:
         return sess.evaluate(expr)
     except _LoopJump:
-        pass
+        raise NotSupported("break or next in a model formula's variable")
     except _ReturnJump as jump:
         if jump.frame is not frame:
             raise
-    raise NotSupported("return, break or next in a model formula's variable")
+        raise NotSupported("return() in a model formula's variable")
 
 
 def _compiled_call(call):

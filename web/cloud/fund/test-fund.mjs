@@ -28,7 +28,7 @@ function ok(cond, what) {
   }
 }
 
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{ name: "fund", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FUND_DB"], durableObjects: { FUND_LEDGER: { className: "FundLedger", useSQLite: true } } }],
 }));

@@ -1,0 +1,205 @@
+{
+ "cases": [
+  {
+   "id": "mask-return-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \nafter\n[1] TRUE\n"
+  },
+  {
+   "id": "mask-return-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `{ ... }`.\nCaused by error:\n! no function to return from, jumping to top level \nafter\n[1] TRUE\n"
+  },
+  {
+   "id": "mask-return-summarise-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = { ... }`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 5\n"
+  },
+  {
+   "id": "mask-return-arrange",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `..1 = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 5\n"
+  },
+  {
+   "id": "mask-return-group-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `h = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 5\n"
+  },
+  {
+   "id": "mask-return-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `h = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 5\n"
+  },
+  {
+   "id": "mask-return-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "simpleError error condition no function to return from, jumping to top level \n[1] 5\n"
+  },
+  {
+   "id": "mask-return-all-of",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\n[1] 5\n"
+  },
+  {
+   "id": "mask-return-top-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \ngo\n"
+  },
+  {
+   "id": "mask-return-embraced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 6\n"
+  },
+  {
+   "id": "mask-return-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `{ ... }`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 6\n"
+  },
+  {
+   "id": "mask-return-argument-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"left g\"\n"
+  },
+  {
+   "id": "mask-return-in-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = mean(...)`.\nCaused by error in `mean()`:\n! no function to return from, jumping to top level \n"
+  },
+  {
+   "id": "mask-return-in-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = sum(...)`.\nCaused by error:\n! no function to return from, jumping to top level \n"
+  },
+  {
+   "id": "mask-return-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\nℹ In argument: `z = { ... }`.\nCaused by error:\n! no function to return from, jumping to top level \n"
+  },
+  {
+   "id": "mask-recall-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call 2 \nℹ In argument: `r = Recall(d, n - 1)`.\nCaused by error in `Recall()`:\n! 'Recall' called from outside a closure \n"
+  },
+  {
+   "id": "mask-recall-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call 2 \nℹ In argument: `Recall(d, n - 1)`.\nCaused by error in `Recall()`:\n! 'Recall' called from outside a closure \n"
+  },
+  {
+   "id": "mask-recall-summarise-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call 2 \nℹ In argument: `r = Recall(d, n - 1)`.\nℹ In group 1: `v = 1`.\nCaused by error in `Recall()`:\n! 'Recall' called from outside a closure \n"
+  },
+  {
+   "id": "mask-recall-arrange",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call 2 \nℹ In argument: `..1 = Recall(d, n - 1)`.\nCaused by error in `Recall()`:\n! 'Recall' called from outside a closure \n"
+  },
+  {
+   "id": "mask-recall-all-of",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call 2 \nℹ In argument: `all_of(Recall(d, n - 1))`.\nCaused by error in `Recall()`:\n! 'Recall' called from outside a closure \n"
+  },
+  {
+   "id": "mask-recall-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v r\n1 1 1\n"
+  },
+  {
+   "id": "mask-break-in-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = { ... }`.\nCaused by error:\n! no loop for break/next, jumping to top level \n1 \nℹ In argument: `z = { ... }`.\nCaused by error:\n! no loop for break/next, jumping to top level \n2 \n[1] 8\n"
+  },
+  {
+   "id": "mask-next-filter-top-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `{ ... }`.\nCaused by error:\n! no loop for break/next, jumping to top level \n1 \nℹ In argument: `{ ... }`.\nCaused by error:\n! no loop for break/next, jumping to top level \n2 \n"
+  },
+  {
+   "id": "mask-next-in-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = mean(...)`.\nCaused by error in `mean()`:\n! no loop for break/next, jumping to top level \n1 \nℹ In argument: `z = mean(...)`.\nCaused by error in `mean()`:\n! no loop for break/next, jumping to top level \n2 \n"
+  },
+  {
+   "id": "mask-break-own-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 3\n2 2 3\n"
+  },
+  {
+   "id": "mask-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = missing(x)`.\nCaused by error:\n! 'missing(x)' did not find an argument \n"
+  },
+  {
+   "id": "mask-missing-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `missing(v)`.\nCaused by error:\n! 'missing(v)' did not find an argument \n"
+  },
+  {
+   "id": "mask-missing-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v    z\n1 1 TRUE\n  v     z\n1 1 FALSE\n"
+  },
+  {
+   "id": "mask-nargs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v  z\n1 1 NA\n"
+  },
+  {
+   "id": "mask-superassign-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n  v z\n1 1 1\n2 2 2\n3 3 3\n[1] 100\n"
+  },
+  {
+   "id": "mask-superassign-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "mask-superassign-embraced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 9\n"
+  },
+  {
+   "id": "mask-superassign-new",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 5\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

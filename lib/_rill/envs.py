@@ -287,9 +287,12 @@ def _name(v, call, what):
     return v.data[0], len(v.data) > 1
 
 
-def _current(sess, what):
-    """The environment a call runs in: a function's frame, local()'s, or None for the global one."""
-    if sess.scopes:
+def _current(sess, what, calls=False):
+    """The environment a call runs in: a function's frame, local()'s, or None for the global one.  calls: whether the
+    answer has with()'s own functions in it, which R counts for with(NULL, ...) too."""
+    if calls and sess.scopes:
+        raise NotSupported("%s inside with() or a dplyr verb" % what)
+    if sess._own_scopes():
         raise NotSupported("%s inside with() without envir" % what)
     if sess.data_columns is not None:
         raise NotSupported("%s in a model formula's variable" % what)
@@ -764,6 +767,8 @@ def _calling(sess, call, what):
             if k[0] in ("closure", "closure_exit"):
                 if _called_by_builtin(konts, i):
                     raise NotSupported("%s of -1 in a function a builtin called" % what)
+                if data_around(konts, i):
+                    raise NotSupported("%s of -1 in a function called inside with()'s data" % what)
                 if isinstance(getattr(k[1].call, "shown", None), HiddenCall):
                     # (a condition's handler, or a restart's function: conditions.py)
                     raise unknown
@@ -1136,7 +1141,7 @@ def parent_frame(sess, call, args):
         n = int(x)
         if n < 1:
             raise RError("invalid 'n' value", call)
-    frame = ancestor(sess, _current(sess, "parent.frame()"), n)
+    frame = ancestor(sess, _current(sess, "parent.frame()", True), n)
     # (lapply's own: for eval() to read variables through, what else it is given to refuses it, _frame)
     return REnv(frame) if isinstance(frame, HiddenFrame) else _env(frame)
 
@@ -1181,16 +1186,27 @@ def _caller(sess, frame):
                 if _called_by_builtin(konts, i):
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
+                if data_around(konts, i):
+                    # (with()'s environment, which Rill marks but doesn't keep)
+                    raise NotSupported("parent.frame() of a function called inside with()'s data")
                 return k[2]
     raise NotSupported("parent.frame() of a function that isn't running")
 
 
+def data_around(konts, i):
+    """The data, (scopes, data_columns), among which the function whose entry is konts[i] was called, or None."""
+    k = konts[i - 1] if i else ("",)
+    from .eval import UNFORCED, Embraced
+    return k[2:4] if k[0] == "environment" and (k[4] is UNFORCED or isinstance(k[4], Embraced)) and (k[2] or k[3] is not None) else None
+
+
 def nargs(sess, call, args):
-    frame = sess.frame
+    # (NA in a dplyr verb, dplyr 1.2.1: h <- function(a) mutate(d, z = nargs()); h(1))
+    frame = None if sess.masked() else _current(sess, "nargs()", True)
     if sess._in_eval():
         # (R counts eval()'s own)
         raise NotSupported("nargs() in eval")
-    if frame is None or frame.left or sess.masked():
+    if frame is None or frame.left:
         return RVector("integer", [None])
     if not isinstance(frame, _Frame):
         raise NotSupported("nargs() in an environment that isn't a function's")

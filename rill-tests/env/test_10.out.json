@@ -1,52 +1,844 @@
 {
  "cases": [
   {
-   "id": "match-arg-empty-choice",
+   "id": "scope-warning-in-body",
    "status": 0,
-   "stderr": "",
-   "stdout": "'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c”, “d” \n'arg' should be one of “b”, “c” \n"
+   "stderr": "Warning message:\nIn f(y) : w1\n",
+   "stdout": "[1] 2\n"
   },
   {
-   "id": "match-arg-empty-choice-and-one",
+   "id": "scope-warning-in-body-transform",
    "status": 0,
-   "stderr": "",
-   "stdout": "'arg' should be “b” \n'arg' should be “b” \n'arg' should be “b” \n'arg' should be one of “ ”, “b” \n"
+   "stderr": "Warning message:\nIn f(y) : w1\n",
+   "stdout": "  y z\n1 2 2\n2 3 3\n"
   },
   {
-   "id": "match-arg-only-empty-choices",
+   "id": "scope-coercion-in-body",
    "status": 0,
-   "stderr": "",
-   "stdout": "'arg' should be one of  \n'arg' should be one of  \n'arg' should be one of  \n[1] 23\n"
+   "stderr": "Warning message:\nIn f(y) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
   },
   {
-   "id": "match-arg-empty-choice-and-na",
+   "id": "scope-coercion-in-argument",
    "status": 0,
-   "stderr": "",
-   "stdout": "'arg' should be “NA” \n'arg' should be “NA” \n'arg' should be one of “NA”, “b” \n"
+   "stderr": "Warning message:\nIn f(as.integer(y)) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
   },
   {
-   "id": "match-arg-empty-choice-several-ok",
+   "id": "scope-sqrt-in-argument",
    "status": 0,
-   "stderr": "",
-   "stdout": "'arg' should be one of  \n'arg' should be “b” \n'arg' should be one of “b”, “c” \n'arg' should be one of “NA”, “b” \n[1] \"b\"\n"
+   "stderr": "Warning message:\nIn sqrt(y) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
   },
   {
-   "id": "match-arg-empty-arg",
+   "id": "scope-method-lazy-argument-warning",
    "status": 0,
-   "stderr": "",
-   "stdout": "'arg' should be “b” \n'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c” \n[1] \"\"\n'arg' should be “b” \n"
+   "stderr": "Warning message:\nIn sqrt(y) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
   },
   {
-   "id": "match-arg-empty-default",
+   "id": "scope-method-body-warning",
    "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"\"\n[1] \"lin\"\n'arg' should be one of “lin”, “quad” \n"
+   "stderr": "Warning message:\nIn sqrt(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
   },
   {
-   "id": "match-arg-empty-choice-plain-quotes",
+   "id": "scope-subset-body-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sqrt(-1) : NaNs produced\n",
+   "stdout": "  y\n1 2\n2 3\n"
+  },
+  {
+   "id": "scope-argument-handed-on",
+   "status": 0,
+   "stderr": "Warning message:\nIn sqrt(y) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "scope-argument-handed-on-two",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In log(y) : NaNs produced\n2: In g(x) : NAs introduced by coercion\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "scope-error-in-body",
+   "status": 1,
+   "stderr": "Error in f(y) : bad\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-missing-variable-in-argument",
    "status": 0,
    "stderr": "",
-   "stdout": "'arg' should be one of \"b\", \"c\" \n'arg' should be \"b\" \n"
+   "stdout": "object 'zzz' not found \n[1] 2\n"
+  },
+  {
+   "id": "scope-stop-in-argument",
+   "status": 1,
+   "stderr": "Error in f(stop(\"in arg\")) : in arg\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-operator-error",
+   "status": 1,
+   "stderr": "Error in x + \"a\" : non-numeric argument to binary operator\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-error-deeper",
+   "status": 1,
+   "stderr": "Error in g(x) : deep\nCalls: with -> with.default -> eval -> eval -> f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-unused-argument",
+   "status": 1,
+   "stderr": "Error in f(y, 3) : unused argument (3)\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-missing-argument",
+   "status": 1,
+   "stderr": "Error in f() : argument \"x\" is missing, with no default\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-no-such-function",
+   "status": 1,
+   "stderr": "Error in nofun(x) : could not find function \"nofun\"\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-primitive-error",
+   "status": 1,
+   "stderr": "Error in log(x) : non-numeric argument to mathematical function\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-sapply-inner",
+   "status": 0,
+   "stderr": "",
+   "stdout": "inner \n"
+  },
+  {
+   "id": "scope-sapply-of-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bad 2 \n"
+  },
+  {
+   "id": "scope-method-error",
+   "status": 1,
+   "stderr": "Error in mean.foo(o) : bad\nCalls: with -> with.default -> eval -> eval -> mean -> mean.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-print-method-error",
+   "status": 1,
+   "stderr": "Error in print.foo(o) : bad\nCalls: with -> with.default -> eval -> eval -> print -> print.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-length-method-error",
+   "status": 1,
+   "stderr": "Error in length.foo(o) : bad\nCalls: with ... with.default -> eval -> eval -> length -> length.foo\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-operator-method-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bad 2 \n"
+  },
+  {
+   "id": "scope-loop-in-body",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-break-in-argument",
+   "status": 1,
+   "stderr": "Error in f(break) : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-return-in-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-with-in-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"two\"\n[1] 3\n"
+  },
+  {
+   "id": "scope-trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n"
+  },
+  {
+   "id": "scope-try",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "scope-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "scope-closure-of-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-closure-of-forced-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 0\n"
+  },
+  {
+   "id": "scope-delayed-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 20\n"
+  },
+  {
+   "id": "scope-substitute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y + 1\n"
+  },
+  {
+   "id": "scope-quote-eval",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-eval-substitute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 41\n"
+  },
+  {
+   "id": "scope-methods-of-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 21\np 1 0 \np 1 2 \np 1 0 \n[1] \"f1\"\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "scope-methods-of-primitives",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"c1\"\n[1] 1\n[1] 21\n[1] 41\n[1] \"k 1\"\n[1] 21\n[1] \"* 1\"\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "scope-replacement-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 104\n[1] 102\n[1] \"k 1\"\n[1] 2 9 1\n"
+  },
+  {
+   "id": "scope-method-verbs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 21 31 41\n  y  z\n1 2 21\n2 3 31\n3 4 41\n  y z  w\n1 2 1 21\n2 3 1 31\n3 4 1 41\n  y\n2 3\n3 4\n  y\n3 4\n[1] 51 61 71\n[1] 1\n"
+  },
+  {
+   "id": "scope-nextmethod-default-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 102\n[1] 10\n"
+  },
+  {
+   "id": "scope-method-assigns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 20\n[1] 20\n[1] 30\n[1] 3\n"
+  },
+  {
+   "id": "scope-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5\n[1] 12 13 14\n[1] 1\n[1] 3 4 5\n  y z\n1 2 3\n2 3 4\n3 4 5\n  y z\n1 2 3\n2 3 4\n3 4 5\n  y\n2 3\n3 4\n[1] 4 5 6\n[1] 1\n"
+  },
+  {
+   "id": "scope-functions-of-apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 6\n[1] 73 76\n[1] 23 26\n[1] 53 56\n[1] 53\n[1] 2 5\n[1] 23 56\n[1] 3 6\n[1] 13 16\n"
+  },
+  {
+   "id": "scope-closures-made-elsewhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 22\n[1] 302\n[1] 3\n[1] 7\n"
+  },
+  {
+   "id": "scope-user-generic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 21\n"
+  },
+  {
+   "id": "scope-parent-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-closure-made-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "scope-break-in-print",
+   "status": 1,
+   "stderr": "Error in print(break) : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> print\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-break-handed-on",
+   "status": 1,
+   "stderr": "Error in f(x) : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> mean -> g -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-unused-builtin",
+   "status": 1,
+   "stderr": "Error in nchar(y, foo = 1) : unused argument (foo = 1)\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-unused-inner",
+   "status": 1,
+   "stderr": "Error in f(x, 3) : unused argument (3)\nCalls: with -> with.default -> eval -> eval -> print -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-warning-two-functions",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In g(as.integer(y)) : NAs introduced by coercion\n2: In f(as.integer(\"c\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-delayed-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(y) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-delayed-warning-in-argument",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(z + y) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-warning-after-function",
+   "status": 0,
+   "stderr": "Warning message:\nIn print(as.integer(f(y))) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-warning-mean-in-argument",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean(as.integer(y)) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-break-with-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-break-loop-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-late-break-null",
+   "status": 1,
+   "stderr": "Error in h() : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-break-with",
+   "status": 1,
+   "stderr": "Error in h() : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-break-with-bare",
+   "status": 1,
+   "stderr": "Error in h() : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-break-same-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-late-break-loop-outside",
+   "status": 1,
+   "stderr": "Error in h() : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-syntax-formal-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "scope-syntax-formal-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "scope-syntax-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y\n"
+  },
+  {
+   "id": "scope-late-coercion",
+   "status": 0,
+   "stderr": "Warning message:\nIn h() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "scope-late-stop",
+   "status": 1,
+   "stderr": "Error in h() : q\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-try",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error in h() : q\n"
+  },
+  {
+   "id": "scope-late-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn h() : q\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-warning-two",
+   "status": 0,
+   "stderr": "Warning message:\nIn h() : q\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-return",
+   "status": 1,
+   "stderr": "Error in h() : no function to return from, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-value-other-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "scope-missing-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "scope-null-assigns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1 9 3\n[1] 3\n"
+  },
+  {
+   "id": "scope-null-superassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "scope-null-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] FALSE\n"
+  },
+  {
+   "id": "scope-null-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-null-assign-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 5\n"
+  },
+  {
+   "id": "scope-null-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 2 3 4\n"
+  },
+  {
+   "id": "scope-null-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "scope-null-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo\n"
+  },
+  {
+   "id": "scope-data-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-null-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 end\n"
+  },
+  {
+   "id": "scope-null-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 end\n"
+  },
+  {
+   "id": "scope-null-break-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n"
+  },
+  {
+   "id": "scope-null-break-while",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "scope-null-break-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-null-break-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-null-break-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-null-break-in-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-null-break-two-loops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1\n"
+  },
+  {
+   "id": "scope-null-no-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no loop for break/next, jumping to top level \n"
+  },
+  {
+   "id": "scope-null-no-loop-argument",
+   "status": 1,
+   "stderr": "Error in f(break) : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-null-late-break",
+   "status": 1,
+   "stderr": "Error in h() : no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-method-beside-function-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "scope-method-beside-function-use",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "scope-method-beside-function-both",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "scope-method-among-data-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "scope-null-parent-frame-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-null-nframe-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "scope-null-eval-parent-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-nargs-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "scope-on-exit-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "scope-late-return-two-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-late-break-two-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-late-next-two-with",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In g() : restarting interrupted promise evaluation\n2: In g() : restarting interrupted promise evaluation\n",
+   "stdout": "[1] 3 0\n"
+  },
+  {
+   "id": "scope-late-return-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "scope-late-return-null-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "scope-late-return-global-in-with",
+   "status": 1,
+   "stderr": "Error in g() : no function to return from, jumping to top level\nCalls: with -> with.default -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-return-global-in-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "scope-late-return-global-in-null-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "scope-late-return-global-through-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "scope-late-return-with-null-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-late-return-finally",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fin\n[1] 2\n"
+  },
+  {
+   "id": "scope-null-return-in-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "scope-late-break-two-with-block",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-late-break-inner-loop-only",
+   "status": 1,
+   "stderr": "Error in g() : no loop for break/next, jumping to top level\nCalls: with ... eval -> eval -> with -> with.default -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-late-break-inner-and-outer-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-late-break-inner-of-two",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In g() : restarting interrupted promise evaluation\n2: In g() : restarting interrupted promise evaluation\n",
+   "stdout": "[1]  3  1 30\n"
+  },
+  {
+   "id": "scope-late-break-repeat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "scope-late-break-null-loop-outside",
+   "status": 1,
+   "stderr": "Error in h() : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-formula-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-formula-missing-bare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-formula-missing-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "scope-formula-return-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "scope-missing-quoted-name",
+   "status": 1,
+   "stderr": "Error in f(missing(\"absent\")) : \n  'missing(absent)' did not find an argument\nCalls: with -> with.default -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scope-missing-quoted-name-blank",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'missing(a b)' did not find an argument \n"
+  },
+  {
+   "id": "scope-missing-quoted-name-top",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'missing(absent)' did not find an argument \n"
+  },
+  {
+   "id": "scope-late-return-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-late-return-transform",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "scope-null-return-in-null-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "scope-late-return-eval-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "scope-late-return-eval-null-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 4\n"
+  },
+  {
+   "id": "scope-callback-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
   }
  ],
  "file": "rill-tests/env/test_10.R",

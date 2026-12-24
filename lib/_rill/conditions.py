@@ -584,6 +584,8 @@ def _left_out(sess, final):
     error (R 4.5.3: f <- function(x, end) tryCatch(x, finally = end); f(1) is 1; finally = (end) is an error)."""
     frame = sess.frame
     if isinstance(final, _Promise):
+        if final.data is not None:
+            return False
         final, frame = final.expr, final.env
     return isinstance(final, Sym) and isinstance(frame, _Frame) and sess._leads_to_missing(final.name, frame)
 

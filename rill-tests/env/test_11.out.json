@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "match-arg-empty-choice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c”, “d” \n'arg' should be one of “b”, “c” \n"
+  },
+  {
+   "id": "match-arg-empty-choice-and-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be “b” \n'arg' should be “b” \n'arg' should be “b” \n'arg' should be one of “ ”, “b” \n"
+  },
+  {
+   "id": "match-arg-only-empty-choices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of  \n'arg' should be one of  \n'arg' should be one of  \n[1] 23\n"
+  },
+  {
+   "id": "match-arg-empty-choice-and-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be “NA” \n'arg' should be “NA” \n'arg' should be one of “NA”, “b” \n"
+  },
+  {
+   "id": "match-arg-empty-choice-several-ok",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of  \n'arg' should be “b” \n'arg' should be one of “b”, “c” \n'arg' should be one of “NA”, “b” \n[1] \"b\"\n"
+  },
+  {
+   "id": "match-arg-empty-arg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be “b” \n'arg' should be one of “b”, “c” \n'arg' should be one of “b”, “c” \n[1] \"\"\n'arg' should be “b” \n"
+  },
+  {
+   "id": "match-arg-empty-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"lin\"\n'arg' should be one of “lin”, “quad” \n"
+  },
+  {
+   "id": "match-arg-empty-choice-plain-quotes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of \"b\", \"c\" \n'arg' should be \"b\" \n"
+  }
+ ],
+ "file": "rill-tests/env/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

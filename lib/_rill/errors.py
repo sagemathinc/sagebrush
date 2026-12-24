@@ -4,9 +4,9 @@ line lists, its text, and the report of an error whose exit expressions a jump l
 import contextlib
 
 from . import fmt
-from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Embraced, EnvFrame, NotSupported, RError, Shortened, _aliased,
+from .eval import (INSIDE_R, MASKS, NESTED_TOO_DEEPLY, PLAIN, Embraced, EnvFrame, MaskScope, NotSupported, RError, Shortened, ValuesCall, _aliased,
                    _AliasCall, _DefaultCall, _is_forcing, is_plain, method_call, plain_error)
-from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RVector, ShownCall, Sym
+from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RClosure, RVector, ShownCall, Sym
 
 # (the classes of stop()'s error)
 ERROR = ("simpleError", "error", "condition")
@@ -187,8 +187,8 @@ def _as_method(e, err):
 def warn(sess, message, call, caller):
     """Session.warn(), of a warning suppressWarnings() doesn't drop."""
     if caller is not False and call is None and sess.scopes and not sess.masked():
-        from .withdata import warning_call
-        call = warning_call(sess)
+        from .withdata import in_function, warning_call
+        call = None if in_function(sess, sess.scopes) else warning_call(sess)
     if caller is not False and call is None:
         call = context_call(sess, explicit=caller)
         if call is INSIDE_R:
@@ -356,6 +356,11 @@ def stop_call(sess):
     return sess.frame.call if sess.frame is not None and not sess.frame.left else None
 
 
+def _mask_depth():
+    """The depth of Session.stacks where the running dplyr verb's argument began, 0 outside one."""
+    return MASKS[-1][1] if MASKS and MASKS[-1] is not None else 0
+
+
 def context_call(sess, explicit=False, body=True):
     """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
     innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
@@ -366,7 +371,7 @@ def context_call(sess, explicit=False, body=True):
         # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own;
         # stop()'s own body, body False, is looked past)
         return None
-    base = sess.scopes[-1][1] if sess.scopes else 0
+    base = sess.scopes[-1][1] if sess.scopes else _mask_depth() if explicit is not False or sess.masked() else 0
     for i in range(len(sess.stacks) - 1, -1, -1):
         if i < base:
             break
@@ -375,12 +380,13 @@ def context_call(sess, explicit=False, body=True):
             if explicit is not False and k[0] == "environment" and k[2] and inner == "promise":
                 # (a promise forced inside with(): a warning in it is under the call one beside it would be)
                 scope, depth = k[2][-1]
-                if getattr(scope, "quosure", False):
+                if type(scope) is MaskScope:
                     # (in a dplyr verb's argument: under no call from outside it)
                     base, inner = max(base, depth), k[0]
                     continue
-                from .withdata import warning_call
-                return warning_call(sess, k[2])
+                from .withdata import in_function, warning_call
+                if not in_function(sess, k[2]):
+                    return warning_call(sess, k[2])
             if k[0] == "environment" and isinstance(k[4], Embraced):
                 return k[4].expr if isinstance(k[4].expr, Lang) else None
             inner = k[0]
@@ -397,6 +403,13 @@ def context_call(sess, explicit=False, body=True):
                     if isinstance(c, ShownCall) and c.shown is not None:
                         return c.shown
                     raise NotSupported("warning() inside a callback without a recorded call")
+                if explicit is not False and isinstance(c.fn, RClosure) and type(c) is not ValuesCall and _mask_depth():
+                    # (a dplyr verb's warning names lapply's FUN(X[[i]], ...), and none for across()'s own; the call
+                    # another builtin makes isn't known)
+                    if type(getattr(c, "shown", None)) is Lang:
+                        return c.shown
+                    from .dplyr.across import UNNAMED
+                    return None if any(c is a for a in UNNAMED) else PLAIN
                 return c if isinstance(c.fn, (Sym, Lang, RVector)) else None
             if k[0] == "args" and isinstance(k[1].fn, Sym) and sess._r_closure(k[1].fn.name):
                 # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,

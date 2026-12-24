@@ -141,11 +141,14 @@ _ALLOWED = {"file": ("description", "open", "encoding"),
             "cat": (None, "file", "sep", "append"),
             "readLines": ("con", "n", "ok", "warn", "encoding"),
             "writeLines": ("text", "con", "sep"),
+            **dict.fromkeys(("write.table", "write.csv", "write.csv2"), (
+                None, "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding")),
             "scan": ("file", "what", "nmax", "n", "sep", "skip", "nlines", "na.strings", "quiet", "text",
                      "fileEncoding", "encoding")}
 
 
 # (the text modes; "wt" is what R itself opens a connection with for one write, and the same as "w" here)
+_TABLES = ("write.table", "write.csv", "write.csv2")
 _MODES = {"": "", "r": "r", "rt": "r", "w": "w", "wt": "w", "a": "a", "at": "a"}
 
 
@@ -164,12 +167,12 @@ def _is_builtin(sess, name):
 def preflight(call, plan, sess):
     name = call.fn.name
     literal_input = False
-    writing = name in ("writeLines", "cat", "file.remove", "unlink") or (
+    writing = name in ("writeLines", "cat", "file.remove", "unlink") or name in _TABLES or (
         name == "file" and any(f == "open" and _mode(v) in ("w", "a") for f, (_, v) in zip(plan, call.args)))
     for formal, (_, value) in zip(plan, call.args):
         if formal not in _ALLOWED[name]:
             raise NotSupported("%s(%s =)" % (name, formal))
-        if name in ("cat", "writeLines") and formal in ("file", "con") and isinstance(value, Lang):
+        if (name in ("cat", "writeLines") or name in _TABLES) and formal in ("file", "con") and isinstance(value, Lang):
             # Also check literal options of an inline connection before forcing the text.
             from .args import match
             from .base import FORMALS, _refuse_connection
@@ -181,12 +184,14 @@ def preflight(call, plan, sess):
             elif constructor in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
                 _refuse_connection(value, None)
         if isinstance(value, RVector):
-            _option(name, formal, value)
-            if (formal in ("con", "file", "description", "x") or name == "file.remove") and value.type == "character":
+            if name not in _TABLES:  # (writetab.py looks at these where R does)
+                _option(name, formal, value)
+            if (formal in ("con", "file", "description") or formal == "x" and name not in _TABLES or name == "file.remove") and value.type == "character":
                 for path in value.data:
                     _check_path(path)
-                    if writing and not (name == "cat" and path == "") and (path or name not in ("file.remove", "unlink")):
-                        if name in ("cat", "writeLines", "file"):
+                    if writing and not ((name == "cat" or name in _TABLES) and path == "") and (
+                            path or name not in ("file.remove", "unlink")):
+                        if name in ("cat", "writeLines", "file") or name in _TABLES:
                             _description(path)
                         _plain(path, literal=True)
                     if name in ("scan", "readLines") and path:
@@ -751,7 +756,8 @@ def _write(sess, call, state, data):
         raise RError("error writing to connection", call)
 
 
-def output(sess, call, con, out, append=False):
+def output(sess, call, con, out, append=False, room=True):
+    """Writes the text out to con; room: reserve the memory for that here (else the caller has)."""
     once = None
     if isinstance(con, _FileOut):
         state = con
@@ -777,10 +783,45 @@ def output(sess, call, con, out, append=False):
             err.frames = [call.fn.name]
             raise err
     # UTF-8 buffer and encoding scratch, while the caller still holds the joined text.
-    with mem.reserve(1, "character", extra_bytes=8 * len(out)):
-        _flush(sess, call, state, out.encode("utf-8"))
+    if room:
+        with mem.reserve(1, "character", extra_bytes=8 * len(out)):
+            _flush(sess, call, state, out.encode("utf-8"))
+    else:
+        _write(sess, call, state, out.encode("utf-8"))
     if once is not None:
         once.opened = "write"
+
+
+def destination(sess, name, path, append):
+    """The file path as a destination name writes to in turns, opened (and emptied, unless append) by the first."""
+    return _FileOut(_file_path(sess, path), append, PLAIN, [name, "file"])
+
+
+def written(sess, call, con):
+    """What a function that opens and closes its connection writes to: (the target of output(), None for the console;
+    the console's stream; the number of the connection to forget() afterwards)."""
+    k, state = _connection(sess, con, call)
+    if state == "terminal":
+        return None, sess.write_err if k == STDERR else sess.write_out, None
+    if isinstance(state, _FileOut):
+        return state, None, None
+    if isinstance(state, _FileIn) and state.lines is None:
+        out = _FileOut(state.path, False, call)
+        try:
+            output(sess, call, out, "")
+        except RError:
+            forget(sess, k)
+            raise
+        return out, None, k
+    # (open for reading: R warns, fails at the first write and closes it, R 4.5.3)
+    if k != STDIN:
+        sess.warn("connection is already open", None)
+    return con, None, k if k != STDIN else None
+
+
+def forget(sess, k):
+    """Connection k is closed, if it is there."""
+    _table(sess).pop(k, None)
 
 
 def remove(sess, call, args):

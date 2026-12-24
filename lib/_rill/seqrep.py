@@ -34,7 +34,10 @@ def _ints(a, n):
 
 def _plain_seq(args):
     """seq(x), seq(from, to), seq(from, to, by) and seq(from, to, length.out) of plain finite numbers, the usual calls,
-    or None for anything else (an error, a refusal or a special case, which seq() then works out)."""
+    or None for anything else (an error, a refusal or a special case, which seq() then works out).  A short path only:
+    seqs.seq() gives the same value for each call answered here, and its limits only say what is left to that: ends
+    below 1e15 are exact to a whole number and a tenth (a double is exact to 2^53, 9e15), and 1e8 elements bound the
+    list built here."""
     k = len(args)
     if not 0 < k < 4 or args[0][0] != "from" or k > 1 and args[1][0] != "to":
         return None
@@ -159,7 +162,9 @@ def _factor_extra(x):
 
 def rep(sess, call, args):
     if len(args) == 2 and args[0][0] == "x" and args[1][0] in ("times", "each"):
-        # (a plain vector so many times over, or each element of it, the usual calls)
+        # (a plain vector so many times over, or each element of it, the usual calls.  A short path only: seqs.rep()
+        # gives the same value; a count of 1e9 and more, near the integer range, where R has its own errors, is left
+        # to that)
         x, t = args[0][1], args[1][1]
         if (type(x) is RVector and not x.attrs and type(t) is RVector and not t.attrs and len(t.data) == 1
                 and (t.type == "double" or t.type == "integer")):
