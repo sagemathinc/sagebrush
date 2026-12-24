@@ -239,5 +239,5 @@ function kept(a: string, b: string, s: number, e: number): [number, number] | nu
 }
 
 /** The blank lines a text begins with, and what follows its last line that isn't blank. */
-export const headOf = (t: string) => { let k = 0; for (let i = 0; i < t.length && " \t\n".includes(t[i]); i++) if (t[i] === "\n") k = i + 1; return t.slice(0, k); };
-export const tailOf = (t: string) => { let i = t.length; while (i && " \t\n".includes(t[i - 1])) i--; const j = t.indexOf("\n", i); return j < 0 ? "" : t.slice(j); };
+export const headOf = (t: string) => { let k = 0; for (let i = 0; i < t.length && "\n\t ".includes(t[i]); i++) if (t[i] === "\n") k = i + 1; return t.slice(0, k); };
+export const tailOf = (t: string) => { let i = t.length; while (i && "\n\t ".includes(t[i - 1])) i--; const j = t.indexOf("\n", i); return j < 0 ? "" : t.slice(j); };
