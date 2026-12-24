@@ -4,6 +4,11 @@
   "owner": "polynomials over inexact fields",
   "reason": "the fraction field of a polynomial ring over an inexact field (negative powers, division by a polynomial) and powers by a non-integer: 1b stage 2, not a cap"
  },
+ "lib/_sage_rpoly.py :: PolynomialInexact.__rdivmod__ :: TypeError: unsupported operand type(s) for divmod(): 'ComplexDoubleElement' and 'PolynomialInexact' #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a doctest of divmod(a, u) for a CDF number a, a TypeError in Sage too; refuses nothing Sage computes"
+ },
  "lib/_sage_rpoly.py :: PolynomialInexact._refuse_parents :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (sym, a, b)) #0": {
   "class": "none",
   "owner": "polynomials over inexact fields",

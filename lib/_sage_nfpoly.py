@@ -301,7 +301,8 @@ class PolynomialRing_nf_:
 
 def _refuse_inexact(a, b, op, rev=False):
     """_sage_ff.refuse_inexact: an RR, CC, ... number or a Python float with this
-    number field's polynomial is refused as Sage refuses it."""
+    number field's polynomial: the result by the field's embedding, or a refusal as
+    Sage's; None for any other b."""
     import _sage_ff
     return _sage_ff.refuse_inexact(a, b, op, rev)
 
@@ -309,6 +310,25 @@ def _refuse_inexact(a, b, op, rev=False):
 def _inexact_number(b):
     import _sage_ff
     return _sage_ff._inexact(b) is not None
+
+
+def _by_place(f, b, op, rev=False):
+    """f OP b (b OP f when rev), OP //, % or divmod, for the inexact number b, over the
+    inexact field where the number field's embedding takes f; NotImplemented
+    (Python's TypeError) without an embedding.
+
+    TESTS::
+
+        sage: K.<w> = QuadraticField(2); u = K['t'].gen()
+        sage: RR(1.5) % u, RR(1.5) // (w*u), u % RR(1.5), u // RR(1.5), (u // RR(1.5)).parent() is K['t']
+        (1.50000000000000, 0, 0, 2/3*t, True)
+    """
+    import operator, _sage_ff, _sage_rpoly
+    g = _sage_rpoly.at_place(f, b.parent() if _sage_ff._inexact(b) == "sage" else _sa().CDF if type(b) is complex else _sa().RDF)
+    if g is f:
+        return NotImplemented
+    o = {"//": operator.floordiv, "%": operator.mod, "divmod": divmod}[op]
+    return o(b, g) if rev else o(g, b)
 
 
 def _is_zero_elt(b):
@@ -644,7 +664,9 @@ class Polynomial_nf:
         return c
 
     def __add__(self, b):
-        _refuse_inexact(self, b, "+")
+        r = _refuse_inexact(self, b, "+")
+        if r is not None:
+            return r
         b = self._coerce(b)
         if b is None:
             return NotImplemented
@@ -652,7 +674,9 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, [self[i] + b[i] for i in range(n)])
 
     def __radd__(self, b):
-        _refuse_inexact(self, b, "+", True)
+        r = _refuse_inexact(self, b, "+", True)
+        if r is not None:
+            return r
         return self.__add__(b)
 
     def __neg__(self):
@@ -662,21 +686,27 @@ class Polynomial_nf:
         return self
 
     def __sub__(self, b):
-        _refuse_inexact(self, b, "-")
+        r = _refuse_inexact(self, b, "-")
+        if r is not None:
+            return r
         b = self._coerce(b)
         if b is None:
             return NotImplemented
         return self + (-b)
 
     def __rsub__(self, b):
-        _refuse_inexact(self, b, "-", True)
+        r = _refuse_inexact(self, b, "-", True)
+        if r is not None:
+            return r
         b = self._coerce(b)
         if b is None:
             return NotImplemented
         return b + (-self)
 
     def __mul__(self, b):
-        _refuse_inexact(self, b, "*")
+        r = _refuse_inexact(self, b, "*")
+        if r is not None:
+            return r
         b = self._coerce(b)
         if b is None:
             return NotImplemented
@@ -692,7 +722,9 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, prod)
 
     def __rmul__(self, b):
-        _refuse_inexact(self, b, "*", True)
+        r = _refuse_inexact(self, b, "*", True)
+        if r is not None:
+            return r
         return self.__mul__(b)
 
     def __pow__(self, e, mod=None):
@@ -730,6 +762,8 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 - 5).quo_rem(y + 1)
             (y - 1, -4)
         """
+        if _inexact_polynomial(b):
+            return divmod(self, b)
         b = self._coerce_strict(b, "quo_rem")
         if b is None:
             raise TypeError("cannot divide by %r" % (b,))
@@ -754,40 +788,53 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             b = self._ring._base(b)
-        if self._coerce(b) is None:
+        if _inexact_polynomial(b) or self._coerce(b) is None:
             return NotImplemented
+        # (by a real number, exactly: t // RR(1.5) is 2/3*t, over the field, as Sage)
         return self.quo_rem(b)[0]
 
     def __rfloordiv__(self, b):
+        if _inexact_number(b):
+            return _by_place(self, b, "//", True)
         b2 = self._coerce(b)
         if b2 is None:
             return NotImplemented
         return b2.quo_rem(self)[0]
 
     def __mod__(self, b):
+        if _inexact_number(b):
+            return _by_place(self, b, "%")
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[1]
 
     def __divmod__(self, b):
-        b = None if _inexact_number(b) else self._coerce(b)
+        if _inexact_number(b):
+            return _by_place(self, b, "divmod")
+        b = None if _inexact_polynomial(b) else self._coerce(b)
         return NotImplemented if b is None else self.quo_rem(b)
 
     def __rdivmod__(self, b):
         from _sage_poly import Polynomial
+        if _inexact_number(b):
+            return _by_place(self, b, "divmod", True)
         if not isinstance(b, (int, Polynomial)):
             return NotImplemented
         b = self._coerce(b)
         return NotImplemented if b is None else b.quo_rem(self)
 
     def __rmod__(self, b):
+        if _inexact_number(b):
+            return _by_place(self, b, "%", True)
         b2 = self._coerce(b)
         if b2 is None:
             return NotImplemented
         return b2.quo_rem(self)[1]
 
     def __truediv__(self, b):
-        _refuse_inexact(self, b, "/")
+        r = _refuse_inexact(self, b, "/")
+        if r is not None:
+            return r
         b2 = self._coerce(b)
         if b2 is None:
             return NotImplemented
@@ -802,7 +849,9 @@ class Polynomial_nf:
         return _sage_frac.FractionFieldElement(self, b2)
 
     def __rtruediv__(self, b):
-        _refuse_inexact(self, b, "/", True)
+        r = _refuse_inexact(self, b, "/", True)
+        if r is not None:
+            return r
         # (another number field's element is refused, as the other operations;
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
@@ -861,9 +910,11 @@ class Polynomial_nf:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
-        _refuse_inexact(self, x, "call")
+        r = _refuse_inexact(self, x, "call")
+        if r is not None:
+            return r
         if _inexact_polynomial(x):
-            _sys.modules["_sage_rpoly"].refuse_value(self, x)
+            return _sys.modules["_sage_rpoly"].refuse_value(self, x)
         if len(self._c) <= 1:
             # (a constant: c0 x^0, in the common parent of the field and the
             # argument's ring, as Sage's: R(1)(x) is R's one, not a field
@@ -884,6 +935,9 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
+        if isinstance(x, dict):
+            import _sage_rpoly
+            x = (_sage_rpoly._dict_value(self, x) or (None,))[0]
         if kwds:
             x = kwds.get(self._ring._name, x)
         if x is None:

@@ -1,7 +1,7 @@
 # Sagebrush's own refusals for an inexact number with Zmod(n), finite fields and number fields (lib/_sage_ff.py
 # refuse_inexact; test/ff-inexact.test.ts; L34): with a number field that has an embedding Sage computes
-# (w + RR(2) is 3.41421356237309, == compares values: L33), and so does sagebrush, but for the field's polynomials,
-# which it refuses; Zmod(1) is outside the class families probed in Sage.
+# (w + RR(2) is 3.41421356237309, == compares values: L33), and so does sagebrush;
+# Zmod(1) is outside the class families probed in Sage.
 def show(f):
     try:
         print(f())

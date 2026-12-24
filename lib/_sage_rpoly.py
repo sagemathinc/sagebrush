@@ -79,6 +79,9 @@ def _meet_scalar(B, s):
         return _field(d, True, p)
     sd, sc, sp = s
     cplx = c or sc
+    if cplx == c and sp >= p:
+        # (B itself, whichever way it rounds)
+        return B
     if sp < p:
         return _field(False, cplx, sp)
     if d and not c and sc and not sd:
@@ -185,6 +188,42 @@ def _refuse_mixed(a, b):
     raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % (a, b))
 
 
+def at_place(x, F):
+    """x, an element of or a polynomial over a number field, by the field's embedding
+    where it meets the inexact field F (complex, or real if both are); x itself for
+    anything else, or without an embedding.
+
+    EXAMPLES::
+
+        sage: K.<w> = QuadraticField(2); R.<t> = RR[]; S.<u> = K[]
+        sage: w*t, S(w*u + 1)(RR(2)), S(u - w) * RDF(2), QuadraticField(-1).gen() + t
+        (1.41421356237310*t, 3.82842712474619, 2.0*u - 2.8284271247461903, t + I)
+    """
+    f = _foreign(x)
+    if f is None:
+        return x
+    is_poly, B = f
+    B = B if is_poly else getattr(x, "_K", B)  # (an element of an order: its field)
+    if not _embedded(B):
+        return x
+    from _sage_nf_embed import _meeting_ring
+    M = _meeting_ring(B, F)
+    if M is None:
+        return x
+
+    def image(c):
+        try:
+            return M(c) if c else M(0)
+        except OverflowError:
+            # (RDF and CDF have infinities)
+            d, cplx, p = _info(M)
+            if not d:
+                raise
+            z = _field(False, cplx, p + 27)(c)
+            return M(_sa().RDF(z.real()), _sa().RDF(z.imag())) if cplx else M(z)
+    return PolynomialInexact(PolynomialRing_inexact(M, x.variable_name()), [image(c) for c in x._c]) if is_poly else image(x)
+
+
 def _refuse_foreign(P, other, rev, sym):
     """Raise as Sage for P (a polynomial over an inexact field) OP other, other from
     Zmod(n), a finite field or a number field; return if other is not one of those."""
@@ -217,7 +256,20 @@ def _refuse_foreign_value(K, x, f):
 
 def refuse_value(g, x):
     """For Polynomial_ff and Polynomial_nf: g(x), x a polynomial over an inexact field."""
+    h = at_place(g, x._ring._base)
+    if h is not g:
+        return h(x)
     _refuse_foreign_value(g.base_ring(), x, None)
+
+
+def _dict_value(f, d):
+    """The arguments of f(...) for f.subs(d): (d's value for f's variable,), () for an
+    empty d; Sage's TypeError for a key that is not the variable."""
+    x = f.parent().gen()
+    for k in d:
+        if not k == x:
+            raise TypeError("keys do not match self's parent")
+    return tuple(d.values())[:1]
 
 
 def is_inexact_polynomial(x):
@@ -789,9 +841,15 @@ class PolynomialInexact:
         a, b = (other.parent(), self._ring) if rev else (self._ring, other.parent())
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, a, b))
 
+    def _placed(self, other):
+        """at_place(other), but a polynomial in another variable as it is."""
+        f = _foreign(other)
+        return other if f is None or f[0] and other.variable_name() != self._ring._name else at_place(other, self._ring._base)
+
     def _operands(self, other, rev, sym="=="):
         """(a, b) in a common ring, a the left operand; None if other is not one of ours."""
         R = self._ring
+        other = self._placed(other)
         if isinstance(other, PolynomialInexact):
             if other._ring._name != R._name:
                 self._refuse_parents(other, rev, sym)
@@ -867,6 +925,13 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
+        o = self._placed(other)
+        if o is not other and not isinstance(o, PolynomialInexact):
+            # (by a number field's element: times its exact inverse, as Sage; a small one's image is 0)
+            o = self._placed(1 / other)
+            F = _meet_rings(self._ring._base, o.parent())
+            return self._in(self._ring_over(F))._scale(_conv(F, o))
+        other = o
         if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial":
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
@@ -892,12 +957,87 @@ class PolynomialInexact:
             _refuse_types(other, self)
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
+        other = self._placed(other)
         _refuse_foreign(self, other, True, "/")
         p = self._operands(other, True, "/")
         if p is None:
             return NotImplemented
         a, b = p
         return a.parent().fraction_field()(a, b)
+
+    def _divided(self, other, rev, sym):
+        """(quotient, remainder) of self by other (other by self when rev) in their
+        common ring, or NotImplemented."""
+        if type(other).__name__ == "Expression":
+            return NotImplemented
+        p = self._operands(other, rev, sym)
+        return NotImplemented if p is None else p[0]._quo_rem(p[1])
+
+    def __floordiv__(self, other):
+        """The quotient of the division with remainder.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]
+            sage: (3*t^2 + 1) // (2*t + 1), (3*t^2 + 1) % (2*t + 1), t // 2, 2 % t
+            (1.50000000000000*t - 0.750000000000000, 1.75000000000000, 0.500000000000000*t, 2.00000000000000)
+        """
+        r = self._divided(other, False, "//")
+        return r if r is NotImplemented else r[0]
+
+    def __rfloordiv__(self, other):
+        r = self._divided(other, True, "//")
+        return r if r is NotImplemented else r[0]
+
+    def __mod__(self, other):
+        r = self._divided(other, False, "%")
+        return r if r is NotImplemented else r[1]
+
+    def __rmod__(self, other):
+        r = self._divided(other, True, "%")
+        return r if r is NotImplemented else r[1]
+
+    def __divmod__(self, other):
+        return self._divided(other, False, "//")
+
+    def __rdivmod__(self, other):
+        """divmod(other, self): long division for an integer or a
+        polynomial; (other/self, 0) for a real number, as in its field, the zero in
+        that field; else only by a constant.
+
+        TESTS::
+
+            sage: t = polygen(RR, 't'); u = polygen(QuadraticField(2, 'w'), 't')
+            sage: divmod(RR(2), t), divmod(RR(2), u), divmod(RealField(40)(2), t + 1)
+            ((2.00000000000000/t, 0.000000000000000), (2.00000000000000/t, 0.000000000000000), (2.0000000000/(t + 1.0000000000), 0.00000000000))
+            sage: divmod(2, t), divmod(RR(2), u)[1] == 0
+            ((0, 2.00000000000000), True)
+            sage: divmod(CDF(2), t)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand type(s) for divmod(): 'ComplexDoubleElement' and 'PolynomialInexact'
+        """
+        if type(other).__name__ in ("RealNumber", "_RealLiteral", "_RealBig", "RealNumberMP", "_RealLiteralMP"):
+            if not self:
+                raise ZeroDivisionError("polynomial division by zero")
+            return other / self, other.parent()(0)
+        if isinstance(other, int) or hasattr(other, "variable_name") or len(self._c) < 2:
+            return self._divided(other, True, "//")
+        return NotImplemented
+
+    def quo_rem(self, other):
+        """The quotient and the remainder of the division by other.
+
+        EXAMPLES::
+
+            sage: t = polygen(CDF, 't')
+            sage: (t^2 + 1).quo_rem(2*t)
+            (0.5*t, 1.0)
+        """
+        r = self._divided(other, False, "//")
+        if r is NotImplemented:
+            self._refuse_parents(other, False, "//")
+        return r
 
     def _quo_rem(self, divisor):
         """Long division at the coefficient precision, dropping the
@@ -1010,6 +1150,7 @@ class PolynomialInexact:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        x = at_place(x, self._ring._base)
         f = _foreign(x)
         if f is not None:
             _refuse_foreign_value(self._ring._base, x, f)
@@ -1043,6 +1184,9 @@ class PolynomialInexact:
                 r = r * x + c * one
             return r
         r = cs[-1]
+        if len(cs) == 1 and s is None and hasattr(x, "variable_name") or type(x).__name__ == "MPolynomial":
+            # (a constant at a polynomial: a constant polynomial, as Sage)
+            r = r * x ** 0
         for c in reversed(cs[:-1]):
             r = r * x + c
         return r
@@ -1053,10 +1197,14 @@ class PolynomialInexact:
         EXAMPLES::
 
             sage: R.<t> = RR[]
-            sage: (t^2 + 1).subs(t=3)
-            10.0000000000000
+            sage: (t^2 + 1).subs(t=3), (t^2 + 1).subs({t: 3})
+            (10.0000000000000, 10.0000000000000)
         """
+        if args and isinstance(args[0], dict):
+            args = _dict_value(self, args[0])
         return self(*args, **kwds)
+
+    substitute = subs
 
     def derivative(self, *args):
         """The derivative.

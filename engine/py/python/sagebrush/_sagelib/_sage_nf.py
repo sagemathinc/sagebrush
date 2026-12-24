@@ -2009,7 +2009,7 @@ class NumberFieldElement(_RationalValue):
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
             return NotImplemented
-        if _is_container(other) or _is_nf_polynomial(other):
+        if _is_container(other) or _is_nf_polynomial(other) or type(other).__name__ == "PolynomialInexact":
             return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented

@@ -915,6 +915,9 @@ def _complexified(R):
     if R is sa.RR:
         return sa.CC
     k = _num_kind(R)
+    if k is None:
+        # (a real field that rounds down, up or to zero: the complex one of its precision, as Sage)
+        return sa.ComplexField(R.precision())
     return R if k[0] else sa.ComplexField(k[2])
 
 

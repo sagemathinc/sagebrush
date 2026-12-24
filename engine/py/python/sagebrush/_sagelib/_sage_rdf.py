@@ -1087,8 +1087,8 @@ class ComplexDoubleElement:
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
-            return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement", "Polynomial", "Polynomial_nf", "PolynomialInexact", "MPolynomial"):
+            return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3); a constant polynomial its value)
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
         nf = _sys.modules.get("_sage_nf")
