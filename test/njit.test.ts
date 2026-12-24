@@ -1187,3 +1187,49 @@ print(all(right))
 `).trim().split("\n");
   assert.deepEqual(out, ["True", "True", "True", "True", "True"]);
 });
+
+test("a NaN keeps its sign through tuples and arguments, however often the function has run", () => {
+  assert.equal(regression(`
+def swap(a, x):
+    for i in range(1, 2): a[i], a[i + 1] = a[i + 1], a[i]
+    return a
+def pair(a, x):
+    for i in range(1, 2): r = (a[i], x)
+    return r
+def deep(a, x):
+    for i in range(1, 2): r = ((x, a[i]), a[2])
+    return r
+def given(a, x):
+    for i in range(1): a[i] = x
+    return a
+def packed(a, x):
+    p, q = x
+    for i in range(1): a[i] = q
+    return a
+flat = lambda r: [y for x in r for y in flat(x)] if isinstance(r, tuple) else [r]
+inf = np.float64(np.inf)
+nan = inf - inf
+bad = []
+for f in (swap, pair, deep, given, packed):
+    g, seen = _njit.dispatcher(f), []
+    for h in (f, g):
+        for k in range(60):
+            a = np.array([0., 1., 5.]); a[1] = nan
+            seen.append([np.signbit(v).tolist() for v in flat(h(a, (1.0, nan) if f is packed else nan))])
+    if any(s != seen[0] for s in seen): bad.append((f.__name__, [k for k, s in enumerate(seen) if s != seen[0]][:3]))
+    if _njit.stats(g)[0] != 60: bad.append((f.__name__, _njit.stats(g), _njit.signatures(g)))
+print(np.signbit(nan), bad)
+`).join("\n"), "True []");
+});
+
+test("a function whose globals have builtins of their own stays Python", () => {
+  assert.deepEqual(regression(`
+import builtins
+for given in ({**vars(builtins), "len": lambda x: 2}, {"range": range}):
+    ns = {"__builtins__": given}
+    exec("def f(a):\\n    s = a[0]\\n    for i in range(len(a)): s += a[i]\\n    return s", ns)
+    for f in (ns["f"], _njit.dispatcher(ns["f"])):
+        try: print(f(np.ones(5)))
+        except NameError as e: print(e)
+`), ["3.0", "3.0", "name 'len' is not defined", "name 'len' is not defined"]);
+});

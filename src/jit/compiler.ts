@@ -84,6 +84,8 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   try {
     if (recursive) return refuse("it calls itself through another function: only a function that calls itself directly is compiled");
     active.add(d);
+    // (as exec leaves them where its globals name some)
+    if (R.builtinsOf(g) !== R.builtins) return refuse("its module has builtins of its own (__builtins__)");
     const { def, bound, lines: source } = definition(d.py);
     lines = source;
     const fn = lower(def, types, bound, {
