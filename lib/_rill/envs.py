@@ -155,6 +155,10 @@ class _Past:
     def get(self, name, default=None):
         return default
 
+    def __iter__(self):
+        # (what a walk outwards over each frame's names, for the program's methods, may meet: s3.find_method() looks)
+        return iter([name for bindings in _beyond_maps(self.sess, self.frame) for name in bindings])
+
 
 class _PastFrame(EnvFrame):
     """The frame of those bindings, an AttachedFrame's parent."""
@@ -173,6 +177,19 @@ class _PastFrame(EnvFrame):
             if name not in BASE:
                 raise NotSupported("<<- of '%s' from a detached object's environment" % name)
         return self.sess._past_global(name, len(self.sess.attached) if k is None else k + 1)
+
+    def beyond(self, name):
+        """name's values in the entries past the attached object, nearest first: where R looks for a method."""
+        # (one at a time: a promise forced for one may remove the next)
+        for bindings in _beyond_maps(self.sess, self.frame):
+            if name in bindings:
+                yield bindings[name]
+
+
+def _beyond_maps(sess, frame):
+    """The bindings of each entry of the search path past an AttachedFrame; none once it is detached."""
+    k = _attached_index(sess, frame)
+    return [] if k is None else sess.values.maps[k + 1:len(sess.attached)]
 
 
 def _maybe_r(name):

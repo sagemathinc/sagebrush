@@ -4019,6 +4019,186 @@
    "class": "not-implemented",
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
+  },
+  "rill-tests/env/test_20.R#attached-6": {
+   "class": "not-implemented",
+   "reason": "summary() of a table (A4; refused in words, never a wrong value)",
+   "sha256": "54883604bea606e440f9c9847e580de484d622a29ec3c2be9be4e854df7997d7"
+  },
+  "rill-tests/env/test_20.R#attached-17": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "44716215ff01e57308c68a35ac3b065851d38626c3cd9508e96d681ff24b27b8"
+  },
+  "rill-tests/env/test_20.R#attached-18": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "44716215ff01e57308c68a35ac3b065851d38626c3cd9508e96d681ff24b27b8"
+  },
+  "rill-tests/env/test_20.R#attached-19": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "a5fb5a5f3e4b9570d3ca841dc8990e1d442604e95fd8b60f5243d8db0168f9ec"
+  },
+  "rill-tests/env/test_20.R#attached-21": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "9faba18f751b4518e48c0bd67e3e9d0dee1ebda8843d114029c2455535c17f5b"
+  },
+  "rill-tests/env/test_20.R#attached-22": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "f4010f96ef9298d39209c7cf55b88ac99c97cedbd5b82c8b45665c0bef76b5cb"
+  },
+  "rill-tests/env/test_20.R#attached-24": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "410e375602b20ec1eaf29c93f72c58286032856052ce616bbd046593bedd0be9"
+  },
+  "rill-tests/env/test_20.R#attached-25": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "0859d0e4468521bb14c6321c9143f5081844fabbd54c66fab8811623a06115c3"
+  },
+  "rill-tests/env/test_20.R#attached-26": {
+   "class": "not-implemented",
+   "reason": "a name looked up from a detached object's environment (A4; refused in words, never a wrong value)",
+   "sha256": "c796fc05abf241aa84684776c44d02e1d1d02caa8de9df6cc4c5138ed7eb35e5"
+  },
+  "rill-tests/env/test_20.R#attached-28": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "018b8d01dfad9c2cecf1a047820b8cf7decfbd757a3c96f3bfcc345bc5c56670"
+  },
+  "rill-tests/env/test_20.R#attached-31": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "ce7430958c74a6dc81ac49b94ec78244075bc9932841165ea53bb5a6c5329ff8"
+  },
+  "rill-tests/env/test_20.R#attached-33": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "8d224db197ec1569a9900bcb58ce11db0abb0d9667cd2e7e1396cc419794cac9"
+  },
+  "rill-tests/env/test_20.R#attached-34": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "385f6b42cb7aeb7f51293c9d0e46e9c214955803abef6992e5609ff8324f6a0c"
+  },
+  "rill-tests/env/test_20.R#attached-48": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "f4b724dce8753e3de5c2894b89992c1c25f1096f7c312bd329cea11999fe4676"
+  },
+  "rill-tests/env/test_20.R#attached-51": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "f1e52f594b6adafe10e389ae4aad06ae9a9bd897e0082b6615bef8c2efeccdce"
+  },
+  "rill-tests/env/test_20.R#attached-52": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "0623826bf5694e06be6c46e14e1ea7e3c51ec77fa72f96b86d5d70ddffbbc70b"
+  },
+  "rill-tests/env/test_20.R#attached-54": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "d96b7936786b7777403c36c751e133f41427e3a30ba140edb2f89693e8be16a3"
+  },
+  "rill-tests/env/test_20.R#attached-62": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "c53fae53863b6b9debc2aed9c79e662a6f46edf5a26c1e11be781d256f421c06"
+  },
+  "rill-tests/env/test_20.R#attached-63": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "765703f41c8890f28fa2845cf220e6ef7a0838d400ced1446d3f829357c62dd8"
+  },
+  "rill-tests/env/test_20.R#callback-5": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "44716215ff01e57308c68a35ac3b065851d38626c3cd9508e96d681ff24b27b8"
+  },
+  "rill-tests/env/test_20.R#callback-9": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "018b8d01dfad9c2cecf1a047820b8cf7decfbd757a3c96f3bfcc345bc5c56670"
+  },
+  "rill-tests/env/test_20.R#callback-13": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "830da36c7b13bc91a9c00362eb078e3d56d5dcf96c35052df43ca5ab4da8d3ee"
+  },
+  "rill-tests/env/test_20.R#callback-14": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "8d224db197ec1569a9900bcb58ce11db0abb0d9667cd2e7e1396cc419794cac9"
+  },
+  "rill-tests/env/test_20.R#callback-16": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
+  },
+  "rill-tests/env/test_20.R#callback-17": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "bc6accb4dbd8ead8e07ff5dac4333e59c61858a3aada689daea278b9d664cde2"
+  },
+  "rill-tests/env/test_20.R#callback-18": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "0859d0e4468521bb14c6321c9143f5081844fabbd54c66fab8811623a06115c3"
+  },
+  "rill-tests/env/test_20.R#from-r-3": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "018b8d01dfad9c2cecf1a047820b8cf7decfbd757a3c96f3bfcc345bc5c56670"
+  },
+  "rill-tests/env/test_20.R#from-r-7": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "3bc6cbe8b8321f77c7fe7adb3b1ce5ae2b441c5a7ce751644db56f43120b4a4c"
+  },
+  "rill-tests/env/test_20.R#from-r-9": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "ab011058245b9619c9412c9e2826d242295c72dd24b389d9d297a73365303faa"
+  },
+  "rill-tests/env/test_20.R#from-r-10": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "a22401821f79987b8bad4d7164fca9c565d5ecac2359e24363880a77244d6445"
+  },
+  "rill-tests/env/test_20.R#from-r-14": {
+   "class": "not-implemented",
+   "reason": "c() of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
+  },
+  "rill-tests/env/test_20.R#from-r-15": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "830da36c7b13bc91a9c00362eb078e3d56d5dcf96c35052df43ca5ab4da8d3ee"
+  },
+  "rill-tests/env/test_20.R#from-r-16": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "800719204edade348de328906fcfe9ceb90d7635968be3fc7944c0a0bc56e71b"
+  },
+  "rill-tests/env/test_20.R#from-r-21": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "de906e4d0effd979336c07d5b07dd002e95899d601ffafafbc908a2bbd43d975"
+  },
+  "rill-tests/env/test_20.R#from-r-24": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "662b967ece87b6905d6bc8ba13c01b786aaf4aeac9559130b2e605d4dff417cc"
+  },
+  "rill-tests/env/test_20.R#from-r-25": {
+   "class": "not-implemented",
+   "reason": "a builtin of a value of the program's own class without a method there (A4; refused in words, never a wrong value)",
+   "sha256": "e9a41c7b691dd55ec28d41f19333bafb56d12eb220caff77811f6158d37243c4"
   }
  },
  "format": 1
