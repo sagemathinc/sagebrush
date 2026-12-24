@@ -1,0 +1,409 @@
+{
+ "cases": [
+  {
+   "id": "boxplot-empty-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid first argument \nerror: invalid first argument \n"
+  },
+  {
+   "id": "boxplot-undrawn-notch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-ann",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-varwidth",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-pars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-horizontal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-log-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "type-n-col-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "col-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "axis-logical-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n[1] 1 2 3\n[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1 2 3\n"
+  },
+  {
+   "id": "layout-zero-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  NaN 5.16\n[1]       Inf      -Inf 0.1457143 0.8828571\n[1] 1 1 0 1\n[1] 0 7\n"
+  },
+  {
+   "id": "layout-zero-width-plots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\nerror: outer margins too large (figure region too small) \n[1] 1 1 1 2\n"
+  },
+  {
+   "id": "layout-limit-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many columns in layout, limit 200 \n"
+  },
+  {
+   "id": "layout-limit-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many rows in layout, limit 200 \n"
+  },
+  {
+   "id": "layout-limit-cells",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many cells in layout, limit 10007 \n"
+  },
+  {
+   "id": "layout-limit-rows-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many rows in layout, limit 200 \n"
+  },
+  {
+   "id": "layout-limit-reached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 200\n[1] 200\n[1] 10000\n"
+  },
+  {
+   "id": "margins-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \nerror: figure margins too large \n[1] 1 2 1 2\n"
+  },
+  {
+   "id": "margins-layout-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\nerror: figure margins too large \n[1] 1 1 1 2\n"
+  },
+  {
+   "id": "margins-mfrow-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-barplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-boxplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-hist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-curve",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-matplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n"
+  },
+  {
+   "id": "margins-oma",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n"
+  },
+  {
+   "id": "margins-just-fit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "formula-subset-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.16  4.16 -0.16  4.16\nerror: need finite 'xlim' values \nerror: need finite 'xlim' values \nerror: need finite 'ylim' values \n"
+  },
+  {
+   "id": "plot-nothing-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'ylim' values \nerror: need finite 'xlim' values \nerror: need finite 'xlim' values \nerror: need finite 'ylim' values \n[1] 0.568 1.432 0.568 1.432\n[1] -0.04  1.04 -0.04  1.04\n"
+  },
+  {
+   "id": "factor-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.42 2.58 3.92 6.08\n"
+  },
+  {
+   "id": "formula-label-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 3.92 6.08\n"
+  },
+  {
+   "id": "legend-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n"
+  },
+  {
+   "id": "table-type-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type \n[1] 1 2\n"
+  },
+  {
+   "id": "unread-qqnorm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 5\n"
+  },
+  {
+   "id": "unread-qqplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 5\n"
+  },
+  {
+   "id": "unread-matplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 6\n[1] 7\n"
+  },
+  {
+   "id": "unread-legend",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 24\n[1] 25\n[1] 26\n"
+  },
+  {
+   "id": "wrapped-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 0.2511628\n[1] 0.92 3.08 0.88 4.12\n[1] 0.92 3.08 0.92 3.08\n[1] 0.1666667 0.5000000 0.8333333\n"
+  },
+  {
+   "id": "ppoints-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n \n0.5 \n[1] 0.2777778 0.7222222\n[1] 0.2777778 0.7222222\n"
+  },
+  {
+   "id": "ppoints-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\nnumeric(0)\nerror: used \n"
+  },
+  {
+   "id": "ppoints-a",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0 0.5 1.0\n[1] NaN\n[1] -Inf  NaN  Inf\n[1] 0.3333333 0.5000000 0.6666667\n[1] -Inf -Inf  NaN  Inf  Inf\n"
+  },
+  {
+   "id": "label-descending",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4:1\"\n[1] \"4:3\"\n[1] \"2:-2\"\n[1] \"1:4\"\n[1] \"c(4L, 2L)\"\n[1] \"c(1L, 2L, 1L)\"\n"
+  },
+  {
+   "id": "barplot-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'ylim' values \nerror: need finite 'xlim' values \n[1]  0.00  1.00 -0.04  1.04\nerror: need finite 'ylim' values \nerror: need finite 'xlim' values \n[1]  0.00  1.00 -0.04  1.04\nerror: need finite 'ylim' values \nerror: need finite 'xlim' values \n[1]  0.00  1.00 -0.04  1.04\nerror: need finite 'ylim' values \nerror: need finite 'xlim' values \n[1]  0.00  1.00 -0.04  1.04\n[1]  0.112  2.488 -1.000  1.000\n[1]  0.112  2.488 -1.000  1.000\n[1] 0.112 2.488 0.000 1.000\nerror: need finite 'xlim' values \n"
+  },
+  {
+   "id": "boxplot-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'ylim' values \nerror: need finite 'xlim' values \n[1] -0.04  1.04 -0.04  1.04\n[1] 0\n[1] 0 3\n"
+  },
+  {
+   "id": "margins-zero-region",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 7 0\nerror: figure margins too large \n[1] 0 5\nerror: figure margins too large \n[1] 7 0\n[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "margins-zero-mfrow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n"
+  },
+  {
+   "id": "margins-zero-outer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \nerror: figure margins too large \nerror: figure margins too large \nerror: figure margins too large \nerror: figure margins too large \n"
+  },
+  {
+   "id": "state-after-no-room",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 0.92 3.08 0.92 3.08\nerror: invalid graphics state \nerror: invalid plot type 'z' \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \nerror: invalid graphics state \n[1] 0.92 3.08 0.92 3.08\nerror: invalid graphics state \nerror: plot.new has not been called yet \n"
+  },
+  {
+   "id": "state-no-plot-yet",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \nerror: figure margins too large \nerror: plot.new has not been called yet \nerror: plot.new has not been called yet \nerror: invalid graphics state \nerror: invalid graphics state \n"
+  },
+  {
+   "id": "state-errors-remembered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \nerror: invalid color name 'nocol' \nerror: invalid graphics state \nerror: invalid axis number 9 \nerror: invalid graphics state \nerror: need finite 'xlim' values \nerror: invalid graphics state \nerror: invalid plot type 'z' \nerror: figure margins too large \nerror: 'x' and 'y' lengths differ \nerror: figure margins too large \nerror: 'legend' is of length 0 \nerror: figure margins too large \n"
+  },
+  {
+   "id": "failed-window",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'xlim' values \n[1] -0.04  1.04 -0.04  1.04\nerror: need finite 'xlim' values \n[1] -0.04  1.04 -0.04  1.04\nerror: need finite 'xlim' values \n[1] -0.04  1.04 -0.04  1.04\nerror: need finite 'ylim' values \n[1] -0.04  1.04  0.00  1.00\nerror: need finite 'ylim' values \n[1]  0.00  1.00 -0.04  1.04\nerror: need finite 'ylim' values \n[1] -0.04  1.04 -0.04  1.04\nerror: need finite 'ylim' values \n[1] -0.04  1.04 -0.04  1.04\nerror: need finite 'ylim' values \n[1] -0.04  1.04 -0.04  1.04\nerror: need finite 'ylim' values \n[1] -0.04  1.04  0.00  1.00\nerror: incorrect number of names \n[1]  0.064  3.736 -0.030  3.000\nerror: 'at' must have same length as 'z$n', i.e. 1 \n[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "barplot-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: incorrect number of names \nerror: incorrect number of names \nerror: incorrect number of names \nerror: incorrect number of names \n"
+  },
+  {
+   "id": "axis-no-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1 3\n"
+  },
+  {
+   "id": "unread-legend-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: col \nerror: col \nerror: col \n"
+  },
+  {
+   "id": "missing-legend-both",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: argument \"legend\" is missing, with no default \nerror: argument \"x\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \n"
+  },
+  {
+   "id": "order-of-evaluation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y type pch log xlab ylab xlim ylim lty lwd col bg cex add main \ny plot.it datax xlab ylab ylim col \ny plot.it datax ylab xlab \ny error: y is empty or has only NAs \nxlab ylab x y plot.it xlim ylim col \ntitle legend x cex x.intersp horiz ncol text.width y.intersp lty pch merge inset plot bty bg box.col fill border col lwd pt.bg pt.cex text.col \n"
+  },
+  {
+   "id": "matplot-bg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid color name 'a' \nerror: invalid color name 'a' \nerror: invalid color name 'a' \nerror: invalid color name '' \nerror: invalid color name '' \nerror: invalid color name '' \nerror: invalid color name 'zz' \nerror: invalid color name 'zz' \nerror: invalid color name 'zz' \nok\nok\nok\nok\nok\nok\nok\nok\nok\n"
+  },
+  {
+   "id": "boxplot-formula-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid first argument \nerror: invalid first argument \nerror: invalid first argument \nerror: need finite 'ylim' values \n[1] 1\n"
+  },
+  {
+   "id": "curve-failed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid color name 'nocol' \n[1] -0.04000000  1.04000000 -0.03365884  0.87512982\nerror: need finite 'xlim' values \n[1] -0.04  1.04 -0.04  1.04\n"
+  },
+  {
+   "id": "legend-not-passed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.175375\n[1] 0.175375\n[1] 0.287875\n[1] 0.287875\n[1] 0.220375\n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\nerror: argument \"legend\" is missing, with no default \nerror: argument \"l\" is missing, with no default \nerror: argument \"k\" is missing, with no default \nerror: argument \"k\" is missing, with no default \n[1] 0.175375\nerror: argument \"p\" is missing, with no default \n"
+  },
+  {
+   "id": "legend-order-point",
+   "status": 0,
+   "stderr": "",
+   "stdout": "legend x y cex pch xjust yjust \n"
+  },
+  {
+   "id": "boxplot-formula-missing-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] \"2\" \"2\"\n[1] \"2\"     \"FALSE\"\n[1] \"0\" \"0\" \"2\" \"z\" \"a\" \"b\"\n[1] \"1\" \"b\"\n[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] \"2\" \"2\"\n[1] \"2\"     \"FALSE\"\n[1] \"0\" \"0\" \"2\" \"z\" \"a\" \"b\"\n[1] \"1\" \"b\"\n[1] 0.42 2.58 0.96 2.04\n[1] 0.42 2.58 0.96 2.04\n[1] 0.46 1.54 0.96 2.04\n[1] 0.42 2.58 0.96 2.04\n[1] \"2\" \"b\"\n[1] \"0\" \"2\" \"a\" \"b\"\n[1] 0 0\n"
+  },
+  {
+   "id": "formula-one-variable",
+   "status": 0,
+   "stderr": "Warning message:\nIn plot.formula(x ~ x) : the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x, d, subset = 2:3) :\n  the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x, log = \"y\") :\n  the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x, xlab = NULL, ylab = NULL, ylim = c(0, 9)) :\n  the formula 'x ~ x' is treated as 'x ~ 1'\nWarning message:\nIn plot.formula(x ~ x) : the formula 'x ~ x' is treated as 'x ~ 1'\n",
+   "stdout": "[1] 0.92 3.08 3.88 7.12\n[1] 0.96 2.04 4.92 7.08\n[1] 0.9200000 3.0800000 0.5923385 0.8548196\n[1]  0.92  3.08 -0.36  9.36\n[1] 0.38 3.62 3.88 7.12\n[1] 0.92 3.08 0.92 3.08\nerror: need finite 'ylim' values \nerror: need finite 'xlim' values \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

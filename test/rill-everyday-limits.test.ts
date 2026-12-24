@@ -24,7 +24,7 @@ test("combn, row and modifyList refuse what is too large", { timeout: 300000 }, 
     // (a Python int() of an infinity would end the program)
     ...["Inf, 1", "1, -Inf", "0, Inf", "NA, Inf", "3e9, 1", "-3e9, 1", "1e300, 1"].map((at): [string, string] =>
       ["matrix(1:4, 2)[cbind(" + at + ")]", "a matrix subscript past the integer range"]),
-    ["m <- matrix(1:4, 2); m[cbind(Inf, 1)] <- 9L", "[<- with a matrix of coordinates"],
+    ["m <- matrix(1:4, 2); m[cbind(Inf, 1)] <- 9L", "indexing an array by these coordinates"],
   ];
   const src = "import json, _rill\nprogs = json.loads(" + JSON.stringify(JSON.stringify(forms.map(([f]) => f + "\n"))) + ")\n" +
     "print(json.dumps([[r['stdout'], r['stderr'], r['status']] for r in _rill.run_cases([(str(i), p) for i, p in enumerate(progs)])]))\n";

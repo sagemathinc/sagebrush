@@ -10,7 +10,7 @@ from .values import NULL, Lang, RVector, sym
 def _shown(n):
     """How many of a vector's elements its deparse can show on an error's one line: R prints only the call's first
     line, and each element takes at least three characters ("1, "), so the rest are never built."""
-    from .fmt import DEPARSE_CUTOFF
+    from .deparse import DEPARSE_CUTOFF
     return min(n, DEPARSE_CUTOFF // 3 + 2)
 
 
@@ -137,7 +137,7 @@ def _codes_dput(codes):
     step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
     if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
                                for i in range(n - 1)):
-        from .fmt import RunEnd
+        from .deparse import RunEnd
         return Lang(sym(":"), [(None, RunEnd("integer", [codes[0]])), (None, RunEnd("integer", [codes[-1]]))])
     return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
                            for e in codes[:_CALL_CODES]])
@@ -188,7 +188,7 @@ def _vector_expr(t, data, budget, names=None):
         return Lang(sym(EMPTY_CALLS[t]), [(None, RVector("double", [0.0]))])
     if _is_run(t, data):
         budget[0] -= 1
-        from .fmt import RunEnd
+        from .deparse import RunEnd
         return Lang(sym(":"), [(None, RunEnd("integer", [data[0]])), (None, RunEnd("integer", [data[-1]]))])
     if n == 1 and names is None:
         budget[0] -= 1
@@ -277,9 +277,16 @@ def summary(sess, call, args, name, vals):
         lo = hi = None
     elif lo is None:
         raise NotSupported("%s() of an ordered factor with no values" % name)
+    out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+    if None in levels:
+        # (the result's levels are remade without NA, and an extreme that is the level NA is NA, R 4.5.3)
+        na = levels.index(None) + 1
+        with mem.reserve(2, "integer", (len(levels), "character")):
+            return RVector("integer", [None if c is None or c == na else c - (c > na) for c in out],
+                           {"levels": RVector("character", [l for l in levels if l is not None]),
+                            "class": x.attrs["class"]})
     # (the result shares x's levels and class)
     with mem.reserve(2, "integer"):
-        out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
         return RVector("integer", out, {"levels": x.attrs["levels"], "class": x.attrs["class"]})
 
 

@@ -22,8 +22,9 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal are mod-scipy-special,
-// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules (scipy.interpolate with
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack); numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -100,14 +101,18 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
+    if (path === "_rill/plots.py") return "rill-plots";
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(textfns|regex|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
     if (path === "_rill/group.py") return "rill-group"; // split, tapply, by, ave, rowsum, interaction
     if (/^_rill\/(alleq|dfassign|dfbind|dfops|merge)\.py$/.test(path)) return "rill-df"; // what works on data frames: cbind, rbind, merge, stack, [<-, all.equal
+    if (/^_rill\/(ftables|margins|tablefns)\.py$/.test(path)) return "rill-tables"; // tables and margins: xtabs, addmargins, sweep, ftable
     if (/^_rill\/(attrs|marks|methcall|printing|replace|s3)\.py$/.test(path)) return "rill-s3"; // attributes and S3 classes
     if (/^_rill\/(callfns|sysframes)\.py$/.test(path)) return "rill-calls"; // match.arg, match.call, on.exit, sys.nframe, Tailcall, Exec
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
+    // calls, symbols and expressions as values, eval(); an error or a warning, its handlers, its call's text
+    if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
     if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
     return "rill-more";
   }
@@ -134,6 +139,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
+  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
   if (top === "_matlab_sparse") return "matlab-sparse";
   // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
@@ -146,14 +153,21 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
+  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal: each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize|linalg|spatial|signal)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage|spatial|signal)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
+  // (scipy.interpolate with its splines, and the solvers behind scipy.optimize's root and least_squares, imported by
+  // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
+  if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
+  if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)

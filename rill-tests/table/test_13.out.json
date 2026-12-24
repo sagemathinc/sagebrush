@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "perm-out-of-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"value out of range in 'perm'\"\n[1] 2 6\n"
+  },
+  {
+   "id": "perm-infinite-refused",
+   "status": 1,
+   "stderr": "Error in aperm.default(array(1:8, c(2, 2, 2)), c(Inf, 1, 2)) : \n  value out of range in 'perm'\nCalls: aperm -> aperm.default\nIn addition: Warning message:\nIn aperm.default(array(1:8, c(2, 2, 2)), c(Inf, 1, 2)) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "margin-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"an error\"\n"
+  },
+  {
+   "id": "addmargins-infinite-refused",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coordinates-infinite-refused",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "coordinates-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n[1] \"subscript out of bounds\"\n"
+  },
+  {
+   "id": "coordinates-na-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "sweep-nan-refused",
+   "status": 1,
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "negative-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.614198\n[1] 1\n[1] FALSE\n"
+  },
+  {
+   "id": "strings-no-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] p    r   \n[2,] q    s   \n  [,1] [,2]\na p    r   \nb q    s   \n"
+  },
+  {
+   "id": "no-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] 400 400   0\n[1]   0 400 400\n"
+  }
+ ],
+ "file": "rill-tests/table/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}

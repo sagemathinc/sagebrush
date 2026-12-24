@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -106,6 +106,12 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
+    if not args:
+        # (`[`() with no argument at all, R 4.5.3)
+        return NULL
+    if isinstance(args[0][1], (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, args[0][1], call)
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
     if len(args) == 2 and args[1][0] == "drop":
@@ -136,6 +142,11 @@ def index(sess, call, args):
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
             return _matrix_index(x, args[1:], call)
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
+            if "class" not in x.attrs:
+                # (its other attributes, such as scale()'s, don't stay: R 4.5.3)
+                b = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k in ("dim", "dimnames")})
+                if dims(b) is not None:
+                    return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
         if x is NULL and all(v is MISSING or isinstance(v, RVector) for _, v in args[1:]):
             # (NULL[1, 1] is NULL, R 4.5.3)
@@ -152,12 +163,14 @@ def index(sess, call, args):
         return x
     if x.attrs and "dim" in x.attrs and x.attrs.keys() <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1:
         # (one subscript of a matrix or an array: its elements in column order, without names, R 4.5.3)
-        extents = x.attrs["dim"].data
+        whole, extents = x, x.attrs["dim"].data
         x = RVector(x.type, x.data)
         shape = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
         if shape is not None and len(shape.data) == 2 and shape.data[1] == len(extents):
             if i.type == "character":
-                raise NotSupported("indexing a matrix by a matrix of its dimnames")
+                # (its rows name a cell by the dimnames)
+                from .tablefns import by_coordinates
+                return by_coordinates(sess, whole, i, call)
             if i.type in ("integer", "double"):
                 with mem.reserve(shape.data[0], "integer"):
                     return index(sess, call, [(None, x), (None, _cells(i, extents, call))])
@@ -199,7 +212,7 @@ def index(sess, call, args):
 
 def _index_factor(sess, call, args):
     from .eval import _condition
-    from .factors import make
+    from .factors import make, used_levels
     from .values import Lang, sym
     x = args[0][1]
     rest = args[1:]
@@ -263,10 +276,10 @@ def _index_factor(sess, call, args):
             err = RError("malformed factor", PLAIN)
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
-        # (only the levels the elements use, in level order; NA stays NA)
-        used = sorted({c for c in codes if c is not None})
+        # (only the levels the elements use)
+        used, na = used_levels(codes, levels)
         remap = {c: j + 1 for j, c in enumerate(used)}
-        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+        return make([remap.get(na if c is None else c) for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
 
 
@@ -521,6 +534,9 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, x, call)
     if isinstance(x, REnv):
         f = call.args[1][1]
         name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
@@ -732,7 +748,12 @@ def _coercion(to):
     def conv(sess, call, args):
         if not args:
             return RVector(to, [])
-        v = _atomic(args[0][1], "as.%s()" % to)
+        v = args[0][1]
+        if to == "character" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            from .conditions import as_text
+            return RVector("character", [as_text(v)])
+        v = _atomic(v, "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
@@ -902,6 +923,7 @@ def options(sess, call, args):
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
+            sess.digits_set = True
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "expressions":
             from .base import _integer_scalar
@@ -930,6 +952,7 @@ def options(sess, call, args):
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
                 sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
+            sess.digits_set = True
             sess.options["scipen"] = used
         elif name in ("width", "max.print"):
             if v is NULL:

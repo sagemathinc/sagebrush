@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "finally-left-out",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n3 \n4 4 \n5 \ndefault\n6 \n"
+  },
+  {
+   "id": "finally-left-out-and-an-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \nx \nW w \n7 \n"
+  },
+  {
+   "id": "finally-left-out-and-a-jump",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n1 \n"
+  },
+  {
+   "id": "finally-missing-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"a\" is missing, with no default \nargument \"a\" is missing, with no default \nbody\nobject 'nosuch' not found \n"
+  },
+  {
+   "id": "handler-not-a-function-then-another",
+   "status": 0,
+   "stderr": "",
+   "stdout": "second attempt to apply non-function \nsecond attempt to apply non-function \nsecond attempt to apply non-function \nsecond\nfin\nin in \nE attempt to apply non-function \n"
+  },
+  {
+   "id": "calling-handler-not-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E\n"
+  },
+  {
+   "id": "calling-handler-not-a-function-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n"
+  },
+  {
+   "id": "message-function-as-a-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a q q \nlocal local local \na q mine \n<a> <mine> \n"
+  },
+  {
+   "id": "message-method-of-condition-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E no method to invoke \nE no method to invoke \n[default] \n"
+  },
+  {
+   "id": "missing-argument-is-an-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE FALSE TRUE argument \"x\" is missing, with no default \nM argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "missing-argument-first-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "evalError getvarError getvarError \n"
+  },
+  {
+   "id": "missing-argument-first-class-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "getvarError \n"
+  }
+ ],
+ "file": "rill-tests/conditions/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

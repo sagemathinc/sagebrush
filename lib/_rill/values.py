@@ -50,8 +50,10 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
-# the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py)
-MATCH_ATTRS = frozenset(("match.length", "index.type", "useBytes"))
+# the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py), and with perl = TRUE those of a pattern's
+# groups too
+PLAIN_MATCH = frozenset(("match.length", "index.type", "useBytes"))
+MATCH_ATTRS = PLAIN_MATCH | {"capture.start", "capture.length", "capture.names"}
 
 
 def unmatched(v):
@@ -77,6 +79,29 @@ class RList:
 
     def __repr__(self):
         return "RList(%r)" % (self.data,)
+
+
+class RPairlist(RList):
+    """A pairlist: a function's formals as a value, an argument without a default the empty symbol (MISSING)."""
+    __slots__ = ()
+    type = "pairlist"
+
+
+class RExpr:
+    """An expression vector: calls, symbols and constants, unevaluated.  Not an RList, so every builtin written for
+    lists refuses it instead of reading it as one."""
+    __slots__ = ("data", "attrs")
+    type = "expression"
+
+    def __init__(self, data, attrs=None):
+        self.data = data
+        self.attrs = attrs
+
+    def __len__(self):
+        return len(self.data)
+
+    def __repr__(self):
+        return "RExpr(%r)" % (self.data,)
 
 
 def lgl(data, attrs=None):
@@ -111,9 +136,21 @@ class Sym:
         return "Sym(%s)" % self.name
 
 
+# a name's bytes at most (?name)
+NAME_BYTES = 10000
+
+
+def check_name(name, call):
+    if len(name) > NAME_BYTES // 4 and (len(name) > NAME_BYTES or len(name.encode("utf-8", "surrogatepass")) > NAME_BYTES):
+        from .eval import RError
+        raise RError("variable names are limited to %d bytes" % NAME_BYTES, call)
+
+
 def sym(name):
     s = Sym._table.get(name)
     if s is None:
+        # (a symbol is kept as long as the process: none longer than R has)
+        check_name(name, None)
         s = Sym._table[name] = Sym(name)
     return s
 
@@ -132,6 +169,15 @@ class Lang:
         return "Lang(%r, %r)" % (self.fn, self.args)
 
 
+class TaggedCall(Lang):
+    """A call whose function has a name of its own, fn_tag, as substitute(list(x = a))[-1] gives one (R 4.5.3)."""
+    __slots__ = ("fn_tag",)
+
+    def __init__(self, fn, args, attrs, fn_tag):
+        Lang.__init__(self, fn, args, attrs)
+        self.fn_tag = fn_tag
+
+
 class ShownCall(Lang):
     """A call a builtin makes to a function, evaluated as itself (fn, args) but named as R's own code makes it,
     shown: lapply's call of a function is FUN(X[[i]], ...) in an error's header and its frame FUN on the "Calls:"
@@ -141,6 +187,34 @@ class ShownCall(Lang):
     def __init__(self, fn, args, shown):
         Lang.__init__(self, fn, args)
         self.shown = shown
+
+
+class MadeCall(Lang):
+    """A call a builtin makes to run another under, which no program wrote: outer()'s of its FUN."""
+    __slots__ = ()
+
+
+class HiddenCall:
+    """A call R's own code makes, which Rill knows only as not the program's: fn names its frame on the "Calls:" line.
+    An error or a warning that names it is refused (fmt._expand)."""
+    __slots__ = ("fn",)
+    args = ()
+
+    def __init__(self, name):
+        self.fn = sym(name)
+
+
+# a condition's handler's call, and one whose frame Rill doesn't show either: an error that lists it on the "Calls:"
+# line is refused (errors._error_text)
+ANONYMOUS = HiddenCall("<Anonymous>")
+# (a field of an R error whose value Rill doesn't know: reading it is refused)
+UNKNOWN_FIELD = HiddenCall("<field>")
+HIDDEN = "a call of R's own code"
+HIDDEN_CALL = HiddenCall(HIDDEN)
+# in place of the frames of R's own that Rill doesn't know: an error under them is refused (errors._error_text)
+UNKNOWN = "frames of R's own code"
+# in place of the name of a function that R's own code calls: a "Calls:" line that would hold it isn't shown
+INNER = "a function R's own code calls"
 
 
 def written_args(call):
@@ -207,6 +281,17 @@ class RBuiltin:
         self.name = name
 
 
+class ExitFunction(RBuiltin):
+    """The function callCC() gives its f: called, it ends that callCC() with its argument's value (sysframes.leave).
+    It marks where on the evaluator's stack that callCC() runs; used, whether it has been called before."""
+    __slots__ = ("used",)
+    NAME = "callCC()'s exit function"
+
+    def __init__(self):
+        RBuiltin.__init__(self, self.NAME)
+        self.used = False
+
+
 class Missing:
     """The empty argument, as in x[, 1] or f(a = )."""
     __slots__ = ()
@@ -228,6 +313,12 @@ class Formals:
 
     def __repr__(self):
         return "Formals(%r)" % (self.items,)
+
+
+class BareFormals(Formals):
+    """The formals of a `function` call of three parts, one without the fourth that a function literal has (its source
+    reference): z <- quote(function(a) 1); z[[4]] <- NULL has length 3, R 4.5.3."""
+    __slots__ = ()
 
 
 class Placeholder:

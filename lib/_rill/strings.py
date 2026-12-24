@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, RVector, cplx_na, has_class
+from .values import MISSING, NULL, RList, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -33,6 +33,11 @@ def _as_chars(v, what):
     if v is NULL:
         return []
     if not isinstance(v, RVector):
+        if what != "nchar()" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            # (as.character() dispatches: a condition's text, conditions.py)
+            from .conditions import as_text
+            return [as_text(v)]
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
@@ -912,6 +917,11 @@ def _scipen(v, sess, call):
 
 def format_(sess, call, args):
     x = _arg(args, "x")
+    if _arg(args, "digits") is not MISSING:
+        sess.digits_set = True
+    if isinstance(x, RVector) and has_class(x, "summaryDefault"):
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "format", x.attrs["class"].data)
     if has_class(x, "Date"):
         cls = list(x.attrs["class"].data)
         if "AsIs" in cls and cls.index("AsIs") < cls.index("Date"):
@@ -923,6 +933,9 @@ def format_(sess, call, args):
     if has_class(_arg(args, "x"), "difftime"):
         from .dates import format_duration
         return format_duration(sess, call, args)
+    if isinstance(x, RVector) and x.type != "character" and has_class(x, "summaryDefault"):
+        from .stats import format_summary
+        return format_summary(sess, call, args)
     # (strings are formatted in format.default itself, which R's errors then name: R 4.5.3, format("abc", width =
     # NA) is "Error in format.default("abc", width = NA)", with "Calls: format -> format.default")
     x = _arg(args, "x")

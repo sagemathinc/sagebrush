@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import EMPTY_DOT, PLAIN, TEXT_ORDER, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, plain_call, settled
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, has_class, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -1362,7 +1362,10 @@ def _in_outer(err):
 def outer(sess, call, args):
     """outer(X, Y, FUN = "*", ...), as ?outer describes it: "*" as as.vector(X) %*% t(as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
-    the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names."""
+    the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names; an array's or a
+    table's dim and dimnames instead of its length and names."""
+    if any(k in ("X", "Y") and isinstance(v, RVector) and v.attrs and "dim" in v.attrs for k, v in args):
+        return _outer_arrays(sess, call, args)
     x = y = fun = None
     extra = []
     for name, v in args:
@@ -1399,15 +1402,6 @@ def outer(sess, call, args):
             raise NotSupported("outer() of this kind of value")
         if v is not NULL and dims(v) is not None:
             raise NotSupported("outer() of matrices (an array result)")
-    if any(v is not NULL and has_class(v, "table") for v in (x, y)):
-        # (a table of one factor is its counts under its names, the result's dimnames named as the table's are:
-        # rill-tests/table/test_5.R tab5-outer)
-        from .tables import outer_operands
-        (x, y), titles = outer_operands((x, y))
-        out = outer(sess, call, [("X", x), ("Y", y)] + [a for a in args if a[0] not in ("X", "Y")])
-        if titles is not None and out.attrs and "dimnames" in out.attrs:
-            out.attrs["dimnames"].attrs = {"names": titles}
-        return out
     xs = RVector("logical", []) if x is NULL else x
     ys = RVector("logical", []) if y is NULL else y
     nx, ny = len(xs.data), len(ys.data)
@@ -1435,6 +1429,39 @@ PRIMITIVE_SUMMARIES = frozenset(("sum", "prod", "min", "max", "range"))
 
 # (outer()'s ... in the call it applies FUN under)
 DOTS = Sym("...")
+
+
+def _outer_arrays(sess, call, args):
+    """outer() with an array or a table among its operands: their elements' product under dim(X), dim(Y)."""
+    dims_, labels, titles, plain, titled, kept = [], [], [], [], False, False
+    for name, v in sorted(args, key=lambda a: a[0] != "X"):
+        if name not in ("X", "Y"):
+            continue
+        classed = isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" not in v.attrs["class"].data
+        if not isinstance(v, RVector) or classed and "dim" in v.attrs:
+            raise NotSupported("outer() of an array and this kind of value")
+        attrs = v.attrs or {}
+        if "dim" in attrs:
+            dn = attrs.get("dimnames")
+            own = dn.attrs["names"].data if dn is not None and dn.attrs and "names" in dn.attrs else None
+            dims_ += attrs["dim"].data
+            labels += dn.data if dn is not None else [NULL] * len(attrs["dim"].data)
+            titles += own or [""] * len(attrs["dim"].data)
+            titled = titled or own is not None
+            kept = kept or dn is not None
+        else:
+            dims_.append(len(v.data))
+            labels.append(attrs.get("names", NULL))
+            titles.append("")
+        # (a factor, a Date: outer() itself takes or refuses it)
+        plain.append((name, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"} if classed else None)))
+    out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")])
+    if not isinstance(out, RVector) or set(out.attrs or ()) - {"dim", "dimnames"}:
+        raise NotSupported("outer() of an array whose FUN gives this kind of value")
+    out = RVector(out.type, out.data, {"dim": RVector("integer", dims_)})
+    if kept or any(e is not NULL for e in labels):
+        out.attrs["dimnames"] = RList(labels, {"names": RVector("character", titles)} if titled else None)
+    return out
 
 
 def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
@@ -1474,7 +1501,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
             err.call = fun_call
             raise _in_outer(err)
     if name in OPERATORS and extra:
-        raise _in_outer(RError("operator needs one or two arguments", fun_call))
+        from .language import count_error
+        raise _in_outer(count_error(name, 2 + len(extra), fun_call))
     if name == ":" and extra:
         raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
     actual = [(None, xr), (None, yr)] + extra
@@ -1493,7 +1521,7 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     actual = _named(actual, plan)
     # (applied as the function itself, which may read its own name, but reported under no call: DOTS marks every call made
     # from this one, a method's too)
-    as_call = Lang(sym(name), [(None, sym("X")), (None, sym("Y")), (None, DOTS)])
+    as_call = MadeCall(sym(name), [(None, sym("X")), (None, sym("Y")), (None, DOTS)])
     seen = len(sess.warnings)
     try:
         r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
@@ -1636,7 +1664,7 @@ def _match_fun(sess, fun, written=None):
             return name
         if name == "":
             raise RError("invalid first argument", PLAIN)
-        from .eval import _later
+        from .errors import _later
         if _later(name):
             raise NotSupported("outer(FUN = \"%s\")" % name)
         err = RError("object '%s' of mode 'function' was not found" % name, PLAIN)
@@ -1657,7 +1685,7 @@ def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
     from .base import _cplx_op
     for v in (x, y) if x is NULL or y is not NULL else (x,):
         cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
-        if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
+        if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None and "factor" in cls.data:
             err = RError("requires numeric/complex matrix/vector arguments",
                          PLAIN)
             err.frames = ["outer"]
@@ -1975,7 +2003,8 @@ def print_matrix(x, write, opts, quote=True, right=False, limit=None):
     heads = heads[:shown_nc]
     cols = _column_strings(x, nr, shown_nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
-    empty = 2 if x.type == "complex" and nr == 0 else 0
+    # (and an empty heading over no rows is one wide for integers and logicals, R 4.5.3)
+    empty = {"complex": 2, "integer": 1, "logical": 1}.get(x.type, 0) if nr == 0 else 0
     if titles is not None:
         if nc == 0:
             raise NotSupported("printing a matrix of no columns with named dimnames")
