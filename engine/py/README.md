@@ -230,7 +230,8 @@ versions, the load average, and the median and range of each case;
   proven by default (see `lib/_erh.py`). In Sage mode use `proof=True,
   unconditional=True` for the independent certificate, or call
   `nf.bnf_certify` directly. Quadratic class groups to |D| ~ 10^60; integer factoring
-  (ECM and the quadratic sieve); Hermite and Smith forms, LLL; complex roots to any precision.
+  (ECM and the quadratic sieve); discrete logarithms in a subgroup of prime order modulo a
+  prime (`nf.dlog`, Pollard rho); Hermite and Smith forms, LLL; complex roots to any precision.
 - `sagebrush.mf`: modular forms of weight k >= 2 with character:
   dimensions, exact Hecke characteristic polynomials, newform orbits, trace
   forms.

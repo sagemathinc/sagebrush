@@ -1109,6 +1109,9 @@ export class Machine extends CoreMachine {
       //  chapters (amsbook's reset by them, not prefixed), and each counter reset by its parent's step, so \the<counter>
       //  reads as the class prints it; \thepart roman, or arabic, ARABIC_PART)
       const def = this.defThe.bind(this), book = hasChapters(cls), lv = LEVELS.slice(1);
+      // (the class's own \theequation, told from a document's \arabic{equation} by its space: the renderer adds the section
+      //  or the chapter the equations are numbered within, render.mjs's tagSrc)
+      def("equation", "\\arabic{ equation}");
       def("mpfootnote", "\\alph{mpfootnote}"); if (!ARABIC_PART.test(cls)) def("part", "\\Roman{part}");
       for (let k = depthOf(cls) < 3 ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       // (scrbook's \thesection from the start one that asks the matter, \thesbpre, so a document's own is never written over)
@@ -1654,6 +1657,7 @@ export class Machine extends CoreMachine {
         // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
         this.pushArg(name); f.call(this, t);
+        if (name === "equation" && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
