@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** The Worker's script: `entry` (in this directory) bundled as the tests run it. */
 export function buildEntry(entry = "test-entry.ts") {
-  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 }
 
 /** Sharing's D1 migrations, every file in order, applied to `db`. */
@@ -168,6 +168,14 @@ export class SyncVolume extends Volume {
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
+  /** (the next PUT of that key lands, and its answer is lost) */
+  async testLosePut(a) { this.losePut = a.suffix; }
+  /** (the next volume's row can't be written) */
+  async testFailIntent() { this.failIntent = true; }
+  async volumeIntent(a) {
+    if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
+    return super.volumeIntent(a);
+  }
   async testCorruptPut(a) { this.corruptPut = a.suffix; }
   bucket() {
     const b = super.bucket();
@@ -183,6 +191,11 @@ export class SyncVolume extends Volume {
       },
       list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
+        if (this.losePut && key.endsWith(this.losePut)) {
+          this.losePut = null;
+          await b.put(key, value, options);
+          throw new Error("the answer was lost");
+        }
         if (this.failPut && key.endsWith(this.failPut)) {
           this.failPut = null;
           throw new Error("put failed");

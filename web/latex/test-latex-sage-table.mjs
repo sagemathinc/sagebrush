@@ -6,8 +6,9 @@
 //   bun web/latex/test-latex-sage-table.mjs
 import { Engine } from "./engine/pipeline.mjs";
 import { itemKey, sageTable } from "./engine/sagetex.mjs";
-import { setKatex, installTables } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { interactsHtml, apply } from "./interact.ts";
 import { installRefNames, installSageShow } from "./engine/render.mjs";
 import * as refNamesCode from "./engine/refnames.mjs";
