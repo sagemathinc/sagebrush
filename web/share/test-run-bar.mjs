@@ -285,9 +285,6 @@ try {
   const firstId = await S.ev("window.sagebrush.notebook.snapshot().id ?? localStorage.getItem('sagebrush-current')");
   await S.press("#runall");
   await promptOpen(S);
-  // (the edit above saved before its notebook is left: a save still under way then lands after the notebook is shown again,
-  //  as a change from elsewhere, and what is typed below would be moved to a conflict copy)
-  await S.ev("window.sagebrush.notebook.saved().then(() => 1)");
   await newNotebook(S);
   const gone = await S.ev("document.querySelector('#filesbar').hidden && !window.sagebrush.filesPrompt()");
   await S.ev(`window.sagebrush.open(${JSON.stringify(firstId)}).then(() => 1)`);
