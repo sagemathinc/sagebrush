@@ -10,7 +10,7 @@
 // - xterm answers what a program asks of a terminal (where the cursor is, its colours) as if typed. For output drawn
 //   again those were answered long ago, and with the shell open in two browsers only the one in use answers.
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { Terminal } from "../../term/xterm-view";
 import { toast } from "./dom";
@@ -42,7 +42,8 @@ function theme() {
 let kit: Promise<Kit> | null = null;
 const loadKit = () => (kit ??= import(/* @vite-ignore */ new URL("../sagebrush-remote-terminal.js", import.meta.url).href).catch((e) => { kit = null; throw e; }) as Promise<Kit>);
 
-type What = { cwd?: string; signIn?: { agent: string; id: string } };
+/** `folder`: from the host's home folder, as Files has it ("/proj"). */
+type What = { folder?: string; signIn?: { agent: string; id: string } };
 type Joined = { run: string; total: number; joined: boolean; cwd?: string; note?: string };
 const reasonOf = (r: Reply) => (r.error?.data as { reason?: string } | undefined)?.reason;
 
@@ -77,7 +78,7 @@ class Session {
   private opening = false;
   private off: () => void;
   constructor(readonly record: HostRecord, private link: HostLink, private what: What, readonly name: string, private changed: () => void, private done?: () => void) {
-    this.id = what.cwd !== undefined || what.signIn ? `t${rid()}` : "main";
+    this.id = what.folder !== undefined || what.signIn ? `t${rid()}` : "main";
     const note = (m: string, p: unknown) => this.told(m, p as Record<string, unknown>), state = () => this.linkChanged();
     link.notify.add(note); link.state.add(state);
     this.off = () => { link.notify.delete(note); link.state.delete(state); };
@@ -125,7 +126,7 @@ class Session {
     if (this.opening) return;
     this.opening = true;
     const t = this.term!, size = { cols: Math.max(10, Math.min(500, t.cols)), rows: Math.max(3, Math.min(200, t.rows)) };
-    const r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS) : await c.call("term.open", { id: this.id, ...size, ...this.what }, ANSWER_MS);
+    const r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS) : await this.start(c, size);
     this.opening = false;
     if (this.over) return;
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
@@ -145,6 +146,13 @@ class Session {
     for (const p of this.early.splice(0)) this.output(p);
     this.resized();
     this.pump();
+  }
+  private async start(c: HostClient, size: { cols: number; rows: number }): Promise<Reply> {
+    const { folder, signIn } = this.what, o = { id: this.id, ...size };
+    if (folder === undefined) return c.call("term.open", { ...o, ...(signIn ? { signIn } : {}) }, ANSWER_MS);
+    const h = await c.call("fs.home", {}, ANSWER_MS), home = (h.result as { home?: unknown } | undefined)?.home;
+    if (typeof home !== "string") return h.result ? { error: { code: 0, message: "The host didn't say where its home folder is." } } : h;
+    return c.call("term.open", { ...o, cwd: home.replace(/\/+$/, "") + folder }, ANSWER_MS);
   }
   /** Another run of it than this page had: nothing of the last one's screen or typing carries over. */
   private begin(run: string) {
@@ -333,7 +341,7 @@ function makeDock() {
     async open(record: HostRecord, what: What, name: string, done?: () => void) {
       root.hidden = false; height();
       // (the shell, here already: shown; pressed while it's shown: hidden)
-      const link = linkOf(record), main = what.cwd === undefined && !what.signIn;
+      const link = linkOf(record), main = what.folder === undefined && !what.signIn;
       const had = main ? sessions.find((s) => s.shell && s.record.id === record.id && !s.over) : undefined;
       if (had) { show(had); return; }
       say.textContent = "Loading…";
@@ -361,7 +369,7 @@ export const openHostShell = (record: HostRecord) => void theDock().open(record,
 /** A shell in a folder of the host's (`place`: its Files location). */
 export function openShellIn(place: string, path: string) {
   const r = ourHosts()?.find((x) => `machine:${x.id}` === place);
-  if (r) void theDock().open(r, { cwd: path }, path.split("/").filter(Boolean).at(-1) ?? "/");
+  if (r) void theDock().open(r, { folder: path }, path.split("/").filter(Boolean).at(-1) ?? "/");
 }
 
 if (typeof window !== "undefined" && uiNext()) {
@@ -380,4 +388,6 @@ if (typeof window !== "undefined" && uiNext()) {
     headerTools.append(b);
   });
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, () => dock?.gone());
+  // (in another tab too)
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) dock?.gone(); });
 }

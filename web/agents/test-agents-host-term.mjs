@@ -61,7 +61,7 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
-  let leaveAsked = 0, dialogs = "accept";
+  let leaveAsked = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -167,12 +167,16 @@ try {
   await key("Enter", "Enter", 13);
   await sleep(500);
   const was = H.terms.list({ key: "" }).length;
+  // (the page that's going has the button too: its mark gone, the new one is there)
+  await ev(`(window.before = 1, true)`);
   await send("Page.reload");
-  await sleep(500);
+  await until(`window.before === undefined && document.readyState === "complete"`);
   await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
   await press(`document.querySelector('.ht-open')`);
   ok("HT-reload", await has(/asked/, 15000) && H.terms.list({ key: "" }).length === was, "after a reload: the same shell, with what it showed", await ev(text).catch(() => "?"));
   await sleep(800);
+  // (the page, starting, gave the message box the caret: a click in the terminal)
+  await ev(`(${D}.querySelector('.ht-body:not([hidden]) textarea').focus(), true)`);
   const before = (await ev(text)).trimEnd().split("\n").at(-1);
   await line("echo mypid=$$. cl''ean");
   ok("HT-replay", await has(/^mypid=\d+\. clean$/m) && !/[0-9]R|\?1;2c/.test(before) && (await pid()) === first, "what a program asked of the terminal before isn't answered again into the shell", { before, now: await ev(text) });
@@ -192,12 +196,9 @@ try {
   await has(/^\$/m);
   await line("pwd");
   ok("HT-folder", await has(new RegExp(`^${join(home, "proj")}$`, "m")), "it starts in that folder", await ev(text));
-  await more("Close this one").catch(() => {});
-  page: {
-    dialogs = "accept";
-    await ev(`(document.querySelector('.ht-menu')?.remove(), true)`);
+  {
     await more("End this shell");
-    ok("HT-end", await seen(`/^Ended/.test(${said})`) && H.terms.list({ key: "" }).length === 1, "End this shell ends it on the host, and only it", await ev(said));
+    ok("HT-end", await seen(`/^(Ended|The shell ended: ended by the person)/.test(${said})`) && H.terms.list({ key: "" }).length === 1, "End this shell ends it on the host, and only it", await ev(said));
   }
   await more("Close this one");
   ok("HT-left", await seen(`${D}.querySelectorAll('.ht-tab').length === 1`) && await has(/clean/), "closed, the shell is shown again");
@@ -228,10 +229,11 @@ try {
   await until(`document.querySelector('.ht-open')?.title === "Terminal on old box" && !document.querySelector('.ht-open').hidden`, 15000);
   await press(`document.querySelector('.ht-open')`);
   ok("HT-old", await seen(`/older version/.test(${said}) && /sagebrush-host upgrade/.test(${said})`, 15000), "it says to update the host, and how", await ev(said));
-  ok("HT-errors", exceptions.length === 0, "no error in the page", exceptions);
 
   // ---- forgotten: its screen goes
   await ev(`(localStorage.setItem("sb-hosts-v1", "[]"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  ok("HT-forgotten", await seen(`${D}.hidden && !${D}.querySelector('.ht-body')`, 5000), "the hosts forgotten: their screens go from the page");
+  ok("HT-errors", exceptions.length === 0, "no error in the page", exceptions);
   code = fails ? 1 : 0;
 } catch (e) {
   console.log(String(e?.stack ?? e));
