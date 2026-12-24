@@ -44,7 +44,7 @@ def _exact_entry(base, x):
         return 0
     if isinstance(x, str):
         return base(x)
-    return x
+    return _mp()._rational_constant(base, x) if type(x).__name__ in _POLYNOMIALS else x
 
 
 def _symbolic_entry(x):
@@ -2248,14 +2248,14 @@ class Matrix:
             [0.3333333333333333               0.25]
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
-            return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else _mp()._constant(x) for r in self._rows for x in r])
+            return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else R(_mp()._constant(x)) for r in self._rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self.ncols())
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
-        return Matrix(R, self._rows if self._poly is None else _mp()._constants(self), self.ncols())
+        return Matrix(R, self._rows if self._poly is None or R is _sa().QQ or R is _sa().ZZ else _mp()._constants(self), self.ncols())
 
     # ---- arithmetic
     def _same(self, other):
@@ -4835,7 +4835,7 @@ def vector(*args):
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
         import _sage_ff
-        entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _nf_rational(x) for x in entries]
+        entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
     if type(ring).__name__ == "Order" and hasattr(ring, "_K"):
         # (over an order: each entry must be in it, and the vector is over the order's field)
         return _sage_ffmat.vector(ring._K, [ring(x) for x in entries])

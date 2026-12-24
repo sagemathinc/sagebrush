@@ -434,6 +434,16 @@ def _constant(x):
     return x if c is None else c
 
 
+def _rational_constant(base, x):
+    """The polynomial or fraction x in base, ZZ or QQ: a constant that is
+    in it (matrix(QQ, [[t]]) held t)."""
+    c = _coefficient(x)
+    if c is None:
+        raise TypeError("%s is not a constant polynomial" % (x,))
+    from _sage_ff import IntegerMod
+    return base(c._v if isinstance(c, IntegerMod) else c)
+
+
 def _constants(A):
     """The rows of a matrix of polynomials that are all constant."""
     rows = [[_coefficient(x) for x in r] for r in A._rows]

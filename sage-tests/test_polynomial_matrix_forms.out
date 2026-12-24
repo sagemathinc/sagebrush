@@ -983,6 +983,2298 @@ ZZ(z) smith | [1 0] in Fraction Field of Univariate Polynomial Ring in z over In
 ZZ(z) smith 0x3 | [(0, 3), (0, 0), (3, 3)]
 ZZ(z) smith 3x0 | [(3, 0), (3, 3), (0, 0)]
 ZZ(z) smith 0x0 | [(0, 0), (0, 0), (0, 0)]
+QQ[t] to QQ: 0 | 0
+QQ[t] to QQ matrix: 0 | [0]
+QQ[t] to QQ change_ring: 0 | [0]
+QQ[t] to QQ vector: 0 | (0)
+QQ[t] to QQ: 3 | 3
+QQ[t] to QQ matrix: 3 | [3]
+QQ[t] to QQ change_ring: 3 | [3]
+QQ[t] to QQ vector: 3 | (3)
+QQ[t] to QQ: t refused TypeError
+QQ[t] to QQ matrix: t refused TypeError
+QQ[t] to QQ change_ring: t refused TypeError
+QQ[t] to QQ vector: t refused TypeError
+QQ[t] to ZZ: t refused TypeError
+QQ[t] to ZZ matrix: t refused TypeError
+QQ[t] to ZZ change_ring: t refused TypeError
+QQ[t] to ZZ vector: t refused TypeError
+QQ[t] to K: t | r
+QQ[t] to K matrix: t | [r]
+QQ[t] to K change_ring: t | [r]
+QQ[t] to K vector: t | (r)
+QQ[t] to cubic: t | c
+QQ[t] to cubic matrix: t | [c]
+QQ[t] to cubic change_ring: t | [c]
+QQ[t] to cubic vector: t | (c)
+QQ[t] to Q(zeta5): t | zeta5
+QQ[t] to Q(zeta5) matrix: t | [zeta5]
+QQ[t] to Q(zeta5) change_ring: t | [zeta5]
+QQ[t] to Q(zeta5) vector: t | (zeta5)
+QQ[t] to GF(2): t refused TypeError
+QQ[t] to GF(2) matrix: t refused TypeError
+QQ[t] to GF(2) change_ring: t refused TypeError
+QQ[t] to GF(2) vector: t refused TypeError
+QQ[t] to GF(5): t refused TypeError
+QQ[t] to GF(5) matrix: t refused TypeError
+QQ[t] to GF(5) change_ring: t refused TypeError
+QQ[t] to GF(5) vector: t refused TypeError
+QQ[t] to Zmod(6): t refused TypeError
+QQ[t] to Zmod(6) matrix: t refused TypeError
+QQ[t] to Zmod(6) change_ring: t refused TypeError
+QQ[t] to Zmod(6) vector: t refused TypeError
+QQ[t] to GF(4): t | b
+QQ[t] to GF(4) matrix: t | [b]
+QQ[t] to GF(4) change_ring: t | [b]
+QQ[t] to GF(4) vector: t | (b)
+QQ[t] to GF(8): t | b
+QQ[t] to GF(8) matrix: t | [b]
+QQ[t] to GF(8) change_ring: t | [b]
+QQ[t] to GF(8) vector: t | (b)
+QQ[t] to GF(9): t | b
+QQ[t] to GF(9) matrix: t | [b]
+QQ[t] to GF(9) change_ring: t | [b]
+QQ[t] to GF(9) vector: t | (b)
+QQ[t] to GF(16): t | b
+QQ[t] to GF(16) matrix: t | [b]
+QQ[t] to GF(16) change_ring: t | [b]
+QQ[t] to GF(16) vector: t | (b)
+QQ[t] to GF(25): t | b
+QQ[t] to GF(25) matrix: t | [b]
+QQ[t] to GF(25) change_ring: t | [b]
+QQ[t] to GF(25) vector: t | (b)
+QQ[t] to QQ: t^3 + 1 refused TypeError
+QQ[t] to QQ matrix: t^3 + 1 refused TypeError
+QQ[t] to QQ change_ring: t^3 + 1 refused TypeError
+QQ[t] to QQ vector: t^3 + 1 refused TypeError
+QQ[t] to ZZ: t^3 + 1 refused TypeError
+QQ[t] to ZZ matrix: t^3 + 1 refused TypeError
+QQ[t] to ZZ change_ring: t^3 + 1 refused TypeError
+QQ[t] to ZZ vector: t^3 + 1 refused TypeError
+QQ[t] to K: t^3 + 1 | 2*r + 1
+QQ[t] to K matrix: t^3 + 1 | [2*r + 1]
+QQ[t] to K change_ring: t^3 + 1 | [2*r + 1]
+QQ[t] to K vector: t^3 + 1 | (2*r + 1)
+QQ[t] to cubic: t^3 + 1 | 3
+QQ[t] to cubic matrix: t^3 + 1 | [3]
+QQ[t] to cubic change_ring: t^3 + 1 | [3]
+QQ[t] to cubic vector: t^3 + 1 | (3)
+QQ[t] to Q(zeta5): t^3 + 1 | zeta5^3 + 1
+QQ[t] to Q(zeta5) matrix: t^3 + 1 | [zeta5^3 + 1]
+QQ[t] to Q(zeta5) change_ring: t^3 + 1 | [zeta5^3 + 1]
+QQ[t] to Q(zeta5) vector: t^3 + 1 | (zeta5^3 + 1)
+QQ[t] to GF(2): t^3 + 1 refused TypeError
+QQ[t] to GF(2) matrix: t^3 + 1 refused TypeError
+QQ[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+QQ[t] to GF(2) vector: t^3 + 1 refused TypeError
+QQ[t] to GF(5): t^3 + 1 refused TypeError
+QQ[t] to GF(5) matrix: t^3 + 1 refused TypeError
+QQ[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+QQ[t] to GF(5) vector: t^3 + 1 refused TypeError
+QQ[t] to Zmod(6): t^3 + 1 refused TypeError
+QQ[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+QQ[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+QQ[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+QQ[t] to GF(4): t^3 + 1 | 0
+QQ[t] to GF(4) matrix: t^3 + 1 | [0]
+QQ[t] to GF(4) change_ring: t^3 + 1 | [0]
+QQ[t] to GF(4) vector: t^3 + 1 | (0)
+QQ[t] to GF(8): t^3 + 1 | b
+QQ[t] to GF(8) matrix: t^3 + 1 | [b]
+QQ[t] to GF(8) change_ring: t^3 + 1 | [b]
+QQ[t] to GF(8) vector: t^3 + 1 | (b)
+QQ[t] to GF(9): t^3 + 1 | 2*b + 2
+QQ[t] to GF(9) matrix: t^3 + 1 | [2*b + 2]
+QQ[t] to GF(9) change_ring: t^3 + 1 | [2*b + 2]
+QQ[t] to GF(9) vector: t^3 + 1 | (2*b + 2)
+QQ[t] to GF(16): t^3 + 1 | b^3 + 1
+QQ[t] to GF(16) matrix: t^3 + 1 | [b^3 + 1]
+QQ[t] to GF(16) change_ring: t^3 + 1 | [b^3 + 1]
+QQ[t] to GF(16) vector: t^3 + 1 | (b^3 + 1)
+QQ[t] to GF(25): t^3 + 1 | 4*b + 4
+QQ[t] to GF(25) matrix: t^3 + 1 | [4*b + 4]
+QQ[t] to GF(25) change_ring: t^3 + 1 | [4*b + 4]
+QQ[t] to GF(25) vector: t^3 + 1 | (4*b + 4)
+QQ[t] to QQ: t^2 - 2 refused TypeError
+QQ[t] to QQ matrix: t^2 - 2 refused TypeError
+QQ[t] to QQ change_ring: t^2 - 2 refused TypeError
+QQ[t] to QQ vector: t^2 - 2 refused TypeError
+QQ[t] to ZZ: t^2 - 2 refused TypeError
+QQ[t] to ZZ matrix: t^2 - 2 refused TypeError
+QQ[t] to ZZ change_ring: t^2 - 2 refused TypeError
+QQ[t] to ZZ vector: t^2 - 2 refused TypeError
+QQ[t] to K: t^2 - 2 | 0
+QQ[t] to K matrix: t^2 - 2 | [0]
+QQ[t] to K change_ring: t^2 - 2 | [0]
+QQ[t] to K vector: t^2 - 2 | (0)
+QQ[t] to cubic: t^2 - 2 | c^2 - 2
+QQ[t] to cubic matrix: t^2 - 2 | [c^2 - 2]
+QQ[t] to cubic change_ring: t^2 - 2 | [c^2 - 2]
+QQ[t] to cubic vector: t^2 - 2 | (c^2 - 2)
+QQ[t] to Q(zeta5): t^2 - 2 | zeta5^2 - 2
+QQ[t] to Q(zeta5) matrix: t^2 - 2 | [zeta5^2 - 2]
+QQ[t] to Q(zeta5) change_ring: t^2 - 2 | [zeta5^2 - 2]
+QQ[t] to Q(zeta5) vector: t^2 - 2 | (zeta5^2 - 2)
+QQ[t] to GF(2): t^2 - 2 refused TypeError
+QQ[t] to GF(2) matrix: t^2 - 2 refused TypeError
+QQ[t] to GF(2) change_ring: t^2 - 2 refused TypeError
+QQ[t] to GF(2) vector: t^2 - 2 refused TypeError
+QQ[t] to GF(5): t^2 - 2 refused TypeError
+QQ[t] to GF(5) matrix: t^2 - 2 refused TypeError
+QQ[t] to GF(5) change_ring: t^2 - 2 refused TypeError
+QQ[t] to GF(5) vector: t^2 - 2 refused TypeError
+QQ[t] to Zmod(6): t^2 - 2 refused TypeError
+QQ[t] to Zmod(6) matrix: t^2 - 2 refused TypeError
+QQ[t] to Zmod(6) change_ring: t^2 - 2 refused TypeError
+QQ[t] to Zmod(6) vector: t^2 - 2 refused TypeError
+QQ[t] to GF(4): t^2 - 2 | b + 1
+QQ[t] to GF(4) matrix: t^2 - 2 | [b + 1]
+QQ[t] to GF(4) change_ring: t^2 - 2 | [b + 1]
+QQ[t] to GF(4) vector: t^2 - 2 | (b + 1)
+QQ[t] to GF(8): t^2 - 2 | b^2
+QQ[t] to GF(8) matrix: t^2 - 2 | [b^2]
+QQ[t] to GF(8) change_ring: t^2 - 2 | [b^2]
+QQ[t] to GF(8) vector: t^2 - 2 | (b^2)
+QQ[t] to GF(9): t^2 - 2 | b + 2
+QQ[t] to GF(9) matrix: t^2 - 2 | [b + 2]
+QQ[t] to GF(9) change_ring: t^2 - 2 | [b + 2]
+QQ[t] to GF(9) vector: t^2 - 2 | (b + 2)
+QQ[t] to GF(16): t^2 - 2 | b^2
+QQ[t] to GF(16) matrix: t^2 - 2 | [b^2]
+QQ[t] to GF(16) change_ring: t^2 - 2 | [b^2]
+QQ[t] to GF(16) vector: t^2 - 2 | (b^2)
+QQ[t] to GF(25): t^2 - 2 | b + 1
+QQ[t] to GF(25) matrix: t^2 - 2 | [b + 1]
+QQ[t] to GF(25) change_ring: t^2 - 2 | [b + 1]
+QQ[t] to GF(25) vector: t^2 - 2 | (b + 1)
+QQ[t,u] to QQ refused TypeError
+QQ[t,u] to itself refused TypeError
+ZZ[t] to ZZ: 0 | 0
+ZZ[t] to ZZ matrix: 0 | [0]
+ZZ[t] to ZZ change_ring: 0 | [0]
+ZZ[t] to ZZ vector: 0 | (0)
+ZZ[t] to ZZ: 3 | 3
+ZZ[t] to ZZ matrix: 3 | [3]
+ZZ[t] to ZZ change_ring: 3 | [3]
+ZZ[t] to ZZ vector: 3 | (3)
+ZZ[t] to QQ: t refused TypeError
+ZZ[t] to QQ matrix: t refused TypeError
+ZZ[t] to QQ change_ring: t refused TypeError
+ZZ[t] to QQ vector: t refused TypeError
+ZZ[t] to ZZ: t refused TypeError
+ZZ[t] to ZZ matrix: t refused TypeError
+ZZ[t] to ZZ change_ring: t refused TypeError
+ZZ[t] to ZZ vector: t refused TypeError
+ZZ[t] to K: t | r
+ZZ[t] to K matrix: t | [r]
+ZZ[t] to K change_ring: t | [r]
+ZZ[t] to K vector: t | (r)
+ZZ[t] to cubic: t | c
+ZZ[t] to cubic matrix: t | [c]
+ZZ[t] to cubic change_ring: t | [c]
+ZZ[t] to cubic vector: t | (c)
+ZZ[t] to Q(zeta5): t | zeta5
+ZZ[t] to Q(zeta5) matrix: t | [zeta5]
+ZZ[t] to Q(zeta5) change_ring: t | [zeta5]
+ZZ[t] to Q(zeta5) vector: t | (zeta5)
+ZZ[t] to GF(2): t refused TypeError
+ZZ[t] to GF(2) matrix: t refused TypeError
+ZZ[t] to GF(2) change_ring: t refused TypeError
+ZZ[t] to GF(2) vector: t refused TypeError
+ZZ[t] to GF(5): t refused TypeError
+ZZ[t] to GF(5) matrix: t refused TypeError
+ZZ[t] to GF(5) change_ring: t refused TypeError
+ZZ[t] to GF(5) vector: t refused TypeError
+ZZ[t] to Zmod(6): t refused TypeError
+ZZ[t] to Zmod(6) matrix: t refused TypeError
+ZZ[t] to Zmod(6) change_ring: t refused TypeError
+ZZ[t] to Zmod(6) vector: t refused TypeError
+ZZ[t] to GF(4): t | b
+ZZ[t] to GF(4) matrix: t | [b]
+ZZ[t] to GF(4) change_ring: t | [b]
+ZZ[t] to GF(4) vector: t | (b)
+ZZ[t] to GF(8): t | b
+ZZ[t] to GF(8) matrix: t | [b]
+ZZ[t] to GF(8) change_ring: t | [b]
+ZZ[t] to GF(8) vector: t | (b)
+ZZ[t] to GF(9): t | b
+ZZ[t] to GF(9) matrix: t | [b]
+ZZ[t] to GF(9) change_ring: t | [b]
+ZZ[t] to GF(9) vector: t | (b)
+ZZ[t] to GF(16): t | b
+ZZ[t] to GF(16) matrix: t | [b]
+ZZ[t] to GF(16) change_ring: t | [b]
+ZZ[t] to GF(16) vector: t | (b)
+ZZ[t] to GF(25): t | b
+ZZ[t] to GF(25) matrix: t | [b]
+ZZ[t] to GF(25) change_ring: t | [b]
+ZZ[t] to GF(25) vector: t | (b)
+ZZ[t] to QQ: t^3 + 1 refused TypeError
+ZZ[t] to QQ matrix: t^3 + 1 refused TypeError
+ZZ[t] to QQ change_ring: t^3 + 1 refused TypeError
+ZZ[t] to QQ vector: t^3 + 1 refused TypeError
+ZZ[t] to ZZ: t^3 + 1 refused TypeError
+ZZ[t] to ZZ matrix: t^3 + 1 refused TypeError
+ZZ[t] to ZZ change_ring: t^3 + 1 refused TypeError
+ZZ[t] to ZZ vector: t^3 + 1 refused TypeError
+ZZ[t] to K: t^3 + 1 | 2*r + 1
+ZZ[t] to K matrix: t^3 + 1 | [2*r + 1]
+ZZ[t] to K change_ring: t^3 + 1 | [2*r + 1]
+ZZ[t] to K vector: t^3 + 1 | (2*r + 1)
+ZZ[t] to cubic: t^3 + 1 | 3
+ZZ[t] to cubic matrix: t^3 + 1 | [3]
+ZZ[t] to cubic change_ring: t^3 + 1 | [3]
+ZZ[t] to cubic vector: t^3 + 1 | (3)
+ZZ[t] to Q(zeta5): t^3 + 1 | zeta5^3 + 1
+ZZ[t] to Q(zeta5) matrix: t^3 + 1 | [zeta5^3 + 1]
+ZZ[t] to Q(zeta5) change_ring: t^3 + 1 | [zeta5^3 + 1]
+ZZ[t] to Q(zeta5) vector: t^3 + 1 | (zeta5^3 + 1)
+ZZ[t] to GF(2): t^3 + 1 refused TypeError
+ZZ[t] to GF(2) matrix: t^3 + 1 refused TypeError
+ZZ[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+ZZ[t] to GF(2) vector: t^3 + 1 refused TypeError
+ZZ[t] to GF(5): t^3 + 1 refused TypeError
+ZZ[t] to GF(5) matrix: t^3 + 1 refused TypeError
+ZZ[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+ZZ[t] to GF(5) vector: t^3 + 1 refused TypeError
+ZZ[t] to Zmod(6): t^3 + 1 refused TypeError
+ZZ[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+ZZ[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+ZZ[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+ZZ[t] to GF(4): t^3 + 1 | 0
+ZZ[t] to GF(4) matrix: t^3 + 1 | [0]
+ZZ[t] to GF(4) change_ring: t^3 + 1 | [0]
+ZZ[t] to GF(4) vector: t^3 + 1 | (0)
+ZZ[t] to GF(8): t^3 + 1 | b
+ZZ[t] to GF(8) matrix: t^3 + 1 | [b]
+ZZ[t] to GF(8) change_ring: t^3 + 1 | [b]
+ZZ[t] to GF(8) vector: t^3 + 1 | (b)
+ZZ[t] to GF(9): t^3 + 1 | 2*b + 2
+ZZ[t] to GF(9) matrix: t^3 + 1 | [2*b + 2]
+ZZ[t] to GF(9) change_ring: t^3 + 1 | [2*b + 2]
+ZZ[t] to GF(9) vector: t^3 + 1 | (2*b + 2)
+ZZ[t] to GF(16): t^3 + 1 | b^3 + 1
+ZZ[t] to GF(16) matrix: t^3 + 1 | [b^3 + 1]
+ZZ[t] to GF(16) change_ring: t^3 + 1 | [b^3 + 1]
+ZZ[t] to GF(16) vector: t^3 + 1 | (b^3 + 1)
+ZZ[t] to GF(25): t^3 + 1 | 4*b + 4
+ZZ[t] to GF(25) matrix: t^3 + 1 | [4*b + 4]
+ZZ[t] to GF(25) change_ring: t^3 + 1 | [4*b + 4]
+ZZ[t] to GF(25) vector: t^3 + 1 | (4*b + 4)
+ZZ[t] to QQ: t^2 - 2 refused TypeError
+ZZ[t] to QQ matrix: t^2 - 2 refused TypeError
+ZZ[t] to QQ change_ring: t^2 - 2 refused TypeError
+ZZ[t] to QQ vector: t^2 - 2 refused TypeError
+ZZ[t] to ZZ: t^2 - 2 refused TypeError
+ZZ[t] to ZZ matrix: t^2 - 2 refused TypeError
+ZZ[t] to ZZ change_ring: t^2 - 2 refused TypeError
+ZZ[t] to ZZ vector: t^2 - 2 refused TypeError
+ZZ[t] to K: t^2 - 2 | 0
+ZZ[t] to K matrix: t^2 - 2 | [0]
+ZZ[t] to K change_ring: t^2 - 2 | [0]
+ZZ[t] to K vector: t^2 - 2 | (0)
+ZZ[t] to cubic: t^2 - 2 | c^2 - 2
+ZZ[t] to cubic matrix: t^2 - 2 | [c^2 - 2]
+ZZ[t] to cubic change_ring: t^2 - 2 | [c^2 - 2]
+ZZ[t] to cubic vector: t^2 - 2 | (c^2 - 2)
+ZZ[t] to Q(zeta5): t^2 - 2 | zeta5^2 - 2
+ZZ[t] to Q(zeta5) matrix: t^2 - 2 | [zeta5^2 - 2]
+ZZ[t] to Q(zeta5) change_ring: t^2 - 2 | [zeta5^2 - 2]
+ZZ[t] to Q(zeta5) vector: t^2 - 2 | (zeta5^2 - 2)
+ZZ[t] to GF(2): t^2 - 2 refused TypeError
+ZZ[t] to GF(2) matrix: t^2 - 2 refused TypeError
+ZZ[t] to GF(2) change_ring: t^2 - 2 refused TypeError
+ZZ[t] to GF(2) vector: t^2 - 2 refused TypeError
+ZZ[t] to GF(5): t^2 - 2 refused TypeError
+ZZ[t] to GF(5) matrix: t^2 - 2 refused TypeError
+ZZ[t] to GF(5) change_ring: t^2 - 2 refused TypeError
+ZZ[t] to GF(5) vector: t^2 - 2 refused TypeError
+ZZ[t] to Zmod(6): t^2 - 2 refused TypeError
+ZZ[t] to Zmod(6) matrix: t^2 - 2 refused TypeError
+ZZ[t] to Zmod(6) change_ring: t^2 - 2 refused TypeError
+ZZ[t] to Zmod(6) vector: t^2 - 2 refused TypeError
+ZZ[t] to GF(4): t^2 - 2 | b + 1
+ZZ[t] to GF(4) matrix: t^2 - 2 | [b + 1]
+ZZ[t] to GF(4) change_ring: t^2 - 2 | [b + 1]
+ZZ[t] to GF(4) vector: t^2 - 2 | (b + 1)
+ZZ[t] to GF(8): t^2 - 2 | b^2
+ZZ[t] to GF(8) matrix: t^2 - 2 | [b^2]
+ZZ[t] to GF(8) change_ring: t^2 - 2 | [b^2]
+ZZ[t] to GF(8) vector: t^2 - 2 | (b^2)
+ZZ[t] to GF(9): t^2 - 2 | b + 2
+ZZ[t] to GF(9) matrix: t^2 - 2 | [b + 2]
+ZZ[t] to GF(9) change_ring: t^2 - 2 | [b + 2]
+ZZ[t] to GF(9) vector: t^2 - 2 | (b + 2)
+ZZ[t] to GF(16): t^2 - 2 | b^2
+ZZ[t] to GF(16) matrix: t^2 - 2 | [b^2]
+ZZ[t] to GF(16) change_ring: t^2 - 2 | [b^2]
+ZZ[t] to GF(16) vector: t^2 - 2 | (b^2)
+ZZ[t] to GF(25): t^2 - 2 | b + 1
+ZZ[t] to GF(25) matrix: t^2 - 2 | [b + 1]
+ZZ[t] to GF(25) change_ring: t^2 - 2 | [b + 1]
+ZZ[t] to GF(25) vector: t^2 - 2 | (b + 1)
+ZZ[t,u] to QQ refused TypeError
+ZZ[t,u] to itself refused TypeError
+K[t] to K: 0 | 0
+K[t] to K matrix: 0 | [0]
+K[t] to K change_ring: 0 | [0]
+K[t] to K vector: 0 | (0)
+K[t] to K: 3 | 3
+K[t] to K matrix: 3 | [3]
+K[t] to K change_ring: 3 | [3]
+K[t] to K vector: 3 | (3)
+K[t] to QQ: t refused TypeError
+K[t] to QQ matrix: t refused TypeError
+K[t] to QQ change_ring: t refused TypeError
+K[t] to QQ vector: t refused TypeError
+K[t] to ZZ: t refused TypeError
+K[t] to ZZ matrix: t refused TypeError
+K[t] to ZZ change_ring: t refused TypeError
+K[t] to ZZ vector: t refused TypeError
+K[t] to K: t refused TypeError
+K[t] to K matrix: t refused TypeError
+K[t] to K change_ring: t refused TypeError
+K[t] to K vector: t refused TypeError
+K[t] to GF(2): t refused TypeError
+K[t] to GF(2) matrix: t refused TypeError
+K[t] to GF(2) change_ring: t refused TypeError
+K[t] to GF(2) vector: t refused TypeError
+K[t] to GF(5): t refused TypeError
+K[t] to GF(5) matrix: t refused TypeError
+K[t] to GF(5) change_ring: t refused TypeError
+K[t] to GF(5) vector: t refused TypeError
+K[t] to Zmod(6): t refused TypeError
+K[t] to Zmod(6) matrix: t refused TypeError
+K[t] to Zmod(6) change_ring: t refused TypeError
+K[t] to Zmod(6) vector: t refused TypeError
+K[t] to GF(4): t refused TypeError
+K[t] to GF(4) matrix: t refused TypeError
+K[t] to GF(4) change_ring: t refused TypeError
+K[t] to GF(4) vector: t refused TypeError
+K[t] to GF(8): t refused TypeError
+K[t] to GF(8) matrix: t refused TypeError
+K[t] to GF(8) change_ring: t refused TypeError
+K[t] to GF(8) vector: t refused TypeError
+K[t] to GF(9): t refused TypeError
+K[t] to GF(9) matrix: t refused TypeError
+K[t] to GF(9) change_ring: t refused TypeError
+K[t] to GF(9) vector: t refused TypeError
+K[t] to GF(16): t refused TypeError
+K[t] to GF(16) matrix: t refused TypeError
+K[t] to GF(16) change_ring: t refused TypeError
+K[t] to GF(16) vector: t refused TypeError
+K[t] to GF(25): t refused TypeError
+K[t] to GF(25) matrix: t refused TypeError
+K[t] to GF(25) change_ring: t refused TypeError
+K[t] to GF(25) vector: t refused TypeError
+K[t] to QQ: t^3 + 1 refused TypeError
+K[t] to QQ matrix: t^3 + 1 refused TypeError
+K[t] to QQ change_ring: t^3 + 1 refused TypeError
+K[t] to QQ vector: t^3 + 1 refused TypeError
+K[t] to ZZ: t^3 + 1 refused TypeError
+K[t] to ZZ matrix: t^3 + 1 refused TypeError
+K[t] to ZZ change_ring: t^3 + 1 refused TypeError
+K[t] to ZZ vector: t^3 + 1 refused TypeError
+K[t] to K: t^3 + 1 refused TypeError
+K[t] to K matrix: t^3 + 1 refused TypeError
+K[t] to K change_ring: t^3 + 1 refused TypeError
+K[t] to K vector: t^3 + 1 refused TypeError
+K[t] to GF(2): t^3 + 1 refused TypeError
+K[t] to GF(2) matrix: t^3 + 1 refused TypeError
+K[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(2) vector: t^3 + 1 refused TypeError
+K[t] to GF(5): t^3 + 1 refused TypeError
+K[t] to GF(5) matrix: t^3 + 1 refused TypeError
+K[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(5) vector: t^3 + 1 refused TypeError
+K[t] to Zmod(6): t^3 + 1 refused TypeError
+K[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+K[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+K[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+K[t] to GF(4): t^3 + 1 refused TypeError
+K[t] to GF(4) matrix: t^3 + 1 refused TypeError
+K[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(4) vector: t^3 + 1 refused TypeError
+K[t] to GF(8): t^3 + 1 refused TypeError
+K[t] to GF(8) matrix: t^3 + 1 refused TypeError
+K[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(8) vector: t^3 + 1 refused TypeError
+K[t] to GF(9): t^3 + 1 refused TypeError
+K[t] to GF(9) matrix: t^3 + 1 refused TypeError
+K[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(9) vector: t^3 + 1 refused TypeError
+K[t] to GF(16): t^3 + 1 refused TypeError
+K[t] to GF(16) matrix: t^3 + 1 refused TypeError
+K[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(16) vector: t^3 + 1 refused TypeError
+K[t] to GF(25): t^3 + 1 refused TypeError
+K[t] to GF(25) matrix: t^3 + 1 refused TypeError
+K[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+K[t] to GF(25) vector: t^3 + 1 refused TypeError
+K[t] to QQ: t^2 - 2 refused TypeError
+K[t] to QQ matrix: t^2 - 2 refused TypeError
+K[t] to QQ change_ring: t^2 - 2 refused TypeError
+K[t] to QQ vector: t^2 - 2 refused TypeError
+K[t] to ZZ: t^2 - 2 refused TypeError
+K[t] to ZZ matrix: t^2 - 2 refused TypeError
+K[t] to ZZ change_ring: t^2 - 2 refused TypeError
+K[t] to ZZ vector: t^2 - 2 refused TypeError
+K[t] to K: t^2 - 2 refused TypeError
+K[t] to K matrix: t^2 - 2 refused TypeError
+K[t] to K change_ring: t^2 - 2 refused TypeError
+K[t] to K vector: t^2 - 2 refused TypeError
+K[t] to GF(2): t^2 - 2 refused TypeError
+K[t] to GF(2) matrix: t^2 - 2 refused TypeError
+K[t] to GF(2) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(2) vector: t^2 - 2 refused TypeError
+K[t] to GF(5): t^2 - 2 refused TypeError
+K[t] to GF(5) matrix: t^2 - 2 refused TypeError
+K[t] to GF(5) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(5) vector: t^2 - 2 refused TypeError
+K[t] to Zmod(6): t^2 - 2 refused TypeError
+K[t] to Zmod(6) matrix: t^2 - 2 refused TypeError
+K[t] to Zmod(6) change_ring: t^2 - 2 refused TypeError
+K[t] to Zmod(6) vector: t^2 - 2 refused TypeError
+K[t] to GF(4): t^2 - 2 refused TypeError
+K[t] to GF(4) matrix: t^2 - 2 refused TypeError
+K[t] to GF(4) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(4) vector: t^2 - 2 refused TypeError
+K[t] to GF(8): t^2 - 2 refused TypeError
+K[t] to GF(8) matrix: t^2 - 2 refused TypeError
+K[t] to GF(8) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(8) vector: t^2 - 2 refused TypeError
+K[t] to GF(9): t^2 - 2 refused TypeError
+K[t] to GF(9) matrix: t^2 - 2 refused TypeError
+K[t] to GF(9) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(9) vector: t^2 - 2 refused TypeError
+K[t] to GF(16): t^2 - 2 refused TypeError
+K[t] to GF(16) matrix: t^2 - 2 refused TypeError
+K[t] to GF(16) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(16) vector: t^2 - 2 refused TypeError
+K[t] to GF(25): t^2 - 2 refused TypeError
+K[t] to GF(25) matrix: t^2 - 2 refused TypeError
+K[t] to GF(25) change_ring: t^2 - 2 refused TypeError
+K[t] to GF(25) vector: t^2 - 2 refused TypeError
+K[t] to K: r | r
+K[t] to K matrix: r | [r]
+K[t] to K change_ring: r | [r]
+K[t] to K vector: r | (r)
+K[t] to QQ: r*t + 1 refused TypeError
+K[t] to QQ matrix: r*t + 1 refused TypeError
+K[t] to QQ change_ring: r*t + 1 refused TypeError
+K[t] to QQ vector: r*t + 1 refused TypeError
+K[t] to ZZ: r*t + 1 refused TypeError
+K[t] to ZZ matrix: r*t + 1 refused TypeError
+K[t] to ZZ change_ring: r*t + 1 refused TypeError
+K[t] to ZZ vector: r*t + 1 refused TypeError
+K[t] to K: r*t + 1 refused TypeError
+K[t] to K matrix: r*t + 1 refused TypeError
+K[t] to K change_ring: r*t + 1 refused TypeError
+K[t] to K vector: r*t + 1 refused TypeError
+K[t] to GF(2): r*t + 1 refused TypeError
+K[t] to GF(2) matrix: r*t + 1 refused TypeError
+K[t] to GF(2) change_ring: r*t + 1 refused TypeError
+K[t] to GF(2) vector: r*t + 1 refused TypeError
+K[t] to GF(5): r*t + 1 refused TypeError
+K[t] to GF(5) matrix: r*t + 1 refused TypeError
+K[t] to GF(5) change_ring: r*t + 1 refused TypeError
+K[t] to GF(5) vector: r*t + 1 refused TypeError
+K[t] to Zmod(6): r*t + 1 refused TypeError
+K[t] to Zmod(6) matrix: r*t + 1 refused TypeError
+K[t] to Zmod(6) change_ring: r*t + 1 refused TypeError
+K[t] to Zmod(6) vector: r*t + 1 refused TypeError
+K[t] to GF(4): r*t + 1 refused TypeError
+K[t] to GF(4) matrix: r*t + 1 refused TypeError
+K[t] to GF(4) change_ring: r*t + 1 refused TypeError
+K[t] to GF(4) vector: r*t + 1 refused TypeError
+K[t] to GF(8): r*t + 1 refused TypeError
+K[t] to GF(8) matrix: r*t + 1 refused TypeError
+K[t] to GF(8) change_ring: r*t + 1 refused TypeError
+K[t] to GF(8) vector: r*t + 1 refused TypeError
+K[t] to GF(9): r*t + 1 refused TypeError
+K[t] to GF(9) matrix: r*t + 1 refused TypeError
+K[t] to GF(9) change_ring: r*t + 1 refused TypeError
+K[t] to GF(9) vector: r*t + 1 refused TypeError
+K[t] to GF(16): r*t + 1 refused TypeError
+K[t] to GF(16) matrix: r*t + 1 refused TypeError
+K[t] to GF(16) change_ring: r*t + 1 refused TypeError
+K[t] to GF(16) vector: r*t + 1 refused TypeError
+K[t] to GF(25): r*t + 1 refused TypeError
+K[t] to GF(25) matrix: r*t + 1 refused TypeError
+K[t] to GF(25) change_ring: r*t + 1 refused TypeError
+K[t] to GF(25) vector: r*t + 1 refused TypeError
+K[t,u] to QQ refused TypeError
+K[t,u] to itself refused TypeError
+cubic[t] to cubic: 0 | 0
+cubic[t] to cubic matrix: 0 | [0]
+cubic[t] to cubic change_ring: 0 | [0]
+cubic[t] to cubic vector: 0 | (0)
+cubic[t] to cubic: 3 | 3
+cubic[t] to cubic matrix: 3 | [3]
+cubic[t] to cubic change_ring: 3 | [3]
+cubic[t] to cubic vector: 3 | (3)
+cubic[t] to QQ: t refused TypeError
+cubic[t] to QQ matrix: t refused TypeError
+cubic[t] to QQ change_ring: t refused TypeError
+cubic[t] to QQ vector: t refused TypeError
+cubic[t] to ZZ: t refused TypeError
+cubic[t] to ZZ matrix: t refused TypeError
+cubic[t] to ZZ change_ring: t refused TypeError
+cubic[t] to ZZ vector: t refused TypeError
+cubic[t] to cubic: t refused TypeError
+cubic[t] to cubic matrix: t refused TypeError
+cubic[t] to cubic change_ring: t refused TypeError
+cubic[t] to cubic vector: t refused TypeError
+cubic[t] to GF(2): t refused TypeError
+cubic[t] to GF(2) matrix: t refused TypeError
+cubic[t] to GF(2) change_ring: t refused TypeError
+cubic[t] to GF(2) vector: t refused TypeError
+cubic[t] to GF(5): t refused TypeError
+cubic[t] to GF(5) matrix: t refused TypeError
+cubic[t] to GF(5) change_ring: t refused TypeError
+cubic[t] to GF(5) vector: t refused TypeError
+cubic[t] to Zmod(6): t refused TypeError
+cubic[t] to Zmod(6) matrix: t refused TypeError
+cubic[t] to Zmod(6) change_ring: t refused TypeError
+cubic[t] to Zmod(6) vector: t refused TypeError
+cubic[t] to GF(4): t refused TypeError
+cubic[t] to GF(4) matrix: t refused TypeError
+cubic[t] to GF(4) change_ring: t refused TypeError
+cubic[t] to GF(4) vector: t refused TypeError
+cubic[t] to GF(8): t refused TypeError
+cubic[t] to GF(8) matrix: t refused TypeError
+cubic[t] to GF(8) change_ring: t refused TypeError
+cubic[t] to GF(8) vector: t refused TypeError
+cubic[t] to GF(9): t refused TypeError
+cubic[t] to GF(9) matrix: t refused TypeError
+cubic[t] to GF(9) change_ring: t refused TypeError
+cubic[t] to GF(9) vector: t refused TypeError
+cubic[t] to GF(16): t refused TypeError
+cubic[t] to GF(16) matrix: t refused TypeError
+cubic[t] to GF(16) change_ring: t refused TypeError
+cubic[t] to GF(16) vector: t refused TypeError
+cubic[t] to GF(25): t refused TypeError
+cubic[t] to GF(25) matrix: t refused TypeError
+cubic[t] to GF(25) change_ring: t refused TypeError
+cubic[t] to GF(25) vector: t refused TypeError
+cubic[t] to QQ: t^3 + 1 refused TypeError
+cubic[t] to QQ matrix: t^3 + 1 refused TypeError
+cubic[t] to QQ change_ring: t^3 + 1 refused TypeError
+cubic[t] to QQ vector: t^3 + 1 refused TypeError
+cubic[t] to ZZ: t^3 + 1 refused TypeError
+cubic[t] to ZZ matrix: t^3 + 1 refused TypeError
+cubic[t] to ZZ change_ring: t^3 + 1 refused TypeError
+cubic[t] to ZZ vector: t^3 + 1 refused TypeError
+cubic[t] to cubic: t^3 + 1 refused TypeError
+cubic[t] to cubic matrix: t^3 + 1 refused TypeError
+cubic[t] to cubic change_ring: t^3 + 1 refused TypeError
+cubic[t] to cubic vector: t^3 + 1 refused TypeError
+cubic[t] to GF(2): t^3 + 1 refused TypeError
+cubic[t] to GF(2) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(2) vector: t^3 + 1 refused TypeError
+cubic[t] to GF(5): t^3 + 1 refused TypeError
+cubic[t] to GF(5) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(5) vector: t^3 + 1 refused TypeError
+cubic[t] to Zmod(6): t^3 + 1 refused TypeError
+cubic[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+cubic[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+cubic[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+cubic[t] to GF(4): t^3 + 1 refused TypeError
+cubic[t] to GF(4) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(4) vector: t^3 + 1 refused TypeError
+cubic[t] to GF(8): t^3 + 1 refused TypeError
+cubic[t] to GF(8) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(8) vector: t^3 + 1 refused TypeError
+cubic[t] to GF(9): t^3 + 1 refused TypeError
+cubic[t] to GF(9) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(9) vector: t^3 + 1 refused TypeError
+cubic[t] to GF(16): t^3 + 1 refused TypeError
+cubic[t] to GF(16) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(16) vector: t^3 + 1 refused TypeError
+cubic[t] to GF(25): t^3 + 1 refused TypeError
+cubic[t] to GF(25) matrix: t^3 + 1 refused TypeError
+cubic[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+cubic[t] to GF(25) vector: t^3 + 1 refused TypeError
+cubic[t] to QQ: t^2 - 2 refused TypeError
+cubic[t] to QQ matrix: t^2 - 2 refused TypeError
+cubic[t] to QQ change_ring: t^2 - 2 refused TypeError
+cubic[t] to QQ vector: t^2 - 2 refused TypeError
+cubic[t] to ZZ: t^2 - 2 refused TypeError
+cubic[t] to ZZ matrix: t^2 - 2 refused TypeError
+cubic[t] to ZZ change_ring: t^2 - 2 refused TypeError
+cubic[t] to ZZ vector: t^2 - 2 refused TypeError
+cubic[t] to cubic: t^2 - 2 refused TypeError
+cubic[t] to cubic matrix: t^2 - 2 refused TypeError
+cubic[t] to cubic change_ring: t^2 - 2 refused TypeError
+cubic[t] to cubic vector: t^2 - 2 refused TypeError
+cubic[t] to GF(2): t^2 - 2 refused TypeError
+cubic[t] to GF(2) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(2) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(2) vector: t^2 - 2 refused TypeError
+cubic[t] to GF(5): t^2 - 2 refused TypeError
+cubic[t] to GF(5) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(5) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(5) vector: t^2 - 2 refused TypeError
+cubic[t] to Zmod(6): t^2 - 2 refused TypeError
+cubic[t] to Zmod(6) matrix: t^2 - 2 refused TypeError
+cubic[t] to Zmod(6) change_ring: t^2 - 2 refused TypeError
+cubic[t] to Zmod(6) vector: t^2 - 2 refused TypeError
+cubic[t] to GF(4): t^2 - 2 refused TypeError
+cubic[t] to GF(4) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(4) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(4) vector: t^2 - 2 refused TypeError
+cubic[t] to GF(8): t^2 - 2 refused TypeError
+cubic[t] to GF(8) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(8) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(8) vector: t^2 - 2 refused TypeError
+cubic[t] to GF(9): t^2 - 2 refused TypeError
+cubic[t] to GF(9) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(9) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(9) vector: t^2 - 2 refused TypeError
+cubic[t] to GF(16): t^2 - 2 refused TypeError
+cubic[t] to GF(16) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(16) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(16) vector: t^2 - 2 refused TypeError
+cubic[t] to GF(25): t^2 - 2 refused TypeError
+cubic[t] to GF(25) matrix: t^2 - 2 refused TypeError
+cubic[t] to GF(25) change_ring: t^2 - 2 refused TypeError
+cubic[t] to GF(25) vector: t^2 - 2 refused TypeError
+cubic[t] to cubic: c | c
+cubic[t] to cubic matrix: c | [c]
+cubic[t] to cubic change_ring: c | [c]
+cubic[t] to cubic vector: c | (c)
+cubic[t] to QQ: c*t + 1 refused TypeError
+cubic[t] to QQ matrix: c*t + 1 refused TypeError
+cubic[t] to QQ change_ring: c*t + 1 refused TypeError
+cubic[t] to QQ vector: c*t + 1 refused TypeError
+cubic[t] to ZZ: c*t + 1 refused TypeError
+cubic[t] to ZZ matrix: c*t + 1 refused TypeError
+cubic[t] to ZZ change_ring: c*t + 1 refused TypeError
+cubic[t] to ZZ vector: c*t + 1 refused TypeError
+cubic[t] to cubic: c*t + 1 refused TypeError
+cubic[t] to cubic matrix: c*t + 1 refused TypeError
+cubic[t] to cubic change_ring: c*t + 1 refused TypeError
+cubic[t] to cubic vector: c*t + 1 refused TypeError
+cubic[t] to GF(2): c*t + 1 refused TypeError
+cubic[t] to GF(2) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(2) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(2) vector: c*t + 1 refused TypeError
+cubic[t] to GF(5): c*t + 1 refused TypeError
+cubic[t] to GF(5) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(5) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(5) vector: c*t + 1 refused TypeError
+cubic[t] to Zmod(6): c*t + 1 refused TypeError
+cubic[t] to Zmod(6) matrix: c*t + 1 refused TypeError
+cubic[t] to Zmod(6) change_ring: c*t + 1 refused TypeError
+cubic[t] to Zmod(6) vector: c*t + 1 refused TypeError
+cubic[t] to GF(4): c*t + 1 refused TypeError
+cubic[t] to GF(4) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(4) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(4) vector: c*t + 1 refused TypeError
+cubic[t] to GF(8): c*t + 1 refused TypeError
+cubic[t] to GF(8) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(8) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(8) vector: c*t + 1 refused TypeError
+cubic[t] to GF(9): c*t + 1 refused TypeError
+cubic[t] to GF(9) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(9) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(9) vector: c*t + 1 refused TypeError
+cubic[t] to GF(16): c*t + 1 refused TypeError
+cubic[t] to GF(16) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(16) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(16) vector: c*t + 1 refused TypeError
+cubic[t] to GF(25): c*t + 1 refused TypeError
+cubic[t] to GF(25) matrix: c*t + 1 refused TypeError
+cubic[t] to GF(25) change_ring: c*t + 1 refused TypeError
+cubic[t] to GF(25) vector: c*t + 1 refused TypeError
+cubic[t,u] to QQ refused TypeError
+cubic[t,u] to itself refused TypeError
+Q(zeta5)[t] to Q(zeta5): 0 | 0
+Q(zeta5)[t] to Q(zeta5) matrix: 0 | [0]
+Q(zeta5)[t] to Q(zeta5) change_ring: 0 | [0]
+Q(zeta5)[t] to Q(zeta5) vector: 0 | (0)
+Q(zeta5)[t] to Q(zeta5): 3 | 3
+Q(zeta5)[t] to Q(zeta5) matrix: 3 | [3]
+Q(zeta5)[t] to Q(zeta5) change_ring: 3 | [3]
+Q(zeta5)[t] to Q(zeta5) vector: 3 | (3)
+Q(zeta5)[t] to QQ: t refused TypeError
+Q(zeta5)[t] to QQ matrix: t refused TypeError
+Q(zeta5)[t] to QQ change_ring: t refused TypeError
+Q(zeta5)[t] to QQ vector: t refused TypeError
+Q(zeta5)[t] to ZZ: t refused TypeError
+Q(zeta5)[t] to ZZ matrix: t refused TypeError
+Q(zeta5)[t] to ZZ change_ring: t refused TypeError
+Q(zeta5)[t] to ZZ vector: t refused TypeError
+Q(zeta5)[t] to Q(zeta5): t refused TypeError
+Q(zeta5)[t] to Q(zeta5) matrix: t refused TypeError
+Q(zeta5)[t] to Q(zeta5) change_ring: t refused TypeError
+Q(zeta5)[t] to Q(zeta5) vector: t refused TypeError
+Q(zeta5)[t] to GF(2): t refused TypeError
+Q(zeta5)[t] to GF(2) matrix: t refused TypeError
+Q(zeta5)[t] to GF(2) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(2) vector: t refused TypeError
+Q(zeta5)[t] to GF(5): t refused TypeError
+Q(zeta5)[t] to GF(5) matrix: t refused TypeError
+Q(zeta5)[t] to GF(5) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(5) vector: t refused TypeError
+Q(zeta5)[t] to Zmod(6): t refused TypeError
+Q(zeta5)[t] to Zmod(6) matrix: t refused TypeError
+Q(zeta5)[t] to Zmod(6) change_ring: t refused TypeError
+Q(zeta5)[t] to Zmod(6) vector: t refused TypeError
+Q(zeta5)[t] to GF(4): t refused TypeError
+Q(zeta5)[t] to GF(4) matrix: t refused TypeError
+Q(zeta5)[t] to GF(4) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(4) vector: t refused TypeError
+Q(zeta5)[t] to GF(8): t refused TypeError
+Q(zeta5)[t] to GF(8) matrix: t refused TypeError
+Q(zeta5)[t] to GF(8) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(8) vector: t refused TypeError
+Q(zeta5)[t] to GF(9): t refused TypeError
+Q(zeta5)[t] to GF(9) matrix: t refused TypeError
+Q(zeta5)[t] to GF(9) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(9) vector: t refused TypeError
+Q(zeta5)[t] to GF(16): t refused TypeError
+Q(zeta5)[t] to GF(16) matrix: t refused TypeError
+Q(zeta5)[t] to GF(16) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(16) vector: t refused TypeError
+Q(zeta5)[t] to GF(25): t refused TypeError
+Q(zeta5)[t] to GF(25) matrix: t refused TypeError
+Q(zeta5)[t] to GF(25) change_ring: t refused TypeError
+Q(zeta5)[t] to GF(25) vector: t refused TypeError
+Q(zeta5)[t] to QQ: t^3 + 1 refused TypeError
+Q(zeta5)[t] to QQ matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to QQ change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to QQ vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to ZZ: t^3 + 1 refused TypeError
+Q(zeta5)[t] to ZZ matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to ZZ vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5): t^3 + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(2): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(2) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(5): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(5) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6): t^3 + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(4): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(4) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(8): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(8) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(9): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(9) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(16): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(16) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(25): t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+Q(zeta5)[t] to GF(25) vector: t^3 + 1 refused TypeError
+Q(zeta5)[t] to QQ: t^2 - 2 refused TypeError
+Q(zeta5)[t] to QQ matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to QQ change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to QQ vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to ZZ: t^2 - 2 refused TypeError
+Q(zeta5)[t] to ZZ matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to ZZ change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to ZZ vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Q(zeta5): t^2 - 2 refused TypeError
+Q(zeta5)[t] to Q(zeta5) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Q(zeta5) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Q(zeta5) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(2): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(2) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(2) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(2) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(5): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(5) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(5) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(5) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Zmod(6): t^2 - 2 refused TypeError
+Q(zeta5)[t] to Zmod(6) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Zmod(6) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Zmod(6) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(4): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(4) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(4) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(4) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(8): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(8) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(8) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(8) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(9): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(9) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(9) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(9) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(16): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(16) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(16) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(16) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(25): t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(25) matrix: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(25) change_ring: t^2 - 2 refused TypeError
+Q(zeta5)[t] to GF(25) vector: t^2 - 2 refused TypeError
+Q(zeta5)[t] to Q(zeta5): zeta5 | zeta5
+Q(zeta5)[t] to Q(zeta5) matrix: zeta5 | [zeta5]
+Q(zeta5)[t] to Q(zeta5) change_ring: zeta5 | [zeta5]
+Q(zeta5)[t] to Q(zeta5) vector: zeta5 | (zeta5)
+Q(zeta5)[t] to QQ: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to QQ matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to QQ change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to QQ vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to ZZ: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to ZZ matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to ZZ change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to ZZ vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Q(zeta5) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(2): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(2) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(2) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(2) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(5): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(5) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(5) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(5) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to Zmod(6) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(4): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(4) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(4) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(4) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(8): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(8) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(8) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(8) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(9): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(9) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(9) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(9) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(16): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(16) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(16) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(16) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(25): zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(25) matrix: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(25) change_ring: zeta5*t + 1 refused TypeError
+Q(zeta5)[t] to GF(25) vector: zeta5*t + 1 refused TypeError
+Q(zeta5)[t,u] to QQ refused TypeError
+Q(zeta5)[t,u] to itself refused TypeError
+GF(2)[t] to GF(2): 0 | 0
+GF(2)[t] to GF(2) matrix: 0 | [0]
+GF(2)[t] to GF(2) change_ring: 0 | [0]
+GF(2)[t] to GF(2) vector: 0 | (0)
+GF(2)[t] to GF(2): 1 | 1
+GF(2)[t] to GF(2) matrix: 1 | [1]
+GF(2)[t] to GF(2) change_ring: 1 | [1]
+GF(2)[t] to GF(2) vector: 1 | (1)
+GF(2)[t] to QQ: t refused TypeError
+GF(2)[t] to QQ matrix: t refused TypeError
+GF(2)[t] to QQ change_ring: t refused TypeError
+GF(2)[t] to QQ vector: t refused TypeError
+GF(2)[t] to ZZ: t refused TypeError
+GF(2)[t] to ZZ matrix: t refused TypeError
+GF(2)[t] to ZZ change_ring: t refused TypeError
+GF(2)[t] to ZZ vector: t refused TypeError
+GF(2)[t] to GF(2): t refused TypeError
+GF(2)[t] to GF(2) matrix: t refused TypeError
+GF(2)[t] to GF(2) change_ring: t refused TypeError
+GF(2)[t] to GF(2) vector: t refused TypeError
+GF(2)[t] to GF(5): t refused TypeError
+GF(2)[t] to GF(5) matrix: t refused TypeError
+GF(2)[t] to GF(5) change_ring: t refused TypeError
+GF(2)[t] to GF(5) vector: t refused TypeError
+GF(2)[t] to Zmod(6): t refused TypeError
+GF(2)[t] to Zmod(6) matrix: t refused TypeError
+GF(2)[t] to Zmod(6) change_ring: t refused TypeError
+GF(2)[t] to Zmod(6) vector: t refused TypeError
+GF(2)[t] to GF(4): t | b
+GF(2)[t] to GF(4) matrix: t | [b]
+GF(2)[t] to GF(4) change_ring: t | [b]
+GF(2)[t] to GF(4) vector: t | (b)
+GF(2)[t] to GF(8): t | b
+GF(2)[t] to GF(8) matrix: t | [b]
+GF(2)[t] to GF(8) change_ring: t | [b]
+GF(2)[t] to GF(8) vector: t | (b)
+GF(2)[t] to GF(9): t refused TypeError
+GF(2)[t] to GF(9) matrix: t refused TypeError
+GF(2)[t] to GF(9) change_ring: t refused TypeError
+GF(2)[t] to GF(9) vector: t refused TypeError
+GF(2)[t] to GF(16): t | b
+GF(2)[t] to GF(16) matrix: t | [b]
+GF(2)[t] to GF(16) change_ring: t | [b]
+GF(2)[t] to GF(16) vector: t | (b)
+GF(2)[t] to GF(25): t refused TypeError
+GF(2)[t] to GF(25) matrix: t refused TypeError
+GF(2)[t] to GF(25) change_ring: t refused TypeError
+GF(2)[t] to GF(25) vector: t refused TypeError
+GF(2)[t] to QQ: t^3 + 1 refused TypeError
+GF(2)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(2)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(2)[t] to ZZ: t^3 + 1 refused TypeError
+GF(2)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(2)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(2)[t] to GF(2): t^3 + 1 refused TypeError
+GF(2)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(2)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(2)[t] to GF(5): t^3 + 1 refused TypeError
+GF(2)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(2)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(2)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(2)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(2)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(2)[t] to GF(4): t^3 + 1 | 0
+GF(2)[t] to GF(4) matrix: t^3 + 1 | [0]
+GF(2)[t] to GF(4) change_ring: t^3 + 1 | [0]
+GF(2)[t] to GF(4) vector: t^3 + 1 | (0)
+GF(2)[t] to GF(8): t^3 + 1 | b
+GF(2)[t] to GF(8) matrix: t^3 + 1 | [b]
+GF(2)[t] to GF(8) change_ring: t^3 + 1 | [b]
+GF(2)[t] to GF(8) vector: t^3 + 1 | (b)
+GF(2)[t] to GF(9): t^3 + 1 refused TypeError
+GF(2)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(2)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(2)[t] to GF(16): t^3 + 1 | b^3 + 1
+GF(2)[t] to GF(16) matrix: t^3 + 1 | [b^3 + 1]
+GF(2)[t] to GF(16) change_ring: t^3 + 1 | [b^3 + 1]
+GF(2)[t] to GF(16) vector: t^3 + 1 | (b^3 + 1)
+GF(2)[t] to GF(25): t^3 + 1 refused TypeError
+GF(2)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+GF(2)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+GF(2)[t] to GF(25) vector: t^3 + 1 refused TypeError
+GF(2)[t] to QQ: t^2 refused TypeError
+GF(2)[t] to QQ matrix: t^2 refused TypeError
+GF(2)[t] to QQ change_ring: t^2 refused TypeError
+GF(2)[t] to QQ vector: t^2 refused TypeError
+GF(2)[t] to ZZ: t^2 refused TypeError
+GF(2)[t] to ZZ matrix: t^2 refused TypeError
+GF(2)[t] to ZZ change_ring: t^2 refused TypeError
+GF(2)[t] to ZZ vector: t^2 refused TypeError
+GF(2)[t] to GF(2): t^2 refused TypeError
+GF(2)[t] to GF(2) matrix: t^2 refused TypeError
+GF(2)[t] to GF(2) change_ring: t^2 refused TypeError
+GF(2)[t] to GF(2) vector: t^2 refused TypeError
+GF(2)[t] to GF(5): t^2 refused TypeError
+GF(2)[t] to GF(5) matrix: t^2 refused TypeError
+GF(2)[t] to GF(5) change_ring: t^2 refused TypeError
+GF(2)[t] to GF(5) vector: t^2 refused TypeError
+GF(2)[t] to Zmod(6): t^2 refused TypeError
+GF(2)[t] to Zmod(6) matrix: t^2 refused TypeError
+GF(2)[t] to Zmod(6) change_ring: t^2 refused TypeError
+GF(2)[t] to Zmod(6) vector: t^2 refused TypeError
+GF(2)[t] to GF(4): t^2 | b + 1
+GF(2)[t] to GF(4) matrix: t^2 | [b + 1]
+GF(2)[t] to GF(4) change_ring: t^2 | [b + 1]
+GF(2)[t] to GF(4) vector: t^2 | (b + 1)
+GF(2)[t] to GF(8): t^2 | b^2
+GF(2)[t] to GF(8) matrix: t^2 | [b^2]
+GF(2)[t] to GF(8) change_ring: t^2 | [b^2]
+GF(2)[t] to GF(8) vector: t^2 | (b^2)
+GF(2)[t] to GF(9): t^2 refused TypeError
+GF(2)[t] to GF(9) matrix: t^2 refused TypeError
+GF(2)[t] to GF(9) change_ring: t^2 refused TypeError
+GF(2)[t] to GF(9) vector: t^2 refused TypeError
+GF(2)[t] to GF(16): t^2 | b^2
+GF(2)[t] to GF(16) matrix: t^2 | [b^2]
+GF(2)[t] to GF(16) change_ring: t^2 | [b^2]
+GF(2)[t] to GF(16) vector: t^2 | (b^2)
+GF(2)[t] to GF(25): t^2 refused TypeError
+GF(2)[t] to GF(25) matrix: t^2 refused TypeError
+GF(2)[t] to GF(25) change_ring: t^2 refused TypeError
+GF(2)[t] to GF(25) vector: t^2 refused TypeError
+GF(2)[t,u] to QQ refused TypeError
+GF(2)[t,u] to itself refused TypeError
+GF(5)[t] to GF(5): 0 | 0
+GF(5)[t] to GF(5) matrix: 0 | [0]
+GF(5)[t] to GF(5) change_ring: 0 | [0]
+GF(5)[t] to GF(5) vector: 0 | (0)
+GF(5)[t] to GF(5): 3 | 3
+GF(5)[t] to GF(5) matrix: 3 | [3]
+GF(5)[t] to GF(5) change_ring: 3 | [3]
+GF(5)[t] to GF(5) vector: 3 | (3)
+GF(5)[t] to QQ: t refused TypeError
+GF(5)[t] to QQ matrix: t refused TypeError
+GF(5)[t] to QQ change_ring: t refused TypeError
+GF(5)[t] to QQ vector: t refused TypeError
+GF(5)[t] to ZZ: t refused TypeError
+GF(5)[t] to ZZ matrix: t refused TypeError
+GF(5)[t] to ZZ change_ring: t refused TypeError
+GF(5)[t] to ZZ vector: t refused TypeError
+GF(5)[t] to GF(2): t refused TypeError
+GF(5)[t] to GF(2) matrix: t refused TypeError
+GF(5)[t] to GF(2) change_ring: t refused TypeError
+GF(5)[t] to GF(2) vector: t refused TypeError
+GF(5)[t] to GF(5): t refused TypeError
+GF(5)[t] to GF(5) matrix: t refused TypeError
+GF(5)[t] to GF(5) change_ring: t refused TypeError
+GF(5)[t] to GF(5) vector: t refused TypeError
+GF(5)[t] to Zmod(6): t refused TypeError
+GF(5)[t] to Zmod(6) matrix: t refused TypeError
+GF(5)[t] to Zmod(6) change_ring: t refused TypeError
+GF(5)[t] to Zmod(6) vector: t refused TypeError
+GF(5)[t] to GF(4): t refused TypeError
+GF(5)[t] to GF(4) matrix: t refused TypeError
+GF(5)[t] to GF(4) change_ring: t refused TypeError
+GF(5)[t] to GF(4) vector: t refused TypeError
+GF(5)[t] to GF(8): t refused TypeError
+GF(5)[t] to GF(8) matrix: t refused TypeError
+GF(5)[t] to GF(8) change_ring: t refused TypeError
+GF(5)[t] to GF(8) vector: t refused TypeError
+GF(5)[t] to GF(9): t refused TypeError
+GF(5)[t] to GF(9) matrix: t refused TypeError
+GF(5)[t] to GF(9) change_ring: t refused TypeError
+GF(5)[t] to GF(9) vector: t refused TypeError
+GF(5)[t] to GF(16): t refused TypeError
+GF(5)[t] to GF(16) matrix: t refused TypeError
+GF(5)[t] to GF(16) change_ring: t refused TypeError
+GF(5)[t] to GF(16) vector: t refused TypeError
+GF(5)[t] to GF(25): t | b
+GF(5)[t] to GF(25) matrix: t | [b]
+GF(5)[t] to GF(25) change_ring: t | [b]
+GF(5)[t] to GF(25) vector: t | (b)
+GF(5)[t] to QQ: t^3 + 1 refused TypeError
+GF(5)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(5)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(5)[t] to ZZ: t^3 + 1 refused TypeError
+GF(5)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(5)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(2): t^3 + 1 refused TypeError
+GF(5)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(5): t^3 + 1 refused TypeError
+GF(5)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(5)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(5)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(4): t^3 + 1 refused TypeError
+GF(5)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to GF(4) vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(8): t^3 + 1 refused TypeError
+GF(5)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to GF(8) vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(9): t^3 + 1 refused TypeError
+GF(5)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(16): t^3 + 1 refused TypeError
+GF(5)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+GF(5)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+GF(5)[t] to GF(16) vector: t^3 + 1 refused TypeError
+GF(5)[t] to GF(25): t^3 + 1 | 4*b + 4
+GF(5)[t] to GF(25) matrix: t^3 + 1 | [4*b + 4]
+GF(5)[t] to GF(25) change_ring: t^3 + 1 | [4*b + 4]
+GF(5)[t] to GF(25) vector: t^3 + 1 | (4*b + 4)
+GF(5)[t] to QQ: t^2 + 3 refused TypeError
+GF(5)[t] to QQ matrix: t^2 + 3 refused TypeError
+GF(5)[t] to QQ change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to QQ vector: t^2 + 3 refused TypeError
+GF(5)[t] to ZZ: t^2 + 3 refused TypeError
+GF(5)[t] to ZZ matrix: t^2 + 3 refused TypeError
+GF(5)[t] to ZZ change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to ZZ vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(2): t^2 + 3 refused TypeError
+GF(5)[t] to GF(2) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to GF(2) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to GF(2) vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(5): t^2 + 3 refused TypeError
+GF(5)[t] to GF(5) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to GF(5) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to GF(5) vector: t^2 + 3 refused TypeError
+GF(5)[t] to Zmod(6): t^2 + 3 refused TypeError
+GF(5)[t] to Zmod(6) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to Zmod(6) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to Zmod(6) vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(4): t^2 + 3 refused TypeError
+GF(5)[t] to GF(4) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to GF(4) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to GF(4) vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(8): t^2 + 3 refused TypeError
+GF(5)[t] to GF(8) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to GF(8) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to GF(8) vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(9): t^2 + 3 refused TypeError
+GF(5)[t] to GF(9) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to GF(9) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to GF(9) vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(16): t^2 + 3 refused TypeError
+GF(5)[t] to GF(16) matrix: t^2 + 3 refused TypeError
+GF(5)[t] to GF(16) change_ring: t^2 + 3 refused TypeError
+GF(5)[t] to GF(16) vector: t^2 + 3 refused TypeError
+GF(5)[t] to GF(25): t^2 + 3 | b + 1
+GF(5)[t] to GF(25) matrix: t^2 + 3 | [b + 1]
+GF(5)[t] to GF(25) change_ring: t^2 + 3 | [b + 1]
+GF(5)[t] to GF(25) vector: t^2 + 3 | (b + 1)
+GF(5)[t,u] to QQ refused TypeError
+GF(5)[t,u] to itself refused TypeError
+Zmod(6)[t] to Zmod(6): 0 | 0
+Zmod(6)[t] to Zmod(6) matrix: 0 | [0]
+Zmod(6)[t] to Zmod(6) change_ring: 0 | [0]
+Zmod(6)[t] to Zmod(6) vector: 0 | (0)
+Zmod(6)[t] to Zmod(6): 3 | 3
+Zmod(6)[t] to Zmod(6) matrix: 3 | [3]
+Zmod(6)[t] to Zmod(6) change_ring: 3 | [3]
+Zmod(6)[t] to Zmod(6) vector: 3 | (3)
+Zmod(6)[t] to QQ: t refused TypeError
+Zmod(6)[t] to QQ matrix: t refused TypeError
+Zmod(6)[t] to QQ change_ring: t refused TypeError
+Zmod(6)[t] to QQ vector: t refused TypeError
+Zmod(6)[t] to ZZ: t refused TypeError
+Zmod(6)[t] to ZZ matrix: t refused TypeError
+Zmod(6)[t] to ZZ change_ring: t refused TypeError
+Zmod(6)[t] to ZZ vector: t refused TypeError
+Zmod(6)[t] to GF(2): t refused TypeError
+Zmod(6)[t] to GF(2) matrix: t refused TypeError
+Zmod(6)[t] to GF(2) change_ring: t refused TypeError
+Zmod(6)[t] to GF(2) vector: t refused TypeError
+Zmod(6)[t] to GF(5): t refused TypeError
+Zmod(6)[t] to GF(5) matrix: t refused TypeError
+Zmod(6)[t] to GF(5) change_ring: t refused TypeError
+Zmod(6)[t] to GF(5) vector: t refused TypeError
+Zmod(6)[t] to Zmod(6): t refused TypeError
+Zmod(6)[t] to Zmod(6) matrix: t refused TypeError
+Zmod(6)[t] to Zmod(6) change_ring: t refused TypeError
+Zmod(6)[t] to Zmod(6) vector: t refused TypeError
+Zmod(6)[t] to GF(4): t | b
+Zmod(6)[t] to GF(4) matrix: t | [b]
+Zmod(6)[t] to GF(4) change_ring: t | [b]
+Zmod(6)[t] to GF(4) vector: t | (b)
+Zmod(6)[t] to GF(8): t | b
+Zmod(6)[t] to GF(8) matrix: t | [b]
+Zmod(6)[t] to GF(8) change_ring: t | [b]
+Zmod(6)[t] to GF(8) vector: t | (b)
+Zmod(6)[t] to GF(9): t | b
+Zmod(6)[t] to GF(9) matrix: t | [b]
+Zmod(6)[t] to GF(9) change_ring: t | [b]
+Zmod(6)[t] to GF(9) vector: t | (b)
+Zmod(6)[t] to GF(16): t | b
+Zmod(6)[t] to GF(16) matrix: t | [b]
+Zmod(6)[t] to GF(16) change_ring: t | [b]
+Zmod(6)[t] to GF(16) vector: t | (b)
+Zmod(6)[t] to GF(25): t refused TypeError
+Zmod(6)[t] to GF(25) matrix: t refused TypeError
+Zmod(6)[t] to GF(25) change_ring: t refused TypeError
+Zmod(6)[t] to GF(25) vector: t refused TypeError
+Zmod(6)[t] to QQ: t^3 + 1 refused TypeError
+Zmod(6)[t] to QQ matrix: t^3 + 1 refused TypeError
+Zmod(6)[t] to QQ change_ring: t^3 + 1 refused TypeError
+Zmod(6)[t] to QQ vector: t^3 + 1 refused TypeError
+Zmod(6)[t] to ZZ: t^3 + 1 refused TypeError
+Zmod(6)[t] to ZZ matrix: t^3 + 1 refused TypeError
+Zmod(6)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+Zmod(6)[t] to ZZ vector: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(2): t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(2) vector: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(5): t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(5) vector: t^3 + 1 refused TypeError
+Zmod(6)[t] to Zmod(6): t^3 + 1 refused TypeError
+Zmod(6)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+Zmod(6)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+Zmod(6)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(4): t^3 + 1 | 0
+Zmod(6)[t] to GF(4) matrix: t^3 + 1 | [0]
+Zmod(6)[t] to GF(4) change_ring: t^3 + 1 | [0]
+Zmod(6)[t] to GF(4) vector: t^3 + 1 | (0)
+Zmod(6)[t] to GF(8): t^3 + 1 | b
+Zmod(6)[t] to GF(8) matrix: t^3 + 1 | [b]
+Zmod(6)[t] to GF(8) change_ring: t^3 + 1 | [b]
+Zmod(6)[t] to GF(8) vector: t^3 + 1 | (b)
+Zmod(6)[t] to GF(9): t^3 + 1 | 2*b + 2
+Zmod(6)[t] to GF(9) matrix: t^3 + 1 | [2*b + 2]
+Zmod(6)[t] to GF(9) change_ring: t^3 + 1 | [2*b + 2]
+Zmod(6)[t] to GF(9) vector: t^3 + 1 | (2*b + 2)
+Zmod(6)[t] to GF(16): t^3 + 1 | b^3 + 1
+Zmod(6)[t] to GF(16) matrix: t^3 + 1 | [b^3 + 1]
+Zmod(6)[t] to GF(16) change_ring: t^3 + 1 | [b^3 + 1]
+Zmod(6)[t] to GF(16) vector: t^3 + 1 | (b^3 + 1)
+Zmod(6)[t] to GF(25): t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+Zmod(6)[t] to GF(25) vector: t^3 + 1 refused TypeError
+Zmod(6)[t] to QQ: t^2 + 4 refused TypeError
+Zmod(6)[t] to QQ matrix: t^2 + 4 refused TypeError
+Zmod(6)[t] to QQ change_ring: t^2 + 4 refused TypeError
+Zmod(6)[t] to QQ vector: t^2 + 4 refused TypeError
+Zmod(6)[t] to ZZ: t^2 + 4 refused TypeError
+Zmod(6)[t] to ZZ matrix: t^2 + 4 refused TypeError
+Zmod(6)[t] to ZZ change_ring: t^2 + 4 refused TypeError
+Zmod(6)[t] to ZZ vector: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(2): t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(2) matrix: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(2) change_ring: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(2) vector: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(5): t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(5) matrix: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(5) change_ring: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(5) vector: t^2 + 4 refused TypeError
+Zmod(6)[t] to Zmod(6): t^2 + 4 refused TypeError
+Zmod(6)[t] to Zmod(6) matrix: t^2 + 4 refused TypeError
+Zmod(6)[t] to Zmod(6) change_ring: t^2 + 4 refused TypeError
+Zmod(6)[t] to Zmod(6) vector: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(4): t^2 + 4 | b + 1
+Zmod(6)[t] to GF(4) matrix: t^2 + 4 | [b + 1]
+Zmod(6)[t] to GF(4) change_ring: t^2 + 4 | [b + 1]
+Zmod(6)[t] to GF(4) vector: t^2 + 4 | (b + 1)
+Zmod(6)[t] to GF(8): t^2 + 4 | b^2
+Zmod(6)[t] to GF(8) matrix: t^2 + 4 | [b^2]
+Zmod(6)[t] to GF(8) change_ring: t^2 + 4 | [b^2]
+Zmod(6)[t] to GF(8) vector: t^2 + 4 | (b^2)
+Zmod(6)[t] to GF(9): t^2 + 4 | b + 2
+Zmod(6)[t] to GF(9) matrix: t^2 + 4 | [b + 2]
+Zmod(6)[t] to GF(9) change_ring: t^2 + 4 | [b + 2]
+Zmod(6)[t] to GF(9) vector: t^2 + 4 | (b + 2)
+Zmod(6)[t] to GF(16): t^2 + 4 | b^2
+Zmod(6)[t] to GF(16) matrix: t^2 + 4 | [b^2]
+Zmod(6)[t] to GF(16) change_ring: t^2 + 4 | [b^2]
+Zmod(6)[t] to GF(16) vector: t^2 + 4 | (b^2)
+Zmod(6)[t] to GF(25): t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(25) matrix: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(25) change_ring: t^2 + 4 refused TypeError
+Zmod(6)[t] to GF(25) vector: t^2 + 4 refused TypeError
+Zmod(6)[t,u] to QQ refused TypeError
+Zmod(6)[t,u] to itself refused TypeError
+GF(4)[t] to GF(4): 0 | 0
+GF(4)[t] to GF(4) matrix: 0 | [0]
+GF(4)[t] to GF(4) change_ring: 0 | [0]
+GF(4)[t] to GF(4) vector: 0 | (0)
+GF(4)[t] to GF(4): 1 | 1
+GF(4)[t] to GF(4) matrix: 1 | [1]
+GF(4)[t] to GF(4) change_ring: 1 | [1]
+GF(4)[t] to GF(4) vector: 1 | (1)
+GF(4)[t] to QQ: t refused TypeError
+GF(4)[t] to QQ matrix: t refused TypeError
+GF(4)[t] to QQ change_ring: t refused TypeError
+GF(4)[t] to QQ vector: t refused TypeError
+GF(4)[t] to ZZ: t refused TypeError
+GF(4)[t] to ZZ matrix: t refused TypeError
+GF(4)[t] to ZZ change_ring: t refused TypeError
+GF(4)[t] to ZZ vector: t refused TypeError
+GF(4)[t] to GF(2): t refused TypeError
+GF(4)[t] to GF(2) matrix: t refused TypeError
+GF(4)[t] to GF(2) change_ring: t refused TypeError
+GF(4)[t] to GF(2) vector: t refused TypeError
+GF(4)[t] to GF(5): t refused TypeError
+GF(4)[t] to GF(5) matrix: t refused TypeError
+GF(4)[t] to GF(5) change_ring: t refused TypeError
+GF(4)[t] to GF(5) vector: t refused TypeError
+GF(4)[t] to Zmod(6): t refused TypeError
+GF(4)[t] to Zmod(6) matrix: t refused TypeError
+GF(4)[t] to Zmod(6) change_ring: t refused TypeError
+GF(4)[t] to Zmod(6) vector: t refused TypeError
+GF(4)[t] to GF(4): t refused TypeError
+GF(4)[t] to GF(4) matrix: t refused TypeError
+GF(4)[t] to GF(4) change_ring: t refused TypeError
+GF(4)[t] to GF(4) vector: t refused TypeError
+GF(4)[t] to GF(8): t refused TypeError
+GF(4)[t] to GF(8) matrix: t refused TypeError
+GF(4)[t] to GF(8) change_ring: t refused TypeError
+GF(4)[t] to GF(8) vector: t refused TypeError
+GF(4)[t] to GF(9): t refused TypeError
+GF(4)[t] to GF(9) matrix: t refused TypeError
+GF(4)[t] to GF(9) change_ring: t refused TypeError
+GF(4)[t] to GF(9) vector: t refused TypeError
+GF(4)[t] to GF(16): t refused TypeError
+GF(4)[t] to GF(16) matrix: t refused TypeError
+GF(4)[t] to GF(16) change_ring: t refused TypeError
+GF(4)[t] to GF(16) vector: t refused TypeError
+GF(4)[t] to GF(25): t refused TypeError
+GF(4)[t] to GF(25) matrix: t refused TypeError
+GF(4)[t] to GF(25) change_ring: t refused TypeError
+GF(4)[t] to GF(25) vector: t refused TypeError
+GF(4)[t] to QQ: t^3 + 1 refused TypeError
+GF(4)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(4)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(4)[t] to ZZ: t^3 + 1 refused TypeError
+GF(4)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(4)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(2): t^3 + 1 refused TypeError
+GF(4)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(5): t^3 + 1 refused TypeError
+GF(4)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(4)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(4)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(4): t^3 + 1 refused TypeError
+GF(4)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(4) vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(8): t^3 + 1 refused TypeError
+GF(4)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(8) vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(9): t^3 + 1 refused TypeError
+GF(4)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(16): t^3 + 1 refused TypeError
+GF(4)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(16) vector: t^3 + 1 refused TypeError
+GF(4)[t] to GF(25): t^3 + 1 refused TypeError
+GF(4)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+GF(4)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+GF(4)[t] to GF(25) vector: t^3 + 1 refused TypeError
+GF(4)[t] to QQ: t^2 refused TypeError
+GF(4)[t] to QQ matrix: t^2 refused TypeError
+GF(4)[t] to QQ change_ring: t^2 refused TypeError
+GF(4)[t] to QQ vector: t^2 refused TypeError
+GF(4)[t] to ZZ: t^2 refused TypeError
+GF(4)[t] to ZZ matrix: t^2 refused TypeError
+GF(4)[t] to ZZ change_ring: t^2 refused TypeError
+GF(4)[t] to ZZ vector: t^2 refused TypeError
+GF(4)[t] to GF(2): t^2 refused TypeError
+GF(4)[t] to GF(2) matrix: t^2 refused TypeError
+GF(4)[t] to GF(2) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(2) vector: t^2 refused TypeError
+GF(4)[t] to GF(5): t^2 refused TypeError
+GF(4)[t] to GF(5) matrix: t^2 refused TypeError
+GF(4)[t] to GF(5) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(5) vector: t^2 refused TypeError
+GF(4)[t] to Zmod(6): t^2 refused TypeError
+GF(4)[t] to Zmod(6) matrix: t^2 refused TypeError
+GF(4)[t] to Zmod(6) change_ring: t^2 refused TypeError
+GF(4)[t] to Zmod(6) vector: t^2 refused TypeError
+GF(4)[t] to GF(4): t^2 refused TypeError
+GF(4)[t] to GF(4) matrix: t^2 refused TypeError
+GF(4)[t] to GF(4) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(4) vector: t^2 refused TypeError
+GF(4)[t] to GF(8): t^2 refused TypeError
+GF(4)[t] to GF(8) matrix: t^2 refused TypeError
+GF(4)[t] to GF(8) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(8) vector: t^2 refused TypeError
+GF(4)[t] to GF(9): t^2 refused TypeError
+GF(4)[t] to GF(9) matrix: t^2 refused TypeError
+GF(4)[t] to GF(9) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(9) vector: t^2 refused TypeError
+GF(4)[t] to GF(16): t^2 refused TypeError
+GF(4)[t] to GF(16) matrix: t^2 refused TypeError
+GF(4)[t] to GF(16) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(16) vector: t^2 refused TypeError
+GF(4)[t] to GF(25): t^2 refused TypeError
+GF(4)[t] to GF(25) matrix: t^2 refused TypeError
+GF(4)[t] to GF(25) change_ring: t^2 refused TypeError
+GF(4)[t] to GF(25) vector: t^2 refused TypeError
+GF(4)[t] to GF(4): b | b
+GF(4)[t] to GF(4) matrix: b | [b]
+GF(4)[t] to GF(4) change_ring: b | [b]
+GF(4)[t] to GF(4) vector: b | (b)
+GF(4)[t] to QQ: b*t + 1 refused TypeError
+GF(4)[t] to QQ matrix: b*t + 1 refused TypeError
+GF(4)[t] to QQ change_ring: b*t + 1 refused TypeError
+GF(4)[t] to QQ vector: b*t + 1 refused TypeError
+GF(4)[t] to ZZ: b*t + 1 refused TypeError
+GF(4)[t] to ZZ matrix: b*t + 1 refused TypeError
+GF(4)[t] to ZZ change_ring: b*t + 1 refused TypeError
+GF(4)[t] to ZZ vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(2): b*t + 1 refused TypeError
+GF(4)[t] to GF(2) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(2) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(2) vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(5): b*t + 1 refused TypeError
+GF(4)[t] to GF(5) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(5) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(5) vector: b*t + 1 refused TypeError
+GF(4)[t] to Zmod(6): b*t + 1 refused TypeError
+GF(4)[t] to Zmod(6) matrix: b*t + 1 refused TypeError
+GF(4)[t] to Zmod(6) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to Zmod(6) vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(4): b*t + 1 refused TypeError
+GF(4)[t] to GF(4) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(4) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(4) vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(8): b*t + 1 refused TypeError
+GF(4)[t] to GF(8) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(8) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(8) vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(9): b*t + 1 refused TypeError
+GF(4)[t] to GF(9) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(9) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(9) vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(16): b*t + 1 refused TypeError
+GF(4)[t] to GF(16) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(16) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(16) vector: b*t + 1 refused TypeError
+GF(4)[t] to GF(25): b*t + 1 refused TypeError
+GF(4)[t] to GF(25) matrix: b*t + 1 refused TypeError
+GF(4)[t] to GF(25) change_ring: b*t + 1 refused TypeError
+GF(4)[t] to GF(25) vector: b*t + 1 refused TypeError
+GF(4)[t,u] to QQ refused TypeError
+GF(4)[t,u] to itself refused TypeError
+GF(8)[t] to GF(8): 0 | 0
+GF(8)[t] to GF(8) matrix: 0 | [0]
+GF(8)[t] to GF(8) change_ring: 0 | [0]
+GF(8)[t] to GF(8) vector: 0 | (0)
+GF(8)[t] to GF(8): 1 | 1
+GF(8)[t] to GF(8) matrix: 1 | [1]
+GF(8)[t] to GF(8) change_ring: 1 | [1]
+GF(8)[t] to GF(8) vector: 1 | (1)
+GF(8)[t] to QQ: t refused TypeError
+GF(8)[t] to QQ matrix: t refused TypeError
+GF(8)[t] to QQ change_ring: t refused TypeError
+GF(8)[t] to QQ vector: t refused TypeError
+GF(8)[t] to ZZ: t refused TypeError
+GF(8)[t] to ZZ matrix: t refused TypeError
+GF(8)[t] to ZZ change_ring: t refused TypeError
+GF(8)[t] to ZZ vector: t refused TypeError
+GF(8)[t] to GF(2): t refused TypeError
+GF(8)[t] to GF(2) matrix: t refused TypeError
+GF(8)[t] to GF(2) change_ring: t refused TypeError
+GF(8)[t] to GF(2) vector: t refused TypeError
+GF(8)[t] to GF(5): t refused TypeError
+GF(8)[t] to GF(5) matrix: t refused TypeError
+GF(8)[t] to GF(5) change_ring: t refused TypeError
+GF(8)[t] to GF(5) vector: t refused TypeError
+GF(8)[t] to Zmod(6): t refused TypeError
+GF(8)[t] to Zmod(6) matrix: t refused TypeError
+GF(8)[t] to Zmod(6) change_ring: t refused TypeError
+GF(8)[t] to Zmod(6) vector: t refused TypeError
+GF(8)[t] to GF(4): t refused TypeError
+GF(8)[t] to GF(4) matrix: t refused TypeError
+GF(8)[t] to GF(4) change_ring: t refused TypeError
+GF(8)[t] to GF(4) vector: t refused TypeError
+GF(8)[t] to GF(8): t refused TypeError
+GF(8)[t] to GF(8) matrix: t refused TypeError
+GF(8)[t] to GF(8) change_ring: t refused TypeError
+GF(8)[t] to GF(8) vector: t refused TypeError
+GF(8)[t] to GF(9): t refused TypeError
+GF(8)[t] to GF(9) matrix: t refused TypeError
+GF(8)[t] to GF(9) change_ring: t refused TypeError
+GF(8)[t] to GF(9) vector: t refused TypeError
+GF(8)[t] to GF(16): t refused TypeError
+GF(8)[t] to GF(16) matrix: t refused TypeError
+GF(8)[t] to GF(16) change_ring: t refused TypeError
+GF(8)[t] to GF(16) vector: t refused TypeError
+GF(8)[t] to GF(25): t refused TypeError
+GF(8)[t] to GF(25) matrix: t refused TypeError
+GF(8)[t] to GF(25) change_ring: t refused TypeError
+GF(8)[t] to GF(25) vector: t refused TypeError
+GF(8)[t] to QQ: t^3 + 1 refused TypeError
+GF(8)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(8)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(8)[t] to ZZ: t^3 + 1 refused TypeError
+GF(8)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(8)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(2): t^3 + 1 refused TypeError
+GF(8)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(5): t^3 + 1 refused TypeError
+GF(8)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(8)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(8)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(4): t^3 + 1 refused TypeError
+GF(8)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(4) vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(8): t^3 + 1 refused TypeError
+GF(8)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(8) vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(9): t^3 + 1 refused TypeError
+GF(8)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(16): t^3 + 1 refused TypeError
+GF(8)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(16) vector: t^3 + 1 refused TypeError
+GF(8)[t] to GF(25): t^3 + 1 refused TypeError
+GF(8)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+GF(8)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+GF(8)[t] to GF(25) vector: t^3 + 1 refused TypeError
+GF(8)[t] to QQ: t^2 refused TypeError
+GF(8)[t] to QQ matrix: t^2 refused TypeError
+GF(8)[t] to QQ change_ring: t^2 refused TypeError
+GF(8)[t] to QQ vector: t^2 refused TypeError
+GF(8)[t] to ZZ: t^2 refused TypeError
+GF(8)[t] to ZZ matrix: t^2 refused TypeError
+GF(8)[t] to ZZ change_ring: t^2 refused TypeError
+GF(8)[t] to ZZ vector: t^2 refused TypeError
+GF(8)[t] to GF(2): t^2 refused TypeError
+GF(8)[t] to GF(2) matrix: t^2 refused TypeError
+GF(8)[t] to GF(2) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(2) vector: t^2 refused TypeError
+GF(8)[t] to GF(5): t^2 refused TypeError
+GF(8)[t] to GF(5) matrix: t^2 refused TypeError
+GF(8)[t] to GF(5) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(5) vector: t^2 refused TypeError
+GF(8)[t] to Zmod(6): t^2 refused TypeError
+GF(8)[t] to Zmod(6) matrix: t^2 refused TypeError
+GF(8)[t] to Zmod(6) change_ring: t^2 refused TypeError
+GF(8)[t] to Zmod(6) vector: t^2 refused TypeError
+GF(8)[t] to GF(4): t^2 refused TypeError
+GF(8)[t] to GF(4) matrix: t^2 refused TypeError
+GF(8)[t] to GF(4) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(4) vector: t^2 refused TypeError
+GF(8)[t] to GF(8): t^2 refused TypeError
+GF(8)[t] to GF(8) matrix: t^2 refused TypeError
+GF(8)[t] to GF(8) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(8) vector: t^2 refused TypeError
+GF(8)[t] to GF(9): t^2 refused TypeError
+GF(8)[t] to GF(9) matrix: t^2 refused TypeError
+GF(8)[t] to GF(9) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(9) vector: t^2 refused TypeError
+GF(8)[t] to GF(16): t^2 refused TypeError
+GF(8)[t] to GF(16) matrix: t^2 refused TypeError
+GF(8)[t] to GF(16) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(16) vector: t^2 refused TypeError
+GF(8)[t] to GF(25): t^2 refused TypeError
+GF(8)[t] to GF(25) matrix: t^2 refused TypeError
+GF(8)[t] to GF(25) change_ring: t^2 refused TypeError
+GF(8)[t] to GF(25) vector: t^2 refused TypeError
+GF(8)[t] to GF(8): b | b
+GF(8)[t] to GF(8) matrix: b | [b]
+GF(8)[t] to GF(8) change_ring: b | [b]
+GF(8)[t] to GF(8) vector: b | (b)
+GF(8)[t] to QQ: b*t + 1 refused TypeError
+GF(8)[t] to QQ matrix: b*t + 1 refused TypeError
+GF(8)[t] to QQ change_ring: b*t + 1 refused TypeError
+GF(8)[t] to QQ vector: b*t + 1 refused TypeError
+GF(8)[t] to ZZ: b*t + 1 refused TypeError
+GF(8)[t] to ZZ matrix: b*t + 1 refused TypeError
+GF(8)[t] to ZZ change_ring: b*t + 1 refused TypeError
+GF(8)[t] to ZZ vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(2): b*t + 1 refused TypeError
+GF(8)[t] to GF(2) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(2) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(2) vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(5): b*t + 1 refused TypeError
+GF(8)[t] to GF(5) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(5) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(5) vector: b*t + 1 refused TypeError
+GF(8)[t] to Zmod(6): b*t + 1 refused TypeError
+GF(8)[t] to Zmod(6) matrix: b*t + 1 refused TypeError
+GF(8)[t] to Zmod(6) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to Zmod(6) vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(4): b*t + 1 refused TypeError
+GF(8)[t] to GF(4) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(4) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(4) vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(8): b*t + 1 refused TypeError
+GF(8)[t] to GF(8) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(8) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(8) vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(9): b*t + 1 refused TypeError
+GF(8)[t] to GF(9) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(9) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(9) vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(16): b*t + 1 refused TypeError
+GF(8)[t] to GF(16) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(16) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(16) vector: b*t + 1 refused TypeError
+GF(8)[t] to GF(25): b*t + 1 refused TypeError
+GF(8)[t] to GF(25) matrix: b*t + 1 refused TypeError
+GF(8)[t] to GF(25) change_ring: b*t + 1 refused TypeError
+GF(8)[t] to GF(25) vector: b*t + 1 refused TypeError
+GF(8)[t,u] to QQ refused TypeError
+GF(8)[t,u] to itself refused TypeError
+GF(9)[t] to GF(9): 0 | 0
+GF(9)[t] to GF(9) matrix: 0 | [0]
+GF(9)[t] to GF(9) change_ring: 0 | [0]
+GF(9)[t] to GF(9) vector: 0 | (0)
+GF(9)[t] to GF(9): 0 | 0
+GF(9)[t] to GF(9) matrix: 0 | [0]
+GF(9)[t] to GF(9) change_ring: 0 | [0]
+GF(9)[t] to GF(9) vector: 0 | (0)
+GF(9)[t] to QQ: t refused TypeError
+GF(9)[t] to QQ matrix: t refused TypeError
+GF(9)[t] to QQ change_ring: t refused TypeError
+GF(9)[t] to QQ vector: t refused TypeError
+GF(9)[t] to ZZ: t refused TypeError
+GF(9)[t] to ZZ matrix: t refused TypeError
+GF(9)[t] to ZZ change_ring: t refused TypeError
+GF(9)[t] to ZZ vector: t refused TypeError
+GF(9)[t] to GF(2): t refused TypeError
+GF(9)[t] to GF(2) matrix: t refused TypeError
+GF(9)[t] to GF(2) change_ring: t refused TypeError
+GF(9)[t] to GF(2) vector: t refused TypeError
+GF(9)[t] to GF(5): t refused TypeError
+GF(9)[t] to GF(5) matrix: t refused TypeError
+GF(9)[t] to GF(5) change_ring: t refused TypeError
+GF(9)[t] to GF(5) vector: t refused TypeError
+GF(9)[t] to Zmod(6): t refused TypeError
+GF(9)[t] to Zmod(6) matrix: t refused TypeError
+GF(9)[t] to Zmod(6) change_ring: t refused TypeError
+GF(9)[t] to Zmod(6) vector: t refused TypeError
+GF(9)[t] to GF(4): t refused TypeError
+GF(9)[t] to GF(4) matrix: t refused TypeError
+GF(9)[t] to GF(4) change_ring: t refused TypeError
+GF(9)[t] to GF(4) vector: t refused TypeError
+GF(9)[t] to GF(8): t refused TypeError
+GF(9)[t] to GF(8) matrix: t refused TypeError
+GF(9)[t] to GF(8) change_ring: t refused TypeError
+GF(9)[t] to GF(8) vector: t refused TypeError
+GF(9)[t] to GF(9): t refused TypeError
+GF(9)[t] to GF(9) matrix: t refused TypeError
+GF(9)[t] to GF(9) change_ring: t refused TypeError
+GF(9)[t] to GF(9) vector: t refused TypeError
+GF(9)[t] to GF(16): t refused TypeError
+GF(9)[t] to GF(16) matrix: t refused TypeError
+GF(9)[t] to GF(16) change_ring: t refused TypeError
+GF(9)[t] to GF(16) vector: t refused TypeError
+GF(9)[t] to GF(25): t refused TypeError
+GF(9)[t] to GF(25) matrix: t refused TypeError
+GF(9)[t] to GF(25) change_ring: t refused TypeError
+GF(9)[t] to GF(25) vector: t refused TypeError
+GF(9)[t] to QQ: t^3 + 1 refused TypeError
+GF(9)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(9)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(9)[t] to ZZ: t^3 + 1 refused TypeError
+GF(9)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(9)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(2): t^3 + 1 refused TypeError
+GF(9)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(5): t^3 + 1 refused TypeError
+GF(9)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(9)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(9)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(4): t^3 + 1 refused TypeError
+GF(9)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(4) vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(8): t^3 + 1 refused TypeError
+GF(9)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(8) vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(9): t^3 + 1 refused TypeError
+GF(9)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(16): t^3 + 1 refused TypeError
+GF(9)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(16) vector: t^3 + 1 refused TypeError
+GF(9)[t] to GF(25): t^3 + 1 refused TypeError
+GF(9)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+GF(9)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+GF(9)[t] to GF(25) vector: t^3 + 1 refused TypeError
+GF(9)[t] to QQ: t^2 + 1 refused TypeError
+GF(9)[t] to QQ matrix: t^2 + 1 refused TypeError
+GF(9)[t] to QQ change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to QQ vector: t^2 + 1 refused TypeError
+GF(9)[t] to ZZ: t^2 + 1 refused TypeError
+GF(9)[t] to ZZ matrix: t^2 + 1 refused TypeError
+GF(9)[t] to ZZ change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to ZZ vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(2): t^2 + 1 refused TypeError
+GF(9)[t] to GF(2) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(2) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(2) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(5): t^2 + 1 refused TypeError
+GF(9)[t] to GF(5) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(5) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(5) vector: t^2 + 1 refused TypeError
+GF(9)[t] to Zmod(6): t^2 + 1 refused TypeError
+GF(9)[t] to Zmod(6) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to Zmod(6) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to Zmod(6) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(4): t^2 + 1 refused TypeError
+GF(9)[t] to GF(4) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(4) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(4) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(8): t^2 + 1 refused TypeError
+GF(9)[t] to GF(8) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(8) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(8) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(9): t^2 + 1 refused TypeError
+GF(9)[t] to GF(9) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(9) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(9) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(16): t^2 + 1 refused TypeError
+GF(9)[t] to GF(16) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(16) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(16) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(25): t^2 + 1 refused TypeError
+GF(9)[t] to GF(25) matrix: t^2 + 1 refused TypeError
+GF(9)[t] to GF(25) change_ring: t^2 + 1 refused TypeError
+GF(9)[t] to GF(25) vector: t^2 + 1 refused TypeError
+GF(9)[t] to GF(9): b | b
+GF(9)[t] to GF(9) matrix: b | [b]
+GF(9)[t] to GF(9) change_ring: b | [b]
+GF(9)[t] to GF(9) vector: b | (b)
+GF(9)[t] to QQ: b*t + 1 refused TypeError
+GF(9)[t] to QQ matrix: b*t + 1 refused TypeError
+GF(9)[t] to QQ change_ring: b*t + 1 refused TypeError
+GF(9)[t] to QQ vector: b*t + 1 refused TypeError
+GF(9)[t] to ZZ: b*t + 1 refused TypeError
+GF(9)[t] to ZZ matrix: b*t + 1 refused TypeError
+GF(9)[t] to ZZ change_ring: b*t + 1 refused TypeError
+GF(9)[t] to ZZ vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(2): b*t + 1 refused TypeError
+GF(9)[t] to GF(2) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(2) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(2) vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(5): b*t + 1 refused TypeError
+GF(9)[t] to GF(5) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(5) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(5) vector: b*t + 1 refused TypeError
+GF(9)[t] to Zmod(6): b*t + 1 refused TypeError
+GF(9)[t] to Zmod(6) matrix: b*t + 1 refused TypeError
+GF(9)[t] to Zmod(6) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to Zmod(6) vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(4): b*t + 1 refused TypeError
+GF(9)[t] to GF(4) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(4) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(4) vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(8): b*t + 1 refused TypeError
+GF(9)[t] to GF(8) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(8) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(8) vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(9): b*t + 1 refused TypeError
+GF(9)[t] to GF(9) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(9) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(9) vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(16): b*t + 1 refused TypeError
+GF(9)[t] to GF(16) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(16) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(16) vector: b*t + 1 refused TypeError
+GF(9)[t] to GF(25): b*t + 1 refused TypeError
+GF(9)[t] to GF(25) matrix: b*t + 1 refused TypeError
+GF(9)[t] to GF(25) change_ring: b*t + 1 refused TypeError
+GF(9)[t] to GF(25) vector: b*t + 1 refused TypeError
+GF(9)[t,u] to QQ refused TypeError
+GF(9)[t,u] to itself refused TypeError
+GF(16)[t] to GF(16): 0 | 0
+GF(16)[t] to GF(16) matrix: 0 | [0]
+GF(16)[t] to GF(16) change_ring: 0 | [0]
+GF(16)[t] to GF(16) vector: 0 | (0)
+GF(16)[t] to GF(16): 1 | 1
+GF(16)[t] to GF(16) matrix: 1 | [1]
+GF(16)[t] to GF(16) change_ring: 1 | [1]
+GF(16)[t] to GF(16) vector: 1 | (1)
+GF(16)[t] to QQ: t refused TypeError
+GF(16)[t] to QQ matrix: t refused TypeError
+GF(16)[t] to QQ change_ring: t refused TypeError
+GF(16)[t] to QQ vector: t refused TypeError
+GF(16)[t] to ZZ: t refused TypeError
+GF(16)[t] to ZZ matrix: t refused TypeError
+GF(16)[t] to ZZ change_ring: t refused TypeError
+GF(16)[t] to ZZ vector: t refused TypeError
+GF(16)[t] to GF(2): t refused TypeError
+GF(16)[t] to GF(2) matrix: t refused TypeError
+GF(16)[t] to GF(2) change_ring: t refused TypeError
+GF(16)[t] to GF(2) vector: t refused TypeError
+GF(16)[t] to GF(5): t refused TypeError
+GF(16)[t] to GF(5) matrix: t refused TypeError
+GF(16)[t] to GF(5) change_ring: t refused TypeError
+GF(16)[t] to GF(5) vector: t refused TypeError
+GF(16)[t] to Zmod(6): t refused TypeError
+GF(16)[t] to Zmod(6) matrix: t refused TypeError
+GF(16)[t] to Zmod(6) change_ring: t refused TypeError
+GF(16)[t] to Zmod(6) vector: t refused TypeError
+GF(16)[t] to GF(4): t refused TypeError
+GF(16)[t] to GF(4) matrix: t refused TypeError
+GF(16)[t] to GF(4) change_ring: t refused TypeError
+GF(16)[t] to GF(4) vector: t refused TypeError
+GF(16)[t] to GF(8): t refused TypeError
+GF(16)[t] to GF(8) matrix: t refused TypeError
+GF(16)[t] to GF(8) change_ring: t refused TypeError
+GF(16)[t] to GF(8) vector: t refused TypeError
+GF(16)[t] to GF(9): t refused TypeError
+GF(16)[t] to GF(9) matrix: t refused TypeError
+GF(16)[t] to GF(9) change_ring: t refused TypeError
+GF(16)[t] to GF(9) vector: t refused TypeError
+GF(16)[t] to GF(16): t refused TypeError
+GF(16)[t] to GF(16) matrix: t refused TypeError
+GF(16)[t] to GF(16) change_ring: t refused TypeError
+GF(16)[t] to GF(16) vector: t refused TypeError
+GF(16)[t] to GF(25): t refused TypeError
+GF(16)[t] to GF(25) matrix: t refused TypeError
+GF(16)[t] to GF(25) change_ring: t refused TypeError
+GF(16)[t] to GF(25) vector: t refused TypeError
+GF(16)[t] to QQ: t^3 + 1 refused TypeError
+GF(16)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(16)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(16)[t] to ZZ: t^3 + 1 refused TypeError
+GF(16)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(16)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(2): t^3 + 1 refused TypeError
+GF(16)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(5): t^3 + 1 refused TypeError
+GF(16)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(16)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(16)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(4): t^3 + 1 refused TypeError
+GF(16)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(4) vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(8): t^3 + 1 refused TypeError
+GF(16)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(8) vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(9): t^3 + 1 refused TypeError
+GF(16)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(16): t^3 + 1 refused TypeError
+GF(16)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(16) vector: t^3 + 1 refused TypeError
+GF(16)[t] to GF(25): t^3 + 1 refused TypeError
+GF(16)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+GF(16)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+GF(16)[t] to GF(25) vector: t^3 + 1 refused TypeError
+GF(16)[t] to QQ: t^2 refused TypeError
+GF(16)[t] to QQ matrix: t^2 refused TypeError
+GF(16)[t] to QQ change_ring: t^2 refused TypeError
+GF(16)[t] to QQ vector: t^2 refused TypeError
+GF(16)[t] to ZZ: t^2 refused TypeError
+GF(16)[t] to ZZ matrix: t^2 refused TypeError
+GF(16)[t] to ZZ change_ring: t^2 refused TypeError
+GF(16)[t] to ZZ vector: t^2 refused TypeError
+GF(16)[t] to GF(2): t^2 refused TypeError
+GF(16)[t] to GF(2) matrix: t^2 refused TypeError
+GF(16)[t] to GF(2) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(2) vector: t^2 refused TypeError
+GF(16)[t] to GF(5): t^2 refused TypeError
+GF(16)[t] to GF(5) matrix: t^2 refused TypeError
+GF(16)[t] to GF(5) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(5) vector: t^2 refused TypeError
+GF(16)[t] to Zmod(6): t^2 refused TypeError
+GF(16)[t] to Zmod(6) matrix: t^2 refused TypeError
+GF(16)[t] to Zmod(6) change_ring: t^2 refused TypeError
+GF(16)[t] to Zmod(6) vector: t^2 refused TypeError
+GF(16)[t] to GF(4): t^2 refused TypeError
+GF(16)[t] to GF(4) matrix: t^2 refused TypeError
+GF(16)[t] to GF(4) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(4) vector: t^2 refused TypeError
+GF(16)[t] to GF(8): t^2 refused TypeError
+GF(16)[t] to GF(8) matrix: t^2 refused TypeError
+GF(16)[t] to GF(8) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(8) vector: t^2 refused TypeError
+GF(16)[t] to GF(9): t^2 refused TypeError
+GF(16)[t] to GF(9) matrix: t^2 refused TypeError
+GF(16)[t] to GF(9) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(9) vector: t^2 refused TypeError
+GF(16)[t] to GF(16): t^2 refused TypeError
+GF(16)[t] to GF(16) matrix: t^2 refused TypeError
+GF(16)[t] to GF(16) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(16) vector: t^2 refused TypeError
+GF(16)[t] to GF(25): t^2 refused TypeError
+GF(16)[t] to GF(25) matrix: t^2 refused TypeError
+GF(16)[t] to GF(25) change_ring: t^2 refused TypeError
+GF(16)[t] to GF(25) vector: t^2 refused TypeError
+GF(16)[t] to GF(16): b | b
+GF(16)[t] to GF(16) matrix: b | [b]
+GF(16)[t] to GF(16) change_ring: b | [b]
+GF(16)[t] to GF(16) vector: b | (b)
+GF(16)[t] to QQ: b*t + 1 refused TypeError
+GF(16)[t] to QQ matrix: b*t + 1 refused TypeError
+GF(16)[t] to QQ change_ring: b*t + 1 refused TypeError
+GF(16)[t] to QQ vector: b*t + 1 refused TypeError
+GF(16)[t] to ZZ: b*t + 1 refused TypeError
+GF(16)[t] to ZZ matrix: b*t + 1 refused TypeError
+GF(16)[t] to ZZ change_ring: b*t + 1 refused TypeError
+GF(16)[t] to ZZ vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(2): b*t + 1 refused TypeError
+GF(16)[t] to GF(2) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(2) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(2) vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(5): b*t + 1 refused TypeError
+GF(16)[t] to GF(5) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(5) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(5) vector: b*t + 1 refused TypeError
+GF(16)[t] to Zmod(6): b*t + 1 refused TypeError
+GF(16)[t] to Zmod(6) matrix: b*t + 1 refused TypeError
+GF(16)[t] to Zmod(6) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to Zmod(6) vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(4): b*t + 1 refused TypeError
+GF(16)[t] to GF(4) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(4) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(4) vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(8): b*t + 1 refused TypeError
+GF(16)[t] to GF(8) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(8) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(8) vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(9): b*t + 1 refused TypeError
+GF(16)[t] to GF(9) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(9) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(9) vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(16): b*t + 1 refused TypeError
+GF(16)[t] to GF(16) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(16) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(16) vector: b*t + 1 refused TypeError
+GF(16)[t] to GF(25): b*t + 1 refused TypeError
+GF(16)[t] to GF(25) matrix: b*t + 1 refused TypeError
+GF(16)[t] to GF(25) change_ring: b*t + 1 refused TypeError
+GF(16)[t] to GF(25) vector: b*t + 1 refused TypeError
+GF(16)[t,u] to QQ refused TypeError
+GF(16)[t,u] to itself refused TypeError
+GF(25)[t] to GF(25): 0 | 0
+GF(25)[t] to GF(25) matrix: 0 | [0]
+GF(25)[t] to GF(25) change_ring: 0 | [0]
+GF(25)[t] to GF(25) vector: 0 | (0)
+GF(25)[t] to GF(25): 3 | 3
+GF(25)[t] to GF(25) matrix: 3 | [3]
+GF(25)[t] to GF(25) change_ring: 3 | [3]
+GF(25)[t] to GF(25) vector: 3 | (3)
+GF(25)[t] to QQ: t refused TypeError
+GF(25)[t] to QQ matrix: t refused TypeError
+GF(25)[t] to QQ change_ring: t refused TypeError
+GF(25)[t] to QQ vector: t refused TypeError
+GF(25)[t] to ZZ: t refused TypeError
+GF(25)[t] to ZZ matrix: t refused TypeError
+GF(25)[t] to ZZ change_ring: t refused TypeError
+GF(25)[t] to ZZ vector: t refused TypeError
+GF(25)[t] to GF(2): t refused TypeError
+GF(25)[t] to GF(2) matrix: t refused TypeError
+GF(25)[t] to GF(2) change_ring: t refused TypeError
+GF(25)[t] to GF(2) vector: t refused TypeError
+GF(25)[t] to GF(5): t refused TypeError
+GF(25)[t] to GF(5) matrix: t refused TypeError
+GF(25)[t] to GF(5) change_ring: t refused TypeError
+GF(25)[t] to GF(5) vector: t refused TypeError
+GF(25)[t] to Zmod(6): t refused TypeError
+GF(25)[t] to Zmod(6) matrix: t refused TypeError
+GF(25)[t] to Zmod(6) change_ring: t refused TypeError
+GF(25)[t] to Zmod(6) vector: t refused TypeError
+GF(25)[t] to GF(4): t refused TypeError
+GF(25)[t] to GF(4) matrix: t refused TypeError
+GF(25)[t] to GF(4) change_ring: t refused TypeError
+GF(25)[t] to GF(4) vector: t refused TypeError
+GF(25)[t] to GF(8): t refused TypeError
+GF(25)[t] to GF(8) matrix: t refused TypeError
+GF(25)[t] to GF(8) change_ring: t refused TypeError
+GF(25)[t] to GF(8) vector: t refused TypeError
+GF(25)[t] to GF(9): t refused TypeError
+GF(25)[t] to GF(9) matrix: t refused TypeError
+GF(25)[t] to GF(9) change_ring: t refused TypeError
+GF(25)[t] to GF(9) vector: t refused TypeError
+GF(25)[t] to GF(16): t refused TypeError
+GF(25)[t] to GF(16) matrix: t refused TypeError
+GF(25)[t] to GF(16) change_ring: t refused TypeError
+GF(25)[t] to GF(16) vector: t refused TypeError
+GF(25)[t] to GF(25): t refused TypeError
+GF(25)[t] to GF(25) matrix: t refused TypeError
+GF(25)[t] to GF(25) change_ring: t refused TypeError
+GF(25)[t] to GF(25) vector: t refused TypeError
+GF(25)[t] to QQ: t^3 + 1 refused TypeError
+GF(25)[t] to QQ matrix: t^3 + 1 refused TypeError
+GF(25)[t] to QQ change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to QQ vector: t^3 + 1 refused TypeError
+GF(25)[t] to ZZ: t^3 + 1 refused TypeError
+GF(25)[t] to ZZ matrix: t^3 + 1 refused TypeError
+GF(25)[t] to ZZ change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to ZZ vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(2): t^3 + 1 refused TypeError
+GF(25)[t] to GF(2) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(2) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(2) vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(5): t^3 + 1 refused TypeError
+GF(25)[t] to GF(5) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(5) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(5) vector: t^3 + 1 refused TypeError
+GF(25)[t] to Zmod(6): t^3 + 1 refused TypeError
+GF(25)[t] to Zmod(6) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to Zmod(6) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to Zmod(6) vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(4): t^3 + 1 refused TypeError
+GF(25)[t] to GF(4) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(4) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(4) vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(8): t^3 + 1 refused TypeError
+GF(25)[t] to GF(8) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(8) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(8) vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(9): t^3 + 1 refused TypeError
+GF(25)[t] to GF(9) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(9) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(9) vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(16): t^3 + 1 refused TypeError
+GF(25)[t] to GF(16) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(16) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(16) vector: t^3 + 1 refused TypeError
+GF(25)[t] to GF(25): t^3 + 1 refused TypeError
+GF(25)[t] to GF(25) matrix: t^3 + 1 refused TypeError
+GF(25)[t] to GF(25) change_ring: t^3 + 1 refused TypeError
+GF(25)[t] to GF(25) vector: t^3 + 1 refused TypeError
+GF(25)[t] to QQ: t^2 + 3 refused TypeError
+GF(25)[t] to QQ matrix: t^2 + 3 refused TypeError
+GF(25)[t] to QQ change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to QQ vector: t^2 + 3 refused TypeError
+GF(25)[t] to ZZ: t^2 + 3 refused TypeError
+GF(25)[t] to ZZ matrix: t^2 + 3 refused TypeError
+GF(25)[t] to ZZ change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to ZZ vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(2): t^2 + 3 refused TypeError
+GF(25)[t] to GF(2) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(2) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(2) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(5): t^2 + 3 refused TypeError
+GF(25)[t] to GF(5) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(5) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(5) vector: t^2 + 3 refused TypeError
+GF(25)[t] to Zmod(6): t^2 + 3 refused TypeError
+GF(25)[t] to Zmod(6) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to Zmod(6) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to Zmod(6) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(4): t^2 + 3 refused TypeError
+GF(25)[t] to GF(4) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(4) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(4) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(8): t^2 + 3 refused TypeError
+GF(25)[t] to GF(8) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(8) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(8) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(9): t^2 + 3 refused TypeError
+GF(25)[t] to GF(9) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(9) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(9) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(16): t^2 + 3 refused TypeError
+GF(25)[t] to GF(16) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(16) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(16) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(25): t^2 + 3 refused TypeError
+GF(25)[t] to GF(25) matrix: t^2 + 3 refused TypeError
+GF(25)[t] to GF(25) change_ring: t^2 + 3 refused TypeError
+GF(25)[t] to GF(25) vector: t^2 + 3 refused TypeError
+GF(25)[t] to GF(25): b | b
+GF(25)[t] to GF(25) matrix: b | [b]
+GF(25)[t] to GF(25) change_ring: b | [b]
+GF(25)[t] to GF(25) vector: b | (b)
+GF(25)[t] to QQ: b*t + 1 refused TypeError
+GF(25)[t] to QQ matrix: b*t + 1 refused TypeError
+GF(25)[t] to QQ change_ring: b*t + 1 refused TypeError
+GF(25)[t] to QQ vector: b*t + 1 refused TypeError
+GF(25)[t] to ZZ: b*t + 1 refused TypeError
+GF(25)[t] to ZZ matrix: b*t + 1 refused TypeError
+GF(25)[t] to ZZ change_ring: b*t + 1 refused TypeError
+GF(25)[t] to ZZ vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(2): b*t + 1 refused TypeError
+GF(25)[t] to GF(2) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(2) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(2) vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(5): b*t + 1 refused TypeError
+GF(25)[t] to GF(5) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(5) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(5) vector: b*t + 1 refused TypeError
+GF(25)[t] to Zmod(6): b*t + 1 refused TypeError
+GF(25)[t] to Zmod(6) matrix: b*t + 1 refused TypeError
+GF(25)[t] to Zmod(6) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to Zmod(6) vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(4): b*t + 1 refused TypeError
+GF(25)[t] to GF(4) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(4) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(4) vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(8): b*t + 1 refused TypeError
+GF(25)[t] to GF(8) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(8) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(8) vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(9): b*t + 1 refused TypeError
+GF(25)[t] to GF(9) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(9) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(9) vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(16): b*t + 1 refused TypeError
+GF(25)[t] to GF(16) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(16) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(16) vector: b*t + 1 refused TypeError
+GF(25)[t] to GF(25): b*t + 1 refused TypeError
+GF(25)[t] to GF(25) matrix: b*t + 1 refused TypeError
+GF(25)[t] to GF(25) change_ring: b*t + 1 refused TypeError
+GF(25)[t] to GF(25) vector: b*t + 1 refused TypeError
+GF(25)[t,u] to QQ refused TypeError
+GF(25)[t,u] to itself refused TypeError
+RR[t] to QQ: t refused TypeError
+RR[t] to QQ matrix: t refused TypeError
+RR[t] to QQ change_ring: t refused TypeError
+RR[t] to QQ vector: t refused TypeError
+RR[t] to ZZ: t refused TypeError
+RR[t] to ZZ matrix: t refused TypeError
+RR[t] to ZZ change_ring: t refused TypeError
+RR[t] to ZZ vector: t refused TypeError
+RR[t] to GF(2): t refused TypeError
+RR[t] to GF(2) matrix: t refused TypeError
+RR[t] to GF(2) change_ring: t refused TypeError
+RR[t] to GF(2) vector: t refused TypeError
+RR[t] to GF(5): t refused TypeError
+RR[t] to GF(5) matrix: t refused TypeError
+RR[t] to GF(5) change_ring: t refused TypeError
+RR[t] to GF(5) vector: t refused TypeError
+RR[t] to Zmod(6): t refused TypeError
+RR[t] to Zmod(6) matrix: t refused TypeError
+RR[t] to Zmod(6) change_ring: t refused TypeError
+RR[t] to Zmod(6) vector: t refused TypeError
+RR[t] to GF(4): t refused TypeError
+RR[t] to GF(4) matrix: t refused TypeError
+RR[t] to GF(4) change_ring: t refused TypeError
+RR[t] to GF(4) vector: t refused TypeError
+RR[t] to GF(8): t refused TypeError
+RR[t] to GF(8) matrix: t refused TypeError
+RR[t] to GF(8) change_ring: t refused TypeError
+RR[t] to GF(8) vector: t refused TypeError
+RR[t] to GF(9): t refused TypeError
+RR[t] to GF(9) matrix: t refused TypeError
+RR[t] to GF(9) change_ring: t refused TypeError
+RR[t] to GF(9) vector: t refused TypeError
+RR[t] to GF(16): t refused TypeError
+RR[t] to GF(16) matrix: t refused TypeError
+RR[t] to GF(16) change_ring: t refused TypeError
+RR[t] to GF(16) vector: t refused TypeError
+RR[t] to GF(25): t refused TypeError
+RR[t] to GF(25) matrix: t refused TypeError
+RR[t] to GF(25) change_ring: t refused TypeError
+RR[t] to GF(25) vector: t refused TypeError
+RR[t] to QQ: t^3 + 1.00000000000000 refused TypeError
+RR[t] to QQ matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to QQ change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to QQ vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to ZZ: t^3 + 1.00000000000000 refused TypeError
+RR[t] to ZZ matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to ZZ change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to ZZ vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(2): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(2) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(2) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(2) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(5): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(5) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(5) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(5) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to Zmod(6): t^3 + 1.00000000000000 refused TypeError
+RR[t] to Zmod(6) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to Zmod(6) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to Zmod(6) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(4): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(4) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(4) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(4) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(8): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(8) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(8) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(8) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(9): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(9) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(9) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(9) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(16): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(16) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(16) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(16) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(25): t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(25) matrix: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(25) change_ring: t^3 + 1.00000000000000 refused TypeError
+RR[t] to GF(25) vector: t^3 + 1.00000000000000 refused TypeError
+RR[t] to QQ: t^2 - 2.00000000000000 refused TypeError
+RR[t] to QQ matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to QQ change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to QQ vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to ZZ: t^2 - 2.00000000000000 refused TypeError
+RR[t] to ZZ matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to ZZ change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to ZZ vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(2): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(2) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(2) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(2) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(5): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(5) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(5) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(5) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to Zmod(6): t^2 - 2.00000000000000 refused TypeError
+RR[t] to Zmod(6) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to Zmod(6) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to Zmod(6) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(4): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(4) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(4) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(4) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(8): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(8) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(8) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(8) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(9): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(9) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(9) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(9) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(16): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(16) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(16) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(16) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(25): t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(25) matrix: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(25) change_ring: t^2 - 2.00000000000000 refused TypeError
+RR[t] to GF(25) vector: t^2 - 2.00000000000000 refused TypeError
+RR[t,u] to QQ refused TypeError
+a series refused TypeError
+a fraction refused TypeError
+a series refused TypeError
+a fraction refused TypeError
+constants to QQ | ([3 1], (3, 0))
+constants to QQ | ([1 1], (1, 0))
+constants to QQ | ([3 1], (3, 0))
+constants to QQ | ([3 1], (3, 0))
+constants to QQ | ([3 1], (3, 0))
 QQ[t] charpoly 1 | x - t in Univariate Polynomial Ring in t over Rational Field
 True True y
 QQ[t] charpoly 2 | x^2 + (-t - 3)*x + 3*t - 2 in Univariate Polynomial Ring in t over Rational Field
