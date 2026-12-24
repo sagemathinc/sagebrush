@@ -9691,7 +9691,7 @@ def _integrate_assumed(r, f, v, ends):
         equations = [q for q, u in named if u & linked]
         general = r
         if ends and "integrate" in r._s:
-            general = _integral(f, v, [])
+            general = _integral_of(f, v, [])
 
         def missing(some):
             # the solutions of some equations, if general has a value at none
@@ -9744,10 +9744,10 @@ def _integral_at(f, v, ends):
         for t in f.operands():
             c, g = (c, g * t) if v in t._names() else (c * t, g)
     try:
-        r = c * _integral(g, v, ends)
+        r = c * _integral_of(g, v, ends)
         if _divides_by_zero(r):
             # (an exponent or coefficient that is only a number once expanded)
-            r = c * _integral(g.expand(), v, ends)
+            r = c * _integral_of(g.expand(), v, ends)
         return _held_integral(f, v, ends) if _divides_by_zero(r) else r
     except ValueError:
         if not set(g._names()) - {v} and not any(t._names() for t in ends):
@@ -9755,7 +9755,7 @@ def _integral_at(f, v, ends):
         return _held_integral(f, v, ends)
 
 
-def _integral(f, v, ends):
+def _integral_of(f, v, ends):
     """The integral of f, over v or between the two ends."""
     if not ends:
         return _one("integrate", f._s, v)
@@ -9846,7 +9846,7 @@ def integrate(f, *args, **kw):
     if hold and algorithm not in ("maxima", "sympy"):
         return _held_integral(f, v, ends)
     try:
-        r = _integral(f, v, ends)
+        r = _integral_of(f, v, ends)
         return _integrate_assumed(r, f, v, ends) if _ASSUMPTIONS else r
     except ValueError:
         # (Sage: hold has no effect beside these algorithms. SymPy's answer
