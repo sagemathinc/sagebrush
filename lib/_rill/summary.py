@@ -54,7 +54,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError, method_call
-from .values import NULL, RList, RVector, cplx_of, cplx_parts, has_class
+from .values import NULL, RList, RVector, Sym, cplx_of, cplx_parts, has_class
 
 INT_MAX = 2147483647
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -588,12 +588,20 @@ def prod(sess, call, args):
 
 # ---------------------------------------------------------------- min and max
 
-def _num_str(x, vtype):
-    """A number as min and max compare it with strings: R's printed form, 7 significant digits (TRUE is "1")."""
+def _num_str(x, vtype, printed):
+    """A number as min and max compare it with strings: R's printed form (TRUE is "1"), under the digits and scipen
+    printed, those of the last value printed (Session.printed_options)."""
     if vtype in ("logical", "integer"):
         return str(int(x))
     from . import fmt
-    return fmt.format_real([x])[0]
+    return fmt.format_real([x], *printed)[0]
+
+
+def options_changed(sess):
+    """options() has set the digits or scipen: max() and min() may write a number with them from here on, or still as
+    before, until print() or cat() has written one.  Which it is depends on what R has run between, its compiling of a
+    loop or of a function called twice too (R 4.5.3; vec/test_84 text-after-options*), so both count."""
+    sess.printed_options.add((sess.options["digits"], sess.options["scipen"]))
 
 
 def _extreme(sess, call, args, which):
@@ -611,14 +619,15 @@ def _extreme(sess, call, args, which):
     from .collate import key
     rtype = t if t in ("double", "character") else "integer"
     with mem.reserve(1, rtype):
-        # cur: the running result, ("num", x, its type) or ("str", s); an NA anywhere is the result
-        cur = None
-        for v in vs:
-            got = _arg_extreme(v, which, na_rm, key)
-            if got == "na":
-                return RVector(rtype, [None])
-            if got is not None:
-                cur = got if cur is None else _better(cur, got, which, key)
+        # (each pair of digits and scipen that may count: refused only where the results differ,
+        # text-that-does-not-matter)
+        results = [_running(vs, which, na_rm, key, t, pair) for pair in
+                   (sess.printed_options if t == "character" else ((7, 0),))]
+        cur = results[0]
+        if any(r != cur for r in results):
+            raise NotSupported("max() or min() of a number and a string after a change of options(digits =) or (scipen =)")
+        if cur == "na":
+            return RVector(rtype, [None])
         if cur is None:
             if t == "character":
                 sess.warn("no non-missing arguments, returning NA", call)
@@ -627,8 +636,34 @@ def _extreme(sess, call, args, which):
             sess.warn("no non-missing arguments to %s; returning %s" % (which, "Inf" if inf > 0 else "-Inf"), call)
             return RVector("double", [inf])
         if t == "character":
-            return RVector("character", [cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2])])
+            return RVector("character", [cur[1]])
         return RVector(rtype, [float(cur[1]) if rtype == "double" else int(cur[1])])
+
+
+def _running(vs, which, na_rm, key, t, printed):
+    """The extreme of the arguments vs: ("num", x, its type) or ("str", s), a string where t, the highest of their types,
+    is one; None for no value at all, "na" for an NA."""
+    # cur: the running result, ("num", x, its type) or ("str", s); an NA anywhere is the result
+    cur = None
+    # (from a character argument on, one without values too, everything is compared as text: max(9, character(0),
+    # 10) is "9", max(9, 10, character(0)) "10")
+    # (an integer is then written as a double if a double argument, empty or not, came before the character one:
+    # max(100000L, numeric(0), character(0)) is "1e+05")
+    text = double = False
+    for v in vs:
+        got = _arg_extreme(v, which, na_rm, key)
+        if got == "na":
+            return got
+        if v.type == "character" and not text:
+            text = True
+            if double and cur is not None:
+                cur = (cur[0], cur[1], "double")
+        double = double or v.type == "double"
+        if text:
+            cur, got = _as_text(cur, printed), _as_text(got, printed)
+        if got is not None:
+            cur = got if cur is None else _better(cur, got, which, key, printed)
+    return _as_text(cur, printed) if t == "character" else cur
 
 
 def _arg_extreme(v, which, na_rm, key):
@@ -660,7 +695,11 @@ def _arg_extreme(v, which, na_rm, key):
     return None if best is None else ("num", best, v.type)
 
 
-def _better(cur, new, which, key):
+def _as_text(x, printed):
+    return x if x is None or x[0] == "str" else ("str", _num_str(x[1], x[2], printed))
+
+
+def _better(cur, new, which, key, printed):
     """The running result after one more argument's extreme: compared as numbers while both are numbers (NaN
     sticks), else as strings; the earlier one kept on a tie (max(-0, 0) is -0)."""
     if cur[0] == "num" and new[0] == "num":
@@ -672,8 +711,8 @@ def _better(cur, new, which, key):
         if not wins:
             return cur
         return new if new[2] == "double" or cur[2] != "double" else ("num", new[1], "double")
-    a = cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2])
-    b = new[1] if new[0] == "str" else _num_str(new[1], new[2])
+    a = cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2], printed)
+    b = new[1] if new[0] == "str" else _num_str(new[1], new[2], printed)
     ka, kb = key(a), key(b)
     return ("str", b) if (kb < ka if which == "min" else kb > ka) else ("str", a)
 

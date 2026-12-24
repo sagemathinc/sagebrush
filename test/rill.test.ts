@@ -1042,9 +1042,8 @@ test("a Date's empty replacement matches value and x by name as R's method, or r
   }
 });
 
-// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
-// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
-// value, which is refused, never the global function's value
+// (the automatic Codex review of #3580 at 165286b7) aggregate() of a vector or by a formula never takes a global
+// function named as one of R's for R's own: R's own array() gives an array, which is refused
 test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
   for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
                       'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
@@ -1061,16 +1060,20 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
 // its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
 test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
   // (and builtins that aren't among the recorded ones: R would find its own)
-  for (const name of ["eigen", "pbirthday", "kronecker", "intToUtf8", "embed", "max.col", "rapply", "arrayInd"]) {
+  for (const name of ["eigen", "pbirthday", "kronecker", "embed", "max.col", "rapply", "arrayInd"]) {
     for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
                         'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
       const src = name + " <- sum; " + call.replace("NAME", name);
       const r = rill(src, ROOT);
       assert.equal(r.status, 1, src);
       assert.equal(r.stdout, "", src);
-      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+      assert.match(r.stderr, /^Error: Sagebrush's R doesn't support aggregate\(.*\n$/, src);
     }
   }
+  // (one that takes a group's values gives them to R's own: R 4.5.3)
+  const own = rill('intToUtf8 <- sum; aggregate(7:9, list(g = c(1, 2, 2)), FUN = "intToUtf8")', ROOT);
+  assert.equal(own.stderr, "");
+  assert.equal(own.stdout, "  g    x\n1 1   \\a\n2 2 \\b\\t\n");
 });
 
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
@@ -5779,6 +5782,52 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
   if (got === null) return;
   const [held, reserved] = got;
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
+});
+
+// FUNs that read their arguments as written, or need more than a group's values: refused, never a wrong value
+// every function's name as FUN, alone and with other arguments: R's own error, a value or a refusal, never one of
+// Python's
+test("aggregate() with each function's name as FUN ends in no error of Python's", () => {
+  // (in a folder of its own: some of them draw, into Rplots.pdf)
+  const dir = mkdtempSync(join(tmpdir(), "rill-funs-"));
+  const got = py(`
+import json
+import _rill
+from _rill.eval import Session
+names = sorted(Session(lambda t: None, lambda t: None).builtins)
+out = []
+for name in names:
+    if name in ("q", "quit", "Sys.sleep"):
+        continue
+    for extra in ["", ", 1", ", a = 1", ', "a", TRUE', ", x = 1", ', c("a", "b"), 1, 1']:
+        src = "aggregate(c(5, 6), list(c(1, 2)), %s%s)" % (json.dumps(name), extra)
+        try:
+            _rill.run_cases([["x", src]])
+        except Exception as err:
+            out.append([src, repr(err)[:200]])
+print(json.dumps(out))
+`, dir);
+  rmSync(dir, { recursive: true });
+  assert.deepEqual(got, []);
+});
+
+test("aggregate() refuses the functions its lists name", () => {
+  const got = py(`
+import json
+import _rill
+language = """rm bquote with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition eval
+    eval.parent invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
+    suppressPackageStartupMessages suppressWarnings warningCondition""".split()
+second = ["attr", "vapply"]
+out = {}
+for name in language + second:
+    src = "aggregate(c(5, 6), list(c(1, 2)), \\"%s\\")" % name
+    r = _rill.run_cases([["x", src]])[0]
+    if r["stdout"] or "Sagebrush's R doesn't support" not in r["stderr"]:
+        out[name] = r["stdout"] + r["stderr"]
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {});
 });
 
 // aggregate()'s two steps: with 20,000 groups of a string, a double and an integer, and two columns, the memory it

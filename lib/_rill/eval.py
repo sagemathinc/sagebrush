@@ -53,7 +53,8 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
-                "lengths", "file.path", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
+                "lengths", "file.path", "make.unique", "intToUtf8", "dbinom", "pbinom", "qbinom", "dnorm",
+                "pnorm", "substr"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -629,6 +630,8 @@ class Session:
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
+        # (the digits and scipen that may be the last value printed's, as pairs: summary._num_str)
+        self.printed_options = {(7, 0)}
         # (the condition handlers established, innermost first, as (conditions.Handler, the rest) or None, and the
         # restarts likewise; the last error's text, geterrmessage())
         self.handlers = self.restarts = None
