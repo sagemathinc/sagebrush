@@ -993,6 +993,21 @@ def _ring_roots(f, x, ring):
     return p.roots()
 
 
+def _meet_i(c, f):
+    """The polynomial f and the constant a + b*I as polynomials over a field
+    that has both: f's own, or Q(I) for f over ZZ and QQ; None if there is
+    none."""
+    from _sage_frac import _own_i
+    R = f.parent()
+    B = R.base_ring()
+    if type(f).__name__ == "Polynomial":
+        from _sage_nf import QuadraticField
+        B = QuadraticField(-1, "I")
+        R = B[R.variable_name()]
+    i = _own_i(c, B)
+    return None if i is None else (R(f), R(i))
+
+
 def _gaussian_hash(a, b):
     """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
     return hash(("I", a, b))
@@ -1067,6 +1082,13 @@ class Expression:
             return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
+        if self._gaussian and op != "pow" and type(other).__name__ in ("Polynomial", "Polynomial_nf"):
+            m = _meet_i(self, other)
+            if m is not None:
+                a, b = m if rev else m[::-1]
+                if op == "div" and rev and b:
+                    return a * a.parent()(1 / b[0])
+                return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
         if _algebraic(other) and op != "pow":
             # (a number of SR and an algebraic number are two numbers: SR(2) + AA(5).sqrt() is 4.236067977499789?,
             # as Sage; with sqrt(2), pi or x the sum is an expression)
@@ -1204,6 +1226,8 @@ class Expression:
             cmp = {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
                    "<=": operator.le, ">": operator.gt, ">=": operator.ge}[
                        {"<": ">", "<=": ">=", ">": "<", ">=": "<="}.get(op, op) if left else op]
+            if op not in ("==", "!=") and type(other) is complex:
+                return NotImplemented  # (Python's complex numbers have no order)
             if isinstance(other, (int, _Fraction)):
                 return cmp(self._gaussian_parts(), (other, 0))
             if isinstance(other, Expression) and other._gaussian:
@@ -1278,8 +1302,17 @@ class Expression:
             return NotImplemented
         return self._rel(_DUNDER_REL[op], other, left=True)
 
-    def __eq__(self, o): return self._rel("==", o)
-    def __ne__(self, o): return self._rel("!=", o)
+    def __eq__(self, o):
+        return self._rel("==", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") else self._is_constant(o)
+
+    def __ne__(self, o):
+        return self._rel("!=", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") else not self._is_constant(o)
+
+    def _is_constant(self, f):
+        # (a + b*I beside a polynomial over a number field, ZZ or QQ: True or False, no relation)
+        m = _meet_i(self, f)
+        return m is not None and m[0] == m[1]
+
     def __lt__(self, o): return self._rel("<", o)
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)

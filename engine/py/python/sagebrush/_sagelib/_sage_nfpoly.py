@@ -94,6 +94,9 @@ class PolynomialRing_nf_:
     """
 
     def __init__(self, K, name):
+        if type(K).__name__ == "_GaussianField":
+            # (the field of I has symbolic elements; this one is equal to it in Sage, and has coordinates)
+            K = _sa().QuadraticField(-1, "I")
         self._base = K
         self._name = name
 
@@ -842,6 +845,8 @@ class Polynomial_nf:
         if _inexact_number(b):
             return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):
+            if getattr(b, "_gaussian", False):
+                return b._is_constant(self)
             b = self._coerce(b)
             if b is None:
                 return NotImplemented

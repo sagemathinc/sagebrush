@@ -5764,7 +5764,11 @@ class MFraction:
             TypeError: unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
         t = None
-        if op in _ARITHMETIC and type(o).__name__ == "Expression":
+        if getattr(o, "_gaussian", False):
+            from _sage_frac import _own_i
+            c = _own_i(o, self._num.parent().base_ring())
+            o, t = (o, False) if c is None else (c, None)
+        elif op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif isinstance(o, MPolynomial) and _nested(o._ring._base):
             t = _over_base(o, self)  # (a coefficient of o)

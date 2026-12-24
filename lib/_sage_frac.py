@@ -346,6 +346,22 @@ def _over(p, T):
     return T([C(c) for c in p.list()])
 
 
+def _own_i(o, B):
+    """The built-in a + b*I beside polynomials over B, or their fractions:
+    the rational number a if b is 0 (and B has it), a + b*i in a number field B that has a
+    root i of -1, else None (no common parent); another operand itself."""
+    if not getattr(o, "_gaussian", False):
+        return o
+    a, b = o._gaussian_parts()
+    if not b:
+        return None if B.characteristic() else _sa().QQ(a)
+    if type(B).__name__.startswith("NumberField"):
+        from _sage_ffmat_nf import _i_scalar
+        o = _i_scalar(B, o)
+        return None if getattr(o, "_s", None) else o
+    return o if B is _sa().QQbar or B is _sa().SR else None
+
+
 def _meet_fraction(a, b):
     """(a, b) in their common field of fractions; False if there is none,
     None if b is something else.
@@ -368,6 +384,9 @@ def _meet_fraction(a, b):
     B = R.base_ring()
     if isinstance(b, (MPolynomial, MFraction)):
         return None  # (its own arithmetic)
+    b = _own_i(b, B)
+    if b is None:
+        return False
     if isinstance(b, (QuotientElement, QuotientRingElement)):
         return False
     S = b._num.parent() if isinstance(b, FractionFieldElement) else _univariate_ring(b)
@@ -489,6 +508,12 @@ def _over_zz(R):
 def _atomic_num(s):
     # (a leading minus sign is fine: -1/x^2)
     return "+" not in s[1:] and "-" not in s[1:]
+
+
+def _bracket_minus(p):
+    # (Sage has no order on a number field or QQbar, and prints (-1)/y over them)
+    R = p.parent()
+    return not hasattr(R, "_repr_name") and (type(p).__name__ == "Polynomial_nf" or R.base_ring() is _sa().QQbar)
 
 
 def _atomic_den(s):
@@ -635,7 +660,7 @@ class FractionFieldElement:
         if self._den == 1 or not self._num:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
-        if not _atomic_num(n):
+        if not _atomic_num(n) or n[0] == "-" and _bracket_minus(self._num):
             n = "(" + n + ")"
         if not _atomic_den(d):
             d = "(" + d + ")"

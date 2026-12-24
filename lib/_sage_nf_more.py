@@ -950,8 +950,8 @@ class ElementMethods:
         """self op other for "<", "<=", ">", ">=" and an operand that is no element of the field: beside a
         field with an embedding, an inexact number (for a rational element), or one of SR, AA or QQbar."""
         import operator
-        if type(self._K) is not NumberField_absolute or not _nf_embedded(self._K):
-            return NotImplemented
+        if type(self._K) is not NumberField_absolute or not _nf_embedded(self._K) or type(other) is complex:
+            return NotImplemented  # (Python's complex numbers have no order)
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
         if _inexact_number(other):
             if self._is_rational():
