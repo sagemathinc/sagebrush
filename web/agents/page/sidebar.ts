@@ -8,6 +8,9 @@ import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
+import { hasDraft } from "./drafts";
+import { filesOnWay } from "./md-composer";
+import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
@@ -83,8 +86,15 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
   row.replaceWith(input);
   input.focus(); input.select();
   let done = false;
-  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v && v !== t.title) { t.title = v; if (hostAgents?.thread(t.id)) hostAgents.rename(t.id, v); else save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
-  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
+  // (`said`: Enter, which gives the chat the name even if it's the one it has)
+  const finish = (keep: boolean, said = false) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim().slice(0, 120), on = !!hostAgents?.thread(t.id);
+    if (keep && v && (v !== t.title || (said && !on && !t.named))) { t.title = v; if (on) hostAgents!.rename(t.id, v); else { t.named = true; save(); } }
+    input.remove(); sidebarKey = ""; renderSidebar();
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true, true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
   input.onblur = () => finish(true);
 }
 async function deleteThread(t: Thread) {
@@ -122,13 +132,17 @@ let newHere = () => {};
 export function setNewHere(f: () => void) { newHere = f; }
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
+/** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
+ *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
+const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
+  const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
+  const key = JSON.stringify([state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -136,7 +150,7 @@ export function renderSidebar() {
   const back = on ? buttonOf(on) : "";
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
-  const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
+  const all = [...chats].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
   const mine = () => { if (pinned.length) { group("Pinned"); pinned.forEach((t) => row(t)); group("Recent"); } rest.forEach((t) => row(t)); };
   // (the next UI, with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a

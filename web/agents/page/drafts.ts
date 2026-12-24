@@ -140,6 +140,16 @@ export function putDraft(id: string, text: string, now = false) {
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+/** Whether there is any: asked as the list is drawn, on every piece of an answer, so the kept drafts are read again only
+ *  once they've changed. */
+export function hasDraft(id: string): boolean {
+  if (draftOf === id || waits(id) || draftsPending.has(id)) return !!unsentIn(id).trim();
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(DRAFTS); } catch {}
+  if (raw !== written.raw) written = { raw, ids: new Set(Object.entries(readDrafts()).flatMap(([k, t]) => (t.trim() ? [k] : []))) };
+  return written.ids.has(id);
+}
+let written: { raw: string | null; ids: Set<string> } = { raw: null, ids: new Set() };
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** The chat shown's draft in the composer, when another chat's was there. */

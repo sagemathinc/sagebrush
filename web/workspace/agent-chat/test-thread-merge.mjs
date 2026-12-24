@@ -5,6 +5,7 @@
 // come to one copy and stop writing.
 //   bun web/workspace/agent-chat/test-thread-merge.mjs [sequences] [first seed]
 const { mergeThread, places, putRuns, runsOf } = await import("./thread-merge.ts");
+const { isNamed, retitle, titleOf } = await import("./title.ts");
 const N = Number(process.argv[2] ?? 6000), FIRST = Number(process.argv[3] ?? 1);
 const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const sorted = (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
@@ -48,12 +49,12 @@ function sequence(seed) {
       if (e.type === "art") { const x = { id: "a", title: "A", body: e.text, turn_id: e.turn, seq: e.seq }; t.artifacts = [...t.artifacts.filter((y) => y.id !== "a"), x]; }
       if (e.type === "end") Object.assign(turn, { state: "completed", outcome: "completed", finished: e.time });
     },
-    write: (t, a) => { const id = "u" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "queued", time: at(), to: { agent: a.name, run: a.run }, ...(chance(0.2) ? { ahead: time } : {}) }); t.queue = [...(t.queue ?? []), id]; },
+    write: (t, a) => { const id = "u" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "queued", time: at(), to: { agent: a.name, run: a.run }, ...(chance(0.2) ? { ahead: time } : {}) }); t.queue = [...(t.queue ?? []), id]; retitle(t); },
     send: (t) => { const id = t.queue?.[0], e = id && t.entries.find((x) => x.id === id); if (!e) return; e.mode = "sent"; delete e.to; delete e.ahead; dequeue(t, id); },
     unsend: (t) => { const id = pick(t.queue ?? [""]), e = t.entries.find((x) => x.id === id); if (!e) return; e.unsent = true; e.v = (e.v ?? 0) + 1; if (chance(0.5)) e.unsent_why = "run"; dequeue(t, id); },
     again: (t, a) => { const e = t.entries.find((x) => x.unsent); if (!e) return; delete e.unsent; delete e.unsent_why; e.to = { agent: a.name }; e.v = (e.v ?? 0) + 1; t.queue = [...(t.queue ?? []), e.id]; },
-    remove: (t) => { const e = t.entries.find((x) => x.kind === "user" && x.mode === "queued"); if (!e) return; t.entries = t.entries.filter((x) => x !== e); t.removed = [...(t.removed ?? []), e.id].sort(); dequeue(t, e.id); },
-    steer: (t) => { const turn = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (!turn) return; const id = "s" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "steer", time: at(), receipt: "delivered" }); turn.parts.push({ kind: "steer", id }); },
+    remove: (t) => { const e = t.entries.find((x) => x.kind === "user" && x.mode === "queued"); if (!e) return; const named = isNamed(t); t.entries = t.entries.filter((x) => x !== e); if (!named) t.title = titleOf(t); t.removed = [...(t.removed ?? []), e.id].sort(); dequeue(t, e.id); },
+    steer: (t) => { const turn = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (!turn) return; const id = "s" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "steer", time: at(), receipt: "delivered" }); turn.parts.push({ kind: "steer", id }); retitle(t); },
     away: (t) => { const x = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (x) { x.away = true; x.v = (x.v ?? 0) + 1; } },
     leave: (t) => { const x = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (x) { delete x.away; Object.assign(x, { left: true, state: "interrupted", outcome: "interrupted", finished: at(), v: (x.v ?? 0) + 1 }); } },
     // (an open model's chat: its context cleared, its working folder named, a file of an older folder opened again; and a
@@ -68,7 +69,7 @@ function sequence(seed) {
   const cleared = (t) => t.entries.findLast((e) => e.marker === "context-cleared")?.id ?? "";
   const dequeue = (t, id) => { t.queue = (t.queue ?? []).filter((x) => x !== id); if (!t.queue.length) delete t.queue; };
   // (the fields a person changes, merged three ways against a base: only where there is one)
-  const fields = { title: (t) => { t.title = "title " + ++n; }, pin: (t) => { if (t.pinned) delete t.pinned; else t.pinned = true; }, close: (t) => { t.closed = chance(0.5) || !t.closed?.length ? [...(t.closed ?? []), "f" + int(4)].filter((x, i, xs) => xs.indexOf(x) === i) : t.closed.slice(1); } };
+  const fields = { title: (t) => { t.title = "title " + ++n; if (chance(0.5)) t.named = true; }, pin: (t) => { if (t.pinned) delete t.pinned; else t.pinned = true; }, close: (t) => { t.closed = chance(0.5) || !t.closed?.length ? [...(t.closed ?? []), "f" + int(4)].filter((x, i, xs) => xs.indexOf(x) === i) : t.closed.slice(1); } };
   const live = (t, k) => {
     for (let i = int(12); i > 0; i--) {
       const a = k === 2 ? pick(agents) : agents[k];
@@ -79,7 +80,7 @@ function sequence(seed) {
     }
   };
   const fail = (what, ...x) => { throw Object.assign(new Error(what), { more: x }); };
-  const first = { id: "c", title: "Chat", entries: [], artifacts: [], applied_seq: 0, ...(chance(0.4) ? { openModel: { id: "model", preamble: "summary" } } : {}) };
+  const first = { id: "c", title: chance(0.3) ? "Chat" : "New chat", entries: [], artifacts: [], applied_seq: 0, ...(chance(0.4) ? { openModel: { id: "model", preamble: "summary" } } : {}) };
   live(first, 2);
   // ---- as a join, without a base
   const [a, b, c] = [0, 1, 2].map((k) => { const t = clone(first); live(t, k); return t; });
@@ -95,7 +96,7 @@ function sequence(seed) {
   if (!kept) for (const x of [a, b, c, all, m(a, b)]) if (JSON.stringify({ ...m(x, all), artifacts: all.artifacts }) !== JSON.stringify(all)) fail("merging what is in already changes the chat", all, m(x, all));
   for (const x of [a, b, c]) if (JSON.stringify(m(x, x)) !== JSON.stringify(x)) fail("a chat merged with itself changes", x, m(x, x));
   // ---- tabs over one store, each with its base, reading and writing in any order
-  let stored = { rev: 1, json: JSON.stringify(first) }, writes = 0;
+  let stored = { rev: 1, json: JSON.stringify(first) }, writes = 0, given = 0;
   const tabs = [0, 1, 2].map(() => ({ t: clone(first), base: { ...stored } }));
   const sync = (x) => {
     if (x.base.rev !== stored.rev) x.t = clone(mergeThread(JSON.parse(x.base.json), x.t, JSON.parse(stored.json)));
@@ -103,11 +104,13 @@ function sequence(seed) {
     if (json !== stored.json) { stored = { rev: stored.rev + 1, json }; writes++; }
     x.base = { ...stored };
   };
-  for (let i = 0; i < 6; i++) { const k = int(3); live(tabs[k].t, k); if (chance(0.4)) pick(Object.values(fields))(tabs[k].t); if (chance(0.6)) sync(tabs[k]); }
+  for (let i = 0; i < 6; i++) { const k = int(3); live(tabs[k].t, k); if (chance(0.4)) { const f = pick(Object.values(fields)); f(tabs[k].t); if (tabs[k].t.named) given++; } if (chance(0.6)) sync(tabs[k]); }
   for (let i = 0; i < 3; i++) for (const x of [...tabs].sort(() => rnd() - 0.5)) sync(x);
   const was = writes;
   for (let i = 0; i < 3; i++) for (const x of [...tabs].sort(() => rnd() - 0.5)) sync(x);
   if (writes !== was) fail("the tabs go on writing", stored);
+  // (a name the person gave is never written over by a title the page made)
+  if (given && !/^title /.test(tabs[0].t.title)) fail("a name the person gave is lost", given, tabs[0].t);
   for (const x of tabs) if (JSON.stringify(x.t) !== stored.json) fail("the tabs' copies differ", x.t, JSON.parse(stored.json));
   return all.entries.length;
 }

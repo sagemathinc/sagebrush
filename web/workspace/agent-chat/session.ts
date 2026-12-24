@@ -2,6 +2,7 @@
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
 import { apply, awayTurn, chatAgent, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
+import { UNTITLED, isNamed, retitle, titleOf } from "./title";
 import { putRuns, runsOf } from "./thread-merge";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -186,11 +187,13 @@ export class ChatSession {
     const kept = host.load();
     if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) this.state = kept;
     else {
-      const t = newThread(id(), "New chat");
+      const t = newThread(id(), UNTITLED);
       this.state = { threads: [t], current: t.id };
     }
-    // (the messages that were waiting when the page closed wait again, in the same order)
+    // (the messages that were waiting when the page closed wait again, in the same order; a chat kept from before
+    //  title.ts called "hi", though more was said in it since, gets its title)
     for (const t of this.state.threads) {
+      retitle(t);
       if (!Array.isArray(t.queue)) continue;
       const users = t.entries.filter((e): e is UserEntry => e.kind === "user");
       this.setQueue(t, t.queue.flatMap((q) => users.find((e) => e.id === q) ?? []));
@@ -643,7 +646,7 @@ export class ChatSession {
   }
   /** a new, empty chat, made current */
   newThread(): Thread {
-    const t = newThread(id(), "New chat");
+    const t = newThread(id(), UNTITLED);
     this.state.threads.push(t);
     this.state.current = t.id;
     this.save();
@@ -774,7 +777,6 @@ export class ChatSession {
     // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
     if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; const o = this.host.opened?.(thread.id); if (o) this.openedAt.set(entry, o); }
     thread.entries.push(entry);
-    if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
     // (whom it is for, while it waits: the agent there is now, or the one whose turn is away)
     const now = this.whom(thread), r = now ? undefined : this.away(thread);
     if (now) this.address(entry, now);
@@ -811,6 +813,7 @@ export class ChatSession {
       this.send(thread, entry);
     }
     if (entry.mode !== "queued") this.gone(entry);
+    retitle(thread);
     this.save();
     return true;
   }
@@ -1015,7 +1018,9 @@ export class ChatSession {
     const entry = thread.entries.find((e): e is UserEntry => e.kind === "user" && e.id === entryId && e.mode === "queued");
     if (!entry) return;
     this.sure.delete(entry.id);
+    const named = isNamed(thread);
     thread.entries.splice(thread.entries.indexOf(entry), 1);
+    if (!named) thread.title = titleOf(thread);
     thread.removed = [...(thread.removed ?? []), entry.id].sort();
     this.setQueue(thread, this.waiting(thread).filter((e) => e !== entry));
     this.save();
