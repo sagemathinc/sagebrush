@@ -13,7 +13,7 @@ import { auto } from "../src/jit/state";
 import { watching } from "../src/jit/watch";
 
 const header = `
-import numpy as np, math, sys, io, _njit
+import numpy as np, math, sys, io, warnings, _njit
 from _njit import dispatcher as njit
 _njit.always(True)
 def run(f, args, on):
@@ -27,9 +27,14 @@ def run(f, args, on):
     capture = io.StringIO()
     sys.stdout = capture
     try:
-        value, err = f(*args), None
-    except Exception as e:
-        value, err = None, (type(e).__name__, str(e))
+        # (warnings too: one given before a rollback would come twice)
+        with warnings.catch_warnings(record=True) as given:
+            warnings.simplefilter("always")
+            try:
+                value, err = f(*args), None
+            except Exception as e:
+                value, err = None, (type(e).__name__, str(e))
+        for w in given: print(w.category.__name__, w.message)
     finally:
         # (the state the call left, also where it seeded: then the module has another generator)
         rng = [np.random.get_state()] if f.__name__ != "other_stream" else []
@@ -65,7 +70,8 @@ function snapshot(x: any): unknown {
   if (x instanceof NDArray) {
     const bytes = Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength);
     const w = x.data.BYTES_PER_ELEMENT;
-    return [Obj.typeName(x), x.dt.name, x.shape, positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
+    // (the order in memory too: a later sum adds in it)
+    return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
   if (x instanceof Obj.FloatBox) return ["FloatBox", floatBits(x, x.v)];
@@ -188,7 +194,7 @@ function edges(): Row[] {
     ["return a.sum(), np.mean(a)", "np.array([np.inf, -np.inf]), 0, 0", "undo"],
     ["return a.sum(), np.mean(a)", "np.array([np.inf, 1.0]), 0, 0"],
     ["return a.sum(), np.mean(a)", "np.array([np.nan, 1.0]), 0, 0"],
-    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0", "undo"],
+    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0"],
     ["return x.sqrt()", "None, 2.0, 0", "refuse"],
     ["return x.isfinite()", "None, np.float64(2.0), 0", "refuse"],
     // what Codex's review of enumerate, zip, seeds and defaults found
@@ -3180,7 +3186,7 @@ function edges(): Row[] {
     ["return a.max(), a.min()", "np.array([-0., 0., 1.]), 1, 7"],
     ["return a.max()", "np.array([1., np.nan]), 1, 7", "undo"],
     ["return a.max()", "np.zeros(0), 1, 7", "undo"],
-    ["return a.std()", "np.array([1e200, -1e200]), 1, 7", "undo"],
+    ["return a.std()", "np.array([1e200, -1e200]), 1, 7"],
     ["return a.max(axis=0)", "(np.arange(12.)-5).reshape(3,4), 1, 7"],
     ["s = 0.0\nfor i in range(3):\n    s += a[i:i + 2].sum() + a[i:].max() * (a + 1).mean()\nreturn s", "np.arange(1., 7.)*1.5, 1, 7"],
     ["b = np.zeros_like(a)\nc = np.ones_like(a)\nd = np.empty_like(a)\nd[0, 0] = c[1, 1] = x\nd[1:] \nreturn b, c, d.shape", "(np.arange(12.)-5).reshape(3,4).T, 5.0, 7"],
@@ -3300,6 +3306,30 @@ function edges(): Row[] {
   for (const op of ["/", "//", "%"]) for (const x of ["5", "2**54", "5.", "np.float64(5.)"])
     risks.push([`return x ${op} y`, `${x}, 0`]);
   for (const [body, xy] of risks) rows.push([prefix + body, "np.ones(2), " + xy, "undo"]);
+  for (const k of ["False", "True", "1.0", "np.bool_(True)", "np.int64(1)"]) rows.push(["b = a.copy()\nb[x] = 7\nreturn b", `np.arange(3.), ${k}, 0`, "any"]);
+  for (const v of ["[1e308, 1e308]", "[np.inf, -np.inf]", "[0., -1.]", "[1000., 1.]"]) for (const f of ["np.sum(a, axis=0)", "np.mean(a, axis=0)", "np.log(a)", "np.exp(a)", "np.std(a)", "np.prod(a)", "np.linalg.norm(a)", "a @ a", "np.arcsin(a)"])
+    rows.push([`return ${f} + 1`, `np.array(${v}), 0, 0`, "any"]);
+  rows.push(["return a.sum(1, axis=0)", "np.ones((3, 2)), 0, 0", "refuse"], ["return np.maximum(a, 0, dtype=np.float32)", "np.ones(3), 0, 0", "refuse"]);
+  // a sum that is Python's 0.0 or an np.float32: the type of what is made of it; bools beside a float32; warnings
+  for (const v of ["[2]", "[]", "[1.3, .7]"]) for (const e of ["np.sqrt(s), np.sin(s)", "s*2.0, s+a[:1], abs(s)", "np.maximum(s, 1.0)", "math.sqrt(s), float(s)"])
+    rows.push([`s = 0.0\nfor v in a: s += v\nreturn ${e}`, `np.array(${v}, np.float32), 0, 0`, "any"]);
+  rows.push(["return np.where(a > 0, a, np.bool_(True)) + 1, np.where(a > 0, a, a > 0) + 1", "np.array([16777216], np.float32), 0, 0", "any"],
+    ["return np.where(a > 0, a, np.bool_(True)) + 1", "np.array([1, 0], np.int32), 0, 0", "any"],
+    ["b = a.astype(np.float32)\nb.ravel()[0] = 99\nreturn b[0, 0]", "np.arange(6, dtype=np.int32).reshape(3, 2).T, 0, 0", "any"],
+    ["return a.astype(np.float32).sum(), (a + 0).sum()", "np.array([[1e20, 1.], [-1e20, 1.]], np.float32).T, 0, 0", "any"],
+    ["return np.sum(a, axis=0) + 1", "np.array([3e38, 3e38], np.float32), 0, 0", "any"], ["return a.sum() + 1", "np.array([3e38, 3e38], np.float32), 0, 0", "any"]);
+  for (const k of ["False", "True", "1.0"]) rows.push(["b = a.copy()\nb[x] = 7\nreturn b", `np.arange(3, dtype=np.int32), ${k}, 0`, "any"]);
+  // operands in every order in memory: the result's order is NumPy's, and with it the last digit of a sum of it
+  const layouts = ["m", "m.T", "m.T[::-1]", "m[::2]", "m.T[:, ::2]", "m[:1]", "m.T[:1]", "m[:, :1]", "m.T[:, :1]", "m[0]", "m[:0]", "q", "q.T"];
+  const other = (s: string) => s.replace("m", "(m * 0.7)").replace("q", "(q + 0.3)");
+  const wide = layouts.filter(s => s !== "m[0]");
+  for (const u of wide) {
+    const at = (args: string) => args.replace(/\bm\b/g, "(np.arange(1., 36.).reshape(5, 7) / 7)").replace(/\bq\b/g, "(np.arange(1., 26.).reshape(5, 5) / 9)");
+    rows.push(["b = a * 1.1\nreturn b", at(`${u}, 0, 0`), "any"], ["b = a * 1.1\nreturn np.sum(b), np.mean(b), np.sum(a)", at(`${u}, 0, 0`), "any"],
+      ["return np.sqrt(a), a > 0.5, np.sqrt(a) + a", at(`${u}, 0, 0`), "any"]);
+    for (const v of layouts) rows.push(["b = a + x\nreturn b, b < x", at(`${u}, ${other(v)}, 0`), "any"],
+      ["b = (a + x) * y\nreturn b, np.sum(b)", at(`${u}, ${other(v)}, ${u}`), "any"], ["b = (a + x) * y\nreturn b", at(`${other(v)}, ${u}, ${v}`), "any"]);
+  }
   return rows;
 }
 
@@ -3515,7 +3545,7 @@ a = np.ones(1)
     "a NumPy float NaN with a payload", "a complex power", "a failed assertion", "a float NaN with a payload",
     "a float past float32's range", "a float power out of range", "a mask of another shape",
     "a negative shift count", "a non-finite float power", "a reduction of an empty array", "a strided sum",
-    "a sum that overflows, or of both infinities", "a variable without a value",
+    "a sum that overflows, or of both infinities", "a variable without a value", "a warning",
     "an element that is not finite, or an integer past 2**53", "an int past 2**53", "an integer past int32's range",
     "an np.float32 power the interpreter answers", "an np.float64 power that is NaN",
     "an np.float64 power the interpreter answers", "an np.int64 past 2**53", "as many values as the mask selects",
@@ -3523,7 +3553,7 @@ a = np.ones(1)
     "exception: ValueError", "exception: ZeroDivisionError", "expected MT19937", "float division by zero",
     "float floor division by zero", "float modulo by zero", "index out of range", "int past 2**53",
     "int too large for float", "int() of a non-finite float", "int64 sum past 2**53", "int64 value past 2**53",
-    "integer division by zero", "integer modulo by zero", "large values in a reduction", "mean of an empty array",
+    "integer division by zero", "integer modulo by zero", "mean of an empty array",
     "negative dimensions", "noncanonical boolean sum", "np.float32 division by zero", "np.float32 result not finite",
     "np.float64 division by zero", "np.float64 floor division by zero", "np.float64 modulo by zero",
     "np.float64 result not finite", "possible ufunc warning", "raise", "randint bounds",

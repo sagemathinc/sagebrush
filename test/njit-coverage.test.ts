@@ -36,8 +36,10 @@ test("the smallest marked functions cost no more than a fraction of a microsecon
 });
 
 test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {
-  const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check"], { encoding: "utf8" });
-  const rows = out.trim().split("\n");
-  assert.equal(rows.length, 138, out);
-  assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), []);
+  for (const kind of [[], ["--float32"]]) {
+    const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check", ...kind], { encoding: "utf8" });
+    const rows = out.trim().split("\n");
+    assert.equal(rows.length, 144, out);
+    assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), [], kind[0]);
+  }
 });

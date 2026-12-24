@@ -1,14 +1,14 @@
 # Single operations on whole arrays, where compiling can gain little: is a marked function ever slower?
 # Each on rows of 3, 100 and 10,000 elements, as the only thing a function does and in a loop.
 # node dist/src/cli.js bench/njit/array_ops.py [--check]
-# The table is array_ops.md. With --check: short timings, one plain line each (test/njit-coverage.test.ts).
+# The table is array_ops.md. With --check: short timings, one plain line each (test/njit-coverage.test.ts), --float32 too.
 import os, sys, tempfile, time
 import numpy as np
 import _njit
 
 OPS = {
     "add": "c = a + b", "mixed": "c = (a * 2.0 + b) / 3.0", "square": "c = a ** 2", "compare": "s += (a > b).sum()",
-    "maximum": "c = np.maximum(a, b)", "where": "c = np.where(m, a, b)", "exp": "c = np.exp(a)", "sum": "s += a.sum()", "norm": "s += np.linalg.norm(a)",
+    "maximum": "c = np.maximum(a, b)", "where": "c = np.where(m, a, b)", "exp": "c = np.exp(a)", "sum": "s += a.sum()", "deviation": "s += a.std()", "norm": "s += np.linalg.norm(a)",
     "dot": "s += a @ b", "axis": "c = A.sum(axis=0)", "mask": "c = a[m]", "add in place": "a += b", "scale in place": "a *= 1.0",
     "fill": "a[1:] = 0.5", "copy to": "a[:] = b", "shift": "a[1:] = a[:-1]", "mask store": "a[m] = 0.5", "row": "A[i] = b",
     "row in place": "A[i, :] /= 1.5", "row sum": "s += A[i, :].sum()", "column": "A[:, 0] = 1.0", "sum of squares": "s += ((a - b) ** 2).sum()",
@@ -30,7 +30,8 @@ with tempfile.TemporaryDirectory() as folder:
 
 def arguments(n):
     rng = np.random.RandomState(1)
-    return rng.rand(n), rng.rand(n), rng.rand(n) > 0.5, rng.rand(ROWS, n)
+    kind = np.float32 if '--float32' in sys.argv else np.float64
+    return rng.rand(n).astype(kind), rng.rand(n).astype(kind), rng.rand(n) > 0.5, rng.rand(ROWS, n).astype(kind)
 
 
 def best(f, g, n, repeat, rounds):

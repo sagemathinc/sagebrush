@@ -9,7 +9,7 @@ import { glibcPow, glibcPowf } from "../runtime/libm";
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, arr, rpo, successors, tyKey } from "./ir";
 import { NP_BOOL, NP_F32, NP_FLOAT, NP_I32, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
-import { type Ctx, H, INTR, bail, typeOf, unbox } from "./rt";
+import { type Ctx, H, INTR, asked, bail, typeOf, unbox } from "./rt";
 
 type Rep = "f64" | "i64" | "bool" | "f32" | "i32";
 /**
@@ -36,13 +36,13 @@ function repOf(t: Ty): Rep {
 export function elementwise(op: string, ts: Ty[]): { ty: Ty; op: "broadcast"; imm: Elementwise } {
   const reps = ts.map(repOf), rank = Math.max(...ts.map(t => t.k === "arr" ? t.rank : 0));
   const from = op === "where" ? 1 : 0, values = reps.slice(from);
-  const weak = ts.map(t => t.k === "scalar" && t.box === "py"), strong = values.filter((_, k) => !weak[k + from]);
+  const weak = ts.map(t => t.k === "scalar" && t.box === "py"), strong = values.filter((r, k) => !weak[k + from] && r !== "bool");
   const float = values.includes("f64") || values.includes("f32"), bools = values.every(r => r === "bool");
   if (ts.some(t => t.k === "union" && t.members.some(m => m.box === "py")) && (strong.includes("f32") || strong.includes("i32")))
     return refuse("a number that can be Python's or NumPy's beside an array of float32 or int32 is not supported");
   if (op === "where" && reps[0] !== "bool") return refuse("the condition of np.where is not an array of bools");
   if (!rank) return refuse(`np.${op} of numbers is not supported`);
-  // Python's numbers take the type of NumPy's beside them. An integer type and a float32 meet in float64.
+  // Python's numbers take the type of NumPy's beside them, and so do bools. An integer type and a float32 meet in float64.
   const number: Rep = float ? strong.length && strong.every(r => r === "f32") ? "f32" : "f64" : strong.length && strong.every(r => r === "i32") ? "i32" : "i64";
   let rep: Rep;
   if (op in COMPARE) rep = "bool";
@@ -102,6 +102,24 @@ const E = {
     return Math.abs(r) >= 2 ** -126 || x === 0 ? r : NaN;
   },
   make: (dt: typeof D.float64, shape: number[]): NDArray => empty(shape, dt),
+  /**
+   * Whether NumPy keeps the result of these operations in column order (H.columns): decided for one operation after
+   * the other, as each makes an array that is an operand of the next.
+   */
+  columns(root: Step, xs: any[]): boolean {
+    const seen = new Map<Step, { shape: number[]; strides: number[]; ndim: number }>();
+    const made = (s: Step): { shape: number[]; strides: number[]; ndim: number } => {
+      let r = seen.get(s);
+      if (r) return r;
+      const from = s.map(x => typeof x !== "number" ? made(x) : xs[x] instanceof NDArray ? xs[x] : null).filter(x => x !== null);
+      const shape: number[] = from.map(x => x.shape).reduce(H.bshape), down = H.columns(shape, from);
+      r = { shape, ndim: shape.length, strides: shape.length < 2 ? [1] : shape[0] * shape[1] === 0 ? [0, 0] : down ? [1, shape[0]] : [shape[1], 1] };
+      seen.set(s, r);
+      return r;
+    };
+    const { strides, shape } = made(root);
+    return shape.length === 2 && strides[0] === 1 && shape[0] > 1 && shape[1] > 1;
+  },
   take(n: number): Float64Array {
     const r = room;
     room = null;
@@ -127,6 +145,8 @@ const E = {
   mod: (x: number, y: number) => y === 0 || y - y !== 0 ? NaN : O.floatDivmod(x, y)[1],
 };
 
+/** The operands of one operation: other operations, or leaves by their number. */
+type Step = (Step | number)[];
 // What is not finite stays so through these: only their result is tested. In x / y that holds for x.
 const CARRIES = ["add", "sub", "mul", "neg", "abs", "sqrt"];
 /** Room for the result of an operation in place. Taken out of here while in use: a signal handler can call another. */
@@ -179,11 +199,16 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     names.set(i, name);
     return name;
   };
+  const steps = new Map<Inst, Step>();
+  const step = (i: Inst): Step => {
+    if (!steps.has(i)) steps.set(i, i.args.map(v => inner.has(v as Inst) ? step(v as Inst) : leaves.indexOf(v)));
+    return steps.get(i)!;
+  };
   const result = visit(root, true), ty = root.ty as Ty & { k: "arr" };
   const arrays = leaves.map((v, k) => v.ty!.k === "arr" ? k : -1).filter(k => k >= 0);
   const all = (f: (k: number) => string, by: string) => arrays.map(f).join(by);
   const head = leaves.map((v, k) => v.ty!.k === "arr"
-    ? `const d${k} = x${k}$.data, w${k} = x${k}$.ndim - 1, r${k} = w${k} === 1 && x${k}$.shape[0] !== 1 ? x${k}$.strides[0] : 0, s${k} = x${k}$.shape[w${k}] !== 1 ? x${k}$.strides[w${k}] : 0; let p${k} = x${k}$.offset;`
+    ? `const d${k} = x${k}$.data, w${k} = x${k}$.ndim - 1; let r${k} = w${k} === 1 && x${k}$.shape[0] !== 1 ? x${k}$.strides[0] : 0, s${k} = x${k}$.shape[w${k}] !== 1 ? x${k}$.strides[w${k}] : 0, p${k} = x${k}$.offset;`
     : `if (typeof x${k}$ === "bigint") H.bail("an int past 2**53"); const x${k} = +x${k}$;`);
   const body = (at: (k: number) => string) => [...first.map(l => l.replace(/AT(\d+)/, (_, k) => at(+k))), ...lines, `o[q + j] = ${result};`].join("\n");
   const shape = arrays.length === 1 ? `x${arrays[0]}$.shape.slice()` : `[${all(k => `x${k}$.shape`, ", ")}].reduce(H.bshape).slice()`;
@@ -192,7 +217,11 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     `let bad = 0; const S = 9007199254740991;`, ...head, ...once,
     `const shape = ${shape};`,
     `let n = shape[shape.length - 1], m = shape.length === 2 ? shape[0] : 1;`,
-    inplace ? `const direct = E.direct(c, target, last, own, shape, [${all(k => `x${k}$`, ", ")}]), o = direct ? target.data : E.take(m * n), start = direct ? target.offset : 0;` : `const out = E.make(E.${ty.el.rep}, shape), o = out.data;`,
+    inplace ? `const direct = E.direct(c, target, last, own, shape, [${all(k => `x${k}$`, ", ")}]), o = direct ? target.data : E.take(m * n), start = direct ? target.offset : 0;` : [
+      // (an operand whose rows are closer together than its columns: the loop runs down the columns)
+      `let out; if (m > 1 && (${all(k => `(r${k} !== 0 && Math.abs(r${k}) < Math.abs(s${k}))`, " || ")}) && E.columns(STEPS, [${leaves.map((_, k) => `x${k}$`).join(", ")}])) {`,
+      `const t = m; m = n; n = t; ${arrays.map(k => `{ const t = r${k}; r${k} = s${k}; s${k} = t; }`).join(" ")}`,
+      `out = H.turned(E.make(E.${ty.el.rep}, [m, n])); } else out = E.make(E.${ty.el.rep}, shape);`, `const o = out.data;`].join("\n"),
     // (rows that follow each other are one row)
     `if (m > 1 && ${all(k => `s${k} === 1 && r${k} === n`, " && ")}) { n *= m; m = 1; }`,
     `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, `if (INTR[0] & 17) H.intr(c);`,
@@ -203,7 +232,7 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     inplace ? `if (!direct) E.give(c, target, last, own, o, shape); return target;` : `return out;`, `};`,
   ].join("\n");
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  return { leaves, src, run: new Function("H", "INTR", "E", src)(H, INTR, E) };
+  return { leaves, src, run: new Function("H", "INTR", "E", "STEPS", src)(H, INTR, E, step(root)) };
 }
 
 /**
@@ -250,7 +279,7 @@ export function wholeArrays(fn: Fn, dump: boolean): void {
     for (const i of b.insts) {
       if (inner.has(i)) continue;
       if (i.op !== "broadcast") { out.push(i); continue; }
-      const inplace = i.flavor === "inplace", alone = !i.args.some(x => inner.has(x as Inst)), k = kernel(i, inner, inplace);
+      const inplace = i.flavor === "inplace", alone = narrow(i.ty!) || !i.args.some(x => inner.has(x as Inst)), k = kernel(i, inner, inplace);
       if (dump) console.error(k.src);
       i.op = "callRuntime";
       i.args = k.leaves;
@@ -277,10 +306,12 @@ export function wholeArrays(fn: Fn, dump: boolean): void {
 export function gain(fn: Fn): [short: boolean, long: boolean] {
   const blocks = rpo(fn), insts = blocks.flatMap(b => b.insts), loop = blocks.some(b => b.poll);
   const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" }).single : undefined;
-  const plain = (i: Inst) => i.op === "callRuntime" ? !!kind(i) || !i.args.length || i.ty?.k === "none" :
+  // (of float32 and int32 too: the interpreter's loops over them are vectorized)
+  const plain = (i: Inst) => i.op === "reduce" && narrow(i.args[0].ty!) ? true : i.op === "callRuntime" ? !!kind(i) || !i.args.length || i.ty?.k === "none" :
     loop ? !["load", "store", "gather", "rng", "call"].includes(i.op) : ["const", "slice", "shape", "len", "item", "tuple"].includes(i.op);
-  return insts.some(kind) && insts.every(plain) ? [loop, insts.some(i => kind(i) === "fast")] : [true, true];
+  return insts.some(i => kind(i) || (i.op === "reduce" && narrow(i.args[0].ty!))) && insts.every(plain) ? [loop, insts.some(i => kind(i) === "fast")] : [true, true];
 }
+const narrow = (t: Ty) => t.k === "arr" && (t.el.rep === "f32" || t.el.rep === "i32");
 export const LONG_ROW = 1000;
 type Put = (d: any, k: number, v: number) => void;
 /**
@@ -377,6 +408,11 @@ export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "c
   if (a.k !== "arr") return refuse(`it assigns to an item of ${plain(a)}`);
   if (slices.length > a.rank) return refuse(`${plain(a)} is indexed by ${slices.length} indices`);
   const masked = keys.length === 1 && keys[0].k === "arr";
+  if (!masked) {
+    let j = 0;
+    for (const s of slices) for (let k = 0; k < (s ? 3 : 1); k++, j++)
+      if (!(s && keys[j].k === "none") && !["int:py", "i64:np", "i32:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
+  }
   if (!masked && slices.length === a.rank && !slices.includes(true)) return { ty: { k: "none" }, op: "store" };
   const from = repOf(v), to = a.el.rep as Rep;
   const whole = (r: Rep) => r === "i64" || r === "i32" || r === "bool";
@@ -387,10 +423,6 @@ export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "c
   if (masked) {
     const m = keys[0] as Ty & { k: "arr" };
     if (m.el.rep !== "bool" || m.rank !== a.rank) return refuse("an array as an index of an assignment is supported only as a mask of the same shape");
-  } else {
-    let j = 0;
-    for (const s of slices) for (let k = 0; k < (s ? 3 : 1); k++, j++)
-      if (!(s && keys[j].k === "none") && !["int:py", "i64:np", "i32:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
   }
   return { ty: { k: "none" }, op: "callRuntime", imm: new SliceStore(slices, masked, to) };
 }
@@ -423,7 +455,7 @@ export function arrayFunction(kind: string, value: any, ts: Ty[]): { ty: Ty; imm
   const [t] = ts, fn = kind.slice(3);
   if (ts.length !== 1 || t.k !== "arr" || (t.el.rep !== "f64" && t.el.rep !== "f32")) return refuse(`${kind} of ${ts.map(plain).join(" and ")} is supported only for floats`);
   const test = ["isnan", "isinf", "isfinite"].includes(fn), ty = test ? arr(NP_BOOL, t.rank) : t, check = same(ty);
-  return { ty, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+  return { ty, imm: single((_: Ctx, a: NDArray) => asked(() => check(Obj.callObj(value, [a])))) };
 }
 /** Takes a result of the runtime as a value of type `ty`, or rolls back. */
 function same(ty: Ty): (r: any) => any {
@@ -445,13 +477,13 @@ export function product(ts: Ty[], value: any, method = false): { ty: Ty; imm: Fu
   if (ts.length !== 2 || x.k !== "arr" || y.k !== "arr" || (x.el.rep !== "f64" && x.el.rep !== "f32") || y.el.rep !== x.el.rep) return refuse(`a matrix product of ${ts.map(plain).join(" and ")} is supported only for floats`);
   const rank = x.rank + y.rank - 2, ty = rank ? arr(x.el, rank as 1 | 2) : x.el, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray, b: NDArray) =>
-    check(value ? Obj.callObj(value, [a, b]) : method ? Obj.callObj(Obj.getattr(a, "dot"), [b]) : O.matmul(a, b))) };
+    asked(() => check(value ? Obj.callObj(value, [a, b]) : method ? Obj.callObj(Obj.getattr(a, "dot"), [b]) : O.matmul(a, b)))) };
 }
 export function norm(value: any, ts: Ty[]): { ty: Ty; imm: Function } {
   const [t] = ts;
   if (ts.length !== 1 || t.k !== "arr" || (t.el.rep !== "f64" && t.el.rep !== "f32")) return refuse("np.linalg.norm is supported only for one array of floats");
   const check = same(t.el);
-  return { ty: t.el, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+  return { ty: t.el, imm: single((_: Ctx, a: NDArray) => asked(() => check(Obj.callObj(value, [a])))) };
 }
 /** np.maximum and np.minimum of two numbers. */
 export function extreme(op: string, ts: Ty[]): { ty: Ty; imm: Function } | ReturnType<typeof elementwise> {
@@ -474,6 +506,6 @@ export function alongAxis(fn: string, value: any, ts: Ty[], axis: number): { ty:
   const el = fn === "mean" && t.el.rep !== "f32" ? NP_FLOAT : fn === "sum" && t.el.rep === "i32" ? NP_INT : t.el, ty = t.rank === 2 ? arr(el, 1) : el, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray) => {
     if (!a.size) return bail("a reduction of an empty array");
-    return check(Obj.callKw(value ?? Obj.getattr(a, fn), value ? [a] : [], ["axis"], [axis]));
+    return asked(() => check(Obj.callKw(value ?? Obj.getattr(a, fn), value ? [a] : [], ["axis"], [axis])));
   }) };
 }
