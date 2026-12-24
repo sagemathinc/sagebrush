@@ -209,6 +209,10 @@ try {
         const k = JSON.parse((await early()) || "[]");
         ok(!(await left()).drafts.includes("unfinis") && k.length === 1 && k[0].text === "unfinis", "…and leaves the other's, still being written, to that one", { k, drafts: (await left()).drafts });
       });
+      // (the other tab had the focus meanwhile)
+      await B.send("Target.activateTarget", { targetId: T.targetId });
+      await T.until(`(document.querySelector("#editor textarea") ?? document.querySelector("#editor .mb-block")?.click(), !!document.querySelector("#editor textarea"))`);
+      await T.ev(`(() => { const t = [...document.querySelectorAll("#editor textarea")].at(-1); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
       await T.send("Input.insertText", { text: "hed no more" }); await new Promise((r) => setTimeout(r, 300));
       a1(); await wait1;
       ok(await seen(T, `document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim() === "words for the lab box|whole|unfinished no more"`) && (await early()) === "", "…which then has both, each once", { box: await box(T), early: await early() });
