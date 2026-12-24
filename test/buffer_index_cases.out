@@ -2119,3 +2119,237 @@ memoryview B2 simple -> (False, False, True, None)
 memoryview B1 simple -> (False, False, True, None)
 memoryview i2 simple -> (False, False, True, None)
 memoryview set simple -> BufferError 'simple only, not 284'
+int PlainStr '5' -> 5
+int PlainStr ' -12 ' -> -12
+int PlainStr 'x' -> ValueError "invalid literal for int() with base 10: 'x'"
+int PlainStr '' -> ValueError "invalid literal for int() with base 10: ''"
+int PlainStr '1_0' -> 10
+int PlainStr '0x1f' -> ValueError "invalid literal for int() with base 10: '0x1f'"
+int StrInt '5' -> 42
+int StrInt ' -12 ' -> 42
+int StrInt 'x' -> 42
+int StrInt '' -> 42
+int StrInt '1_0' -> 42
+int StrInt '0x1f' -> 42
+int StrBuffer '5' -> 5
+int StrBuffer ' -12 ' -> -12
+int StrBuffer 'x' -> ValueError "invalid literal for int() with base 10: 'x'"
+int StrBuffer '' -> ValueError "invalid literal for int() with base 10: ''"
+int StrBuffer '1_0' -> 10
+int StrBuffer '0x1f' -> ValueError "invalid literal for int() with base 10: '0x1f'"
+int PlainBytes b'5' -> 5
+int PlainBytes b'x' -> ValueError "invalid literal for int() with base 10: b'x'"
+int BytesInt b'5' -> 42
+int BytesInt b'x' -> 42
+int BytesIndex b'5' -> 43
+int BytesIndex b'x' -> 43
+int BytesBuffer b'5' -> 5
+int BytesBuffer b'x' -> ValueError "invalid literal for int() with base 10: b'x'"
+float PlainStr '5' -> 5.0
+float PlainStr ' -12 ' -> -12.0
+float PlainStr 'x' -> ValueError "could not convert string to float: 'x'"
+float PlainStr '' -> ValueError "could not convert string to float: ''"
+float PlainStr '1_0' -> 10.0
+float PlainStr '0x1f' -> ValueError "could not convert string to float: '0x1f'"
+float StrInt '5' -> 5.0
+float StrInt ' -12 ' -> -12.0
+float StrInt 'x' -> ValueError "could not convert string to float: 'x'"
+float StrInt '' -> ValueError "could not convert string to float: ''"
+float StrInt '1_0' -> 10.0
+float StrInt '0x1f' -> ValueError "could not convert string to float: '0x1f'"
+float StrBuffer '5' -> 5.0
+float StrBuffer ' -12 ' -> -12.0
+float StrBuffer 'x' -> ValueError "could not convert string to float: 'x'"
+float StrBuffer '' -> ValueError "could not convert string to float: ''"
+float StrBuffer '1_0' -> 10.0
+float StrBuffer '0x1f' -> ValueError "could not convert string to float: '0x1f'"
+float PlainBytes b'5' -> 5.0
+float PlainBytes b'x' -> ValueError "could not convert string to float: b'x'"
+float BytesInt b'5' -> 5.0
+float BytesInt b'x' -> ValueError "could not convert string to float: b'x'"
+float BytesIndex b'5' -> 43.0
+float BytesIndex b'x' -> 43.0
+float BytesBuffer b'5' -> 5.0
+float BytesBuffer b'x' -> ValueError "could not convert string to float: b'x'"
+complex PlainStr '5' -> (5+0j)
+complex PlainStr ' -12 ' -> (-12+0j)
+complex PlainStr 'x' -> ValueError 'complex() arg is a malformed string'
+complex PlainStr '' -> ValueError 'complex() arg is a malformed string'
+complex PlainStr '1_0' -> (10+0j)
+complex PlainStr '0x1f' -> ValueError 'complex() arg is a malformed string'
+complex StrInt '5' -> (5+0j)
+complex StrInt ' -12 ' -> (-12+0j)
+complex StrInt 'x' -> ValueError 'complex() arg is a malformed string'
+complex StrInt '' -> ValueError 'complex() arg is a malformed string'
+complex StrInt '1_0' -> (10+0j)
+complex StrInt '0x1f' -> ValueError 'complex() arg is a malformed string'
+complex StrBuffer '5' -> (5+0j)
+complex StrBuffer ' -12 ' -> (-12+0j)
+complex StrBuffer 'x' -> ValueError 'complex() arg is a malformed string'
+complex StrBuffer '' -> ValueError 'complex() arg is a malformed string'
+complex StrBuffer '1_0' -> (10+0j)
+complex StrBuffer '0x1f' -> ValueError 'complex() arg is a malformed string'
+complex PlainBytes b'5' -> TypeError 'complex() argument must be a string or a number, not PlainBytes'
+complex PlainBytes b'x' -> TypeError 'complex() argument must be a string or a number, not PlainBytes'
+complex BytesInt b'5' -> TypeError 'complex() argument must be a string or a number, not BytesInt'
+complex BytesInt b'x' -> TypeError 'complex() argument must be a string or a number, not BytesInt'
+complex BytesIndex b'5' -> (43+0j)
+complex BytesIndex b'x' -> (43+0j)
+complex BytesBuffer b'5' -> TypeError 'complex() argument must be a string or a number, not BytesBuffer'
+complex BytesBuffer b'x' -> TypeError 'complex() argument must be a string or a number, not BytesBuffer'
+<lambda> PlainStr '5' -> 5
+<lambda> PlainStr ' -12 ' -> -18
+<lambda> PlainStr 'x' -> ValueError "invalid literal for int() with base 16: 'x'"
+<lambda> PlainStr '' -> ValueError "invalid literal for int() with base 16: ''"
+<lambda> PlainStr '1_0' -> 16
+<lambda> PlainStr '0x1f' -> 31
+<lambda> StrInt '5' -> 5
+<lambda> StrInt ' -12 ' -> -18
+<lambda> StrInt 'x' -> ValueError "invalid literal for int() with base 16: 'x'"
+<lambda> StrInt '' -> ValueError "invalid literal for int() with base 16: ''"
+<lambda> StrInt '1_0' -> 16
+<lambda> StrInt '0x1f' -> 31
+<lambda> StrBuffer '5' -> 5
+<lambda> StrBuffer ' -12 ' -> -18
+<lambda> StrBuffer 'x' -> ValueError "invalid literal for int() with base 16: 'x'"
+<lambda> StrBuffer '' -> ValueError "invalid literal for int() with base 16: ''"
+<lambda> StrBuffer '1_0' -> 16
+<lambda> StrBuffer '0x1f' -> 31
+<lambda> PlainBytes b'5' -> 5
+<lambda> PlainBytes b'x' -> ValueError "invalid literal for int() with base 16: b'x'"
+<lambda> BytesInt b'5' -> 5
+<lambda> BytesInt b'x' -> ValueError "invalid literal for int() with base 16: b'x'"
+<lambda> BytesIndex b'5' -> 5
+<lambda> BytesIndex b'x' -> ValueError "invalid literal for int() with base 16: b'x'"
+<lambda> BytesBuffer b'5' -> 5
+<lambda> BytesBuffer b'x' -> ValueError "invalid literal for int() with base 16: b'x'"
+<lambda> PlainStr '5' -> 5
+<lambda> PlainStr ' -12 ' -> -12
+<lambda> PlainStr 'x' -> ValueError "invalid literal for int() with base 0: 'x'"
+<lambda> PlainStr '' -> ValueError "invalid literal for int() with base 0: ''"
+<lambda> PlainStr '1_0' -> 10
+<lambda> PlainStr '0x1f' -> 31
+<lambda> StrInt '5' -> 5
+<lambda> StrInt ' -12 ' -> -12
+<lambda> StrInt 'x' -> ValueError "invalid literal for int() with base 0: 'x'"
+<lambda> StrInt '' -> ValueError "invalid literal for int() with base 0: ''"
+<lambda> StrInt '1_0' -> 10
+<lambda> StrInt '0x1f' -> 31
+<lambda> StrBuffer '5' -> 5
+<lambda> StrBuffer ' -12 ' -> -12
+<lambda> StrBuffer 'x' -> ValueError "invalid literal for int() with base 0: 'x'"
+<lambda> StrBuffer '' -> ValueError "invalid literal for int() with base 0: ''"
+<lambda> StrBuffer '1_0' -> 10
+<lambda> StrBuffer '0x1f' -> 31
+<lambda> PlainBytes b'5' -> 5
+<lambda> PlainBytes b'x' -> ValueError "invalid literal for int() with base 0: b'x'"
+<lambda> BytesInt b'5' -> 5
+<lambda> BytesInt b'x' -> ValueError "invalid literal for int() with base 0: b'x'"
+<lambda> BytesIndex b'5' -> 5
+<lambda> BytesIndex b'x' -> ValueError "invalid literal for int() with base 0: b'x'"
+<lambda> BytesBuffer b'5' -> 5
+<lambda> BytesBuffer b'x' -> ValueError "invalid literal for int() with base 0: b'x'"
+<lambda> PlainStr '5' -> TypeError "complex() argument 'real' must be a real number, not PlainStr"
+<lambda> PlainStr ' -12 ' -> TypeError "complex() argument 'real' must be a real number, not PlainStr"
+<lambda> PlainStr 'x' -> TypeError "complex() argument 'real' must be a real number, not PlainStr"
+<lambda> PlainStr '' -> TypeError "complex() argument 'real' must be a real number, not PlainStr"
+<lambda> PlainStr '1_0' -> TypeError "complex() argument 'real' must be a real number, not PlainStr"
+<lambda> PlainStr '0x1f' -> TypeError "complex() argument 'real' must be a real number, not PlainStr"
+<lambda> StrInt '5' -> TypeError "complex() argument 'real' must be a real number, not StrInt"
+<lambda> StrInt ' -12 ' -> TypeError "complex() argument 'real' must be a real number, not StrInt"
+<lambda> StrInt 'x' -> TypeError "complex() argument 'real' must be a real number, not StrInt"
+<lambda> StrInt '' -> TypeError "complex() argument 'real' must be a real number, not StrInt"
+<lambda> StrInt '1_0' -> TypeError "complex() argument 'real' must be a real number, not StrInt"
+<lambda> StrInt '0x1f' -> TypeError "complex() argument 'real' must be a real number, not StrInt"
+<lambda> StrBuffer '5' -> TypeError "complex() argument 'real' must be a real number, not StrBuffer"
+<lambda> StrBuffer ' -12 ' -> TypeError "complex() argument 'real' must be a real number, not StrBuffer"
+<lambda> StrBuffer 'x' -> TypeError "complex() argument 'real' must be a real number, not StrBuffer"
+<lambda> StrBuffer '' -> TypeError "complex() argument 'real' must be a real number, not StrBuffer"
+<lambda> StrBuffer '1_0' -> TypeError "complex() argument 'real' must be a real number, not StrBuffer"
+<lambda> StrBuffer '0x1f' -> TypeError "complex() argument 'real' must be a real number, not StrBuffer"
+<lambda> PlainBytes b'5' -> TypeError "complex() argument 'real' must be a real number, not PlainBytes"
+<lambda> PlainBytes b'x' -> TypeError "complex() argument 'real' must be a real number, not PlainBytes"
+<lambda> BytesInt b'5' -> TypeError "complex() argument 'real' must be a real number, not BytesInt"
+<lambda> BytesInt b'x' -> TypeError "complex() argument 'real' must be a real number, not BytesInt"
+<lambda> BytesIndex b'5' -> (43+1j)
+<lambda> BytesIndex b'x' -> (43+1j)
+<lambda> BytesBuffer b'5' -> TypeError "complex() argument 'real' must be a real number, not BytesBuffer"
+<lambda> BytesBuffer b'x' -> TypeError "complex() argument 'real' must be a real number, not BytesBuffer"
+<lambda> PlainStr '5' -> TypeError "complex() argument 'imag' must be a real number, not PlainStr"
+<lambda> PlainStr ' -12 ' -> TypeError "complex() argument 'imag' must be a real number, not PlainStr"
+<lambda> PlainStr 'x' -> TypeError "complex() argument 'imag' must be a real number, not PlainStr"
+<lambda> PlainStr '' -> TypeError "complex() argument 'imag' must be a real number, not PlainStr"
+<lambda> PlainStr '1_0' -> TypeError "complex() argument 'imag' must be a real number, not PlainStr"
+<lambda> PlainStr '0x1f' -> TypeError "complex() argument 'imag' must be a real number, not PlainStr"
+<lambda> StrInt '5' -> TypeError "complex() argument 'imag' must be a real number, not StrInt"
+<lambda> StrInt ' -12 ' -> TypeError "complex() argument 'imag' must be a real number, not StrInt"
+<lambda> StrInt 'x' -> TypeError "complex() argument 'imag' must be a real number, not StrInt"
+<lambda> StrInt '' -> TypeError "complex() argument 'imag' must be a real number, not StrInt"
+<lambda> StrInt '1_0' -> TypeError "complex() argument 'imag' must be a real number, not StrInt"
+<lambda> StrInt '0x1f' -> TypeError "complex() argument 'imag' must be a real number, not StrInt"
+<lambda> StrBuffer '5' -> TypeError "complex() argument 'imag' must be a real number, not StrBuffer"
+<lambda> StrBuffer ' -12 ' -> TypeError "complex() argument 'imag' must be a real number, not StrBuffer"
+<lambda> StrBuffer 'x' -> TypeError "complex() argument 'imag' must be a real number, not StrBuffer"
+<lambda> StrBuffer '' -> TypeError "complex() argument 'imag' must be a real number, not StrBuffer"
+<lambda> StrBuffer '1_0' -> TypeError "complex() argument 'imag' must be a real number, not StrBuffer"
+<lambda> StrBuffer '0x1f' -> TypeError "complex() argument 'imag' must be a real number, not StrBuffer"
+<lambda> PlainBytes b'5' -> TypeError "complex() argument 'imag' must be a real number, not PlainBytes"
+<lambda> PlainBytes b'x' -> TypeError "complex() argument 'imag' must be a real number, not PlainBytes"
+<lambda> BytesInt b'5' -> TypeError "complex() argument 'imag' must be a real number, not BytesInt"
+<lambda> BytesInt b'x' -> TypeError "complex() argument 'imag' must be a real number, not BytesInt"
+<lambda> BytesIndex b'5' -> (1+43j)
+<lambda> BytesIndex b'x' -> (1+43j)
+<lambda> BytesBuffer b'5' -> TypeError "complex() argument 'imag' must be a real number, not BytesBuffer"
+<lambda> BytesBuffer b'x' -> TypeError "complex() argument 'imag' must be a real number, not BytesBuffer"
+abs PlainStr '5' -> TypeError "bad operand type for abs(): 'PlainStr'"
+abs PlainStr ' -12 ' -> TypeError "bad operand type for abs(): 'PlainStr'"
+abs PlainStr 'x' -> TypeError "bad operand type for abs(): 'PlainStr'"
+abs PlainStr '' -> TypeError "bad operand type for abs(): 'PlainStr'"
+abs PlainStr '1_0' -> TypeError "bad operand type for abs(): 'PlainStr'"
+abs PlainStr '0x1f' -> TypeError "bad operand type for abs(): 'PlainStr'"
+abs StrInt '5' -> TypeError "bad operand type for abs(): 'StrInt'"
+abs StrInt ' -12 ' -> TypeError "bad operand type for abs(): 'StrInt'"
+abs StrInt 'x' -> TypeError "bad operand type for abs(): 'StrInt'"
+abs StrInt '' -> TypeError "bad operand type for abs(): 'StrInt'"
+abs StrInt '1_0' -> TypeError "bad operand type for abs(): 'StrInt'"
+abs StrInt '0x1f' -> TypeError "bad operand type for abs(): 'StrInt'"
+abs StrBuffer '5' -> TypeError "bad operand type for abs(): 'StrBuffer'"
+abs StrBuffer ' -12 ' -> TypeError "bad operand type for abs(): 'StrBuffer'"
+abs StrBuffer 'x' -> TypeError "bad operand type for abs(): 'StrBuffer'"
+abs StrBuffer '' -> TypeError "bad operand type for abs(): 'StrBuffer'"
+abs StrBuffer '1_0' -> TypeError "bad operand type for abs(): 'StrBuffer'"
+abs StrBuffer '0x1f' -> TypeError "bad operand type for abs(): 'StrBuffer'"
+abs PlainBytes b'5' -> TypeError "bad operand type for abs(): 'PlainBytes'"
+abs PlainBytes b'x' -> TypeError "bad operand type for abs(): 'PlainBytes'"
+abs BytesInt b'5' -> TypeError "bad operand type for abs(): 'BytesInt'"
+abs BytesInt b'x' -> TypeError "bad operand type for abs(): 'BytesInt'"
+abs BytesIndex b'5' -> TypeError "bad operand type for abs(): 'BytesIndex'"
+abs BytesIndex b'x' -> TypeError "bad operand type for abs(): 'BytesIndex'"
+abs BytesBuffer b'5' -> TypeError "bad operand type for abs(): 'BytesBuffer'"
+abs BytesBuffer b'x' -> TypeError "bad operand type for abs(): 'BytesBuffer'"
+hash PlainStr '5' -> True
+hash PlainStr ' -12 ' -> True
+hash PlainStr 'x' -> True
+hash PlainStr '' -> True
+hash PlainStr '1_0' -> True
+hash PlainStr '0x1f' -> True
+hash StrInt '5' -> True
+hash StrInt ' -12 ' -> True
+hash StrInt 'x' -> True
+hash StrInt '' -> True
+hash StrInt '1_0' -> True
+hash StrInt '0x1f' -> True
+hash StrBuffer '5' -> True
+hash StrBuffer ' -12 ' -> True
+hash StrBuffer 'x' -> True
+hash StrBuffer '' -> True
+hash StrBuffer '1_0' -> True
+hash StrBuffer '0x1f' -> True
+hash PlainBytes b'5' -> None
+hash PlainBytes b'x' -> None
+hash BytesInt b'5' -> None
+hash BytesInt b'x' -> None
+hash BytesIndex b'5' -> None
+hash BytesIndex b'x' -> None
+hash BytesBuffer b'5' -> None
+hash BytesBuffer b'x' -> None

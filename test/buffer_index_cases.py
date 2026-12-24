@@ -509,3 +509,46 @@ for name, x in [("text", Text("q")), ("ints", Ints()), ("broken", Broken()), ("o
     for m in (memoryview(b"ab"), memoryview(b"b"), memoryview(array.array("i", [1, 2]))):
         show(f"memoryview {m.format}{len(m)} {name}", lambda: (m == x, x == m, m != x, getattr(x, "flags", None)))
     show(f"memoryview set {name}", lambda: (m := memoryview(bytearray(b"zz")), m.__setitem__(slice(None), x), bytes(m))[2])
+
+
+# numbers read from the subclasses of str and bytes
+class PlainStr(str):
+    pass
+
+
+class StrInt(str):
+    def __int__(self):
+        return 42
+
+
+class StrBuffer(str):
+    def __buffer__(self, flags):
+        return memoryview(b"7")
+
+
+class PlainBytes(bytes):
+    pass
+
+
+class BytesInt(bytes):
+    def __int__(self):
+        return 42
+
+
+class BytesIndex(bytearray):
+    def __index__(self):
+        return 43
+
+
+class BytesBuffer(bytes):
+    def __buffer__(self, flags):
+        return memoryview(b"7")
+
+
+for f in (int, float, complex, lambda x: int(x, 16), lambda x: int(x, 0), lambda x: complex(x, 1), lambda x: complex(1, x), abs, hash):
+    for T in (PlainStr, StrInt, StrBuffer):
+        for v in ("5", " -12 ", "x", "", "1_0", "0x1f"):
+            show(f"{getattr(f, '__name__', '')} {T.__name__} {v!r}", lambda: f(T(v)) if f is not hash else f(T(v)) == f(v))
+    for T in (PlainBytes, BytesInt, BytesIndex, BytesBuffer):
+        for v in (b"5", b"x"):
+            show(f"{getattr(f, '__name__', '')} {T.__name__} {v!r}", lambda: f(T(v)) if f is not hash else None)

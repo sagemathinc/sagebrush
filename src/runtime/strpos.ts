@@ -323,8 +323,22 @@ export function rsplit(s: string, sub: string, times: number): string[] {
     if (sub.charCodeAt(i) === sub.charCodeAt(k)) k++;
     pre[i] = k;
   }
+  const overlaps = pre[m - 1] > 0;
+  // (a short one looked for from the end; a long one that repeats would cost its length at every place)
+  if (m <= 64 && (overlaps || times >= 0)) {
+    const out: string[] = [];
+    let end = s.length;
+    while (out.length !== times && end >= m) {
+      const j = lastIndexOf(s, sub, end - m);
+      if (j < 0) break;
+      out.push(s.slice(j + m, end));
+      end = j;
+    }
+    out.push(s.slice(0, end));
+    return out.reverse();
+  }
   // (two matches can't overlap: the same ones from either side)
-  if (pre[m - 1] === 0) {
+  if (!overlaps) {
     const parts = split(s, sub);
     if (times < 0 || parts.length <= times + 1) return parts;
     const last = parts.slice(parts.length - times);

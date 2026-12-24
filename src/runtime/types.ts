@@ -2206,10 +2206,11 @@ export function intCall(x: any = undefined, base: any = undefined): any {
   if (typeof x === "bigint") return x;
   if (typeof x === "boolean") return +x;
   if (x instanceof FloatBox) return intCall(x.v === 0 ? 0 : x.v);
-  if (typeof x === "string" || x instanceof PyBytes) return intCall(x, 10);
+  // (a bytes or bytearray subclass's own __int__ or __index__ goes first, below)
+  if (typeof x === "string" || (x instanceof PyBytes && lookupType(typeOf(x), "__int__") === undefined && lookupType(typeOf(x), "__index__") === undefined)) return intCall(x, 10);
   // (a view of its bytes, not a copy; the error shows them as bytes, as
   // CPython's)
-  const view = O.bufferViewOf(x);
+  const view = x instanceof PyBytes ? undefined : O.bufferViewOf(x);
   if (view !== undefined) return intFromText(view, 10);
   for (const name of ["__int__", "__index__", "__trunc__"]) {
     const f = lookupType(typeOf(x), name);
@@ -2220,7 +2221,8 @@ export function intCall(x: any = undefined, base: any = undefined): any {
       return typeof r === "boolean" ? +r : unbox(r);
     }
   }
-  // (a Python class's buffer)
+  // (a str subclass's text, then a Python class's buffer)
+  if (x instanceof StrLayout) return intCall(x, 10);
   const got = O.takeOrNone(x);
   if (got !== undefined) {
     const text = got[0].slice();
