@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ._pd_dtypes import is_missing
+from ._pd_dtypes import is_missing, unzero
 
 __all__ = ["isna", "notna", "isnull", "notnull", "concat", "melt"]
 
@@ -15,13 +15,13 @@ def isna(obj):
         return obj.isna()
     if isinstance(obj, Index):
         return obj._pd_column().isna()
-    if isinstance(obj, np.ndarray):
+    if isinstance(obj, np.ndarray) and obj.ndim:
         if str(obj.dtype) in ("float64", "float32"):
             return obj != obj
         return np.zeros(obj.shape, dtype=bool)
     if isinstance(obj, (list, tuple)):
         return np.array([is_missing(v) for v in obj], dtype=bool)
-    return is_missing(obj)
+    return is_missing(unzero(obj))
 
 
 def notna(obj):
@@ -137,6 +137,30 @@ def _verify(index):
         raise ValueError("Indexes have overlapping values: %r" % (Index(list(dups)),))
 
 
+def _join_blocks(parts):
+    """CB.join_columns of frames' columns, as pandas joins their blocks: ints
+    and bools after a number or a bool are numpy's concatenate (int64 with
+    bool is int64), and a frame without the column (its number of rows
+    instead) has missing values' dtype even with no rows."""
+    from ._pd_column import Column
+    from ._pd_dtypes import INTS, FLOATS
+    from . import _pd_combine as CB
+    cols = [p for p in parts if isinstance(p, Column)]
+    ds = [c.dtype for c in cols]
+    d = None
+    if len(cols) < len(parts):
+        if cols and not any(p for p in parts if not isinstance(p, Column)):
+            parts, d = cols, CB.join_dtype(ds, True)
+    elif "bool" in ds and any(x != "bool" for x in ds) and (ds[0] == "bool" or ds[0] in INTS or ds[0] in FLOATS) \
+            and all(x == "bool" or x in INTS for x in ds[1:]):
+        d = str(np.result_type(*ds))
+    if d in INTS or d in FLOATS:
+        parts = [Column(d, c._pd_values.astype(d)) for c in parts]
+    elif d == "object":
+        parts = [Column(d, c.tolist()) for c in parts]
+    return CB.join_columns(parts)
+
+
 def _concat_rows(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
     from ._pd_series import Series
@@ -154,7 +178,7 @@ def _concat_rows(objs, join, ignore_index, sort):
     if labels is None:
         columns = frames[0].columns.copy()
         columns._pd_name = CB.common_name([f.columns for f in frames])
-        cols = [CB.join_columns([f._pd_cols[j] for f in frames]) for j in range(len(frames[0]._pd_cols))]
+        cols = [_join_blocks([f._pd_cols[j] for f in frames]) for j in range(len(frames[0]._pd_cols))]
     else:
         columns = labels
         cols = []
@@ -170,12 +194,14 @@ def _concat_rows(objs, join, ignore_index, sort):
                 try:
                     p = CB.label_position(f.columns, lab)
                 except KeyError:
-                    parts.append(len(f))
+                    # (a frame with neither rows nor columns is left out, as pandas filters it)
+                    if len(f) or f._pd_cols:
+                        parts.append(len(f))
                     continue
                 if isinstance(p, list):
                     raise _unsupported("concat of frames with a repeated column label")
                 parts.append(f._pd_cols[p])
-            cols.append(CB.join_columns(parts))
+            cols.append(_join_blocks(parts))
     n = sum(len(f) for f in frames)
     index = default_index(n) if ignore_index else CB.join_indexes([f.index for f in frames])
     return DataFrame._pd_new(cols, columns if isinstance(columns, Index) else Index(columns), index)

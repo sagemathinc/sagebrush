@@ -56,13 +56,13 @@ def _agm(a, b):
 _K = 200  # fixed point: x is X / 2^K
 
 
-def _real_root_fixed(coeffs):
+def _real_root_fixed(coeffs, K=_K):
     """The real root, as X / 2^K, of the integer cubic coeffs (positive
     leading coefficient, negative discriminant: exactly one real root), by
     exact bisection between the Cauchy bounds.  (A double seed overflowed
     for coefficients near 2^1000, the review of the ball heights' ECBALL-F4.)"""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     R = (1 + max(abs(c1), abs(c2), abs(c3)) // c0 + 1) * one
     lo, hi = -R, R  # g(lo) < 0 < g(hi)
@@ -78,11 +78,11 @@ def _real_root_fixed(coeffs):
     return lo
 
 
-def _real_roots_fixed(coeffs):
+def _real_roots_fixed(coeffs, K=_K):
     """The three real roots, largest first, of the integer cubic coeffs
     (positive leading coefficient, positive discriminant), as X / 2^K."""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     # critical points: roots of 3 c0 x^2 + 2 c1 x + c2
     disc = c1 * c1 - 3 * c0 * c2
@@ -94,7 +94,7 @@ def _real_roots_fixed(coeffs):
         glo = g(lo)
         if glo == 0:
             return lo
-        for _ in range(_K + 4 * max(1, (hi - lo).bit_length())):
+        for _ in range(K + 4 * max(1, (hi - lo).bit_length())):
             if hi - lo <= 1:
                 break
             mid = (lo + hi) // 2
@@ -233,33 +233,45 @@ def real_period(a):
 
 # ------------------------------------------------------------------ L-series at s = 1
 
+# e^x E_1(x) = F(x) = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),  b_n = x + 2n + 1,  c_n = n^2   (A&S 5.1.22; DLMF 6.9.1's
+# even part).  Row n = 120, ..., 2 holds the parts of b_(n-1) and c_n that do not depend on x.
+_E1_STEPS = tuple((2.0 * n - 1.0, float(n * n)) for n in range(120, 1, -1))
+
+
+def _e1_tail(x):
+    """E_1(x) for x >= 1 (0.0 where it underflows, and at inf)."""
+    if x >= 740.0:  # E_1(740) < 2^-1075
+        return 0.0
+    # The last partial denominator kept is b_N.  With L_n the Laguerre polynomials the relative error of that is below
+    # (x + 1)/(x L_(N+1)(-x) sum_(k <= N+1) L_k(-x)), which decreases in x and is <= 2^-57 for this N.
+    n = int(114.0 / x + 5.95) if x < 75.0 else 5 if x < 131.0 else 4 if x < 305.0 else 3
+    # Backward: R_N = b_N,  R_(n-1) = b_(n-1) - c_n/R_n,  down to R_1.
+    r = x + (2 * n + 1)
+    for k, c in _E1_STEPS[1 - n:]:
+        r = x + k - c / r
+    # 1/F = b_0 - c_1/R_1 = x + (1 - 1/R_1): only the last sum rounds noticeably.
+    w = 1.0 - 1.0 / r
+    s = x + w
+    if x < 3.0:  # there its rounding error w - (s - x), exact as 0 < w < 1 <= x, is taken along
+        y = 1.0 / s
+        return _m.exp(-x) * (y - y * y * (w - (s - x)))
+    return _m.exp(-x) / s
+
+
 def _e1(x):
-    """The exponential integral E_1(x) for x > 0."""
-    if x < 1:
-        s, term, k = 0.0, 1.0, 1
-        while True:
-            term *= -x / k
-            add = -term / k
-            s += add
-            if abs(add) < 1e-18 * max(1.0, abs(s)):
-                break
-            k += 1
-        return -0.5772156649015328606 - _m.log(x) + s
-    # continued fraction (Lentz)
-    b = x + 1
-    c = 1 / 1e-300
-    d = 1 / b
-    h = d
-    for i in range(1, 300):
-        an = -i * i
-        b += 2
-        d = 1 / (an * d + b)
-        c = b + an / c
-        de = c * d
-        h *= de
-        if abs(de - 1) < 1e-16:
+    """The exponential integral E_1(x) for x > 0: the series DLMF 6.6.2 for
+    x < 1, else its continued fraction (_e1_tail)."""
+    if not x < 1:
+        return _e1_tail(x)
+    s, term, k = 0.0, 1.0, 1
+    while True:
+        term *= -x / k
+        add = -term / k
+        s += add
+        if abs(add) < 1e-18 * max(1.0, abs(s)):
             break
-    return h * _m.exp(-x)
+        k += 1
+    return -0.5772156649015328606 - _m.log(x) + s
 
 
 class _LData:
@@ -309,6 +321,105 @@ def _f_bound(ld, t):
             sabs += abs(term)
     tail = 2 * _m.exp(-q * (M + 1)) / (1 - _m.exp(-q))
     return s, tail * 1.01 + ((M + 10) * 2.3e-16 + 1e-13) * sabs + 1e-300
+
+
+# conductors of the curves whose root number was taken from root_number()
+_guessed_signs = set()
+
+
+def lseries_values(E, s, k=0, prec=53, check=False):
+    """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
+    sagebrush.ap.lfun's dict.  More a_n are computed when the evaluator
+    asks for them; the root number is decided by Dokchitser's check, or,
+    where the check leaves both signs open, taken from root_number() and
+    verified by the check.  The check runs on the curve's first evaluation
+    (and whenever check=True), and later evaluations reuse its root number;
+    for a conductor where one was taken from root_number(), every
+    evaluation is checked."""
+    from _sagebrush_lib import ap as _apm
+    ld = E._ldata()
+    # (the check runs on a curve's first evaluation; later ones reuse its
+    # root number and skip the second splitting point)
+    eps = getattr(ld, "lfun_eps", None)
+    # (a root number taken from root_number(), in doubles, is verified by a
+    # check forced on every evaluation that uses it: the later ones too, and
+    # those of an equal curve, for which the engine remembers it.  Kept by
+    # conductor, so other curves of that conductor are checked as well)
+    # (each rung of the engine's precision may ask for more a_n: at most a
+    # few dozen requests, the list growing each time)
+    for _ in range(40):
+        mode = "always" if (check == "always" or ld.N in _guessed_signs) else (eps is None or check)
+        try:
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=mode)
+        except ArithmeticError as e:
+            if eps is None and "RootNumberUndecided" in str(e):
+                eps = root_number(ld)
+                _guessed_signs.add(ld.N)
+                continue
+            raise
+        if "need" not in r:
+            ld.lfun_eps = r["eps"]
+            return r
+        ld.an = E.minimal_model().anlist(int(r["need"]) + 1)
+    raise ArithmeticError("L-function evaluation did not settle")
+
+
+def analytic_rank_balls(E, max_rank=12):
+    """(r, L^(r)(E,1), bits): the order of vanishing at s = 1 from the
+    enclosures of the derivatives (engine/ap/src/lfun.rs).  r is the first k,
+    of the parity of the root number, whose ball for L^(k)(E,1) excludes 0,
+    the precision rising (53 to 848 bits) until one does.  Before r is
+    returned, every lower derivative of that parity is evaluated again at
+    twice the precision, and if one of them then excludes 0 the search starts
+    over from there: bits is the precision at which each lower derivative's
+    ball still contains 0, so |L^(k)(E,1)| < 2^(1 - bits) roughly, relative
+    to max(1, |value|), for k < r (for r = 0 or 1 there is no such
+    derivative, and bits says nothing).  A ball containing 0 is evidence that
+    L^(k)(E,1) vanishes, not a proof: r is numerical (the proved rank is
+    analytic_rank(proof=True)'s).  ArithmeticError when the search would
+    have to start over past 4096 bits, and when no derivative up to
+    max_rank excludes 0 at 848 bits.  The value L^(r)(E,1) is a double near
+    the enclosure."""
+    precs = (53, 106, 212, 424, 848)
+
+    def first_nonzero(k, prec):
+        r = lseries_values(E, 1.0, k, prec)
+        parity = 0 if r["eps"] == 1 else 1
+        for j in range(parity, k + 1, 2):
+            lo, hi = r["derivs"][j][0], r["derivs"][j][1]
+            if lo > 0 or hi < 0:
+                return j, r["derivs"][j][4].real
+        return None
+
+    k = min(max_rank, 3)
+    for prec in precs:
+        while True:
+            found = first_nonzero(k, prec)
+            if found is not None:
+                break
+            if k >= max_rank:
+                break
+            k = min(max_rank, k + 4)
+        if found is None:
+            continue
+        j, v = found
+        # (the lower derivatives again at twice the precision: one that was a
+        # small nonzero number, hidden in its ball, shows up here, and the
+        # search starts over from it; j falls each time, so this ends)
+        check_prec = 2 * prec
+        while j >= 2:
+            if check_prec > 4096:
+                # (engine/ap/src/lfun.rs works to at most 4096 bits)
+                raise ArithmeticError("L(E,s) at s = 1: the order of vanishing still changes at %d bits (a "
+                                      "derivative below the one of order %d may be nonzero but tiny)" % (check_prec // 2, j))
+            again = first_nonzero(j, check_prec)
+            if again is None or again[0] >= j:
+                break
+            j, v = again
+            check_prec *= 2
+        return j, v, check_prec
+    raise ArithmeticError("L(E,s) seems to vanish to order > %d at s = 1 (no derivative's enclosure excludes 0 "
+                          "at 848 bits)" % max_rank)
 
 
 def certified_low_rank(ld):
@@ -610,50 +721,6 @@ def _periods(a):
     return w1, w2, (e1,)
 
 
-def _gauss_legendre(f, lo, hi, n=20):
-    # nodes and weights for n = 20 (computed once)
-    global _GL
-    try:
-        nodes = _GL
-    except NameError:
-        nodes = None
-    if nodes is None:
-        xs = []
-        for i in range(1, n + 1):
-            x = _m.cos(_m.pi * (i - 0.25) / (n + 0.5))
-            for _ in range(100):
-                p0, p1 = 1.0, x
-                for k in range(2, n + 1):
-                    p0, p1 = p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
-                dp = n * (x * p1 - p0) / (x * x - 1)
-                dx = p1 / dp
-                x -= dx
-                if abs(dx) < 1e-16:
-                    break
-            xs.append((x, 2 / ((1 - x * x) * dp * dp)))
-        _GL = xs
-        nodes = xs
-    m, h = (lo + hi) / 2, (hi - lo) / 2
-    return h * sum(w * f(m + h * x) for x, w in nodes)
-
-
-def _integrate(f, lo, hi, tol=None, depth=0, whole=None):
-    """Adaptive Gauss-Legendre: an absolute tolerance shared by the halves,
-    never below what double precision can reach on a piece (else rounding
-    noise would split forever)."""
-    if whole is None:
-        whole = _gauss_legendre(f, lo, hi)
-    mid = (lo + hi) / 2
-    left, right = _gauss_legendre(f, lo, mid), _gauss_legendre(f, mid, hi)
-    halves = left + right
-    if tol is None:
-        tol = 1e-15 * max(1.0, abs(halves))
-    if abs(whole - halves) <= max(tol, 8e-16 * abs(halves)) or depth > 30:
-        return halves
-    return (_integrate(f, lo, mid, tol / 2, depth + 1, left) +
-            _integrate(f, mid, hi, tol / 2, depth + 1, right))
-
-
 def _carlson_rf(x, y, z):
     """Carlson's R_F(x, y, z) = 1/2 int_0^oo dt / sqrt((t+x)(t+y)(t+z)), by
     duplication (x, y, z real >= 0 or complex off the negative axis)."""
@@ -848,12 +915,66 @@ def _root_seeds(a):
     return [[str(E), _K] for E in r[1:]] if r[0] == "3" else [[str(r[1]), _K]]
 
 
-def real_period_ball(a, prec=128):
+def _period_seeds(a):
+    """The real roots' seeds for the engine's period: the engine looks for
+    each root within 2^-(K/2) of its seed, so with three real roots K
+    doubles from _K until those brackets are apart (roots 2^-111 apart,
+    y^2 = x^3 - 2^225 x^2 + 1, need K = 400), up to the engine's 4096
+    bits."""
+    b2, b4, b6, b8 = _b(a)
+    c = (4, b2, 2 * b4, b6)
+    three = _disc(a) > 0
+    K = _K
+    while True:
+        r = _real_roots_fixed(c, K) if three else [_real_root_fixed(c, K)]
+        one = 1 << K
+        g = lambda X: ((c[0] * X + c[1] * one) * X + c[2] * one * one) * X + c[3] * one ** 3
+        # (each seed a sign change within one unit, so a root really is
+        # there; with three, the roots apart by more than the brackets)
+        brackets = all(g(X) == 0 or (g(X) < 0) != (g(X + 1) < 0) for X in r)
+        apart = not three or min(r[0] - r[1], r[1] - r[2]).bit_length() > K // 2 + 4
+        if (brackets and apart) or K >= 4096:
+            return [[str(E), K] for E in r]
+        K = min(2 * K, 4096)
+
+
+def real_period_ball(a, prec=128, seeds=None):
     """(lo, hi): exact Fractions enclosing Omega_E of the model a (the
-    engine's AGM on balls; as real_period)."""
+    engine's AGM on balls; as real_period); seeds, when given, are
+    _period_seeds(a), made once for several precisions."""
     from _sagebrush_lib._engine import call
-    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=_root_seeds(a), prec=int(prec))
+    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=seeds if seeds is not None else _period_seeds(a), prec=int(prec))
     return _dyadic(int(h["lo"][0]), int(h["lo"][1])), _dyadic(int(h["hi"][0]), int(h["hi"][1]))
+
+
+def real_period_rounded(a, prec, scale=1):
+    """scale * Omega_E of the integral model a, rounded to RealField(prec):
+    the ball is recomputed at twice the precision until both its ends round
+    to the same element.  The AGM's inputs can cancel by about the
+    coefficients' size in bits (y^2 = x((x - A)^2 + 1) loses 2 log2 A), and
+    the doubling goes on to the 4096 bits the engine's interface takes;
+    past them the period is refused (NotImplementedError), never a rounded
+    guess."""
+    from sage_all import QQ, RealField
+    F = RealField(prec)
+    top = 4096  # (the precision ec_real_period takes)
+    wp = min(prec + 32, top)
+    if wp <= prec:
+        raise NotImplementedError("the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)" % (prec, top))
+    seeds = _period_seeds(a)
+    while True:
+        try:
+            lo, hi = real_period_ball(a, wp, seeds)
+            lo, hi = F(QQ(lo * scale)), F(QQ(hi * scale))
+            if lo == hi:
+                return lo
+            why = "the enclosure does not decide the rounding"
+        except ValueError as e:
+            # (the engine refuses a ball that the cancellation emptied)
+            why = str(e)
+        if wp >= top:
+            raise NotImplementedError("the real period of %s is not decided within the engine's %d bits (%s); this is not available in Sagebrush yet" % (list(a), top, why))
+        wp = min(2 * wp, top)
 
 
 def l_value_ball(ld):
@@ -1420,6 +1541,49 @@ def _quartic_to_E(f, x0, z0, s):
     return _F(-3 * H, 4 * a), _F(27 * R, 8 * s ** 3)
 
 
+_FOUR_PRIME = 2048
+
+
+def _four_descent_points(a, f, els_proved, bound=8):
+    """4-descent above the 2-covering y^2 = f (f a quartic, highest
+    coefficient first, with invariants c4 and 2 c6 of the minimal model a):
+    {'quartic', 'proved_empty' (no everywhere locally soluble 4-covering,
+    proved: the quartic was decided soluble at every place (els_proved),
+    and the descent's own reason, certified with nothing assumed:
+    _sage_ec_four.proves_no_lift), 'points'
+    (points of E found on the 4-coverings, each checked on E), 'assumes'}."""
+    import _sage_ec_four as f4
+    g = [int(c) for c in reversed(f)]
+    out = {"quartic": g, "proved_empty": False, "points": [], "assumes": None}
+    # (above a bad prime of _FOUR_PRIME, the 2-descent's answer stands: the
+    # 4-descent's local images take about 1.6 ms per residue mod p, 80 s at
+    # p = 48121; Magma's FourDescent calls four_descent itself, without
+    # this bound)
+    if not f4._bad_primes_at_most(g, _FOUR_PRIME):
+        return out
+    try:
+        d = f4.four_descent(g, max_classes=64)
+    except (NotImplementedError, ValueError, ArithmeticError):
+        return out
+    out["assumes"] = d["assumes"]
+    if d["coverings"] is not None and not d["coverings"]:
+        out["proved_empty"] = bool(els_proved) and f4.proves_no_lift(d)
+        out["coverings"] = []
+        return out
+    out["coverings"] = d["coverings"] or []
+    for A, B in out["coverings"]:
+        for P in f4.search_points(A, B, bound):
+            try:
+                Q = f4.point_to_E(a, A, B, g, P)
+            except ArithmeticError:
+                continue
+            if on_curve(a, Q) and Q not in out["points"]:
+                out["points"].append(Q)
+        if out["points"]:
+            break
+    return out
+
+
 def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algorithm=None):
     """General 2-descent on a minimal model a without rational 2-torsion.
     Returns a dict with the 2-Selmer group size, rank bounds (from it and from
@@ -1459,6 +1623,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     chars = [chars[i] for i in keep]
     pts = [(P, tuple(v[i] for i in keep)) for P, v in pts]
     sel, undecided = {}, 0
+    els_proved = {}
     for f in qs:
         g = list(reversed(f))
         if not quartic_real_soluble(g):
@@ -1468,7 +1633,12 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             continue
         if None in loc:
             undecided += 1
-        sel.setdefault(_quartic_class(f, chars), f)
+        key = _quartic_class(f, chars)
+        if key not in sel:
+            sel[key] = f
+            # (only a quartic decided soluble at every place is known to be
+            # a Selmer element; an undecided one may lower no bound)
+            els_proved[key] = None not in loc
     one = tuple([1] * len(chars))
     sel.setdefault(one, None)
     span, gens = {one}, []
@@ -1479,6 +1649,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             gens.append(P)
     for P, v in pts:
         add(v, P)
+    four = []
     for cl, f in sel.items():
         if f is None or cl in span:
             continue
@@ -1491,13 +1662,28 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
             v = _point_class(X, chars)
             if 0 not in v:
                 add(v, (x, y))
+            continue
+        # no small point on the quartic: 4-descent above it, and a search on
+        # its 4-coverings (minimised and reduced, so points of about a
+        # quarter of the height); every point is checked on E
+        r4 = _four_descent_points(a, f, els_proved.get(cl, False))
+        four.append(r4)
+        for P in r4["points"]:
+            X = 36 * P[0] + 3 * b2
+            v = _point_class(X, chars)
+            if 0 in v:
+                # (a character vanishes at the point: its 2-descent class is
+                # the class of the quartic it came from, cl, all the same)
+                v = cl
+            if v not in span:
+                add(v, P)
     s = len(sel)
     closed = all(tuple(x * y for x, y in zip(u, v)) in sel for u in sel for v in sel)
     upper = (s - 1).bit_length() if closed else s.bit_length()  # log2 when a power of 2
     lower = len(span).bit_length() - 1
     out = dict(selmer=s, rank_bounds=(lower, upper), points=gens, closed=closed,
                undecided=undecided, quartics=len(qs), work=res["work"], cost=res["cost"],
-               algorithm="quartic")
+               algorithm="quartic", four=four)
     # (also when the quartic algorithm was asked for: its classes come from
     # floating point, and it returned Selmer order 2 for 9709b3, whose rank
     # is 2, with closed=True: the systematic review's EC-F9)

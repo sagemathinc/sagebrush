@@ -1,0 +1,144 @@
+// Where Sagebrush's SciPy differs from SciPy 1.18.1 on purpose (design/python-deviations.md). Each result is checked
+// against something other than SciPy's value: exact integer arithmetic, or the same data by another path.
+import test from "node:test";
+import { execFileSync } from "node:child_process";
+
+const cli = __dirname + "/../src/cli.js";
+const run = (code: string) => execFileSync(process.execPath, [cli, "-c", code], { encoding: "utf8" });
+
+test("scalar distances of integer vectors do not wrap around", () => {
+  run(`
+import math
+import random
+import numpy as np
+from scipy.spatial import distance as D
+
+def near(a, b):
+    assert abs(float(a) - b) <= 4e-15 * max(1, abs(b)), (dtype, a, b)
+
+rng = random.Random(5)
+for dtype in ("uint8", "int8", "uint16", "int16", "uint32", "int32"):
+    lo, hi = int(np.iinfo(dtype).min), int(np.iinfo(dtype).max)
+    for trial in range(8):
+        a, b = [[rng.choice([lo, hi, rng.randint(lo, hi)]) for _ in range(5)] for _ in range(2)]
+        u, v = np.array(a, dtype), np.array(b, dtype)
+        d = [x - y for x, y in zip(a, b)]
+        square = sum(x * x for x in d)
+        assert int(D.cityblock(u, v)) == sum(map(abs, d)), dtype
+        assert int(D.chebyshev(u, v)) == max(map(abs, d)), dtype
+        assert int(D.chebyshev(u, v, w=[1, 0, 1, 1, 1])) == max(abs(x) for i, x in enumerate(d) if i != 1), dtype
+        near(D.euclidean(u, v), math.sqrt(square))
+        near(D.minkowski(u, v, np.inf), max(map(abs, d)))
+        near(D.minkowski(u, v, 1), sum(map(abs, d)))
+        near(D.seuclidean(u, v, np.full(5, 4.)), math.sqrt(square) / 2)
+        near(D.mahalanobis(u, v, np.eye(5)), math.sqrt(square))
+        near(D.canberra(u, v), sum(abs(x - y) / (abs(x) + abs(y)) for x, y in zip(a, b) if x or y))
+        dot = sum(x * y for x, y in zip(a, b))
+        norms = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+        near(D.cosine(u, v), 1 - dot / norms)
+        near(D.cosine(u, v), float(D.cdist([u], [v], "cosine")[0, 0]))
+
+# uint64, past int64's range too (built by shifts: larger literals are refused).
+dtype = "uint64"
+for a, b, shift in (([1, 2, 0], [0, 0, 0], 62), ([1, 3, 2], [3, 0, 2], 61), ([10, 250], [20, 240], 0), ([1, 0], [0, 0], 63)):
+    u, v = [np.left_shift(np.array(x, dtype), np.uint64(shift)) for x in (a, b)]
+    d = [(x - y) << shift for x, y in zip(a, b)]
+    root = math.sqrt(sum(x * x for x in d))
+    assert int(D.cityblock(u, v)) == sum(map(abs, d)), (a, b)
+    assert int(D.chebyshev(u, v)) == max(map(abs, d)), (a, b)
+    near(D.euclidean(u, v), root)
+    near(D.minkowski(u, v, 1), sum(map(abs, d)))
+    near(D.minkowski(u, v, np.inf), max(map(abs, d)))
+    near(D.seuclidean(u, v, np.full(len(a), 4.)), root / 2)
+    near(D.mahalanobis(u, v, np.eye(len(a))), root)
+    # (off the diagonal the signs of the differences count)
+    VI = np.eye(len(a))
+    VI[0, 1] = VI[1, 0] = .5
+    near(D.mahalanobis(u, v, VI), math.sqrt(sum(x * x for x in d) + d[0] * d[1]))
+
+# A long integer vector gives cdist's cosine by a plain product.
+dtype = "uint8"
+u, v = [np.array([rng.randint(0, 255) for _ in range(5000)], dtype) for _ in range(2)]
+near(D.cosine(u, v), float(D.cdist([u], [v], "cosine")[0, 0]))
+
+dtype = "bool"
+x, y = np.array([[1, 1, 0, 0], [1, 0, 1, 1]], bool)
+near(D.cosine(x, y), 1 - 1 / math.sqrt(6))
+
+# The scalar types stay SciPy's where the value fits.
+u, v = np.array([[10, 250], [20, 240]], np.uint8)
+assert repr((D.cityblock(u, v), D.chebyshev(u, v), D.cosine(u, v))) == "(np.uint64(20), np.uint8(10), np.float64(0.0009313580280889688))"
+p, q = np.array([[100, -100], [-100, 100]], np.int8)
+assert repr((D.cityblock(p, q), D.chebyshev(p, q))) == "(np.int64(400), np.int64(200))"
+`);
+});
+
+test("undefined distances and correlations are NaN", () => {
+  run(`
+import warnings
+import numpy as np
+from scipy import stats
+from scipy.spatial import distance as D
+
+warnings.simplefilter("ignore")
+nan = np.nan
+a, b = [nan, 1, 2], [5, nan, 0]
+assert np.isnan(D.jensenshannon(a, b))
+assert np.isnan(D.pdist([a, b], "jensenshannon")).all()
+assert np.isnan(D.cdist([a], [b], "jensenshannon")).all()
+for alternative in ("two-sided", "less", "greater"):
+    omitted = stats.spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy="omit", alternative=alternative)
+    dropped = stats.spearmanr([1, 3, 4, 6], [2, 2, 2, 2], alternative=alternative)
+    assert np.isnan([omitted.statistic, omitted.pvalue, dropped.statistic, dropped.pvalue]).all()
+`);
+});
+
+// (design/scipy-deviations.md, #23445: h = 1/L, where the pair's own error estimate is 0, gave 1/3 for exp(-1))
+test("RK23's first step on a fast decay is within the tolerance", () => {
+  run(`
+import numpy as np
+from scipy.integrate import RK23, solve_ivp
+
+def worst(s, L):
+    e = np.abs(s.y[0] - np.exp(-L * s.t)) / (1e-3 * np.exp(-L * s.t) + 1e-6)
+    return float(e[1]), float(e.max())
+
+for L in (1e5, 1e6, 1e8):
+    s = solve_ivp(lambda t, y: -L * y, (0, 15 / L), [1.0], method="RK23")
+    first, most = worst(s, L)
+    # (about 14 tolerances come from later steps, as on the slow problem below)
+    assert s.status == 0 and first < 1 and most < 20, (L, first, most)
+    # the native arithmetic, and the Python loops, which take the complex state
+    c = solve_ivp(lambda t, y: -L * y, (0, 15 / L), [1 + 1j], method="RK23")
+    assert abs(c.y[0][1] / (1 + 1j) - np.exp(-L * c.t[1])) < 1e-3, L
+
+# backwards, and with the solver's own steps
+s = RK23(lambda t, y: 1e6 * y, 0, [1.0], -15e-6)
+s.step()
+assert abs(s.y[0] - np.exp(1e6 * s.t)) < 1e-3, (s.t, s.y)
+
+# a small state, whose step is only 1.3 tolerances off; a driven decay, and one beside a slow component
+s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [4e-5], method="RK23")
+assert abs(s.y[0][1] - 4e-5 * np.exp(-1e6 * s.t[1])) < 1e-6 and s.t[1] < 1e-6
+s = solve_ivp(lambda t, y: -1e6 * (y - 3), (0, 15e-6), [1.0], method="RK23")
+assert abs(s.y[0][1] - (3 - 2 * np.exp(-1e6 * s.t[1]))) < 4e-3
+s = solve_ivp(lambda t, y: [-1e6 * y[0], -y[1]], (0, 15e-6), [1.0, 1e-3], method="RK23")
+assert abs(s.y[0][1] - np.exp(-1e6 * s.t[1])) < 2e-3
+
+# other equations keep SciPy's step: these two are exact at it, and the first allows no smaller one
+T = 1e15
+s = solve_ivp(lambda t, y: 2 * (t - T) - (y - (t - T)**2) / (4 * (t - T) + 1), (T, T + 1), [0.0], method="RK23")
+assert s.status == 0 and abs(s.y[0][-1] - 1) < 1e-12, s
+s = solve_ivp(lambda t, y: 2e8 * t - 12e6 * (1 - 1e6 * t)**2 * (y - 1e8 * t * t), (0, 1e-6), [0.0], method="RK23", t_eval=[2e-7])
+assert s.status == 0 and abs(s.y[0][0] - 4e-6) < 1e-15, s
+# a decay whose first step cannot be smaller goes on as in SciPy
+s = solve_ivp(lambda t, y: -0.8 * y, (T, T + 2), [1.0], method="RK23")
+assert len(s.t) > 1 and s.t[1] == T + 1.25 and abs(s.y[0][1] - 1 / 3) < 1e-15, s
+
+# a first step the user gives is not questioned, and a good one is SciPy's
+s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [1.0], method="RK23", first_step=1e-6)
+assert s.t[1] == 1e-6 and abs(s.y[0][1] - 1 / 3) < 1e-15
+s = solve_ivp(lambda t, y: -1e3 * y, (0, 15e-3), [1.0], method="RK23")
+assert abs(s.t[1] * 1e3 - 0.2155) < 1e-4 and s.nfev == 80 and len(s.t) == 27
+`);
+});

@@ -119,7 +119,7 @@ const DL = "a9a9a9a9-0006-4a9a-8a9a-a9a9a9a9a906"; // a grant of an account whos
 const NS = "a9a9a9a9-0007-4a9a-8a9a-a9a9a9a9a907"; // never synced
 const NA = "a9a9a9a9-0008-4a9a-8a9a-a9a9a9a9a908"; // signed in, not allowlisted
 const SITE = "https://sagebrush.test";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
@@ -437,11 +437,25 @@ await section("rates: the grant's, then the account's", async () => {
   await seam(RT, { perMinute: 1, perHour: 1, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).status === 200, "(one request spends both)");
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "with the minute and the hour both spent, the refusal names the minute's limit");
-  // (review S4c) retry_after is the time until one request refills: 2 a 2 s window here, so about 1 s after the second
-  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2000, resetRates: true });
+  // (review S4c) retry_after is the time until one request refills: 2 a 90 s window here (not the 60 s it has
+  // by default, so one fixed at that fails), so 45 s from the first, less the time these three requests took, measured (a
+  // fixed bound measured the runner's speed, #14395)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 90_000, resetRates: true });
+  const ra0 = Date.now();
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
-  const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
-  ok(ra.limit === "requests_per_minute" && ra.retry_after > 700 && ra.retry_after <= 1000, "retry_after is the time until a request refills (about 1 s here): " + ra.retry_after);
+  const ra = await answer(await agent(g1.token, "stat", { path: "/x" })), raTook = Date.now() - ra0;
+  ok(ra.limit === "requests_per_minute" && ra.retry_after >= 45_000 - raTook - 20 && ra.retry_after <= 45_000, `retry_after is the time until a request refills (45 s less at most the ${raTook} ms taken here): ` + ra.retry_after);
+  // (and over a short window, where a floor under the answer would show, one of a second too: 2 a 0.5 s window, so one
+  // refills within 250 ms.  Twenty at once, so some are refused unless they take over 4 s; a round where none is refused
+  // is sent again)
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 500, resetRates: true });
+  let refused = [];
+  for (let round = 0; round < 5 && !refused.length; round++) {
+    const all = await Promise.all(Array.from({ length: 20 }, async () => answer(await agent(g1.token, "stat", { path: "/x" }))));
+    refused = all.filter((r) => r.status !== 200);
+  }
+  ok(refused.length > 0 && refused.every((r) => r.status === 429 && r.limit === "requests_per_minute" && r.retry_after >= 1 && r.retry_after <= 250),
+    "over a 0.5 s window retry_after is at most the 250 ms a request takes to refill: " + JSON.stringify(refused.map((r) => r.retry_after)));
   // (#5661) and it counts the time already passed, from the first request: 2 a 60 s window (one refills in 30 s, far
   // more than any runner takes here, so nothing refills during the check), the second GAP after the first returned
   // and the third 0.5 s after that.  The server's first request falls between t0 and t1, its third between t2 and t3,

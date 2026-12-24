@@ -1,4 +1,13 @@
 {
+ "lib/_sage_ec.py :: _four_descent_points :: d = f4.four_descent(g, max_classes=64) #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "not a cap on a user's computation: above max_classes the 2-descent's point search on 4-coverings is skipped; no bound depends on it"
+ },
+ "lib/_sage_ec.py :: _four_descent_points :: except (NotImplementedError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent"
+ },
  "lib/_sage_ec.py :: _quotient_coords :: E(F_q) is too large to enumerate. P -> m P maps E(F_q) onto its Sylow #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
@@ -13,6 +22,36 @@
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: \"at 848 bits)\" % max_rank) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: def analytic_rank_balls(E, max_rank=12): #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "docstring and definition lines naming max_rank or NotImplementedError: nothing is refused"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: if k >= max_rank: #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: k = min(max_rank, 3) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: k = min(max_rank, k + 4) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
+ "lib/_sage_ec.py :: analytic_rank_balls :: max_rank excludes 0 at 848 bits. The value L^(r)(E,1) is a double near #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "docstring and definition lines naming max_rank or NotImplementedError: nothing is refused"
  },
  "lib/_sage_ec.py :: independent_points :: def independent_points(a, cands, bad, rmax): #0": {
   "class": "3",
@@ -48,6 +87,21 @@
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: past them the period is refused (NotImplementedError), never a rounded #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: raise NotImplementedError(\"the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)\" % (prec, top)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: raise NotImplementedError(\"the real period of %s is not decided within the engine's %d bits (%s); this is not available in Sagebrush yet\" % (list(a), top, why)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
  },
  "lib/_sage_ec.py :: saturated_generators :: def saturated_generators(a, pts, bad, aps, torsion=(), max_prime=None, odd_only=False): #0": {
   "class": "3",

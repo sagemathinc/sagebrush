@@ -153,8 +153,15 @@ def _complex_reciprocal(z):
 def solve_lu(lu, b):
     finite(b)
     rows, piv = lu
-    x = b.tolist()
     n = len(rows)
+    if b.ndim > 2:
+        return np.stack([solve_lu(lu, v) for v in b])
+    if b.ndim and b.shape[0] != n:
+        raise ValueError("Shapes of lu %s and b %s are incompatible" % ((n, n), b.shape))
+    if b.ndim > 1:
+        # (a derivative with extra axes: each column is a right-hand side of its own, as scipy.linalg.lu_solve's)
+        return np.stack([solve_lu(lu, b[:, j]) for j in range(b.shape[1])], axis=1)
+    x = b.tolist()
     for i, p in enumerate(piv):
         x[i], x[p] = x[p], x[i]
     for i in range(n):
@@ -418,6 +425,10 @@ def solve_bdf_system(fun, t_new, y_predict, c, psi, LU, scale, tol):
                 rate ** (BDF_MAXITER - k) / (1 - rate) * dy_norm > tol)):
             break
 
+        if dy.ndim > 1:
+            # (a derivative with extra axes: the state cannot hold it, NumPy's in-place addition refuses)
+            raise ValueError("non-broadcastable output operand with shape (%d,) doesn't match the broadcast shape (%s)"
+                             % (len(y), ",".join(map(str, dy.shape))))
         y += dy
         d += dy
 

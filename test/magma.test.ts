@@ -72,9 +72,9 @@ test("a notebook or kernel cell (no recovery) still stops at its first error, an
   assert.doesNotMatch(undeclared.stdout, /\n2\n/);
   // one of Magma's intrinsics that Sagebrush lacks: said so, also when a
   // function reads it (where the function reads it), and never run
-  const lacking = run("function f(E) return HyperellipticCurve(E); end function;\nf(1);\n");
+  const lacking = run("function f(E) return K3Surface(E); end function;\nf(1);\n");
   assert.equal(lacking.status, 1);
-  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return HyperellipticCurve\(E\); end function;\n {24}\^\nUser error: 'HyperellipticCurve' is a Magma intrinsic not implemented in Sagebrush\n$/);
+  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return K3Surface\(E\); end function;\n {24}\^\nUser error: 'K3Surface' is a Magma intrinsic not implemented in Sagebrush\n$/);
   const runtime = run("1;\nerror \"stop\";\n2;\n");
   assert.equal(runtime.status, 1);
   assert.equal(runtime.stdout, "1\nRuntime error: stop\n");
@@ -175,7 +175,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const cli = join(__dirname, "..", "src", "cli.js");
   const src = [
     "Integers(1);",
-    "P<a, b, c> := PolynomialRing(Rationals(), 3);",
+    "P<a, b, c> := PolynomialRing(Rationals(), [1, 2, 3]);",
     "K := Integers(); K`__class__;",
     "x := 5; x`real;",
     "assigned x`real;",
@@ -214,7 +214,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const flat = out.replace(/\s+/g, " ");
   for (const said of [
     "Runtime error in 'Integers': Integers(1), the zero ring, is not supported yet",
-    "Runtime error in 'PolynomialRing': PolynomialRing in more than one variable (or with weights) is not supported yet",
+    "Runtime error in 'PolynomialRing': PolynomialRing with weights, an explicit order or an invalid rank is not supported yet",
     "Runtime error in `: the attribute __class__ of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute real of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute f of this object (not a record) is not supported yet",
@@ -242,7 +242,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'ChangeRing': ChangeRing of an elliptic curve over a finite field is not supported yet",
     "Runtime error in PermutationGroup< ... >: printing PermutationGroup< ... > itself (Magma prints its second value, a map, with it) is not supported yet: assign it, G := PermutationGroup< ... >",
     "Runtime error in 'Generators': Generators of a GrpPerm is not supported yet",
-    "Runtime error: printing a permutation group whose generators are longer than a line is not supported yet",
     "A permutation group of degree 12000 with 1 generator (its stabilizer chain and working space) needs about",
   ]) assert.ok(flat.includes(said), said + "\n" + out);
   // Integers(F) is F's maximal order
@@ -655,11 +654,11 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
     "Q, f := quo< G | H >;",
     "G<a, b> := Group< a, b | a^2 = b^3, (a*b)^5 >;",
     "h := hom< A -> B | <1, 2>, <2, 4> >;",
-    "I := ideal< R | x^2 - y, sub< S | 1 > >;",
   ]) {
     const out = py(src);
     assert.match(out, /_m\._unsupported\("[A-Za-z]+", \(1, \d+\)\)/, src);
   }
+  assert.match(py("I := ideal< R | x^2 - y, sub< S | 1 > >;"), /_m\._ideal\(R, \[.*_m\._group_ctor\("sub", S,/);
   // (sub< G | ... > and PermutationGroup< n | ... > are permutation groups now; their generators are evaluated in the
   // group's context, a lambda, so that a cycle written there is made: (1, 9) is the constructor's position)
   assert.match(py("H := sub< G | x, y >;"), /_m\._group_ctor\("sub", G, lambda: \[x, y\], \(1, 9\)\)/);
@@ -710,7 +709,7 @@ test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := map< A -> B | x :-> (function(y) return y; end function)(x) >;"), /_m\._not_supported\("a function expression inside a map rule"/);
 });
 
-test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit, and Python's sys.exit() or sys.exit(0), only end theirs", async () => {
+test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit ends it quietly; Python's sys.exit always fails its cell", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -731,15 +730,16 @@ test("notebook session: a Magma cell's error fails its cell, said as Magma says 
   for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i][0], ...cells[i][1] });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
-  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, false, false, true, true, false]);
+  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, true, true, true, true, false]);
   assert.equal(out(1, "stdout"), "42\n");
   assert.match(out(2, "stdout"), /User error: Identifier 'NotAnIntrinsic' has not been declared or assigned/);
-  assert.match(out(3, "stdout"), /Runtime error: no/);
+  assert.equal(out(3, "stdout"), "Runtime error: no\n");
+  assert.equal(out(3, "stderr"), "");
   assert.match(out(4, "stdout"), /Runtime error/);
   assert.match(out(5, "stderr"), /User error: bad syntax/);
   assert.equal(out(6, "stdout"), "43\n");
   assert.equal(out(7, "stdout"), "before\n");
-  assert.equal(out(10, "stderr"), "a message\n");
+  assert.equal(out(10, "stderr"), "SystemExit: a message\n");
   // (the session goes on, x as it was)
   assert.equal(out(11, "stdout"), "42\n");
 });
@@ -784,14 +784,14 @@ test("notebook session: an exit status as text is at most 4096 characters, and o
   await s.handle({ id: 3, code: "print('after')" });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const done = (id: number) => msgs.find((m) => m.id === id && m.done);
-  assert.equal(out(1, "stderr"), "x".repeat(4096) + "… (995904 more characters)\n");
+  assert.equal(out(1, "stderr"), "SystemExit: " + "x".repeat(4096) + "… (995904 more characters)\n");
   assert.ok(done(1)?.error);
-  assert.equal(out(2, "stderr"), "(an exit status that could not be written as text)\n");
+  assert.equal(out(2, "stderr"), "SystemExit: (an exit status that could not be written as text)\n");
   assert.ok(done(2)?.error, "it ends, failed");
   assert.equal(out(3, "stdout"), "after\n");
 });
 
-test("notebook session: an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
+test("notebook session: at the Console an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -801,7 +801,7 @@ test("notebook session: an exit status is an integer or not by its Python type (
     // (an int subclass's __bool__ is not asked: its integer as stored is the status, CORR-AD9-1)
     "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(3))", "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(0))",
     "import sys\nclass Bad(int):\n    def __bool__(self): raise RuntimeError('no')\nsys.exit(Bad(0))"];
-  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i] });
+  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], repl: true });
   const err = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stderr").map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
   // (as CPython: a float is no integer status, written; an integer, however large, is not written; True is 1, False 0)
@@ -1399,7 +1399,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["ElementaryDivisors(A);", "ElementaryDivisors of a matrix or vector over a finite field is not supported yet"],
     ["E, T := EchelonForm(Matrix(GF(7), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
     ["E, T := EchelonForm(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
-    ["{A};", "a set of matrices or vectors over a finite field is not supported yet"],
+    ["{A[1]};", "a set of matrices or vectors over a finite field is not supported yet"],
     ["A lt A;", "ordering of polynomials and matrices is not supported yet"],
     ["Matrix(GF(1031, 2), 1, 2, [1, 2]);", "Matrix over a finite field of more than 1048576 elements, not a prime field, is not supported yet"],
     ["A[1] * B[1];", "this arithmetic of vectors over a finite field is not supported yet"],
@@ -1731,8 +1731,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   assert.equal(grid, "RngIntElt\n0\n".repeat(18) + "end\n", grid);
   // (two emptied sets of different number fields, or one and a set Magma
   // finds no universe with, are Magma's error, never the left one's field;
-  // integers and rationals go into it; a mix Magma resolves by a larger
-  // structure, Z[u] with Q[t], refused, not guessed: the correctness review CORR-011-1)
+  // integers and rationals go into it; Z[u] with Q[t] meet in
+  // Q[t], as Magma has it: the correctness review CORR-011-1)
   const two = "P<t>:=PolynomialRing(Rationals()); K<a>:=NumberField(t^2-2); L<b>:=NumberField(t^2-3); S:={a}; T:={b}; Exclude(~S,a); Exclude(~T,b); ";
   const bad = ["join", "meet", "diff", "sdiff"].flatMap((op) => [`R:=S ${op} T;`, `R:=T ${op} S;`]).concat(["R:=S join {b};", "R:={b} diff S;", "R:=S meet {b};", "R:=S join {GF(7)|};"]);
   for (const e of bad) {
@@ -1742,8 +1742,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   const good = run(["R:=S join S; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1}; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1/2}; Type(Setseq(R)[1]);",
     "R:=T sdiff {1}; Type(Setseq(R)[1]);"].map((e) => two + e).join("\n"));
   assert.equal(good, "FldNumElt\nFldNumElt\nFldNumElt\nFldNumElt\nend\n", good);
-  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T;");
-  assert.ok(mix.replace(/\s+/g, " ").includes("a set operation on an emptied set of a structure's elements and this other set is not supported yet"), mix);
+  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T; Universe(R) eq P; Include(~R,1/2); Type(Setseq(R)[1]); R:=T join S; Universe(R) eq P;");
+  assert.equal(mix, "true\nRngUPolElt\ntrue\nend\n", mix);
   // (a declared empty universe that is the witness's own structure, and
   // rationals into a real field or Q[y], keep it, as Magma's: checked
   // against Magma 2.18, the correctness review's narrowing on a4d77d7b)
@@ -2162,7 +2162,7 @@ test("an intrinsic Sagebrush lacks, captured by a function, never acts as a valu
   const cli = join(__dirname, "..", "src", "cli.js");
   const names: string[] = JSON.parse(spawnSync(process.execPath, [cli, "-c", "import json, _magma_docsearch as D; print(json.dumps(D.bound_names()))"], { encoding: "utf8" }).stdout);
   assert.ok(names.length > 100);
-  const X = "HyperellipticCurve";
+  const X = "K3Surface";
   // (each use in a function of its own, called; a marker before each)
   const uses = [
     ...names.flatMap((n) => [`${n}(${X})`, `${n}(1, ${X})`]),
@@ -2380,9 +2380,8 @@ test("DihedralGroup as Magma's: its printing, generators, order, membership, equ
     ["G:=DihedralGroup(4); x:=G.3;", "Runtime error in '.': Argument 2 (3) should be in the range [-2 .. 2]"],
     ["G:=DihedralGroup(4); x:=G!(1,2);", "Runtime error in '!': Illegal coercion LHS: GrpPerm RHS: GrpPermElt"],
     ["x:=DihedralGroup(4) eq DihedralGroup(5);", "Runtime error in 'eq': Could not find a covering group"],
-    // (refused: Magma's element order, and its wrapping of a long generator)
+    // (refused: Magma's element order)
     ["G:=DihedralGroup(4); x:=[g : g in G];", "iterating over a dihedral group is not supported yet"],
-    ["G:=DihedralGroup(30); G;", "printing a dihedral group whose generators are longer than a line is not supported yet"],
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
@@ -2390,14 +2389,12 @@ test("DihedralGroup as Magma's: its printing, generators, order, membership, equ
   }
 });
 
-test("a dihedral group too wide to print is refused before either generator is rendered (LIMIT-714-1)", () => {
+test("a dihedral group of degree over 100 prints without its generators, and none is rendered (LIMIT-714-1)", () => {
   const { mkdtempSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
   const { tmpdir } = require("node:os");
   const { spawnSync } = require("node:child_process");
-  // (the refusal is decided by counting, at most about a line's worth of
-  // steps: no permutation is printed for DihedralGroup(10^4); and the count
-  // agrees with the generators' printed lengths where they are printed)
+  // (Magma prints no generators past degree 100)
   const f = join(mkdtempSync(join(tmpdir(), "magma-dihedral-")), "check.py");
   writeFileSync(f, [
     "import _magma as m",
@@ -2407,17 +2404,13 @@ test("a dihedral group too wide to print is refused before either generator is r
     "    calls[0] += 1",
     "    return orig(self)",
     "m._MPerm.__repr__ = spy",
-    "try:",
-    "    repr(m.DihedralGroup(10 ** 4))",
-    "    print('printed')",
-    "except m.MagmaError as e:",
-    "    print('refused', calls[0])",
-    "bad = [n for n in range(3, 60) if m._MDihedralGroup(n)._gens_fit(m.WIDTH - 5) != all(len(orig(g)) <= m.WIDTH - 5 for g in m._MDihedralGroup(n)._gens())]",
-    "print('disagree', bad)",
+    "text = repr(m.DihedralGroup(10 ** 4))",
+    "print(text)",
+    "print('rendered', calls[0])",
     "",
   ].join("\n"));
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), f], { encoding: "utf8", timeout: WALL(60000) });
-  assert.equal(r.stdout, "refused 0\ndisagree []\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "Permutation group acting on a set of cardinality 10000\nOrder = 20000 = 2^5 * 5^4\nrendered 0\n", r.stdout + r.stderr);
 });
 
 test("DihedralGroup(3) is Sym(3) in a set, and groups meet in collections as Magma's (CORR-DG-1)", () => {

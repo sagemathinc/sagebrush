@@ -3,8 +3,9 @@ name: cloud-prod
 # required reviewer, self-review prevented, master only).  It promotes the very artifact DEV's deploy built and verified
 # for a master commit, never a new build:
 #   evidence (no secret, no environment): the commit is on master's first-parent line; the DEV deploy of it succeeded,
-#   from authoritative sources only (web/cloud/deploy/dev-evidence.mjs: the workflow's own deployment record and its
-#   green run, and that run's release artifact, downloaded and checked byte for byte); the artifact's release n is above
+#   from authoritative sources only (web/cloud/deploy/dev-evidence.mjs: the workflow's own deployment record, the
+#   newest or not, its green run, and that run's decision and release artifact, downloaded and checked), with what DEV
+#   deployed since and master's reverts since in the run's summary, to read before approving; the artifact's release n is above
 #   PROD's last (web/cloud/deploy/prod.mjs order: PROD never goes back; a rollback is a revert on master, deployed
 #   forward); the compat gate against PROD's served floors; the engine already published for PROD.
 #   deploy (Environment prod): first PROD's D1 migrations, the files the input `migrations` names, if any (below); then
@@ -34,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: "the master commit to promote: DEV must already run it (a full SHA)"
+        description: "the master commit to promote: a cloud-dev run must have deployed it to DEV and succeeded, now or earlier (a full SHA)"
         type: string
         required: true
       migrations:
@@ -80,13 +81,23 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           COMMIT: ${{ inputs.commit }}
-        run: echo "dev_run=$(node web/cloud/deploy/dev-evidence.mjs --discover "$COMMIT")" >> "$GITHUB_OUTPUT"
+        run: |
+          # (exit 3: a run id, which is never evidence; anything else is a failure)
+          rc=0; run=$(node web/cloud/deploy/dev-evidence.mjs --discover "$COMMIT") || rc=$?
+          [ "$rc" = 3 ] || exit 1
+          echo "dev_run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-${{ steps.run.outputs.dev_run }}
           run-id: ${{ steps.run.outputs.dev_run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: decision
+          run-id: ${{ steps.run.outputs.dev_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/decision
       - name: the evidence (DEV's own deploy of this artifact, from authoritative sources), the artifact, the order, the compat gate, the engine
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -97,7 +108,7 @@ jobs:
           set -eo pipefail
           R="$RUNNER_TEMP/release"
           E=$(jq -r .engine "$R/MANIFEST.json")
-          node web/cloud/deploy/dev-evidence.mjs "$COMMIT" "$COMMIT" "$R" "$R/engine/$E/manifest.json"
+          node web/cloud/deploy/dev-evidence.mjs "$COMMIT" "$COMMIT" "$R" "$RUNNER_TEMP/decision/decision.json" "$R/engine/$E/manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
           node web/cloud/deploy/check-artifact.mjs "$R" "$COMMIT" "$COMMIT" "$DEV_RUN"
           node web/cloud/deploy/prod.mjs order "$R"
           node web/cloud/deploy/gates.mjs compat https://sagebrush.space --artifact "$R"

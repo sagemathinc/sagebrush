@@ -1,0 +1,42 @@
+{
+ "lib/_sage_nf_more.py :: ElementMethods._symbolic_ :: raise NotImplementedError(\"%r of %r as a symbolic expression is not available in sagebrush yet\" % (self, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "SR of an element of a field embedded otherwise than as a quadratic or cyclotomic field; not available yet"
+ },
+ "lib/_sage_nf_more.py :: RationalValueMethods.conjugate :: raise NotImplementedError(\"the complex conjugate of %r in %r is not available in sagebrush yet\" % (self, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "the conjugate of an irrational element in a field neither quadratic nor cyclotomic; not available yet"
+ },
+ "lib/_sage_nf_more.py :: RationalValueMethods.factor :: raise NotImplementedError(\"the factorization of %r in %r is not available in sagebrush yet\" % (self, self.parent())) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "factor() of an element of a number field where a rational prime splits or ramifies, or of an irrational element; not available yet"
+ },
+ "lib/_sage_nf_more.py :: RationalValueMethods.n :: raise NotImplementedError(\"a numerical approximation of %r in %r is not available in sagebrush yet\" % (self, self.parent())) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "n() of an irrational element of a number field; not available yet"
+ },
+ "lib/_sage_nf_more.py :: _embedded_eq :: raise NotImplementedError(\"comparing elements of %r and %r is not available in sagebrush yet\" % (x._K, y._K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "equality of irrational elements of two embedded fields that are neither quadratic nor cyclotomic; not available yet"
+ },
+ "lib/_sage_nf_more.py :: _from_expression :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "an expression that is no element of the field: conversion is tried and the caller raises Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_nf_more.py :: _nf_inside :: \"\"\"Whether the field S lies in K, both quadratic with an embedding or cyclotomic; NotImplementedError for #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "whether one embedded field lies in another, beyond quadratic and cyclotomic fields; not available yet"
+ },
+ "lib/_sage_nf_more.py :: _nf_inside :: raise NotImplementedError(\"the inclusion of %r in %r is not available in sagebrush yet\" % (S, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "whether one embedded field lies in another, beyond quadratic and cyclotomic fields; not available yet"
+ }
+}

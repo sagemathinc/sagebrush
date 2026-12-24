@@ -32,6 +32,8 @@
 //      {id, complete, sage?, magma?, matlab?}  -> {id, matches, prefix}: Tab completion
 //      {id, warm, sage?, magma?, matlab?}  -> {id, warmed: mode | null, ms?}: load the
 //                                 language's environment now (X1), exactly one message
+//      {id, warm, ahead: true, magma} -> {id, warmed, ahead: n, ms}: the page is idle after a run:
+//                                 import the next module of READ_AHEAD; n more are left
 // check, complete and warm each load their language's environment first (the
 // one a first run would), and each answer is their one message: with
 // {interrupted: true} if a Stop cancelled them (before or during that load), or
@@ -63,7 +65,9 @@
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint, type CompileOptions } from "./compile";
 import { typeName } from "./runtime/object";
+import { cpCount, onBoundaries } from "./runtime/strpos";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
+import { dropLeadingLines, leadingLines } from "./leading-lines";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
@@ -84,10 +88,29 @@ import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
 installMagmaCompile(R);
 
+// The modules a language's first use of something else imports, which its start leaves out: imported one a request
+// ({warm, ahead}), while the page is idle after a run in that language, so that use doesn't wait for them. Each entry
+// is one step (at most about a quarter of a second, nothing else running meanwhile): a module, and the library files
+// it needs that no start has fetched, which the browser's worker fetches first (web/worker.ts).
+export const READ_AHEAD: Record<string, [module: string, ...files: string[]][]> = {
+  // (finite fields, then what a first number field and a first elliptic curve import: lib/_magma.py's _OnUse)
+  magma: [
+    ["_sage_ff", "_sage_ff.py"],
+    ["_sage_ffsub", "_sage_ffsub.py"],
+    ["_sage_nf", "_sage_nf.py", "_erh.py"],
+    ["_magma_nf", "_magma_nf.py"],
+    ["_sage_modular", "_sage_modular.py"],
+    ["_sage_ec", "_sage_ec.py", "_sage_ec_local.py"],
+    ["_sage_ec_qq", "_sage_ec_qq.py"],
+  ],
+};
+
 export interface Session {
   // text Python wrote to a file descriptor (1 or 2), when the host captures it
   write(fd: number, text: string): void;
   handle(m: any): Promise<void>;
+  // the library files the next {warm, ahead} of `mode` imports ([] when nothing is left)
+  aheadFiles(mode: string): string[];
   // the interpreter is initialized
   ready: Promise<unknown>;
   // (tests) the language environments loaded so far, and the loads attempted
@@ -123,7 +146,35 @@ export function exitText(code: unknown): string {
   } catch {
     return "(an exit status that could not be written as text)";
   }
-  return t.length > STATUS_MAX ? `${t.slice(0, STATUS_MAX)}… (${t.length - STATUS_MAX} more characters)` : t;
+  if (t.length <= STATUS_MAX) return t;
+  const n = cpCount(t);
+  if (n <= STATUS_MAX) return t;
+  return `${prefix(t, STATUS_MAX)}… (${n - STATUS_MAX} more characters)`;
+}
+
+// First n code points, without making a copy or an index of the whole string.
+function prefix(s: string, n: number): string {
+  if (s.length <= n) return s;
+  let i = 0;
+  while (n-- > 0 && i < s.length) i += s.codePointAt(i)! > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+}
+
+// add_note appends strings to the exception's list. Share the status budget
+// across the value and all note lines, even for a list of empty strings.
+function exitNotes(exc: any, value: string): string {
+  if (!Array.isArray(exc.__notes__)) return "";
+  let left = STATUS_MAX - cpCount(value), text = "";
+  for (const item of exc.__notes__) {
+    if (left <= 0) break;
+    const note = unbox(item);
+    if (typeof note !== "string") continue;
+    const part = prefix(note, left - 1);
+    text += "\n" + part;
+    if (part.length < note.length) return text + "…";
+    left -= 1 + cpCount(part);
+  }
+  return text;
 }
 
 /** A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
@@ -257,7 +308,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           const n = room();
           if (s.length > n) {
             if (n > 0) {
-              this.buf.push(s.slice(0, n));
+              // The stream budget counts UTF-16 units. Leave a pair that cannot fit for the cut.
+              this.buf.push(s.slice(0, onBoundaries(s, 0, n) ? n : n - 1));
               used.item += n;
               used.run += n;
             }
@@ -468,6 +520,23 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     loaded.add(mode);
     return "ready";
   }
+  const aheadAt: Record<string, number> = {};
+  const aheadLeft = (mode: string) => (READ_AHEAD[mode] ?? []).slice(aheadAt[mode] ?? 0);
+  /** Import `mode`'s next module of READ_AHEAD; how many are left (none after a failure: its first use then says why),
+   * or "interrupted" (a Stop: the module is as never imported). */
+  function readAhead(mode: string): number | "interrupted" {
+    const left = aheadLeft(mode);
+    if (!loaded.has(mode) || !left.length) return 0;
+    try {
+      R.importModule(left[0][0]);
+    } catch (e) {
+      if (R.typeOf(R.toPyExc(e)).$mro.includes(R.T.KeyboardInterrupt)) return "interrupted";
+      aheadAt[mode] = READ_AHEAD[mode].length;
+      return 0;
+    }
+    aheadAt[mode] = (aheadAt[mode] ?? 0) + 1;
+    return left.length - 1;
+  }
   /** Whether request `id` may run (X1-R2-STOP): not cancelled by a Stop
    * (the page writes the cutoff INTR[1], then sets bit 0).  The cutoff is
    * read, a stale Ctrl-C (bit 0, from a Stop for earlier requests) cleared,
@@ -503,11 +572,17 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       const exc = R.toPyExc(e);
       flush();
       target = null;
-      // exit() can't leave a notebook: it just ends the cell.  An exit with
-      // a failure's status is the cell failing: sys.exit(1), and Magma's
-      // errors in a cell (lib/_magma.py raises SystemExit(1) once it has
-      // said them); a message for a status is written, as Python does.
       if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
+        // Python and Sage cells: ipykernel reports even a zero or absent status as
+        // an error. Use the exception's bounded text, with no stack frames.
+        if (mode === "cell") {
+          const ename = typeName(exc), evalue = exitText(exc);
+          const line = evalue ? `${ename}: ${evalue}` : ename;
+          tagged({ exception: { ename, evalue } }, () => R.stderr.write(line + exitNotes(exc, evalue) + "\n"));
+          return false;
+        }
+        // Keep process status semantics for the Console and translated code.
+        // Magma (exec) has already printed its own error before SystemExit(1).
         const s = exitStatus(systemExitCode(exc));
         exitSeen = s.ok;
         if (s.ok) return true;
@@ -611,6 +686,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       const r = ensureMode(mode, main, host, id);
       if (r === "interrupted") return post({ id, ...none, interrupted: true, mode, modeReady: false });
       if (typeof r === "object") return post({ id, ...none, error: r.error, mode, modeReady: false });
+      if (ask === "warm" && m.ahead === true) {
+        const n = readAhead(mode);
+        return n === "interrupted" ? post({ id, ...none, interrupted: true, mode, modeReady: true }) : post({ id, warmed: mode, ahead: n, ms: performance.now() - t, mode, modeReady: true });
+      }
       if (ask === "warm") return post({ id, warmed: mode, ms: performance.now() - t, mode, modeReady: true });
       if (ask === "check") {
         // Magma's console runs each line as it is entered; MATLAB's waits for the end of an open block
@@ -765,10 +844,19 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // scoping`: taken out of the text and run as the first statements, on
         // the first statement's line, so the cell's line numbers are as written)
         const { code, inits } = takeInitLines(m.code);
+        // (a cell as IPython cleans it, leading blank lines dropped and whitespace-only lines made empty; the prompt's
+        // input as given.  The initialization lines' places, the magics' marks and a cell magic's body line are read
+        // from the same text)
+        const cellSrc = m.repl ? code : ipythonCleanup(code);
+        const dropped = m.repl ? 0 : leadingLines(code);
+        // (and of the first line kept, what was dropped with them: a form feed ends a line for IPython, not here)
+        const cut = m.repl ? "" : code.slice(0, code.length - dropLeadingLines(code).length);
+        const cutBytes = new TextEncoder().encode(cut.slice(cut.lastIndexOf("\n") + 1)).length;
         const initialize = (t: any) => {
           // (each before the first statement after the lines that came before
           // it, or, in a line split for it, from its column on)
-          for (const [n, w, before, col] of [...inits].reverse()) {
+          for (const [n, w, at, column] of [...inits].reverse()) {
+            const before = Math.max(0, at - dropped), col = column !== undefined && at === dropped + 1 ? column - cutBytes : column;
             let i = t.body.findIndex((st: any) => (col === undefined ? st.lineno > before : st.lineno > before || (st.lineno === before && st.col_offset >= col)));
             if (i < 0) i = t.body.length;
             const ln = t.body[i]?.lineno ?? before + 1, pos = { lineno: ln, col_offset: 0, end_lineno: ln, end_col_offset: 0 };
@@ -789,16 +877,13 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           }
         };
         // (the code of %time and %timeit in the cell's tree first, so the rest applies to it too)
-        const magics = magicTransform(!!m.sage, code);
+        const magics = magicTransform(!!m.sage, cellSrc);
         const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
         run(MAGIC_PRE, host, "exec", "<autoreload>");
         if (m.repl && !quitters) quitters = run(QUITTERS, host, "exec", "<site>");
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        // (a cell as IPython cleans it, whitespace-only lines made empty; the prompt's input as given; a cell magic's
-        // body line read from the same text)
-        const cellSrc = m.repl ? code : ipythonCleanup(code);
         ok = run(ipythonSyntax(cellSrc, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(cellSrc) ?? undefined }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
         if (mangle) shown = ranShown(mangle);
       }
@@ -837,7 +922,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   }
 
-  return { write, handle, ready, stats: () => ({ loaded: [...loaded], loads }) };
+  return { write, handle, ready, aheadFiles: (mode) => aheadLeft(mode)[0]?.slice(1) ?? [], stats: () => ({ loaded: [...loaded], loads }) };
 }
 
 // (Python's str.isspace, one code point)

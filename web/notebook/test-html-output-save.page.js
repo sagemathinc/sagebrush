@@ -33,8 +33,31 @@ window.run = async () => {
   const root = document.body.appendChild(document.createElement("div"));
   const nb = createNotebook(root, { kernel: k, reactive: false });
   await nb.attach(st);
-  const shown = [];
-  for (let i = 0; i < HTML.length; i++) { await nb.run(nb.cells()[i]); await sleep(20); shown.push(nb.cells()[i].out.textContent); }
+  const shown = [], texts = [];
+  for (let i = 0; i < HTML.length; i++) { await nb.run(nb.cells()[i]); await sleep(20); shown.push(nb.cells()[i].out.textContent); texts.push(nb.outputText(nb.cells()[i].out)); }
+  // (and HTML with no text form, or none of its own)
+  const htmlText = [undefined, " ", "<foo.Bar object at 0x7f00Ab>", "<__main__.C at 0x7f0000001020>", "<__main__.f.<locals>.T at 0x7f00000017e0>", "<IPython.core.display.Caf\u00e9 object>", "<b> object>"].map((plain) => { const box = root.appendChild(document.createElement("div")); nb.output.display(box, { "text/html": HTML[1]["text/html"], ...(plain === undefined ? {} : { "text/plain": plain }) }, {}); const t = nb.outputText(box); box.remove(); return t; });
+  // (a large table, with and without a text form; many outputs in one cell; one long line, cut inside a surrogate pair)
+  const textOf = (...bundles) => { const box = root.appendChild(document.createElement("div")); for (const b of bundles) nb.output.display(box, b, {}); const t = [nb.outputText(box), nb.outputText(box, Infinity)]; box.remove(); return t; };
+  const rows = Array.from({ length: 5000 }, (_, i) => `row ${i}`);
+  const longText = {
+    plain: textOf({ "text/html": "<b>t</b>", "text/plain": rows.join("\n") }), shown: textOf({ "text/html": `<table>${rows.map((x) => `<tr><td>${x}`).join("")}</table>` }),
+    many: textOf(...Array.from({ length: 30 }, (_, i) => ({ "text/html": "<b>t</b>", "text/plain": `${i}:`.padEnd(1000, "x") }))),
+    line: textOf({ "text/html": "<b>t</b>", "text/plain": "a" + "\u{1f600}".repeat(12000) + "b" }), exact: textOf({ "text/html": "<b>t</b>", "text/plain": "y".repeat(10000) }),
+    emoji: textOf({ "text/html": "<b>t</b>", "text/plain": "\u{1f600}".repeat(10000) }),
+  };
+  // (an output whose cell is hidden, or that isn't in the page: a board's item out of view)
+  const hidden = ["", "none", "out"].map((how) => {
+    const box = root.appendChild(document.createElement("div"));
+    nb.output.display(box, { "text/html": HTML[1]["text/html"] }, {});
+    nb.output.display(box, { "text/html": '<span style="display:none">omitted</span>A<br>B' }, {});
+    if (how === "none") box.style.display = "none";
+    if (how === "out") box.remove();
+    const n = document.body.children.length, t = nb.outputText(box);
+    if (document.body.children.length !== n) return "left in the page";
+    box.remove();
+    return t;
+  });
   await nb.saved();
   const snap = nb.snapshot(), rec = await get(w.main, "notebooks", id);
   const exported = IP.fromFile("saved.ipynb", IP.toIpynb(snap));
@@ -56,7 +79,8 @@ window.run = async () => {
   const marked = await at({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }, { sagebrush: { hostOutputs: true }, tags: ["c"] });
   // (only exactly true marks a cell)
   const notTrue = await at({}, { sagebrush: { hostOutputs: "yes" } });
-  // (F1: a synced copy merges metadata and outputs separately; the host mark goes with whichever outputs are kept)
+  // (F1: a synced copy merges metadata and outputs separately; the host mark goes with whichever outputs are kept. First
+  //  a replacement (keepLocal false), whose metadata, once named, is the cell's: its mark, or none)
   const doc = (cellMeta, html, code = "") => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code, ...(cellMeta ? { metadata: cellMeta } : {}), outputs: [{ output_type: "display_data", data: { "text/html": html, "text/plain": "h" }, metadata: {} }] }] });
   const HOSTED = '<b id="hostmark">h</b>';
   nb2.load(doc({ sagebrush: { hostOutputs: true } }, HOSTED));
@@ -219,6 +243,24 @@ window.run = async () => {
   mathEl.sbOutputs = [{ id: "o1", kind: "math", body: "\\frac{1}{2}" }];
   mathBox.append(mathEl);
   const mathText = nb2.outputText(mathBox);
+  // (a remote kernel's HTML outputs: their text forms in one limit, as those drawn in this page; its Markdown, no limit)
+  const hostTextOf = async (...bundles) => {
+    nb2.load({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "t", metadata: { sagebrush: { hostOutputs: true } }, outputs: bundles.map((data) => ({ output_type: "display_data", data, metadata: {} })) }] });
+    await sleep(50);
+    const box = nb2.cells()[0].out;
+    return { hosts: box.querySelectorAll("sb-host-output").length, text: nb2.outputText(box), full: nb2.outputText(box, Infinity), saved: J(nb2.snapshot().cells[0].outputs.map((o) => o.data)) === J(bundles) };
+  };
+  // (as a remote kernel's event brings it, its text a list of lines)
+  const liveText = (data) => { const box = root2.appendChild(document.createElement("div")); nb2.output.display(box, data, {}, false, true); const t = [box.querySelectorAll("sb-host-output").length, nb2.outputText(box)]; box.remove(); return t; };
+  const hostLong = {
+    list: liveText({ "text/html": "<b>t</b>", "text/plain": ["x".repeat(6000), "y".repeat(6000)] }), listMarkdown: liveText({ "text/markdown": "m", "text/plain": ["a\n", "b"] }),
+    plain: await hostTextOf({ "text/html": "<b>t</b>", "text/plain": rows.join("\n") }),
+    many: await hostTextOf(...Array.from({ length: 30 }, (_, i) => ({ "text/html": "<b>t</b>", "text/plain": `${i}:`.padEnd(1000, "x") }))),
+    short: await hostTextOf({ "text/html": "<b>t</b>", "text/plain": "one\ntwo" }, { "text/html": "<b>t</b>" }),
+    // (HTML that shows nothing: its Markdown is drawn instead, and takes nothing of the limit)
+    fallback: await hostTextOf({ "text/html": "<div></div>", "text/markdown": "**m**", "text/plain": "m".repeat(12000) }, { "text/html": "<b>t</b>", "text/plain": "END" }),
+    markdown: await hostTextOf({ "text/markdown": "**m**", "text/plain": "m".repeat(12000) }),
+  };
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -226,6 +268,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
+  return { html: HTML, shown, texts, htmlText, longText, hidden, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText, hostLong };
 };
 window.ready = true;

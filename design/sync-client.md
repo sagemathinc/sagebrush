@@ -114,6 +114,15 @@ Its test vectors are JSON, so the server's adoption of it (the auth agent, later
 - A local entry that disappears from the result is never deleted silently: it is kept as a conflict copy, or listed in the Sync panel.
 
 **Emptying Trash:** the server has no such op, so each entry emptied goes as `forget`, which is person-only.
+- **Emptied by a device that was behind (#22856).** B empties its Trash without having read that A brought something in it back. The server deletes it, though it is in place. No text goes with it:
+  - Such deletions (another device's `forget`s) are a page of their own as the log is applied, so each is judged by where the thing was, and by the text it had, at that moment. In place, though the op says `/Trash/…`: the device that emptied its Trash hadn't read the restore.
+  - A device that has it in place, with the bytes it had, keeps it and makes it again: `mkdir` or `adopt` under its own identity, its folder before it. Two devices doing so make it once.
+  - Once another device has made it again as it is here, nothing is left to do, so a later deletion by a device that had read all this stands.
+  - Nothing is made again before the log is read to its end. A write that comes in it later, made from the text here, came back as a copy of its own, so the older text goes, whichever page of the log each is in.
+  - A folder another device made again and then deleted is made again only with something in it that no device had: under its own identity, so it is there once.
+  - A device whose bytes are older than the text deleted doesn't make it again. The file stays deleted until a device that has the text connects.
+  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since. But what the person here has brought back by a `restore` the server hasn't had yet, or had only after the deletion, counts as in place: it stays, and is made again. So does what was in Trash with it, wherever it has been moved here since. A rename alone brings nothing back: what is only renamed goes, once that rename is echoed. An unchanged save says nothing either way, since it is never sent. What was to be made again but was put in Trash here first goes too, once that removal is echoed.
+  - One read of the log may hold the deletion and this device's own ops around it. Their records leave the outbox as the read comes, but it is applied in pages, so until its own page each such op still counts as an intent here, in the view and in a large move's or deletion's replay (kept beside its marker).
 
 **The connection:**
 - one same-origin WebSocket to `/api/sync/v1/account`, authenticated by sharing's session cookie (`__Host-sb_session`);
@@ -221,7 +230,7 @@ Each is an invariant the code must keep, and the schedules its tests must run. *
 
 The record goes when nothing is pending for the identity. Every rule below reads and writes this one record, plus a bounded number of pins. None of them walks the `ops` tail.
 
-**A write's `base`** is the `sha256` of the identity's `allocated` record if it has one, else its hash in the confirmed index. A write that follows an allocated A is therefore based on A, never on an older confirmed Z: A and its successor reach the reducer in that order, and no spurious conflict copy is made (the correctness review).
+**A write's `base`** is the version it was made from: the `sha256` of the bytes it replaced, as its own op recorded it (#22836). It is never the newest version this device has read. Another device's write can come down between an edit and its scan; sent on that one, the edit would replace it with no conflict copy. A device's own A then B still go up in a chain (B replaced A's bytes), so no spurious copy is made. Where the bytes a write replaced never went up (collapsed, held or refused), its base is the version *those* were made from.
 
 **A cap on pinned bytes, without ever refusing a local save** (LIMIT-SC1-R2). A pin on bytes that are still the file's current ones costs nothing extra; only pinned bytes kept apart, as versions, count. That total is kept in the same transactions as the pins, and capped (1 GiB, or less when the browser's quota is smaller: half the estimated free space at the time). A save that would pass the cap does the following, all in its own transaction and all bounded:
 1. **Collapses the identity's unscanned writes:** `collapsed` is set to the previous `latest` seq. That is one record written, whatever the length of the tail. The scan then skips those writes (no records), and sends only the newest, with its `base` as above. At most 32 of their pins are released now, through the pins' `[id, seq]` key range, each one taking its size off the total in the same transaction. The rest are released later, by a cleanup task in pages of 500, one transaction each.
@@ -242,7 +251,7 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 - pruning, `dropVersions` and emptying Trash while A is pinned;
 - an ack accepted before the echo (still pinned until the echo);
 - overwrites with a tiny cap: saves never fail, and the server converges on the current bytes, with no conflict copy, in three vectors:
-  - the server lacks A (refused `missing`; the successor's base is the confirmed hash);
+  - the server lacks A (refused `missing`; the successor's base is A's own);
   - A was uploaded before and its ack lost (accepted; the successor's base is A);
   - another device had uploaded A's bytes (accepted; likewise);
 - **a long offline tail** (50,000 ops across 1,000 files), then 200 overwrites of one file at a 1 MiB cap. Each save reads and writes at most 40 records, counted by an instrumented store, and its longest task stays under 50 ms. The cleanup then drains in pages of 500;
@@ -268,14 +277,15 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 - **Orphans.** Emptying Trash while a file's present bytes are pinned keeps fileBytes[fid], charged as the pin's own (or released and noted if past the cap), and marks it (`sync:orphan:<fid>`). bytesFor reads them through the pin's `storage`, verifying the hash, under the read token. cleanPins sweeps only marked fids that no pin and no entry names; a file's own bytes are never candidates (an entry not yet given its identity would look unnamed).
 - **Pending.** A pending record is `{id, latest, byNs}`.
   - `latest` {seq, by, after} is local and kept across namespaces.
-  - `byNs[ns]` holds that namespace's `allocated` {dseq, sha256, pinned, state}, `acceptedTip`, `held`, `collapsed`, `cutoff` and `successor`. A new namespace's first write inherits no base, held bit or cutoff. A settled state is dropped once its identity's latest op is scanned.
+  - `byNs[ns]` holds that namespace's `allocated` {dseq, sha256, pinned, state}, `acceptedTip`, `held`, `collapsed`, `cutoff`, `successor` and `unsent`. A new namespace's first write inherits no base, held bit or cutoff. A settled state is dropped once its identity's latest op is scanned.
 - **Decisions.** An echo before the ack counts as acceptance. `acceptedTip` goes by dseq, so a late answer for an older record never moves it back.
-- **The base.** A successor's base is:
-  - `allocated.sha256` while that record is undecided or accepted;
-  - else `acceptedTip` (the newest accepted, not yet confirmed);
-  - else the confirmed index's (and, until C3 keeps syncIndex, the op's local base).
-  - So with Z confirmed, A accepted but not echoed, B unpinned and refused `missing`, and C held, C's base is A, never Z.
-  - A write whose bytes equal its base is skipped.
+- **The base** (#22836).
+  - Each write's is its op's own `base`, unless the bytes that names never went up. `unsent` {sha256, base} keeps the newest such write of the identity, with the version it was made from; a write made from it goes up on `unsent.base`.
+  - `unsent` is set when a write is collapsed, held or refused, and dropped once a later write is sent or confirmed, or the server's bytes replace it here.
+  - A successor's base is `unsent.base`: what the held writes were made from.
+  - A write made while another device's version is listed but its bytes aren't down is made from the bytes still here, not from that version. Where none were ever here, or a kept version is restored over the listed one, it is written over that version on purpose, so that is its base.
+  - So with Z confirmed, A accepted but not echoed, B (made from A) unpinned and refused `missing`, and C held, C's base is A, never Z.
+  - A write of the bytes the file already had is no edit, unless those never went up (`unsent`): then it sends them. It is skipped by the scan, and isn't noted as a local intent, so another device's version that comes down meanwhile is shown.
 - **Held successors as durable intents** (the correctness review's schedules 1, 2 and 5; P2).
   - A's decision (accepted, or refused `missing`) clears `held`. In the same transaction it records `successor: {base}`, the base from A's actual answer, and the identity in `sync:<ns>:successors`. It allocates nothing there, so an ack never needs room and the cap is never overrun.
   - A recorded successor gates allocation: no later write of that identity is allocated before it.
@@ -358,7 +368,7 @@ Every local op records `after`: its identity's resulting state, in the same form
    - The work is fixed when `W1` is chosen: at most the ops made during the walk. Continuous edits can't extend it, and no quiet interval is needed.
    - The last replay page, in the same transaction, sets the scan watermark to `W1` and marks the journal `captured`. The journal is then exactly the tree as of `W1`.
 4. **Connect.** The account socket is opened only now. So the `index` the server sends right after `welcome` (it doesn't wait to be asked) is applied to the confirmed index as usual, and the journal stays in the view (layer 2).
-5. **Drain**, top-down from the root through the journal's `byParent` index: parents before their children; a record under a trashed or forgotten ancestor is not adopted. Each page is one transaction, as the outbox has room:
+5. **Drain**, top-down from the root through the journal's `byParent` index: parents before their children; a record under a forgotten ancestor is not adopted. What is under a folder in Trash goes up as well, and the folder's `remove` after all of it (#22984). Each page is one transaction, as the outbox has room:
    - it marks its journal records sent;
    - makes their outbox records, with the next `dseq`s and paths derived from their parents';
    - and hands their pins to those records.
@@ -470,6 +480,7 @@ It holds that reservation until its last large reference is dropped. The same ho
   - It honors `retry_after` when given; else exponential from 1 s to 60 s, with ±20% jitter.
   - The timer is persisted in meta, so reconnects and reloads don't reset it.
   - A whole message refused for `rate` is never resent before its timer.
+  - Downloads run side by side under one timer. A failure stops the queue once every lane has ended, and sets the timer. A download that succeeds beside it doesn't clear that timer, and another failure never shortens a wait the server asked for. A start of the queue asked for while it runs is made after it ends (#22869), under the same timer.
 - **Permanent and transient are kept apart:**
   - `limit` on an item is final for that item: "too large to sync";
   - `storage_full` pauses uploads until the limits change (a new `welcome`) or the person acts;
@@ -510,6 +521,7 @@ The coordinator approved deltas D1 to D4 before the code (Oct 23).
   - Two cases halt sending until step 4's rebuild, the flag saying which:
     - the server's top-level `invalid` "rebuild" (`why: "invalid"`);
     - **a diverged log** (`why: "diverged"`): `welcome.next_dseq` above this namespace's next dseq, an echo that isn't its record's op, or an `order` naming a dseq this device has already decided. This is the case of a workspace restored, or reset with its device kept: step 4's rebuild must also take the server's `next_dseq` as the namespace's next dseq.
+  - **A device ahead of the server** stops for good. `welcome.index_head` is below a seq this device has read or had accepted: the server went back to older data, as after a restore from a backup. It would give the same seqs again, and this device would pass over them. `sync:<ns>:ahead` `{read, head, at}` keeps the stop when the server's log is longer again. How far an unfinished rebuild had read counts too. The connection is ended before it counts as welcomed, and none is made in that namespace again, so nothing is sent, pulled, rebuilt or downloaded. The status is `paused`, never `synced`. The account's state is asked again every 5 minutes (`CLIENT.aheadMs`): a new generation starts anew. A device that comes back only when the log is longer than what it had read isn't stopped by this.
   - No top-level error and no closed socket removes an undecided record. The sender waits for what is in flight, then sends again from the lowest record not accepted, after its timer.
 - **D4. Tests:** the cases (web/workspace/sync-client-cases.js) have two runners, with the same front.
   - Core's web/workspace/test-sync-client-ref.mjs runs them in headless Chrome against core's reference server (web/sync-protocol/reference-server.ts), in process. It skips by name the 2 cases that need the cloud's plan limits (storageFull, tooLarge), saying so for each.
@@ -593,9 +605,9 @@ The coordinator accepted these before the code (Oct 23). They come from what ste
 
 *The reissue journal drains* through the outbox as it has room, at fresh dseqs from `alloc_floor` up, diffed against the (now active) confirmed index. For each identity, in this order:
 - (a) top-down through `byParent` (parents before children):
-  - present locally and absent from the index: `mkdir` for a folder; `adopt` for a data file or document, which syncs as a create. Data files go with their bytes, uploaded first.
+  - present locally and absent from the index: `mkdir` for a folder; `adopt` for a data file or document, which syncs as a create. Data files go with their bytes, uploaded first. Another device may have put a data file there first, unseen here (after "Delete my synced data" every device sends its files anew); the adopt then does nothing. When its echo comes and the server's bytes are others, this device's present ones go up after it as a `write` with no `base`, which keeps both (#22868): a successor, noted in the page's own transaction, before its view. The same bytes: nothing, so a file another device has put in Trash isn't brought back by a device that has it unchanged. With other bytes the edit wins, and the file comes out of Trash. One this device's person has put in Trash, or whose folder they have since the capture, stays there, its bytes in the version history; whose removal it was is asked again when the successor goes up, for another device's can arrive in between. The same goes for a file inside a folder that was already in this person's Trash at the capture (`fromTrash`, noted with its `adopt`, #22984). What is under a folder another device put in Trash goes up at the place it had, with its folder's identity, which brings the folder back if the server doesn't know the file. A first sync never sends a `restore`: the capture says a thing is here, not that the person took it out of Trash.
   - present in both, but another parent or name: `rename`, its `parent` the folder's identity.
-  - another hash: `write`, its `base` the index's hash.
+  - another hash: `write`. The record's `bases` are the versions this device's bytes were made from (#22836). If the index's hash is one of them, it is the write's `base`; if not, the newest of them is, and the server keeps both. With `bases` empty the bytes weren't edited here (a rename, a move): nothing is written, and the index's version is shown. That gives this device's bytes up without a word, so a rebuild says it only if nothing records an edit and the bytes are the server's own (the confirmed index's hash, or this device's last confirmed write). Without `bases` (a first sync, a journal of an earlier build, or any doubt) nothing is known, so both are kept. The record's own hash is never the `base`: a second rebuild before the first's records are taken names it too. Until the journal has drained, the view of a page that comes in reads the edits from it (`sync:<ns>:journal`), so another device's version isn't listed over them. If an earlier write of the file is still in the outbox, that one goes first and is the `base`.
   - trashed locally, not in the index's Trash: `remove`;
 - (b) then, deepest first, identities gone locally but present in the index: `forget`, person-only, as emptying Trash already sends.
 Each journal record goes once, retired by its echo or its refusal (C1). A refusal sets the flag again (D7), and the next rebuild starts from the same rules.
@@ -860,7 +872,13 @@ Where the code settles what the plan left open, or differs from it:
 - **The announce** (plan-sync-rebuilt r3 §4) is sent for every obligation, not only `invalid`. A server without `rebuilt` (core's) answers `invalid` "unknown message": an obligation that needs no reset there (a refusal, a divergence) then completes by the same compare-and-swap, with no new floor; the refusal limit (`invalid`) can't be lifted without the reset, so it halts, stably and said, recorded against its counter so no reconnect rebuilds or sends again (the correctness review's CORR-PR65-IMPL-2).
 - **The journals' drain** goes in rounds over key order. A record goes once its folder has gone. Gone identities (forget) go after every present one, in key order rather than deepest-first: a forget of a folder already forgotten is a no-op on the server.
   - Its position is the journal's own: bound to its generation, and cleared in the transaction that installs a journal (rebuild's `done`, the first sync's capture), so a new journal never inherits another's traversal (the correctness review's CORR-PR65-IMPL-1).
-  - A record under a folder in Trash, gone, or not adopted itself is not adopted.
+  - A record under a folder that is gone is not adopted. What is in Trash goes up in the order it went there (#22984). A journal with something in Trash waits until this device has read the server's log to where it was as it connected: what is sent depends on where the server has things. A queue is made first (records `t:q:<when>` beside the journal's, and `t:at:<path>`, what in the queue had that place). Then in stages, each but the third of its own rounds:
+    - what is in place, but for what now has a place something in the queue had: that waits, so it keeps its name;
+    - each folder in Trash is made at the root, at a name of its own (its name and the start of its identity: free, and never longer than its path in Trash, so what is in it fits), and what is in it is sent;
+    - the queue, one at a time: each is put where it was, in the folder that held it then (put back at its place for this if it is in the queue itself, later), and removed from there. `trashed.from`, where a restore puts it, is then the same on every device. If that folder is there no more, or another device has put it in Trash, it isn't brought back: this one goes to Trash from the root, by its name alone (and out of that folder first, if it is in it there);
+    - what waited. What waits in a folder of the queue goes before that folder does (`todo`), and what the server still has in one goes out of it first, under a name of its own.
+
+    So the server has every file, and the folder can come back on any device with all that was in it. A drain an earlier build began, which had sent the removal already, goes on leaving such files out. While it goes on, other devices may see the folder at the root under that name, and for a moment at its place. What is in Trash on both sides, but elsewhere on the server, with nothing to send, sends a `rename` that no reducer applies (into Trash): its echo gives this device the server's place.
 - **Downloads:** the signed URL is taken from the followed redirect's final URL (`fetch` can't read a 303's Location). A 403 from the files host drops it, and the next attempt asks for a fresh one.
 - **Rebuild pages commit with `durability: "relaxed"`** (clean, capture, view, retire). Each records its own position with its effect, so a page that an OS crash loses (committed to the browser, not yet flushed) is redone from the previous position. A tab's crash loses nothing committed. `done` and the announce's ack keep the default durability.
 - **Requests per transaction:**

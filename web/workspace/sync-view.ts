@@ -21,7 +21,7 @@ import type { SyncEntry, SyncOp } from "./sync-reduce";
 import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
-import { GONE } from "./sync-pins";
+import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
@@ -48,8 +48,19 @@ export function listedSummary(l: Listed): string {
 /** Paths kept in the Sync panel's list, at most. */
 const LISTED_MAX = 100;
 
-/** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity. */
-export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string };
+/** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity.  `bases` (#22836): the
+ * versions a data file's bytes here were made from, oldest first; empty, they weren't edited here (only the server's
+ * version counts); absent, not known (a first sync's, or an earlier build's), so bytes other than the server's are kept
+ * beside them. */
+export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[] };
+/** Versions a journal record names, at most: the first and the newest (one left out only makes a copy). */
+const BASES_MAX = 64;
+/** `bases` with a further edit's base (undefined: that edit made the file, or its base isn't known). */
+export function withBase(bases: string[] | undefined, base: string | undefined): string[] | undefined {
+  if (base === undefined) return bases?.length ? bases : undefined;
+  const all = [...(bases ?? []).filter((b) => b !== base), base];
+  return all.length > BASES_MAX ? [all[0], ...all.slice(1 - BASES_MAX)] : all;
+}
 type State = Pick<OpAfter, "parent" | "name" | "kind" | "sha256" | "size" | "trashed"> | null;
 type View = { kind: "entry"; e: SyncEntry } | { kind: "gone" } | { kind: "none" };
 /** Why an identity is in the Sync panel's list. */
@@ -112,17 +123,20 @@ async function prefetchIds(tx: IDBTransaction, ns: string, prefix: string, journ
 }
 
 /** One identity's local intents (C3's layers, by key): its outbox records, its journal record, its pending state. */
-async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number) {
+async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number, coming?: SyncOp[]) {
   const here = inRange(pre, id);
   const out0 = here ? (pre!.out.get(id) ?? []) : ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[]);
-  const out = replacedBelow === undefined ? out0 : out0.filter((r) => r.dseq >= replacedBelow);
+  const out: Pick<OutboxRecord, "dseq" | "op">[] = replacedBelow === undefined ? [...out0] : out0.filter((r) => r.dseq >= replacedBelow);
+  if (coming) for (const op of coming) if (!out.some((r) => r.dseq === op.dseq)) out.push({ dseq: op.dseq, op: op as unknown as OutboxRecord["op"] });
   const j = here ? pre!.j.get(id) : ((await req(tx.objectStore("adoptJournal").get([journalNs, id]))) as JournalRecord | undefined);
   const p = here ? pre!.pend.get(id) : ((await req(tx.objectStore("pending").get(id))) as Pending | undefined);
   const st = p?.byNs?.[ns];
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
-  const any = out.length > 0 || !!journal || !!st?.held || !!st?.successor || !!unscanned;
-  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any };
+  const own = out.length > 0 || !!st?.held || !!st?.successor || !!st?.again || !!unscanned, any = own || !!journal;
+  // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
+  // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
+  return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
 }
 
 export type ViewContext = {
@@ -134,8 +148,12 @@ export type ViewContext = {
   ns: string;
   /** the confirmed index the view is over (the active generation, or a rebuild's just committed) */
   store: Store;
-  /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's) */
+  /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
+   * draining now */
   journalNs?: string;
+  /** this device's own ops still to come in the read this page is of (sync-confirmed.ts): their records left the outbox as
+   * the read came, and until their own page they are what they were there, intents */
+  coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
   /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
@@ -170,15 +188,18 @@ export async function viewer(c: ViewContext) {
   const guard = (p: string) => { if (ev.ms.conflicts(p)) throw busyError(); };
   const breathe = breather(tx);
   const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;
-  const journalNs = c.journalNs ?? ns;
+  // (the journal still draining, a rebuild's or the first sync's: until it has, a page that comes in finds this device's
+  // edits there and nowhere else (#22836))
+  const journalNs = c.journalNs ?? ((await req(meta.get(`sync:${ns}:journal`))) as string | undefined) ?? ns;
   const now = c.now ?? Date.now();
   const ops: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [];
   let synthSeq = 2 ** 52;
   const pre = c.range ? await prefetch(tx, ns, c.range.prefix, journalNs, c.range.lo, c.range.hi, ev) : c.prefetch ? await prefetchIds(tx, ns, c.prefetch.prefix, journalNs, c.prefetch.ids, ev, c.prefetch.rows) : undefined;
   // (an identity's intents read once a page: a folder's are asked for by each of its entries' reductions)
-  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>();
+  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>(), coming = new Map<string, SyncOp[]>();
+  for (const o of c.coming ?? []) { const id = o.fid ?? o.ref; if (id) coming.set(id, [...(coming.get(id) ?? []), o]); }
   const intents = async (tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, below?: number) => {
-    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below));
+    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below, coming.get(id)));
     return seen.get(id)!;
   };
   // (the confirmed index doesn't change while a view is applied (the view writes entries): what it answers is kept
@@ -247,10 +268,24 @@ export async function viewer(c: ViewContext) {
     return [];
   };
 
+  /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view if either is in Trash: the
+   * folder's removal or restore may be still to go, and what is in it goes with it (#22984).  Each folder once a page. */
+  const inViews = new Map<string, Promise<View>>();
+  const inFolder = async (v: View, local: Entry | undefined): Promise<View> => {
+    if (v.kind !== "entry" || !local || v.e.trashed || local.trashed || !(within(local.path, TRASH) || within(v.e.path, TRASH))) return v;
+    const f = await folderAt(parentOf(local.path)), was = f?.ident ? await store.byId(f.ident) : undefined;
+    // (only in the folder it is in there too)
+    if (!f?.ident || !was || parentOf(v.e.path) !== was.path) return v;
+    if (!inViews.has(f.ident)) inViews.set(f.ident, viewOf(f.ident, f).then((x) => x.v));
+    const up = await inViews.get(f.ident)!;
+    return up.kind === "entry" && up.e.path !== was.path ? { kind: "entry", e: { ...v.e, path: join(up.e.path, nameOf(v.e.path)) } } : v;
+  };
+
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
-  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean }> => {
+  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
     const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
-    if (!mine.any) return { v: await confirmedOf(id), intent: false };
+    if (!mine.any) return { v: await inFolder(await confirmedOf(id), local), intent: false, content: false, unsent: mine.unsent };
+    let content = mine.content;
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
     const base = new PartialIndex();
@@ -263,21 +298,35 @@ export async function viewer(c: ViewContext) {
     }
     chain.push([id, local]);
     try {
+      const each: [string, Entry | undefined, typeof mine][] = [];
       for (const [x, e] of chain) {
         const m = x === id ? mine : await intents(tx, ns, scanned, x, journalNs, pre, c.replacedBelow);
-        if (!m.any) continue;
-        const layer: SyncOp[] = m.out.map((r) => ({ ...r.op, seq: synthSeq++, device: w.device }) as SyncOp);
-        for (const op of layer) await runOp(base, store, op, { alone: true });
+        if (m.any) each.push([x, e, m]);
+      }
+      // (nor are the bytes of one in a folder in Trash here kept, unless known to be an edit: as one in Trash itself.  By the
+      // journal's own folders: one that another device moved in there since isn't meant)
+      if (content && !mine.own && !mine.journal?.bases) {
+        for (let p = mine.journal?.parent; p; ) {
+          const up = chain.some(([x]) => x === p) ? (await intents(tx, ns, scanned, p, journalNs, pre, c.replacedBelow)).record : undefined;
+          if (up?.trashed) content = false;
+          p = up?.trashed ? undefined : up?.parent;
+        }
+      }
+      // (their records in the order they were made: a folder's removal comes after what was put in it before (#22984))
+      for (const r of each.flatMap(([, , m]) => m.out).sort((a, b) => a.dseq - b.dseq)) await runOp(base, store, { ...r.op, seq: synthSeq++, device: w.device } as SyncOp, { alone: true });
+      for (const [x, e, m] of each) {
         if (m.journal) for (const op of await synth(base, x, m.journal.gone ? null : m.journal, e)) await runOp(base, store, op, { alone: true });
         if (m.unscanned && m.unscanned.after !== undefined && m.unscanned.movedAt !== undefined && (scanned === undefined || m.unscanned.movedAt > scanned)) for (const op of await synth(base, x, m.unscanned.after, e)) await runOp(base, store, op, { alone: true });
       }
+      // (a folder in Trash whose removal is still to go, after what is in it: there again, whatever brought it back)
+      for (const [x, e, m] of each) if (x !== id && m.journal?.trashed && !(m.unscanned?.movedAt !== undefined && m.unscanned.movedAt > (scanned ?? 0))) for (const op of await synth(base, x, m.journal, e)) await runOp(base, store, op, { alone: true });
     } catch (err) {
       if (!(err instanceof Halt)) throw err;
-      return { v: { kind: "none" }, intent: true };
+      return { v: { kind: "none" }, intent: true, content };
     }
     const e = await entryIn(base, store, id);
-    if (e) return { v: { kind: "entry", e }, intent: true };
-    return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true };
+    if (e) return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+    return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true, content };
   };
 
   return { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, store, entryOf, confirmedOf, folders, folderAt, viewOf };
@@ -293,7 +342,7 @@ export type ViewOf = Awaited<ReturnType<Viewer["viewOf"]>>;
 export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<{ ops: Op[]; gone: Entry[]; listed: [string, ListedWhy][]; renamed: SyncRenamed[] }> {
   const { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, entryOf, folders, folderAt, viewOf } = await viewer(c);
   // ---- the views, computed before anything changes
-  type Item = { id: string; e?: Entry; v: View; intent: boolean };
+  type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean; unsent?: string };
   const items = new Map<string, Item>();
   for (const id of ids) {
     if (items.has(id) || c.large?.deferred?.(id)) continue;
@@ -349,6 +398,9 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     return true;
   };
   for (const it of items.values()) if (it.e && it.v.kind === "entry" && it.v.e.path !== it.e.path && !(await large(it))) await lift(it, it.v.e.path);
+  // (one that is at its place, but in a folder that moves on: at that place still, in the one that has the name now)
+  const staying = (top?: string) => [...items.values()].filter((it) => it.e && it.v.kind === "entry" && it.v.e.path === it.e.path && moved.has(it.id) && lifted.has(it.e.path) && !tops.has(it.e.path) && (top === undefined || it.e.path.startsWith(top + "/")));
+  for (const it of staying()) tops.set(it.e!.path, { item: it, to: it.e!.path });
   // (a descendant whose new path is exactly where its moved folder takes it is carried by that folder, not placed
   // (or logged) on its own: a remote move of a 100,000-entry folder is one change here, as the workspace's own is)
   for (const [old, t] of [...tops]) {
@@ -400,9 +452,16 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       // (the entry in the way: recomputed (its view may move it on); one that stays makes this one a copy beside it)
       const oid = occ.ident;
       let moved = false;
-      if (oid && !items.has(oid)) {
-        const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
+      // (one recomputed in this page already: only if it has no place on the server, for the same)
+      const known = oid ? items.get(oid) : undefined;
+      if (oid && (!known || (known.v.kind !== "entry" && known.intent))) {
+        const it: Item = known ?? { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
+        // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
+        if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {
+          const aside = await freeIn(occ.path);
+          if (aside) it.v = { kind: "entry", e: { id: oid, path: aside, kind: occ.kind, ...(occ.kind !== "file" && occ.kind !== "folder" ? { ref: oid } : { fid: occ.fid }), ...(occ.kind === "file" ? { sha256: occ.sha256, size: occ.size } : {}), created: occ.created, updated: occ.updated } as SyncEntry };
+        }
         if (it.v.kind === "entry" && keyOf(it.v.e.path) !== keyOf(occ.path)) {
           if (await large(it)) {
             // (a large occupant moving on: a debt; it stays, so this one is placed beside it below)
@@ -410,6 +469,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
           await lift(it, it.v.e.path);
           const at = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(it.v.kind === "entry" ? it.v.e.path : "/"));
           queue.splice(at < 0 ? queue.length : at, 0, { item: it, to: it.v.e.path, old: occ.path });
+          // (what is in it but has its place here, in the one that takes the name: after that one; shallowest first)
+          for (const x of staying(occ.path).sort((p, q) => depth(p.e!.path) - depth(q.e!.path))) {
+            const old = x.e!.path, up = [...tops.keys()].filter((p) => old.startsWith(p + "/")).sort((p, q) => q.length - p.length)[0];
+            if (up !== occ.path && tops.get(up)!.to + old.slice(up.length) === old) continue;
+            tops.set(old, { item: x, to: old });
+            const after = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(old));
+            queue.splice(after < 0 ? queue.length : after, 0, { item: x, to: old, old });
+          }
           moved = true;
           }
         }
@@ -455,7 +522,7 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     const n: Entry = { ...e, path: to, nkey: nkeyOf(to), updated: now, ...(e.kind === "file" && e.ref !== null ? { ref: to } : {}) };
     if (v.trashed) n.trashed = { from: v.trashed.from, at: v.trashed.at };
     else delete n.trashed;
-    if (!item.intent) contentOf(n, v);
+    if (!item.content) contentOf(n, v);
     // (this device's own, asked for at `old`, placed at another name in the same folder: renamed by the shared reducer
     // (another device has that name), said on the row and listed, P0 #1 (b1).  Known by this device's own adopt or
     // create in the page; or, when the move comes in a later page, by its shape: the same folder
@@ -496,7 +563,13 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
   const lease = await liveLease(meta);
   const rest = [...items.values()].sort((a, b) => depth(b.e?.path ?? "/") - depth(a.e?.path ?? "/"));
   for (const it of rest) {
-    if (!it.e || it.intent || deferred.has(it.id)) continue;
+    // (#22836: a write that never went up, refused here, whose bytes the server has all the same: what is made from them
+    // is made from the server's version)
+    if (it.unsent && !it.content && it.v.kind === "entry" && it.v.e.sha256 === it.unsent) {
+      const p = await pendingOf(tx, it.id), { unsent: _u, ...state } = stateOf(p, ns);
+      putPending(tx, p, ns, state, (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined);
+    }
+    if (!it.e || (it.intent && (it.content || it.v.kind !== "entry")) || deferred.has(it.id)) continue;
     // (by identity: a moved or carried one's path has changed; one not moved is as read)
     const cur = moved.has(it.id) ? await ev.byIdent(it.id) : it.e;
     if (!cur) continue;
@@ -521,7 +594,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       st.delete(cur.path);
       if (cur.kind === "file" && cur.fid) {
         meta.put(1, GONE + cur.fid);
-        if (cur.migrated && !cur.remote) {
+        // (another device's version listed, its bytes not down yet: this device's own may still be here (#23025))
+        if (cur.migrated) {
           const pin = lease ? await pinOfCurrent(tx, cur.fid, cur.sha256) : undefined;
           if (!pin || !(await charge(tx, pin, { orphan: true }, c.cap))) tx.objectStore("fileBytes").delete(cur.fid);
         }
@@ -539,6 +613,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
   if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
+  if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;
   n.size = v.size ?? 0;
   n.rev = (n.rev ?? 0) + 1;

@@ -44,7 +44,7 @@ import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
 import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
 import type { SyncOp } from "./sync-reduce";
-import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed } from "./sync-fetch";
+import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
 import { accountHash, Bucket, VERSION } from "../sync-protocol/protocol";
 import type { DocSync } from "./doc-sync";
@@ -73,6 +73,9 @@ export const CLIENT = {
   uploadsAtOnce: 2,
   /** the largest single PUT the server takes (share/server.ts MAX_PUT) */
   maxPut: 95 * 2 ** 20,
+  /** (#23025) downloads that wait for room in this browser: asked for again after this long, then twice as
+   * long each time there is still none */
+  roomMs: 60_000,
   /** refusals kept for the Sync panel */
   refusalsKept: 100,
   /** index pages read at most in one slice of a connection (each at most 1,000 ops and 1 MiB: LIMIT-PR58-3);
@@ -97,6 +100,8 @@ export const CLIENT = {
   urlMarginMs: 10_000,
   /** the queue's pause on the daily read budget when the server gives no retry_after (L1) */
   budgetPauseMs: 60 * 60_000,
+  /** stopped ahead of the server: the account's state asked again this often (a new generation starts anew) */
+  aheadMs: 5 * 60_000,
 };
 
 /** The clock the client's timers and pace use (a fake one in tests). */
@@ -259,6 +264,10 @@ type Conn = {
   halted?: string;
   /** (step 5) the outbox stopped at its bound when last looked at */
   full?: boolean;
+  /** a first sync's or a rebuild's journal still has something to send, when last looked at */
+  draining?: boolean;
+  /** a page of the log is being applied, or its end hasn't come yet */
+  reading?: boolean;
   /** the next dseq to send; undefined: from the lowest record not accepted */
   next?: number;
   /** send again from the lowest, once nothing is in flight */
@@ -269,10 +278,14 @@ type Conn = {
   /** the seq the log is read up to on this connection: the newest accepted record awaiting its echo, and (with
    * onIndex) welcome's index_head; only ever raised, by those and by acks' accepted seqs */
   target: number;
+  /** the newest seq this device had read, or had accepted, before this connection's hello: the server's log reached it */
+  read: number;
   /** index pages read in this slice of the connection (hello's and pulls'), at most CLIENT.replayPages */
   pages: number;
   /** an idle pull's discovery (D8b r2): pulls may go past the target, each page raising it, until one ends the log */
   discover?: boolean;
+  /** the server's newest seq, as its welcome had it */
+  head?: number;
   /** welcome's next_dseq: the server's decided prefix (D6's server_next) */
   serverNext?: number;
   /** a rebuild is under way (D6): sending halted, pages read only for it */
@@ -299,7 +312,7 @@ type Conn = {
   end: (why: End) => void;
 };
 // ("stale": the liveness check heard nothing on a socket that looked open: replaced at once, no backoff step)
-type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale";
+type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale" | "ahead";
 
 /** The sync client for workspace `w`: start() runs it until stop(). */
 export class SyncClient {
@@ -320,6 +333,8 @@ export class SyncClient {
   private conn: Conn | null = null;
   private running = false;
   private fetching = false;
+  /** A start asked for while the queue ran (fetchKick). */
+  private fetchAgain = false;
   private again = false;
   private bucket: Bucket;
   /** the retry timers of `timerNs` ("-": before a namespace is known, in memory only) */
@@ -346,7 +361,7 @@ export class SyncClient {
   private dkAdmitting = false;
   private answered: string[] = [];
   /** (tests: what the client did) */
-  readonly stats = { connects: 0, opsMessages: 0, opsSent: 0, checks: 0, puts: 0, putsAtOnce: 0, maxPutsAtOnce: 0, pulls: 0, maxInflight: 0, maxOps: 0, wakesFired: 0, maxWakes: 0, mismatches: 0, blobConflicts: 0, sealedHalt: "" as string, releasesDropped: 0, releaseChecks: 0, releaseCheckFailures: 0, dkCatchUps: 0, docsRefused: 0, pages: 0, readsAtOnce: 0, maxReadsAtOnce: 0, wideReads: 0, rebuildPasses: 0, rebuildPhase: "" as string, rebuildDoneAt: 0, rebuildResumedAt: 0, rebuildError: "" as string, resetUnsupported: 0, deferred: 0, resumed: 0, urls: 0, fetches: 0, fetchesAtOnce: 0, maxFetchesAtOnce: 0, installed: 0, stale: 0, fetchFailed: 0, liveChecks: 0, liveFails: 0, ends: {} as Record<string, number> };
+  readonly stats = { connects: 0, noRoom: 0, opsMessages: 0, opsSent: 0, checks: 0, puts: 0, putsAtOnce: 0, maxPutsAtOnce: 0, pulls: 0, maxInflight: 0, maxOps: 0, wakesFired: 0, maxWakes: 0, mismatches: 0, blobConflicts: 0, sealedHalt: "" as string, releasesDropped: 0, releaseChecks: 0, releaseCheckFailures: 0, dkCatchUps: 0, docsRefused: 0, pages: 0, readsAtOnce: 0, maxReadsAtOnce: 0, wideReads: 0, rebuildPasses: 0, rebuildPhase: "" as string, rebuildDoneAt: 0, rebuildResumedAt: 0, rebuildError: "" as string, resetUnsupported: 0, deferred: 0, resumed: 0, urls: 0, fetches: 0, fetchesAtOnce: 0, maxFetchesAtOnce: 0, installed: 0, stale: 0, fetchFailed: 0, liveChecks: 0, liveFails: 0, ends: {} as Record<string, number> };
 
   constructor(readonly w: Workspace, private opts: ClientOptions = {}) {
     this.clock = opts.clock ?? realClock;
@@ -466,6 +481,10 @@ export class SyncClient {
     this.paused = null;
     await this.metaPut(key(c.ns, "paused"), undefined);
     for (const k of [...this.timers.keys()]) await this.timerOk(c.ns, k as Work);
+    this.roomSince = this.clock.now();
+    // (what waits for room is due, but still known to wait: the room is looked at before anything is downloaded)
+    for (const x of this.w.noRooms.values()) x.next = 0;
+    this.fetchKick(c);
     this.kick();
   }
 
@@ -512,7 +531,7 @@ export class SyncClient {
         const k = d.document + "\u0000" + d.keyEpoch;
         const had = this.dk.get(k);
         if (had && had.ns === ns) return had.p;
-        if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+        if (this.haltIn(ns)) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.haltIn(ns)})`));
         let ok!: (x: KeyDeclaration) => void, no!: (e: Error) => void;
         const p = new Promise<KeyDeclaration>((a, b) => { ok = a; no = b; });
         // (no unhandled rejection when nobody awaits it any more)
@@ -523,6 +542,10 @@ export class SyncClient {
         return p;
       },
     };
+  }
+  /** Why nothing goes on in `ns` here, if it is halted. */
+  private haltIn(ns: string | undefined): string | undefined {
+    return ns !== undefined && ns === this.aheadNs ? "ahead" : this.conn?.ns === ns ? this.conn?.halted : undefined;
   }
   /** (key declarations) the namespace sync runs in now, or "ended" */
   private dkNs(): string {
@@ -537,7 +560,7 @@ export class SyncClient {
   /** One catch-up for every missed exact lookup that waits on it: the log read to its end (refresh), its pages applied.
    * Waits while there is no connection; rejected on a halt or when sync ends. */
   private dkCatchUp(ns: string): Promise<void> {
-    if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+    if (this.haltIn(ns)) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.haltIn(ns)})`));
     if (this.dkCatch?.ns === ns) return this.dkCatch.p;
     const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
     const token = Array.from(bytes, (b) => "0123456789abcdefghijklmnopqrstuvwxyz"[b % 36]).join("");
@@ -609,7 +632,7 @@ export class SyncClient {
 
   debug() {
     const c = this.conn;
-    return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: c?.halted, paused: this.paused };
+    return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: this.haltIn(c?.ns ?? this.status.ns), paused: this.paused };
   }
 
   // ---- the namespace: the account and its generation (D1)
@@ -621,7 +644,8 @@ export class SyncClient {
       if (this.stopped) return null;
       await this.waitTimer(this.timerNs, "connect");
       if (this.stopped) return null;
-      this.say({ state: "connecting" });
+      // (stopped ahead of the server: asked again under that status, which stays until the answer changes it)
+      if (!(this.aheadNs && this.status.state === "paused" && this.status.ns === this.aheadNs)) this.say({ state: "connecting" });
       try {
         // (asked every time: the page's session may be another account's since the last connection, CORR-PR58-1;
         // and the socket and blob requests then carry the account and generation, which the server checks)
@@ -671,7 +695,7 @@ export class SyncClient {
       this.cursorNs = ns;
       this.paused = null;
     }
-    this.say({ state: "waiting", ns });
+    if (this.aheadNs !== ns || this.status.state !== "paused") this.say({ state: "waiting", ns });
     try {
       return await sender(ns, async () => {
         try {
@@ -691,6 +715,19 @@ export class SyncClient {
     }
   }
 
+  /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
+  private aheadNs: string | null = null;
+  /** Ahead of the server (the server went back to older data, as after a restore from a backup): said, and no connection
+   * made, so nothing is sent, read, rebuilt or downloaded in this namespace again.  Returns after CLIENT.aheadMs, for the
+   * account's state to be asked again: a new generation is another namespace, which starts anew. */
+  private async aheadStop(ns: string, ob: Outbox): Promise<End> {
+    this.aheadNs = ns;
+    this.dkFail((n) => n === ns, "halted", "sync stopped here (ahead)");
+    this.say({ state: "paused", ns, waiting: (await ob.status()).count, reason: "the server has older data than this device, as after a restore from a backup. Download what you changed since then, then use Delete my synced data to start again" });
+    await this.sleep(CLIENT.aheadMs);
+    return this.stopped ? "stopped" : "ahead";
+  }
+
   private async connection(ns: string): Promise<End> {
     await this.waitTimer(ns, "connect");
     if (this.stopped) return "stopped";
@@ -708,6 +745,8 @@ export class SyncClient {
     this.opts.onLease?.(lease);
     const ob = new Outbox(this.w, lease);
     ob.sealing = !!this.opts.e2e;
+    ob.behind = () => { const c = this.conn; return !!c && (!!c.reading || this.cursor < c.target); };
+    if (this.aheadNs === ns || (await this.metaGet(key(ns, "ahead"))) !== undefined) return this.aheadStop(ns, ob);
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
     if (this.opts.onIndex) await captureAdoption(this.w, ns);
@@ -725,9 +764,12 @@ export class SyncClient {
     // (with the confirmed index (D5): `request_after` from its durable cursor `apply_after`, lowered to just before
     // the oldest record awaiting its echo; ops at or below apply_after only match echoes, never reduced again)
     // (without it (step 3): from just before the oldest awaiting its echo, else this run's cursor, as before)
+    const place = this.opts.onIndex ? await cursorOf(this.w, ns) : this.cursor;
     const start = this.opts.onIndex
-      ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, await cursorOf(this.w, ns))
+      ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, place)
       : awaiting ? awaiting.lo - 1 : this.cursor;
+    // (how far this device has read, an unfinished rebuild's own reading included: it is this namespace's place once done)
+    const read = Math.max(place, awaiting?.hi ?? 0, this.opts.onIndex ? await passCursor(this.w, ns) : 0);
     // (what pull had verified, as of the durable cursor: read with it, never defaulted below it)
     if (this.opts.onIndex && this.opts.e2e) this.pullState = await this.metaGet(sealedPullKey(ns));
     // (stopped while this connection was being prepared: no socket is opened)
@@ -738,7 +780,7 @@ export class SyncClient {
     return new Promise<End>((done) => {
       let ended = false;
       const c: Conn = {
-        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, pages: 0,
+        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, read, pages: 0,
         have: new Set(), missing: new Set(), final: new Set(), gone: new Set(), chain: Promise.resolve(),
         end: (why) => {
           if (ended) return;
@@ -845,10 +887,21 @@ export class SyncClient {
     // (another generation than the namespace's: a new namespace, read again from the status)
     if (m.generation !== c.generation) return c.end("generation");
     await this.timerOk(c.ns, "connect");
+    // (this device has read, or had accepted, seqs the server's log doesn't reach: the server went back to older data, as
+    // after a restore from a backup.  Seqs are given again there, so what others change now would be passed over here,
+    // unseen, once the log is longer again: kept, so that this device stops for good and never says "synced".  Only
+    // what was known before the hello is compared: another tab may have taken over since, and read further than the log
+    // reached when this welcome was made.  The connection is ended before it counts as welcomed: nothing uses it)
+    if (isNat(m.index_head) && c.read > m.index_head) {
+      this.aheadNs = c.ns;
+      await this.metaPut(key(c.ns, "ahead"), { read: c.read, head: m.index_head, at: this.clock.now() });
+      return c.end("ahead");
+    }
     c.welcomed = true;
     c.serverNext = m.next_dseq;
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
+    if (isNat(m.index_head)) c.head = m.index_head;
     // (a refresh asked for before this connection: read to the log's end on it)
     if (this.barriers.size) c.discover = true;
     // (declares made while there was no connection: their records made now)
@@ -1114,6 +1167,7 @@ export class SyncClient {
       }
       if (found.length) await inTx(this.w.ws, META, "readwrite", async (tx) => { for (const [sha, at] of found) tx.objectStore(META).put(at, addrKey(c.ns, sha)); });
     }
+    c.reading = true;
     if (this.opts.onIndex && ops.length) {
       try {
         // (with the sealing module, every page carries its map, empty or not: the index's references (e2e PR 5d) are kept
@@ -1143,6 +1197,7 @@ export class SyncClient {
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
     this.cursor = last;
+    c.reading = m.more;
     this.pullState = pullAfter;
     // (an idle pull's discovery: each page raises the target; a page that ends the log ends it, D8b r2)
     if (c.discover) {
@@ -1496,6 +1551,7 @@ export class SyncClient {
     }
     const st0 = await c.ob.status();
     c.full = !!st0.full;
+    c.draining = st0.journal;
     if (!c.writable || c.halted) {
       this.showWaiting(c, st0.count);
       return;
@@ -1504,8 +1560,11 @@ export class SyncClient {
     // stays idle until it has drained, so what it makes for ops after W1 comes after the journal's)
     // (one page a run, then what it made is sent: the drain goes on on the next run (kicked again below), so the
     // first records go up at once rather than after the outbox fills)
-    const d = await c.ob.drainJournal();
-    if (d.more && !d.full) this.again = true;
+    const d = await c.ob.drainJournal(!this.opts.onIndex || !!c.largeHalt || this.cursor >= (c.head ?? 0));
+    // (never "synced" while some of it is still to go, though nothing waits in the outbox just now)
+    c.draining = d.more;
+    // (one that waits for the index goes on after the page that ends it, which kicks)
+    if (d.more && !d.full && !d.wait) this.again = true;
     // (the scan: local changes made into records, as the outbox has room)
     await c.ob.scan();
     if (c.resync) {
@@ -1529,7 +1588,7 @@ export class SyncClient {
         const st = await c.ob.status();
         // (synced only once every op logged here is scanned: one logged since this run's scan is the next run's)
         const caughtUp = (st.scanned ?? 0) >= (await this.w.lastSeq());
-        if (opsInFlight === 0 && st.count === 0 && caughtUp) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
+        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
         else this.showWaiting(c, st.count);
         return;
       }
@@ -1610,7 +1669,8 @@ export class SyncClient {
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
     if (c.halted) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.halted === "diverged" ? "this device's changes need a rebuild" : "the server asks for a rebuild" });
     if (this.paused) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "storage full", ...(this.paused.until ? { resumesAt: this.paused.until } : {}) });
-    this.say({ state: count ? "syncing" : "synced", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), ...(count ? {} : { lastSynced: this.clock.now() }), ...(c.full ? { full: true } : {}) });
+    const busy = count > 0 || c.draining;
+    this.say({ state: busy ? "syncing" : "synced", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), ...(busy ? {} : { lastSynced: this.clock.now() }), ...(c.full ? { full: true } : {}) });
   }
 
   // ---- blobs (§5.4, L2, L4)
@@ -1904,17 +1964,35 @@ export class SyncClient {
 
   // ---- downloads (C5, L1, L2, D9: sync-fetch.ts)
 
-  /** The fetch queue run, if it isn't running: lanes of at most CLIENT.downloadsAtOnce, each item reserved first. */
+  /** What waited for room before this isn't waiting any more: the person asked to go on (resume). */
+  private roomSince = 0;
+  /** The fetch queue run: lanes of at most CLIENT.downloadsAtOnce, each item reserved first.  Asked for while it runs, it
+   * runs once more after (#22869): the run going on may be a connection's that has ended, or end at another file's
+   * failure, and then nothing else would start the queue for the files it left. */
   private fetchKick(c: Conn) {
-    if (!this.opts.onIndex || this.fetching || this.conn !== c) return;
+    if (!this.opts.onIndex || this.conn !== c) return;
+    if (this.fetching) {
+      this.fetchAgain = true;
+      return;
+    }
     this.fetching = true;
+    this.fetchAgain = false;
     void (async () => {
+      let broke = false;
       try {
         await this.fetchQueue(c);
       } catch (e) {
+        broke = true;
         if (!(e instanceof Fenced)) console.warn("sync: downloads:", e);
       } finally {
         this.fetching = false;
+        // (whatever ended the run: what waits for room has its own time, but never one before the downloads' own wait or
+        // pause ends, nor at once after a run that threw: nothing would be asked for, over and over)
+        if (this.conn === c && this.w.noRooms.size) {
+          const next = Math.min(...[...this.w.noRooms.values()].map((x) => x.next));
+          this.wake(c, "fetchRoom", Math.max(next, this.wakes.get("fetch")?.at ?? 0, this.wakes.get("fetchPause")?.at ?? 0, broke ? this.clock.now() + CLIENT.roomMs : 0), () => this.fetchKick(c));
+        } else if (this.conn === c) this.unwake("fetchRoom");
+        if (this.fetchAgain && this.conn && !this.stopped) this.fetchKick(this.conn);
       }
     })();
   }
@@ -1928,13 +2006,38 @@ export class SyncClient {
       if (pause) await this.metaPut(pauseKey(c.ns), undefined);
       const left = this.left(c.ns, "fetch");
       if (left > 0) return this.wake(c, "fetch", this.clock.now() + left, () => this.fetchKick(c));
-      const items = await queued(this.w, c.ns, CLIENT.downloadsAtOnce * 4);
+      const items = await queued(this.w, c.ns, CLIENT.downloadsAtOnce * 4, this.w.noRooms, this.clock.now(), this.roomSince);
       if (!items.length) return;
-      let at = 0, stop = false;
+      let at = 0, stop = false, fenced: Fenced | undefined;
       const lanes = Array.from({ length: Math.min(CLIENT.downloadsAtOnce, items.length) }, async () => {
-        while (!stop && at < items.length && this.conn === c) if ((await this.fetchOne(c, items[at++])) === "wait") stop = true;
+        while (!stop && at < items.length && this.conn === c) {
+          const it = items[at++];
+          try {
+            if ((await this.fetchOne(c, it)) === "wait") stop = true;
+          } catch (e) {
+            if (e instanceof NoRoom) {
+              // (it waits by itself, said on its row; the others go on.  Each time twice as long, up to two hours: the browser
+              // may say there is room, and one be downloaded only to find none)
+              const n = Math.min(it.room ?? 0, 7), room = { n: n + 1, next: this.clock.now() + CLIENT.roomMs * 2 ** n };
+              const why = "there is no room in this browser for both versions; it goes on once there is";
+              this.w.noRooms.set(it.fid, { sha256: it.sha256, rev: it.rev, ...room, note: { why, at: Date.now(), room } });
+              this.stats.noRoom++;
+              await noteFetchFailed(this.w, c.ns, it, why, room).catch(() => {});
+              continue;
+            }
+            // (a file that couldn't be stored fails as one that couldn't be read does: tried again under the timer.  Kept
+            // in its lane: a run ends when every lane has, so two runs never add up to more lanes than the limit)
+            stop = true;
+            if (e instanceof Fenced) fenced = e;
+            else {
+              console.warn("sync: a download:", e);
+              await this.fetchFail(c, it, undefined, "the download couldn't be stored in this browser").catch((x) => console.warn("sync: a download:", x));
+            }
+          }
+        }
       });
       await Promise.all(lanes);
+      if (fenced) throw fenced;
       if (stop) return;
     }
   }
@@ -1965,11 +2068,16 @@ export class SyncClient {
       await finalize(this.w, c.ns, it, "too large to sync");
       return "done";
     }
-    const need = sealed ? wire * SEALED_COPIES : it.size * COPIES;
+    // (and what this device has of it, which is read to be kept as a version before it is replaced)
+    const need = (sealed ? wire * SEALED_COPIES : it.size * COPIES) + (it.had ?? 0) * COPIES;
     const token = await reserve(need);
     try {
       if (this.conn !== c) return "wait";
       if (token.n < need) throw new Error("sync: a reservation that doesn't cover a download");
+      if (it.room) {
+        await makeRoom(this.w, it);
+        if (this.conn !== c) return "wait";
+      }
       this.stats.fetches++;
       this.stats.fetchesAtOnce++;
       this.stats.maxFetchesAtOnce = Math.max(this.stats.maxFetchesAtOnce, this.stats.fetchesAtOnce);
@@ -1989,7 +2097,8 @@ export class SyncClient {
           res = await this.fetch(this.origin + path, { credentials: "same-origin", redirect: "follow" });
           if (res.redirected && res.url) {
             const exp = Number(new URL(res.url).searchParams.get("exp"));
-            if (Number.isSafeInteger(exp)) await keepUrl(this.w, c.ns, it, res.url, exp);
+            // (a browser too full to keep it: asked for anew next time)
+            if (Number.isSafeInteger(exp)) await keepUrl(this.w, c.ns, it, res.url, exp).catch(() => {});
           }
         }
       } catch {
@@ -2006,7 +2115,10 @@ export class SyncClient {
         const ra = isNat(body.retry_after) ? body.retry_after : h && /^\d{1,7}$/.test(h) ? Number(h) * 1000 : undefined;
         // (the URL's request refused for the budget: the whole queue paused, durably (L1))
         if (fromSite && (res.status === 429 || body.error === "rate")) {
-          await this.metaPut(pauseKey(c.ns), { until: this.clock.now() + (ra ?? CLIENT.budgetPauseMs) });
+          const was = await this.metaGet<{ until: number }>(pauseKey(c.ns));
+          const until = Math.max(was?.until ?? 0, this.clock.now() + (ra ?? CLIENT.budgetPauseMs));
+          await this.metaPut(pauseKey(c.ns), { until });
+          this.wake(c, "fetchPause", until, () => this.fetchKick(c));
           return "wait";
         }
         if (fromSite && (res.status === 401 || (res.status === 409 && body.error === "conflict"))) {
@@ -2038,9 +2150,11 @@ export class SyncClient {
       const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)));
       if (sha !== it.sha256) return this.fetchFail(c, it, undefined, "the bytes downloaded weren't the file's");
       const out = await install(this.w, c.ns, it, bytes);
+      // (there is room again: the others that wait for it, now)
+      if (this.w.noRooms.delete(it.fid) || it.room) for (const x of this.w.noRooms.values()) x.next = 0;
       if (out === "installed") this.stats.installed++;
       else this.stats.stale++;
-      await this.timerOk(c.ns, "fetch");
+      await this.fetchOk(c.ns);
       return "done";
     } finally {
       token();
@@ -2071,11 +2185,23 @@ export class SyncClient {
     return n === size ? out : null;
   }
 
+  /** A download done: the retry timer ended, unless a failure beside it set one that is still to come (nothing is asked
+   * for while one runs, so it is of this run): that wait stands, its next one starting over from the first step. */
+  private async fetchOk(ns: string) {
+    const t = ns === this.timerNs ? this.timers.get("fetch") : undefined;
+    if (!t || t.at <= this.clock.now()) return this.timerOk(ns, "fetch");
+    if (t.n === 1) return;
+    const first = { ...t, n: 1 };
+    this.timers.set("fetch", first);
+    if (ns !== "-") await this.metaPut(key(ns, "retry:fetch"), first);
+  }
+
   private async fetchFail(c: Conn, it: FetchItem, ra?: number, why?: string): Promise<"wait"> {
     this.stats.fetchFailed++;
     // (said on the file's row, B5: never "on another device" in silence while its downloads fail)
     if (why) await noteFetchFailed(this.w, c.ns, it, why).catch(() => {});
-    const at = await this.timerFail(c.ns, "fetch", ra);
+    // (the wait set also where the browser is too full to keep it)
+    const at = await this.timerFail(c.ns, "fetch", ra).catch(() => this.timers.get("fetch")?.at ?? this.clock.now() + CLIENT.roomMs);
     this.wake(c, "fetch", at, () => this.fetchKick(c));
     return "wait";
   }
@@ -2266,7 +2392,8 @@ export class SyncClient {
   private largeKick(c: Conn) {
     c.chain = c.chain.then(async () => {
       if (this.conn !== c) return;
-      await this.largeWork(c);
+      // (what it kept to be made again goes up now)
+      if (await this.largeWork(c)) this.kick();
     }).catch((e) => console.warn("sync: a large move:", e));
   }
   /** The pending large-move work run to its end: true; stopped (stuck, failed, late), the pages held and said: false. */
@@ -2467,7 +2594,9 @@ export class SyncClient {
     const cap = kind === "connect" && (this.opts.net ?? browserNet).online() ? Math.min(max, onlineMax) : max;
     const base = Math.min(cap, min * 2 ** (n - 1));
     const ms = retryAfter !== undefined ? retryAfter : Math.round(base * (1 + (this.clock.random() * 2 - 1) * jitter));
-    const t: Timer = { at: this.clock.now() + ms, n, ...(retryAfter !== undefined ? { server: true as const } : {}) };
+    let t: Timer = { at: this.clock.now() + ms, n, ...(retryAfter !== undefined ? { server: true as const } : {}) };
+    // (downloads run side by side: one's failure never shortens the wait the server asked another for)
+    if (kind === "fetch" && prev?.server && prev.at > t.at) t = { at: prev.at, n, server: true };
     if (ns === this.timerNs) {
       this.timers.set(kind, t);
       if (ns !== "-") await this.metaPut(key(ns, "retry:" + kind), t);

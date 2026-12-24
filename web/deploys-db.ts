@@ -1,5 +1,5 @@
 // The site's /deploys.json (format sagebrush-deploys-1, read by web/deploys.ts), from the share database's tables
-// site_deploys and change_notes (web/share/migrations/0023_site_changes.sql), which the deploy workflow fills
+// site_deploys and change_notes (web/share/migrations/0024_site_changes.sql), which the deploy workflow fills
 // (web/cloud/deploy/site-changes.mjs).  Read-only, and public: only what the tables hold for the page is in it.
 //
 //   deploysFile(db, brief)       -> the file's object: the newest 100 deploys; brief: without their pull requests, for

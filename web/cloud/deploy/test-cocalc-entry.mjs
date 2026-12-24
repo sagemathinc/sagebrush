@@ -101,7 +101,7 @@ echo "Deployed"
 const TOKEN = "fake-token-for-the-test-0123456789";
 function tree(config = filled) {
   const root = mkdtempSync(join(tmpdir(), "cocalc-entry-"));
-  for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs"]) {
+  for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs", "web/cloud/deploy/refuse-test-build.mjs"]) {
     mkdirSync(join(root, f, ".."), { recursive: true });
     cpSync(join(repo, f), join(root, f));
   }
@@ -115,6 +115,7 @@ function tree(config = filled) {
   chmodSync(join(root, "web/cocalc-entry-worker/node_modules/.bin/wrangler"), 0o755);
   mkdirSync(join(root, "web/dist-cocalc"), { recursive: true });
   writeFileSync(join(root, "web/dist-cocalc/index.html"), "<head>");
+  writeFileSync(join(root, "web/dist-cocalc/version.json"), JSON.stringify({ core: "e".repeat(40), testHooks: false }));
   return root;
 }
 function run(root, step, target, scen, env = {}) {
@@ -243,6 +244,20 @@ test("preflight: a Worker last deployed from the dashboard: wrangler's own reads
     assert.match(bad.out, /last deployed from the dashboard.*custom domains.*Nothing was deployed/);
     assert.doesNotMatch(bad.out, /preflight ok: the route/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("deploy: a test build (version.json testHooks true) or a site with no version.json is refused before wrangler runs", () => {
+  for (const [what, version] of [["a test build", { core: "e".repeat(40), testHooks: true }], ["no version.json", null]]) {
+    const root = tree();
+    try {
+      if (version) writeFileSync(join(root, "web/dist-cocalc/version.json"), JSON.stringify(version));
+      else rmSync(join(root, "web/dist-cocalc/version.json"));
+      const r = run(root, "deploy", "dev", "ok");
+      assert.equal(r.status, 1, `${what}: ${r.out}`);
+      assert.match(r.out, version ? /testHooks true: a test build/ : /version\.json isn't there/, what);
+      assert.match(r.out, /web\/dist-cocalc is refused \(a test build, or no version\.json\): never deployed/, what);
+      assert.doesNotMatch(r.out, /Deployed|deploy ok/, `${what}: wrangler ran`);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
 });
 test("deploy: the log scanned before it is printed (a log holding the token withheld); the route checked after, loudly", () => {
   const root = tree();
