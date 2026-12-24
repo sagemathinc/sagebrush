@@ -7,7 +7,7 @@
 // host paired again in the same page; Forget in the classic UI.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-more.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -125,6 +125,17 @@ try {
   await pairUp();
   await say("the first chat");
   const A = await made();
+
+  // ---- a chat there has no notes: none is offered; a message too long to be sent: said, and a file of it instead
+  await click("#send-mode");
+  ok("HM-no-note", await ev(`document.querySelector("#send-primary").checkVisibility() && !document.querySelector("#note").checkVisibility()`), "the send menu offers no note in a chat there", await ev(text("#send-menu")));
+  await click("#send-mode");
+  const long = `start ${"word ".repeat(14_000)}end`, toastSays = text("#toast");
+  await say(long);
+  ok("HM-too-long", await seen(`/This message has 70,009 characters; at most 64,000 can be sent\\./.test(${toastSays})`, 5000) && said(A).length === 1 && /start/.test(await ev(`document.querySelector("#editor textarea")?.value ?? ${inBox}`)), "a message too long: how long it is and may be is said, and it stays in its box", { toast: await ev(toastSays), said: said(A).length });
+  await click("#toast .toast-act");
+  ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
+  await empty();
 
   // ---- a model the host refuses: the message never runs with another
   await newThere();
