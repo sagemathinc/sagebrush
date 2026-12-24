@@ -533,12 +533,13 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
   if (start) c.timed = true;
   try {
     // (the context first: an array of nothing but floats need not keep a NaN's bits)
-    const { keys, run } = comp, xs: any[] = [c];
+    const { keys, run } = comp, all: any[] = [c];
     for (let k = 0; k < keys.length; k++) {
       const x = args[k], key = keys[k];
-      xs.push(key === null ? unboxValue(comp.fn.params[k].ty!, x, comp.exactInts) : typeof x === "bigint" && comp.exactInts ? x : unbox(key, x));
+      all.push(key === null ? unboxValue(comp.fn.params[k].ty!, x, comp.exactInts) : typeof x === "bigint" && comp.exactInts ? x : unbox(key, x));
     }
-    const r = xs.length === 2 ? run(c, xs[1]) : xs.length === 3 ? run(c, xs[1], xs[2]) : (run as Function)(...xs);
+    const xs = all.length > 3 ? all.slice(1) : all;
+    const r = all.length === 2 ? run(c, all[1]) : all.length === 3 ? run(c, all[1], all[2]) : run(c, ...xs);
     if (counters?.exact) exactNaN(comp.fn, r, c.rk, args);
     if (spec && !always.on && (c.bigints || start)) {
       const end = start && performance.now();
