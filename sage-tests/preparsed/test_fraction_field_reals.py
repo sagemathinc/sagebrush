@@ -32,3 +32,5 @@ print((_sage_const_1 /R200["y"].gen() + RealField(_sage_const_53 , rnd="RNDD")(_
 Y3 = _sage_const_1 /Y; D = RealField(_sage_const_53 , rnd="RNDD")["y"].gen()
 print(Y3/_sage_const_49 *_sage_const_49  == Y3, Y3/RR(_sage_const_49 )*_sage_const_49  == Y3, Y3*_sage_const_49 /_sage_const_49  == Y3, f*_sage_const_1en10 , _sage_const_1en10 *Y/(Y + _sage_const_1 ), (_sage_const_1en10 *Y + _sage_const_1 )/Y, -_sage_const_1en10 *f, hash((Y + _sage_const_1 )/RR(_sage_const_2 )) == hash((Y + _sage_const_1 )/_sage_const_2 ))
 print([str(parent(v))[-_sage_const_40 :] for v in (_sage_const_1 /D + _sage_const_1p5 , _sage_const_1 /D + Y3, Y3 + _sage_const_1 /D, _sage_const_1 /D*Y, _sage_const_1 /D + _sage_const_1 /R200["y"].gen(), f + D.base_ring()(_sage_const_3 ))])
+a = _sage_const_1 /(_sage_const_3 *Y); b = RR(_sage_const_1 /_sage_const_3 )/Y  # (equal by rounding, with different values: two keys)
+print(a == b, a(_sage_const_11 ) == b(_sage_const_11 ), len({a, b}), {a: _sage_const_1 , b: _sage_const_2 }[a], {a: _sage_const_1 , b: _sage_const_2 }[b], len({_sage_const_1 /(_sage_const_2 *y), (_sage_const_1 /_sage_const_2 )/y}))

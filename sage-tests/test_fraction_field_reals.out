@@ -212,3 +212,4 @@ TypeError
 Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision
 True True True 1.00000000000000e-10/y 1.00000000000000e-10*y/(y + 1.00000000000000) (1.00000000000000e-10*y + 1.00000000000000)/y -1.00000000000000e-10/y True
 ['h 53 bits of precision and rounding RNDD', 'h 53 bits of precision and rounding RNDD', 'ver Real Field with 53 bits of precision', 'h 53 bits of precision and rounding RNDD', 'h 53 bits of precision and rounding RNDD', 'h 53 bits of precision and rounding RNDD']
+True False 2 1 2 1

@@ -665,10 +665,6 @@ class FractionFieldElement:
         n, d = self._num, self._den
         if type(n).__name__ == "_TowerPolynomial" and n.parent()._symbolic:
             n, d = self._monic_pair(n, d)
-        if type(n).__name__ == "PolynomialInexact":
-            q = _result(n, d)  # (1/(2.0*y) == 0.5/y)
-            n, d = q._num, q._den
-            return hash(n) if d == 1 else hash((n, d))
         if d == 1:
             # (as Sage: hash(F(x)) == hash(x))
             return hash(n)
@@ -685,6 +681,7 @@ class FractionFieldElement:
         if type(n).__name__ == "Polynomial":
             # The polynomial hash is independent of the number of variables.
             return hash((n, d))
+        # (over the reals too, unnormalized: 1/(3*y) == RR(1/3)/y by rounding only, and they are two keys, as in Sage)
         return hash((repr(n), repr(d)))
 
     def __bool__(self):
