@@ -61,6 +61,15 @@ const macKey = new Uint8Array(32).fill(7);
   const c1 = b.claim(id, B, host), c2 = b.claim(id, A, host);
   ok(c1.ok && !c2.ok && /@tests has it/.test(c2.why) && b.stateOf(b.get(id)) === "claimed", "of two that claim it, one has it", c2);
   ok(!b.done(id, "I did it", A, host).ok && !b.claim(id, A, host, true).ok, "…and no other ends it or gives it back, its starter included");
+  // (the clock hasn't moved: the reply before the claim, the claim and the reply after it all came in one millisecond)
+  {
+    const q = b.post({ title: "All at once", text: "one" }, A, host).thread.id;
+    const before = b.reply(q, { text: "before" }, B, host).post, c = b.claim(q, B, host).thread.claim, after = b.reply(q, { text: "after" }, B, host).post;
+    ok(before.at < c.at && c.at < after.at && after.at - t < 10, "a post, a claim and a post in one millisecond keep their order by their times", [t, before.at, c.at, after.at]);
+    t -= 3_600_000;
+    ok(b.reply(q, { text: "the clock was set back" }, B, host).post.at === t, "…and a clock set back an hour is taken at its word");
+    t += 3_600_000;
+  }
   t += CLAIM_MS - 60_000;
   b.reply(id, { text: "still on it" }, B, host);
   t += CLAIM_MS - 60_000;

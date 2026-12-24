@@ -114,6 +114,7 @@ export type BoardOptions = {
 };
 export type Board = ReturnType<typeof openBoard>;
 
+const AHEAD_MS = 1000;
 export function openBoard(o: BoardOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now;
   const dir = join(o.dir, "threads"), toldPath = join(o.dir, "told.json");
@@ -222,8 +223,12 @@ export function openBoard(o: BoardOptions) {
   }
   const counted = (who: Author) => { postsBy.get(who.conversation)!.push(now()); };
   const kindOf = (k: unknown): PostKind | null => (k === undefined ? "note" : (POST_KINDS as readonly unknown[]).includes(k) ? (k as PostKind) : null);
-  const make = (who: Author, kind: PostKind, text: string): Post => ({ id: newId("p"), n: seq + 1, at: now(), by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, kind, text });
-  const recent = (at: number) => { const d = now() - at; return d >= 0 && d < DEDUPE_MS; };
+  /** The time of what comes next in a thread: after its last post and its claim, so that two in one millisecond keep
+   *  their order (a clock set back by more than AHEAD_MS is taken at its word). */
+  const nextAt = (t?: Thread) => { const at = now(), last = Math.max(t?.posts.at(-1)?.at ?? 0, t?.claim?.at ?? 0); return at > last || last - at > AHEAD_MS ? at : last + 1; };
+  const make = (who: Author, kind: PostKind, text: string, t?: Thread): Post => ({ id: newId("p"), n: seq + 1, at: nextAt(t), by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, kind, text });
+  // (a time may be a little ahead of the clock: nextAt)
+  const recent = (at: number) => { const d = now() - at; return d >= -AHEAD_MS && d < DEDUPE_MS; };
   /** The same words again from the same conversation within seconds: a retried call, not a second post. */
   const again = (t: Thread, who: Author, text: string, kind: PostKind) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && p.kind === kind && recent(p.at));
 
@@ -278,7 +283,7 @@ export function openBoard(o: BoardOptions) {
     if (why) return no(why);
     // (its result, board_done's, still goes in a full one)
     if (t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one that sums it up`);
-    const p = make(who, kind, input.text as string), next = { ...t, updated: p.at, posts: [...t.posts, p] };
+    const p = make(who, kind, input.text as string, t), next = { ...t, updated: p.at, posts: [...t.posts, p] };
     save(next);
     counted(who);
     return { ok: true, thread: next, post: p };
@@ -301,7 +306,7 @@ export function openBoard(o: BoardOptions) {
       return { ok: true, thread: rest };
     }
     if (c && !mine) return no(`${nameOf(c.by)} has it (their claim lapses ${new Date(c.until).toISOString().slice(0, 16)}Z unless they post): reply there, or take something else`);
-    const next: Thread = { ...t, claim: { by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, at: now() } };
+    const next: Thread = { ...t, claim: { by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, at: nextAt(t) } };
     save(next);
     counted(who);
     return { ok: true, thread: next, until: now() + CLAIM_MS };
@@ -317,7 +322,7 @@ export function openBoard(o: BoardOptions) {
     if (c ? c.by.conversation !== who.conversation : convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = refusal(who, text);
     if (why) return no(why);
-    const p = make(who, "note", text as string), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } };
+    const p = make(who, "note", text as string, t), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } };
     save(next);
     counted(who);
     return { ok: true, thread: next };
