@@ -132,7 +132,7 @@ def triangular(I, algorithm):
                 return -1 if S._dom._is_negative((f - g)._leading()[1]) else 1
         return 0
 
-    out.sort(key=cmp_to_key(compare) if S._base is _sa().QQ else None)
+    out.sort(key=cmp_to_key(compare) if S._base is _sa().QQ else lambda row: [_leading_first(f) for f in row])
     if algorithm == "singular:triangLfak":
         out = [row for i, row in enumerate(out) if not i or out[i-1] != row]
     return [S.ideal(row) for row in out]
