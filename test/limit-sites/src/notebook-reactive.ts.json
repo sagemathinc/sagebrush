@@ -59,7 +59,12 @@
   "owner": "remote compute",
   "reason": "The reactive scheduler's existing automatic-rerun time budget, and the wave policy's replay of it (src/wave-policy.ts, the waves design r3): an automatic rerun over it is marked stale (\"not rerun automatically\"), never refused; a person's Run runs the cell regardless. It limits no computation."
  },
- "src/notebook-reactive.ts :: mutateAndRun :: private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> { #0": {
+ "src/notebook-reactive.ts :: mutateAndRun :: private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], hold = false): Promise<RunReport> { #0": {
+  "class": "none",
+  "owner": "remote compute",
+  "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."
+ },
+ "src/notebook-reactive.ts :: reordered :: return this.serial(() => this.mutateAndRun([], [], this.budget, false, undefined, [], !!opts.hold)); #0": {
   "class": "none",
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."
