@@ -33,7 +33,7 @@ export function toIpynb(doc) {
  * splits lazily, as it writes, so that a large output never splits in one piece of work.  A number JSON doesn't keep
  * (src/exact-json.ts) is a marked string in it, for unmark. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
-  const mdOf = (o) => putNumbers({ metadata: o.metadata ?? {} }).metadata, md = mdOf(doc);
+  const kept = (o) => putNumbers({ metadata: o.metadata ?? {}, attachments: o.attachments }), md = kept(doc).metadata;
   // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
   // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
   const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
@@ -52,14 +52,13 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   };
   const cell = (c) => {
     // (its line ends as its file has them, if it wasn't changed)
-    const { source, metadata } = sourceOf(c), base = { id: c.id, metadata: mdOf({ metadata }), source: toLines(source) };
-    if (c.type === "markdown" || c.type === "raw") {
-      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    }
+    const { source, metadata: own } = sourceOf(c), { metadata, attachments } = kept({ metadata: own, attachments: c.attachments });
+    const base = { id: c.id, metadata, source: toLines(source) };
+    if (c.type === "markdown" || c.type === "raw") return { cell_type: c.type, ...base, ...(attachments ? { attachments } : {}) };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     // (not in place of a file's own there that says nothing of Sagebrush's: null, {} or no object)
-    const { sagebrush: own } = base.metadata;
-    if (c.ms != null && (own === undefined || (isObject(own) && Object.keys(own).length))) base.metadata = { ...base.metadata, sagebrush: { ...own, ms: c.ms } };
+    const { sagebrush: note } = base.metadata;
+    if (c.ms != null && (note === undefined || (isObject(note) && Object.keys(note).length))) base.metadata = { ...base.metadata, sagebrush: { ...note, ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
     // documents can have different counts on the cell and each result, which round-trip independently.
     return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o = putNumbers(o), o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };
@@ -90,6 +89,16 @@ function heading(rest) {
   return { type: kind && (kind === "raw" ? "raw" : "markdown"), title, depth };
 }
 
+/** Whether a text is a notebook file's, for a file whose name doesn't say: as fromFile reads one (NaN in it, and
+ *  nbformat 1, which names no version, too). Worksheets alone may be a spreadsheet's: they say a version, or have cells. */
+export function isNotebookText(text) {
+  if (!/^\s*\{/.test(text)) return false;
+  try {
+    const j = parseNotebook(text);
+    if (typeof versionOf(j) !== "number") return false;
+    return Array.isArray(j.cells) || (Array.isArray(j.worksheets) && (j.nbformat != null || j.worksheets.some((w) => Array.isArray(w?.cells))));
+  } catch { return false; }
+}
 /** The language a .py opens in from a notebook in `mode`: that one if it is a Python (`cpython`: whether CPython runs
  * here), else Python. A .py never opens in another language: x = 3^2 is 1 in Python, 9 in MATLAB. */
 export const pyMode = (mode, cpython = true) => (mode === "sage" || (mode === "cpython" && cpython) ? mode : "python");

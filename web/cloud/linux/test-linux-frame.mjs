@@ -1,0 +1,575 @@
+// ci: web-sync.11 order=61 runner=bun chrome
+// /linux/frame in a real browser, across real origins: the app origin (a stand-in Agents page that holds the frame, as
+// web/agents/page/linux-frame.ts does), the Linux origin (this Worker, ./src/dev.ts, as deployed: its frame page, script,
+// headers and session), and a third origin that isn't the app. The SDK, xterm and the guest are stand-ins served under
+// /linux/assets/ (the bucket and its cookie are test-linux-origin.mjs's): a fake kernel whose "Claude Code" runs the
+// frame's own MCP server, the way the guest's claude does, so a tool call goes guest -> frame -> port -> page and back.
+// Checked:
+//   - the frame is cross-origin isolated inside the isolated app page (CORP same-site, allow="cross-origin-isolated");
+//   - hello goes to the parent at the app origin; a frame loaded on its own, or framed by another origin, says nothing;
+//   - the port is taken only from the parent window at the app origin, once: another origin's connect, a same-origin
+//     window that isn't the parent, one said to be from the parent but at another origin, one with two ports, and a
+//     second connect are all ignored;
+//   - malformed port messages are refused, never acted on;
+//   - the guest's MCP server lists exactly the grant; a call outside the grant, a call for a chat with no running turn,
+//     or by the other agent's server, is refused in the frame and never reaches the page;
+//   - a granted call during a turn reaches the page with its chat and actor, and its answer reaches the guest;
+//   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
+//   - a steered turn's usage is the sum of its lines' results; a thinking level Claude Code doesn't take is neither on its
+//     command line nor reported;
+//   - Clear while a resumed process is still starting: the next message goes to a fresh session;
+//   - a steer the agent doesn't take (Claude Code's stdin, Codex's turn/steer) is said lost, never quietly dropped;
+//   - at most two Claude Code processes at once: a third chat's turn waits for one to end;
+//   - two agents signing in at once: one sign-in in the terminal at a time, none stranded; a retry shows it again; a
+//     sign-in no turn waits for any more (Stop) is given up, so the other agent's takes the terminal, in either order;
+//   - Clear while a turn's process starts, that turn finishing there: the next message is a new session or thread;
+//   - a Codex turn with no model or thinking level reports the thread's own (Codex keeps a turn's overrides);
+//   - the app origin can't see the guest's storage (a credential canary written in the frame).
+//   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
+import { createHmac, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawn } from "node:child_process";
+import worker from "./src/dev.ts";
+import { devtoolsPort } from "../../test-port.mjs";
+
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 400) : "")); if (!c) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const KEY = randomBytes(32);
+
+// ---- the stand-ins under /linux/assets/: the SDK (a fake kernel and guest), xterm and its web links addon
+const FAKE_SDK = String.raw`
+const enc = new TextEncoder(), dec = new TextDecoder();
+const commands = new Map();
+// (got: each line a Claude Code process read, by its index in spawns; live: Claude Code processes not killed; ptys: the
+//  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
+//  codexTurns: each turn/start Codex got (its thread, text and overrides); threads: each Codex thread's model and effort,
+//  which a turn's overrides change for its next turns, as Codex keeps them)
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], threads: {}, threadNo: 0 };
+// (Codex's model catalog, as codex debug models prints it: alpha the default)
+const CATALOG = { models: [
+  { slug: "alpha", display_name: "Alpha", visibility: "list", priority: 1, is_default: true, default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
+  { slug: "beta", display_name: "Beta", visibility: "list", priority: 2, default_reasoning_level: "low", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
+] };
+export async function checkSupport() { return { ok: true, problems: [] }; }
+export class MemoryFs { writeFile() {} }
+function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
+/** A session with one of the frame's MCP commands, as the guest runs it: JSON-RPC lines both ways. */
+F.mcp = (name, args = [], env = {}) => {
+  const out = stream(), inp = stream();
+  let n = 0, buf = "";
+  const wait = new Map();
+  const stdout = new WritableStream({ write(chunk) { buf += typeof chunk === "string" ? chunk : dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); wait.get(m.id)?.(m); wait.delete(m.id); } } });
+  const done = commands.get(name)({ args, env, stdin: inp.s, stdout });
+  return {
+    req: (method, params) => new Promise((r) => { const id = ++n; wait.set(id, r); inp.c.enqueue(enc.encode(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n")); }),
+    raw: (line) => inp.c.enqueue(enc.encode(line + "\n")),
+    close: () => { inp.c.close(); return done; },
+  };
+};
+function fakeClaude(args, idx) {
+  const chat = JSON.parse(args[args.indexOf("--mcp-config") + 1]).mcpServers.sagebrush.args[0];
+  const out = stream();
+  const send = (o) => { try { out.c.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch {} };
+  let first = true, waiting = 0, mcp = null, alive = true;
+  F.live++;
+  // (the results of the lines it holds, as if each had been answered)
+  F.claude[chat] = { flush() { for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } }); } };
+  async function onUser(text) {
+    // (a line its stdin doesn't take)
+    if (text === "unwritable") throw new Error("stdin closed");
+    F.prompts.push(text);
+    F.got.push({ p: idx, text });
+    if (first) { first = false; send({ type: "system", subtype: "init", model: args[args.indexOf("--model") + 1] }); }
+    if (text.startsWith("call ")) {
+      const c = JSON.parse(text.slice(5));
+      send({ type: "assistant", message: { id: "m1", content: [{ type: "tool_use", id: "tu1", name: "mcp__sagebrush__" + c.name, input: c.args }] } });
+      mcp ??= F.mcp("sagebrush-mcp-claude", [chat]);
+      await mcp.req("initialize", { protocolVersion: "2025-06-18" });
+      const r = await mcp.req("tools/call", { name: c.name, arguments: c.args });
+      const said = r.result.content.map((x) => x.text ?? "[" + x.type + "]").join("");
+      send({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: said, is_error: !!r.result.isError }] } });
+      send({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "got: " + said }] } });
+    } else if (text === "wait") { waiting++; return; }
+    else send({ type: "assistant", message: { id: "m3", content: [{ type: "text", text: "echo: " + text }] } });
+    for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+    send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
+  }
+  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
+  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
+}
+/** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
+function fakeCodex(chat) {
+  const out = stream();
+  const send = (o) => { try { out.c.enqueue(enc.encode(JSON.stringify(o) + "\n")); } catch {} };
+  let buf = "", n = 0, cur = null;
+  let thread = null;
+  const me = F.codex[chat] = { end(status, message) { send({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: thread, turn: { id: cur, status, error: message ? { message } : null } } }); } };
+  function onMsg(m) {
+    if (m.id === undefined || !m.method) return;
+    const reply = (result) => send({ jsonrpc: "2.0", id: m.id, result });
+    if (m.method === "initialize") reply({});
+    else if (m.method === "thread/start" || (m.method === "thread/resume" && F.threads[m.params.threadId])) {
+      thread = m.method === "thread/start" ? "th-" + chat + "-" + (++F.threadNo) : m.params.threadId;
+      const th = (F.threads[thread] ??= { model: "alpha", effort: "medium" });
+      reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
+    } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
+    else if (m.method === "turn/start") {
+      const text = m.params.input[0].text, th = F.threads[m.params.threadId];
+      if (m.params.model) th.model = m.params.model;
+      if (m.params.effort) th.effort = m.params.effort;
+      F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
+      cur = "turn-" + (++n); F.codexPrompts.push(text); reply({ turn: { id: cur } });
+      if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: thread, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
+    } else if (m.method === "turn/steer") {
+      if (globalThis.__codexSteer === "reject") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no active turn to steer" } });
+      else reply({ turnId: cur });
+    } else if (m.method === "turn/interrupt") { reply({}); me.end("interrupted"); }
+    else send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "no" } });
+  }
+  const stdin = new WritableStream({ write(chunk) { buf += dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onMsg(JSON.parse(l)); } } });
+  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } };
+}
+// (an agent signed in unless the test lists it in globalThis.__signedOut)
+const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
+export async function createKernel(opts) {
+  F.opts = JSON.parse(JSON.stringify(opts));
+  return {
+    async exec(cmd, args = []) {
+      const s = [cmd, ...args].join(" ");
+      if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
+      if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
+      if (s.includes(".claude/.credentials.json")) return signedIn("claude");
+      if (s.includes(".codex/auth.json")) return signedIn("codex");
+      if (s.includes("codex debug models")) return { exitCode: 0, stdout: JSON.stringify(CATALOG), stderr: "" };
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+    async spawn(cmd, args, o) {
+      F.spawns.push({ cmd, args, pty: o?.pty });
+      const idx = F.spawns.length - 1;
+      // (a Claude Code start the test holds back until it says)
+      if (cmd.endsWith("/.local/bin/claude")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeClaude(args, idx); }
+      if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeCodex(o.env.SB_CHAT); }
+      const rec = { cmd: String(args[1] ?? ""), killed: false };
+      F.ptys.push(rec);
+      return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
+    },
+    async addCommand(name, h) { commands.set(name, h); },
+    async mount() { return { unmount: async () => {} }; },
+    async sync() { return true; },
+  };
+}
+`;
+const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } }`;
+const FAKE_LINKS = `export class WebLinksAddon {}`;
+const STANDINS = {
+  "unkernel-0.3.0-261211-8c60aa6/web.mjs": ["text/javascript", FAKE_SDK],
+  "xterm-6.0.0/xterm.mjs": ["text/javascript", FAKE_XTERM],
+  "xterm-6.0.0/xterm.css": ["text/css", ".xterm{}"],
+  "xterm-addon-web-links-0.12.0/addon-web-links.mjs": ["text/javascript", FAKE_LINKS],
+};
+
+// ---- three origins on loopback: the app, Linux, and another
+const ISO = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "same-origin" };
+const order = [];
+const html = (body, headers = ISO) => new Response(`<!doctype html><html><body>${body}</body></html>`, { headers: { "content-type": "text/html", ...headers } });
+let APP = "", LINUX = "", OTHER = "";
+const pass = () => {
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  return `acct_1.${exp}.${createHmac("sha256", KEY).update(`linux-pass-v1|acct_1|${exp}`).digest("base64url")}`;
+};
+// (the stand-in Agents page: it holds the frame as linux-frame.ts does, and records what reaches it)
+const HARNESS = (linux) => `<script>
+window.__h = { hello: [], log: [], calls: [], answer: null, linux: ${JSON.stringify(linux)} };
+addEventListener("message", (e) => { __h.hello.push({ origin: e.origin, fromFrame: e.source === __h.frame.contentWindow, data: e.data }); });
+// (as the Agents page frames it: cross-origin isolated, sandboxed with its own origin and popups, no top navigation)
+__h.frame = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame" });
+__h.frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+document.body.append(__h.frame);
+__h.connect = () => {
+  const ch = new MessageChannel();
+  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); };
+  __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]);
+  __h.port = ch.port1;
+};
+// (a window of the app origin that isn't the frame's parent)
+__h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
+document.body.append(__h.sibling);
+</script>`;
+const app = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/agents/") return html(HARNESS(LINUX));
+  if (u.pathname === "/sibling") return html("<p>sibling</p>");
+  if (u.pathname === "/api/relay/token") {
+    order.push("token");
+    const cors = req.headers.get("origin") === LINUX ? { "access-control-allow-origin": LINUX, "access-control-allow-credentials": "true", vary: "Origin" } : {};
+    return Response.json({ token: "acct_1.1.sig", expires: 1, relay: "wss://relay-dev.sagebrush.cloud/", pass: pass() }, { headers: { "cache-control": "no-store", ...cors } });
+  }
+  return new Response("not found", { status: 404 });
+} });
+// (localhost on two ports: two origins of one site, as dev.sagebrush.space and linux-dev.sagebrush.space are)
+APP = `http://localhost:${app.port}`;
+const env = { APP_ORIGIN: APP, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
+const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/linux/session") order.push("session");
+  if (u.pathname.startsWith("/linux/assets/")) {
+    const s = STANDINS[u.pathname.slice("/linux/assets/".length)];
+    order.push("asset");
+    return s ? new Response(s[1], { headers: { "content-type": s[0], ...ISO } }) : new Response("no", { status: 404 });
+  }
+  return worker.fetch(req, env);
+} });
+LINUX = `http://localhost:${linux.port}`;
+// (the Worker as deployed for this app origin: the frame's frame-ancestors is exactly it)
+const other = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/framer") return html(`<script>window.__said = []; addEventListener("message", (e) => __said.push(e.origin)); const f = Object.assign(document.createElement("iframe"), { src: ${JSON.stringify(LINUX)} + "/linux/frame" }); document.body.append(f);</script>`, {});
+  if (u.pathname === "/inner") return html("<p>another origin</p>", { ...ISO, "cross-origin-resource-policy": "cross-origin" });
+  return new Response("not found", { status: 404 });
+} });
+// (another site altogether)
+OTHER = `http://127.0.0.1:${other.port}`;
+
+const profile = mkdtempSync(join(tmpdir(), "sb-linux-frame-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  // (a frame's context: in this page's process, by its frame id; a frame of another site runs in its own process, an
+  //  attached target whose id is its frame id, evaluated in its own session)
+  const waiting = new Map(), contexts = new Map(), sessions = new Map();
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+    if (m.method === "Runtime.executionContextCreated" && m.params.context.auxData?.isDefault) contexts.set(m.params.context.auxData.frameId, { contextId: m.params.context.id, sessionId: m.sessionId });
+    if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.enable", {}, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
+  };
+  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const evalIn = async (where, expression) => {
+    if (where === undefined) throw new Error("no such frame");
+    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...(where?.contextId ? { contextId: where.contextId } : {}) }, where?.sessionId);
+    if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
+    return r?.result?.value;
+  };
+  const ev = (expr) => evalIn(null, expr);
+  const until = async (fn, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn().catch(() => false)) return true; await sleep(50); } return false; };
+  const frameOf = async (part) => {
+    const all = [];
+    const walk = (t) => { all.push(t.frame); for (const c of t.childFrames ?? []) walk(c); };
+    walk((await send("Page.getFrameTree")).frameTree);
+    const f = all.find((x) => x.url.includes(part));
+    if (!f) { const t = ((await send("Target.getTargets")).targetInfos ?? []).findLast((x) => x.type === "iframe" && x.url.includes(part) && sessions.has(x.targetId)); return t ? { sessionId: sessions.get(t.targetId) } : undefined; }
+    const c = contexts.get(f.id);
+    return c && !c.sessionId ? c : sessions.has(f.id) ? { sessionId: sessions.get(f.id) } : c;
+  };
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+
+  // ---- a frame loaded on its own, and one framed by another origin: neither speaks
+  await send("Page.navigate", { url: LINUX + "/linux/frame" });
+  await until(() => ev("document.readyState === 'complete' && !!document.getElementById('say')"));
+  await sleep(300);
+  ok(/inside Sagebrush's Agents page only/.test(await ev("document.getElementById('say').textContent")), "the frame on its own: refuses to start, says where it runs");
+  await send("Page.navigate", { url: OTHER + "/framer" });
+  await until(() => ev("document.readyState === 'complete'"));
+  await sleep(800);
+  ok((await ev("JSON.stringify(window.__said)")) === "[]", "framed by another origin: frame-ancestors keeps it from loading; nothing is said to that page");
+
+  // ---- the app page holds the frame
+  contexts.clear();
+  await send("Page.navigate", { url: APP + "/agents/" });
+  ok(await until(() => ev("__h.hello.length > 0")), "the frame says hello to the app page");
+  const hello = await ev("JSON.stringify(__h.hello)");
+  ok(hello === JSON.stringify([{ origin: LINUX, fromFrame: true, data: { hello: { v: 1 } } }]), "hello: from the frame's window, at the Linux origin, exactly { hello: { v: 1 } }", hello);
+  const F = await frameOf("/linux/frame");
+  ok(!!F, "the frame's context");
+  ok(await evalIn(F, "crossOriginIsolated === true && location.origin") === LINUX, "the frame is cross-origin isolated inside the isolated app page (CORP same-site; allow=cross-origin-isolated), on the Linux origin");
+  ok(await evalIn(F, "document.documentElement.dataset.app") === APP, "the frame knows exactly the app origin (from the Worker's APP_ORIGIN)");
+  ok(await evalIn(F, `(() => { try { top.location.href = "about:blank"; return "navigated"; } catch { return "refused"; } })()`) === "refused" && (await ev("location.pathname")) === "/agents/", "sandboxed as the page frames it: the frame can't navigate the app page");
+
+  // ---- connects that must be ignored: another origin, a same-origin window that isn't the parent
+  await ev(`(() => { const f = Object.assign(document.createElement("iframe"), { src: ${JSON.stringify(OTHER + "/inner")} }); f.id = "other"; document.body.append(f); })()`);
+  await until(async () => !!(await frameOf("/inner")) && (await evalIn(await frameOf("/inner"), "location.origin")) === OTHER);
+  const O = await frameOf("/inner");
+  ok(!!O && (await evalIn(O, "location.origin")) === OTHER, "a window of another site inside the app page");
+  await evalIn(O, `(() => { window.__got = []; const ch = new MessageChannel(); ch.port1.onmessage = (e) => __got.push(e.data); parent.frames[0].postMessage({ connect: { v: 1 } }, "*", [ch.port2]); })()`);
+  const S = await frameOf("/sibling");
+  ok(!!S && (await evalIn(S, "location.origin")) === APP, "a window of the app origin that isn't the frame's parent");
+  await evalIn(S, `(() => { window.__got = []; const ch = new MessageChannel(); ch.port1.onmessage = (e) => __got.push(e.data); parent.frames[0].postMessage({ connect: { v: 1 } }, ${JSON.stringify(LINUX)}, [ch.port2]); })()`);
+  // (from the parent, but the wrong version, or no port, or another key)
+  await ev(`(() => { const a = new MessageChannel(), b = new MessageChannel(); window.__bad = []; for (const ch of [a, b]) ch.port1.onmessage = (e) => __bad.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 2 } }, __h.linux, [a.port2]); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux); __h.frame.contentWindow.postMessage({ connect: { v: 1 }, x: 1 }, __h.linux, [b.port2]); })()`);
+  await sleep(500);
+  ok((await evalIn(O, "JSON.stringify(__got)")) === "[]", "another origin's connect (even with \"*\"): ignored, no port taken");
+  ok((await evalIn(S, "JSON.stringify(__got)")) === "[]", "a connect from an app-origin window that isn't the parent: ignored");
+  ok((await ev("JSON.stringify(__bad)")) === "[]", "the parent's connect with another version, no port, or another key: ignored");
+  // (the origin alone: the parent window, a good connect with its one port, at any origin but the app's. No page can send
+  //  that here, for frame-ancestors lets only the app's page be the parent, so the event is made in the frame)
+  await evalIn(F, `(() => { window.__elsewhere = []; for (const origin of [${JSON.stringify(OTHER)}, ${JSON.stringify(LINUX)}, "null", ""]) { const ch = new MessageChannel(); ch.port1.onmessage = (e) => __elsewhere.push([origin, e.data]); dispatchEvent(new MessageEvent("message", { data: { connect: { v: 1 } }, origin, source: window.parent, ports: [ch.port2] })); } })()`);
+  // (the parent's own connect, right but for its two ports)
+  await ev(`(() => { const a = new MessageChannel(), b = new MessageChannel(); window.__two = []; for (const ch of [a, b]) ch.port1.onmessage = (e) => __two.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [a.port2, b.port2]); })()`);
+  await sleep(500);
+  ok((await evalIn(F, "JSON.stringify(__elsewhere)")) === "[]", "the parent window's connect at an origin that isn't the app's: ignored, by the origin check alone", await evalIn(F, "JSON.stringify(__elsewhere)"));
+  ok((await ev("JSON.stringify(__two)")) === "[]", "the parent's connect with two ports: refused, neither taken", await ev("JSON.stringify(__two)"));
+  // ---- the real connect, then a second one ignored
+  await ev("__h.connect()");
+  ok(await until(() => ev("__h.log.some((m) => m.ready)")), "the parent's connect: ready on the port");
+  ok((await ev("JSON.stringify(__h.log.find((m) => m.ready))")) === JSON.stringify({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }), "ready names the protocol version and the pinned agents");
+  await ev(`(() => { const ch = new MessageChannel(); window.__second = []; ch.port1.onmessage = (e) => __second.push(e.data); __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]); })()`);
+  await sleep(300);
+  ok((await ev("JSON.stringify(__second)")) === "[]", "a second connect, even from the parent: ignored (one port, once)");
+
+  // ---- malformed messages: refused, never acted on
+  const refusedBefore = await ev("__h.log.filter((m) => m.refused).length");
+  for (const bad of ["'x'", "null", "[]", "{}", "{ a: 1, b: 2 }", "{ nope: {} }", "{ turn: { id: 'x' } }", "{ grant: { tools: 'x', instructions: '' } }",
+    "{ grant: { tools: [{ name: 'Bad Name', description: '', inputSchema: {} }], instructions: '' } }", "{ turn: { id: 9, chat: 'c/../x', agent: 'claude', model: '', effort: '', prompt: 'hi' } }",
+    "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
+    "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }",
+    // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
+    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }"]) {
+    await ev(`__h.port.postMessage(${bad})`);
+  }
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 17}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 17, "17 malformed messages: 17 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
+
+  // ---- the grant, and the guest's MCP server: exactly the grant
+  const grant = { tools: [{ name: "read", description: "a file", inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } }], instructions: "GRANT-LINE: read files by address." };
+  await ev(`__h.port.postMessage({ grant: ${JSON.stringify(grant)} })`);
+  await ev(`__h.answer = (c) => ({ content: [{ type: "text", text: "contents of " + c.args.path }] })`);
+  // (a turn boots Linux: token, session, then assets)
+  await ev(`__h.port.postMessage({ turn: { id: 1, chat: "c1", agent: "claude", model: "claude-sonnet-5-6", effort: "high", prompt: "hello" } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 1 && m.event.draft.type === 'turn_finished')"), 15000), "a turn: Linux started, Claude Code ready, the turn finished");
+  ok(order.indexOf("token") >= 0 && order.indexOf("token") < order.indexOf("session") && order.indexOf("session") < order.indexOf("asset"), "the relay token (from the app origin, credentialed) and the session before any asset", order.slice(0, 6));
+  const t1 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 1).map((m) => m.event.draft))"));
+  ok(t1[0]?.type === "turn_started" && t1.some((d) => d.type === "turn_info" && d.model === "claude-sonnet-5-6" && d.effort === "high") && t1.some((d) => d.type === "text_delta" && d.text === "echo: hello") && t1.at(-1)?.type === "turn_finished" && t1.at(-1).outcome === "completed", "its events: started, the model and thinking level, the answer, completed", t1);
+  const spawned = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.find((s) => s.cmd.endsWith('/claude')))"));
+  const a = spawned?.args ?? [];
+  ok(a[a.indexOf("--model") + 1] === "claude-sonnet-5-6" && a[a.indexOf("--effort") + 1] === "high" && a.includes("--dangerously-skip-permissions") && JSON.parse(a[a.indexOf("--mcp-config") + 1]).mcpServers.sagebrush.args[0] === "c1", "Claude Code's command line: the exact model and thinking level the page sent; its MCP server for this chat", a);
+  ok(a[a.indexOf("--append-system-prompt") + 1]?.includes("GRANT-LINE: read files by address."), "its instructions carry the page's grant lines");
+  const opts = JSON.parse(await evalIn(F, "JSON.stringify(__fake.opts)"));
+  ok(opts.net?.backend?.servers?.[0] === "wss://relay-dev.sagebrush.cloud/?t=acct_1.1.sig" && opts.gpu === false && opts.gl === false && opts.disks?.[0]?.name === "sb-agents", "the kernel: the relay with the token, no GPU, its own disk", opts);
+  ok(await evalIn(F, "[...__fake.commands.keys()].join()") === "sagebrush-mcp-claude,sagebrush-mcp-codex", "two MCP commands in the guest, one per agent");
+  ok((await ev("__h.log.filter((m) => m.status).length")) > 0 && (await ev("__h.log.some((m) => m.steerable?.turn === 1 && m.steerable.on) && __h.log.some((m) => m.steerable?.turn === 1 && !m.steerable.on)")), "status lines, and steerable on, then off when the turn ended");
+
+  // the guest, probing its own MCP server: exactly the grant; refusals with no turn, or outside the grant
+  await evalIn(F, `window.__p = __fake.mcp("sagebrush-mcp-claude", ["c1"]); window.__px = __fake.mcp("sagebrush-mcp-codex", [], { SB_CHAT: "c1" }); true`);
+  const list = await evalIn(F, "__p.req('tools/list', {}).then((r) => JSON.stringify(r.result.tools))");
+  ok(list === JSON.stringify(grant.tools), "tools/list: exactly the grant", list);
+  const callsBefore = await ev("__h.calls.length");
+  const noTurn = await evalIn(F, "__p.req('tools/call', { name: 'read', arguments: { path: 'browser:/a' } }).then((r) => JSON.stringify(r.result))");
+  ok(/"isError":true/.test(noTurn) && /only during a turn/.test(noTurn), "a granted tool with no turn running in that chat: refused in the frame", noTurn);
+  const outside = await evalIn(F, "__p.req('tools/call', { name: 'write', arguments: { path: 'browser:/a', content: 'x' } }).then((r) => JSON.stringify(r.result))");
+  ok(/"isError":true/.test(outside) && /no tool write/.test(outside), "a tool outside the grant: refused in the frame", outside);
+  ok((await ev("__h.calls.length")) === callsBefore, "  ...neither reached the page");
+
+  // a turn that calls the granted tool through the guest's own MCP server
+  await ev(`__h.port.postMessage({ turn: { id: 2, chat: "c1", agent: "claude", model: "claude-opus-5-6", effort: "", prompt: ${JSON.stringify("call " + JSON.stringify({ name: "read", args: { path: "browser:/notes.md" } }))} } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 2 && m.event.draft.type === 'turn_finished')"), 10000), "a turn that calls a tool: finished");
+  const call = JSON.parse(await ev("JSON.stringify(__h.calls.at(-1) ?? null)"));
+  ok(call && call.chat === "c1" && call.actor === "agent:claude-in-browser" && call.name === "read" && JSON.stringify(call.args) === JSON.stringify({ path: "browser:/notes.md" }) && Number.isSafeInteger(call.id), "the call at the page: its chat, the agent's actor, the tool and its arguments", call);
+  const t2 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 2).map((m) => m.event.draft))"));
+  ok(t2.some((d) => d.type === "text_delta" && d.text === "got: contents of browser:/notes.md") && t2.some((d) => d.type === "tool_call_started" && d.name === "Read" && d.summary === "browser:/notes.md") && t2.some((d) => d.type === "tool_call_finished" && d.status === "ok"), "the page's answer reached the guest; the call is a row in words (Read browser:/notes.md)", t2);
+  // during a running turn of c1: another chat, or the other agent's server, still refused
+  await ev(`__h.port.postMessage({ turn: { id: 3, chat: "c1", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
+  await until(() => ev("__h.log.some((m) => m.steerable?.turn === 3 && m.steerable.on)"));
+  const c2 = await evalIn(F, `__fake.mcp("sagebrush-mcp-claude", ["c2"]).req('tools/call', { name: 'read', arguments: { path: 'browser:/a' } }).then((r) => JSON.stringify(r.result))`);
+  const cx = await evalIn(F, "__px.req('tools/call', { name: 'read', arguments: { path: 'browser:/a' } }).then((r) => JSON.stringify(r.result))");
+  const big = await evalIn(F, "__p.req('tools/call', { name: 'read', arguments: { path: 'x'.repeat(5 << 20) } }).then((r) => JSON.stringify(r.result))");
+  const notObj = await evalIn(F, "__p.req('tools/call', { name: 'read', arguments: ['browser:/a'] }).then((r) => JSON.stringify(r.result))");
+  ok(/only during a turn/.test(c2) && /only during a turn/.test(cx), "during c1's Claude turn: a call for chat c2, or from Codex's server for c1, is refused", [c2, cx]);
+  ok(/at most 4 MiB/.test(big) && /must be an object/.test(notObj), "arguments over 4 MiB, or not an object: refused", [big.slice(0, 120), notObj]);
+  ok((await ev("__h.calls.length")) === callsBefore + 1, "  ...none of them reached the page");
+  // steer into it, which ends it
+  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "and more" } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'completed')")), "steer: the message goes into the running turn, which completes");
+  ok((await evalIn(F, "JSON.stringify(__fake.prompts.slice(-2))")) === JSON.stringify(["wait", "and more"]), "  ...as one more line to the same Claude Code process");
+  // (each line had its own result, (1 in, 1 out) then (3, 5): the chat keeps a turn's last usage, so that is their sum)
+  const u3 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 3 && m.event.draft.type === 'turn_usage').at(-1)?.event.draft.usage ?? null)"));
+  ok(u3?.input_tokens === 4 && u3?.output_tokens === 6, "a steered turn's usage: the sum of its lines' results (10 tokens), not the last one's", u3);
+  await ev(`__h.port.postMessage({ steer: { turn: 3, text: "late" } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 3)")), "a steer after its turn ended: said lost, never quietly dropped");
+  // Stop
+  await ev(`__h.port.postMessage({ turn: { id: 4, chat: "c4", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
+  await until(() => ev("__h.log.some((m) => m.steerable?.turn === 4 && m.steerable.on)"));
+  const kills = await evalIn(F, "__fake.kills");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 4 } })`);
+  ok(await until(() => ev("__h.log.some((m) => m.event?.turn === 4 && m.event.draft.type === 'turn_finished' && m.event.draft.outcome === 'interrupted')")) && (await evalIn(F, "__fake.kills")) === kills + 1, "Stop: the turn ends interrupted, its process killed");
+  const finished = (i, outcome) => ev(`__h.log.some((m) => m.event?.turn === ${i} && m.event.draft.type === 'turn_finished'${outcome ? ` && m.event.draft.outcome === '${outcome}'` : ""})`);
+  const steerOn = (i) => ev(`__h.log.some((m) => m.steerable?.turn === ${i} && m.steerable.on)`);
+  const turn = (id, chat, effort, prompt, agent = "claude") => ev(`__h.port.postMessage({ turn: ${JSON.stringify({ id, chat, agent, model: "", effort, prompt })} })`);
+
+  // ---- a thinking level Claude Code doesn't take: not on its command line, and not reported as the turn's
+  await turn(50, "e1", "minimal", "hello");
+  ok(await until(() => finished(50, "completed")), "a turn asking for thinking level minimal: completed");
+  const info50 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 50 && m.event.draft.type === 'turn_info').map((m) => m.event.draft))"));
+  const a50 = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)"));
+  ok(info50.length === 1 && !("effort" in info50[0]) && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn doesn't report it", { info50, effort: a50.includes("--effort") });
+
+  // ---- Clear while a resumed Claude Code is still starting: the next message goes to a fresh session
+  await turn(51, "k1", "high", "hello");
+  await until(() => finished(51, "completed"));
+  const s51 = JSON.parse(await evalIn(F, "localStorage.getItem('lf-chat-k1')"))?.claudeSession;
+  await evalIn(F, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
+  const n52 = await evalIn(F, "__fake.spawns.length");
+  await turn(52, "k1", "low", "wait");
+  await until(() => evalIn(F, `__fake.spawns.length > ${n52}`));
+  const held = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.at(-1).args)"));
+  ok(!!s51 && held[held.indexOf("--resume") + 1] === s51, "another thinking level: Claude Code started again, resuming the chat's session (held starting)", held.slice(-2));
+  await ev(`__h.port.postMessage({ interrupt: { turn: 52 } })`);
+  await until(() => finished(52, "interrupted"));
+  await ev(`__h.port.postMessage({ clear: { chat: "k1" } })`);
+  await sleep(100);
+  await evalIn(F, "globalThis.__holdSpawn = null; globalThis.__release(); true");
+  await sleep(300);
+  await turn(53, "k1", "low", "after clear");
+  ok(await until(() => finished(53, "completed")), "Stop, Clear, the held start ends, then a message: completed");
+  const got53 = JSON.parse(await evalIn(F, "JSON.stringify((() => { const g = __fake.got.findLast((x) => x.text === 'after clear'); return g ? __fake.spawns[g.p].args : null; })())"));
+  ok(!!got53 && !got53.includes("--resume") && got53[got53.indexOf("--session-id") + 1] !== s51, "  ...it went to a fresh session, never to the process resuming the cleared one", got53?.slice(-2));
+
+  // ---- Clear while a turn's Claude Code is starting, that turn then finishing in it: the next message is a new session
+  await evalIn(F, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
+  const n55 = await evalIn(F, "__fake.spawns.length");
+  await turn(55, "k2", "", "before clear");
+  await until(() => evalIn(F, `__fake.spawns.length > ${n55}`));
+  await ev(`__h.port.postMessage({ clear: { chat: "k2" } })`);
+  await sleep(100);
+  await evalIn(F, "globalThis.__holdSpawn = null; globalThis.__release(); true");
+  ok(await until(() => finished(55, "completed")), "Clear while a turn's Claude Code starts: that turn still completes");
+  await turn(56, "k2", "", "after the clear");
+  ok(await until(() => finished(56, "completed")), "  ...then the next message: completed");
+  const sessionOf = (text) => evalIn(F, `JSON.stringify((() => { const g = __fake.got.findLast((x) => x.text === ${JSON.stringify(text)}); if (!g) return null; const a = __fake.spawns[g.p].args; const k = a.includes("--session-id") ? "--session-id" : "--resume"; return { p: g.p, flag: k, id: a[a.indexOf(k) + 1] }; })())`).then(JSON.parse);
+  const s55 = await sessionOf("before clear"), s56 = await sessionOf("after the clear");
+  ok(!!s55 && !!s56 && s56.p !== s55.p && s56.flag === "--session-id" && s56.id !== s55.id, "  ...it went to a new session (--session-id), not the one the cleared turn ran in", { s55, s56 });
+
+  // ---- a steer Claude Code's stdin doesn't take: said lost; the turn ends with its prompt's result
+  await turn(54, "s1", "", "wait");
+  await until(() => steerOn(54));
+  await ev(`__h.port.postMessage({ steer: { turn: 54, text: "unwritable" } })`);
+  await sleep(200);
+  await evalIn(F, "__fake.claude.s1.flush(); true");
+  ok(await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 54)"), 4000) && await finished(54, "completed"), "a steer Claude Code's stdin refused: said lost, and the turn completes with its prompt's result (not after the steer wait)");
+
+  // ---- three chats' turns at once: at most two Claude Code processes; the third waits for one to end
+  for (const [i, c] of [[60, "q1"], [61, "q2"], [62, "q3"]]) await turn(i, c, "", "wait");
+  await until(async () => [await steerOn(60), await steerOn(61), await steerOn(62)].filter(Boolean).length >= 2);
+  await sleep(500);
+  const ons = [await steerOn(60), await steerOn(61), await steerOn(62)];
+  const live3 = await evalIn(F, "__fake.live");
+  ok(live3 <= 2 && ons.filter(Boolean).length === 2, "three chats' turns at once: at most two Claude Code processes, the third waits", { live: live3, steerable: ons });
+  const runningOne = [60, 61, 62].find((_, k) => ons[k]), waitingOne = [60, 61, 62].find((_, k) => !ons[k]);
+  await ev(`__h.port.postMessage({ interrupt: { turn: ${runningOne} } })`);
+  ok(waitingOne !== undefined && await until(() => steerOn(waitingOne), 4000) && (await evalIn(F, "__fake.live")) <= 2, "  ...it starts when one of them is stopped, still at most two");
+  for (const i of [60, 61, 62]) await ev(`__h.port.postMessage({ interrupt: { turn: ${i} } })`);
+  ok(await until(async () => (await finished(60)) && (await finished(61)) && (await finished(62))) && (await evalIn(F, "__fake.live")) <= 1, "  ...each stopped, their processes ended");
+
+  // ---- the guest's storage stays on the Linux origin: a credential canary
+  await evalIn(F, `(async () => { localStorage.setItem("lf-canary", "sk-canary"); await new Promise((r) => { const q = indexedDB.open("canary-db"); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+  ok(await evalIn(F, `localStorage.getItem("lf-canary")`) === "sk-canary" && !!(await evalIn(F, "localStorage.getItem('lf-chat-c1')")), "the frame keeps its own storage (the canary, the chat's session)");
+  const seen = await ev(`(async () => { const names = ((await indexedDB.databases?.()) ?? []).map((d) => d.name); let ls = "ok"; try { void __h.frame.contentWindow.localStorage; ls = "readable"; } catch { ls = "refused"; } return JSON.stringify({ local: localStorage.getItem("lf-canary"), chat: localStorage.getItem("lf-chat-c1"), idb: names.includes("canary-db"), doc: __h.frame.contentDocument === null, ls }); })()`);
+  ok(seen === JSON.stringify({ local: null, chat: null, idb: false, doc: true, ls: "refused" }), "the app origin sees none of it: not its localStorage or IndexedDB, not the frame's document or storage", seen);
+
+  // ---- a fresh Agents page with neither agent signed in: two chats signing in at once
+  contexts.clear();
+  await send("Page.navigate", { url: APP + "/agents/" });
+  ok(await until(() => ev("__h.hello.length > 0")), "a fresh Agents page: the frame says hello");
+  const G = await frameOf("/linux/frame");
+  await ev("__h.connect()");
+  ok(await until(() => ev("__h.log.some((m) => m.ready)")), "  ...ready on its port");
+  await evalIn(G, "globalThis.__signedOut = ['claude', 'codex']; true");
+  const signInPty = (agent) => evalIn(G, `JSON.stringify((globalThis.__fake?.ptys ?? []).find((p) => p.cmd.startsWith(${JSON.stringify(agent === "claude" ? "claude;" : "codex login")})) ?? null)`).then(JSON.parse);
+  await turn(70, "a1", "", "hello");
+  ok(await until(async () => !!(await signInPty("claude")), 10000), "Claude Code not signed in: its sign-in in the terminal");
+  await turn(71, "a2", "", "hello", "codex");
+  await sleep(2500);
+  const clPty = await signInPty("claude"), cxPty = await signInPty("codex");
+  ok(clPty && !clPty.killed && cxPty === null, "Codex not signed in either, at the same time: it waits; Claude Code's sign-in keeps the terminal", { clPty, cxPty });
+  // (Codex gets signed in meanwhile; then Stop and retry the chat still waiting for Claude Code)
+  await evalIn(G, "globalThis.__signedOut = ['claude']; true");
+  ok(await until(() => finished(71, "completed"), 10000), "Codex signed in meanwhile: its turn runs");
+  ok((await signInPty("claude"))?.killed === false, "  ...and Claude Code's sign-in is still in the terminal");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 70 } })`);
+  await until(() => finished(70, "interrupted"));
+  const shows = await ev("__h.log.filter((m) => m.show).length");
+  await turn(72, "a1", "", "hello again");
+  ok(await until(() => ev(`__h.log.filter((m) => m.show).slice(${shows}).some((m) => m.show.on === true)`), 3000), "Stop, then retry: Claude Code's sign-in shown again");
+  await evalIn(G, "globalThis.__signedOut = []; true");
+  ok(await until(() => finished(72, "completed"), 10000) && (await signInPty("claude"))?.killed === true, "signed in: the retry's turn runs, the terminal back to a shell");
+
+  // ---- a steer Codex refuses, then its turn fails: said lost
+  await evalIn(G, "globalThis.__codexSteer = 'reject'; true");
+  await turn(73, "a2", "", "wait", "codex");
+  ok(await until(() => steerOn(73), 5000), "a Codex turn that waits: steerable");
+  await ev(`__h.port.postMessage({ steer: { turn: 73, text: "more" } })`);
+  await sleep(300);
+  await evalIn(G, "__fake.codex.a2.end('failed', 'boom'); true");
+  ok(await until(() => finished(73), 3000) && await until(() => ev("__h.log.some((m) => m.steerLost?.turn === 73)"), 1000), "a steer Codex refused, then the turn failed: said lost, not quietly dropped");
+
+  // ---- Codex keeps a turn's model and thinking level for the thread's next turns: a turn with neither reports the thread's
+  const codexTurn = (id, chat, model, effort, prompt) => ev(`__h.port.postMessage({ turn: ${JSON.stringify({ id, chat, agent: "codex", model, effort, prompt })} })`);
+  const infoOf = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i} && m.event.draft.type === 'turn_info').map((m) => m.event.draft))`).then(JSON.parse);
+  await codexTurn(74, "m1", "beta", "high", "hello");
+  ok(await until(() => finished(74, "completed"), 5000), "a Codex turn with model beta, thinking level high: completed");
+  await codexTurn(75, "m1", "", "", "again");
+  ok(await until(() => finished(75, "completed"), 5000), "  ...then one with neither, on the same thread: completed");
+  const i74 = await infoOf(74), i75 = await infoOf(75);
+  const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
+  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === null && sent75?.effort === null && i75.length === 1 && i75[0].model === "beta" && i75[0].effort === "high",
+    "  ...no overrides sent, and it reports what the thread keeps (beta, high), not the catalog's default (alpha, medium)", { i74, i75, sent75 });
+
+  // ---- Clear while a turn's Codex is starting, that turn then finishing there: the next message is on a new thread
+  await evalIn(G, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");
+  const nx = await evalIn(G, "__fake.spawns.length");
+  await codexTurn(76, "x2", "", "", "before clear");
+  await until(() => evalIn(G, `__fake.spawns.length > ${nx}`));
+  await ev(`__h.port.postMessage({ clear: { chat: "x2" } })`);
+  await sleep(100);
+  await evalIn(G, "globalThis.__holdSpawn = null; globalThis.__release(); true");
+  ok(await until(() => finished(76, "completed"), 5000), "Clear while a turn's Codex starts: that turn still completes");
+  await codexTurn(77, "x2", "", "", "after the clear");
+  ok(await until(() => finished(77, "completed"), 5000), "  ...then the next message: completed");
+  const threads = JSON.parse(await evalIn(G, "JSON.stringify(['before clear', 'after the clear'].map((t) => __fake.codexTurns.findLast((x) => x.text === t)?.thread ?? null))"));
+  ok(!!threads[0] && !!threads[1] && threads[0] !== threads[1], "  ...on a new thread, not the one the cleared turn ran on", threads);
+
+  // ---- a sign-in no turn waits for any more is given up: Stop the first agent's, then the other's takes the terminal
+  for (const [first, second] of [["claude", "codex"], ["codex", "claude"]]) {
+    contexts.clear();
+    await send("Page.navigate", { url: APP + "/agents/" });
+    await until(() => ev("__h.hello.length > 0"));
+    const X = await frameOf("/linux/frame");
+    await ev("__h.connect()");
+    ok(await until(() => ev("__h.log.some((m) => m.ready)")), `a fresh Agents page, neither agent signed in (${first} first)`);
+    await evalIn(X, "globalThis.__signedOut = ['claude', 'codex']; true");
+    const ptysOf = (agent) => evalIn(X, `JSON.stringify((globalThis.__fake?.ptys ?? []).filter((p) => p.cmd.startsWith(${JSON.stringify(agent === "claude" ? "claude;" : "codex login")})))`).then(JSON.parse);
+    await turn(80, "o1", "", "hello", first);
+    ok(await until(async () => (await ptysOf(first)).length === 1, 10000), `  ...a ${first} turn: its sign-in in the terminal`);
+    await ev(`__h.port.postMessage({ interrupt: { turn: 80 } })`);
+    await until(() => finished(80, "interrupted"));
+    await turn(81, "o2", "", "hello", second);
+    ok(await until(async () => (await ptysOf(second)).length === 1, 5000) && (await ptysOf(first))[0]?.killed === true, `  ...Stop it, then a ${second} turn: ${second}'s sign-in takes the terminal, ${first}'s given up`, { first: await ptysOf(first), second: await ptysOf(second) });
+    await evalIn(X, `globalThis.__signedOut = [${JSON.stringify(first)}]; true`);
+    ok(await until(() => finished(81, "completed"), 10000), `  ...${second} signed in: its turn runs`);
+    await turn(82, "o1", "", "hello again", first);
+    ok(await until(async () => (await ptysOf(first)).length === 2, 5000), `  ...a retry in the stopped ${first} chat: its sign-in in the terminal again`);
+    await evalIn(X, "globalThis.__signedOut = []; true");
+    ok(await until(() => finished(82, "completed"), 10000), `  ...${first} signed in: the retry runs`);
+  }
+  code = failures ? 1 : 0;
+} catch (e) {
+  console.log("FAIL " + (e?.stack ?? e));
+  failures++;
+} finally {
+  chrome.kill("SIGKILL");
+  app.stop(true); linux.stop(true); other.stop(true);
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+}
+console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+process.exit(failures ? 1 : code);
