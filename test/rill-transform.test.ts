@@ -53,6 +53,18 @@ const MORE: [string, string, string, number][] = [
   "",
   0
  ],
+ [
+  "x <- 10; f <- function(y) transform(data.frame(x=1:2),z=y); print(f(x+1)$z)\n",
+  "[1] 11 11\n",
+  "",
+  0
+ ],
+ [
+  "f <- function() {transform(data.frame(x=1),y=return(4)); 42}; print(f())\n",
+  "[1] 42\n",
+  "",
+  0
+ ],
  // (R's message; its header names a call of its own code, so Rill gives the message alone)
  [
   "print(transform(data.frame(x=integer(0)),y=1:3))\n",
@@ -63,20 +75,12 @@ const MORE: [string, string, string, number][] = [
 ];
 const REFUSED: [string, string][] = [
  [
-  "x <- 10; f <- function(y) transform(data.frame(x=1:2),z=y); print(f(x+1)$z)\n",
-  "transform() called inside a user closure"
- ],
- [
   "print(rownames(transform(data.frame(x=1:2),row.names=c(\"a\",\"b\"))))\n",
   "transform() with data.frame()'s options"
  ],
  [
   "print(names(transform(data.frame(x=1:2),x=factor(c(a=1,b=2)))$x))\n",
   "transform() with a value that has element names"
- ],
- [
-  "f <- function() {transform(data.frame(x=1),y=return(4)); 42}; print(f())\n",
-  "transform() called inside a user closure"
  ],
  [
   "for(i in 1:2) transform(data.frame(x=1:2),y=break); print(42)\n",

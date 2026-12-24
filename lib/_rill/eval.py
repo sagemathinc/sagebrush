@@ -1975,8 +1975,6 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("within", "transform", "subset") and self.frame is not None:
-            raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
         args = e.args if name == "expression" else self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
@@ -2123,7 +2121,7 @@ class Session:
             if frame[0] in LOOP_FRAMES and current is scope and columns is variable_columns and (
                     _own_entry(scopes) is variables) and (
                     not crossed and not (sequence and opaque) or variables is not None or columns is not None
-                    or self._has_context(frame[1], scope, i)):
+                    or self._has_context(frame[1], scope, i, scopes)):
                 return self._transfer(_LoopJump(call, jump), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current, crossed = frame[2], True
@@ -2171,10 +2169,10 @@ class Session:
         error_call = closure or (call if sequence and not uncalled else callback_call(self))
         raise RError("no loop for break/next, jumping to top level", error_call)
 
-    def _has_context(self, loop, scope, i):
+    def _has_context(self, loop, scope, i, scopes):
         """Whether loop catches a break or next from outside its own code (jumps.py)."""
         from .jumps import has_context
-        return has_context(self, loop, scope, i)
+        return has_context(self, loop, scope, i, scopes)
 
     def _r_closure(self, fn):
         """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""

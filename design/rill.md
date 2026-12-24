@@ -231,9 +231,9 @@ a method too, sees the variables of where it was made and not the data's; its ar
 see the data wherever they are forced (eval._ScopedPromise).  Refused: a function made there, and parent.frame() of one
 called there, whose environments would be the data's own.  A return(), break or next written in an argument belongs to
 the data it is written among, not to a with() in which it is evaluated later.  x <<- v in a dplyr verb starts at the
-function the verb is called in; .env, which hides a variable of that name in a verb, is refused.  with() in a function finds
-the data's variables first, then the function's own; Recall(), match.call(), UseMethod() and match.arg() without choices,
-which there don't see the function, are refused.
+function the verb is called in; .env, which hides a variable of that name in a verb, is refused.  with(), subset(),
+within() and transform() in a function find the data's variables first, then the function's own; Recall(), match.call(),
+UseMethod() and match.arg() without choices, which there don't see the function, are refused.
 
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is

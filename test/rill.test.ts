@@ -1807,7 +1807,6 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     ["subset(data.frame(a = 1), TRUE, 1, FALSE, 9)", "subset\\(\\) with further arguments"],
     ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
     ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
-    ["f <- function(d) subset(d, a > 0); f(data.frame(a = 1))", "subset\\(\\) called inside a user closure"],
     ["invisible(lapply(list(data.frame(mpg = 0), data.frame(mpg = 30)), subset, mpg > 25))",
      "subset\\(\\) called by lapply\\(\\) or another function's callback"],
   ]) {

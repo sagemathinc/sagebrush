@@ -1,4 +1,4 @@
-# with() in a function of the user's: the data's variables first, then the function's own and those around it.
+# with(), subset(), within() and transform() in a function of the user's: the data's variables first, then the function's own and those around it.
 #-- with-in-function-column
 f <- function(d) with(d, mean(a))
 f(data.frame(a=1:3))
@@ -261,3 +261,180 @@ f <- function(d, k)mutate(d, z=with(list(m=k), x+m+k))
 f(data.frame(x=1:2), 3)
 f <- function(d, k) with(d, mutate(data.frame(q=1:2), z=q+k+a))
 f(list(a=100), 3)
+#-- with-in-function-subset
+f <- function(d) subset(d, a>1)
+f(data.frame(a=1:3, b=4:6))
+#-- with-in-function-subset-formal
+f <- function(d, n) subset(d, a>n)
+f(data.frame(a=1:3, b=4:6), 1)
+#-- with-in-function-subset-column-over-formal
+f <- function(d, a) subset(d, a>1)
+f(data.frame(a=1:3, b=4:6), 0)
+#-- with-in-function-subset-select
+f <- function(d, n) subset(d, a>n, select=b)
+f(data.frame(a=1:3, b=4:6), 1)
+#-- with-in-function-subset-select-minus
+f <- function(d, n) subset(d, select=-a)
+f(data.frame(a=1:3, b=4:6), 1)
+#-- with-in-function-subset-select-formal
+f <- function(d, cols) subset(d, select=cols)
+f(data.frame(a=1:3, b=4:6), "b")
+#-- with-in-function-subset-select-column-over-formal
+f <- function(d, b) subset(d, select=b)
+f(data.frame(a=1:3, b=4:6), "a")
+#-- with-in-function-subset-select-names
+f <- function(d, cols) subset(d, a>1, cols)
+f(data.frame(a=1:3, b=4:6), c("b", "a"))
+#-- with-in-function-subset-select-range
+f <- function(d) subset(d, select=a:b)
+f(data.frame(a=1:3, b=4:6, c=7:9))
+#-- with-in-function-subset-condition-passed
+f <- function(d, cond) subset(d, cond)
+f(data.frame(a=1:3, b=4:6), c(TRUE, FALSE, TRUE))
+#-- with-in-function-subset-condition-global
+a <- c(3, 0, 3)
+f <- function(d, cond) subset(d, cond)
+f(data.frame(a=1:3, b=4:6), a>1)
+#-- with-in-function-subset-vector
+f <- function(x) subset(x, x>2)
+f(1:5)
+#-- with-in-function-subset-vector-named
+f <- function(x, k) subset(x, x>k)
+f(c(a=1, b=5, c=7), 2)
+#-- with-in-function-subset-local
+f <- function(d) {m <- mean(d$a); subset(d, a>m)}
+f(data.frame(a=1:3, b=4:6))
+#-- with-in-function-subset-function-passed
+f <- function(d, g) subset(d, g(a))
+f(data.frame(a=1:3, b=4:6), function(x)x>2)
+#-- with-in-function-subset-local-function
+f <- function(d) {g <- function(x)x>k; k <- 1; subset(d, g(a))}
+f(data.frame(a=1:3, b=4:6))
+#-- with-in-function-subset-in-sapply
+sapply(1:3, function(i)nrow(subset(mtcars, cyl==2*i+2)))
+#-- with-in-function-subset-in-lapply
+lapply(split(mtcars, mtcars$cyl), function(s) subset(s, mpg==max(mpg), select=c(mpg, wt)))
+#-- with-in-function-subset-drop
+f <- function(d, drop) subset(d, select=a, drop=drop)
+f(data.frame(a=1:3, b=4:6), TRUE)
+#-- with-in-function-subset-local-changed-later
+f <- function(d, k) {d <- subset(d, a>k); k <- 0; d}
+f(data.frame(a=1:3, b=4:6), 2)
+#-- with-in-function-transform-formal
+f <- function(d, k) transform(d, z=a*k)
+f(data.frame(a=1:3), 5)
+#-- with-in-function-transform-old-column
+f <- function(d, k) transform(d, a=a*k, z=a)
+f(data.frame(a=1:3), 5)
+#-- with-in-function-transform-formal-named-as-column
+f <- function(d, a) transform(d, z=a)
+f(data.frame(a=1:3), 5)
+#-- with-in-function-transform-local
+f <- function(d) {k <- 7; transform(d, z=k)}
+f(data.frame(a=1:3))
+#-- with-in-function-transform-super-assign
+f <- function(d) {transform(d, z={k <<- a[1];a}); exists("k")}
+f(data.frame(a=1:3))
+#-- with-in-function-transform-remove
+f <- function(d) transform(d, a=NULL)
+f(data.frame(a=1:3, b=1))
+#-- with-in-function-transform-in-lapply
+do.call(rbind, lapply(split(mtcars[1:6, 1:3], mtcars$cyl[1:6]), function(s) transform(s, m=mean(mpg))))
+#-- with-in-function-within-formal
+f <- function(d, k) within(d, z <- a*k)
+f(data.frame(a=1:3), 5)
+#-- with-in-function-within-remove
+f <- function(d, k) within(d,{z <- a*k; a <- NULL}); f(data.frame(a=1:3, b=1), 5)
+#-- with-in-function-within-rm
+f <- function(d, k) within(d,{z <- a*k; rm(a)}); f(data.frame(a=1:3, b=1), 5)
+#-- with-in-function-within-local-kept
+f <- function(d) {z <- 0; d <- within(d, z <- a); z}
+f(data.frame(a=1:3))
+#-- with-in-function-within-super-assign
+f <- function(d) {z <- 0; d <- within(d, z <<- a); z}
+f(data.frame(a=1:3))
+#-- with-in-function-within-formal-named-as-column
+f <- function(d, b) within(d, z <- b)
+f(data.frame(a=1:3), 9)
+#-- with-in-function-within-part
+f <- function(d) within(d,{a[a>1] <- 0}); f(data.frame(a=1:3))
+#-- with-in-function-within-factor-levels
+f <- function(d, lev) within(d, g <- factor(g, levels=lev))
+str(f(data.frame(g=c("x", "y")), c("y", "x")))
+#-- with-in-function-within-list
+f <- function(l, k) within(l, z <- a*k)
+f(list(a=2), 5)
+#-- with-in-function-within-two
+f <- function(d) within(d,{b <- a+1; c <- b*2}); f(data.frame(a=1:3))
+#-- with-in-function-transform-of-subset
+f <- function(d, e) transform(subset(d, a>e), q=a-e)
+f(data.frame(a=1:3, b=1), 1)
+#-- with-in-function-with-of-subset
+f <- function(d, e) with(subset(d, a>e), sum(a))
+f(data.frame(a=1:3, b=1), 1)
+#-- with-in-function-with-of-within
+f <- function(d, e) with(within(d, q <- a*e), sum(q))
+f(data.frame(a=1:3, b=1), 2)
+#-- with-in-function-subset-inside-with
+f <- function(d) {x <- with(d, subset(d, a>1)); x}
+f(data.frame(a=1:3, b=1))
+#-- with-in-function-subset-enclosing-function
+f <- function(d) {g <- function(k) subset(d, a>k); g(2)}
+f(data.frame(a=1:3, b=1))
+#-- with-in-function-subset-recursion
+f <- function(n)if(n==0)NULL else rbind(subset(data.frame(a=1:3), a==n), f(n-1))
+f(3)
+#-- with-in-function-subset-two-formals
+f <- function(d, from, to) subset(d, a>=from&a<=to)
+f(data.frame(a=1:5), 2, 4)
+#-- with-in-function-subset-missing-values
+f <- function(d) subset(d, a>1)
+f(data.frame(a=c(1, NA, 3)))
+#-- with-in-function-subset-duplicated
+f <- function(x) subset(x, !duplicated(x))
+f(c(1, 1, 2))
+#-- with-in-function-subset-dataset
+f <- function(x) subset(airquality, Temp>x, select=c(Ozone, Temp))
+f(95)
+#-- with-in-function-subset-column-by-name
+f <- function(d, col, v) subset(d, d[[col]]==v)
+f(data.frame(a=1:3, b=4:6), "b", 5)
+#-- with-in-function-null-late-break
+F <- function(x) function() x
+f <- function() with(NULL, { g <- F(break); for (i in 1:3) g(); i })
+print(f())
+#-- with-in-function-null-late-break-while
+F <- function(x) function() x
+f <- function() { h <- F(break); with(NULL, { i <- 0; while (i < 3) { i <- i + 1; h() }; i }) }
+print(f())
+#-- with-in-function-null-late-break-promise
+F <- function(x) function() x
+f <- function() { h <- F(break); z <- F({ for (j in 1:3) h(); j }); with(NULL, z()) }
+print(tryCatch(f(), error = function(e) conditionMessage(e)))
+#-- with-in-function-null-late-break-recursion
+F <- function(x) function() x
+f <- function(n) { h <- F(break); if (n == 0) { for (j in 1:3) h(); j } else with(NULL, f(n - 1)) }
+print(tryCatch(f(1), error = function(e) conditionMessage(e)))
+#-- with-in-function-transform-self
+f <- function(d) transform(d, d = a * nrow(d))
+print(f(data.frame(a = 1:2)))
+#-- with-in-function-within-self
+f <- function(d) { d <- within(d, d <- a * 2); d }
+print(f(data.frame(a = 1:2)))
+#-- with-in-function-subset-condition-global-again
+a <- c(5, 0)
+f <- function(d, cond) subset(d, cond)
+print(f(data.frame(a = 1:2), a > 1))
+#-- with-in-function-subset-dots-values
+f <- function(d, ...) subset(d, a %in% c(...))
+print(f(data.frame(a = 1:3), 1, 3))
+#-- with-in-function-within-super-column
+f <- function(d) { a <- 5; e <- within(d, { a <<- 7 }); print(e); a }
+print(f(data.frame(a = 1:2)))
+#-- with-in-function-subset-default
+f <- function(d, k = 2) subset(d, a > k)
+print(f(data.frame(a = 1:3)))
+print(f(data.frame(a = 1:3, k = 0)))
+#-- with-in-function-pipe
+f <- function(d) d |> subset(a > 1) |> transform(b = a * 2)
+print(f(data.frame(a = 1:3)))

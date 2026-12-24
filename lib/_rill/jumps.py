@@ -2,7 +2,8 @@
 ends, a return() with no function of its own running (in a loop of the global environment, eval()'s and with()'s), and
 the end of the host's own stack in deeply nested evaluations."""
 
-from .eval import LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, RError, _own_entry, _Promise, _ReturnJump
+from .eval import (LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, NullScope, RError, _own_entry, _Promise,
+                   _ReturnJump)
 from .values import NULL, Lang, Sym
 
 # (a return() in an argument, in a loop at top level, R 4.5.3.  Of the first, called with at least so many arguments, it
@@ -148,14 +149,19 @@ def _outward(sess, i):
             yield konts[j]
 
 
-def has_context(sess, loop, scope, i):
+def has_context(sess, loop, scope, i, scopes):
     """Whether loop, running in scope at the innermost stack's i-th place, catches a break or next from outside
     its own code.  R 4.5.3: one in eval() in an environment other than the global one, in local() or in
     on.exit() does (lang/test_6.R helper-eval-env); one at top level, in a function's own text or in eval() in the
     global environment only for what its text has (_needs_context; helper-no-context, helper-no-context-function,
-    helper-eval-global)."""
+    helper-eval-global).  One written in with(NULL, ...) in a function, whose expression runs in the function's own
+    environment, does (scopes: Session.scopes there; env/test_11.R with-in-function-null-late-break)."""
     if _needs_context(loop):
         return True
+    if scope is not None and scopes and type(scopes[-1][0]) is NullScope:
+        from .withdata import NULLS
+        if any(frame is scope for frame, _ in NULLS):
+            return True
     compiled = _compiled(sess, scope, i)
     if compiled is None:
         # (R 4.5.3's answer changes with the calls: with g as in _needs_context and f <- local(function() { for (i in
