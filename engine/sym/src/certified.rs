@@ -274,31 +274,45 @@ fn eval(e: &Expr, p: u64, budget: &Budget) -> Result<CBall, Miss> {
                     return Ok(x);
                 }
             }
-            let mut value = unary(f, child(&args[0])?, p)?;
             // At a shift by k*i*pi/2 of a real argument, sinh and cosh
             // are both real for even k and both imaginary for odd k.
-            // Their quotient is real in either case. Prove this only
-            // after the rectangle has excluded any denominator pole.
-            if matches!(f, Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Sech | Fun::Csch | Fun::Coth)
-                && (value.re.contains_zero() || value.im.contains_zero())
-            {
-                if let Kind::Add(terms) = &args[0].kind {
-                    let odd = terms.iter().try_fold(false, |odd, t| {
-                        if let Some(q) = crate::func::ipi_multiple(t) {
-                            if q.denom().is_one() { return Some(odd); }
-                            return (*q.denom() == 2.into()).then_some(!odd);
-                        }
-                        zero(&child(t).ok()?.im).then_some(odd)
-                    });
-                    match odd {
-                        Some(true) if !matches!(f, Fun::Tanh | Fun::Coth) => value.re = Ball::zero(),
-                        Some(_) => value.im = Ball::zero(),
-                        None => {}
+            // Their quotient is real in either case. The sum is evaluated
+            // here, each term once: twice at every level would take 2^n
+            // steps for tanh(1 + tanh(1 + ...)).
+            let hyperbolic = matches!(f, Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Sech | Fun::Csch | Fun::Coth);
+            let (x, odd) = match &args[0].kind {
+                Kind::Add(terms) if hyperbolic && !terms.is_empty() => {
+                    let (mut sum, mut odd) = (None::<CBall>, Some(false));
+                    for t in terms {
+                        let x = child(t)?;
+                        odd = odd.and_then(|odd| match crate::func::ipi_multiple(t) {
+                            Some(q) if q.denom().is_one() => Some(odd),
+                            Some(q) => (*q.denom() == 2.into()).then_some(!odd),
+                            None => zero(&x.im).then_some(odd),
+                        });
+                        sum = Some(match sum {
+                            Some(s) => s.add(&x, p),
+                            None => x,
+                        });
                     }
+                    let x = sum.ok_or(Retry)?;
+                    if !(x.re.is_finite() && x.im.is_finite()) {
+                        return Err(Retry);
+                    }
+                    (x, odd)
+                }
+                _ => (child(&args[0])?, None),
+            };
+            let mut value = unary(f, x, p)?;
+            // (proved only after the rectangle has excluded any denominator pole)
+            if value.re.contains_zero() || value.im.contains_zero() {
+                match odd {
+                    Some(true) if !matches!(f, Fun::Tanh | Fun::Coth) => value.re = Ball::zero(),
+                    Some(_) => value.im = Ball::zero(),
+                    None => {}
                 }
             }
             value
-
         }
         _ => return Err(Base),
     };

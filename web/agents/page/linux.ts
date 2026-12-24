@@ -53,6 +53,8 @@ function filesFor(c: FrameCall): FileToolsDeps {
   return {
     // (reads: this browser's files only, unless "also read my computers and Cloud" is on for this chat)
     locations: () => readablePlaces(locations(), readsWide(c.chat)),
+    // (what "My files by default" leaves out, said, so the agent can tell the person instead of guessing)
+    closed: () => ({ labels: readsWide(c.chat) ? [] : locations().filter((l) => l.kind !== "browser").map((l) => l.label), how: "The person can open them to this chat with \"Also read my computers and Cloud\" under the message box." }),
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
     katex,

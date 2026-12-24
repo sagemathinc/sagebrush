@@ -66,11 +66,13 @@ pub fn real_const(c: &Expr) -> bool {
         Kind::Const(Const::Pi | Const::E | Const::EulerGamma | Const::Log2) => true,
         Kind::Add(v) | Kind::Mul(v) => v.iter().all(real_const),
         Kind::Pow(b, n) if b.is_const(Const::E) => real_const(n),
-        Kind::Pow(b, n) => real_const(b) && real_const(n) && (n.as_rat().map_or(false, |q| q.is_integer()) || positive_const(b)),
+        // (positive_const(b) says that b is real: asking real_const(b) too doubled the work at every level, 2^n for
+        // n nested roots)
+        Kind::Pow(b, n) => real_const(n) && if n.as_rat().map_or(false, |q| q.is_integer()) { real_const(b) } else { positive_const(b) },
         Kind::Fun(f, a) if a.len() == 1 => match f {
             Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc | Fun::Atan | Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Asinh | Fun::Erf | Fun::Sign => real_const(&a[0]),
             Fun::Abs => true,
-            Fun::Log => real_const(&a[0]) && positive_const(&a[0]),
+            Fun::Log => positive_const(&a[0]),
             _ => false,
         },
         _ => false,
