@@ -4,6 +4,12 @@ True True 1 7
 (2*x + 1)/(4*x - 6) 45 equal fractions, 0 pairs with two hashes
 (x + 2*y)/(3*y^2 - 6*x) 27 equal fractions, 0 pairs with two hashes
 1/2 25 equal fractions, 0 pairs with two hashes
+3*x + 1 unequal 3*x + 1 3*x + 1
+3*x + 1 unequal 3*x + 1 3*x + 1
+3*x + 1 unequal 3*x + 1 3*x + 1
+3*x + 1 unequal 3*x + 1 3*x + 1
+3*x + 1 unequal 3*x + 1 3*x + 1
+3*x + 1 unequal 3*x + 1 3*x + 1
 3*x + 1 27 equal fractions, 0 pairs with two hashes
 0 25 equal fractions, 0 pairs with two hashes
 over Q(sqrt(2)) 6 equal fractions, 0 pairs with two hashes
@@ -21,4 +27,4 @@ Finite Field in c of size 3^2 True True True False False True False True True Tr
 Finite Field in c of size 5^2 True True True False False True True True True True True False False True True True
 False True True True True
 (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) 
-(True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) 
+(False, True, 2, None) (False, True, 2, None) (False, True, 2, None) (False, True, 2, None) 

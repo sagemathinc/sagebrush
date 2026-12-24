@@ -108,7 +108,7 @@ ValueError
 2
 7
 TypeError
-TypeError
+-1.732050807568878?
 ValueError
 7
 True
@@ -168,17 +168,17 @@ ZeroDivisionError
 (False, False, True)
 TypeError
 TypeError
-(False, False, True)
-TypeError
-TypeError
-(False, False, True)
-TypeError
-TypeError
-(False, False, True)
-TypeError
-TypeError
-TypeError
+(True, True, False)
+True
+True
+(True, True, False)
 False
+False
+(False, False, True)
+TypeError
+TypeError
+TypeError
+True
 (True, True, -1.414213562373095?)
 -1.414213562373095?
 -2.828427124746190?

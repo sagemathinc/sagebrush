@@ -485,7 +485,7 @@ class NumberField_absolute(_ParentMethods):
         # in the same generator carry across unchanged in both directions.
         if self._uf != other._uf or self._name != other._name or type(self) is not type(other):
             return False
-        if not self._emb or not other._emb or _symbolic_embedding(self) or _symbolic_embedding(other):
+        if not self._emb or not other._emb:
             return False
         return self._real_embedding() != other._real_embedding() and self._chosen_root() == other._chosen_root()
 
@@ -2644,11 +2644,6 @@ def _check_keywords(kwds):
 # with the same data give the same object, so their ideals, elements and
 # coercions agree (equal but distinct fields refused K(L.gen()): R2-NFD-F3)
 _FIELDS = {}
-
-
-def _symbolic_embedding(K):
-    """Whether the generator goes to an element of SR, which is no algebraic number."""
-    return K._embedding_key is not None and K._embedding_key[0] == "Expression"
 
 
 def _restore_field(coeffs, var, name, latex, emb, embedding_key, order):

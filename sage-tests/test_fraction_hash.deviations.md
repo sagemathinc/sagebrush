@@ -12,8 +12,9 @@ two hashes `{a: 7}.get(b)` is `None` though `a == b`.
 | fractions over GF(5) with other units in numerator and denominator | 9 | 0 |
 | `1/(3*x)` over QQ and RR | 9 | 0 |
 
-Sage also calls some equal polynomials unequal (18 lines `3*x + 1 unequal`): a polynomial of `QQ['x,y']` and a fraction
-of `ZZ['y,x']` with denominator 1.
+Sage also calls some equal polynomials unequal (18 lines `3*x + 1 unequal`): a fraction with denominator 1 over ZZ or QQ,
+and a polynomial over QQ or Q(sqrt(2)) in another order of the variables. Sagebrush has 6 of the 18, the fractions over QQ
+beside the polynomials over Q(sqrt(2)), and calls the other 12 equal.
 
 The hash divides numerator and denominator by one coefficient of the denominator. Over RR it takes the first eleven
 digits of each quotient, since equal fractions there can differ in the last ones.
@@ -25,6 +26,3 @@ over each field Sage gives one hash to 4 (GF(2)), 6 (GF(5)), 8 (GF(7)), 10 (GF(9
 and both equal to one fraction over GF(5), so a hash that agreed with `==` everywhere would have to give almost all
 fractions the same value. Within one ring, and between ZZ, QQ, number fields, RR and SR, equal fractions have one hash (the
 line `x/(2*y)`, `3*x/y`: Sage has two over GF(5)).
-
-`x/y` over ZZ equals `x.change_ring(SR)/y.change_ring(SR)` here, and the two have one hash; in Sage they are unequal,
-with one hash (the four pairs of the last line). A symbolic coefficient that is a number counts as that number.

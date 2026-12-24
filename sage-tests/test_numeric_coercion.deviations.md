@@ -13,3 +13,8 @@ A number of SR and an algebraic number have the value and the printed form that 
   `2.236067977499790?*I`, as `AA(5).sqrt()*QQbar(I)` is in both.
 - `SR(RDF(2))/AA(5).sqrt()` is `0.894427190999916` in Sage and `0.8944271909999159` here, the double nearest to
   $2/\sqrt{5} = 0.89442719099991587856...$
+- A real element of a cyclotomic field and an element of AA are compared by their values: `AA(1) == CyclotomicField(1)(1)`
+  and `AA(0) < CyclotomicField(1).gen()` are `True`. In Sage they are `False` and a TypeError, as no cyclotomic field maps
+  into AA. Their sum is a TypeError here as in Sage.
+- An embedding given as an expression, as in `QuadraticField(3, "c", embedding=-sqrt(3))`, has the root's value:
+  `QQbar(0) + c` is `-1.732050807568878?`. In Sage it is a TypeError, and `QQbar(c)` an AttributeError.

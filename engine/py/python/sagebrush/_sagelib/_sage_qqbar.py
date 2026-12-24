@@ -696,11 +696,14 @@ class _AlgebraicField(_ParentMethods):
             sage: AA(1) == NumberField(x^2-2, 'a')(1), AA(0) == I-I
             (False, False)
         """
-        from _sage_nf import NumberField_absolute, _symbolic_embedding
+        from _sage_nf import NumberField_absolute
         if isinstance(S, NumberField_absolute):
             from _sage_series_coerce import _embedded_real
             real = _embedded_real(S)
-            return real is not None and (self is QQbar or real)
+            if real is None:
+                return False
+            # (a cyclotomic field maps into QQbar alone, also Q(zeta_1) and Q(zeta_2), as in Sage)
+            return self is QQbar or real and getattr(S, "_cyclotomic_order", None) is None
         return _ParentMethods.has_coerce_map_from(self, S)
 
     def base_ring(self):
@@ -1089,11 +1092,22 @@ class AlgebraicNumber:
         return repr(self).replace("*I", " i").replace("?", "?")
 
     # ---- arithmetic
+    def _comparable(self, o):
+        """o as an algebraic number for ==, < and the like, or None: a real element of a cyclotomic field, as
+        zeta + 1/zeta, is compared with an element of AA by its value, though the field doesn't map into AA."""
+        c = self._coerce(o)
+        if c is None:
+            from _sage_nf import NumberFieldElement, _cyclo_order
+            if isinstance(o, NumberFieldElement) and _cyclo_order(o._K) is not None:
+                v = _convert(o)
+                return v if v._is_real() else None
+        return c
+
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
-        # Comparison, like arithmetic, requires a canonical map even
-        # for a rational element. Explicit AA(o) can accept more inputs.
+        # Arithmetic requires a canonical map even for a rational element.
+        # Explicit AA(o) can accept more inputs, and so do comparisons (_comparable).
         from _sage_nf import NumberFieldElement
         if isinstance(o, NumberFieldElement) or getattr(o, "_gaussian", False):
             if not self.parent().has_coerce_map_from(o.parent()):
@@ -1324,7 +1338,7 @@ class AlgebraicNumber:
                 same_hash = False
             if same_hash:
                 o = x
-        o = self._coerce(o)
+        o = self._comparable(o)
         if o is None:
             return NotImplemented
         if self._gen is None and o._gen is None:
@@ -1365,7 +1379,7 @@ class AlgebraicNumber:
         from _sage_expr import Expression
         if isinstance(o, Expression) and o._unit_power():
             o = 1
-        o = self._coerce(o)
+        o = self._comparable(o)
         if o is None:
             raise TypeError("cannot compare")
         if self == o:
@@ -1392,7 +1406,7 @@ class AlgebraicNumber:
         # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
         if type(o).__name__ == "Expression" and o._unit_power():
             return False  # (1^I compares as 1, _cmp)
-        return _symbolic(o) or self._coerce(o) is None
+        return _symbolic(o) or self._comparable(o) is None
 
     def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0
     def __le__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) <= 0
@@ -2278,8 +2292,6 @@ def _from_nf_element(x):
     K = x.parent()
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
-    if _sage_nf._symbolic_embedding(K):
-        raise AttributeError("symbolic embedding has no algebraic conversion")
     n = _sage_nf._cyclo_order(K)
     if not _sage_nf._nf_embedded(K):
         raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")

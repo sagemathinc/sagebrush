@@ -980,9 +980,8 @@ class ElementMethods:
                         return f(0, 1 if u < v else -1)
                 raise
         if _is_algebraic(other):
-            # (only where the field coerces into AA or QQbar, as for sums and
-            # from the other side: AA(0) < zeta3 and zeta3 > AA(0) are refused)
-            x = other._coerce(self)
+            # (by the values, as from the other side: AlgebraicNumber._comparable)
+            x = other._comparable(self)
             return NotImplemented if x is None else f(x, other)
         import _sage_qqbar
         return f(_sage_qqbar._convert(self), other)
