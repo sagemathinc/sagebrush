@@ -247,6 +247,58 @@ test("a manual cell replaced by an unmarked one: the code only to be run by hand
   assert.deepEqual((await same.r.run(["c0"])).ran, ["c0", "c1"]);
 });
 
+test("Run stale and a manual cell replaced by an unmarked one: its new code runs when it is among the cells asked for, its old never", async () => {
+  const nb = notebook(["a = 1", "b = a", "c = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.set(1, "b = a + 1", false);
+  await nb.r.run(["c0"]);
+  assert.deepEqual(nb.states.get("c1"), { state: "stale", why: "changed" });
+  assert.deepEqual((await nb.r.run([], { stale: true })).ran, []);
+  assert.equal(nb.r.submitted("c1"), "b = a");
+  assert.ok(nb.r.stale.has("c1") && nb.r.stale.has("c2"));
+  assert.deepEqual((await nb.r.run([...nb.r.stale], { stale: true })).ran, ["c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 1");
+  assert.equal(nb.r.stale.size, 0);
+});
+
+test("Run stale and a current manual cell replaced by an unmarked one: a stale cell never runs without it and shows current", async () => {
+  // its new code defines a name: it runs first
+  const nb = notebook(["a = 1", "b = 1", "c = a + b", "d = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.run(["c0", "c1", "c2", "c3"]);
+  nb.r.budget = 0;
+  await nb.r.run(["c0"]);
+  assert.deepEqual([...nb.r.stale], ["c2"]);
+  nb.set(1, "b = 5", false);
+  const { ran } = await nb.r.run([...nb.r.stale], { stale: true });
+  assert.ok(ran.indexOf("c1") >= 0 && ran.indexOf("c1") < ran.indexOf("c2"), ran.join());
+  assert.equal(nb.r.submitted("c1"), "b = 5");
+  assert.equal(nb.r.errors.size, 0);
+  for (const id of ["c2", "c3"]) assert.ok(ran.includes(id) || nb.r.stale.has(id), id);
+  // it changes a list in place, and the list's own cell is current, so isn't run: both wait, and say so
+  const up = notebook(["v = []", "v.append(2)", "k = 1", "print(v, k)"], [1]);
+  up.r.budget = Infinity;
+  await up.r.run(["c0", "c1", "c2", "c3"]);
+  up.r.budget = 0;
+  await up.r.run(["c2"]);
+  assert.deepEqual([...up.r.stale], ["c3"]);
+  up.set(1, "v.append(3)", false);
+  const ran2 = (await up.r.run([...up.r.stale], { stale: true })).ran;
+  for (const id of ["c1", "c3"]) assert.ok(ran2.includes(id) || up.r.stale.has(id), id + ": " + ran2.join());
+  if (ran2.includes("c3")) assert.ok(ran2.includes("c0") && ran2.includes("c1"), ran2.join());
+  // its old code changed a list in place, its new code doesn't: the list is made again, or shown stale with its readers
+  const old = notebook(["v = []", "v.append(2); w = 1", "k = 1", "print(v, k, w)", "u = v"], [1]);
+  old.r.budget = Infinity;
+  await old.r.run(["c0", "c1", "c2", "c3", "c4"]);
+  old.r.budget = 0;
+  await old.r.run(["c2"]);
+  old.set(1, "w = 5", false);
+  const ran3 = (await old.r.run([...old.r.stale], { stale: true })).ran;
+  for (const id of ["c0", "c1", "c3", "c4"]) assert.ok(ran3.includes(id) || old.r.stale.has(id), id + ": " + ran3.join());
+  if (ran3.includes("c3")) assert.ok(ran3.indexOf("c0") >= 0 && ran3.indexOf("c0") < ran3.indexOf("c3"), ran3.join());
+});
+
 test("a manual cell replaced by an unmarked one runs first for a cell asked for that needs it, whatever way", async () => {
   // changed in place: the new updater, with the cell it updates, before the reader; never on its own
   const nb = notebook(["v = []", "v.append(1)", "print(v)"], [1]);

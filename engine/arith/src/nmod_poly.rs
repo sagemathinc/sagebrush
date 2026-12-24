@@ -904,6 +904,25 @@ impl Mat2 {
             add(&mul_t(m21, a, md, t), &mul_t(m22, b, md, t), md),
         )
     }
+
+    /// (s, v) * self, a row vector times the matrix.
+    fn row_t(self, s: &[u64], v: &[u64], md: &Modulus, t: Tabs) -> (Poly, Poly) {
+        let [a, b, c, d] = self.m;
+        let len = |x: &Poly, y: &Poly| (s.len() + x.len()).max(v.len() + y.len());
+        let n = len(&a, &c).max(len(&b, &d)) - 1;
+        if let Tabs::Resultant(lt) = t {
+            if n > 1024 && !s.is_empty() && !v.is_empty() {
+                // the transpose times a column, one transform per input:
+                // every product has at most n terms, so none wraps
+                let [x, y] = lt.cyclic_pair(&[a, c, b, d], [s, v], n.next_power_of_two(), md);
+                return (trim(x), trim(y));
+            }
+        }
+        (
+            add(&mul_t(s, &a, md, t), &mul_t(v, &c, md, t), md),
+            add(&mul_t(s, &b, md, t), &mul_t(v, &d, md, t), md),
+        )
+    }
 }
 
 fn shift(a: &[u64], k: usize) -> Poly {
@@ -1000,27 +1019,224 @@ fn hgcd_steps(a: &[u64], b: &[u64], md: &Modulus, t: Tabs, offset: usize,
     s.mul_t(&qr, md, t)
 }
 
-/// (g, s, t) with g = s a + t b the monic gcd (n prime).
+/// Extended gcds whose shorter input has at most this many coefficients
+/// use Euclid's algorithm ([`xgcd_euclid`]), longer ones the half-gcd.
+/// Measured on dense random inputs of equal length (examples/xgcd_bench.rs,
+/// also in wasm): there the fused rows put the crossover between 1000 and
+/// 2000 for the primes tried, natively it is about 256.
+pub const XGCD_CUTOFF: usize = if cfg!(target_arch = "wasm32") { 1024 } else { 256 };
+
+/// (g, s, t) with g = s a + t b the monic gcd (n prime), and s, t the
+/// cofactors that Euclid's algorithm on (a, b) ends with: for nonzero a
+/// and b, (0, 1/lc(b)) when b divides a, (1/lc(a), 0) when a properly
+/// divides b, and otherwise the unique pair with deg s < deg(b/g) and
+/// deg t < deg(a/g).  (1/lc(a), 0) for b = 0; all zero for a = b = 0.
 pub fn xgcd(a: &[u64], b: &[u64], m: &Modulus) -> (Poly, Poly, Poly) {
-    let (mut r0, mut r1) = (trim(copy(a)), trim(copy(b)));
-    let (mut s0, mut s1) = (vec![1 % m.n], vec![]);
-    let (mut t0, mut t1) = (vec![], vec![1 % m.n]);
-    while !r1.is_empty() {
-        sagebrush_interrupt::check();
-        let (q, r) = divrem(&r0, &r1, m);
-        let s = sub(&s0, &mul(&q, &s1, m), m);
-        let t = sub(&t0, &mul(&q, &t1, m), m);
-        (r0, r1) = (r1, r);
-        (s0, s1) = (s1, s);
-        (t0, t1) = (t1, t);
+    xgcd_owned(copy(a), copy(b), m, None)
+}
+
+/// As [`xgcd`], consuming the inputs.  If supplied, local tables must
+/// cover [`xgcd_table_len`] for these lengths.
+pub fn xgcd_owned(a: Poly, b: Poly, m: &Modulus, lt: Option<&ntt::LocalTables>) -> (Poly, Poly, Poly) {
+    xgcd_t(a, b, m, lt.map_or(Tabs::Shared, Tabs::Resultant), XGCD_CUTOFF)
+}
+
+/// Force the crossover for benchmarks and tests.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn xgcd_cutoff(a: Poly, b: Poly, m: &Modulus, cutoff: usize) -> (Poly, Poly, Poly) {
+    let lt = (a.len().min(b.len()) > cutoff).then(|| ntt::LocalTables::new(m, 2 * a.len().max(b.len())));
+    xgcd_t(a, b, m, lt.as_ref().map_or(Tabs::Shared, Tabs::Resultant), cutoff)
+}
+
+/// The longest product [`xgcd_owned`] computes for inputs of these lengths
+/// (0: none, Euclid's algorithm alone): the LocalTables to build.  The
+/// half-gcds and divisions are the gcd's ([`gcd_table_len`]); a product of
+/// the back substitution is no longer than the cofactor it is a term of
+/// (see [`xgcd_t`]), so at most max(la, lb).
+pub fn xgcd_table_len(la: usize, lb: usize) -> usize {
+    if la.min(lb) <= XGCD_CUTOFF {
+        0
+    } else {
+        2 * la.max(lb)
     }
-    match r0.last() {
-        None => (vec![], vec![], vec![]),
-        Some(&l) => {
-            let li = m.inv(l).unwrap();
-            (scale(&r0, li, m), scale(&s0, li, m), scale(&t0, li, m))
+}
+
+/// One stretch of the remainder sequence, (a, b) -> N (a, b): a division
+/// step N = [0, 1; 1, -q], or a half-gcd's product of such steps.
+enum Stretch {
+    Quotient(Poly),
+    Matrix(Mat2),
+}
+
+/// The remainder sequence from the top, as [`gcd_t`], keeping each
+/// stretch's matrix N_1, ..., N_k; the last pair is (g, 0), or a short
+/// one with g = s a_k + t b_k by Euclid.  Then g = (s, t) N_k ... N_1
+/// (a, b)^T, multiplied out from the left: a row times a matrix, whose
+/// sizes grow only as the cofactors do.  Every quotient after the first
+/// has positive degree, so in each entry of a product of steps the degrees
+/// strictly increase and the leading terms never cancel: the longest
+/// product in a sum is as long as the sum.  The matrices are products of
+/// exactly Euclid's steps, so s and t are Euclid's.
+fn xgcd_t(a: Poly, b: Poly, m: &Modulus, t: Tabs, cutoff: usize) -> (Poly, Poly, Poly) {
+    let (mut a, mut b) = (trim(a), trim(b));
+    if a.is_empty() && b.is_empty() {
+        return (vec![], vec![], vec![]);
+    }
+    // (Euclid's first step on a shorter a has quotient 0: a swap)
+    let swapped = a.len() < b.len();
+    if swapped {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let mut path = vec![];
+    let (g, mut s, mut v) = loop {
+        sagebrush_interrupt::check();
+        if b.is_empty() {
+            break (a, vec![1 % m.n], vec![]);
+        }
+        if b.len() <= cutoff {
+            let (g, s, v, _) = xgcd_euclid(a, b, m);
+            break (g, s, v);
+        }
+        if a.len() > b.len() && b.len() > (a.len() - 1).div_ceil(2) {
+            let _phase = sagebrush_interrupt::enter("half-gcd");
+            let n = hgcd_t(&a, &b, m, t);
+            (a, b) = n.apply_t(&a, &b, m, t);
+            path.push(Stretch::Matrix(n));
+        } else {
+            let (q, r) = divrem_t(&a, &b, m, t);
+            path.push(Stretch::Quotient(q));
+            a = std::mem::replace(&mut b, r);
+        }
+    };
+    while let Some(step) = path.pop() {
+        sagebrush_interrupt::check_coarse();
+        (s, v) = match step {
+            Stretch::Quotient(q) => {
+                let w = sub(&s, &mul_t(&q, &v, m, t), m);
+                (v, w)
+            }
+            Stretch::Matrix(n) => n.row_t(&s, &v, m, t),
+        };
+    }
+    if swapped {
+        std::mem::swap(&mut s, &mut v);
+    }
+    let li = m.inv(*g.last().unwrap()).expect("modulus not prime");
+    (scale(&g, li, m), scale(&s, li, m), scale(&v, li, m))
+}
+
+/// u <- u - q v in place.
+fn sub_mul_in_place(u: &mut Poly, q: &[u64], v: &[u64], m: &Modulus, poll: &mut Poll) {
+    let Some(&lead) = v.last() else { return };
+    if q.is_empty() {
+        return;
+    }
+    let k = v.len();
+    if u.len() < q.len() + k - 1 {
+        u.resize(q.len() + k - 1, 0);
+    }
+    if q.len() == 2 && m.n < 1 << 62 {
+        // the usual step: both coefficients in one pass, as rem_in_place
+        poll.mul_adds(2 * k);
+        let (n0, n1) = (m.neg(q[0]), m.neg(q[1]));
+        #[cfg(any(test, target_arch = "wasm32"))]
+        let fused = fused_row(&mut u[..k], v, n0, n1, m.n);
+        #[cfg(not(any(test, target_arch = "wasm32")))]
+        let fused = false;
+        if !fused {
+            let (p0, p1, n) = (m.shoup(n0), m.shoup(n1), m.n);
+            u[0] = m.add(u[0], crate::nmod::mul_shoup(v[0], n0, p0, n));
+            for j in 1..k {
+                // < 3n < 2^64, then two branch-free conditional subtractions
+                let s = u[j] + crate::nmod::mul_shoup(v[j], n0, p0, n) + crate::nmod::mul_shoup(v[j - 1], n1, p1, n);
+                let s = s - (n & ((s >= n) as u64).wrapping_neg());
+                u[j] = s - (n & ((s >= n) as u64).wrapping_neg());
+            }
+        }
+        u[k] = m.add(u[k], m.mul(lead, n1));
+    } else {
+        for (i, &c) in q.iter().enumerate() {
+            poll.mul_adds(k);
+            if c != 0 {
+                axpy(&mut u[i..i + k], v, m.neg(c), m);
+            }
         }
     }
+    while u.last() == Some(&0) {
+        u.pop();
+    }
+}
+
+/// Euclid's extended algorithm on nonzero, trimmed a and b (n prime), in
+/// place: (g, s, t, Res(a, b)) with g = s a + t b the last nonzero
+/// remainder, not made monic.  The resultant is tracked as in
+/// [`resultant`].  With la >= lb: at most 5 la lb + la + 2 lb multiply-adds
+/// and an inverse a step.  The first quotient costs a remainder row of lb
+/// and a cofactor row of 1 per coefficient; the later ones have at most
+/// 2 lb coefficients together, and the rows of one step (remainder, s, t)
+/// at most la + lb + 1.
+fn xgcd_euclid(mut a: Poly, mut b: Poly, m: &Modulus) -> (Poly, Poly, Poly, u64) {
+    let _phase = sagebrush_interrupt::enter("euclid");
+    let one = 1 % m.n;
+    let mut poll = Poll::new();
+    let row = |cap: usize, c: Option<u64>| {
+        let mut v = Vec::with_capacity(cap);
+        v.extend(c);
+        v
+    };
+    let (la, lb) = (a.len(), b.len());
+    let (mut s0, mut s1) = (row(lb, Some(one)), row(lb, None));
+    let (mut t0, mut t1) = (row(la, None), row(la, Some(one)));
+    let mut q = row(la.abs_diff(lb) + 1, None);
+    let mut res = one;
+    loop {
+        let (da, db, lc) = (a.len() - 1, b.len() - 1, b[b.len() - 1]);
+        poll.add_weighted(Family::ModArith, 1, 128);
+        q.clear();
+        rem_in_place(&mut a, &b, resultant_inverse(lc, m), m, Some(&mut q), &mut poll);
+        // Res(a, b) = (-1)^(da db) lc(b)^(da - dr) Res(b, r); for r = 0 it
+        // is lc(b)^da when b is constant, otherwise 0
+        if da & db & 1 != 0 {
+            res = m.neg(res);
+        }
+        if a.is_empty() {
+            res = if db == 0 { m.mul(res, m.pow(lc, da as u64)) } else { 0 };
+            return (b, s1, t1, res);
+        }
+        // (0 for da < db: the step is a swap)
+        match da + 1 - a.len() {
+            0 => {}
+            2 => res = m.mul(res, m.mul(lc, lc)),
+            e => res = m.mul(res, m.pow(lc, e as u64)),
+        }
+        sub_mul_in_place(&mut s0, &q, &s1, m, &mut poll);
+        sub_mul_in_place(&mut t0, &q, &t1, m, &mut poll);
+        std::mem::swap(&mut a, &mut b);
+        std::mem::swap(&mut s0, &mut s1);
+        std::mem::swap(&mut t0, &mut t1);
+    }
+}
+
+/// (r, s, t) with s a + t b = r = Res(a, b), deg s < deg b and deg t <
+/// deg a, for a and b of positive degree (n prime); None when r = 0.
+pub fn xgcd_resultant(a: Poly, b: Poly, m: &Modulus) -> Option<(u64, Poly, Poly)> {
+    let (a, b) = (trim(a), trim(b));
+    assert!(a.len() > 1 && b.len() > 1, "a constant argument");
+    let (g, s, t, r) = if a.len().min(b.len()) <= XGCD_CUTOFF {
+        xgcd_euclid(a, b, m)
+    } else {
+        let r = resultant(&a, &b, m);
+        if r == 0 {
+            return None;
+        }
+        let (g, s, t) = xgcd_owned(a, b, m, None);
+        (g, s, t, r)
+    };
+    if r == 0 {
+        return None;
+    }
+    let c = m.mul(r, m.inv(g[0]).expect("a zero gcd"));
+    Some((r, scale(&s, c, m), scale(&t, c, m)))
 }
 
 /// Reduction modulo a fixed polynomial f (unit leading coefficient), with
@@ -1541,6 +1757,28 @@ pub const fn gcd_frame_bytes(la: usize, lb: usize) -> Option<u64> {
     big.checked_mul(320)
 }
 const _: () = assert!(188 * (GCD_CUTOFF as u64 + 1) + 8208 <= 320 * (GCD_CUTOFF as u64 + 1));
+
+/// The bytes [`xgcd_owned`] allocates beyond its inputs, its transform
+/// tables and one product's transform buffers, L = max(la, lb).
+/// - Euclid: the rows s0, s1 (lb words each) and t0, t1 (la words), the
+///   quotient (la words) and the three scaled results (la + lb words, the
+///   gcd's d + 1, s's lb - d and t's la - d): at most 4 la + 3 lb + 1
+///   words, <= 64 L.
+/// - The half-gcd: the gcd's frames, 188 L + 8208 bytes ([`gcd_frame_bytes`]:
+///   the first turn's; a later turn, on at most half the length, is at most
+///   half that), and the kept path.  A turn on length L' keeps a matrix
+///   whose entries have at most L' / 2 + 1 coefficients and a quotient of
+///   at most L' / 2 + 1, or one quotient and a divisor as much shorter; so
+///   the path has at most 5 L + 5 log L words by length, twice that by
+///   capacity, 80 L bytes.  Back substitution holds two rows of at most L
+///   words, their products and the results, 8 L by capacity, when the
+///   frames are gone; Euclid's tail, on at most XGCD_CUTOFF rows, the bound
+///   above.  Together at most 188 L + 80 L + 64 L + 8208 <= 384 L for
+///   L > XGCD_CUTOFF (from L = 158 on).
+pub const fn xgcd_frame_bytes(la: usize, lb: usize) -> Option<u64> {
+    let (big, small) = if la >= lb { (la as u64, lb) } else { (lb as u64, la) };
+    big.checked_mul(if small <= XGCD_CUTOFF { 64 } else { 384 })
+}
 
 /// [`PolyModulus::new`] (and new_in) for a modulus with lf coefficients:
 /// the inverse series of the reversal to k = max(lf - 1, 1) terms, and
@@ -2098,6 +2336,95 @@ mod tests {
         }
         let g = mul(&f[..150].to_vec(), &[5, 0, 1], &m);
         assert_eq!(gcd(&f, &g, &m), gcd_slow(&f, &g, &m));
+    }
+
+    /// The textbook algorithm, one allocation per operation.
+    fn xgcd_slow(a: &[u64], b: &[u64], m: &Modulus) -> (Poly, Poly, Poly) {
+        let (mut r0, mut r1) = (trim(a.to_vec()), trim(b.to_vec()));
+        let (mut s0, mut s1, mut t0, mut t1) = (vec![1 % m.n], vec![], vec![], vec![1 % m.n]);
+        while !r1.is_empty() {
+            let (q, r) = divrem(&r0, &r1, m);
+            (r0, r1) = (r1, r);
+            let s = sub(&s0, &mul(&q, &s1, m), m);
+            (s0, s1) = (s1, s);
+            let t = sub(&t0, &mul(&q, &t1, m), m);
+            (t0, t1) = (t1, t);
+        }
+        let li = m.inv(*r0.last().unwrap()).unwrap();
+        (scale(&r0, li, m), scale(&s0, li, m), scale(&t0, li, m))
+    }
+
+    #[test]
+    fn xgcd_paths_agree() {
+        let mut seed = 5150913;
+        // (la, lb, length of a common factor)
+        let shapes = [
+            (1, 1, 0), (1, 9, 0), (9, 1, 0), (2, 2, 0), (7, 5, 0), (5, 7, 0), (66, 65, 0), (300, 300, 0), (300, 299, 40), (900, 70, 0),
+            (70, 900, 3), (2100, 130, 0), (1500, 1400, 1300), (1400, 1400, 1400), (2050, 1030, 1),
+            (XGCD_CUTOFF - 1, XGCD_CUTOFF, 0), (XGCD_CUTOFF, XGCD_CUTOFF, 0), (XGCD_CUTOFF + 1, XGCD_CUTOFF, 0),
+            (XGCD_CUTOFF + 1, XGCD_CUTOFF + 1, 0), (XGCD_CUTOFF + 1, XGCD_CUTOFF + 2, 30), (2 * XGCD_CUTOFF + 7, XGCD_CUTOFF + 1, 0),
+        ];
+        for p in [2, 3, 101, 998244353, 2147483647, (1 << 61) - 1, (1 << 62) - 57, 4601552919265804289, 9223372036854775783] {
+            let m = Modulus::new(p);
+            for (la, lb, lc) in shapes {
+                let (mut a, mut b) = (rand_poly(la, &m, &mut seed), rand_poly(lb, &m, &mut seed));
+                if lc > 0 {
+                    let c = rand_poly(lc, &m, &mut seed);
+                    a = mul(&rand_poly(la - lc + 1, &m, &mut seed), &c, &m);
+                    b = mul(&rand_poly((lb + 1).saturating_sub(lc).max(1), &m, &mut seed), &c, &m);
+                }
+                let want = xgcd_slow(&a, &b, &m);
+                let (g, s, t) = &want;
+                assert_eq!(&add(&mul(s, &a, &m), &mul(t, &b, &m), &m), g);
+                if !rem(&a, g, &m).is_empty() || !rem(&b, g, &m).is_empty() {
+                    panic!("not a common divisor");
+                }
+                if g.len() < a.len() && g.len() < b.len() {
+                    assert!(s.len() <= b.len() - g.len() && t.len() <= a.len() - g.len());
+                }
+                assert_eq!(xgcd(&a, &b, &m), want, "p={p} {la}/{lb}/{lc}");
+                for cutoff in [1, 65, 1000, usize::MAX] {
+                    assert_eq!(xgcd_cutoff(a.clone(), b.clone(), &m, cutoff), want, "p={p} {la}/{lb}/{lc} cutoff {cutoff}");
+                }
+                if la.min(lb) < 1000 || p == (1 << 61) - 1 {
+                    let (g, s, t, r) = xgcd_euclid(a.clone(), b.clone(), &m);
+                    assert_eq!(r, resultant(&a, &b, &m), "p={p} {la}/{lb}/{lc}");
+                    assert_eq!(add(&mul(&s, &a, &m), &mul(&t, &b, &m), &m), g);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn xgcd_structured() {
+        // long quotients inside the half-gcd (powers of a linear factor),
+        // sparse inputs, equal and proportional ones, and zeros
+        for p in [2u64, 101, (1 << 61) - 1, 9223372036854775783] {
+            let m = Modulus::new(p);
+            let mut f = vec![1u64];
+            for _ in 0..1500 {
+                f = mul(&f, &[1, 1], &m);
+            }
+            let g = mul(&f[..1101], &[1, 0, 1], &m);
+            let mut x = vec![0; 1801];
+            x[1800] = 1;
+            let mut y = vec![0; 1301];
+            (y[0], y[1300]) = (p - 1, 1);
+            let twice = add(&f, &f, &m);
+            let h = add(&mul(&f, &y, &m), &[1], &m);
+            for (a, b) in [(&f, &g), (&g, &f), (&x, &y), (&y, &x), (&f, &f), (&f, &h), (&h, &f), (&x, &f)] {
+                let want = xgcd_slow(a, b, &m);
+                for cutoff in [1, 70, 1000] {
+                    assert_eq!(xgcd_cutoff(a.clone(), b.clone(), &m, cutoff), want, "p={p} {}/{}", a.len(), b.len());
+                }
+            }
+            if p != 2 {
+                assert_eq!(xgcd_cutoff(f.clone(), twice.clone(), &m, 1), (monic(&f, &m), vec![], vec![m.inv(2 % p).unwrap()]));
+            }
+            assert_eq!(xgcd(&[], &[], &m), (vec![], vec![], vec![]));
+            assert_eq!(xgcd(&f, &[0], &m), xgcd_slow(&f, &[], &m));
+            assert_eq!(xgcd(&[], &f, &m), xgcd_slow(&[], &f, &m));
+        }
     }
 
     #[test]

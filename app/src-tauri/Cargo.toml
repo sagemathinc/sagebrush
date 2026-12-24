@@ -36,6 +36,10 @@ zeroize = "=1.9.2"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# (which folder is at a path, by its file id: src/windows.rs; through the safe API)
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1.11"
+
 # (the agent host's bundle check on a signed Mac build: the shipped Node's code signature, through the safe API; the
 # device key's store, the macOS Keychain only, and the runtime code-signature check of native_tier; pinned exactly)
 [target.'cfg(target_os = "macos")'.dependencies]

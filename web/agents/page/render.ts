@@ -15,9 +15,9 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
-import { LINUX_PROTO, editor, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { chatMacros, chatTex } from "../chat-macros";
+import { typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
@@ -31,35 +31,17 @@ export function schedule() {
   });
 }
 
-let mathModule: Promise<{ typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void; defines?(name: string): boolean }> | null = null;
-/** A chat's messages' text (the person's and its agents' replies), for the macros defined in them. */
-function chatTexts(thread: Thread): string[] {
-  const out: string[] = [];
-  for (const e of thread.entries) {
-    if (e.kind === "user") out.push(e.text);
-    else if (e.kind === "turn") for (const p of e.parts) if (p.kind === "message") out.push(p.text);
-  }
-  return out;
-}
-// (the next UI: each chat's macros as last typeset; a new definition typesets the whole chat again, so an earlier use
-//  renders too (William, Dec 20: "chat should be able to define macros so they work there"))
-const chatMacroKeys = new Map<string, string>();
+let mathModule: Promise<MathModule> | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
+  const load = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
+  if (thread && uiNext()) {
+    typesetChat(load, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    return;
+  }
   if (!el.querySelector(".math[data-tex]")) return;
-  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => {
-    // (a chat's macros never redefine KaTeX's own commands; a formula too large with them is a note, not typeset)
-    const macros = thread && uiNext() ? chatMacros(chatTexts(thread), typeof m.defines === "function" ? m.defines : undefined) : null;
-    const tex = macros ? (s: string) => chatTex(s, macros) : undefined;
-    m.typeset(el, macros ? { macros, tex } : {});
-    if (!thread || !macros) return;
-    const key = JSON.stringify(macros), was = chatMacroKeys.get(thread.id);
-    chatMacroKeys.set(thread.id, key);
-    const log = document.getElementById("log");
-    if (was !== undefined && was !== key && thread.id === current().id && log && log !== el) m.typeset(log, { macros, tex });
-  }).catch(() => {});
+  load().then((m) => m.typeset(el)).catch(() => {});
 }
 
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
@@ -120,8 +102,9 @@ export function renderThread() {
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
-    // (the next UI: the Working line's live figures redraw the turn too)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
+    //  one never redraws it)
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
@@ -139,7 +122,12 @@ export function renderThread() {
     if (made) typeset(r.node, thread);
     prev = r.node;
   }
-  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));
+  let gone = false;
+  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), (gone = true));
+  // (the next UI: a message that went may have held the chat's definitions)
+  if (gone && uiNext()) typeset(log, thread);
+  // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
+  else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   if (nearEnd) scrollToEnd(false);
   for (const f of hooks.threadRender) f(thread);
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
@@ -190,6 +178,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     md,
+    ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)

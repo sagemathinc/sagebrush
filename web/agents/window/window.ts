@@ -1,0 +1,86 @@
+// A window of the Agents page's next UI over the person's computers (activity/view.ts): a dialog drawn from what is known
+// now, whenever that changed. What the person is at stays as it is through that: the button pressed (its click comes
+// first), the caret, how far each part was scrolled. Its words are text, never markup. And the small words such windows
+// say times and counts in.
+import css from "./window.css" with { type: "text" };
+
+export type Kid = Node | string | null | undefined | false;
+export type Props = Record<string, unknown>;
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, props: Props = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const [k, v] of Object.entries(props)) if (v === undefined || v === null) continue; else if (k.includes("-") || k === "role") e.setAttribute(k, String(v)); else (e as any)[k] = v;
+  e.append(...kids.filter((x): x is Node | string => x !== null && x !== undefined && x !== false));
+  return e;
+}
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+export const span = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? "under a minute" : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+export const ago = (at: number) => (Date.now() - at < 60_000 ? "just now" : `${span(Date.now() - at)} ago`);
+export const when = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "numeric", minute: "2-digit" });
+export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+export type WindowOptions = {
+  label: string;
+  /** all that is drawn now, in one string: it's drawn again when that is another one */
+  sig: () => string;
+  title: () => Kid[];
+  body: () => Kid[];
+  /** what was last said, at its foot; read out */
+  said: () => string;
+  /** something in it is pressed: true when that alone changes what's drawn (a menu left) */
+  press?: (target: Element) => boolean;
+  /** Escape: true when something in the window took it (the window stays) */
+  escape?: () => boolean;
+  /** drawn; `was`: the key of what had the caret before */
+  drawn?: (was: string | undefined) => void;
+  closed: () => void;
+};
+/** A window: what can be pressed or typed in has a data-key of its own, what scrolls a data-scroll. */
+export function makeWindow(o: WindowOptions) {
+  if (!document.getElementById("window-css")) document.head.append(el("style", "", { id: "window-css" }, css));
+  let d: HTMLDialogElement | null = null, pressed = false, owed = false, was = "";
+  const close = () => d?.close();
+  function draw() {
+    if (!d) return;
+    if (pressed) { owed = true; return; }
+    const now = o.sig();
+    if (now === was) return;
+    was = now;
+    const body = d.querySelector<HTMLElement>(".win-body")!, focus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".win [data-key]"), key = focus?.dataset.key, typed = focus instanceof HTMLInputElement || focus instanceof HTMLTextAreaElement ? [focus.selectionStart, focus.selectionEnd] as const : null;
+    const scrolls = new Map([...body.querySelectorAll<HTMLElement>("[data-scroll]")].map((e) => [e.dataset.scroll!, e.scrollTop])), y = body.scrollTop, some = (k: Kid): k is Node | string => !!k;
+    d.querySelector(".win-title")!.replaceChildren(...o.title().filter(some));
+    body.replaceChildren(...o.body().filter(some));
+    const said = d.querySelector(".win-said")!, words = o.said();
+    if (said.textContent !== words) said.textContent = words;
+    for (const e of body.querySelectorAll<HTMLElement>("[data-scroll]")) e.scrollTop = scrolls.get(e.dataset.scroll!) ?? 0;
+    body.scrollTop = y;
+    if (key && !document.activeElement?.closest(".win [data-key]")) {
+      const e = d.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+      e?.focus({ preventScroll: true });
+      if (typed && (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement)) try { e.setSelectionRange(...typed); } catch {}
+    }
+    o.drawn?.(key);
+  }
+  function open() {
+    was = "";
+    if (!d) {
+      const x = el("button", "win-x", { type: "button", "data-key": "close", "aria-label": "Close" }, "✕");
+      x.onclick = close;
+      const me = (d = el("dialog", "win", { "aria-label": o.label }, el("div", "win-top", {}, el("h3", "win-title"), x), el("div", "win-body"), el("div", "win-said", { role: "status" })));
+      const up = () => { if (!pressed) return; pressed = false; if (owed) { owed = false; setTimeout(draw); } };
+      me.addEventListener("pointerdown", (e) => { pressed = true; if (o.press?.(e.target as Element)) owed = true; });
+      addEventListener("pointerup", up); addEventListener("pointercancel", up);
+      me.addEventListener("cancel", (e) => { if (o.escape?.()) { e.preventDefault(); draw(); } });
+      // (a click outside it closes it; one that began in it, words being selected, doesn't)
+      let outside = false;
+      const out = (e: MouseEvent) => { const r = me.getBoundingClientRect(); return e.target === me && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+      me.addEventListener("pointerdown", (e) => { outside = out(e); });
+      me.addEventListener("click", (e) => { if (outside && out(e)) close(); });
+      me.addEventListener("close", () => { removeEventListener("pointerup", up); removeEventListener("pointercancel", up); me.remove(); if (d === me) d = null; pressed = owed = false; o.closed(); });
+      document.body.append(me);
+      me.showModal();
+    }
+    draw();
+  }
+  return { open, close, draw, get shown() { return !!d; }, find: <E extends HTMLElement = HTMLElement>(q: string) => d?.querySelector<E>(q) ?? null, top: () => d?.querySelector(".win-body")?.scrollTo(0, 0) };
+}

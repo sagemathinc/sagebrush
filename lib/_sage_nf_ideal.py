@@ -779,6 +779,21 @@ class NumberFieldIdeal:
                 if K.degree() == 2 and not g._c[0] and g._c[1] > 0:
                     return -g
                 return g
+        # Then a short search under random weights at the places, at log
+        # scales up to log |d| (no regulator, no class group): in degree at
+        # most 4 it is cheap, and an element of the ideal of its norm
+        # generates it (exactly checked). None means not found, not "not
+        # principal".
+        if K.degree() <= 4:
+            import math
+            from _sage_nf_classgroup import _principal_generator
+            try:
+                g = _principal_generator(K, self, rounds=40 if K.degree() == 2 else 12, top=3 + math.log(abs(int(K.discriminant())) + 2))
+            except NotImplementedError:
+                return None
+            if K.degree() == 2 and (g._c[1] < 0 or (not g._c[1] and g._c[0] < 0)):
+                g = -g
+            return g
         return None
 
     def gens_reduced(self):
@@ -822,11 +837,19 @@ class NumberFieldIdeal:
             return True
         if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
             return True
+        if self._K.degree() == 2 and self._K.discriminant() < 0:
+            # Exact, by the reduced form: no relations needed.
+            from _sage_nf_classgroup import _imaginary_key
+            return _imaginary_key(self)[0] == 1
+        C = self._K.class_group(proof=proof, unconditional=unconditional)
+        if C._by_relations():
+            try:
+                return C(self).is_one()
+            except NotImplementedError:
+                pass
         if self._generator() is not None:
             return True
-        if self._K.degree() == 2 and self._K.discriminant() < 0:
-            return False
-        raise NotImplementedError("principal ideal testing is not implemented yet")
+        return self._K.class_group(proof=proof, unconditional=unconditional)(self).is_one()
 
     def ideal_class_log(self, proof=None):
         """Coordinates for principal ideals and class groups of order two.
@@ -838,12 +861,16 @@ class NumberFieldIdeal:
             sage: K.ideal(2,a+1).ideal_class_log()
             [1]
         """
+        if not self.norm():
+            raise ValueError("the zero ideal has no class")
         group = self._K.class_group(proof=proof)
+        if group._by_relations():
+            return list(group(self).exponents())
         if self.is_principal(proof=proof):
             return [0] * len(group.invariants())
         if group.order() == 2:
             return [1]
-        raise NotImplementedError("ideal class coordinates require explicit class generators")
+        return list(group(self).exponents())
 
 
 def _vp(n, p):

@@ -27,6 +27,8 @@ export type PlaceNotebook = {
   /** Its place connected again (or gone: a stand-in that says so): its file read and written through that one. */
   connect(loc: FileLocation): void;
   flush(): Promise<void>;
+  /** What the person changed saved now if need be: true only once the file has the notebook as it is shown. */
+  leave(): Promise<boolean>;
   /** The notebook as .ipynb text (Copy, Download a copy). */
   text(): string;
   isRunning(): boolean;
@@ -165,7 +167,7 @@ export function mountPlaceNotebook(o: {
         if (m) { c.id = m.id; taken.add(m.id); }
       });
     }
-    for (const c of d.cells) if (!c.type) c.metadata = { ...(c.metadata ?? {}), sagebrush: { ...(c.metadata?.sagebrush ?? {}), hostOutputs: true } };
+    for (const c of d.cells) if (!c.type) c.metadata = mod.withMark(c.metadata, "hostOutputs", true);
     return d;
   }
   /** The file changed where it is, and nothing of the person's was unsaved in the doc: shown in place (an agent's edit
@@ -329,6 +331,13 @@ export function mountPlaceNotebook(o: {
     connect(l) {
       loc = l;
       void doc.connect(l).then(() => { if (alive) lock(); });
+    },
+    async leave() {
+      if (!alive) return true;
+      // (its cells still being put in place: they are the file's; none yet: nothing typed, unless put back from before)
+      if (comp && !shownText) await ready.catch(() => {});
+      if (alive && comp && shownText) { comp.flush(); await comp.saved(); }
+      return !alive || (!me.unsaved() && (!comp || !shownText || now() === shownText));
     },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
