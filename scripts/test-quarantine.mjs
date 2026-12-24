@@ -143,7 +143,7 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   // (the committed weights: test files' paths and seconds, and 4 shards of them within 10% of each other)
   const recorded = JSON.parse(readFileSync(WEIGHTS, "utf8"));
   const names = Object.keys(recorded);
-  assert.ok(names.length > 100 && names.every((x) => /^(dist\/test|target)\/[a-z0-9_.-]+\.test\.js$/.test(x)), "weights: test files' paths");
+  assert.ok(names.length > 100 && names.every((x) => /^(dist\/test|target)\/[A-Za-z0-9_.-]+\.test\.js$/.test(x)), "weights: test files' paths");
   assert.ok(Object.values(recorded).every((v) => Number.isFinite(v) && v >= 0), "weights: seconds");
   // (every suite the node-tests step finds in target/, its find there: a refresh that harvests only dist/test/ dropped
   // target/semantics.test.js, which then weighed the median, #4371; dist/test/ is a build's output, not checked here)

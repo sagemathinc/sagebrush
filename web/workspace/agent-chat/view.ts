@@ -10,6 +10,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** What a turn's node does when it's used: answer a permission prompt, open an artifact; and its Markdown renderer. */
 export interface TurnHooks {
+  /** where the chat's agent runs ("on lite"), when that isn't this computer */
+  place?: string;
   /** a permission prompt's answer: its id, Allow (true), Deny (false) or a web card's "for this turn" ("turn"), the
    *  turn it was shown in, and the page's token for that very card */
   answer(attention: string, approve: boolean | "turn", turn: string, instance: string): void;
@@ -36,7 +38,25 @@ export function steerTag(e: UserEntry): string {
   return "Steering: the agent reads it at its next step";
 }
 
-export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
+/** Which question of the agent's a message answers. */
+const answersTag = (e: UserEntry) => (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
+
+const UNSENT = {
+  unknown: "Not sent: the agent can't say whether it already has this message",
+  full: "Not sent: too much was waiting to go to the agent",
+  over: "Not sent: it's over this connection's limit",
+  disconnected: "Not sent: the agent was disconnected",
+  run: "Not sent: the agent has started again since",
+};
+/** What the person can do with a message the page won't send by itself: one marked not sent, or one written for an agent
+ *  that isn't connected here (`waitsFor`, its name). `to`: the agent it would go to instead. */
+export interface Unsent {
+  waitsFor?: string;
+  to?: string;
+  send?: () => void;
+  remove?: () => void;
+}
+export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent = {}): HTMLElement {
   const div = document.createElement("div");
   if (e.marker) {
     div.className = "marker";
@@ -47,9 +67,25 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
-    (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
+    answersTag(e) +
+    (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
+  if (e.mode === "queued" && (un.send || un.remove)) {
+    const row = document.createElement("div");
+    row.className = "att-actions";
+    for (const [words, f] of [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+      if (!f) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = words;
+      b.onclick = f;
+      // (a key held down presses it once: the focus goes on to the next message's)
+      b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
+      row.append(b);
+    }
+    div.append(row);
+  }
   return div;
 }
 
@@ -97,7 +133,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div></div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${h.md(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div></div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
@@ -122,7 +158,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">Retry</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
-  const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
   const name = inTab ? turn.agent!.replace(/ in browser$/, "") : turn.agent ?? "Claude";
   // (W3: the model and thinking level this turn runs with, quietly under the name, only as the agent reported them)
   //  (checked again here, as a thread kept from before may hold anything)

@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { execFile, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS, recover, settle, within, runSmoke, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
@@ -567,10 +568,10 @@ test("runSmoke: a run that doesn't end is killed and has failed; every request o
   assert.ok(performance.now() - t0 < 20000);
   assert.equal(runSmoke({ script: script("good.sh", "exit 0\n") }), true);
   assert.equal(runSmoke({ script: script("bad.sh", "exit 1\n") }), false);
-  // (a curl that only notes how it was called)
+  // (a curl that only notes how it was called; SECONDS: a run at its limit, which reads nothing again)
   mkdirSync(join(dir, "bin"));
   wfs(join(dir, "bin/curl"), `#!/bin/sh\necho "$@" >> "${dir}/calls"\nprintf 000\n`, { mode: 0o755 });
-  const s = spawnSync("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname, "--removed"], { env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` }, encoding: "utf8" });
+  const s = spawnSync("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname, "--removed"], { env: { ...process.env, SECONDS: "90", PATH: `${dir}/bin:${process.env.PATH}` }, encoding: "utf8" });
   assert.equal(s.status, 1);
   const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
   assert.ok(calls.length === 11 && calls.every((c) => /--max-time 15 /.test(c)), calls.join("\n"));
@@ -594,14 +595,14 @@ test("smoke-dev.sh: an answer that stalls or breaks off after its status and fir
   const run = (what, limit) => {
     how = what; asked = 0;
     wfs(join(dir, "curl"), `#!/bin/bash\na=("\${@/#https:\\/\\/dev.sagebrush.space/http://127.0.0.1:${server.address().port}}")\nexec "${curl}" "\${a[@]}" --noproxy '*' --max-time ${limit}\n`, { mode: 0o755 });
-    return new Promise((done) => execFile("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (e, out) => done({ code: e ? e.code : 0, asked, ok: out.match(/^smoke ok/gm)?.length ?? 0, out })));
+    return new Promise((done) => execFile("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname], { env: { ...process.env, SECONDS: "90", PATH: `${dir}:${process.env.PATH}` } }, (e, out) => done({ code: e ? e.code : 0, asked, ok: out.match(/^smoke ok/gm)?.length ?? 0, out })));
   };
   try {
     const good = await run("whole", 15);
     assert.deepEqual([good.code, good.asked, good.ok], [0, 6, 6], good.out);
     for (const [what, limit, rc] of [["stalled", 0.5, 28], ["broken", 15, 18]]) {
       const r = await run(what, limit);
-      assert.deepEqual([r.code, r.ok, r.out.match(new RegExp(`curl exited ${rc}\\)`, "g"))?.length], [1, 0, 6], r.out);
+      assert.deepEqual([r.code, r.ok, r.out.match(new RegExp(`^SMOKE FAILED: .*curl exited ${rc}\\)`, "gm"))?.length], [1, 0, 6], r.out);
     }
   } finally {
     server.closeAllConnections();
@@ -687,6 +688,55 @@ test("engine present: the manifest deep-equal and every object exact, with or wi
   assert.match((await engineProblems(SITE, { ...man, id: "x" }, { latest: false, fetchImpl: site() }))[0], /no engine id/);
 });
 
+test("smoke-dev.sh: a static file still the version before's is read again, up to one limit for all, by when the last read has ended; the Worker's own answers once", () => {
+  // (curl and sleep stand-ins first on PATH: `stale` lines "<path> <n>": wrong for its first n reads; `cut`: a path whose
+  //  first read ends half way, as curl's --max-time ends it; `start`: the seconds bash counts from)
+  const run = (stale, args = ["--removed"], { cut = "", start = 0 } = {}) => {
+    const d = mkdtempSync(join(tmpdir(), "smoke-"));
+    wfs(join(d, "stale"), Object.entries(stale).map(([p, n]) => `${p} ${n}\n`).join(""));
+    wfs(join(d, "curl"), `#!/bin/bash
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2;; -w) shift 2;; --max-time) max=$2; shift 2;; -s) shift;; *) url=$1; shift;; esac; done
+p=/\${url#https://*/}; echo "$p" >> "$D/reads"; echo "$p \${max:-none}" >> "$D/max"; k=$(grep -cxF -- "$p" "$D/reads")
+n=$(awk -v p="$p" '$1 == p { print $2 }' "$D/stale")
+if [ "$k" -le "\${n:-0}" ]; then printf old > "$out"; printf 299; exit; fi
+case "$p" in /s/*) b='<!doctype html>' c=200;; /pkgset/*) b='no such package file' c=404;; /katex/*) b=katex c=200;; /icons/*) b=PNG c=200;; /api/share/me) b='sign in first' c=401;; /api/*) b='cross-site request' c=403;; *) b=none c=404;; esac
+printf '%s' "$b" > "$out"; printf '%s' "$c"
+if [ "$p" = "$CUT" ] && [ "$k" = 1 ]; then exit 28; fi
+`, { mode: 0o755 });
+    wfs(join(d, "sleep"), `#!/bin/bash\necho "$1" >> "$D/slept"\n`, { mode: 0o755 });
+    wfs(join(d, "slept"), "");
+    const r = spawnSync("bash", [fileURLToPath(new URL("./smoke-dev.sh", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${d}:${process.env.PATH}`, D: d, CUT: cut, SECONDS: String(start) } });
+    const lines = (f) => readFileSync(join(d, f), "utf8").split("\n").filter(Boolean);
+    return { status: r.status, out: r.stdout, reads: (p) => lines("reads").filter((l) => l === p).length, slept: lines("slept"), max: (p) => lines("max").filter((l) => l.startsWith(p + " ")).map((l) => l.split(" ")[1]) };
+  };
+  let r = run({});
+  assert.deepEqual([r.status, r.slept, r.out.match(/^smoke ok/gm).length], [0, [], 11], r.out);
+  r = run({ "/katex/katex.min.css": 2, "/atlas/": 1 });
+  assert.deepEqual([r.status, r.slept, r.reads("/katex/katex.min.css"), r.reads("/atlas/")], [0, ["5", "5"], 3, 2], r.out);
+  assert.match(r.out, /smoke ok: \/katex\/katex\.min\.css 200 \(round 2, /);
+  assert.deepEqual([r.max("/katex/katex.min.css"), r.max("/api/share/me")], [["15", "15", "15"], ["15"]]);
+  // (never right: failed with the same line as ever, the limit one for all)
+  r = run({ "/atlas/": 999, "/icons/icon-192.png": 999 });
+  assert.deepEqual([r.status, r.slept.length, r.reads("/atlas/"), r.reads("/icons/icon-192.png")], [1, 18, 19, 19], r.out);
+  assert.match(r.out, /^SMOKE FAILED: \/atlas\/ answered 299, wanted 404 with "-": old \(still so \d+ s after the start\)$/m);
+  assert.match(r.out, /FAILED: 2 smoke checks/);
+  // (near the limit: a read again gets only the seconds left; past it, none is made, and a first read still is)
+  r = run({ "/katex/katex.min.css": 1 }, [], { start: 79 });
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.max("/katex/katex.min.css")[0] === "15" && Number(r.max("/katex/katex.min.css")[1]) <= 10, r.max("/katex/katex.min.css").join());
+  r = run({ "/katex/katex.min.css": 1 }, [], { start: 85 });
+  assert.deepEqual([r.status, r.reads("/katex/katex.min.css"), r.reads("/icons/icon-192.png")], [1, 1, 1], r.out);
+  // (cut off half way: not an answer, though its status and text look right)
+  r = run({}, [], { cut: "/katex/katex.min.css" });
+  assert.deepEqual([r.status, r.reads("/katex/katex.min.css")], [0, 2], r.out);
+  assert.match(r.out, /not yet: \/katex\/katex\.min\.css answered 200 \(curl exited 28\)/);
+  r = run({}, [], { cut: "/api/share/me" });
+  assert.deepEqual([r.status, r.reads("/api/share/me")], [1, 1], r.out);
+  // (the Worker's own answer: asked once)
+  r = run({ "/api/share/me": 1 }, []);
+  assert.deepEqual([r.status, r.slept, r.reads("/api/share/me"), r.reads("/atlas/")], [1, [], 1, 0], r.out);
+});
+
 // ---- the one auto-dev issue
 test("issue: comments on the oldest open auto-dev issue, else opens one; never a PR; the text defuses @ and backticks", async () => {
   const calls = [];
@@ -706,9 +756,22 @@ test("issue: comments on the oldest open auto-dev issue, else opens one; never a
 });
 
 // ---- the PROD promotion's DEV evidence (dev-evidence.mjs): authoritative status and the artifact, never the payload's word
-import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
+import { evidence, discover, deployed, since, WORKFLOW, BOT } from "./dev-evidence.mjs";
+import { gitOps } from "../auto-dev/git.mjs";
 {
-  const REPO = "o/cloud", C = "1".repeat(40), K = C, E = "0123456789abcdef0123";
+  // (master, on its first-parent line: OLD, C (the commit promoted), RAN (a merge of SIDE, where the run was), HEAD)
+  const clone = mkdtempSync(join(tmpdir(), "ev-git-"));
+  const g = (...a) => {
+    const x = spawnSync("git", ["-C", clone, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" });
+    assert.equal(x.status, 0, x.stderr);
+    return x.stdout.trim();
+  };
+  const commit = (m) => { g("commit", "-q", "--allow-empty", "-m", m); return g("rev-parse", "HEAD"); };
+  g("init", "-q", "-b", "master");
+  const OLD = commit("old"), C = commit("c");
+  g("checkout", "-q", "-b", "side"); const SIDE = commit("side");
+  g("checkout", "-q", "master"); g("merge", "-q", "--no-ff", "-m", "ran", "side"); const RAN = g("rev-parse", "HEAD"), HEAD = commit("head");
+  const REPO = "o/cloud", K = C, E = "0123456789abcdef0123";
   const ENGMAN = Buffer.from(JSON.stringify({ id: E, files: {} }));
   const art = (o = {}) => {
     const dir = mkdtempSync(join(tmpdir(), "ev-"));
@@ -720,29 +783,120 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
     wfs(join(dir, "MANIFEST.json"), bytes);
     const prodMan = join(dir, "prod-engine.json");
     wfs(prodMan, o.prodBytes ?? ENGMAN);
-    return { dir, prodMan, msha: createHash("sha256").update(bytes).digest("hex") };
+    const decision = join(dir, "..", `${dir.split("/").at(-1)}.decision.json`);
+    wfs(decision, o.decisionText ?? JSON.stringify({ repo: REPO, head: RAN, main: C, lock: K, ...(o.decision ?? {}), deploy: { action: "deploy", main: C, core: K, ...(o.deploy ?? {}) } }));
+    return { dir, prodMan, decision, msha: createHash("sha256").update(bytes).digest("hex") };
   };
   const world = (o = {}) => {
     const deps = o.deps ?? [{ id: 5, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { run_id: 77, manifest_sha256: o.msha ?? "0".repeat(64), state: "success" } }];
+    // (a record's states, newest first; what the API gives has growing ids)
     const statuses = { 5: "success", ...(o.statuses ?? {}) };
+    const states = (id) => (statuses[id] ?? "").split(" ").filter(Boolean).map((state, i, a) => ({ id: 100 + a.length - i, state }));
     const run = { path: WORKFLOW, repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master", head_sha: C, event: "schedule", status: "completed", conclusion: "success", ...(o.run ?? {}) };
     return {
       get: async (path) => {
-        const s = /\/deployments\/(\d+)\/statuses/.exec(path);
-        if (s) return [{ state: statuses[s[1]] }];
         if (path === `/repos/${REPO}/actions/runs/77`) return run;
         throw new Error(path);
       },
       list: async (path) => {
-        if (path.includes("/artifacts")) return { items: o.arts ?? [{ name: "release-77", expired: false }], complete: true };
-        if (path.includes("&sha=")) return { items: deps.filter((d) => d.sha === C), complete: true };
-        return { items: [...deps, ...(o.others ?? [])], complete: true };
+        const s = /\/deployments\/(\d+)\/statuses$/.exec(path);
+        if (s) return { items: o.shuffled ? states(s[1]).reverse() : states(s[1]), complete: o.cut !== s[1] };
+        if (path === `/repos/${REPO}/actions/runs/77/jobs`) return { items: o.jobs ?? [{ name: "plan", conclusion: "success" }, { name: "deploy", conclusion: "success" }], complete: !o.cutJobs };
+        if (path.includes("/artifacts")) return { items: o.arts ?? [{ name: "decision", expired: false }, { name: "release-77", expired: false }], complete: true };
+        if (path.includes("&sha=")) return { items: deps.filter((d) => path.endsWith(`&sha=${d.sha}`)), complete: o.cut !== "at" };
+        return { items: [...deps, ...(o.others ?? [])], complete: o.cut !== "all" };
       },
     };
   };
-  const ev = (o = {}, a = art(o)) => evidence({ gh: world({ msha: a.msha, ...o }), repo: REPO, cloud: C, core: K, artifact: a.dir, engine: E, engineManifest: a.prodMan, ...(o.extra ?? {}) });
+  const ev = (o = {}, a = art(o)) => evidence({ gh: world({ msha: a.msha, ...o }), git: gitOps(clone), repo: REPO, cloud: C, core: K, artifact: a.dir, decision: a.decision, engine: E, engineManifest: a.prodMan, ...(o.extra ?? {}) });
   test("evidence: the workflow's own successful deployment, its run green on master at the commit (core and cloud one commit), the artifact and the PROD engine: ok", async () => {
-    assert.deepEqual(await ev(), { ok: true, run: "77", deployment: 5 });
+    assert.deepEqual(await ev(), { ok: true, run: "77", deployment: 5, newest: C });
+  });
+  const attempt = { id: 6, sha: C, payload: { attempt: true, run_id: 77 } };
+  test("evidence: DEV has moved on since (every record of the run inactive over its own success), and the run was at a later commit than the one it deployed: ok", async () => {
+    const good = { ok: true, run: "77", deployment: 5, newest: C };
+    assert.deepEqual(await ev({ statuses: { 5: "inactive success" } }), good);
+    assert.deepEqual(await ev({ run: { head_sha: RAN } }), good);
+    assert.deepEqual(await ev({ run: { head_sha: HEAD }, statuses: { 5: "inactive success", 6: "inactive success in_progress" }, others: [attempt] }), good);
+    assert.deepEqual(await ev({ statuses: { 5: "inactive inactive success" }, shuffled: true }), good);
+    // (superseded, and an older failed run of the same commit: that one's records aren't this run's)
+    const failed = { id: 4, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { run_id: 76, outcome: "rolled back, restore verified" } };
+    const a = art(), mine = { id: 5, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { run_id: 77, manifest_sha256: a.msha } };
+    assert.deepEqual(await ev({ deps: [failed, mine], statuses: { 4: "inactive failure", 5: "inactive success" } }, a), good);
+  });
+  test("evidence: a run whose deploy job didn't run or succeed deployed nothing (a build-only run is green, with both artifacts)", async () => {
+    const job = (conclusion) => ({ name: "deploy", conclusion });
+    for (const [jobs, re] of [[[job("skipped")], /deploy job is skipped, not one success/], [[], /deploy job is missing/], [[job("failure")], /is failure/], [[job(null)], /not one success/], [[job("success"), job("success")], /is success, success/], [[{ name: "rehearse", conclusion: "success" }], /missing/]]) {
+      assert.match((await ev({ jobs })).reasons.join(), re);
+    }
+    assert.match((await ev({ cutJobs: true })).reasons.join(), /in a list that wasn't all read/);
+  });
+  test("evidence: who approves is told what DEV deployed since, and master's reverts since", async () => {
+    const later = (id, sha, x = {}) => ({ id, sha, environment: "dev-site", creator: { login: BOT }, payload: { run_id: id }, ...x });
+    // (the newest that succeeded, not a failed one, an attempt or a record of someone else's)
+    const r = await ev({ others: [later(7, RAN), later(8, OLD), later(9, HEAD), later(10, HEAD, { payload: { attempt: true, run_id: 10 } }), later(11, HEAD, { creator: { login: "someone" } })], statuses: { 5: "inactive success", 7: "success", 8: "inactive success", 9: "failure", 10: "success", 11: "success" } });
+    assert.deepEqual(r, { ok: true, run: "77", deployment: 5, newest: OLD });
+    const git = gitOps(clone), on = (head) => ({ ...git, revParse: () => head });
+    assert.deepEqual(since({ git: on(C), cloud: C, newest: C }), [`master has 0 commits after ${C.slice(0, 8)}, 0 of them with "revert" in the subject`]);
+    g("checkout", "-q", "--detach", HEAD); const back = commit('Revert "c" `x` <b>'); g("checkout", "-q", "master");
+    const said = since({ git: on(back), cloud: C, newest: RAN });
+    assert.deepEqual(said.slice(0, 2), [`DEV has deployed ${RAN.slice(0, 8)} since: check why before approving ${C.slice(0, 8)}`, `master has 3 commits after ${C.slice(0, 8)}, 1 of them with "revert" in the subject:`]);
+    assert.match(said[2], /^- [0-9a-f]{7,} Revert "c" \?x\? \?b\?$/);
+    assert.equal(said.length, 3);
+  });
+  test("evidence: a failed, a rolled-back and a halted deploy are refused, inactive since or not", async () => {
+    for (const s of ["failure", "inactive failure", "inactive", "inactive inactive", "inactive error", "in_progress", "inactive in_progress", "", "success failure", "inactive success failure", "failure success", "inactive failure success", "inactive queued success"]) {
+      const r = await ev({ statuses: { 5: s } });
+      assert.equal(r.ok, false, s);
+      assert.match(r.reasons.join(), /no successful dev-site deployment/, s);
+      await assert.rejects(discover({ gh: world({ statuses: { 5: s } }), repo: REPO, cloud: C }), /no successful/, s);
+      // (the run's attempt, or its failure record, beside a success)
+      const r2 = await ev({ others: [attempt], statuses: { 5: "inactive success", 6: s } });
+      assert.match(r2.reasons.join(), /^run 77 also has a (failure|error|in_progress|inactive|status-less|success|queued) record \(6\)$/, s);
+    }
+    for (const outcome of ["rolled back, restore verified", "rollback failed", "restore check failed", "unknown"]) {
+      const r = await ev({ others: [{ id: 6, sha: C, payload: { run_id: 77, outcome, halt: true } }], statuses: { 5: "inactive success", 6: "inactive failure" } });
+      assert.match(r.reasons.join(), /also has a failure record \(6\)/, outcome);
+    }
+    // (the newest state is the one with the highest id, whatever order the answer has)
+    assert.equal((await ev({ statuses: { 5: "in_progress success" }, shuffled: true })).ok, false);
+    // (a list of statuses that isn't read to its end decides nothing)
+    assert.match((await ev({ cut: "5" })).reasons.join(), /the statuses of record 5 weren't all read/);
+    assert.match((await ev({ cut: "at" })).reasons.join(), /deployments at that commit weren't all read/);
+    assert.match((await ev({ cut: "all" })).reasons.join(), /the dev-site records weren't all read/);
+    await assert.rejects(ev({ others: [attempt], statuses: { 6: "success" }, cut: "6" }), /the statuses of record 6 weren't all read/);
+    assert.deepEqual([["success"], ["inactive", "success", "in_progress"], [], ["inactive"]].map(deployed), [true, true, false, false]);
+  });
+  test("evidence: the run's commit is on master's first-parent line and has the promoted one on its own; its decision deployed exactly that one", async () => {
+    for (const [o, re] of [
+      [{ run: { head_sha: OLD } }, /whose first-parent line doesn't have the cloud commit/],
+      [{ run: { head_sha: SIDE } }, /isn't on master's first-parent line/],
+      [{ run: { head_sha: undefined } }, /isn't on master's first-parent line/],
+      [{ decision: { main: RAN } }, /decision isn't to deploy this cloud and core/],
+      [{ decision: { lock: RAN } }, /decision isn't to deploy/],
+      [{ decision: { repo: "o/other" } }, /decision isn't to deploy/],
+      [{ deploy: { main: RAN } }, /decision isn't to deploy/],
+      [{ deploy: { core: RAN } }, /decision isn't to deploy/],
+      [{ deploy: { action: "skip" } }, /decision isn't to deploy/],
+      [{ decisionText: "{" }, /the decision can't be read/],
+      [{ extra: { decision: null } }, /decision is required/],
+      [{ extra: { decision: join(clone, "none.json") } }, /the decision can't be read/],
+      [{ manifest: { cloud: RAN } }, /MANIFEST isn't this cloud and core/],
+      [{ arts: [{ name: "release-77", expired: false }] }, /decision artifact is missing/],
+      [{ arts: [{ name: "release-77", expired: false }, { name: "decision", expired: true }] }, /decision artifact is expired/],
+    ]) {
+      const r = await ev(o);
+      assert.equal(r.ok, false, String(re));
+      assert.match(r.reasons.join(), re);
+    }
+    // (a commit that reached master only as a side branch's: the run's line, not its ancestry)
+    const a = art({ manifest: { cloud: SIDE, core: SIDE }, decision: { main: SIDE, lock: SIDE }, deploy: { main: SIDE, core: SIDE } });
+    const deps = [{ id: 5, sha: SIDE, environment: "dev-site", creator: { login: BOT }, payload: { run_id: 77, manifest_sha256: a.msha } }];
+    const r = await ev({ deps, run: { head_sha: RAN }, extra: { cloud: SIDE, core: SIDE } }, a);
+    assert.deepEqual(r.reasons, [`run 77 ran at ${RAN.slice(0, 8)}, whose first-parent line doesn't have the cloud commit ${SIDE.slice(0, 8)}`]);
+    // (and one that master's head doesn't have at all)
+    assert.match((await ev({ extra: { git: { ...gitOps(clone), revParse: () => OLD } } })).reasons.join(), /isn't on master's first-parent line/);
+    assert.match((await ev({ extra: { git: { ...gitOps(clone), revParse: () => "-" } } })).reasons.join(), /isn't on master's first-parent line/);
   });
   test("evidence (H3): each authoritative fact refuses on its own; the payload's own state never counts", async () => {
     for (const [o, re] of [
@@ -752,9 +906,11 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
       [{ extra: { core: "3".repeat(40) } }, /isn't the cloud commit/],
       [{ run: { path: ".github/workflows/other.yml" } }, /not \.github\/workflows\/cloud-dev\.yml/],
       [{ run: { head_branch: "feature" } }, /not master/],
-      [{ run: { head_sha: "9".repeat(40) } }, /not the cloud commit/],
+      [{ run: { head_sha: "9".repeat(40) } }, /isn't on master's first-parent line/],
       [{ run: { conclusion: "failure" } }, /not completed\/success/],
+      [{ run: { status: "in_progress" } }, /not completed\/success/],
       [{ run: { event: "pull_request" } }, /pull_request event/],
+      [{ run: { repository: { full_name: "x/fork" } } }, /this repository's own/],
       [{ run: { head_repository: { full_name: "x/fork" } } }, /this repository's own/],
       [{ arts: [] }, /artifact is missing/],
       [{ arts: [{ name: "release-77", expired: true }] }, /expired/],

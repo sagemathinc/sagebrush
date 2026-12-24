@@ -152,6 +152,12 @@ try {
     await ev(`(localStorage.setItem("sagebrush-files-sidebar", "0"), 1)`);
     await go(base);
     await until(`!!window.sagebrush?.notebook && !!${B} && !${B}.hidden && !document.body.classList.contains("opening")`, 60000);
+    // (and settled: the page starts its interpreter only once the notebook is shown, and the cells' stale marks, so Run
+    // stale in the bar, come after that; the bar and the page's height then the same for half a second)
+    await until(`(() => { const r = window.sagebrush.notebook.reactive; if (!r || r.busy || !document.getElementById("status").textContent.startsWith("ready")) return false;
+      const bar = document.querySelector(".bar"), now = [document.documentElement.scrollHeight, bar.className, ...[...bar.children].map((e) => e.offsetWidth)].join(), t = performance.now();
+      if (window.__settled?.now !== now) window.__settled = { now, t };
+      return t - window.__settled.t >= 500; })()`, 60000);
     // (y: a scroll position, or "near": the toolbar 10 px below the window's top)
     const bar = (y) => ev(`(async () => { const wait = () => new Promise((r) => setTimeout(r, 300)); const bar = document.querySelector(".bar");
       if (${JSON.stringify(y)} === "near") { scrollTo(0, 0); await wait(); scrollTo(0, Math.max(0, Math.round(bar.getBoundingClientRect().top) - 10)); } else scrollTo(0, ${JSON.stringify(y)});
