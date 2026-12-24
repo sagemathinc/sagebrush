@@ -100,10 +100,27 @@ test("a replaced component keeps its structure: factorizations, declared univers
   ]);
 });
 
+test("a replaced component of a subspace, a module's product or a null sequence", () => {
+  rows([
+    ["V := VectorSpace(GF(7),2); W := sub<V|V.1>; t := <W.1,1>; #Parent(t[1]); t[1] := 0; #Parent(t[1]); t[1] := V![3,0]; t; #Parent(t[1]);", "7 7 <(3 0), 1> 7"],
+    ["t[1] := V![0,1];", "Runtime error in :=: New component not in cartesian product"],
+    ["t[1] := [2,0]; t; #Parent(t[1]); t[1] := [0,1];", "<(2 0), 1> 7 Runtime error in :=: New component not in cartesian product"],
+    ["t := <V.1,1>; t[1] := W.1; #Parent(t[1]);", "49"],
+    ["A := Matrix(Rationals(),1,2,[1,2]); B := A*Transpose(A); U := Universe([<B,1>]); x := U!<Matrix(Rationals(),1,1,[3]),1>; Type(x[1]);", "ModMatFldElt"],
+    ["S := [<B,1>]; S[1] := <3,1>;", "Runtime error in :=: Sequence mutation failed"],
+    ["t := <<[],1>,2>; t[1] := <[1/2],1>;", "Runtime error in :=: New component not in cartesian product"],
+    ["t := <[[]],1>; t[1] := [[1]];", "Runtime error in :=: New component not in cartesian product"],
+    ["t[1] := [[],[]]; #t[1];", "2"],
+    ["t := <[[],[1]],1>; t[1] := [[2]]; #t[1];", "1"],
+    ["t := <[[1],[]],1>; t[1] := [[2],[],[3]]; #t[1];", "3"],
+    ["D := Matrix(Rationals(),2,2,[0,0,0,0]); U := Universe([<D,1>]); t := <[U|],1>; t[1] := [<i,1> : i in [1..2]]; t[1][2][1];", "[2 0] [0 2]"],
+  ]);
+});
+
 test("scalars that become matrices in a tuple's sequence are bounded together", () => {
-  const src = "C := Matrix(GF(3),32,32,[0 : i in [1..1024]]); t := <[C],1>; t[1] := [1..1000];\nD := Matrix(Rationals(),32,32,[0 : i in [1..1024]]); u := <[[D]],1>; u[1] := [[1..500],[1..500]];\n#t[1]; #u[1];\n";
+  const src = "C := Matrix(GF(3),32,32,[0 : i in [1..1024]]); t := <[C],1>; t[1] := [1..1000];\nD := Matrix(Rationals(),32,32,[0 : i in [1..1024]]); u := <[[D]],1>; u[1] := [[1..500],[1..500]];\nU := Universe([<D,1>]); w := <[U|],1>; w[1] := [<i,1> : i in [1..1000]];\n#t[1]; #u[1]; #w[1];\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   const said = (r.stdout + r.stderr).replace(/\s+/g, " ");
-  assert.equal(said.match(/larger than Sagebrush allows/g)?.length, 2, said);
-  assert.match(said, /1 1 ?$/);
+  assert.equal(said.match(/larger than Sagebrush allows/g)?.length, 3, said);
+  assert.match(said, /1 1 0 ?$/);
 });

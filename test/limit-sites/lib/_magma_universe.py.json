@@ -9,6 +9,16 @@
   "owner": "Magma compatibility",
   "reason": "Inner sequences converted into the collection's common universe: the collection bound, before each is made"
  },
+ "lib/_magma_universe.py :: fills_null :: if not isinstance(old, MSeq) or not isinstance(val, MSeq) or depth > _m._LIKE_DEPTH_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "stops looking for a null sequence past the depth at which _like refuses the value in words"
+ },
+ "lib/_magma_universe.py :: fills_null :: return (isinstance(val, MTuple) and len(val) == len(old) and depth <= _m._LIKE_DEPTH_MAX #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "stops looking for a null sequence past the depth at which _like refuses the value in words"
+ },
  "lib/_magma_universe.py :: in_product :: elif one.coerce(MTuple((v,)), budget) is _NOCOERCE: #0": {
   "class": "none",
   "owner": "Magma compatibility",

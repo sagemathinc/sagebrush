@@ -916,9 +916,8 @@ def tuple_component(old, val, pos):
     refuse = lambda: MagmaError("New component not in cartesian product", ":=", False, pos)
     if _m._struct_cat(old) is not None and _m._struct_cat(val) != _m._struct_cat(old):
         raise refuse()
-    if (isinstance(old, (MSeq, MSet)) and not len(old) and _fixed_universe(old) is None and getattr(old, "sample", None) is None
-            and isinstance(val, (MSeq, MRange, MSet)) and size(val)):
-        raise refuse()  # (the null sequence or set takes no elements)
+    if fills_null(old, val):
+        raise refuse()
     if isinstance(val, MRange) and (isinstance(old, MRange) or isinstance(old, MSeq) and _fixed_universe(old) is _ZZ):
         return val  # (a range stays one)
     try:
@@ -928,6 +927,33 @@ def tuple_component(old, val, pos):
         if "not supported yet" in str(e) and type(old) is type(val) and not isinstance(val, (MSeq, MSet, MTuple, _m._MVector, _smat.Matrix)):
             return val
         raise
+
+
+def fills_null(old, val, depth=0):
+    """Whether val has elements where old has a null sequence or set (no elements, no universe), which takes none in a
+    tuple: <[], 1>, <[[]], 1>, <<[], 1>, 2>."""
+    if isinstance(old, MTuple):
+        return (isinstance(val, MTuple) and len(val) == len(old) and depth <= _m._LIKE_DEPTH_MAX
+                and any(fills_null(p, q, depth + 1) for p, q in zip(old, val)))
+    if not isinstance(old, (MSeq, MSet)) or not isinstance(val, (MSeq, MRange, MSet)) or _fixed_universe(old) is not None:
+        return False
+    if not len(old):
+        return getattr(old, "sample", None) is None and size(val) > 0
+    if not isinstance(old, MSeq) or not isinstance(val, MSeq) or depth > _m._LIKE_DEPTH_MAX:
+        return False
+    # (the rows have one universe: null only when every one is)
+    null = MSeq([])
+    return all(fills_null(p, MSeq([0])) for p in old if p is not _UNDEF) and any(fills_null(null, q) for q in val)
+
+
+def admit_product(P, val, spent):
+    """Bound the matrices that scalars become in tuples put in a sequence over the product P."""
+    for i, R in enumerate(P.rings):
+        if isinstance(R, (_smat.MatrixSpace_, _m._MFFMatSpace)):
+            _, m, n = _m._matrix_space_data(R)
+            spent[0] += m * n * sum(1 for x in val if isinstance(x, MTuple) and len(x) == len(P.rings)
+                                    and not isinstance(x[i], (_smat.Matrix, _m._MFFMat)))
+            _m._admit_matrix_lifts(spent[0], 1, 1)
 
 
 def part_into(R, x, spent=None):
@@ -972,11 +998,9 @@ def element_like(c, x, spent):
     if isinstance(c, _m._MFFMat) and c.is_square() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
         spent[0] += c.nrows() ** 2
         _m._admit_matrix_lifts(spent[0], 1, 1)
-    elif isinstance(c, (_m._MVector, _m._MFFVec)) and not isinstance(x, _m._MFFVec):
+    elif isinstance(c, (_m._MVector, _m._MFFVec)):
         try:
-            if isinstance(c, _m._MFFVec):
-                return _m._ffvec_coerce(_m._MFFVecSpace(c.F, len(c.v)), x)
-            return Parent(c)._magma_coerce(x)
+            return Parent(c)._magma_coerce(x)  # (a subspace's vector: into the subspace)
         except MagmaError as e:
             if "not supported yet" in str(e):
                 raise

@@ -949,7 +949,7 @@ class _MPairUniverse:
         for R, v in zip(self.rings, x):
             if isinstance(v, (MSeq, MRange, MSet, MTuple)):
                 return _NOCOERCE
-            if not _num(v) and (_is_poly(v) or isinstance(v, _MResElt) or isinstance(R, _MModSpace)):
+            if isinstance(R, _MModSpace) or not _num(v) and (_is_poly(v) or isinstance(v, _MResElt)):
                 v = _more().part_into(R, v)
             y = v if v is _NOCOERCE else _ff_into(R, v, budget) if isinstance(R, _MFinField) else v if isinstance(R, _MModSpace) else _coerce_struct(v, R)
             if isinstance(y, _smat.Matrix) and not isinstance(R, _MModSpace) and y.base_ring() != R.base_ring():
@@ -3130,6 +3130,8 @@ def _like(c, val, refuse, depth=2, spent=None):
                                    or _is_perm_group(u) or u is c.universe and isinstance(u, (MSet, MSeq, MRange)))
         if isinstance(u, _MVectorSpace):
             _vspace_admit(u, len(val), ":=")
+        elif isinstance(u, _MPairUniverse):
+            _more().admit_product(u, val, spent)
         budget = [] if isinstance(u, _MPairUniverse) else None
         # (else the elements are made like c's first defined element; an
         # emptied c keeps its sample, CORR-9348-FU1)
@@ -3180,7 +3182,7 @@ def _like(c, val, refuse, depth=2, spent=None):
         if not isinstance(val, MTuple) or len(val) != len(c):
             raise refuse()
         return MTuple([_fact_like(p, _like(p, q, refuse, depth + 1, spent)) for p, q in zip(c, val)])
-    if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MPerm)):
+    if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
         raise refuse()
     y = _more().element_like(c, val, spent)
     if y is _NOCOERCE:
