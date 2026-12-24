@@ -33,7 +33,9 @@ export type BlockKind = "paragraph" | "heading" | "item" | "quote" | "math" | "c
 /** A block's Markdown, and the space after it (before the next block; "" for the last). */
 export interface Block { src: string; sep: string }
 /** A change of the text being written: at `at`, `del` went and `ins` came; the caret or selection before it. */
-type Step = { at: number; del: string; ins: string; s: number; e: number };
+/** `cuts`: the blocks before and after, and the caret after, where a key made or joined them (or all was one field): what
+ *  the text alone doesn't tell. */
+type Step = { at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Block[]; now?: Block[]; c?: number } };
 type Steps = { done: Step[]; undone: Step[] };
 
 const BLANK = /^[ \t]*$/;
@@ -95,6 +97,7 @@ export function splitBlocks(text: string): Block[] {
 }
 
 // (at least one block: an empty text is one empty block)
+const copies = (bs: Block[]) => bs.map((b) => ({ ...b }));
 const splitOne = (text: string): Block[] => { const b = splitBlocks(text); return b.length ? b : [{ src: "", sep: "" }]; };
 
 /** …and all of it: blank lines at its ends are empty blocks there, so joined again it's the same text. */
@@ -262,7 +265,7 @@ export class BlockEditor {
         k += come.length - go.length;
         if (p.s < at || p.e > at + (redo ? k + go.length - come.length : k)) break;
       }
-      return l.slice(i).map((p) => ({ ...p, at: p.at + by, s: p.s + by, e: p.e + by }));
+      return l.slice(i).map((p) => ({ ...p, cuts: undefined, at: p.at + by, s: p.s + by, e: p.e + by }));
     };
     this.steps = { done: mine(this.steps.done, false), undone: mine(this.steps.undone, true) };
     this.open = false;
@@ -444,7 +447,7 @@ export class BlockEditor {
   /** `own`: a change an input method makes to what it's composing, which is no text of its own yet. */
   private step(x: Step, open: boolean, own = false) {
     const o = this.o.selectsAll ? this.fieldOffset : 0;
-    this.record({ ...x, at: x.at + o, s: x.s + o, e: x.e + o }, open, own);
+    this.record({ ...x, at: x.at + o, s: x.s + o, e: x.e + o, ...(this.whole ? { cuts: { was: copies(this.whole) } } : {}) }, open, own);
   }
   private record(x: Step, open: boolean, own = false) {
     const { done } = this.steps, p = this.open && open ? done.at(-1) : undefined, end = x.at + x.del.length;
@@ -489,11 +492,19 @@ export class BlockEditor {
     // (not what it was made in: nothing here is of that text)
     if (v.slice(p.at, p.at + go.length) !== go) { this.steps = { done: [], undone: [] }; return true; }
     (redo ? this.steps.done : this.steps.undone).push(p);
-    const now = v.slice(0, p.at) + come + v.slice(p.at + go.length), [s, e] = redo ? [p.at + come.length, p.at + come.length] : [p.s, p.e];
+    const now = v.slice(0, p.at) + come + v.slice(p.at + go.length), to = redo ? p.cuts?.now : p.cuts?.was;
+    const k = p.at + come.length, [s, e] = redo ? [k, k] : [p.s, p.e];
     this.open = false;
+    // (blocks a key made or joined: those there were, the caret where it was)
+    if (to && joinBlocks(to) === now) {
+      const c = p.cuts!.c ?? k;
+      this.arrange(copies(to), redo ? c : s, redo ? c : e);
+      this.o.onChange?.(this.value);
+      return true;
+    }
     const o = all ? this.fieldOffset : 0, n = o + ta.value.length;
     if (all && (this.whole || p.at < o || p.at + go.length > n || s < o || e > n + come.length - go.length)) {
-      this.arrange(cut(now), s, e);
+      this.arrange(this.put(p.at, go.length, come) ?? cut(now), s, e);
       this.o.onChange?.(this.value);
       return true;
     }
@@ -501,6 +512,22 @@ export class BlockEditor {
     ta.setSelectionRange(s - o, e - o);
     this.input();
     return true;
+  }
+
+  /** The blocks with a change made in one of them, the others as they are; null: it isn't in one alone. */
+  private put(at: number, n: number, come: string): Block[] | null {
+    if (this.whole) return null;
+    let from = 0;
+    for (const [i, b] of this.blocks.entries()) {
+      const k = at - from;
+      if (k >= 0 && k + n <= b.src.length) {
+        const its = cut(b.src.slice(0, k) + come + b.src.slice(k + n));
+        its[its.length - 1].sep = b.sep;
+        return [...copies(this.blocks.slice(0, i)), ...its, ...copies(this.blocks.slice(i + 1))];
+      }
+      from += b.src.length + b.sep.length;
+    }
+    return null;
   }
 
   // ---- the whole text selected (selectsAll): one field, while some of it is
@@ -623,9 +650,9 @@ export class BlockEditor {
 
   private blockKey(e: KeyboardEvent, act: () => void) {
     e.preventDefault();
-    const from = this.value, at = this.fieldOffset + this.ta.selectionStart;
+    const all = this.o.selectsAll, from = this.value, at = this.fieldOffset + this.ta.selectionStart, was = all ? copies(this.blocks) : [];
     act();
-    if (this.o.selectsAll && this.value !== from) this.record({ ...change(from, this.value), s: at, e: at }, false);
+    if (all && this.value !== from) this.record({ ...change(from, this.value), s: at, e: at, cuts: { was, now: copies(this.blocks), c: this.fieldOffset + this.ta.selectionStart } }, false);
     this.o.onBlockKey?.(e, from, this.value);
   }
 
