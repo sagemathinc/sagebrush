@@ -1141,7 +1141,10 @@ export class Machine extends CoreMachine {
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
     //  and after it: loaded again, natbib defines nothing)
     const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
-    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, "natexlab"]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (\natexlab{a}, the letter BibTeX gives a year: the renderer's, which drops it where natbib cites by number; the .bbl's
+    //  own \providecommand{\natexlab}[1]{#1} then changes nothing)
+    P.prim("sb@natexlab", function (t) { this.emit(t); });
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); natAlts(this); }

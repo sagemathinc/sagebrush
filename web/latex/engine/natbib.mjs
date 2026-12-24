@@ -161,6 +161,12 @@ class Natbib {
     const [bo, bc] = [...br].map((c) => (plain ? c : esc(c)));
     return bo + this.preNote(r, plain) + parts + note + bc;
   }
+  // (a list cited by number: its years without BibTeX's letters, \natexlab{a}, in the labels and the entries, as pdflatex sets it)
+  natLetters(ns) {
+    const out = [];
+    for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") k = this.arg(ns, k)[1]; else out.push(n.kids ? Object.assign({}, n, { kids: this.natLetters(n.kids) }) : n); }
+    return out;
+  }
   // (a label with an author and a year, its parts: natbib's, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}, the
   //  short form before its "(", the year inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none, or
   //  {}: the short); apalike's, [Jones et~al., 1990], at its first comma with a space after; chicago's and others',

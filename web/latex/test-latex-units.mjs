@@ -2711,6 +2711,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const MAIN = "\\documentclass{article}\n\\begin{document}\n\\input{body}\n\\end{document}\n";
   const ib = plain(run(new Map([["/ex/body.tex", { text: "See \\cite{tr}.\n\\bibliography{refs}\n" }], ["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]]), MAIN).chunks.join(""));
   check("bib-from-input", /See \[1\]\./.test(ib) && /\[1\] Bob Writer\. A report\. Technical Report 42, MIT, 1999\./.test(ib), ib.slice(0, 300));
+  // (a .bbl as BibTeX writes it, two entries of one author and year: by number the letters go, \natexlab's, from \citeyear
+  //  and from the entries too, whatever the .bbl's \providecommand or the document says; apalike writes them as text, and
+  //  they stay; by author and year they are there. Each as pdflatex sets it)
+  {
+    const NB = "\\begin{thebibliography}{3}\n\\providecommand{\\natexlab}[1]{#1}\n\\providecommand{\\url}[1]{\\texttt{#1}}\n\\expandafter\\ifx\\csname urlstyle\\endcsname\\relax\n  \\providecommand{\\doi}[1]{doi: #1}\\else\n  \\providecommand{\\doi}{doi: \\begingroup \\urlstyle{rm}\\Url}\\fi\n\n\\bibitem[Fox(2002)]{c}\nA~Fox.\n\\newblock Study, 2002.\n\n\\bibitem[Young(2020{\\natexlab{a}})]{a}\nA~Young.\n\\newblock Alpha, 2020{\\natexlab{a}}.\n\n\\bibitem[Young(2020{\\natexlab{b}})]{b}\nA~Young.\n\\newblock Beta, 2020{\\natexlab{b}}.\n\n\\end{thebibliography}\n", AB = "\\begin{thebibliography}{}\n\n\\bibitem[Fox, 2002]{c}\nFox, A. (2002).\n\\newblock Study.\n\n\\bibitem[Young, 2020a]{a}\nYoung, A. (2020a).\n\\newblock Alpha.\n\n\\bibitem[Young, 2020b]{b}\nYoung, A. (2020b).\n\\newblock Beta.\n\n\\end{thebibliography}\n", T = "\\citep{a,b}, \\citet{c}, \\citeyear{b}, \\citeyearpar{a}";
+    const show = (pre, bbl) => new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\nQQ " + T + " QE\n" + bbl + "\\end{document}\n", { cold: true }).chunks.join(" ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    const got = [show("\\usepackage[numbers]{natbib}", NB), show("\\usepackage[super]{natbib}", NB), show("\\usepackage[numbers]{natbib}\\newcommand{\\natexlab}[1]{(#1)}", NB), show("\\usepackage[numbers]{natbib}", AB), show("\\usepackage{natbib}\\bibliographystyle{plainnat}", NB)];
+    const list = " QE References [1] A Fox. Study, 2002.[2] A Young. Alpha, 2020.[3] A Young. Beta, 2020.", num = "QQ [2, 3], Fox [1], 2020, [2020]" + list;
+    const want = [num, "QQ 2;3, Fox1, 2020, 2020" + list, num, "QQ [2, 3], Fox [1], 2020b, [2020a] QE References [1] Fox, A. (2002). Study.[2] Young, A. (2020a). Alpha.[3] Young, A. (2020b). Beta.", "QQ [Young, 2020a,b], Fox [2002], 2020b, [2020a] QE References A Fox. Study, 2002.A Young. Alpha, 2020a.A Young. Beta, 2020b."];
+    check("natbib-letters-by-number", JSON.stringify(got) === JSON.stringify(want), got);
+  }
+
   // ---- the keys the render cites, as BibTeX reads them from the .aux (inputs.ts renderInputs, the worker's way): a \cite
   // inside a macro gets its entry; a \nocite{*} inside \verb is text, not a citation (pdfLaTeX with BibTeX's plain: [1]
   // and only that entry, each)
