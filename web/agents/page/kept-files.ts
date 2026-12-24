@@ -8,6 +8,8 @@
 // - At most 30 days old, 512 KiB each and 1 MiB in all (as stored, in UTF-8). One that can't be kept is said (fileUnkept),
 //   and none is dropped for another; the text kept before it stays, marked as not the last one (`old`), so it's offered,
 //   never saved by itself.
+// - A closed page's text of a file that was moved to this browser stays such a record, under the file's new place, till it's
+//   saved there or thrown away.
 // - A sign-out wipes them, and forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
@@ -35,14 +37,18 @@ function rows(): Left[] {
 
 type Now = Kept | (() => Kept | null);
 const waiting = new Map<string, Now>();
+/** the files of no host whose text this page keeps here: moved from one, and taken over from a page closed since */
+const moved = new Set<string>();
+const ofHost = (place: string) => place.startsWith("machine:");
 let timer = 0;
 /** The text of file `k` as it is now, kept (within half a second, or as the page goes; asked for then, if it's a function);
  *  null: in the file, or let go. */
 export function keepFile(k: string, v: Now | null) {
   const [place, path] = fileOf(k);
-  if (!place.startsWith("machine:")) return;
+  if (!ofHost(place) && !moved.has(k)) return;
   if (v) { waiting.set(k, v); timer ||= window.setTimeout(flush, 500); return; }
   waiting.delete(k);
+  moved.delete(k);
   try { localStorage.removeItem(keyOf(place, path)); } catch {}
   say(k, "");
 }
@@ -55,7 +61,7 @@ function flush() {
     if (!v) { keepFile(k, null); continue; }
     const [place, path] = fileOf(k), key = keyOf(place, path);
     // (forgotten, or signed out, maybe in another tab: nothing of it is written again)
-    if (!hostRecords().some((r) => `machine:${r.id}` === place)) { try { localStorage.removeItem(key); } catch {} continue; }
+    if (ofHost(place) && !hostRecords().some((r) => `machine:${r.id}` === place)) { try { localStorage.removeItem(key); } catch {} continue; }
     hold();
     const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.old ? { old: v.old } : {}), ...(v.place ? { place: v.place } : {}), at: Date.now() };
     const room = ALL - rows().reduce((n, r) => n + (r.key === key ? 0 : r.size), 0);
@@ -108,6 +114,7 @@ export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Ke
 function take(r: Left, to = keyOf(r.place, r.path)): Kept {
   const { on, ...row } = r.row;
   hold();
+  if (!ofHost(r.place) && to === keyOf(r.place, r.path)) moved.add(UNSAVED_PREFIX + JSON.stringify([r.place, r.path]));
   // (without locks: open from now if it's this page's; else its page is as it was)
   const kept = locks ? row : { ...row, on: to === keyOf(r.place, r.path) ? Date.now() : on };
   // (the old one first: there may be no room for both. It fits where it was)
@@ -117,7 +124,7 @@ function take(r: Left, to = keyOf(r.place, r.path)): Kept {
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
  *  with it; "": none. Each by its name, two of one name by their paths. */
 export function leftSaid(id: string): string {
-  const paths = [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path))], last = (p: string) => p.split("/").pop()!;
+  const paths = [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path))].sort(), last = (p: string) => p.split("/").pop()!;
   if (!paths.length) return "";
   const names = paths.map((p) => (paths.some((q) => q !== p && last(q) === last(p)) ? p : last(p)));
   // (a tab that has one open still shows it, to copy)
@@ -125,9 +132,9 @@ export function leftSaid(id: string): string {
 }
 /** One that isn't the last text typed: no version is said to be its own, so the person is asked before it's saved. */
 const asked = (v: Kept): Kept => (v.old ? { ...v, base: null, sent: null } : v);
-/** A file or folder was renamed or moved: the text closed pages left of what's under it goes with it. `other`: where the
- *  file is now has no view for that text, or it's another place's; it's `other`'s then, one text after another, the newest
- *  first, and kept here no more once `other` has it. */
+/** A file or folder was renamed or moved: the text closed pages left of what's under it goes with it, a closed page's still,
+ *  so it's there for whoever opens the file, also with this page gone. `other`: where the file is now has no view for that
+ *  text (`fits`); it's `other`'s then, one text after another, and kept here no more once `other` has it. */
 export function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }, fits: (path: string, view: "text" | "notebook") => boolean, other: (path: string, v: Kept) => Promise<boolean>) {
   const under = (r: Left) => r.place === from.place && r.page !== page && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
   if (!rows().some(under)) return;
@@ -135,7 +142,7 @@ export function moveLeft(from: { place: string; path: string }, to: { place: str
     const gone = await closed();
     for (const r of rows().sort((a, b) => b.row.at - a.row.at)) if (under(r) && gone(r)) {
       const path = to.path + r.path.slice(from.path.length);
-      if (to.place.startsWith("machine:") && fits(path, r.row.as ?? "text")) { take(r, keyOf(to.place, path, r.page)); continue; }
+      if (fits(path, r.row.as ?? "text")) { take(r, keyOf(to.place, path, r.page)); continue; }
       const { on, at, ...v } = r.row;
       if (await other(path, asked(v))) try { localStorage.removeItem(r.key); } catch {}
     }

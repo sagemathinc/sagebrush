@@ -164,12 +164,7 @@ const keptIsOurs = (k: string) => { if (!over) return true; try { return session
 // (…and what a renamed or moved file's view handed to the one opened for it now, whatever room sessionStorage has; till
 //  that one is shown (its chat isn't, say), leaving the page asks first)
 const handed = new Map<string, Kept>();
-// (…of those, a closed tab's, by key, with its file: one that comes after it for the same file never takes its place)
-const fromClosed = new Map<string, { v: Kept; place: string; path: string }>();
 function handTo(k: string, v: Kept) {
-  const c = fromClosed.get(k);
-  fromClosed.delete(k);
-  if (c && handed.get(k) === c.v && c.v.text !== v.text) void asCopy(c.place, c.path, c.v.text);
   letWait(k);
   waitWith(k, v);
 }
@@ -222,8 +217,8 @@ async function handOn(place: string, path: string, v: Kept, view: "text" | "note
   handTo(k, v);
   if (await asCopy(place, path, out)) { letWait(k); guardLeave(); }
 }
-/** Text of the file at `path` as a copy beside it, said; false: it couldn't be, said too. */
-async function asCopy(place: string, path: string, text: string): Promise<boolean> {
+/** Text of the file at `path` as a copy beside it, said; false: it couldn't be, said too, and `where` it is then. */
+async function asCopy(place: string, path: string, text: string, where = "in this page till you open it"): Promise<boolean> {
   const loc = locations().find((l) => l.id === place);
   let why = "that place isn't connected here now";
   for (let i = 1; loc && i <= 50; i++) {
@@ -231,23 +226,13 @@ async function asCopy(place: string, path: string, text: string): Promise<boolea
     try { await loc.create(p, new TextEncoder().encode(text)); toast(`${path}: your last changes weren't saved there; they're kept as ${p}.`, 8000); return true; }
     catch (e) { why = String((e as Error)?.message ?? e); if ((e as { code?: string }).code !== "exists") break; }
   }
-  toast(`${path}: your last changes aren't saved (${why}); they're kept in this page till you open it.`, 8000);
+  toast(`${path}: your last changes aren't saved (${why}); they're kept ${where}.`, 8000);
   return false;
-}
-/** A closed tab's text of a file that's at `path` of `place` now: handed on, or, where another waits or is typed there
- *  already, a copy beside it. False: neither, it stays where it was kept. */
-async function handLeft(place: string, path: string, v: Kept): Promise<boolean> {
-  const k = keptKey(place, path);
-  if (hasUnsaved(place, path) || handed.has(k)) return asCopy(place, path, v.text);
-  await handOn(place, path, v, v.as ?? "text");
-  const now = handed.get(k);
-  if (now) fromClosed.set(k, { v: now, place, path });
-  return true;
 }
 /** Text waiting for a file (its tab's view not made since it was handed over, or its place away) that was renamed or
  *  moved again, or is under a folder that was: it waits at the new path. */
 export function movedKept(from: { place: string; path: string }, to: { place: string; path: string }) {
-  moveLeft(from, to, (path, view) => viewOf(placeArtifact(to.place, path)) === view, (path, v) => handLeft(to.place, path, v));
+  moveLeft(from, to, (path, view) => viewOf(placeArtifact(to.place, path)) === view, (path, v) => asCopy(to.place, path, v.text, "in this browser"));
   const keys = new Set(handed.keys());
   try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (k.startsWith(KEPT)) keys.add(k); } } catch {}
   for (const k of keys) {
