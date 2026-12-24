@@ -838,7 +838,7 @@ def _reduce(sess, call, vals, callback):
     written = [e for _, e in REDUCE_ARGS[right].args]
     total = (yield from _force(vals["init"], call)) if init else _element_at(x, next(positions))
     if not init and x.data[-1 if right else 0] is MISSING:
-        # (R 4.5.3, whether the function uses it or not: rill-tests/lang/test_18.R reduce-from-empty-symbol)
+        # (R 4.5.3, whether the function uses it or not: rill-tests/lang/test_22.R reduce-from-empty-symbol)
         raise RError('argument "init" is missing, with no default', PLAIN)
     if accumulate:
         # (a result of one element, at least, for each: admitted at the start, not held, since every operation of the

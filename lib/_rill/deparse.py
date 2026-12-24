@@ -348,7 +348,7 @@ def _expand(e, style, braces=False, follow=None):
             # (without formals of its own R gives "badly formed function expression")
             return UNSHOWN
         # (an operator written as a function, `+`(1, 2, 3), is "+"(1, 2, 3) in deparse() of a list; other names keep their
-        # backticks: R 4.5.3, rill-tests/lang/test_18.R operators-in-lists)
+        # backticks: R 4.5.3, rill-tests/lang/test_22.R operators-in-lists)
         head = [deparse_symbol(f) if style.backtick or f == "%" or f not in _OPS and not f[0] == f[-1] == "%"
                 else '"' + escape_string(f) + '"']
     elif isinstance(fn, RClosure) or isinstance(fn, Lang) and (
@@ -391,7 +391,7 @@ def _extracted(b, style):
 
 def _strings(b):
     """Whether b is strings with one that isn't NA first, which R writes after $ or @: the first alone where it is a
-    name (y$a for c("a", "b"), whatever its attributes), else all of them (R 4.5.3, rill-tests/lang/test_17.R)."""
+    name (y$a for c("a", "b"), whatever its attributes), else all of them (R 4.5.3, rill-tests/lang/test_21.R)."""
     return isinstance(b, RVector) and b.type == "character" and len(b.data) > 0 and b.data[0] is not None
 
 
@@ -447,7 +447,7 @@ def _data_parts(v, data, attrs, names, style):
         tags = None
     else:
         # (names that are all empty, or of a run of integers, aren't written as tags; one that is NA is `NA` where a call
-        # or an expression is shown, and deparse() has structure() for it: R 4.5.3, rill-tests/lang/test_17.R na-names-*)
+        # or an expression is shown, and deparse() has structure() for it: R 4.5.3, rill-tests/lang/test_21.R na-names-*)
         tags = names.data if names is not None and data and not span and (
             any(names.data) if None not in names.data else not style.attributes) else None
         if tags is not None and None in tags:
@@ -487,7 +487,7 @@ def _data_parts(v, data, attrs, names, style):
             parts += [END, ")"]
     if isinstance(v, RExpr) and style.attributes:
         # (its elements lose their attributes, at any depth: expression(a, 1L) with a factor there, R 4.5.3,
-        # rill-tests/lang/test_18.R expression-elements-deparsed)
+        # rill-tests/lang/test_22.R expression-elements-deparsed)
         parts = [_BARE] + parts + [_BARE_END]
     if names is not None and tags is None:
         attrs = {"names": names, **attrs}

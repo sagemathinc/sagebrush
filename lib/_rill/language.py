@@ -445,7 +445,7 @@ def _bquote(sess, call, args):
                     held.add(mem.hold(_element_bytes(got) + 4 * n * SLOT, n))
                     many[k] = _elements(got)
                     for j in _na_names(got, 0):
-                        # (an argument's name is never NA, R 4.5.3: rill-tests/lang/test_17.R na-names-spliced)
+                        # (an argument's name is never NA, R 4.5.3: rill-tests/lang/test_21.R na-names-spliced)
                         many[k][j] = ("NA", many[k][j][1])
             if many and node.fn is FUNCTION and any(len(m) != 1 for m in many.values()):
                 raise NotSupported("a function's body replaced by other than one expression")
@@ -1121,13 +1121,13 @@ def _setter(sess, f, call, args):
         raise NotSupported("[[<- of a language object with these arguments")
     if value is NULL and isinstance(x, (Lang, RPairlist)) and isinstance(i, RVector) and i.type == "character" and \
             _placed(items(x), i, call)[1] is not None:
-        # (R 4.5.3, where z$a <- NULL leaves z as it is: rill-tests/lang/test_17.R part-removed-not-there)
+        # (R 4.5.3, where z$a <- NULL leaves z as it is: rill-tests/lang/test_21.R part-removed-not-there)
         raise RError("subscript out of bounds", call)
     if value is NULL and isinstance(x, Lang):
         return _removed(x, i, call)
     if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist) \
             and _length_of(i) == 1:
-        # (R 4.5.3; a longer subscript sets a part of an element: rill-tests/lang/test_18.R part-of-an-element)
+        # (R 4.5.3; a longer subscript sets a part of an element: rill-tests/lang/test_22.R part-of-an-element)
         if isinstance(value, RBuiltin):
             raise NotSupported("[[<- of an expression vector with one of R's own functions")
         raise RError("incompatible types (from expression to %s) in %s" % (
@@ -1204,7 +1204,7 @@ def _names_setter(sess, f, call, args):
         names = [element_text(value.type, e) for e in value.data] + [None] * (n - len(value.data))
         if not isinstance(x, RExpr):
             # (an expression vector keeps an NA name; a call and a pairlist have none, nor names that are all empty, R
-            # 4.5.3: rill-tests/lang/test_17.R names-assigned-*)
+            # 4.5.3: rill-tests/lang/test_21.R names-assigned-*)
             names = [e or "" for e in names]
             if not any(names):
                 return like(x, RList(lst.data))
@@ -1325,7 +1325,7 @@ def _combine(sess, f, call, args):
         return out
 
 
-# what str() shows of a call or a symbol at most, and the end of one cut to that (R 4.5.3, rill-tests/lang/test_19.R
+# what str() shows of a call or a symbol at most, and the end of one cut to that (R 4.5.3, rill-tests/lang/test_23.R
 # str-call-cut)
 STR_WIDTH, CUT = 128, "| __truncated__"
 
@@ -1336,7 +1336,7 @@ def _cut(s):
 
 def call_line(x, scipen, width):
     """str()'s line for call x, alone or in a list: a brace block's statements between "; ", of another call that takes
-    more lines the first two (R 4.5.3, rill-tests/lang/test_19.R str-braces, str-call-lines).  A line may break once it
+    more lines the first two (R 4.5.3, rill-tests/lang/test_23.R str-braces, str-call-lines).  A line may break once it
     is longer than options(width) less 10, and never before 20 (str-call-width)."""
     cutoff = max(20, width - 10)
     if _dotted(x, "{"):
