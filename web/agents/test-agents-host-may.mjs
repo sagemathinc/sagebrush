@@ -5,7 +5,7 @@
 // the person's own press; a new chat's choice made before its first message runs; a host from before modes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-may.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -146,6 +146,15 @@ try {
   ok("HM-folder-names", await seen(`[...document.querySelectorAll("#use-folders option")].some((o) => o.value === "~/proj") && ![...document.querySelectorAll("#use-folders option")].some((o) => /~\\/\\./.test(o.value))`), "the home folder's folders are offered, no hidden one", await ev(`document.querySelector("#use-folders").innerHTML`));
   await folder("~/proj");
   ok("HM-folder-set", H.chats.get(A).meta.folder === realpathSync(join(home, "proj")) && /Its folder\s+~\/proj\s+Change…/.test(await ev(text("dialog.use-dlg"))) && modeOf(A) === "default", "another chosen: kept, and shown", [H.chats.get(A).meta, await ev(text("dialog.use-dlg .use-folder"))]);
+  // (a file its agent writes in that folder, beside the working one: its own is shown, not the working folder's of that name)
+  await shut();
+  writeFileSync(join(home, "work", "report.md"), "the old report\n");
+  const pane = `(document.querySelector("#artifacts")?.innerText ?? "")`;
+  for (const nth of ["", " again"]) {
+    say(A, "tool report.md"); await until(`/written by the stub: report\\.md/.test(${pane})`, 10000).catch(() => {}); await idle(A); await sleep(300);
+    ok(`HM-folder-file${nth ? "-again" : ""}`, await ev(`/written by the stub: report\\.md/.test(${pane}) && !/the old report/.test(${pane})`), `a file written in the chosen folder${nth}: that one is shown`, await ev(pane));
+  }
+  await sheet();
   await press(".use-folder .use-row button"); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   ok("HM-folder-esc", await ev(`!!document.querySelector("dialog.use-dlg[open]") && document.querySelector(".use-folder form").hidden`), "Escape leaves the box, not the sheet");
   H.chats.set(A, { folder: "" });
@@ -209,6 +218,16 @@ try {
   delete at["chat.set"]; await until(`/ask touch lost/.test(document.querySelector("#editor").innerText)`, 5000); await press("#editor .mb"); await enter();
   ok("HM-unkept-again", await (async () => { for (let i = 0; i < 200 && !made("lost"); i++) await sleep(25); return made("lost"); })() && sentTo(A) === n0 + 1, "sent again, knowing: it goes"); await idle(A);
   await sheet(); await pick("default"); await shut();
+
+  // (the sheet opened again while a choice is kept, another folder set in it, and a message sent: it waits for both)
+  free = hold("chat.set", () => null);
+  await sheet(); await press(`dialog.use-dlg input[value="plan"]`); await press(`dialog.use-dlg input[value="default"]`); await click("dialog.use-dlg .use-x"); await sleep(100);
+  await sheet(); await press(".use-folder .use-row button"); await ev(`(document.querySelector(".use-folder input").select(), true)`); await send("Input.insertText", { text: "~/proj" }); await press(".use-folder form [type=submit]"); await sleep(100); await click("dialog.use-dlg .use-x");
+  await type("tool after.md"); await enter(); await sleep(300);
+  const waited = !existsSync(join(home, "proj", "after.md")) && !existsSync(join(home, "work", "after.md"));
+  free(); delete at["chat.set"];
+  ok("HM-reopened-folder", waited && await (async () => { for (let i = 0; i < 200 && !existsSync(join(home, "proj", "after.md")); i++) await sleep(25); return existsSync(join(home, "proj", "after.md")); })() && !existsSync(join(home, "work", "after.md")), "a folder set as the sheet was open again, the choice before it still on its way: the message runs there", [waited, H.chats.get(A).meta, await ev(text("dialog.use-dlg"))]);
+  await idle(A); H.chats.set(A, { folder: "" });
 
   // (several, and a double press: the second of it is on the next card)
   say(A, "askhold touch h"); await waits(A, 3); await until(`document.querySelectorAll("#host-approvals .apq").length === 3`);

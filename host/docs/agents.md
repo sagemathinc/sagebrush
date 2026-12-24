@@ -55,7 +55,8 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 - `thinking_delta`;
 - `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words);
 - `turn_usage`;
-- `artifact` (a file the agent wrote in its folder, shown beside the chat);
+- `artifact` (a file the agent wrote in its folder, shown beside the chat: `path` in the host's working folder, or `file`,
+  its whole path, in a folder chosen for the conversation that isn't in that one);
 - `turn_error` and `turn_finished`.
 
 **Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole

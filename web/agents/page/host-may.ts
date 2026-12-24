@@ -80,9 +80,9 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       show();
       into.append(...lists.map((l) => l.el), ...(place ? [place.el] : []), said);
       const mine = () => { if (!busy && (o.mode() ?? "") !== kept) { show(); said.textContent = "It was changed in another browser. This is how it is now."; } else if (!busy) place?.show(!!kept); };
-      // (one from this sheet as it was open before: shown once it's done)
+      // (one from this sheet as it was open before: shown once it's done, and a folder set meanwhile kept then)
       const was = o.before();
-      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { busy = false; free(true); show(); said.textContent = words; }; void was.then(on, on); }
+      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { busy = false; free(true); show(); said.textContent = words; if (jobs.length) void drain(); }; void was.then(on, on); }
       again = mine;
       return () => { if (again === mine) again = null; };
     },

@@ -316,7 +316,7 @@ export class HostChats {
   /** null once nothing is: else why a message isn't to go now, said once. */
   async unsettled(conversation: string): Promise<string | null> {
     let no: string | null = null;
-    for (let p; (p = this.choosing.get(conversation)); ) no = await p.then((r) => r.no, (e) => String(e?.message ?? e));
+    for (let p; (p = this.choosing.get(conversation)); ) no = (await p.then((r) => r.no, (e) => String(e?.message ?? e))) ?? no;
     no ??= this.unkept.get(conversation) ?? null;
     this.unkept.delete(conversation);
     return no === null ? null : `what its agent may do couldn't be changed (${no}). See what it is now under +, then send it again`;

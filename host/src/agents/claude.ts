@@ -86,11 +86,11 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
-  p: Subprocess<"pipe", "pipe", "pipe">; account: Account; opts: string; owner: TurnState | null; pending: number;
+  p: Subprocess<"pipe", "pipe", "pipe">; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
   /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
   switched: boolean;
@@ -239,7 +239,7 @@ export class ClaudeDriver {
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
     const p = spawn([this.o.bin(), ...args], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
-    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null, asks: new Asks(this.o.approve, chat) };
+    const me: Proc = { p, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null, asks: new Asks(this.o.approve, chat) };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
@@ -398,23 +398,26 @@ export class ClaudeDriver {
     if (ok && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.tool)) this.artifact(t, c.input);
   }
 
-  /** A file the agent wrote in the working folder, shown beside the chat (its text, as it is now). Only a real file
-   *  inside the working folder: never through a link the agent made to a file elsewhere. */
+  /** A file the agent wrote in the folder it works in, or the host's working folder, shown beside the chat (its text, as
+   *  it is now). Only a real file inside one of them: never through a link the agent made to a file elsewhere. One not in
+   *  the host's is named by its whole path (`file`). */
   private artifact(t: TurnState, input: string) {
     let path: unknown;
     try { const a = JSON.parse(input); path = a.file_path ?? a.notebook_path; } catch {}
     if (typeof path !== "string") return;
-    let root: string, abs: string;
-    try { root = realpathSync(this.o.cwd); abs = realpathSync(resolve(this.o.cwd, path)); } catch { return; }
-    if (!abs.startsWith(root + sep)) return;
+    let root: string, own: string, abs: string;
+    try { root = realpathSync(this.o.cwd); own = realpathSync(t.cwd); abs = realpathSync(resolve(t.cwd, path)); } catch { return; }
+    const inside = (dir: string) => abs.startsWith(dir + sep);
+    if (!inside(root) && !inside(own)) return;
     const rel = "/" + relative(root, abs).split(sep).join("/"), title = basename(abs), ext = (/\.([A-Za-z0-9]+)$/.exec(abs)?.[1] ?? "").toLowerCase();
+    const at = inside(root) ? { id: `host:${rel}`, title, path: rel } : { id: `host:${abs}`, title, file: abs };
     try {
       // (a notebook is shown as one, read from the host by the page, never as its JSON)
-      if (ext === "ipynb") return void t.emit({ type: "artifact", id: `host:${rel}`, kind: "notebook", title, path: rel, body: "" });
+      if (ext === "ipynb") return void t.emit({ type: "artifact", ...at, kind: "notebook", body: "" });
       if (!statSync(abs).isFile() || statSync(abs).size > ARTIFACT_MAX) return;
       const body = readFileSync(abs, "utf8");
-      if (ext === "md" || ext === "markdown") t.emit({ type: "artifact", id: `host:${rel}`, kind: "markdown", title, path: rel, body });
-      else t.emit({ type: "artifact", id: `host:${rel}`, kind: "code", title, path: rel, body, ...(LANGS[ext] ? { lang: LANGS[ext] } : {}) });
+      if (ext === "md" || ext === "markdown") t.emit({ type: "artifact", ...at, kind: "markdown", body });
+      else t.emit({ type: "artifact", ...at, kind: "code", body, ...(LANGS[ext] ? { lang: LANGS[ext] } : {}) });
     } catch {}
   }
 
@@ -435,7 +438,7 @@ export class ClaudeDriver {
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
     const t: TurnState = {
-      emit, reads: steerReads(), ended: false, limited: false, calls: new Map(),
+      emit, cwd: this.o.cwd, reads: steerReads(), ended: false, limited: false, calls: new Map(),
       end(outcome, message) {
         if (t.ended) return;
         t.ended = true;
@@ -454,7 +457,7 @@ export class ClaudeDriver {
       emit({ type: "turn_started" });
       try { me = self.ensure(chat, account); }
       catch (e: any) { return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`); }
-      me.owner = t;
+      me.owner = t; t.cwd = me.cwd;
       if (me.model) emit({ type: "turn_info", model: me.model });
       me.pending++;
       try { handing?.(); self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }

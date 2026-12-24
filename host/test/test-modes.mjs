@@ -230,6 +230,10 @@ const c = C.create("claude", "a").id;
   const folder = (f) => verb("chat.set", { conversation: c, folder: f }), proj = join(realpathSync(home), "proj");
   ok((await folder("~/proj")).conversation.folder === proj && (await verb("chat.folder", { folder: "~/proj" })).folder === proj, "a folder chosen: kept, by its whole path");
   ok(/what fruit: plum/.test(await said1("what fruit")) && at("claude") === proj, "…from the next message, in the same conversation", at("claude"));
+  // (a file it writes there, by a name the host's working folder has too)
+  { writeFileSync(join(home, "report.md"), "the old one"); await said1("tool report.md");
+    const a = C.get(c).after(0, 1e9).filter((e) => e.params.event?.type === "artifact").at(-1)?.params.event;
+    ok(a?.path === "/proj/report.md" && /written by the stub/.test(a.body) && readFileSync(join(home, "report.md"), "utf8") === "the old one", "a file it writes there: that one is shown, not the working folder's of that name", a); }
   const bad = {}; for (const f of ["~", home, "/", "~/loop", "~/loop/loop", chats, join(chats, c), "~/.cfg", "~/.cfg/x", "~/nowhere", "~/file", "proj"]) bad[f] = [(await folder(f)).refused, (await verb("chat.folder", { folder: f })).refused];
   ok(Object.values(bad).every((l) => l.every((x) => /^folder: /.test(x))) && C.get(c).meta.folder === proj, "not the home folder or one that holds it, by a link either; nor where the host keeps its files, a hidden folder, a file, or none", bad);
   // (looked at anew at each start)
