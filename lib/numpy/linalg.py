@@ -332,7 +332,19 @@ def _eig(a, balance=True):
     a = _float(a)
     _square(a)
     nobalance = not balance
-    return _stacked(lambda m: _L.eig(m, nobalance), a, empty=lambda m, n, dt: [((n,), dt), ((n, n), dt)])
+    def eig1(m):
+        # (scaled as dgeev does: the products of entries near 1e200 or 1e-200 over- and underflowed.  A small matrix
+        # is brought to 1, a large one only down to 2^480, and not when that would round its small entries away: a
+        # graded matrix, 2^750 beside 2^-750, is the balancing's work)
+        s, k = _scaled(m)
+        if k < 0:
+            k = min(0, k + 480)
+            s = _ldexp(m, k)
+            if not bool(_np.all(_ldexp(s, -k) == m)):
+                s, k = m, 0
+        w, v = _L.eig(s, nobalance)
+        return (_ldexp(w, -k) if k else w), v
+    return _stacked(eig1, a, empty=lambda m, n, dt: [((n,), dt), ((n, n), dt)])
 
 
 def _eigvals(a, balance=True):
@@ -372,13 +384,24 @@ def eigh(a, UPLO="L"):
     return _single_out(_eigh(a, UPLO), a)
 
 
+def _eigh1(m, upper):
+    # (the host takes a matrix apart into its blocks and scales each; only sums at the very top of the range overflow
+    # there, and only then is the whole matrix scaled: its subnormal entries would lose digits)
+    w, v = _L.eigh(m, upper)
+    if m.size and not _np.all(_np.isfinite(w)) and _np.all(_np.isfinite(_np.triu(m) if upper else _np.tril(m))):
+        k = -24 - m.shape[0].bit_length()
+        w, v = _L.eigh(_ldexp(m, k), upper)
+        w = _ldexp(w, -k)
+    return w, v
+
+
 def _eigh(a, UPLO="L"):
     UPLO = UPLO.upper()
     if UPLO not in ("L", "U"):
         raise ValueError("UPLO argument must be 'L' or 'U'")
     a = _float(a)
     _square(a)
-    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+    w, v = _stacked(lambda m: _eigh1(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
     return EighResult(w, v)
 
 
@@ -386,8 +409,28 @@ def eigvalsh(a, UPLO="L"):
     return eigh(a, UPLO)[0]
 
 
+def _graded(m):
+    """m * 2^k with its largest entry near 2^480 when _scaled would scale it (its small entries are kept: at 1, the
+    1e-200 beside 1e200 underflowed), and with its subnormal entries at full precision where it has some beside
+    ordinary ones."""
+    k = _scaled(m)[1]
+    if k:
+        k += 480
+        m = _ldexp(m, k)
+    elif m.size:
+        a = _np.abs(m)
+        big = float(_np.max(a))
+        if 0.0 < big < 2.0 ** 500 and bool(_np.any((a > 0) & (a < 2.0 ** -900))):
+            # (subnormal entries beside ordinary ones: a rotation between two of them is not orthogonal, their
+            # quotients by the rounded hypot having no correct bit, and the largest singular value 1 came out as
+            # sqrt(2).  2^400 / big brings them back to full precision, exactly, and no square overflows)
+            k = 400 - _math.frexp(big)[1]
+            m = _ldexp(m, k)
+    return m, k
+
+
 def _svd1(m, full, uv):
-    m, k = _scaled(m)
+    m, k = _graded(m)
     if not uv:
         return _ldexp(_L.svd(m, False, False), -k)
     u, s, vh = _L.svd(m, full, True)

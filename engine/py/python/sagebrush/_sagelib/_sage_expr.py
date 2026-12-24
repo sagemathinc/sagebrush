@@ -7180,6 +7180,8 @@ def log(v, b=None, base=None):
 
         sage: log(1), log(e), log(8, 2), log(x).diff(x), log(8, base=2)
         (0, 1, 3, 1/x, 3)
+        sage: log(GF(7)(2), GF(7)(4)), log(Mod(4, 9), Mod(2, 9))
+        (2, 2)
     """
     if base is not None:
         if b is not None:
@@ -7187,6 +7189,26 @@ def log(v, b=None, base=None):
         b = base
     if b is None:
         return _log1(v)
+    if type(v) is int and type(b) is int and v > 0 and b > 1:
+        k, t = 0, 1
+        while t < v:
+            t, k = t * b, k + 1
+        if t == v:
+            return k
+    ff = _sys.modules.get("_sage_ff")
+    if ff is not None:
+        # (the discrete logarithm, an Integer: it was the quotient of the two
+        # logarithms to the field's generator, log(GF(7)(2), GF(7)(4)) = 0.5)
+        if isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
+            return v.log(b)
+        if isinstance(b, ff.IntegerMod):
+            b = b.lift()
+            real = type(v).__name__ == "RealDoubleElement" or _is_mp_real(v)
+            if not real and not (isinstance(v, (int, _Fraction)) and v >= 0 and b > 1):
+                # (log(8, Mod(0, 12)) was 0; an integer or a rational has a logarithm to a representative > 1)
+                raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+        elif isinstance(b, ff.FiniteFieldElement):
+            raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
         k, t = 0, 1

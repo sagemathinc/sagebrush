@@ -6278,8 +6278,9 @@ class RealIntervalField_:
             q = x._q()
             return self._mk(q, q)
         if isinstance(x, float):
-            lit = _lit_of(x)
-            q = _F(lit) if lit is not None else _F(x)
+            # (the number's own value, as Sage's: a literal's decimal gave an interval around 0.1, and RIF(0.1)
+            # was unequal to itself)
+            q = _own_value(x)
             return self._mk(q, q)
         if isinstance(x, str):
             q = _F(x)
@@ -6349,12 +6350,24 @@ def _tree_q(x):
     return None
 
 
+def _own_value(x):
+    """The value of the float x as a fraction, not its literal's decimal: RR's for a literal outside a double's
+    range, as 1e400 is."""
+    f = float(x)
+    if (abs(f) == math.inf or abs(f) < 2.0 ** -1022) and _lit_of(x):
+        x = _parse(RealField_(53, "RNDN"), _lit_of(x))
+        if isinstance(x, RealNumberMP):
+            return x._q()
+        f = float(x)
+    return _F(f)
+
+
 def _exact_lo(x, prec):
-    return _F(_lit_of(x) or x) if not isinstance(x, RealIntervalElement) else x._lo
+    return x._lo if isinstance(x, RealIntervalElement) else _own_value(x) if isinstance(x, float) else _F(x)
 
 
 def _exact_hi(x, prec):
-    return _F(_lit_of(x) or x) if not isinstance(x, RealIntervalElement) else x._hi
+    return x._hi if isinstance(x, RealIntervalElement) else _own_value(x) if isinstance(x, float) else _F(x)
 
 
 RIF = RealIntervalField(53)
@@ -6558,7 +6571,7 @@ class RealIntervalElement:
             # (an interval is in another when it is enclosed by it)
             return self._lo <= x._lo and x._hi <= self._hi
         try:
-            q = _F(_lit_of(x) or x) if not isinstance(x, RealNumberMP) else x._q()
+            q = x._q() if isinstance(x, RealNumberMP) else _own_value(x) if isinstance(x, float) else _F(x)
         except (TypeError, ValueError):
             return False
         return self._lo <= q <= self._hi
@@ -6585,6 +6598,8 @@ class RealIntervalElement:
         return self._o(o) - self
 
     def __mul__(self, o):
+        if isinstance(o, list):
+            return NotImplemented  # (a vector, whose product this is)
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         return self._F_._mk(min(p), max(p))

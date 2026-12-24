@@ -39,7 +39,8 @@ test("numpy-only methods over RealField(p) and ComplexField(p), p > 53, are refu
     "print(matrix(RDF, [[1, 2], [3, 4]]).det(), matrix(RR, 4, 4, [i + (i % 5 == 0) for i in range(16)]).det(), len(matrix(RDF, [[2, 1], [1, 2]]).eigenvalues()))\n";
   const lines = cli(src).trim().split("\n");
   assert.equal(lines.length, 18);
-  for (const l of lines.slice(0, 16)) assert.match(l, / refused$/, l);
+  // (eigenvalues and singular values are computed in 64 bits, as Sage does)
+  for (const l of lines.slice(0, 16)) assert.match(l, /^(eigenvalues|singular_values) computed$|^(?!eigenvalues |singular_values )\w+ refused$/, l);
   assert.equal(lines[16], "True False");
   assert.equal(lines[17], "-2.0 -49.0000000000000 2");
 });

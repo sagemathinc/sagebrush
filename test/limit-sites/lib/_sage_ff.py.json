@@ -202,6 +202,11 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _converts_to_equal :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.subresultants :: except (AttributeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -374,6 +379,19 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
+ },
+ "lib/_sage_ff.py :: _named_linear_modulus :: raise NotImplementedError(\"'minimal_weight' option only implemented for p = 2\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage's own refusal, with its exception type and message: GF(p, modulus='minimal_weight') is defined only for p = 2"
+ },
+ "lib/_sage_ff.py :: _named_modulus :: raise NotImplementedError(\"'minimal_weight' option only implemented for p = 2\") #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
+ "lib/_sage_ff.py :: _named_modulus :: raise NotImplementedError(\"GF(p^n, modulus=%r) for n > 1 is not available in sagebrush yet\" % name) #0": {
+  "class": "coverage",
+  "owner": "finite fields"
  },
  "lib/_sage_ff.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
   "class": "none",
