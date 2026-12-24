@@ -957,10 +957,63 @@ def _numerators(R):
 
 
 def _symbolic_several(R):
-    """Whether R is a ring of polynomials in several variables over SR, or
-    its fractions."""
+    """Whether R is a ring of polynomials over SR, in one variable or in
+    several, or its fractions."""
     N = _numerators(R)
-    return type(N).__name__ == "MPolynomialRing_" and N.base_ring() is _sa().SR
+    return type(N).__name__ in ("MPolynomialRing_", "_TowerRing") and N.base_ring() is _sa().SR
+
+
+def _meet_rings_over_sr(R, S):
+    """The ring where R and S, rings of polynomials over SR and one of them
+    in one variable, meet: SR['t'] lies in SR['t, u']; None when neither has
+    the variables of the other."""
+    A, B = _numerators(R), _numerators(S)
+    if len(A.gens()) < len(B.gens()):
+        R, S, A, B = S, R, B, A
+    names = list(map(str, A.gens()))
+    if str(B.gen(0)) not in names:
+        return None
+    if B is not S and A is R and len(names) > 1 and str(B.gen(0)) != names[-1]:
+        # (Sage: the polynomials in the others over the fractions in this one)
+        raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+    return A if A is R and B is S else A.fraction_field()
+
+
+def _meet_nested(R, S):
+    """The ring where R and S meet, one of them polynomials over another ring
+    of polynomials, QQ['x']['y'], or their fractions: the coefficients meet
+    in one ring; beside QQ['x, y'] it is that ring.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); y = QQ['x']['y'].gen(); v = vector([y, 1])*x; v, v.base_ring()
+        ((x*y, x), Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field)
+        sage: (v - v), vector([y, 1])/x, vector([y, 1]) == vector([QQ['y'].gen(), 1])
+        ((0, 0), (1/x*y, 1/x), True)
+    """
+    if _sa().SR in (R, S):
+        return _sa().SR
+    N, U = _numerators(R), _numerators(S)
+    if type(N).__name__ != "_TowerRing":
+        R, S, N, U = S, R, U, N
+    B, y = N.base_ring(), N.variable_name()
+    inner = _numerators(B)
+    names = {str(g) for g in inner.gens()}
+    if type(U).__name__ == "MPolynomialRing_" and y in map(str, U.gens()):
+        base = _coefficients_meet(inner.base_ring(), U.base_ring()) if names <= set(map(str, U.gens())) else None
+        if base is None:
+            return None
+        if N is not R or inner is not B:
+            raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+        P = U if base == U.base_ring() else U.change_ring(base)
+        return P if U is S else P.fraction_field()
+    same = (_poly_ring(U) or type(U).__name__ == "_TowerRing") and U.variable_name() == y
+    if y in names or type(U).__name__ == "_TowerRing" and not same:
+        raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+    base = _meet_ring(B, U.base_ring() if same else S)
+    if base is None:
+        return None
+    return base[y] if N is R and (U is S or not same) else base[y].fraction_field()
 
 
 def _beside_constants(R, S):
@@ -1106,12 +1159,14 @@ def _meet_ring(R, S):
     R, S = _order_field(R), _order_field(S)
     if R is S or R == S:
         return R
+    if _symbolic_several(R) and _symbolic_several(S) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(S)).__name__):
+        return _meet_rings_over_sr(R, S)
     if _symbolic_several(R) != _symbolic_several(S):
         # (SR['x, y']: anything SR takes is a constant of it, as Sage)
         P, K = (R, S) if _symbolic_several(R) else (S, R)
-        if type(K).__name__ == "_TowerRing":
-            raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
         return P if _characteristic(K) == 0 and not (_ring_class(K) == "nf" and not _embedded(K)) else None
+    if "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(S)).__name__):
+        return _meet_nested(R, S)
     if _poly_ring(R) or _poly_ring(S):
         return _poly_meet(R, S)
     if not (_tower(R) or _tower(S)):
@@ -1428,7 +1483,7 @@ def _sr_equal(u, v):
     return bool(SR(f(u)) == SR(f(v)))
 
 
-_POLYNOMIAL_RINGS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField"))
+_POLYNOMIAL_RINGS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField", "_TowerRing"))
 
 
 def _fractions_equal(P, u, v):
@@ -1505,7 +1560,7 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
-        if _sage_matrix._polynomials_ring(x) is not None:
+        if _sage_matrix._polynomials_ring(x) is not None or _symbolic_several(b[1]):
             return _sage_matrix._mp()._equals_scalar(R, rows, y, b[1])
         P, field = _compare_over(R, b[1])
         if P is None:
@@ -1540,6 +1595,8 @@ def _coerced_eq(x, y):
             return r
     if _symbolic_several(R) != _symbolic_several(b[1]):
         return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
+    if _symbolic_several(R) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(b[1])).__name__):
+        return _sage_matrix._mp()._equal_over_symbolic(R, b[1], zip(_entries(rows), _entries(b[2])))
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:

@@ -702,3 +702,846 @@ s + 0 in QQ[t] | [t 1]
 M + 0 in QQ[t] | TypeError
 0 in QQ[t] - M | TypeError
 ZZ(t) == Zmod(6) | False
+QQ[x] [[x]] == x | True
+QQ[x] x == [[x]] | True
+QQ[x] diagonal == x + 1 | True
+QQ[x] x beside 1 == x | False
+QQ[x] [[x]] == pi | False
+QQ[x] [[1/x]] == 1/x | True
+ZZ[x] [[x]] == x | True
+ZZ[x] x == [[x]] | True
+ZZ[x] diagonal == x + 1 | True
+ZZ[x] x beside 1 == x | False
+ZZ[x] [[x]] == pi | False
+ZZ[x] [[1/x]] == 1/x | True
+K[x] [[x]] == x | True
+K[x] x == [[x]] | True
+K[x] diagonal == x + 1 | True
+K[x] x beside 1 == x | False
+K[x] [[x]] == pi | False
+K[x] [[1/x]] == 1/x | True
+RR[x] [[x]] == x | True
+RR[x] x == [[x]] | True
+RR[x] diagonal == x + 1 | True
+RR[x] x beside 1 == x | False
+RR[x] [[x]] == pi | False
+RR[x] [[1/x]] == 1/x | True
+QQ[x,y] [[x]] == x | True
+QQ[x,y] x == [[x]] | True
+QQ[x,y] diagonal == x + 1 | True
+QQ[x,y] x beside 1 == x | False
+QQ[x,y] [[x]] == pi | False
+QQ[x,y] [[1/x]] == 1/x | True
+SR[x] [[x]] == x | False
+SR[x] x == [[x]] | False
+SR[x] diagonal == x + 1 | False
+SR[x] x beside 1 == x | False
+SR[x] [[x]] == pi | False
+SR[x] [[1/x]] == 1/x | False
+SR[x,y] [[x]] == x | False
+SR[x,y] x == [[x]] | False
+SR[x,y] diagonal == x + 1 | False
+SR[x,y] x beside 1 == x | False
+SR[x,y] [[x]] == pi | False
+SR[x,y] [[1/x]] == 1/x | False
+GF(5)[x] [[x]] == x | False
+GF(5)[x] x == [[x]] | False
+GF(5)[x] diagonal == x + 1 | False
+GF(5)[x] x beside 1 == x | False
+GF(5)[x] [[x]] == pi | False
+GF(5)[x] [[1/x]] == 1/x | False
+SR[t] m*(x, 2) | (x*t + 2, 2*t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m*(x, 2) w-w | (0, 0)
+SR[t] m*(x, 2) w+w | (2*x*t + 4, 4*t + 4)
+SR[t] m*(x, 2) w*2 | (2*x*t + 4, 4*t + 4)
+SR[t] m*(x, 2) w*w | (x^2 + 4)*t^2 + (4*x + 8)*t + 8
+SR[t] m*(x, 2) w==w | True
+SR[t] (x, 2)*m | (x*t, 2*t + x + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] (x, 2)*m w-w | (0, 0)
+SR[t] (x, 2)*m w+w | (2*x*t, 4*t + 2*x + 4)
+SR[t] (x, 2)*m w*2 | (2*x*t, 4*t + 2*x + 4)
+SR[t] (x, 2)*m w*w | (x^2 + 4)*t^2 + (4*x + 8)*t + (x + 2)^2
+SR[t] (x, 2)*m w==w | True
+SR[t] v + (x, 2) | (t + x, 3) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v + (x, 2) w-w | (0, 0)
+SR[t] v + (x, 2) w+w | (2*t + 2*x, 6)
+SR[t] v + (x, 2) w*2 | (2*t + 2*x, 6)
+SR[t] v + (x, 2) w*w | t^2 + 2*x*t + x^2 + 9
+SR[t] v + (x, 2) w==w | True
+SR[t] v*x | (x*t, x) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*x w-w | (0, 0)
+SR[t] v*x w+w | (2*x*t, 2*x)
+SR[t] v*x w*2 | (2*x*t, 2*x)
+SR[t] v*x w*w | x^2*t^2 + x^2
+SR[t] v*x w==w | True
+SR[t] m + x | [    t + x         1]
+[        0 t + x + 1] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m + x w-w | [0 0]
+[0 0]
+SR[t] m + x w+w | [    2*t + 2*x             2]
+[            0 2*t + 2*x + 2]
+SR[t] m + x w*2 | [    2*t + 2*x             2]
+[            0 2*t + 2*x + 2]
+SR[t] m + x w*w | [            t^2 + 2*x*t + x^2                 2*t + 2*x + 1]
+[                            0 t^2 + (2*x + 2)*t + (x + 1)^2]
+SR[t] m + x w==w | True
+SR[t] entries x | (t, x) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries x w-w | (0, 0)
+SR[t] entries x w+w | (2*t, 2*x)
+SR[t] entries x w*2 | (2*t, 2*x)
+SR[t] entries x w*w | t^2 + x^2
+SR[t] entries x w==w | True
+SR[t] m*(QQ(x,y), 2) | (y*t + 2, 2*t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m*(QQ(x,y), 2) w-w | (0, 0)
+SR[t] m*(QQ(x,y), 2) w+w | (2*y*t + 4, 4*t + 4)
+SR[t] m*(QQ(x,y), 2) w*2 | (2*y*t + 4, 4*t + 4)
+SR[t] m*(QQ(x,y), 2) w*w | (y^2 + 4)*t^2 + (4*y + 8)*t + 8
+SR[t] m*(QQ(x,y), 2) w==w | True
+SR[t] (QQ(x,y), 2)*m | (y*t, 2*t + y + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] (QQ(x,y), 2)*m w-w | (0, 0)
+SR[t] (QQ(x,y), 2)*m w+w | (2*y*t, 4*t + 2*y + 4)
+SR[t] (QQ(x,y), 2)*m w*2 | (2*y*t, 4*t + 2*y + 4)
+SR[t] (QQ(x,y), 2)*m w*w | (y^2 + 4)*t^2 + (4*y + 8)*t + (y + 2)^2
+SR[t] (QQ(x,y), 2)*m w==w | True
+SR[t] v + (QQ(x,y), 2) | (t + y, 3) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v + (QQ(x,y), 2) w-w | (0, 0)
+SR[t] v + (QQ(x,y), 2) w+w | (2*t + 2*y, 6)
+SR[t] v + (QQ(x,y), 2) w*2 | (2*t + 2*y, 6)
+SR[t] v + (QQ(x,y), 2) w*w | t^2 + 2*y*t + y^2 + 9
+SR[t] v + (QQ(x,y), 2) w==w | True
+SR[t] v*QQ(x,y) | (y*t, y) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*QQ(x,y) w-w | (0, 0)
+SR[t] v*QQ(x,y) w+w | (2*y*t, 2*y)
+SR[t] v*QQ(x,y) w*2 | (2*y*t, 2*y)
+SR[t] v*QQ(x,y) w*w | y^2*t^2 + y^2
+SR[t] v*QQ(x,y) w==w | True
+SR[t] m + QQ(x,y) | [    t + y         1]
+[        0 t + y + 1] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m + QQ(x,y) w-w | [0 0]
+[0 0]
+SR[t] m + QQ(x,y) w+w | [    2*t + 2*y             2]
+[            0 2*t + 2*y + 2]
+SR[t] m + QQ(x,y) w*2 | [    2*t + 2*y             2]
+[            0 2*t + 2*y + 2]
+SR[t] m + QQ(x,y) w*w | [            t^2 + 2*y*t + y^2                 2*t + 2*y + 1]
+[                            0 t^2 + (2*y + 2)*t + (y + 1)^2]
+SR[t] m + QQ(x,y) w==w | True
+SR[t] entries QQ(x,y) | (t, y) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries QQ(x,y) w-w | (0, 0)
+SR[t] entries QQ(x,y) w+w | (2*t, 2*y)
+SR[t] entries QQ(x,y) w*2 | (2*t, 2*y)
+SR[t] entries QQ(x,y) w*w | t^2 + y^2
+SR[t] entries QQ(x,y) w==w | True
+SR[t] m*(symbol, 2) | (a*t + 2, 2*t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m*(symbol, 2) w-w | (0, 0)
+SR[t] m*(symbol, 2) w+w | (2*a*t + 4, 4*t + 4)
+SR[t] m*(symbol, 2) w*2 | (2*a*t + 4, 4*t + 4)
+SR[t] m*(symbol, 2) w*w | (a^2 + 4)*t^2 + (4*a + 8)*t + 8
+SR[t] m*(symbol, 2) w==w | True
+SR[t] (symbol, 2)*m | (a*t, 2*t + a + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] (symbol, 2)*m w-w | (0, 0)
+SR[t] (symbol, 2)*m w+w | (2*a*t, 4*t + 2*a + 4)
+SR[t] (symbol, 2)*m w*2 | (2*a*t, 4*t + 2*a + 4)
+SR[t] (symbol, 2)*m w*w | (a^2 + 4)*t^2 + (4*a + 8)*t + (a + 2)^2
+SR[t] (symbol, 2)*m w==w | True
+SR[t] v + (symbol, 2) | (t + a, 3) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v + (symbol, 2) w-w | (0, 0)
+SR[t] v + (symbol, 2) w+w | (2*t + 2*a, 6)
+SR[t] v + (symbol, 2) w*2 | (2*t + 2*a, 6)
+SR[t] v + (symbol, 2) w*w | t^2 + 2*a*t + a^2 + 9
+SR[t] v + (symbol, 2) w==w | True
+SR[t] v*symbol | (a*t, a) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*symbol w-w | (0, 0)
+SR[t] v*symbol w+w | (2*a*t, 2*a)
+SR[t] v*symbol w*2 | (2*a*t, 2*a)
+SR[t] v*symbol w*w | a^2*t^2 + a^2
+SR[t] v*symbol w==w | True
+SR[t] m + symbol | [    t + a         1]
+[        0 t + a + 1] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m + symbol w-w | [0 0]
+[0 0]
+SR[t] m + symbol w+w | [    2*t + 2*a             2]
+[            0 2*t + 2*a + 2]
+SR[t] m + symbol w*2 | [    2*t + 2*a             2]
+[            0 2*t + 2*a + 2]
+SR[t] m + symbol w*w | [            t^2 + 2*a*t + a^2                 2*t + 2*a + 1]
+[                            0 t^2 + (2*a + 2)*t + (a + 1)^2]
+SR[t] m + symbol w==w | True
+SR[t] entries symbol | (t, a) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries symbol w-w | (0, 0)
+SR[t] entries symbol w+w | (2*t, 2*a)
+SR[t] entries symbol w*2 | (2*t, 2*a)
+SR[t] entries symbol w*w | t^2 + a^2
+SR[t] entries symbol w==w | True
+SR[t] m*(QQ[t], 2) | (t*t + 2, 2*t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m*(QQ[t], 2) w-w | (0, 0)
+SR[t] m*(QQ[t], 2) w+w | (2*t*t + 4, 4*t + 4)
+SR[t] m*(QQ[t], 2) w*2 | (2*t*t + 4, 4*t + 4)
+SR[t] m*(QQ[t], 2) w*w | (t^2 + 4)*t^2 + (4*t + 8)*t + 8
+SR[t] m*(QQ[t], 2) w==w | True
+SR[t] (QQ[t], 2)*m | (t*t, 2*t + t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] (QQ[t], 2)*m w-w | (0, 0)
+SR[t] (QQ[t], 2)*m w+w | (2*t*t, 4*t + 2*t + 4)
+SR[t] (QQ[t], 2)*m w*2 | (2*t*t, 4*t + 2*t + 4)
+SR[t] (QQ[t], 2)*m w*w | (t^2 + 4)*t^2 + (4*t + 8)*t + (t + 2)^2
+SR[t] (QQ[t], 2)*m w==w | True
+SR[t] v + (QQ[t], 2) | (t + t, 3) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v + (QQ[t], 2) w-w | (0, 0)
+SR[t] v + (QQ[t], 2) w+w | (2*t + 2*t, 6)
+SR[t] v + (QQ[t], 2) w*2 | (2*t + 2*t, 6)
+SR[t] v + (QQ[t], 2) w*w | t^2 + 2*t*t + t^2 + 9
+SR[t] v + (QQ[t], 2) w==w | True
+SR[t] v*QQ[t] | (t*t, t) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*QQ[t] w-w | (0, 0)
+SR[t] v*QQ[t] w+w | (2*t*t, 2*t)
+SR[t] v*QQ[t] w*2 | (2*t*t, 2*t)
+SR[t] v*QQ[t] w*w | t^2*t^2 + t^2
+SR[t] v*QQ[t] w==w | True
+SR[t] m + QQ[t] | [    t + t         1]
+[        0 t + t + 1] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m + QQ[t] w-w | [0 0]
+[0 0]
+SR[t] m + QQ[t] w+w | [    2*t + 2*t             2]
+[            0 2*t + 2*t + 2]
+SR[t] m + QQ[t] w*2 | [    2*t + 2*t             2]
+[            0 2*t + 2*t + 2]
+SR[t] m + QQ[t] w*w | [            t^2 + 2*t*t + t^2                 2*t + 2*t + 1]
+[                            0 t^2 + (2*t + 2)*t + (t + 1)^2]
+SR[t] m + QQ[t] w==w | True
+SR[t] entries QQ[t] | (t, t) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries QQ[t] w-w | (0, 0)
+SR[t] entries QQ[t] w+w | (2*t, 2*t)
+SR[t] entries QQ[t] w*2 | (2*t, 2*t)
+SR[t] entries QQ[t] w*w | t^2 + t^2
+SR[t] entries QQ[t] w==w | True
+SR[t] m*(sqrt(2), 2) | (sqrt(2)*t + 2, 2*t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m*(sqrt(2), 2) w-w | (0, 0)
+SR[t] m*(sqrt(2), 2) w+w | (2*sqrt(2)*t + 4, 4*t + 4)
+SR[t] m*(sqrt(2), 2) w*2 | (2*sqrt(2)*t + 4, 4*t + 4)
+SR[t] m*(sqrt(2), 2) w*w | 6*t^2 + (4*sqrt(2) + 8)*t + 8
+SR[t] m*(sqrt(2), 2) w==w | True
+SR[t] (sqrt(2), 2)*m | (sqrt(2)*t, 2*t + sqrt(2) + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] (sqrt(2), 2)*m w-w | (0, 0)
+SR[t] (sqrt(2), 2)*m w+w | (2*sqrt(2)*t, 4*t + 2*sqrt(2) + 4)
+SR[t] (sqrt(2), 2)*m w*2 | (2*sqrt(2)*t, 4*t + 2*sqrt(2) + 4)
+SR[t] (sqrt(2), 2)*m w*w | 6*t^2 + (4*sqrt(2) + 8)*t + (sqrt(2) + 2)^2
+SR[t] (sqrt(2), 2)*m w==w | True
+SR[t] v + (sqrt(2), 2) | (t + sqrt(2), 3) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v + (sqrt(2), 2) w-w | (0, 0)
+SR[t] v + (sqrt(2), 2) w+w | (2*t + 2*sqrt(2), 6)
+SR[t] v + (sqrt(2), 2) w*2 | (2*t + 2*sqrt(2), 6)
+SR[t] v + (sqrt(2), 2) w*w | t^2 + 2*sqrt(2)*t + 11
+SR[t] v + (sqrt(2), 2) w==w | True
+SR[t] v*sqrt(2) | (sqrt(2)*t, sqrt(2)) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*sqrt(2) w-w | (0, 0)
+SR[t] v*sqrt(2) w+w | (2*sqrt(2)*t, 2*sqrt(2))
+SR[t] v*sqrt(2) w*2 | (2*sqrt(2)*t, 2*sqrt(2))
+SR[t] v*sqrt(2) w*w | 2*t^2 + 2
+SR[t] v*sqrt(2) w==w | True
+SR[t] m + sqrt(2) | [    t + sqrt(2)               1]
+[              0 t + sqrt(2) + 1] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m + sqrt(2) w-w | [0 0]
+[0 0]
+SR[t] m + sqrt(2) w+w | [    2*t + 2*sqrt(2)                   2]
+[                  0 2*t + 2*sqrt(2) + 2]
+SR[t] m + sqrt(2) w*2 | [    2*t + 2*sqrt(2)                   2]
+[                  0 2*t + 2*sqrt(2) + 2]
+SR[t] m + sqrt(2) w*w | [                    t^2 + 2*sqrt(2)*t + 2                       2*t + 2*sqrt(2) + 1]
+[                                        0 t^2 + (2*sqrt(2) + 2)*t + (sqrt(2) + 1)^2]
+SR[t] m + sqrt(2) w==w | True
+SR[t] entries sqrt(2) | (t, sqrt(2)) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries sqrt(2) w-w | (0, 0)
+SR[t] entries sqrt(2) w+w | (2*t, 2*sqrt(2))
+SR[t] entries sqrt(2) w*2 | (2*t, 2*sqrt(2))
+SR[t] entries sqrt(2) w*w | t^2 + 2
+SR[t] entries sqrt(2) w==w | True
+SR[t] m*(T, 2) | (t^2 + 2, 2*t + 2) @ Multivariate Polynomial Ring in t, u over Symbolic Ring
+SR[t] m*(T, 2) w-w | (0, 0)
+SR[t] m*(T, 2) w+w | (2*t^2 + 4, 4*t + 4)
+SR[t] m*(T, 2) w*2 | (2*t^2 + 4, 4*t + 4)
+SR[t] m*(T, 2) w*w | t^4 + 8*t^2 + 8*t + 8
+SR[t] m*(T, 2) w==w | True
+SR[t] (T, 2)*m | (t^2, 3*t + 2) @ Multivariate Polynomial Ring in t, u over Symbolic Ring
+SR[t] (T, 2)*m w-w | (0, 0)
+SR[t] (T, 2)*m w+w | (2*t^2, 6*t + 4)
+SR[t] (T, 2)*m w*2 | (2*t^2, 6*t + 4)
+SR[t] (T, 2)*m w*w | t^4 + 9*t^2 + 12*t + 4
+SR[t] (T, 2)*m w==w | True
+SR[t] v + (T, 2) | (2*t, 3) @ Multivariate Polynomial Ring in t, u over Symbolic Ring
+SR[t] v + (T, 2) w-w | (0, 0)
+SR[t] v + (T, 2) w+w | (4*t, 6)
+SR[t] v + (T, 2) w*2 | (4*t, 6)
+SR[t] v + (T, 2) w*w | 4*t^2 + 9
+SR[t] v + (T, 2) w==w | True
+SR[t] v*T | (t^2, t) @ Multivariate Polynomial Ring in t, u over Symbolic Ring
+SR[t] v*T w-w | (0, 0)
+SR[t] v*T w+w | (2*t^2, 2*t)
+SR[t] v*T w*2 | (2*t^2, 2*t)
+SR[t] v*T w*w | t^4 + t^2
+SR[t] v*T w==w | True
+SR[t] m + T | [    2*t       1]
+[      0 2*t + 1] @ Multivariate Polynomial Ring in t, u over Symbolic Ring
+SR[t] m + T w-w | [0 0]
+[0 0]
+SR[t] m + T w+w | [    4*t       2]
+[      0 4*t + 2]
+SR[t] m + T w*2 | [    4*t       2]
+[      0 4*t + 2]
+SR[t] m + T w*w | [          4*t^2         4*t + 1]
+[              0 4*t^2 + 4*t + 1]
+SR[t] m + T w==w | True
+SR[t] entries T | (t, t) @ Multivariate Polynomial Ring in t, u over Symbolic Ring
+SR[t] entries T w-w | (0, 0)
+SR[t] entries T w+w | (2*t, 2*t)
+SR[t] entries T w*2 | (2*t, 2*t)
+SR[t] entries T w*w | 2*t^2
+SR[t] entries T w==w | True
+SR[t] m*(X, 2) | TypeError
+SR[t] (X, 2)*m | TypeError
+SR[t] v + (X, 2) | TypeError
+SR[t] v*X | TypeError
+SR[t] m + X | TypeError
+SR[t] entries X | TypeError
+SR[t] m*(u, 2) | TypeError
+SR[t] (u, 2)*m | TypeError
+SR[t] v + (u, 2) | TypeError
+SR[t] v*u | TypeError
+SR[t] m + u | TypeError
+SR[t] entries u | TypeError
+SR[t] m*(2, 2) | (2*t + 2, 2*t + 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m*(2, 2) w-w | (0, 0)
+SR[t] m*(2, 2) w+w | (4*t + 4, 4*t + 4)
+SR[t] m*(2, 2) w*2 | (4*t + 4, 4*t + 4)
+SR[t] m*(2, 2) w*w | 8*t^2 + 16*t + 8
+SR[t] m*(2, 2) w==w | True
+SR[t] (2, 2)*m | (2*t, 2*t + 4) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] (2, 2)*m w-w | (0, 0)
+SR[t] (2, 2)*m w+w | (4*t, 4*t + 8)
+SR[t] (2, 2)*m w*2 | (4*t, 4*t + 8)
+SR[t] (2, 2)*m w*w | 8*t^2 + 16*t + 16
+SR[t] (2, 2)*m w==w | True
+SR[t] v + (2, 2) | (t + 2, 3) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v + (2, 2) w-w | (0, 0)
+SR[t] v + (2, 2) w+w | (2*t + 4, 6)
+SR[t] v + (2, 2) w*2 | (2*t + 4, 6)
+SR[t] v + (2, 2) w*w | t^2 + 4*t + 13
+SR[t] v + (2, 2) w==w | True
+SR[t] v*2 | (2*t, 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*2 w-w | (0, 0)
+SR[t] v*2 w+w | (4*t, 4)
+SR[t] v*2 w*2 | (4*t, 4)
+SR[t] v*2 w*w | 4*t^2 + 4
+SR[t] v*2 w==w | True
+SR[t] m + 2 | [t + 2     1]
+[    0 t + 3] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] m + 2 w-w | [0 0]
+[0 0]
+SR[t] m + 2 w+w | [2*t + 4       2]
+[      0 2*t + 6]
+SR[t] m + 2 w*2 | [2*t + 4       2]
+[      0 2*t + 6]
+SR[t] m + 2 w*w | [t^2 + 4*t + 4       2*t + 5]
+[            0 t^2 + 6*t + 9]
+SR[t] m + 2 w==w | True
+SR[t] entries 2 | (t, 2) @ Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] entries 2 w-w | (0, 0)
+SR[t] entries 2 w+w | (2*t, 4)
+SR[t] entries 2 w*2 | (2*t, 4)
+SR[t] entries 2 w*w | t^2 + 4
+SR[t] entries 2 w==w | True
+SR[t,u] == t | True
+SR[t,u] [[T]] == t | True
+SR[t,u] (T, 1) == t | True
+SR[t,u] constants == t | True
+SR[t,u] == 1/t | False
+SR[t,u] [[T]] == 1/t | False
+SR[t,u] (T, 1) == 1/t | False
+SR[t,u] constants == 1/t | True
+SR[t,u] == u | False
+SR[t,u] [[T]] == u | False
+SR[t,u] (T, 1) == u | False
+SR[t,u] constants == u | True
+SR[t,u] == 1/T | False
+SR[t,u] [[T]] == 1/T | False
+SR[t,u] (T, 1) == 1/T | False
+SR[t,u] constants == 1/T | True
+SR[t,u] == X | False
+SR[t,u] [[T]] == X | False
+SR[t,u] (T, 1) == X | False
+SR[t,u] constants == X | False
+SR[t,u] == x | False
+SR[t,u] [[T]] == x | False
+SR[t,u] (T, 1) == x | False
+SR[t,u] constants == x | True
+SR[t,u] == symbol t | False
+SR[t,u] [[T]] == symbol t | False
+SR[t,u] (T, 1) == symbol t | False
+SR[t,u] constants == symbol t | True
+(t, a) Univariate Polynomial Ring in t over Symbolic Ring
+(X, a) Multivariate Polynomial Ring in X, Y over Symbolic Ring
+[2 1]
+[0 3] [X 1]
+QQ m * GF(5)[X,Y] | [  X 2*X]
+[  0   X] @ Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+QQ m * GF(5)[X,Y] w-w | [0 0]
+[0 0]
+QQ m * GF(5)[X,Y] w+w | [2*X  -X]
+[  0 2*X]
+QQ m * GF(5)[X,Y] w*2 | [2*X  -X]
+[  0 2*X]
+QQ m * GF(5)[X,Y] w*w | [ X^2 -X^2]
+[   0  X^2]
+QQ m * GF(5)[X,Y] w==w | True
+SR[t,u] (1/T, 1) == (1/t, 1) | True
+SR[t,u] (T/U, 1) == (T/(U+1), 1) | False
+SR[t,u] (1/T, 1) == (2/t, 1) | False
+SR[t,u] (1/T, 1) == (1/t^2, 1) | False
+SR matrix * t | [a*t   t]
+[  t   t] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR matrix * t w-w | [0 0]
+[0 0]
+SR matrix * t w+w | [2*a*t   2*t]
+[  2*t   2*t]
+SR matrix * t w*2 | [2*a*t   2*t]
+[  2*t   2*t]
+SR matrix * t w*w | [(a^2 + 1)*t^2   (a + 1)*t^2]
+[  (a + 1)*t^2         2*t^2]
+SR matrix * t w==w | True
+t * SR vector | (a*t, t) @ Univariate Polynomial Ring in t over Symbolic Ring
+t * SR vector w-w | (0, 0)
+t * SR vector w+w | (2*a*t, 2*t)
+t * SR vector w*2 | (2*a*t, 2*t)
+t * SR vector w*w | (a^2 + 1)*t^2
+t * SR vector w==w | True
+SR matrix + t | [t + a     1]
+[    1 t + 1] @ Univariate Polynomial Ring in t over Symbolic Ring
+SR matrix + t w-w | [0 0]
+[0 0]
+SR matrix + t w+w | [2*t + 2*a         2]
+[        2   2*t + 2]
+SR matrix + t w*2 | [2*t + 2*a         2]
+[        2   2*t + 2]
+SR matrix + t w*w | [t^2 + 2*a*t + a^2 + 1           2*t + a + 1]
+[          2*t + a + 1         t^2 + 2*t + 2]
+SR matrix + t w==w | True
+SR matrix * X | [a*X   X]
+[  X   X] @ Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR matrix * X w-w | [0 0]
+[0 0]
+SR matrix * X w+w | [2*a*X   2*X]
+[  2*X   2*X]
+SR matrix * X w*2 | [2*a*X   2*X]
+[  2*X   2*X]
+SR matrix * X w*w | [(a^2 + 1)*X^2   (a + 1)*X^2]
+[  (a + 1)*X^2         2*X^2]
+SR matrix * X w==w | True
+X * SR vector | (a*X, X) @ Multivariate Polynomial Ring in X, Y over Symbolic Ring
+X * SR vector w-w | (0, 0)
+X * SR vector w+w | (2*a*X, 2*X)
+X * SR vector w*2 | (2*a*X, 2*X)
+X * SR vector w*w | (a^2 + 1)*X^2
+X * SR vector w==w | True
+SR matrix + X | [X + a     1]
+[    1 X + 1] @ Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR matrix + X w-w | [0 0]
+[0 0]
+SR matrix + X w+w | [2*X + 2*a         2]
+[        2   2*X + 2]
+SR matrix + X w*2 | [2*X + 2*a         2]
+[        2   2*X + 2]
+SR matrix + X w*w | [X^2 + 2*a*X + a^2 + 1           2*X + a + 1]
+[          2*X + a + 1         X^2 + 2*X + 2]
+SR matrix + X w==w | True
+SR matrix * 1/t | [a/t 1/t]
+[1/t 1/t] @ Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR matrix * 1/t w-w | [0 0]
+[0 0]
+SR matrix * 1/t w+w | [2*a*t/t^2   2*t/t^2]
+[  2*t/t^2   2*t/t^2]
+SR matrix * 1/t w*2 | [2*a/t   2/t]
+[  2/t   2/t]
+SR matrix * 1/t w*w | [((a^2 + 1)*t^2)/t^4   ((a + 1)*t^2)/t^4]
+[  ((a + 1)*t^2)/t^4           2*t^2/t^4]
+SR matrix * 1/t w==w | True
+1/t * SR vector | (a/t, 1/t) @ Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1/t * SR vector w-w | (0, 0)
+1/t * SR vector w+w | (2*a*t/t^2, 2*t/t^2)
+1/t * SR vector w*2 | (2*a/t, 2/t)
+1/t * SR vector w*w | ((a^2 + 1)*t^2)/t^4
+1/t * SR vector w==w | True
+SR matrix + 1/t | [(a*t + 1)/t           1]
+[          1   (t + 1)/t] @ Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR matrix + 1/t w-w | [0 0]
+[0 0]
+SR matrix + 1/t w+w | [(2*a*t^2 + 2*t)/t^2                   2]
+[                  2   (2*t^2 + 2*t)/t^2]
+SR matrix + 1/t w*2 | [(2*a*t + 2)/t             2]
+[            2   (2*t + 2)/t]
+SR matrix + 1/t w*w | [((a^2 + 1)*t^2 + 2*a*t + 1)/t^2         ((a + 1)*t^2 + 2*t)/t^2]
+[        ((a + 1)*t^2 + 2*t)/t^2           (2*t^2 + 2*t + 1)/t^2]
+SR matrix + 1/t w==w | True
+QQ[x][y] v*x | (x*y, x) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*x w-w | (0, 0)
+QQ[x][y] v*x w+w | (2*x*y, 2*x)
+QQ[x][y] v*x w*2 | (2*x*y, 2*x)
+QQ[x][y] v*x w*w | x^2*y^2 + x^2
+QQ[x][y] v*x w==w | True
+QQ[x][y] x*v | (x*y, x) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] x*v w-w | (0, 0)
+QQ[x][y] x*v w+w | (2*x*y, 2*x)
+QQ[x][y] x*v w*2 | (2*x*y, 2*x)
+QQ[x][y] x*v w*w | x^2*y^2 + x^2
+QQ[x][y] x*v w==w | True
+QQ[x][y] m*x | [x*y   x]
+[  0 x*y] @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*x w-w | [0 0]
+[0 0]
+QQ[x][y] m*x w+w | [2*x*y   2*x]
+[    0 2*x*y]
+QQ[x][y] m*x w*2 | [2*x*y   2*x]
+[    0 2*x*y]
+QQ[x][y] m*x w*w | [x^2*y^2 2*x^2*y]
+[      0 x^2*y^2]
+QQ[x][y] m*x w==w | True
+QQ[x][y] m*(x, 2) | (x*y + 2, 2*y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(x, 2) w-w | (0, 0)
+QQ[x][y] m*(x, 2) w+w | (2*x*y + 4, 4*y)
+QQ[x][y] m*(x, 2) w*2 | (2*x*y + 4, 4*y)
+QQ[x][y] m*(x, 2) w*w | (x^2 + 4)*y^2 + 4*x*y + 4
+QQ[x][y] m*(x, 2) w==w | True
+QQ[x][y] (y, 1) + (x, 2) | (y + x, 3) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (x, 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (x, 2) w+w | (2*y + 2*x, 6)
+QQ[x][y] (y, 1) + (x, 2) w*2 | (2*y + 2*x, 6)
+QQ[x][y] (y, 1) + (x, 2) w*w | y^2 + 2*x*y + x^2 + 9
+QQ[x][y] (y, 1) + (x, 2) w==w | True
+QQ[x][y] entries x | (y, x) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries x w-w | (0, 0)
+QQ[x][y] entries x w+w | (2*y, 2*x)
+QQ[x][y] entries x w*2 | (2*y, 2*x)
+QQ[x][y] entries x w*w | y^2 + x^2
+QQ[x][y] entries x w==w | True
+QQ[x][y] m == x | False
+QQ[x][y] (y, 1) == x | False
+QQ[x][y] v*y | (y^2, y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*y w-w | (0, 0)
+QQ[x][y] v*y w+w | (2*y^2, 2*y)
+QQ[x][y] v*y w*2 | (2*y^2, 2*y)
+QQ[x][y] v*y w*w | y^4 + y^2
+QQ[x][y] v*y w==w | True
+QQ[x][y] y*v | (y^2, y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] y*v w-w | (0, 0)
+QQ[x][y] y*v w+w | (2*y^2, 2*y)
+QQ[x][y] y*v w*2 | (2*y^2, 2*y)
+QQ[x][y] y*v w*w | y^4 + y^2
+QQ[x][y] y*v w==w | True
+QQ[x][y] m*y | [y^2   y]
+[  0 y^2] @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*y w-w | [0 0]
+[0 0]
+QQ[x][y] m*y w+w | [2*y^2   2*y]
+[    0 2*y^2]
+QQ[x][y] m*y w*2 | [2*y^2   2*y]
+[    0 2*y^2]
+QQ[x][y] m*y w*w | [  y^4 2*y^3]
+[    0   y^4]
+QQ[x][y] m*y w==w | True
+QQ[x][y] m*(y, 2) | (y^2 + 2, 2*y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(y, 2) w-w | (0, 0)
+QQ[x][y] m*(y, 2) w+w | (2*y^2 + 4, 4*y)
+QQ[x][y] m*(y, 2) w*2 | (2*y^2 + 4, 4*y)
+QQ[x][y] m*(y, 2) w*w | y^4 + 8*y^2 + 4
+QQ[x][y] m*(y, 2) w==w | True
+QQ[x][y] (y, 1) + (y, 2) | (2*y, 3) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (y, 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (y, 2) w+w | (4*y, 6)
+QQ[x][y] (y, 1) + (y, 2) w*2 | (4*y, 6)
+QQ[x][y] (y, 1) + (y, 2) w*w | 4*y^2 + 9
+QQ[x][y] (y, 1) + (y, 2) w==w | True
+QQ[x][y] entries y | (y, y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries y w-w | (0, 0)
+QQ[x][y] entries y w+w | (2*y, 2*y)
+QQ[x][y] entries y w*2 | (2*y, 2*y)
+QQ[x][y] entries y w*w | 2*y^2
+QQ[x][y] entries y w==w | True
+QQ[x][y] m == y | False
+QQ[x][y] (y, 1) == y | True
+QQ[x][y] v*2 | (2*y, 2) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*2 w-w | (0, 0)
+QQ[x][y] v*2 w+w | (4*y, 4)
+QQ[x][y] v*2 w*2 | (4*y, 4)
+QQ[x][y] v*2 w*w | 4*y^2 + 4
+QQ[x][y] v*2 w==w | True
+QQ[x][y] 2*v | (2*y, 2) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] 2*v w-w | (0, 0)
+QQ[x][y] 2*v w+w | (4*y, 4)
+QQ[x][y] 2*v w*2 | (4*y, 4)
+QQ[x][y] 2*v w*w | 4*y^2 + 4
+QQ[x][y] 2*v w==w | True
+QQ[x][y] m*2 | [2*y   2]
+[  0 2*y] @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*2 w-w | [0 0]
+[0 0]
+QQ[x][y] m*2 w+w | [4*y   4]
+[  0 4*y]
+QQ[x][y] m*2 w*2 | [4*y   4]
+[  0 4*y]
+QQ[x][y] m*2 w*w | [4*y^2   8*y]
+[    0 4*y^2]
+QQ[x][y] m*2 w==w | True
+QQ[x][y] m*(2, 2) | (2*y + 2, 2*y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(2, 2) w-w | (0, 0)
+QQ[x][y] m*(2, 2) w+w | (4*y + 4, 4*y)
+QQ[x][y] m*(2, 2) w*2 | (4*y + 4, 4*y)
+QQ[x][y] m*(2, 2) w*w | 8*y^2 + 8*y + 4
+QQ[x][y] m*(2, 2) w==w | True
+QQ[x][y] (y, 1) + (2, 2) | (y + 2, 3) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (2, 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (2, 2) w+w | (2*y + 4, 6)
+QQ[x][y] (y, 1) + (2, 2) w*2 | (2*y + 4, 6)
+QQ[x][y] (y, 1) + (2, 2) w*w | y^2 + 4*y + 13
+QQ[x][y] (y, 1) + (2, 2) w==w | True
+QQ[x][y] entries 2 | (y, 2) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries 2 w-w | (0, 0)
+QQ[x][y] entries 2 w+w | (2*y, 4)
+QQ[x][y] entries 2 w*2 | (2*y, 4)
+QQ[x][y] entries 2 w*w | y^2 + 4
+QQ[x][y] entries 2 w==w | True
+QQ[x][y] m == 2 | False
+QQ[x][y] (y, 1) == 2 | False
+QQ[x][y] v*1/2 | (1/2*y, 1/2) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*1/2 w-w | (0, 0)
+QQ[x][y] v*1/2 w+w | (y, 1)
+QQ[x][y] v*1/2 w*2 | (y, 1)
+QQ[x][y] v*1/2 w*w | 1/4*y^2 + 1/4
+QQ[x][y] v*1/2 w==w | True
+QQ[x][y] 1/2*v | (1/2*y, 1/2) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] 1/2*v w-w | (0, 0)
+QQ[x][y] 1/2*v w+w | (y, 1)
+QQ[x][y] 1/2*v w*2 | (y, 1)
+QQ[x][y] 1/2*v w*w | 1/4*y^2 + 1/4
+QQ[x][y] 1/2*v w==w | True
+QQ[x][y] m*1/2 | [1/2*y   1/2]
+[    0 1/2*y] @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*1/2 w-w | [0 0]
+[0 0]
+QQ[x][y] m*1/2 w+w | [y 1]
+[0 y]
+QQ[x][y] m*1/2 w*2 | [y 1]
+[0 y]
+QQ[x][y] m*1/2 w*w | [1/4*y^2   1/2*y]
+[      0 1/4*y^2]
+QQ[x][y] m*1/2 w==w | True
+QQ[x][y] m*(1/2, 2) | (1/2*y + 2, 2*y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(1/2, 2) w-w | (0, 0)
+QQ[x][y] m*(1/2, 2) w+w | (y + 4, 4*y)
+QQ[x][y] m*(1/2, 2) w*2 | (y + 4, 4*y)
+QQ[x][y] m*(1/2, 2) w*w | 17/4*y^2 + 2*y + 4
+QQ[x][y] m*(1/2, 2) w==w | True
+QQ[x][y] (y, 1) + (1/2, 2) | (y + 1/2, 3) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (1/2, 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (1/2, 2) w+w | (2*y + 1, 6)
+QQ[x][y] (y, 1) + (1/2, 2) w*2 | (2*y + 1, 6)
+QQ[x][y] (y, 1) + (1/2, 2) w*w | y^2 + y + 37/4
+QQ[x][y] (y, 1) + (1/2, 2) w==w | True
+QQ[x][y] entries 1/2 | (y, 1/2) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries 1/2 w-w | (0, 0)
+QQ[x][y] entries 1/2 w+w | (2*y, 1)
+QQ[x][y] entries 1/2 w*2 | (2*y, 1)
+QQ[x][y] entries 1/2 w*w | y^2 + 1/4
+QQ[x][y] entries 1/2 w==w | True
+QQ[x][y] m == 1/2 | False
+QQ[x][y] (y, 1) == 1/2 | False
+QQ[x][y] v*1/x | (1/x*y, 1/x) @ Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*1/x w-w | (0, 0)
+QQ[x][y] v*1/x w+w | (2/x*y, 2/x)
+QQ[x][y] v*1/x w*2 | (2/x*y, 2/x)
+QQ[x][y] v*1/x w*w | 1/x^2*y^2 + 1/x^2
+QQ[x][y] v*1/x w==w | True
+QQ[x][y] 1/x*v | (1/x*y, 1/x) @ Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] 1/x*v w-w | (0, 0)
+QQ[x][y] 1/x*v w+w | (2/x*y, 2/x)
+QQ[x][y] 1/x*v w*2 | (2/x*y, 2/x)
+QQ[x][y] 1/x*v w*w | 1/x^2*y^2 + 1/x^2
+QQ[x][y] 1/x*v w==w | True
+QQ[x][y] m*1/x | [1/x*y   1/x]
+[    0 1/x*y] @ Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*1/x w-w | [0 0]
+[0 0]
+QQ[x][y] m*1/x w+w | [2/x*y   2/x]
+[    0 2/x*y]
+QQ[x][y] m*1/x w*2 | [2/x*y   2/x]
+[    0 2/x*y]
+QQ[x][y] m*1/x w*w | [1/x^2*y^2   2/x^2*y]
+[        0 1/x^2*y^2]
+QQ[x][y] m*1/x w==w | True
+QQ[x][y] m*(1/x, 2) | (1/x*y + 2, 2*y) @ Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(1/x, 2) w-w | (0, 0)
+QQ[x][y] m*(1/x, 2) w+w | (2/x*y + 4, 4*y)
+QQ[x][y] m*(1/x, 2) w*2 | (2/x*y + 4, 4*y)
+QQ[x][y] m*(1/x, 2) w*w | ((4*x^2 + 1)/x^2)*y^2 + 4/x*y + 4
+QQ[x][y] m*(1/x, 2) w==w | True
+QQ[x][y] (y, 1) + (1/x, 2) | (y + 1/x, 3) @ Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (1/x, 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (1/x, 2) w+w | (2*y + 2/x, 6)
+QQ[x][y] (y, 1) + (1/x, 2) w*2 | (2*y + 2/x, 6)
+QQ[x][y] (y, 1) + (1/x, 2) w*w | y^2 + 2/x*y + (9*x^2 + 1)/x^2
+QQ[x][y] (y, 1) + (1/x, 2) w==w | True
+QQ[x][y] entries 1/x | (y, 1/x) @ Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries 1/x w-w | (0, 0)
+QQ[x][y] entries 1/x w+w | (2*y, 2/x)
+QQ[x][y] entries 1/x w*2 | (2*y, 2/x)
+QQ[x][y] entries 1/x w*w | y^2 + 1/x^2
+QQ[x][y] entries 1/x w==w | True
+QQ[x][y] m == 1/x | False
+QQ[x][y] (y, 1) == 1/x | False
+QQ[x][y] v*QQ[y] | (y^2, y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*QQ[y] w-w | (0, 0)
+QQ[x][y] v*QQ[y] w+w | (2*y^2, 2*y)
+QQ[x][y] v*QQ[y] w*2 | (2*y^2, 2*y)
+QQ[x][y] v*QQ[y] w*w | y^4 + y^2
+QQ[x][y] v*QQ[y] w==w | True
+QQ[x][y] QQ[y]*v | (y^2, y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] QQ[y]*v w-w | (0, 0)
+QQ[x][y] QQ[y]*v w+w | (2*y^2, 2*y)
+QQ[x][y] QQ[y]*v w*2 | (2*y^2, 2*y)
+QQ[x][y] QQ[y]*v w*w | y^4 + y^2
+QQ[x][y] QQ[y]*v w==w | True
+QQ[x][y] m*QQ[y] | [y^2   y]
+[  0 y^2] @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*QQ[y] w-w | [0 0]
+[0 0]
+QQ[x][y] m*QQ[y] w+w | [2*y^2   2*y]
+[    0 2*y^2]
+QQ[x][y] m*QQ[y] w*2 | [2*y^2   2*y]
+[    0 2*y^2]
+QQ[x][y] m*QQ[y] w*w | [  y^4 2*y^3]
+[    0   y^4]
+QQ[x][y] m*QQ[y] w==w | True
+QQ[x][y] m*(QQ[y], 2) | (y^2 + 2, 2*y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(QQ[y], 2) w-w | (0, 0)
+QQ[x][y] m*(QQ[y], 2) w+w | (2*y^2 + 4, 4*y)
+QQ[x][y] m*(QQ[y], 2) w*2 | (2*y^2 + 4, 4*y)
+QQ[x][y] m*(QQ[y], 2) w*w | y^4 + 8*y^2 + 4
+QQ[x][y] m*(QQ[y], 2) w==w | True
+QQ[x][y] (y, 1) + (QQ[y], 2) | (2*y, 3) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (QQ[y], 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (QQ[y], 2) w+w | (4*y, 6)
+QQ[x][y] (y, 1) + (QQ[y], 2) w*2 | (4*y, 6)
+QQ[x][y] (y, 1) + (QQ[y], 2) w*w | 4*y^2 + 9
+QQ[x][y] (y, 1) + (QQ[y], 2) w==w | True
+QQ[x][y] entries QQ[y] | (y, y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries QQ[y] w-w | (0, 0)
+QQ[x][y] entries QQ[y] w+w | (2*y, 2*y)
+QQ[x][y] entries QQ[y] w*2 | (2*y, 2*y)
+QQ[x][y] entries QQ[y] w*w | 2*y^2
+QQ[x][y] entries QQ[y] w==w | True
+QQ[x][y] m == QQ[y] | False
+QQ[x][y] (y, 1) == QQ[y] | True
+QQ[x][y] v*QQ[x,y] | (y^2, y) @ Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x][y] v*QQ[x,y] w-w | (0, 0)
+QQ[x][y] v*QQ[x,y] w+w | (2*y^2, 2*y)
+QQ[x][y] v*QQ[x,y] w*2 | (2*y^2, 2*y)
+QQ[x][y] v*QQ[x,y] w*w | y^4 + y^2
+QQ[x][y] v*QQ[x,y] w==w | True
+QQ[x][y] QQ[x,y]*v | (y^2, y) @ Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x][y] QQ[x,y]*v w-w | (0, 0)
+QQ[x][y] QQ[x,y]*v w+w | (2*y^2, 2*y)
+QQ[x][y] QQ[x,y]*v w*2 | (2*y^2, 2*y)
+QQ[x][y] QQ[x,y]*v w*w | y^4 + y^2
+QQ[x][y] QQ[x,y]*v w==w | True
+QQ[x][y] m*QQ[x,y] | [y^2   y]
+[  0 y^2] @ Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x][y] m*QQ[x,y] w-w | [0 0]
+[0 0]
+QQ[x][y] m*QQ[x,y] w+w | [2*y^2   2*y]
+[    0 2*y^2]
+QQ[x][y] m*QQ[x,y] w*2 | [2*y^2   2*y]
+[    0 2*y^2]
+QQ[x][y] m*QQ[x,y] w*w | [  y^4 2*y^3]
+[    0   y^4]
+QQ[x][y] m*QQ[x,y] w==w | True
+QQ[x][y] m*(QQ[x,y], 2) | (y^2 + 2, 2*y) @ Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x][y] m*(QQ[x,y], 2) w-w | (0, 0)
+QQ[x][y] m*(QQ[x,y], 2) w+w | (2*y^2 + 4, 4*y)
+QQ[x][y] m*(QQ[x,y], 2) w*2 | (2*y^2 + 4, 4*y)
+QQ[x][y] m*(QQ[x,y], 2) w*w | y^4 + 8*y^2 + 4
+QQ[x][y] m*(QQ[x,y], 2) w==w | True
+QQ[x][y] (y, 1) + (QQ[x,y], 2) | (2*y, 3) @ Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x][y] (y, 1) + (QQ[x,y], 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (QQ[x,y], 2) w+w | (4*y, 6)
+QQ[x][y] (y, 1) + (QQ[x,y], 2) w*2 | (4*y, 6)
+QQ[x][y] (y, 1) + (QQ[x,y], 2) w*w | 4*y^2 + 9
+QQ[x][y] (y, 1) + (QQ[x,y], 2) w==w | True
+QQ[x][y] entries QQ[x,y] | (y, y) @ Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x][y] entries QQ[x,y] w-w | (0, 0)
+QQ[x][y] entries QQ[x,y] w+w | (2*y, 2*y)
+QQ[x][y] entries QQ[x,y] w*2 | (2*y, 2*y)
+QQ[x][y] entries QQ[x,y] w*w | 2*y^2
+QQ[x][y] entries QQ[x,y] w==w | True
+QQ[x][y] m == QQ[x,y] | False
+QQ[x][y] (y, 1) == QQ[x,y] | True
+QQ[x][y] v*ZZ[x] | (x*y, x) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] v*ZZ[x] w-w | (0, 0)
+QQ[x][y] v*ZZ[x] w+w | (2*x*y, 2*x)
+QQ[x][y] v*ZZ[x] w*2 | (2*x*y, 2*x)
+QQ[x][y] v*ZZ[x] w*w | x^2*y^2 + x^2
+QQ[x][y] v*ZZ[x] w==w | True
+QQ[x][y] ZZ[x]*v | (x*y, x) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] ZZ[x]*v w-w | (0, 0)
+QQ[x][y] ZZ[x]*v w+w | (2*x*y, 2*x)
+QQ[x][y] ZZ[x]*v w*2 | (2*x*y, 2*x)
+QQ[x][y] ZZ[x]*v w*w | x^2*y^2 + x^2
+QQ[x][y] ZZ[x]*v w==w | True
+QQ[x][y] m*ZZ[x] | [x*y   x]
+[  0 x*y] @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*ZZ[x] w-w | [0 0]
+[0 0]
+QQ[x][y] m*ZZ[x] w+w | [2*x*y   2*x]
+[    0 2*x*y]
+QQ[x][y] m*ZZ[x] w*2 | [2*x*y   2*x]
+[    0 2*x*y]
+QQ[x][y] m*ZZ[x] w*w | [x^2*y^2 2*x^2*y]
+[      0 x^2*y^2]
+QQ[x][y] m*ZZ[x] w==w | True
+QQ[x][y] m*(ZZ[x], 2) | (x*y + 2, 2*y) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] m*(ZZ[x], 2) w-w | (0, 0)
+QQ[x][y] m*(ZZ[x], 2) w+w | (2*x*y + 4, 4*y)
+QQ[x][y] m*(ZZ[x], 2) w*2 | (2*x*y + 4, 4*y)
+QQ[x][y] m*(ZZ[x], 2) w*w | (x^2 + 4)*y^2 + 4*x*y + 4
+QQ[x][y] m*(ZZ[x], 2) w==w | True
+QQ[x][y] (y, 1) + (ZZ[x], 2) | (y + x, 3) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] (y, 1) + (ZZ[x], 2) w-w | (0, 0)
+QQ[x][y] (y, 1) + (ZZ[x], 2) w+w | (2*y + 2*x, 6)
+QQ[x][y] (y, 1) + (ZZ[x], 2) w*2 | (2*y + 2*x, 6)
+QQ[x][y] (y, 1) + (ZZ[x], 2) w*w | y^2 + 2*x*y + x^2 + 9
+QQ[x][y] (y, 1) + (ZZ[x], 2) w==w | True
+QQ[x][y] entries ZZ[x] | (y, x) @ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+QQ[x][y] entries ZZ[x] w-w | (0, 0)
+QQ[x][y] entries ZZ[x] w+w | (2*y, 2*x)
+QQ[x][y] entries ZZ[x] w*2 | (2*y, 2*x)
+QQ[x][y] entries ZZ[x] w*w | y^2 + x^2
+QQ[x][y] entries ZZ[x] w==w | True
+QQ[x][y] m == ZZ[x] | False
+QQ[x][y] (y, 1) == ZZ[x] | False
+QQ[x][y] [[y]] == symbol x | False
+QQ[x][y] (y, 1) == symbol x | False
+QQ[x][y] [[y]] == symbol y | True
+QQ[x][y] (y, 1) == symbol y | True
+QQ[x][y] [[y]] == symbol SR[X,Y] | False
+QQ[x][y] (y, 1) == symbol SR[X,Y] | False
+y^2 2*y Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field 1 (2, 1) [2 1]
+[0 2] [y^2 2*y]
+[  0 y^2]
+1/t | (1/t, 2/t) 0 0 False False
+1/t + v | TypeError
+1/t - v | TypeError
+1/t v - | TypeError
+1/t / v | TypeError
+1/t * list | TypeError
+1/y | (1/y, 2/y) 0 0 False False
+1/y + v | TypeError
+1/y - v | TypeError
+1/y v - | TypeError
+1/y / v | TypeError
+1/y * list | TypeError

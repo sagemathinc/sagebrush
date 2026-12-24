@@ -73,10 +73,6 @@ def _symbolic_equal(u, v):
     """
     if type(u) is type(v):
         return bool(u == v)
-    if "_TowerPolynomial" in (type(u).__name__, type(v).__name__):
-        # (the t of SR['t'] is no symbol t)
-        p, e = (u, v) if type(u).__name__ == "_TowerPolynomial" else (v, u)
-        return p.is_constant() and _symbolic_equal(p[0], e)
     try:
         u, v = _symbolic_entry(u), _symbolic_entry(v)
     except TypeError:
@@ -420,7 +416,7 @@ class Vector(list):
             TypeError: Unable to coerce a to a rational
         """
         P = _polynomials_ring(self) if type(self) is Vector else None
-        list.__setitem__(self, i, x if P is None else [P(a) for a in x] if isinstance(i, slice) else P(x))
+        list.__setitem__(self, i, x if P is None else [_mp()._converted(P, a) for a in x] if isinstance(i, slice) else _mp()._converted(P, x))
 
     def __iter__(self):
         if self._ring is _sa().QQ:
@@ -1927,7 +1923,7 @@ class Matrix:
         and 'a' or a symbolic x raises TypeError."""
         sa = _sa()
         if self._poly is not None:
-            return self._poly(x)
+            return _mp()._converted(self._poly, x)
         if self._base is sa.SR:
             # Preserve the object itself, including a mutable matrix's identity.
             from _sage_ffmat import FFMatrix
@@ -2254,6 +2250,8 @@ class Matrix:
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else R(_mp()._constant(x)) for r in self._rows for x in r])
         if R is _sa().SR:
+            if self._poly is not None and _ffmat()._symbolic_several(self._poly):
+                raise TypeError("no conversion of %r to %r" % (self._poly, R))
             return Matrix(R, _inferred_rows(R, self._rows), self.ncols())
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
             if self._base is _sa().SR and self._poly is None:
@@ -4861,7 +4859,7 @@ def vector(*args):
             entries = conv
         elif ring is None:
             raise TypeError("unable to find a common ring for all elements")
-    if ring is None and any(type(x).__name__ in _POLYNOMIALS for x in entries) and not any(_is_sr_scalar(x) for x in entries):
+    if ring is None and _meets_polynomials(entries):
         # (before a decimal beside a polynomial is taken for its exact value)
         return Vector(entries)
     if ring is None:
@@ -5140,7 +5138,7 @@ def _beside_polynomials(rows):
     """
     f = _ffmat()
     if any(type(x).__name__ in _POLYNOMIALS for r in rows for x in r):
-        return not any(_is_sr_scalar(x) for r in rows for x in r)
+        return _meets_polynomials([x for r in rows for x in r])
     kinds = {f._ring_class(f._scalar_parent(x)) for r in rows for x in r if not isinstance(x, (int, _F, float, complex, str)) and x is not None}
     return None in kinds and bool(kinds & {"nf", "AA", "QQbar"}) and kinds <= {None, "nf", "AA", "QQbar", "ZZ", "QQ"}
 
@@ -5223,6 +5221,12 @@ def _inferred_field(rows, extra=(), adapt=True):
     return _sage_rdf.RDF if base is float else _sage_rdf.CDF if base is complex else base
 
 
+def _meets_polynomials(es):
+    """Whether the elements es, one of them a polynomial or a fraction of
+    polynomials, meet in such a ring (and not in SR)."""
+    return any(type(x).__name__ in _POLYNOMIALS for x in es) and _mp()._meets_polynomials(es)
+
+
 def _one_ring(rows):
     """(P, rows over P) for rows with a polynomial or a fraction of
     polynomials, P the ring where all entries meet (_sage_matrix_poly);
@@ -5289,7 +5293,7 @@ for _k, _f in list(Matrix.__dict__.items()):
     if getattr(_f, "__name__", "") in ("charpoly", "minpoly", "hermite_form", "echelon_form", "smith_form", "elementary_divisors", "LU", "jordan_form",
                                        "eigenvectors_right", "eigenvectors_left"):
         setattr(Matrix, _k, _normal_form(_f))
-_POLYNOMIALS = frozenset(("Polynomial", "Polynomial_nf", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
+_POLYNOMIALS = frozenset(("Polynomial", "Polynomial_nf", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction", "_TowerPolynomial"))
 _meet_first(Vector, Matrix)
 
 

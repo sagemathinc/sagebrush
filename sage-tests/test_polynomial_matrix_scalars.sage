@@ -113,3 +113,71 @@ for k, c in [('QQ(0)', QQ(0)), ('0', 0), ('int(0)', int(0)), ('RR(0)', RR(0)), (
         show('%s + %s' % (n, k), lambda: B + c)
         show('%s - %s' % (k, n), lambda: c - B)
 truth('ZZ(t) == Zmod(6)', lambda: matrix([[1/ZZ['t'].gen(), 1], [0, 1]]) == Zmod(6)(5))
+
+# Polynomials beside symbols: the symbol x is the x of QQ['x'], but no variable of SR['x'].
+x = QQ['x'].gen(); sx = SR.var('x')
+for n, u in [('QQ[x]', x), ('ZZ[x]', ZZ['x'].gen()), ('K[x]', QuadraticField(2)['x'].gen()), ('RR[x]', RR['x'].gen()), ('QQ[x,y]', QQ['x,y'].gen(0)), ('SR[x]', SR['x'].gen()), ('SR[x,y]', SR['x,y'].gen(0)), ('GF(5)[x]', GF(5)['x'].gen())]:
+    truth(n + ' [[x]] == x', lambda: matrix([[u]]) == sx)
+    truth(n + ' x == [[x]]', lambda: sx == matrix([[u]]))
+    truth(n + ' diagonal == x + 1', lambda: matrix([[u + 1, 0*u], [0*u, u + 1]]) == sx + 1)
+    truth(n + ' x beside 1 == x', lambda: matrix([[u, u^0], [0*u, u]]) == sx)
+    truth(n + ' [[x]] == pi', lambda: matrix([[u]]) == pi)
+    truth(n + ' [[1/x]] == 1/x', lambda: matrix([[1/u]]) == 1/sx)
+
+# SR['t'], alone and beside SR['t, u'], SR['X, Y'], SR['u'] and rings of constants; then sums and products of what comes out.
+def ring(w): return w.base_ring() if hasattr(w, 'base_ring') else parent(w)
+def then(name, f):
+    try: w = f()
+    except TypeError as e: print(name, '|', type(e).__name__); return
+    print(name, '|', w, '@', ring(w))
+    for n, g in [('w-w', lambda: w - w), ('w+w', lambda: w + w), ('w*2', lambda: w*2), ('w*w', lambda: w*w), ('w==w', lambda: w == w)]:
+        try: print(name, n, '|', g())
+        except TypeError as e: print(name, n, '|', type(e).__name__)
+t = SR['t'].gen(); T, U = SR['t, u'].gens(); X = SR['X, Y'].gen(0); u = SR['u'].gen(); m = matrix([[t, 1], [0, t + 1]])
+for n, c in [('x', x), ('QQ(x,y)', QQ['x, y'].gen(1)), ('symbol', SR.var('a')), ('QQ[t]', QQ['t'].gen()), ('sqrt(2)', QuadraticField(2).gen()), ('T', T), ('X', X), ('u', u), ('2', 2)]:
+    then('SR[t] m*(%s, 2)' % n, lambda: m*vector([c, 2]))
+    then('SR[t] (%s, 2)*m' % n, lambda: vector([c, 2])*m)
+    then('SR[t] v + (%s, 2)' % n, lambda: vector([t, 1]) + vector([c, 2]))
+    then('SR[t] v*' + n, lambda: vector([t, 1])*c)
+    then('SR[t] m + ' + n, lambda: m + c)
+    then('SR[t] entries ' + n, lambda: vector([t, c]))
+for n, c in [('t', t), ('1/t', 1/t), ('u', u), ('1/T', 1/T), ('X', X), ('x', x), ('symbol t', SR.var('t'))]:
+    truth('SR[t,u] == ' + n, lambda: matrix([[c]]) == T)
+    truth('SR[t,u] [[T]] == ' + n, lambda: matrix([[T]]) == c)
+    truth('SR[t,u] (T, 1) == ' + n, lambda: vector([T, 1]) == vector([c, 1]))
+    truth('SR[t,u] constants == ' + n, lambda: vector([2*T^0]) == vector([2*c^0]))
+v = vector([t, 1]); v[1] = SR.var('a'); print(v, v.base_ring()); v = vector([X, 1]); v[1] = SR.var('a'); print(v, v.base_ring())
+print(m.subs(t=2), matrix([[X, 1]]).subs(t=2))
+then('QQ m * GF(5)[X,Y]', lambda: matrix(QQ, [[1, 2], [0, 1]])*GF(5)['X, Y'].gen(0))
+truth('SR[t,u] (1/T, 1) == (1/t, 1)', lambda: vector([1/T, 1]) == vector([1/t, 1]))
+truth('SR[t,u] (T/U, 1) == (T/(U+1), 1)', lambda: vector([T/U, 1]) == vector([T/(U + 1), 1]))
+truth('SR[t,u] (1/T, 1) == (2/t, 1)', lambda: vector([1/T, 1]) == vector([2/t, 1]))
+truth('SR[t,u] (1/T, 1) == (1/t^2, 1)', lambda: vector([1/T, 1]) == vector([1/t^2, 1]))
+S = matrix(SR, [[SR.var('a'), 1], [1, 1]])
+for n, c in [('t', t), ('X', X), ('1/t', 1/t)]:
+    then('SR matrix * ' + n, lambda: S*c)
+    then(n + ' * SR vector', lambda: c*vector([SR.var('a'), 1]))
+    then('SR matrix + ' + n, lambda: S + c)
+
+# Polynomials over polynomials: QQ['x']['y'] beside QQ['x'], its fractions, QQ['y'], QQ['x, y'], numbers and symbols.
+x = QQ['x'].gen(); y = QQ['x']['y'].gen(); m = matrix([[y, 1], [0, y]])
+for n, c in [('x', x), ('y', y), ('2', 2), ('1/2', QQ(1)/2), ('1/x', 1/x), ('QQ[y]', QQ['y'].gen()), ('QQ[x,y]', QQ['x, y'].gen(1)), ('ZZ[x]', ZZ['x'].gen())]:
+    then('QQ[x][y] v*' + n, lambda: vector([y, 1])*c)
+    then('QQ[x][y] %s*v' % n, lambda: c*vector([y, 1]))
+    then('QQ[x][y] m*' + n, lambda: m*c)
+    then('QQ[x][y] m*(%s, 2)' % n, lambda: m*vector([c, 2]))
+    then('QQ[x][y] (y, 1) + (%s, 2)' % n, lambda: vector([y, 1]) + vector([c, 2]))
+    then('QQ[x][y] entries ' + n, lambda: vector([y, c]))
+    truth('QQ[x][y] m == ' + n, lambda: m == c)
+    truth('QQ[x][y] (y, 1) == ' + n, lambda: vector([y, 1]) == vector([c, 1]))
+for n, c in [('x', SR.var('x')), ('y', SR.var('y')), ('SR[X,Y]', X)]:
+    truth('QQ[x][y] [[y]] == symbol ' + n, lambda: matrix([[y]]) == c)
+    truth('QQ[x][y] (y, 1) == symbol ' + n, lambda: vector([y, 1]) == vector([c, 1]))
+print(m.det(), m.trace(), m.base_ring(), m.transpose()[1, 0], vector([y, 1])(2), m.subs(y=2), m^2)
+
+# A fraction of polynomials beside a vector or a list: no list of coefficients; a zero fraction prints 0.
+for n, q in [('1/t', 1/t), ('1/y', 1/y)]:
+    print(n, '|', q*vector([1, 2]), q - q, 0*q, q == [0, 1], (1/q) == [0, 1])
+    for k, f in [('+ v', lambda: q + vector([1, 2])), ('- v', lambda: q - vector([1, 2])), ('v -', lambda: vector([1, 2]) - q), ('/ v', lambda: q/vector([1, 2])), ('* list', lambda: q*[1, 2])]:
+        try: print(n, k, '|', f())
+        except TypeError as e: print(n, k, '|', type(e).__name__)

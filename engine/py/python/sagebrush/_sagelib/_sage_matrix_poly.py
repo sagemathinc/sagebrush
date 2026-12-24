@@ -68,6 +68,15 @@ def _scale_poly_vector(v, c, divide=False):
     return w
 
 
+def _over_sr(x):
+    """Whether x is a polynomial over SR, or a fraction of them."""
+    return type(x).__name__ in ("MPolynomial", "MFraction", "FractionFieldElement", "_TowerPolynomial") and _ffmat()._symbolic_several(x.parent())
+
+
+def _meets_polynomials(es):
+    return any(_over_sr(x) for x in es) or any(type(x).__name__ in _POLYNOMIALS for x in es) and not any(_is_sr_scalar(x) for x in es)
+
+
 def _one_ring(rows):
     """(P, rows over P) for rows that hold a polynomial or a fraction of
     polynomials: every entry in the ring P where all of them meet, as
@@ -78,7 +87,7 @@ def _one_ring(rows):
     es = [x for r in rows for x in r]
     if not any(type(x).__name__ in _POLYNOMIALS for x in es):
         return None, rows
-    if any(_is_sr_scalar(x) for x in es) and not any(type(x).__name__ in ("MPolynomial", "MFraction") and _ffmat()._symbolic_several(x.parent()) for x in es):
+    if any(_is_sr_scalar(x) for x in es) and not any(_over_sr(x) for x in es):
         # (over SR)
         return None, [[_symbolic_polynomial(x) for x in r] for r in rows]
     sa, f = _sa(), _ffmat()
@@ -107,10 +116,21 @@ def _into(P, x):
         ((0.500000000000000*v0, 0.500000000000000*v1), Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision)
         sage: t = RR['t'].gen(); vector([t, 1])*QuadraticField(2)(3)
         (3.00000000000000*t, 3.00000000000000)
+        sage: t = SR['t'].gen(); T, U = SR['t, u'].gens(); vector([T, U]) + vector([t, t^2 + 1])
+        (2*t, t^2 + u + 1)
     """
     N = _ffmat()._numerators(P)
-    if type(N).__name__ == "MPolynomialRing_" and _ffmat()._symbolic_several(N) and hasattr(x, "parent") and x.parent() not in (N, P):
+    if _ffmat()._symbolic_several(N) and hasattr(x, "parent") and x.parent() not in (N, P):
+        if _over_sr(x):
+            if hasattr(x, "_den") or type(x).__name__ != "_TowerPolynomial":
+                return P(_into(N, x._num)) / P(_into(N, x._den)) if hasattr(x, "_den") else P(x)
+            i = list(map(str, N.gens())).index(x.variable_name())
+            return P(type(N.gen(0))(N, {tuple(k if j == i else 0 for j in range(N.ngens())): c for k, c in x.dict().items()}))
         # (a constant, also with the name of a variable, as Sage's X + X)
+        if type(N).__name__ == "_TowerRing":
+            # (the variable of RR['t'] is the symbol t, not 1.0*t)
+            g = next((g for g in getattr(_ffmat()._numerators(x.parent()), "gens", tuple)() if type(x).__name__ in _POLYNOMIALS and x == g), None)
+            return P(N([_sa().SR(_symbolic_polynomial(x)) if g is None else _sa().SR.var(str(g))]))
         c = _sa().SR(_symbolic_polynomial(x))
         return P(type(N.gen(0))(N, {(0,) * N.ngens(): c} if c != 0 else {}))
     try:
@@ -125,6 +145,21 @@ def _into(P, x):
         if C is K and type(N).__name__ == "MPolynomialRing_":
             return P(N.change_ring(K)(x))
         raise NotImplementedError("an irrational element of %r in %r is not available in sagebrush yet" % (C, P))
+
+
+def _converted(P, x):
+    """x as an entry of a matrix or vector over the ring of polynomials P;
+    over SR anything that SR takes is a constant.
+
+    EXAMPLES::
+
+        sage: X = SR['X, Y'].gen(0); m = matrix([[X, 1]]); m[0, 1] = SR.var('a'); m
+        [X a]
+    """
+    f = _ffmat()
+    if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
+        return _into(P, x)
+    return P(x)
 
 
 def _symbolic_polynomial(x):
@@ -170,7 +205,7 @@ def _finite_scale(R, S):
     rationals there (z*identity_matrix(QQ, 2), z over GF(7)); else None."""
     sa, f = _sa(), _ffmat()
     if R is sa.QQ:
-        return S if f._poly_ring(S) and hasattr(S, "variable_name") and f._is_ff(S.base_ring()) and S.base_ring().is_field() else None
+        return S if (f._poly_ring(S) and hasattr(S, "variable_name") or type(S).__name__ == "MPolynomialRing_") and f._is_ff(S.base_ring()) and S.base_ring().is_field() else None
     if f._is_ff(S) and S.is_field() and getattr(R, "base_ring", lambda: None)() is sa.QQ:
         return R.change_ring(S) if type(R).__name__ == "MPolynomialRing_" else S[R.variable_name()] if hasattr(R, "variable_name") else None
     return None
@@ -286,9 +321,6 @@ def _over_one(f, op, left=False):
                 o = m._complexified(R.base_ring())(c)
         S = o.base_ring() if whole else sa.ZZ if isinstance(o, int) else sa.QQ if isinstance(o, _F) else m._scalar_parent(o)
         if whole and op != "/" and (R is sa.SR) != (S is sa.SR) and not m._symbolic_several(R) and not m._symbolic_several(S):
-            if any(type(x).__name__ == "_TowerPolynomial" for A in (self, o) for x in _entries_of(A)):
-                # (the t of SR['t'] is no symbol t)
-                return f(self, o)
             # (over SR, as Sage)
             try:
                 A, B = (_symbolic(x) for x in (self, o))
@@ -296,7 +328,7 @@ def _over_one(f, op, left=False):
                 return f(self, o)
             A, B = (B, A) if left else (A, B)
             return A + B if op == "+" else A - B if op == "-" else A * B
-        if R is sa.SR and not whole and op in "*/" and type(o).__name__ in _POLYNOMIALS and not any(type(x).__name__ == "_TowerPolynomial" for x in _entries_of(self)):
+        if R is sa.SR and not whole and op in "*/" and not m._symbolic_several(S) and type(o).__name__ in _POLYNOMIALS:
             # (over SR also where every entry is 0)
             try:
                 return f(self, _symbolic_polynomial(o))
@@ -310,7 +342,7 @@ def _over_one(f, op, left=False):
             except TypeError:
                 pass
             return f(self, o)
-        both = whole and (m._symbolic_several(R) or m._symbolic_several(S))
+        both = m._symbolic_several(R) or m._symbolic_several(S)
         if S is None or (R is sa.SR or S is sa.SR) and not inside and not both or any(m._tower(X) or m._tower(getattr(X, "base_ring", int)()) for X in (R, S)):
             return f(self, o)
         if op == "/":
@@ -355,15 +387,33 @@ def _over_one(f, op, left=False):
 
 
 def _equal_beside_symbolic(u, v):
-    """u == v for a polynomial in several variables over SR and an element of
-    another ring: when it is that constant."""
-    if type(v).__name__ in ("MPolynomial", "MFraction") and _ffmat()._symbolic_several(v.parent()):
+    """u == v for a polynomial over SR and an element of another ring: when
+    it is that constant."""
+    if _over_sr(v):
         u, v = v, u
     c = _coefficient(u)
     try:
         return c is not None and _ffmat()._symbolic_equal(c, _symbolic_polynomial(v))
     except TypeError:
         return False
+
+
+def _equal_over_symbolic(R, S, pairs):
+    """Whether each u over R equals its v over S, rings of polynomials over
+    SR: in the ring where they meet, fractions by their cross products.
+
+    EXAMPLES::
+
+        sage: t = SR['t'].gen(); T, U = SR['t, u'].gens(); X = SR['X, Y'].gen(0)
+        sage: vector([T, 1]) == vector([t, 1]), vector([T, 1]) == vector([1/t, 1]), matrix([[T]]) == t, matrix([[t]]) == X
+        (True, False, True, False)
+    """
+    m = _ffmat()
+    P = m._meet_ring(m._numerators(R), m._numerators(S))
+    if P is None:
+        return False
+    parts = lambda x: (_into(P, x._num), _into(P, x._den)) if hasattr(x, "_den") else (_into(P, x), P(1))
+    return all(a * d == c * b for (a, b), (c, d) in ((parts(u), parts(v)) for u, v in pairs))
 
 
 def _entries_of(A):
@@ -385,7 +435,15 @@ def _equals_scalar(R, rows, y, S):
     """
     sa, m = _sa(), _ffmat()
     entries = lambda: ((i == j, x) for i, r in enumerate(rows) for j, x in enumerate(r))
+    if m._symbolic_several(S):
+        if not m._symbolic_several(R):
+            return all(_equal_beside_symbolic(x, y if d else S(0)) for d, x in entries())
+        if "_TowerRing" in (type(m._numerators(R)).__name__, type(m._numerators(S)).__name__):
+            return _equal_over_symbolic(R, S, ((x, y if d else S(0)) for d, x in entries()))
     char = m._characteristic(S)
+    if S is sa.SR and char == m._characteristic(R) and not m._symbolic_several(R):
+        # (the symbol x is the x of QQ['x'])
+        return all(m._symbolic_equal(_symbolic_polynomial(x), y if d else 0) for d, x in entries())
     if char == m._characteristic(R) and type(y).__name__ not in _POLYNOMIALS:
         # (the rings go into the one where they meet, one to one: the entries off the diagonal are 0 and those on it constants)
         c = [(d, _coefficient(x)) for d, x in entries()]
@@ -426,7 +484,9 @@ def _substituted(P, xs, args, kw):
     R = P.ring() if type(P).__name__ == "_FractionField" and hasattr(P, "ring") else P
     values = {str(k): v for k, v in args[0].items()} if args and isinstance(args[0], dict) else {}
     if not hasattr(R, "variable_name") or type(R).__name__ == "MPolynomialRing_":
-        return [x.subs(*args, **kw) for x in xs]
+        names = list(map(str, R.gens())) if hasattr(R, "gens") else list(kw)
+        kw = {k: v for k, v in kw.items() if k in names}
+        return [x.subs(*args, **kw) for x in xs] if args or kw else list(xs)
     name = R.variable_name()
     if args and not isinstance(args[0], dict):
         values[name] = args[0]

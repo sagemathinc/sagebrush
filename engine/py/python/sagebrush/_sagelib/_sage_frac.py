@@ -232,6 +232,9 @@ def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
     R = a._num.parent() if fraction else a._S._R
+    if fraction and type(a._num).__name__ == "_TowerPolynomial" and _sys.modules["_sage_tower"]._several(b):
+        # (a vector or a list isn't a polynomial's coefficients)
+        return a, None
     if fraction and type(b) is not int and type(a._num).__name__ in _UNIVARIATE:
         m = _fraction_meet(a, b, R, op, reverse)
         if m is not None:
@@ -451,7 +454,7 @@ class FractionFieldElement:
         return FractionField_(self._num.parent())
 
     def __repr__(self):
-        if self._den == 1:
+        if self._den == 1 or not self._num:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
         if not _atomic_num(n):

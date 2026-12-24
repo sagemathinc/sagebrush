@@ -325,6 +325,8 @@ class _TowerPolynomial:
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def __eq__(self, other):
+        if _several(other):
+            return NotImplemented if hasattr(other, "nrows") else False
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other
