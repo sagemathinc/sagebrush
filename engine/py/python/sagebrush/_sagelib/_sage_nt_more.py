@@ -503,7 +503,7 @@ def _number_value(c):
 
 def _pole(t):
     """Whether gamma has a pole at the number t: t is 0, -1, -2, ..."""
-    return bool(t <= 0) and t == int(t)
+    return bool(t <= 0) and t != -_math.inf and t == int(t)
 
 
 def _real_gamma_quotient(num, den):
@@ -553,7 +553,7 @@ def _step_factorial(x, a, step):
     # poles are zeros and which are undefined, even for integral QQ orders.
     from _sage_expr import Expression
     xv = _number_value(x)
-    if xv is not x:
+    if xv is not x and (isinstance(av, (int, _Fraction)) or _real_kind(av)):  # (SR(2.5) with pi stays symbolic)
         try:
             return SR(_step_factorial(xv, a, step))
         except ValueError:
@@ -563,6 +563,8 @@ def _step_factorial(x, a, step):
             _inexact_number(t) and not _real_kind(t) for t in (x, av)):
         return _real_gamma_quotient(*((x+av, x) if step == 1 else (x+1, x-av+1)))
     num, den = (x+a, x) if step == 1 else (x+1, x-a+1)
+    if _inexact_number(num) and not _real_kind(num) and complex(num).imag == 0 and _pole(complex(num).real):
+        raise ValueError("factorial quotient has a pole")
     if isinstance(num, (int, _Fraction)) and num <= 0 and num == int(num):
         raise ValueError("factorial quotient has a pole")
     if isinstance(den, (int, _Fraction)) and den <= 0 and den == int(den):

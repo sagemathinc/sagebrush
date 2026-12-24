@@ -104,3 +104,14 @@ type | <class 'float'>
 ('falling', 2.5000000000000000000000000000, 5/2) | (Real Field with 100 bits of precision, True)
 ('falling', 2.5000000000000000000000000000, -2) | (Real Field with 100 bits of precision, True)
 limit | [True, True, True]
+('rising_', 2.50000000000000, pi) | (0.752252778063675*gamma(pi + 2.50000000000000), Symbolic Ring)
+('rising_', 2.50000000000000, sqrt(2)) | (0.752252778063675*gamma(sqrt(2) + 2.50000000000000), Symbolic Ring)
+('rising_', 2.50000000000000, 2) | (8.75000000000000, Symbolic Ring)
+('rising_', 12, 2) | (156, Symbolic Ring)
+('rising_', 12, 2) | (156, Symbolic Ring)
+('falling', 2.50000000000000, pi) | (3.32335097044784/gamma(-pi + 3.50000000000000), Symbolic Ring)
+('falling', 2.50000000000000, sqrt(2)) | (3.32335097044784/gamma(-sqrt(2) + 3.50000000000000), Symbolic Ring)
+('falling', 2.50000000000000, 2) | (3.75000000000000, Symbolic Ring)
+('falling', 12, 2) | (132, Symbolic Ring)
+('falling', 12, 2) | (132, Symbolic Ring)
+ValueError

@@ -19,3 +19,10 @@ for f in (rising_factorial, falling_factorial):
         T((f.__name__[:7], x, a), lambda: (parent(f(x, a)), abs(f(x, a)*1.0 - f(RR(x), a)) < 1e-12*abs(f(RR(x), a))))
 # 1/gamma is 0 at 0, -1, ..., and two poles have a limit: the value of the finite product (deviations.md)
 T('limit', lambda: [rising_factorial(-2, 1.0) == rising_factorial(-2, 1), falling_factorial(-2, 5.0) == falling_factorial(-2, 5), rising_factorial(-3, RDF(2)) == rising_factorial(-3, 2)])
+# a symbolic decimal beside an irrational or algebraic number stays symbolic; two inexact poles are refused
+K = QuadraticField(5, 'a')
+for f in (rising_factorial, falling_factorial):
+    for x, a in ((SR(2.5), pi), (SR(2.5), sqrt(2)), (SR(2.5), AA(2)), (SR(12), K(2)), (SR(12), QQbar(2))):
+        T((f.__name__[:7], x, a), lambda: (f(x, a), parent(f(x, a))))
+try: print(rising_factorial(-3.0, CC(2)))
+except ValueError: print('ValueError')
