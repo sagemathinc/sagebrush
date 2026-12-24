@@ -364,7 +364,7 @@ class _TowerPolynomial:
         if _no_number(other):
             # (each entry times self; SR['t'] and SR['x,y'] have no common ring)
             rows = getattr(other, "_rows", None) or [other]
-            if self._ring._symbolic and any(isinstance(x, (_multi.MPolynomial, _multi.MFraction)) for r in rows for x in r):
+            if self._ring._symbolic and any(isinstance(x, (_multi.MPolynomial, _multi.MFraction)) and (x.numerator() if isinstance(x, _multi.MFraction) else x).parent().base_ring() is self.base_ring() for r in rows for x in r):
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self._ring, _poly._sa().parent(other)))
             return NotImplemented
         a, b = self._pair(other)

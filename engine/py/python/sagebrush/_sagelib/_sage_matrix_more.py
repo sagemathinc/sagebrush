@@ -591,23 +591,20 @@ def residue_lift(self, other, op, left=False):
     P = other.parent()
     if self._base is sage_all.ZZ or op == "*" and self._base is sage_all.QQ and P.is_field():
         return _sage_ffmat.FFMatrix(P, self._rows, self.ncols())
-    if op == "*" and _sage_ffmat._loose(self):
-        # (polynomials or fractions, whose ring the matrix doesn't record: in the ring where each entry's meets P)
-        rows = []
-        for r in self._rows:
-            rows.append(row := [])
-            for x in r:
-                S = sage_all.ZZ if isinstance(x, int) else sage_all.parent(x)
-                try:
-                    R = _sage_ffmat._vector_pushout(S, P)
-                except NotImplementedError:
-                    R = S  # (multiplied as it is)
-                if R is None:
-                    break
-                row.append(x if R is S or R == S else R(x))
-            if len(row) < len(r):
-                break
-        else:
-            return type(self)(self._base, rows, self.ncols())
+    if op == "*" and _sage_ffmat._loose(self) and type(P).__name__ != "ResidueField":
+        # (polynomials or fractions, whose ring the matrix doesn't record: over the ring where all of theirs meet P;
+        # entry by entry the 1 of [w, 1] over Z/6 stayed in Z/4 beside Mod(2, 4), and [0, 2] isn't [0, 0])
+        es = [x for r in self._rows for x in r if not isinstance(x, int)]
+        z = P(0)
+        try:
+            try:
+                for S in {id(S): S for S in map(sage_all.parent, es)}.values():
+                    z = z if z is None else R(0) if (R := _sage_ffmat._vector_pushout(sage_all.parent(z), S)) is not None else None
+            except NotImplementedError:
+                z = P(0) + sum(x - x for x in es)
+        except TypeError:
+            return self  # (QQ[X, Y] and GF(5): no sums, but products; as it is)
+        if z is not None:
+            return type(self)(self._base, [[z + x for x in r] for r in self._rows], self.ncols())
     a, b = (P, self.parent()) if left else (self.parent(), P)
     raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a, b))
