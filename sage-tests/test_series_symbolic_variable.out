@@ -393,3 +393,12 @@ R(s) TypeError
 q - w TypeError
 q == s [False, False, False]
 R(w) q + O(q^4)
+R(a) [a, 1 + a*q, False, False]
+R(a) [a, 1 + a*q, False, False]
+R(a) [a, 1 + a*q, False, False]
+vector [(q, 1), (1 + q^2, 2), True]
+vector with v TypeError
+vector times q TypeError
+q times vector TypeError
+vector plus symbolic TypeError
+entry (q, 2)

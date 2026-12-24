@@ -82,3 +82,21 @@ for ring in (PowerSeriesRing, LaurentSeriesRing):
         check(l, f)
     check("q == s", lambda: [g == s, g == w, s in R])
     check("R(w)", lambda: R(w))
+
+# the names of the coefficient ring's variables are its own
+a = SR.var('a')
+for B in (QQ['a,t'], QQ['a']['t'], PowerSeriesRing(QQ, 'a')):
+    R = PowerSeriesRing(B, 'q')
+    check("R(a)", lambda: [R(a), R(a*Q + 1), R(a) == R.gen(), a in R])
+
+# a vector over the ring converts its entries, and doesn't mix with symbolic ones
+P = PowerSeriesRing(QQ, 'q')
+check("vector", lambda: [vector(P, [Q, 1]), vector(P, [Q^2 + 1, SR(2)]), vector(P, [Q, 1])[0] == P.gen()])
+check("vector with v", lambda: vector(P, [v, 1]))
+check("vector times q", lambda: vector(P, [1, 2])*Q)
+check("q times vector", lambda: Q*vector(P, [1, 2]))
+check("vector plus symbolic", lambda: vector(P, [1, 2]) + vector([Q, 1]))
+def entry():
+    w = vector(P, [1, 2]); w[0] = Q
+    return w
+check("entry", entry)

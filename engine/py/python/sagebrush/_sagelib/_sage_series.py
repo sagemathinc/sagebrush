@@ -391,6 +391,14 @@ class SeriesRing_(_ParentMethods):
             sage: R({1: 1, 3: 2}), L({-1: 1})
             (t + 2*t^3, u^-1)
 
+        A symbolic expression converts by the ring's own variable, but one with a variable in it
+        doesn't mix with a series; a symbolic constant does (Sage refuses that)::
+
+            sage: S.<q> = QQ[[]]; S(SR.var('q')^2 + 1), q == SR.var('q'), q == SR.var('v')
+            (1 + q^2, False, False)
+            sage: q + SR(3)  # sagebrush only
+            3 + q
+
         Arguments beyond those are refused, as Sage's (they were dropped)::
 
             sage: for f in (lambda: L([1], 0, 4, 5), lambda: R([1], 2, prec=3)):

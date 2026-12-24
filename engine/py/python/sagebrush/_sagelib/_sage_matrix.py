@@ -4663,8 +4663,10 @@ def vector(*args):
     return v
 
 
-def _series_entry(R, x):
-    """x as an element of the power series ring R, or TypeError."""
+def _series_entry(R, x, convert=False):
+    """x as an element of the power series ring R, or TypeError. convert: x is an entry given for
+    R (vector(R, [q, 1])), so a symbolic q converts, as R(q) does; a factor or a summand must be
+    equal to its element of R, which a symbolic variable is not."""
     if isinstance(x, str):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     import _sage_ff
@@ -4676,7 +4678,8 @@ def _series_entry(R, x):
     except (TypeError, ValueError, ArithmeticError):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
-    if not (y == x if not isinstance(x, (list, tuple)) else True):
+    import _sage_series
+    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and _sage_series._is_symbolic(x)) else True):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return y
 
@@ -4702,12 +4705,12 @@ class SeriesVector(Vector):
 
     def __init__(self, R, entries):
         # (read boundedly, as Vector)
-        list.__init__(self, [_series_entry(R, x) for x in _bounded_list(entries)])
+        list.__init__(self, [_series_entry(R, x, True) for x in _bounded_list(entries)])
         self._ring = R
 
     def _same(self, other):
         if not isinstance(other, SeriesVector) or other._ring is not self._ring:
-            other = SeriesVector(self._ring, other)
+            other = SeriesVector(self._ring, [_series_entry(self._ring, x) for x in _bounded_list(other)])
         if len(other) != len(self):
             raise ArithmeticError("vectors of different lengths")
         return other
@@ -4792,7 +4795,7 @@ class SeriesVector(Vector):
     def __setitem__(self, i, x):
         if isinstance(i, slice):
             raise NotImplementedError("slice assignment in vectors over power series rings is not available in sagebrush yet")
-        list.__setitem__(self, i, _series_entry(self._ring, x))
+        list.__setitem__(self, i, _series_entry(self._ring, x, True))
 
     def _fixed_length(self, *args, **kwds):
         raise TypeError("a vector has a fixed length")
