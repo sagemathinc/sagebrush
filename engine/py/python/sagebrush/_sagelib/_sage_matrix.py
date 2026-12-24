@@ -2554,7 +2554,7 @@ class Matrix:
 
     def __rmul__(self, other):
         other = self._sr_number(other)
-        L, other = self._scalar_lift(other)
+        L, other = self._scalar_lift(other, "*", True)
         if L is not None:
             return other * L
         if isinstance(other, (list, tuple)):
