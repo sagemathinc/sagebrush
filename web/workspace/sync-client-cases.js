@@ -8434,51 +8434,66 @@ async function docKeyExact() {
 
 /** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
 async function rebuildWhilePulling() {
-  // (a live page asked for before a rebuild began, its answer come once the rebuild reads the log)
-  const tag = "a rebuild with a live page on its way", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb);
-  let c = null, hold = false, begun = false, held = [];
-  class Held extends WebSocket {
-    set onmessage(f) {
-      super.onmessage = (e) => {
-        const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
-        if (hold && m.t === "index") held.push(() => f(e)); else f(e);
-      };
+  // (a live page asked for before a rebuild began, its answer come once the rebuild reads the log; or one still being kept
+  // for a connection that ended, done once the rebuild reads the log on the next)
+  for (const late of ["on its way", "still being kept for the connection before"]) {
+    const tag = `a rebuild with a live page ${late}`, { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), index = W.confirmedIndex(b), way = late === "on its way";
+    let c = null, hold = false, begun = false, held = [], keep = false, keeping = false, open = null;
+    const gate = new Promise((ok) => { open = ok; });
+    class Held extends WebSocket {
+      set onmessage(f) {
+        super.onmessage = (e) => {
+          const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+          if (hold && m.t === "index") held.push(() => f(e)); else f(e);
+        };
+      }
     }
-  }
-  try {
-    for (const d of ["/o1", "/o2", "/o3"]) await a.mkdir(d);
-    await until(() => settled(a, ca));
-    for (const d of ["/o1", "/o2", "/o3"]) await seen(b, cb, d);
-    await stop(cb);
-    c = viewClient(b, { WebSocket: Held });
-    check(await until(() => settled(b, c)), `${tag}: (synced)`);
-    hold = true;
-    await a.mkdir("/new");
-    await until(() => settled(a, ca));
-    const head = (await serverOps(a)).all.at(-1).seq;
-    await ctl("notice", { head });
-    check(await until(() => held.length > 0), `${tag}: (the answer is held)`);
-    W.REBUILD.before = async (phase) => { if (phase === "log") begun = true; };
-    await new Promise((ok, no) => { const tx = b.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
-    c.kick();
-    check(await until(() => begun), `${tag}: (the rebuild is under way)`);
-    await sleep(300);
-    hold = false;
-    for (const f of held.splice(0)) f();
-    check(await until(async () => c.status.state === "synced" && (await settled(b, c)), 15_000), `${tag}: synced: ` + J([c.status, c.debug()]));
-    const gen = W.genPrefix(ns, (await metaGet(b.ws, `sync:${ns}:indexGen`)) ?? 0);
-    const keys = await new Promise((ok) => { const q = b.ws.transaction("syncIndex").objectStore("syncIndex").getAll(); q.onsuccess = () => ok(q.result.filter((r) => r.ns === gen).map((r) => r.key)); });
-    check(["/o1", "/o2", "/o3", "/new"].every((d) => keys.includes(d)), `${tag}: the new index has all the server has: ` + J(keys));
-    // (what it would have passed over still follows the other device)
-    await a.rename("/o1", "/renamed");
-    await until(() => settled(a, ca));
-    check(!!(await seen(b, c, "/renamed")) && !(await b.stat("/o1")), `${tag}: and a folder of before, renamed there, is renamed here`);
-  } finally {
-    W.REBUILD.before = before;
-    hold = false;
-    await stop(ca);
-    if (c) await stop(c);
-    await stop(cb);
+    try {
+      for (const d of ["/o1", "/o2", "/o3"]) await a.mkdir(d);
+      await until(() => settled(a, ca));
+      for (const d of ["/o1", "/o2", "/o3"]) await seen(b, cb, d);
+      await stop(cb);
+      c = viewClient(b, { WebSocket: Held, onIndex: async (page) => { if (keep && page.ops.length) { keep = false; keeping = true; await gate; } return index(page); } });
+      check(await until(() => settled(b, c)), `${tag}: (synced)`);
+      if (way) hold = true;
+      else keep = true;
+      await a.mkdir("/new");
+      await until(() => settled(a, ca));
+      const head = (await serverOps(a)).all.at(-1).seq;
+      await ctl("notice", { head });
+      check(await until(() => (way ? held.length > 0 : keeping)), `${tag}: (the page is held)`);
+      W.REBUILD.before = async (phase) => { if (phase === "log") begun = true; };
+      await new Promise((ok, no) => { const tx = b.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+      if (way) c.kick();
+      else {
+        hold = true;
+        c.conn.end("closed");
+      }
+      check(await until(() => begun && held.length > 0, 10_000), `${tag}: (the rebuild is under way)`);
+      // (one more after it, which a reading gone on from there would have, and nothing before)
+      await a.mkdir("/more");
+      await until(() => settled(a, ca));
+      open();
+      await sleep(200);
+      hold = false;
+      for (const f of held.splice(0)) f();
+      check(await until(async () => c.status.state === "synced" && (await settled(b, c)), 15_000), `${tag}: synced: ` + J([c.status, c.debug()]));
+      await seen(b, c, "/more");
+      const gen = W.genPrefix(ns, (await metaGet(b.ws, `sync:${ns}:indexGen`)) ?? 0);
+      const keys = await new Promise((ok) => { const q = b.ws.transaction("syncIndex").objectStore("syncIndex").getAll(); q.onsuccess = () => ok(q.result.filter((r) => r.ns === gen).map((r) => r.key)); });
+      check(["/o1", "/o2", "/o3", "/new", "/more"].every((d) => keys.includes(d)), `${tag}: the new index has all the server has: ` + J(keys));
+      // (what it would have passed over still follows the other device)
+      await a.rename("/o1", "/renamed");
+      await until(() => settled(a, ca));
+      check(!!(await seen(b, c, "/renamed")) && !(await b.stat("/o1")), `${tag}: and a folder of before, renamed there, is renamed here`);
+    } finally {
+      W.REBUILD.before = before;
+      hold = false;
+      open();
+      await stop(ca);
+      if (c) await stop(c);
+      await stop(cb);
+    }
   }
 }
 async function rebuildBehindLive() {

@@ -1061,6 +1061,8 @@ export class SyncClient {
       if (asked.after === this.cursor) return this.logPage(c, m.ops as Record<string, unknown>[], m.more);
       return this.pull(c);
     }
+    // (asked for further on than the index is now, a rebuild having put it back: what comes between is asked for first)
+    if (asked?.kind === "index" && asked.after > this.cursor) return this.pull(c);
     // (halted: nothing of a page applied, one asked for before the halt included; the index stays where it stopped.
     // Every halt notebooks go on under (a sealed op, the sealed log full) is set on this chain, so none is set while
     // a page is being applied)
@@ -1235,6 +1237,8 @@ export class SyncClient {
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
     if (this.opts.onIndex && ops.length) this.textsKick(c);
+    // (kept, but its connection is over: the place is the next one's)
+    if (this.conn !== c) return;
     this.cursor = last;
     c.reading = m.more;
     this.pullState = pullAfter;
@@ -2280,6 +2284,8 @@ export class SyncClient {
     const yieldNow = () => new Promise<void>((ok) => setTimeout(ok, 0));
     // (a live page being applied as it begins ends first: it moves the cursor and what is kept of the live index)
     await this.inChain(c, async () => {});
+    // (its announce answered meanwhile: done)
+    if (!c.rebuilding) return;
     for (;;) {
       if (this.conn !== c || this.stopped) return;
       let p = await passOf(this.w, c.ns);
@@ -2322,7 +2328,9 @@ export class SyncClient {
         if (await this.inChain(c, async () => {
           if ((await passOf(this.w, c.ns))?.phase !== "log") return false;
           if (!c.logMode) {
-            this.cursor = await passCursor(this.w, c.ns);
+            const at = await passCursor(this.w, c.ns);
+            if (this.conn !== c) return false;
+            this.cursor = at;
             c.logMode = true;
             c.discover = true;
           }
@@ -2375,7 +2383,11 @@ export class SyncClient {
    * the pass's cursor; the log's end moves the pass on to `capture`. */
   private async logPage(c: Conn, raw: Record<string, unknown>[], more: boolean) {
     const p = await passOf(this.w, c.ns);
-    if (!p || p.phase !== "log") return;
+    if (p?.phase !== "log") {
+      // (its last page was still being read on a connection before this one: on to the next phase)
+      c.logMode = c.discover = false;
+      return this.rebuildRun(c);
+    }
     const ops: IndexOp[] = [];
     let last = this.cursor;
     for (const o of raw) {
@@ -2400,6 +2412,7 @@ export class SyncClient {
       await stageEchoes(this.w, c.ns, p, staged);
     }
     if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], { prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor` });
+    if (this.conn !== c) return;
     this.cursor = last;
     if (!more) {
       c.logMode = false;
@@ -2433,7 +2446,14 @@ export class SyncClient {
       c.next = undefined;
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
       // of it here, the pages that came meanwhile were left, and the live index it replaced may have read further)
-      this.cursor = await cursorOf(this.w, c.ns);
+      const at = await cursorOf(this.w, c.ns), was = this.cursor;
+      if (this.conn !== c) return;
+      this.cursor = at;
+      // (then it isn't all read until it is there again)
+      if (was > at) {
+        c.target = Math.max(c.target, was);
+        c.unread = Math.max(c.unread ?? 0, was);
+      }
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
