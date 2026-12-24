@@ -538,7 +538,7 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
       const x = args[k], key = keys[k];
       all.push(key === null ? unboxValue(comp.fn.params[k].ty!, x, comp.exactInts) : typeof x === "bigint" && comp.exactInts ? x : unbox(key, x));
     }
-    const xs = all.length > 3 ? all.slice(1) : all;
+    const xs = all.length === 2 || all.length === 3 ? all : all.slice(1);
     const r = all.length === 2 ? run(c, all[1]) : all.length === 3 ? run(c, all[1], all[2]) : run(c, ...xs);
     if (counters?.exact) exactNaN(comp.fn, r, c.rk, args);
     if (spec && !always.on && (c.bigints || start)) {
