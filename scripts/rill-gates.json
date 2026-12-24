@@ -406,6 +406,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:weighted.mean": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:max": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

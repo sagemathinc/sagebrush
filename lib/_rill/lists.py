@@ -316,6 +316,7 @@ def _leaves(x):
     """x's atomic leaves in order, as (path of tags, vector), by an explicit stack; their total length, their
     highest type, whether any tag or name is present, and a bound on the names' characters."""
     leaves, total, top, any_name, chars = [], 0, "logical", False, 0
+    factors = others = 0
     stack = [(x, 0, 0)]  # (list, next element, the characters of the tags above it)
     while stack:
         lst, i, depth_chars = stack.pop()
@@ -332,6 +333,7 @@ def _leaves(x):
         if tag:
             any_name = True
         if v is NULL:
+            others += lst is x
             continue
         if isinstance(v, RList):
             stack.append((v, 0, tag_chars))
@@ -339,6 +341,13 @@ def _leaves(x):
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
         v = unmatched(v)
+        if v.attrs and "class" in v.attrs and "factor" in v.attrs["class"].data and \
+                set(v.attrs) <= {"names", "levels", "class"}:
+            # (its codes, beside anything but factors: vec/test_85 factor-beside-a-vector)
+            factors += 1
+            v = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
+        else:
+            others += 1
         if not plain(v):
             raise NotSupported("unlist() of a vector with attributes other than names")
         if names_of(v) is not None:
@@ -352,6 +361,8 @@ def _leaves(x):
         chars += k * (tag_chars + len(str(k)))
         if inner is not None:
             chars += sum(len(nm) for nm in inner.data if nm)
+    if factors and not others:
+        raise NotSupported("unlist() of nothing but factors")
     return leaves, total, top, any_name, chars
 
 

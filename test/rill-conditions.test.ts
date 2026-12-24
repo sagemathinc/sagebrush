@@ -207,7 +207,10 @@ def follow(s, out):
     return "".join(out)
 s, out = session()
 want = follow(s, out)
-bad, points = [], 0
+bad, points, skipped, dropped = [], 0, 0, []
+# (a tracer can raise where Python never looks for a signal, at a bare "try:" line: steps it leaves there are closed by a
+# later collector run, and Python drops an exception raised in that.  Such a point is passed over, for the next one)
+sys.unraisablehook = lambda u: dropped.append(u.exc_type)
 STEP = 7      # (each point takes 3 ms; every one was run when the first five programs were written: 16,597)
 for program in PROGRAMS:
     n = 0
@@ -238,6 +241,10 @@ for program in PROGRAMS:
         gc.enable()
         if left[0] > 0:
             break
+        if dropped == [KeyboardInterrupt] and got != "stopped":
+            dropped.clear()
+            skipped += 1
+            continue
         n += STEP - 1
         points += 1
         # (the cell ends: "stopped" is run_cell()'s KeyboardInterrupt; no handler, finally or next statement writes)
@@ -246,13 +253,65 @@ for program in PROGRAMS:
         after = follow(s, out)
         if after != want or got != "stopped" or more:
             bad.append([program[:30], n, got, more, state, after])
-print(json.dumps([want, points, bad[:4]]))
+print(json.dumps([want, points, bad[:4], skipped, [t.__name__ for t in dropped]]))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
-  const [want, points, bad] = JSON.parse(r.stdout);
+  const [want, points, bad, skipped, dropped] = JSON.parse(r.stdout);
   assert.equal(want, '[1] TRUE\n[1] NA\nWarning message:\nNAs introduced by coercion \nWarning message:\nIn m() : w1\n[1] 0\n[1] 1\n[1] "E"\n[1] 7\nError: later\n');
   assert.ok(points > 1500, String(points));
   assert.deepEqual(bad, []);
+  assert.ok(skipped <= 5, String(skipped));
+  assert.deepEqual(dropped, []);
+});
+
+// (the test above passes over a Stop that Python dropped, so it can't tell steps left to the collector from steps closed:
+// here each is kept, and must be closed as soon as the cell has stopped, with no collector run)
+test("Stop as a callback's step has given its next expression closes the steps at once", () => {
+  const r = spawnSync("python3", ["-I", "-B", "-c", `
+import gc, json, sys
+sys.path.insert(0, "lib")
+import _rill
+from _rill import eval as ev
+gc.disable()
+CODE = ev.Session._resume.__code__
+def at(n, program):
+    """Stop at the nth line of _resume() with its callback's steps begun and not over: whether they are closed then."""
+    left, held = [n], []
+    def line(frame, event, arg):
+        if event == "line":
+            steps = frame.f_locals["callback"].steps
+            if steps.gi_frame is not None and steps.gi_suspended:
+                left[0] -= 1
+                if left[0] == 0:
+                    sys.settrace(None)
+                    held.append(steps)
+                    raise KeyboardInterrupt
+        return line
+    _rill._SESSION = _rill.Session(lambda t: None, lambda t: None)
+    sys.settrace(lambda frame, event, arg: line if frame.f_code is CODE else None)
+    try:
+        _rill.run_cell(program)
+        got = "ended"
+    except KeyboardInterrupt:
+        got = "stopped"
+    finally:
+        sys.settrace(None)
+    return got, [s.gi_frame is None for s in held]
+rows = []
+for program in ("try(1, silent = TRUE)", "tryCatch(1, error = function(e) 2, finally = 3)", "sapply(1:2, function(i) i)"):
+    n = 1
+    while True:
+        got, closed = at(n, program)
+        if not closed:
+            break
+        rows.append([program, n, got, closed[0]])
+        n += 1
+print(json.dumps(rows))
+`], { cwd: ROOT, encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = JSON.parse(r.stdout) as [string, number, string, boolean][];
+  assert.equal(new Set(rows.map(([program]) => program)).size, 3);
+  assert.deepEqual(rows.filter(([, , got, closed]) => got !== "stopped" || !closed), []);
 });
 
 // (a minute of work for one core: in PARTS processes at once, each with a limit of its own, as a busy machine can need five times that)

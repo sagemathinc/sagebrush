@@ -936,6 +936,7 @@ def options(sess, call, args):
     if not args:
         raise NotSupported("listing every option with options()")
     from .base import _digits_integer, _digits_option
+    from .summary import options_changed
     _options_checked(args)
     for name, v in args:
         if name is None:
@@ -943,6 +944,7 @@ def options(sess, call, args):
         if name == "digits":
             sess.digits_set = True
             sess.options["digits"] = _digits_option(v, call, sess)
+            options_changed(sess)
         elif name == "expressions":
             from .base import _integer_scalar
             n, warning = _integer_scalar(v)
@@ -974,6 +976,7 @@ def options(sess, call, args):
                 sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
             sess.digits_set = True
             sess.options["scipen"] = used
+            options_changed(sess)
         elif name in ("width", "max.print"):
             if v is NULL:
                 raise RError("option '%s' cannot be deleted" % name, call)

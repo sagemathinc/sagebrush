@@ -8,8 +8,8 @@ test_4.R, test_5.R).
 
 Errors are RError (R's message and, if R names one, the call); a
 construct A1.1 doesn't evaluate yet is NotSupported, Rill's own message.
-Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
-name (design §8.1).
+Nothing here ends Stop (KeyboardInterrupt) or any exception it doesn't
+name (design §8.1): where one passes, the steps begun are closed, and it goes on.
 """
 
 import collections
@@ -53,7 +53,8 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
-                "lengths", "file.path", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
+                "lengths", "file.path", "make.unique", "intToUtf8", "dbinom", "pbinom", "qbinom", "dnorm",
+                "pnorm", "substr"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -95,12 +96,14 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
                 "sd": ("na.rm", "x")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq", "merge"} | CALLBACK_DOTS
+             "seq", "merge", "weighted.mean"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
                 "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                # (x, w, na.rm, however the call is written: stats/test_41 weighted-argument-order)
+                "weighted.mean": {"w", "na.rm"},
                 # (read in an order of its own, or never: df/test_89.R merge-reads-*)
                 "merge": {"y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups", "incomparables"},
                 # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
@@ -501,6 +504,8 @@ def settled(v):
             next(v.steps)
         except StopIteration as end:
             return end.value
+        finally:
+            v.steps.close()
     return v
 
 
@@ -631,6 +636,8 @@ class Session:
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
+        # (the digits and scipen that may be the last value printed's, as pairs: summary._num_str)
+        self.printed_options = {(7, 0)}
         # (the condition handlers established, innermost first, as (conditions.Handler, the rest) or None, and the
         # restarts likewise; the last error's text, geterrmessage())
         self.handlers = self.restarts = None
@@ -856,7 +863,7 @@ class Session:
             konts = Nested(self)
         else:
             konts = []
-        mode, val = "eval", None
+        mode, val, k = "eval", None, None
         depth0 = self.depth
         frame0 = self.frame
         self.stacks.append(konts)
@@ -936,8 +943,11 @@ class Session:
                             mode, expr, val = invocation(self, e, konts)
                         continue
                     if not konts:
+                        k = None
                         return val
-                    k = konts.pop()
+                    # (not konts.pop(): Stop can come as a call ends, before k is bound)
+                    k = konts[-1]
+                    del konts[-1]
                     kind = k[0]
                     if kind == "promise":
                         _, promise, self.frame = k
@@ -1156,6 +1166,7 @@ class Session:
                         if self.stacks[-1] is not konts:
                             from .jumps import abandon
                             abandon(self, konts)
+                        self._close_popped(k, konts)
                         err = RError(NESTED_TOO_DEEPLY)
                     if self._masked(konts):
                         err.pending = tuple(pending_calls(konts)) + (getattr(err, "pending", None) or ())
@@ -1180,7 +1191,13 @@ class Session:
                     at = self._catching(konts, jump.token)
                     mode, expr, val = self._transfer(jump, at or 0, _ONWARD if at is None else None, konts)
         finally:
-            self._discard(konts, 0)
+            try:
+                if k is not None or konts:
+                    self._end(k, konts)
+            finally:
+                if k is not None or konts:
+                    # (where another Stop came as that began; what is ended stays as it is)
+                    self._end(k, konts)
             self.frame = frame0
             self.depth = depth0
             self.stacks.pop()
@@ -1545,7 +1562,9 @@ class Session:
         found above stop goes on out of this evaluation."""
         uncaught = isinstance(signal, RError) and signal.target is None
         while len(konts) > stop:
-            k = konts.pop()
+            k = konts[-1]
+            if k[0] != "callback":
+                konts.pop()
             if k[0] == "closure":
                 _, frame, caller = k
                 exits, frame.exits = _Exits(frame.exits), []
@@ -1572,7 +1591,7 @@ class Session:
                     abandoned(k[3][0])
                 self.uncaught = signal if uncaught else None
                 try:
-                    self._discard_one(k)
+                    self._discard_one(k, konts)
                 finally:
                     # (an error kept would keep its frames' variables)
                     self.uncaught = None
@@ -1604,27 +1623,71 @@ class Session:
             return "return", None, v.handler.caught if isinstance(v, Caught) else v
         raise signal
 
-    def _discard(self, konts, stop):
-        while len(konts) > stop:
-            self._discard_one(konts.pop())
+    def _end(self, k, konts):
+        """End what an exception leaves of an evaluate(): k, the last it took off konts, and konts."""
+        try:
+            self._close_popped(k, konts)
+        finally:
+            self._discard(konts, 0)
 
-    def _discard_one(self, k):
+    def _discard(self, konts, stop):
+        """End konts down to stop, the innermost first, whatever comes in the clean-up of one of them (Stop, an error of
+        its own): that goes on when all are ended."""
+        try:
+            while len(konts) > stop:
+                k = konts[-1]
+                if k[0] != "callback":
+                    konts.pop()
+                self._discard_one(k, konts)
+        finally:
+            if len(konts) > stop:
+                self._discard(konts, stop)
+
+    def _discard_one(self, k, konts):
+        """End k, taken off konts; a callback is still its last (_close_last)."""
         if k[0] == "promise":
             _, promise, self.frame = k
             promise.forcing, promise.interrupted = False, True
         elif k[0] in ("environment", "eval_exit"):
             self.frame, self.scopes, self.data_columns = (k if k[0] == "environment" else k[1])[1:4]
         elif k[0] == "callback":
-            k[1].steps.close()
+            self._close_last(konts)
         self.depth -= 1
+
+    # Steps begun belong to konts, or to the code that takes them off it to go on with them or to end them.  Whichever
+    # has them closes them when an exception passes: left to Python's collector they would put back at any later time
+    # what they hold (handlers, reservations, the session's writers), and an exception then, Stop itself, would be lost.
+
+    @staticmethod
+    def _close_last(konts):
+        """Take the callback that konts ends with off it, then close its steps, which can write with konts as it is then
+        (timing.py)."""
+        steps = konts[-1][1].steps
+        try:
+            konts.pop()
+            steps.close()
+        finally:
+            # (where Stop came before the first close(); closed steps stay as they are)
+            steps.close()
+
+    @staticmethod
+    def _close_popped(k, konts):
+        """Close the steps of k, the last that evaluate() took off konts, when an exception came before _resume() had
+        them: not those that went on and are in konts again, whose turn comes there."""
+        if k is not None and k[0] == "callback" and not any(c[0] == "callback" and c[1] is k[1] for c in konts):
+            k[1].steps.close()
 
     def _masked(self, konts):
         """Whether konts run inside with()'s data, in a promise forced there too, which doesn't see it."""
         return bool(self.scopes) or any(k[0] == "environment" and k[2] for k in konts)
 
     def _resume(self, callback, value, konts):
+        going_on = False
         try:
             expr = callback.steps.send(value)
+            konts.append(("callback", callback))
+            going_on = True
+            return "eval", expr, None
         except StopIteration as end:
             self.depth -= 1
             if not callback.preserve_visibility:
@@ -1636,8 +1699,10 @@ class Session:
             closure, sequence, _, uncalled, crossed = jump.state or NO_JUMP
             state = closure or callback.frame_call, sequence, True, uncalled, crossed
             return self._loop_jump(jump.call, konts, jump.scope, state)
-        konts.append(("callback", callback))
-        return "eval", expr, None
+        finally:
+            # (steps that ended or raised are closed already; not where Stop came as they were put on konts)
+            if not going_on:
+                callback.steps.close()
 
     def _call_values(self, name, args, plan):
         if name in CALLBACK_DOTS:
