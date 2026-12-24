@@ -209,8 +209,13 @@ ok((await login(ADMIN, adminPw)).status === 303, "another address isn't locked b
   while (have() < SESSIONS_MAX) if (!cookieOf(await login(ADMIN, adminPw), SES)) break;
   ok(have() === SESSIONS_MAX && /too many devices/.test(await (await login(ADMIN, adminPw)).text()), "at the limit, another sign-in is refused");
   const back = await post("/auth/login", { email: ADMIN, password: adminPw, confirming: "tab", return: "/agents/" }, c1);
-  const c2 = cookieOf(back, SES);
+  let c2 = cookieOf(back, SES);
   ok(back.status === 303 && back.headers.get("location") === "/agents/" && !!c2 && have() === SESSIONS_MAX && (await sessionNow(c1)).status === 401 && (await sessionNow(c2!)).fresh_left_ms! > 13 * 60_000, "confirming in the tab at the limit: back to the page, confirmed, the session replaced");
+  // (the account's list of confirmed sign-ins names the browser, as the sign-in's own request did)
+  const named = await fetch(at("/auth/login"), { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: c2!, "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0" }, body: new URLSearchParams({ email: ADMIN, password: adminPw, confirming: "tab" }).toString() });
+  c2 = cookieOf(named, SES);
+  const listed = (await (await get("/api/share/fresh", c2)).json()) as { grants: { current: boolean; browser: string; factor: string }[] };
+  ok(listed.grants[0]?.current && listed.grants[0].browser === "Firefox on Linux" && listed.grants[0].factor === "password", "the list of confirmed sign-ins shows this browser by its name", listed.grants[0]);
   const odd = await post("/auth/login", { email: ADMIN, password: adminPw, confirming: "1" }, c2);
   ok(/too many devices/.test(await odd.text()) && (await sessionNow(c2!)).status === 200, "any other word there is an ordinary sign-in");
   // (back as it was: the sessions made here gone, the others' sign-ins untouched)

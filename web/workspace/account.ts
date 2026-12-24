@@ -160,7 +160,7 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
     }
     dlg.append(sec);
   }
-  dlg.append(activeGrants(document));
+  dlg.append(activeGrants(document, a.id));
   const foot = document.createElement("div");
   foot.className = "sbacct-foot";
   const done = document.createElement("button");

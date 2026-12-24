@@ -1373,7 +1373,7 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     const g1 = await reauth("user_01GRANTS", "session_01G1"), g2 = await reauth("user_01GRANTS", "session_01G2"), g3 = await reauth("user_01GRANTS", "session_01G3");
     const other = await reauth("user_01OTHERG", "session_01G4"), never = cookieOf(await callback(await login(""), "user_01GRANTS", "session_01G5"), "__Host-sb_session");
     const l = await list(g1);
-    ok(l.status === 200 && l.cc === "no-store" && l.b.grants.length === 3 && l.b.more === false && l.b.account === (await now1(g1)).b.account, `AG1 the account's three confirmed sign-ins are listed, and neither its ordinary one nor another account's (${JSON.stringify(l.b)})`);
+    ok(l.status === 200 && l.cc === "no-store" && l.b.grants.length === 3 && l.b.more === false && l.b.account === (await now1(g1)).b.account && l.b.account_id === (await now1(g1)).b.account_id, `AG1 the account's three confirmed sign-ins are listed, and neither its ordinary one nor another account's (${JSON.stringify(l.b)})`);
     ok(l.b.grants[0].current && l.b.grants.filter((g) => g.current).length === 1 && l.b.grants.every((g) => /^[0-9a-f]{32}$/.test(g.id) && !g.keys && g.left_ms > 13 * 60_000 && g.left_ms <= 15 * 60_000 && g.started_ago_ms >= 0 && Object.keys(g).join() === "id,current,keys,browser,factor,started_ago_ms,left_ms"), "AG1 this browser's first, each with its own times");
     ok(![g1, g2, g3].some((c) => JSON.stringify(l.b).includes(tok(c)) || JSON.stringify(l.b).includes(hashOf(c)) || l.b.grants.some((g) => hashOf(c).startsWith(g.id))), "AG1 no session's token nor its stored hash is told");
     ok(l.b.grants[0].id === createHash("sha256").update("fresh-auth-session:" + hashOf(g1)).digest("hex").slice(0, 32), "AG1 a row's id is made for this list alone");
@@ -1545,14 +1545,21 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const st1 = stateOf(await login("&reauth=1"));
   const forgedFresh = await fetchSite(mf, `/auth/callback?code=x&state=${st1.state}`, { headers: { cookie: signed({ ...st1, fresh: "72h" }).replace(/\.[0-9a-f]+$/, ".00") } });
   ok(forgedFresh.status === 400 && !cookieOf(forgedFresh, "__Host-sb_session"), `FA5 a state claiming 72h under a bad signature: refused, no session (${forgedFresh.status})`);
-  // the user agent at the grant, cut to 80 characters
-  {
+  // the browser at the grant: its name, as the list shows it, and never its user agent
+  for (const [i, [ua, name]] of [
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1", "Safari on iOS"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", "Chrome on Windows"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0", "Edge on Windows"],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0", "Firefox on macOS"],
+    ["U".repeat(2000), "A browser"],
+  ].entries()) {
     const b = await login("&reauth=1");
     const code = b64url(Buffer.from(Math.random().toString()));
-    fake.codes.set(code, { subject: "user_01REAUTH", sid: "session_01FUA", challenge: b.to.searchParams.get("code_challenge"), method: "Passkey" });
-    const r = await fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}`, { headers: { cookie: b.oauth, "user-agent": "U".repeat(200) } });
+    fake.codes.set(code, { subject: "user_01REAUTH", sid: "session_01FUA" + i, challenge: b.to.searchParams.get("code_challenge"), method: "Passkey" });
+    const r = await fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}`, { headers: { cookie: b.oauth, "user-agent": ua } });
     const row = await grantOf(cookieOf(r, "__Host-sb_session"));
-    ok(row?.fresh_ua === "U".repeat(80), `FA6 the grant's user agent, at most 80 characters (${row?.fresh_ua?.length})`);
+    const l = await (await fetchSite(mf, "/api/share/fresh", { headers: { cookie: cookieOf(r, "__Host-sb_session") } })).json();
+    ok(row?.fresh_ua === name && l.grants[0].current && l.grants[0].browser === name, `FA6 the grant's browser, kept and listed: ${name} (${row?.fresh_ua}, ${l.grants[0]?.browser})`);
   }
   // /auth/dev: 15 minutes
   const dv2 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa07" }) });

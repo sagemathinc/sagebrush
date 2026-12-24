@@ -20,7 +20,8 @@ import { canonEmail } from "./email.ts";
 import { makeOtp, makeVerifier, normalizeOtp, PASSWORD_MAX_BYTES, passwordProblem, verify } from "./password.ts";
 import { admitSignup, blocked, fail, succeeded, type Gate } from "./limits.ts";
 import { readBounded } from "./body.ts";
-import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
+import { browserOf } from "../../auth/fresh-grant.ts";
+import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, sha256Hex, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
 import { change, enable, finish, lock, OpRefused, promote, setLimit, type Actor, type OpKind, type Revoke } from "./machine.ts";
 
 export interface AuthDeps {
@@ -130,6 +131,11 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   const jar = cookiesOf(req);
   const pending = livePending(db, jar.get(PENDING));
   const sameOrigin = req.headers.get("origin") === deps.origin;
+  /** a new session's cookie; the session is given this browser's name, for the account's list of confirmed sign-ins */
+  const sessionCookie = (token: string) => {
+    db.query("UPDATE sessions SET fresh_ua = ? WHERE token_hash = ?").run(browserOf(req.headers.get("user-agent")) || null, sha256Hex(token));
+    return cookie(SESSION, token, SESSION_ABS_S);
+  };
 
   // ---- a pending session reaches only its change and its sign-out, whatever else the request carries
   if (pending && !(p === "/auth/change-password" || p === "/auth/logout")) {
@@ -190,7 +196,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     if (!v) return page("Create an account", `<p class="e">The site is busy. Try again in a moment.</p>`, 429);
     const s = signUp(db, { email, name: name || null, v });
     if (s === "exists") return SIGNUP("That email has an account here already. Sign in instead, or ask the site's admin to reset its password.", ret, was);
-    return go(ret ?? "/", [cookie(SESSION, s.token, SESSION_ABS_S)]);
+    return go(ret ?? "/", [sessionCookie(s.token)]);
   }
 
   if (p === "/auth/login" && m === "POST") {
@@ -227,7 +233,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     const s = issueSession(db, verified, confirming ? liveSession(db, jar.get(SESSION))?.hash : undefined);
     if (s === "stale") return changed();
     if (s === "cap") return LOGIN("This account is signed in on too many devices. Sign out of one first.", ret, confirming);
-    const signedIn = [cookie(SESSION, s.token, SESSION_ABS_S)];
+    const signedIn = [sessionCookie(s.token)];
     return confirming === "window" ? page("Confirmed", CONFIRMED, 200, signedIn) : go(ret ?? "/", signedIn);
   }
 
@@ -243,7 +249,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     if (!v) return CHANGE("The site is busy. Try again in a moment.", ret);
     const s = commitForcedChange(db, pending.hash, pending.account, pending.generation, v);
     if (!s) return go("/auth/login", [cookie(PENDING, "", 0, true)]);
-    return go(ret ?? "/", [cookie(PENDING, "", 0, true), cookie(SESSION, s.token, SESSION_ABS_S)]);
+    return go(ret ?? "/", [cookie(PENDING, "", 0, true), sessionCookie(s.token)]);
   }
 
   if (p === "/auth/password" && m === "POST") {

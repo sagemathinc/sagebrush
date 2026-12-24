@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../../test-port.mjs";
 import { confirmedPage, FRESH_CHANNEL } from "./confirmed.ts";
 import { ACCOUNT_HEADER as SERVER_HEADER, freshCovers, judge } from "./sensitive.ts";
-import { FRESH_CHOICES } from "./fresh-grant.ts";
+import { browserOf, FRESH_CHOICES } from "./fresh-grant.ts";
 import { Database } from "bun:sqlite";
 import { handleGrants } from "./active-grants.ts";
 import { ACCOUNT_HEADER, CHANNEL } from "../../auth-client/request.ts";
@@ -39,7 +39,7 @@ execFileSync("bun", ["build", join(site, "entry.ts"), "--outdir", site, "--entry
 const page = `<!doctype html><meta charset="utf-8"><title>dialog</title><div id="panel"></div><script type="module">
 import * as W from "/ws.js";
 window.openDialog = W.openDialog;
-window.account = () => W.openAccountDialog({ email: "a@example.org", id: "x" });
+window.account = () => W.openAccountDialog({ email: "a@example.org", id: ${JSON.stringify(A)} });
 window.draw = async () => {
   window.section?.dispose();
   localStorage.clear();
@@ -56,7 +56,7 @@ const db = new Database(":memory:");
 db.run("CREATE TABLE sessions (token_hash TEXT, account_id TEXT, kind TEXT, expires INTEGER, abs_expires INTEGER, reauth_ms INTEGER, fresh_until INTEGER, fresh_factor TEXT, fresh_ua TEXT)");
 const d1 = { prepare: (sql) => ({ bind: (...v) => ({ all: async () => ({ results: db.query(sql).all(...v) }), run: async () => ({ meta: { changes: db.query(sql).run(...v).changes } }) }) }) };
 const G = { off: false, ends: 0 };
-const grant = (h, account, kind, leftMs, factor, ua) => { const s = Math.floor(Date.now() / 1000); db.run("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [h, account, kind, s + 9e5, s + 9e5, Date.now() - 120_500, Date.now() + leftMs, factor, ua]); };
+const grant = (h, account, kind, leftMs, factor, ua) => { const s = Math.floor(Date.now() / 1000); db.run("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [h, account, kind, s + 9e5, s + 9e5, Date.now() - 120_500, Date.now() + leftMs, factor, browserOf(ua)]); };
 let origin, provider;
 const send = async (res, r) => { const h = Object.fromEntries(r.headers); res.writeHead(r.status, { "cross-origin-opener-policy": "same-origin", ...h }); res.end(Buffer.from(await r.arrayBuffer())); };
 const server = createServer((req, res) => void (async () => {
@@ -77,6 +77,7 @@ const server = createServer((req, res) => void (async () => {
     return send(res, Response.json({ state: "deleting" }, { status: 202 }));
   }
   if (p.startsWith("/api/share/fresh")) {
+    if (G.down && req.method === "GET") return send(res, new Response("", { status: 503 }));
     if (G.off) return send(res, new Response("", { status: 404 }));
     if (req.method === "POST") G.ends++;
     const r = await handleGrants(new Request("http://x" + req.url, { method: req.method, headers: req.headers, ...(body ? { body } : {}) }), p, { db: d1, id: S.who, account: hash(S.who), session: "h1", now: Date.now(), sha256Hex: async (s) => createHash("sha256").update(s).digest("hex") });
@@ -181,13 +182,13 @@ try {
   grant("h4", B, "workos", 899_000, "password", FF);
   const box = "document.querySelector('.sbacct-fresh')";
   const rows = () => ev(`[...${box}.querySelectorAll('li')].map((l) => l.textContent)`), said = () => ev(`${box}.querySelector('[role=status]').textContent`);
-  const openAccount = async () => { await ev("document.querySelector('dialog')?.close(), account(), undefined"); return until(() => ev(`!!${box} && !${box}.hidden`)); };
+  const openAccount = async () => { await ev("document.querySelector('dialog')?.close(), undefined"); await until(() => ev("!document.querySelector('dialog')")); await ev("account(), undefined"); return until(() => ev(`!!${box} && !${box}.hidden`)); };
   ok(await openAccount(), "account: the section is shown once read");
   const first = await rows();
   ok(JSON.stringify(first) === JSON.stringify(["Firefox on Linux (this browser)Confirmed 2 min ago (password), 14 min leftEnd now", "Safari on iOSConfirmed 2 min ago (passkey), 7 h 59 min leftEnd now", "A browser, keys pageConfirmed 2 min ago (Google), 59 min leftEnd now"]), "account: this account's three, this browser first", first);
   ok((await ev("window.bad")) === undefined, "account: a browser's own text is never markup");
   await ev(`${box}.querySelectorAll('li button')[1].click()`);
-  ok((await until(async () => (await rows()).length === 2)) && (await said()) === "Ended." && !(await rows()).some((r) => /Safari/.test(r)) && G.ends === 1, "account: End now ends that one, and the list is read again", [await rows(), await said()]);
+  ok((await until(async () => (await said()) === "Ended.")) && (await rows()).length === 2 && !(await rows()).some((r) => /Safari/.test(r)) && G.ends === 1, "account: End now ends that one, and the list is read again", [await rows(), await said()]);
   await click(/^End all$/, box);
   ok(/on every device/.test(await ev(`${box}.textContent`)) && G.ends === 1, "account: End all asks first");
   await click(/^Keep$/, box);
@@ -195,13 +196,36 @@ try {
   // (another account signs in in another tab: this list's End ends nothing of that one's)
   S.who = B;
   await click(/^End now$/, box);
-  ok((await until(async () => /signed in differently/.test(await said()))) && db.query("SELECT COUNT(*) n FROM sessions WHERE fresh_until IS NOT NULL").get().n === 3 && (await rows()).length === 2, "account: another account signed in meanwhile: nothing ended, the other's list not shown", [await said(), await rows()]);
+  ok((await until(async () => /Another account is signed in now/.test(await said()))) && db.query("SELECT COUNT(*) n FROM sessions WHERE fresh_until IS NOT NULL").get().n === 3 && (await rows()).length === 0, "account: another account signed in meanwhile: nothing ended, the other's list not shown", [await said(), await rows()]);
   S.who = A;
+  await openAccount();
   await click(/^End all$/, box);
   await click(/^End all$/, box);
   ok((await until(async () => (await said()) === "All ended.")) && (await rows()).length === 0 && /ask you to sign in again/.test(await ev(`${box}.textContent`)) && db.query("SELECT account_id FROM sessions WHERE fresh_until IS NOT NULL").all().map((r) => r.account_id).join() === B, "account: End all ends this account's, and says what comes next", await said());
+  // (another account signed in before the dialog opened: its list isn't shown under this one's name)
+  S.who = B;
+  await openAccount();
+  ok(/Another account is signed in now/.test(await said()) && (await rows()).length === 0 && (await ev(`${box}.querySelectorAll('button').length`)) === 0, "account: the list of another account than the dialog's isn't shown", [await said(), await rows()]);
+  S.who = A;
+  // (ended, and the list can't be read again just then: the row goes on the site's word)
+  grant("h1", A, "workos", 899_000, "password", FF);
+  await openAccount();
+  G.down = true;
+  await click(/^End now$/, box);
+  ok((await until(async () => (await said()) === "Ended.")) && (await rows()).length === 0 && /ask you to sign in again/.test(await ev(`${box}.textContent`)), "account: ended with no list after it: the row is gone", [await said(), await rows()]);
+  G.down = false;
+  // (the time goes on while the dialog is open: a grant whose time is up leaves, the focus with it to the title)
+  db.run("DELETE FROM sessions");
+  grant("h1", A, "workos", 61_500, "password", FF);
+  grant("h2", A, "workos", 2500, "passkey", SF);
+  await openAccount();
+  ok((await rows()).length === 2 && !!(await ev(`!!button(/^End all$/, ${box})`)) && /1 min left/.test((await rows())[0]), "account: (two, one about to end)", await rows());
+  await ev(`${box}.querySelectorAll('li button')[1].focus()`);
+  ok((await until(async () => (await rows()).length === 1)) && /less than a minute left/.test((await rows())[0]) && (await ev(`document.activeElement === ${box}.querySelector('h3')`)) && !(await ev(`!!button(/^End all$/, ${box})`)), "account: its time up, it leaves the list; the other's time went on", await rows());
   G.off = true;
-  await ev("document.querySelector('dialog')?.close(), account(), undefined");
+  await ev("document.querySelector('dialog')?.close(), undefined");
+  await until(() => ev("!document.querySelector('dialog')"));
+  await ev("account(), undefined");
   await sleep(200);
   ok(await ev(`${box}.hidden`), "account: a site without the list shows no section");
   await ev("document.querySelector('dialog')?.close(), undefined");

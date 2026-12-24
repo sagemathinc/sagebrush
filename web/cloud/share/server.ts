@@ -67,7 +67,7 @@ import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
-import { factorOf, freshChoice, FRESH_DEFAULT_MS, grantMs, type FreshChoice, type FreshFactor } from "../auth/fresh-grant.ts";
+import { browserOf, factorOf, freshChoice, FRESH_DEFAULT_MS, grantMs, type FreshChoice, type FreshFactor } from "../auth/fresh-grant.ts";
 import { confirmedPage, POPUP_ID } from "../auth/confirmed.ts";
 import { handleGrants } from "../auth/active-grants.ts";
 import { freshCovers, requireFresh } from "../auth/sensitive.ts";
@@ -705,15 +705,14 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
  * `signerSession`: a sign-in at the signer origin (SignerGate's context), whose session is a 'signer' one.
  */
 type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number; reauthUntil: number | null; fresh: FreshGrant; signerSession?: true } | { kind: "dev" };
-/** A re-authentication's grant as its callback decides it: the ms it gets, how the person signed in, and the browser. */
+/** A re-authentication's grant as its callback decides it: the ms it gets, how the person signed in, and the browser's name. */
 type FreshGrant = { ms: number; factor: FreshFactor; ua: string | null };
 /** The grant of a callback: the signed state's asked-for duration (none or not a choice: the default), as the sign-in's
  * method allows (fresh-grant.ts grantMs). It counts only for a re-authentication's session (the INSERTs' CASE). */
 function freshOf(asked: unknown, method: string | null, req: Request): FreshGrant {
   const choice: FreshChoice = (typeof asked === "string" && freshChoice(asked)) || "default";
   const factor = factorOf(method);
-  const ua = req.headers.get("user-agent");
-  return { ms: grantMs(choice, factor), factor, ua: ua ? ua.slice(0, 80) : null };
+  return { ms: grantMs(choice, factor), factor, ua: browserOf(req.headers.get("user-agent")) || null };
 }
 /** The SQL of a new session's fresh-auth columns, given its reauth_ms expression `r`, the grant's ms, factor and UA
  * parameters and its absolute end (seconds): fresh_until, fresh_ms, fresh_factor, fresh_ua, each NULL without a
