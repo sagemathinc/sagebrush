@@ -62,8 +62,10 @@ try {
   const waiting = new Map();
   let exceptions = [];
   let leaveAsked = 0;
+  let paused = null;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.method === "Fetch.requestPaused") { paused = m.params.requestId; return; }
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     // (the page's "leave this page?" on a reload: counted, and accepted)
@@ -123,6 +125,18 @@ try {
   await until(`!!${btn("New chat")} || true`);
   await ev(`(document.querySelector('dialog[open]')?.close(), true)`);
   ok("HT-button", await seen(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 10000), "a chat on the host has one in its header", await ev(`document.querySelector('.ht-open')?.outerHTML ?? "none"`));
+  // (hidden again while the terminal's script still loads: it stays hidden, and nothing is opened)
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-remote-terminal.js*" }] });
+  await press(`document.querySelector('.ht-open')`);
+  await until(`/Loading/.test(${said})`, 5000);
+  await press(`${D}.querySelector('.ht-hide')`);
+  for (let i = 0; i < 100 && !paused; i++) await sleep(50);
+  await send("Fetch.continueRequest", { requestId: paused });
+  await send("Fetch.disable");
+  await until(`performance.getEntriesByType('resource').some((e) => e.name.includes('sagebrush-remote-terminal.js'))`);
+  await sleep(700);
+  ok("HT-load-hidden", !!paused && await ev(`${D}.hidden && !${D}.querySelector('.ht-tab')`) && H.terms.list({ key: "" }).length === 0, "hidden while it loads: it stays hidden, and no shell is started");
+  ok("HT-button-hides", await ev(`(() => { const b = document.querySelector('.ht-open'), was = b.hidden; b.hidden = true; const d = getComputedStyle(b).display; b.hidden = was; return d; })()`) === "none", "with the terminal's styles in the page its button still goes where there's none");
   await press(`document.querySelector('.ht-open')`);
   ok("HT-open", await has(/^\$/m, 15000), "it opens the host's shell", await ev(text).catch(() => "?"));
   await line("echo a$((20+22))b; echo mypid=$$.");
@@ -181,6 +195,41 @@ try {
   await line("echo mypid=$$. cl''ean");
   ok("HT-replay", await has(/^mypid=\d+\. clean$/m) && !/[0-9]R|\?1;2c/.test(before) && (await pid()) === first, "what a program asked of the terminal before isn't answered again into the shell", { before, now: await ev(text) });
 
+  // ---- the same shell in another browser (stood in for at the host): one of them is in use
+  {
+    const other = { id: "other", key: "other-key", got: [], notify: (m, p) => { other.got.push([m, p]); return true; }, onClose: () => {} };
+    const typedBy = [], input = H.terms.input;
+    H.terms.input = function (v, id, data, ...r) { typedBy.push([v.id, Buffer.from(data).toString()]); return input.call(this, v, id, data, ...r); };
+    const answers = () => typedBy.filter(([v, d]) => v !== "other" && /\x1b\[\d+;\d+R/.test(d)).length, size = () => { const t = H.terms.terms.get("main"); return `${t.size.cols}x${t.size.rows}`; };
+    await H.terms.open(other, "main", { cols: 100, rows: 30 });
+    ok("HT-count", await seen(`(${said}) === "Open in 2 windows"`, 5000), "it says that it's open in two", await ev(said));
+    const mine = size();
+    H.terms.resize(other, "main", { cols: 101, rows: 31 });
+    const kept = size();
+    H.terms.resize(other, "main", { cols: 101, rows: 31 }, true);
+    await sleep(300);
+    // (the caret is still in this page's terminal, as it is with two browsers side by side)
+    H.terms.input(other, "main", Buffer.from("printf '\\033[6n'; echo que''ried\n"));
+    await has(/^queried/m);
+    await sleep(500);
+    ok("HT-one-answers", mine !== "101x31" && kept === mine && size() === "101x31" && answers() === 0, "a program asks where the cursor is while the other one is in use: this page doesn't answer", { mine, kept, now: size(), typedBy });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(600);
+    ok("HT-size-kept", size() === "101x31", "…nor does its window's size become the shell's", size());
+    await key("Enter", "Enter", 13);
+    await sleep(500);
+    ok("HT-size-used", size() !== "101x31" && size() !== mine, "typed in here, it has this page's size", size());
+    await line("printf '\\033[6n'; echo ask''ed2");
+    await has(/^asked2/m);
+    await sleep(500);
+    ok("HT-answers", answers() === 1, "…and this page answers", typedBy.slice(-6));
+    await key("Enter", "Enter", 13);
+    H.terms.input = input;
+    H.terms.close(other, "main");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    ok("HT-count-1", await seen(`(${said}) === ""`, 5000), "the other one gone, it says nothing", await ev(said));
+  }
+
   // ---- a title is text, and nothing written makes an element
   await line("printf '\\033]0;<img src=x onerror=boom()>\\007'; echo '<b id=evil>x</b>'");
   ok("HT-text", await has(/<b id=evil>/) && await seen(`${D}.querySelector('.ht-tab').title === "<img src=x onerror=boom()>"`) && await ev(`!document.querySelector('#evil') && !${D}.querySelector('img')`), "output and titles are shown as text");
@@ -196,6 +245,28 @@ try {
   await has(/^\$/m);
   await line("pwd");
   ok("HT-folder", await has(new RegExp(`^${join(home, "proj")}$`, "m")), "it starts in that folder", await ev(text));
+  // (a reload: the folder's shell is there again, by its tab beside the shell, and from the folder's menu)
+  await line("KEPT=pre''sent");
+  await sleep(300);
+  const reload = async () => { await ev(`(window.before = 1, true)`); await send("Page.reload"); await until(`window.before === undefined && document.readyState === "complete"`); await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000); };
+  await reload();
+  await press(`document.querySelector('.ht-open')`);
+  ok("HT-back-tab", await seen(`${D}?.querySelectorAll('.ht-tab').length === 2 && ${D}.querySelector('.ht-tab[aria-selected=true]').textContent === "Terminal on lab box"`, 15000), "after a reload a folder's shell is back beside the host's", await ev(`${D}?.innerText ?? ""`));
+  await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
+  await line("echo st=$KEPT.");
+  ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
+  await reload();
+  await until(`!!${row}`, 15000);
+  await ev(`(${row}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
+  await until(`!!${here1}`, 5000);
+  await press(`(${here1}.closest('button') ?? ${here1})`);
+  await until(`!!${D}?.querySelector('.ht-body')`, 15000);
+  await has(/^st=present\./m);
+  await line("echo again=$KEPT.");
+  ok("HT-back-menu", await has(/^again=present\./m) && H.terms.list({ key: "" }).filter((t) => t.kind === "folder").length === 1, "…and Terminal here on that folder finds it, starting no other", await ev(text));
+  await press(`document.querySelector('.ht-open')`);
+  await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
+  await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
   {
     await more("End this shell");
     ok("HT-end", await seen(`/^(Ended|The shell ended: ended by the person)/.test(${said})`) && H.terms.list({ key: "" }).length === 1, "End this shell ends it on the host, and only it", await ev(said));
@@ -211,6 +282,34 @@ try {
   await line("echo mypid=$$.");
   await until(`/^mypid=\\d/m.test(${text})`);
   ok("HT-new", (await pid()) !== first && (await ev(said)) === "", "New shell starts one", await ev(text));
+  {
+    // (End pressed on a slow link; meanwhile that shell ended and another browser started the next: that one goes on)
+    const other = { id: "other", key: "other-key", notify: () => true, onClose: () => {} }, run = () => H.terms.terms.get("main")?.run, was = run();
+    link.ms = 1200;
+    await more("End this shell");
+    await sleep(200);
+    H.terms.endOne({ key: "" }, "main");
+    await H.terms.open(other, "main", { cols: 100, rows: 30 });
+    const next = run();
+    await sleep(2600);
+    link.ms = 60;
+    ok("HT-late-end", !!next && next !== was && run() === next && !H.terms.terms.get("main").over, "End arrives late, for a shell that's over: the one started since goes on", { was, next, now: run() });
+    ok("HT-late-said", await seen(`/ended by the person/.test(${said})`), "…and the page says how its own ended", await ev(said));
+    H.terms.endOne({ key: "" }, "main");
+    // (the answer to the opening never comes: what's typed then is for a shell that may be over by the next)
+    link.ms = 400;
+    await press(btn("New shell", D));
+    for (let i = 0; i < 100 && !run(); i++) await sleep(20);
+    cut();
+    await line("echo QUE''UED");
+    ok("HT-unsure", await seen(`/^Not typed/.test(${said})`, 5000), "typed while it isn't known which shell it's for: it says it isn't typed", await ev(said));
+    H.terms.endOne({ key: "" }, "main");
+    link.ms = 60; link.down = false;
+    ok("HT-unsure-open", await has(/^\$/m, 25000), "…then the shell opens", await ev(text));
+    await sleep(700);
+    ok("HT-unsure-not", !/QUE/.test(await ev(text)), "…without it", await ev(text));
+    await ev(`(${D}.querySelector('.ht-body:not([hidden]) textarea').focus(), true)`);
+  }
   // (one that ended while the page couldn't know: typing meant for it isn't given to another)
   cut();
   await seen(`/reconnecting/.test(${said})`);
