@@ -3628,20 +3628,7 @@ class _SymbolicRing:
             [u is real]
             sage: forget()
         """
-        if len(names) == 1 and isinstance(names[0], (list, tuple)):
-            names = tuple(names[0])
-        if len(names) == 1 and isinstance(names[0], str):
-            names = names[0].replace(",", " ").split()
-        if kw.get("n") is not None:
-            # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
-            # declared. Checked before anything is bound.)
-            import operator as _operator
-            if len(names) != 1:
-                raise ValueError("cannot specify n for multiple symbol names")
-            count = _operator.index(kw["n"])
-            if count <= 0:
-                raise ValueError("the number of variables should be a positive integer")
-            names = tuple("%s%d" % (names[0], k) for k in range(count))
+        names, many = _var_names(names, kw)
         _check_var_names(names)
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -3651,7 +3638,7 @@ class _SymbolicRing:
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
-        return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
+        return vs if many else vs[0]
 
     def _latex_(self):
         return "\\text{SR}"
@@ -5399,6 +5386,32 @@ def _check_var_names(names):
 _DECLARED_SYMBOLS = set()
 
 
+def _var_names(names, kw):
+    """The names var(*names, **kw) declares, and whether it gives a tuple: for a list or tuple of names, or a string
+    with a comma, of one name too, as Sage's."""
+    many = len(names) != 1
+    if len(names) == 1 and isinstance(names[0], (list, tuple)):
+        names, many = tuple(names[0]), True
+    elif len(names) == 1 and isinstance(names[0], str):
+        many = "," in names[0]
+        names = tuple(names[0].replace(",", " ").split())
+    if not names:
+        raise ValueError("You need to specify the name of the new variable.")
+    many = many or len(names) != 1
+    for option in ("n", "latex_name"):
+        if many and kw.get(option) is not None:
+            raise ValueError("cannot specify %s for multiple symbol names" % option)
+    if kw.get("n") is not None:
+        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+        # declared. Checked before anything is bound.)
+        import operator as _operator
+        count = _operator.index(kw["n"])
+        if count <= 0:
+            raise ValueError("the number of variables should be a positive integer")
+        names, many = tuple("%s%d" % (names[0], k) for k in range(count)), True
+    return names, many
+
+
 def var(*names, **kw):
     """var('x y') or var('x', 'y'): symbolic variables, also defined in __main__.
 
@@ -5409,20 +5422,7 @@ def var(*names, **kw):
         sage: a + b + c
         a + b + c
     """
-    if len(names) == 1 and isinstance(names[0], (list, tuple)):
-        names = tuple(names[0])
-    if len(names) == 1 and isinstance(names[0], str):
-        names = names[0].replace(",", " ").split()
-    if kw.get("n") is not None:
-        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
-        # declared. Checked before anything is bound.)
-        import operator as _operator
-        if len(names) != 1:
-            raise ValueError("cannot specify n for multiple symbol names")
-        count = _operator.index(kw["n"])
-        if count <= 0:
-            raise ValueError("the number of variables should be a positive integer")
-        names = tuple("%s%d" % (names[0], k) for k in range(count))
+    names, many = _var_names(names, kw)
     _check_var_names(names)
     _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -5435,12 +5435,39 @@ def var(*names, **kw):
     if kw.get("domain") in ("positive", "integer", "real", "complex"):
         for v in vs:
             assume(v, kw["domain"])
+    _bind_main(names, vs)
+    return vs if many else vs[0]
+
+
+# (a reactive Sage cell's _ names are its own: `_x` is the global `_cell_<key>_x`. A var() or function() called there
+# with such a name binds that: src/dataflow.ts, privateVars, calls it through _cell_func)
+_private = None
+
+
+def _cell_func(prefix, f):
+    """f as called in the cell whose _ names are kept with `prefix`; an f that isn't ours, as it is."""
+    if f is not var and f is not function:
+        return f
+
+    def call(*args, **kw):
+        global _private
+        was = _private
+        try:
+            _private = prefix
+            return f(*args, **kw)
+        finally:
+            _private = was
+    return call
+
+
+def _bind_main(names, values):
     import sys
     main = sys.modules.get("__main__")
     if main is not None:
-        for n, v in zip(names, vs):
+        for n, v in zip(names, values):
+            if _private is not None and (n == "__" or n[:1] == "_" and n[:2] != "__"):
+                n = _private + n
             setattr(main, n, v)
-    return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
 
 def _numeric_arg(a):
@@ -6884,11 +6911,9 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
     # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
     import sys
-    main = sys.modules.get("__main__")
-    if main is not None and sys._getframe(1).f_globals.get("__name__") == "__main__":
-        for n, f in zip(names, out):
-            if isinstance(n, str) and n.isidentifier():
-                setattr(main, n, f)
+    if _private is not None or sys._getframe(1).f_globals.get("__name__") == "__main__":
+        bound = [(n, f) for n, f in zip(names, out) if isinstance(n, str) and n.isidentifier()]
+        _bind_main([n for n, _ in bound], [f for _, f in bound])
     return out[0] if len(out) == 1 else tuple(out)
 
 
