@@ -7425,7 +7425,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds", "_spec", "_spec_box", "_subplot_at"):
+        for a in ("_grid", "_bounds", "_grid_cell", "_spec", "_spec_box", "_subplot_at"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -8869,6 +8869,7 @@ class Figure:
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
+        kw.pop("figure", None)  # (this one, as matplotlib's)
         return GridSpec(nrows, ncols, figure=self, **kw)
 
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
@@ -8938,6 +8939,8 @@ class Figure:
                 if k in spec:
                     raise ValueError("'%s' must not be defined both as parameter and as key in 'gridspec_kw'" % k)
                 spec[k] = v
+        if "figure" in spec:
+            raise TypeError("matplotlib.figure.FigureBase.add_gridspec() got multiple values for keyword argument 'figure'")
         from matplotlib.gridspec import _even_grid
         gs = self.add_gridspec(nrows, ncols, **spec) if spec else _even_grid(self, nrows, ncols)
         return self._subplots(gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw)

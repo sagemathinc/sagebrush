@@ -188,7 +188,7 @@ CALLS = {
     "Cell": lambda **k: table.Cell((0, 0), 1, 1, **k),
     "Cell.set_text_props": lambda **k: table.Cell((0, 0), 1, 1).set_text_props(**k),
     "GridSpec.update": lambda **k: gridspec.GridSpec(1, 1).update(**k),
-    "Grid.subplots": lambda **k: plt.figure().add_gridspec(1, 1).subplots(**k),
+    "GridSpec.subplots": lambda **k: plt.figure().add_gridspec(1, 1).subplots(**k),
     "SubplotSpec.subgridspec": lambda **k: plt.figure().add_gridspec(1, 1)[0].subgridspec(1, 1, **k),
     "FuncAnimation": lambda **k: animation.FuncAnimation(plt.figure(), lambda i: [], frames=1, **k),
     "ArtistAnimation": lambda **k: animation.ArtistAnimation(plt.figure(), [[]], **k),
@@ -249,7 +249,6 @@ for m in (animation, collections, colors, container, gridspec, image, legend, li
     for n, c in vars(m).items():
         if inspect.isclass(c) and not n.startswith("_") and c.__module__.split(".")[0] in ("matplotlib", "mpl_toolkits"):
             CLASSES.setdefault(n, c)
-CLASSES["Grid"] = gridspec.GridSpecBase  # (the base class of the two grids: _Grid here)
 
 UNEXPECTED = re.compile(r"unexpected keyword argument|has no property|multiple values for|is not recognized; valid keywords")
 
