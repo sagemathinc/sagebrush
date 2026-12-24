@@ -29,7 +29,7 @@ import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, isObject, joinNote, splitNote, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -2762,12 +2762,12 @@ export function createNotebook(root, opts = {}) {
       cell.drawnOver = null;
       if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
-      const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
+      const why = { module: st.note?.trim() || "an imported module changed", budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
       cls.add("stale");
       cell.staleWhy = st.why;
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
-      cell.time.textContent = "stale" + (st.why === "budget" || st.why === "manual" ? ": " + why : "") + est;
+      cell.time.textContent = "stale" + (st.why === "budget" || st.why === "manual" || (st.why === "module" && st.note) ? ": " + why : "") + est;
       cell.time.title = `Stale: ${why}. Run the cell to update it.`;
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
@@ -3100,8 +3100,11 @@ export function createNotebook(root, opts = {}) {
   function setText(cell, text) {
     cell.ta.value = text;
     cell.version = Object.freeze({ text: cell.ta.value });
+    fitNote(cell);
     cell.given = /\r/.test(text) ? text : null;
   }
+  // (its file's text, noted when that has other line ends (nbformat.js), goes with the text it was of)
+  const fitNote = (cell) => { cell.metadata = fitSource(cell.metadata, cell.ta.value); };
   // (a cell's text as saved: the editor ends every line in LF; a raw cell's is kept as it was given while it isn't edited)
   const textOf = (cell) => (cell.type === "raw" && cell.given?.replace(/\r\n?/g, "\n") === cell.ta.value ? cell.given : cell.ta.value);
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
@@ -3119,7 +3122,7 @@ export function createNotebook(root, opts = {}) {
     setText(cell, code);
     cell.ta.readOnly = locked();
     // (typing and execCommand edits: a new text version first)
-    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
+    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); fitNote(cell); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
     // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
     el.addEventListener("paste", (e) => takeImages(cell, e), true);
     el.addEventListener("drop", (e) => takeImages(cell, e), true);
@@ -4077,7 +4080,8 @@ export function createNotebook(root, opts = {}) {
   // m with sagebrush.figures set to f in its metadata (undefined: removed), and no empty metadata left; m itself unchanged
   function withFigures(m, f) {
     const { metadata, ...r } = m;
-    const md = { ...(metadata ?? {}) }, sb = { ...(md.sagebrush ?? {}) };
+    const md = { ...(metadata ?? {}) }, sb = isObject(md.sagebrush) ? { ...md.sagebrush } : {};
+    if (f === undefined && !("figures" in sb)) return m;
     if (f === undefined) delete sb.figures;
     else sb.figures = f;
     if (Object.keys(sb).length) md.sagebrush = sb;
@@ -4280,14 +4284,14 @@ export function createNotebook(root, opts = {}) {
   function snapshot() {
     return {
       ...meta, mode,
-      cells: cells().map((c) => ({
+      cells: fitCells(cells().map((c) => ({
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
-      })),
+      }))),
     };
   }
   // Changes (edits, cells added, moved or removed, new output) are reported
@@ -4673,7 +4677,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   function fill(cell, c) {
-    cell.metadata = c.metadata ?? null;
+    cell.metadata = fitSource(c.metadata, cell.ta.value) ?? null;
     showManual(cell);
     // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
     //  them, #21909)
@@ -4736,7 +4740,8 @@ export function createNotebook(root, opts = {}) {
       const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
-      if ((idsGiven || renumber) && store && !store.readOnly) { lastJson = null; schedule(); }
+      // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
+      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
@@ -4745,14 +4750,16 @@ export function createNotebook(root, opts = {}) {
   // The notebook on screen, let go and opened again (an open that failed goes back to it), a save of it having failed
   // meanwhile (`f`): shown with what that save had, as if never left, merged with the store's `doc`. The failed save goes
   // on being one, now of this showing (`shown`), until a save of it is made or a copy kept: this page may not be the
-  // notebook's writer now, and then sends nothing.
+  // notebook's writer now, and then sends nothing. Not if the record has all of it by now, written by another: it is
+  // stored, and nothing is sent.
   function loadUnsaved(doc, s, { key, typed: was }, f) {
     const { baseRev: _b, ...sent } = withLateResult(key, f.sent), base = key.synced;
     load(sent, s);
     store = s;
     shown.synced = base;
-    if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) applyRemote(doc, true, true);
-    failed.set(shown, { ...f, st: s, seq: 0 });
+    let stored = false;
+    if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) stored = applyRemote(doc, true, true) && doc.rev !== undefined;
+    if (!stored) failed.set(shown, { ...f, st: s, seq: 0 });
     keepFailed();
     outstanding.add(shown);
     // (what `key` followed, this showing follows: once it is stored, an older text of those isn't sent again)
@@ -4761,6 +4768,12 @@ export function createNotebook(root, opts = {}) {
     busy.delete(key);
     leftSettled(key);
     typed = was;
+    if (stored) {
+      holds(shown);
+      leftSettled(shown);
+      Promise.resolve().then(() => { if (store === s && !failed.has(shown)) emit("saved", "saved"); });
+      return { ...doc, ...meta };
+    }
     lastJson = null;
     Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); } });
     return { ...doc, ...meta };
@@ -4846,7 +4859,9 @@ export function createNotebook(root, opts = {}) {
   // review's R2-DOC-F1: a second unrelated change restored an old value, an
   // unrelated change deleted a new cell).  Without keepLocal (a revert), the
   // incoming document replaces this one.
-  function applyRemote(doc, keepLocal = true, fromConflict = false) {
+  // `record`: the notebook's stored record, as its store tells it (never a merge or a take-back made here). Returns
+  // whether all that is shown now is in `doc`.
+  function applyRemote(doc, keepLocal = true, fromConflict = false, record = false) {
     const { cells: list, mode: m, rev, baseRev: _b, ...rest } = doc;
     // an older revision than the synced one (a late message) changes nothing
     if (keepLocal && rev !== undefined && shown.synced?.rev !== undefined && rev <= shown.synced.rev && !fromConflict) return;
@@ -4890,6 +4905,7 @@ export function createNotebook(root, opts = {}) {
         if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
+        if (c.metadata !== (rc.metadata ?? null)) dirty = true; // (an older page's file text, as below)
         prev = c.el;
         continue;
       }
@@ -4910,15 +4926,16 @@ export function createNotebook(root, opts = {}) {
       const baseMark = b ? sbOf({ metadata: JSON.parse(b.metadata) }).hostOutputs === true : null;
       // (TimeTravel's versions have none, and a replacement keeps this side's then; a synced copy leaves out an empty one)
       const named = "metadata" in rc || !!b;
-      if (named) {
-        const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
-        if (lm !== rm) {
-          if (b && b.metadata === rm) dirty = true;
-          else {
-            c.metadata = rc.metadata ?? null;
-            showManual(c);
-          }
-        }
+      // (the note of a file's line ends (nbformat.js) goes with the text it is of, not with the metadata's merge: an edit
+      //  there drops it, which is no change of the metadata)
+      if (named && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) {
+        const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
+        const theirs = JSON.stringify(rm);
+        const changed = JSON.stringify(lm) !== theirs, mine = changed && b && JSON.stringify(bm) === theirs; // (changed here only: kept)
+        const there = rc.code ?? "", note = b && (L === there ? bn === rn : b.code === there) ? ln : rn;
+        if (mine || note !== rn) dirty = true;
+        c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
+        if (changed && !mine) showManual(c);
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
@@ -4993,6 +5010,8 @@ export function createNotebook(root, opts = {}) {
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && named) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
+      const fit = fitSource(c.metadata, c.ta.value); // (an older page's edit, which kept the file's text: not kept here)
+      if (fit !== c.metadata) { c.metadata = fit; dirty = true; }
       if (c.el.previousElementSibling !== prev) {
         if (sameOrder) dirty = true;
         else prev ? prev.after(c.el) : cellsEl.prepend(c.el);
@@ -5000,7 +5019,7 @@ export function createNotebook(root, opts = {}) {
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
-        k.metadata = { ...(c.metadata ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
+        k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
       }
@@ -5031,11 +5050,17 @@ export function createNotebook(root, opts = {}) {
     // (a revert is not the store's document: the base stays until it is saved)
     if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
+    // (a save of it was refused, and what it had is in this record, written by another: no longer unsaved)
+    const stored = record && prior && rev !== undefined && !dirty && !shown.inflight, refused = stored && failed.has(shown);
+    if (refused) { failed.delete(shown); busy.delete(shown); shown.busyError = null; }
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
+    if (stored) holds(shown);
+    if (refused) { leftSettled(shown); guard(); emit("saved", "saved"); }
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
     emit("remote", doc);
+    return !dirty;
   }
   // Replace the cells with a document's (TimeTravel's revert): matched by id
   // and updated in place as for a change made elsewhere, but this one is a
@@ -5364,14 +5389,14 @@ export function createNotebook(root, opts = {}) {
     /** Files changed outside the notebook's cells (uploaded, deleted): the cells that read them rerun (the reactive notebook). */
     filesChanged(paths) { return reactive() && kernel.reactive ? kernel.reactive.filesChanged(paths) : Promise.resolve(null); },
     // (what each cell's last run read, by cell id: the Share dialog's runtime evidence, share-ux-plan r2 §2.1)
-    fileReads() { return reactive() && kernel.reactive ? new Map([...kernel.reactive.files].map(([id, io]) => [id, [...io.reads]])) : new Map(); },
+    fileReads() { return reactive() && kernel.reactive ? new Map([...kernel.reactive.files].map(([id, io]) => [id, [...(io.found ?? io.reads)]])) : new Map(); },
     /**
      * Each code cell's output key, time from root, whether a widget moved
      * since it ran, and how many files its last run, and those of the cells
      * it depends on, read (design/outputs.md):
      * {id: {key, ms, fromRoot, untimed, widget, reads}}, or null when the
      * notebook is not reactive.  A key is null for
-     * a cell with an error, or reading from one.
+     * a cell with an error or a missing file lookup, or reading from one.
      */
     async outputKeys() {
       const r = reactive() ? kernel.reactive : null;
@@ -5382,9 +5407,14 @@ export function createNotebook(root, opts = {}) {
       return Object.fromEntries(cells().filter((c) => c.type === "code").map((c) => {
         const { ms, untimed } = r.fromRoot(c.id);
         // (files read by it or by anything it depends on: its key doesn't say their bytes, SEC-B88-2)
-        let reads = 0;
-        for (const a of r.graph.closure([c.id], { children: false })) reads += r.files.get(a)?.reads?.length ?? 0;
-        return [c.id, { key: keys.get(c.id) ?? null, ms: r.times.get(c.id) ?? null, fromRoot: ms, untimed, widget: r.widgetDriven.has(c.id), reads }];
+        let reads = 0, key = keys.get(c.id) ?? null;
+        for (const a of r.graph.closure([c.id], { children: false })) {
+          const io = r.files.get(a);
+          if (!io) continue;
+          reads += (io.found ?? io.reads).length;
+          if (io.found) key = null; // a missing path can appear: don't cache this output either
+        }
+        return [c.id, { key, ms: r.times.get(c.id) ?? null, fromRoot: ms, untimed, widget: r.widgetDriven.has(c.id), reads }];
       }));
     },
     /** Run cells (ids) and delete others as one action, then what depends on them (the reactive notebook; resolves to its report). */
@@ -5482,7 +5512,7 @@ export function createNotebook(root, opts = {}) {
       // (`clean`, from a store that asks rather than merges: nothing here was unsaved, so what is shown is the base, however
       //  it was saved (the dialog's Overwrite isn't one of this notebook's own saves: an older base made the text it wrote
       //  a conflict, kept in a second cell))
-      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d); }) ?? null;
+      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
       // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
       // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
       // CoCalc's Jupyter (plan-exact-only r1): nothing to say)

@@ -341,7 +341,9 @@ class _Dist:
         if self.discrete:
             raw = [np.asarray(x) for x in args]
             ra, rb = self._support_raw(*raw)
-            lo, hi = np.asarray(ra) + np.asarray(loc), np.asarray(rb) + np.asarray(loc)
+            # (times SciPy's scale, the int64 1: a narrow integer n and loc add without wrapping)
+            one = np.asarray(1)
+            lo, hi = np.asarray(ra) * one + np.asarray(loc), np.asarray(rb) * one + np.asarray(loc)
         elif not self._specialized:
             ra, rb = self._support(*[np.asarray(x) for x in args])
             lo = np.asarray(loc) + np.asarray(scale) * ra
@@ -592,20 +594,20 @@ class rv_continuous(_Dist):
         shape, arrs = _flat(loc, scale, *args)
         loc, scale = arrs[:2]
         shp = arrs[2:]
-        ok = (scale > 0) & self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
+        ok = (scale > 0) & self._argcheck(*shp) & (loc == loc) & np.ones(loc.shape, dtype=bool)
         m, v, s, k = self._stats(*shp)
         res = []
-        for c in moments:
+        # (in this order, each once, whatever order moments has them in; with no valid parameters a nan for each
+        # letter: SciPy's)
+        for c in [c for c in "mvsk" if c in moments] if np.any(ok) else moments:
             if c == "m":
                 r = np.asarray(m, dtype=float) * scale + loc
             elif c == "v":
                 r = np.asarray(v, dtype=float) * scale * scale
             elif c == "s":
                 r = np.broadcast_to(np.asarray(s, dtype=float), loc.shape).copy()
-            elif c == "k":
-                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
             else:
-                continue
+                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
             r = np.where(ok, r, _NAN)
             res.append(_done(r, shape))
         return res[0] if len(res) == 1 else tuple(res)
@@ -1300,7 +1302,9 @@ class f_gen(rv_continuous):
         small = w <= 0.5
         cdf = np.where(small, _sc.betainc(dfn / 2, dfd / 2, np.where(small, w, 0.25)), _sc.betaincc(dfd / 2, dfn / 2, np.where(small, 0.25, c)))
         sf = np.where(small, _sc.betaincc(dfn / 2, dfd / 2, np.where(small, w, 0.25)), _sc.betainc(dfd / 2, dfn / 2, np.where(small, 0.25, c)))
-        return cdf, sf
+        # (nan at an infinite dfn or dfd, as SciPy's: w is no longer the finite distribution's)
+        bad = np.isinf(dfn) | np.isinf(dfd)
+        return (np.where(bad, _NAN, cdf), np.where(bad, _NAN, sf)) if np.any(bad) else (cdf, sf)
 
     def _cdf(self, z, dfn, dfd):
         return self._tails(z, dfn, dfd)[0]
@@ -1369,7 +1373,16 @@ class chi2_gen(rv_continuous):
         return 0.0, _INF
 
     def _logpdf(self, z, df):
-        return _sc.xlogy(df / 2 - 1, z) - z / 2 - _sc.gammaln(df / 2) - (_math.log(2) * df / 2)
+        out = _sc.xlogy(df / 2 - 1, z) - z / 2 - _sc.gammaln(df / 2) - (_math.log(2) * df / 2)
+        # (z not so small, itself or beside df, that halving it or their ratio loses digits: nothing cancels there)
+        big = (df >= 1e4) & np.isfinite(df) & (z > np.maximum(1e-290, 1e-290 * df)) & np.isfinite(z)
+        if np.any(big):
+            # (those terms, of size df log df, cancel to a few units near the mean; the density of P(df/2, z/2) in
+            # Temme's form, DLMF 8.12, doesn't form them)
+            from _special_ibeta import _gammainc_logdx
+            out = np.asarray(out, dtype=float)
+            out[big] = [_gammainc_logdx(a / 2, x / 2) - _math.log(2) for a, x in zip(df[big].tolist(), z[big].tolist())]
+        return out
 
     def _pdf(self, z, df):
         return np.exp(self._logpdf(z, df))
@@ -1698,14 +1711,18 @@ class rv_discrete(_Dist):
         shape, arrs = _flat(loc, *args)
         loc = arrs[0]
         shp = arrs[1:]
-        ok = self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
+        ok = self._argcheck(*shp) & (loc == loc) & np.ones(loc.shape, dtype=bool)
         m, v, s, k = self._stats(*shp)
         res = []
-        for c in moments:
-            r = {"m": np.asarray(m, dtype=float) + loc, "v": np.asarray(v, dtype=float) + 0 * loc,
-                 "s": np.asarray(s, dtype=float) + 0 * loc, "k": np.asarray(k, dtype=float) + 0 * loc}.get(c)
-            if r is None:
+        if not np.any(ok):
+            res = [_done(np.full(loc.shape, _NAN), shape) for _ in moments]  # (one for each letter: SciPy's)
+            moments = ""
+        # (in this order, each once, as SciPy's; only the mean moves with loc, an infinite one too, and a -0.0 of the
+        # others is 0.0)
+        for c, r in (("m", np.asarray(m, dtype=float) + loc), *[(c, np.asarray(r, dtype=float) + 0.0) for c, r in (("v", v), ("s", s), ("k", k))]):
+            if c not in moments:
                 continue
+            r = np.broadcast_to(np.asarray(r, dtype=float), loc.shape)
             res.append(_done(np.where(ok, r, _NAN), shape))
         return res[0] if len(res) == 1 else tuple(res)
 
@@ -1853,6 +1870,28 @@ def _cmp2(m, x, u, y):
     z = min(x, y)
     l, r = m << (x - z), u << (y - z)
     return (l > r) - (l < r)
+
+
+def _binom_logpmf(k, n, p):
+    """log C(n, k) p^k (1 - p)^(n - k) for 0 < k < n and 0 < p < 1 without the cancellation of terms of size
+    n log n (C. Loader, "Fast and accurate computation of binomial probabilities", 2000): with d = k - n p, formed
+    exactly and rounded once, it is k log(n p / k) + d plus (n - k) log(n (1 - p) / (n - k)) - d, each near the
+    mean as x (log(1 + u) - u), plus log(n / (2 pi k (n - k))) / 2 and Stirling's corrections"""
+    from _special import _log1pmx, _stirling_mu, _two_prod
+    m = n - k
+    c = 2.0 ** -60 if n > 1e290 else 1.0  # (the splitting of a huge n would overflow)
+    np_, err = (v / c for v in _two_prod(n * c, p))
+    d = (k - np_) - err
+
+    def mu(x):
+        if x >= 15:
+            return _stirling_mu(x)
+        return _math.lgamma(x) - ((x - 0.5) * _math.log(x) - x + _LOG_SQRT_2PI)
+
+    def dev(x, mean, d):
+        return x * _log1pmx(-d / x) if abs(d) < 0.25 * x else x * _math.log(mean / x) + d
+    return (dev(k, np_, d) + dev(m, n * (1 - p), -d) + mu(n) - mu(k) - mu(m)
+            + 0.5 * (_math.log(n / m) - _math.log(k)) - _LOG_SQRT_2PI)
 
 
 def _lanczos53(x):
@@ -2045,7 +2084,12 @@ class binom_gen(rv_discrete):
     def _logpmf(self, k, n, p):
         # (log C(n, k) exactly 0 at k = 0 and k = n, so a pmf of 1 there, p = 0 or 1, is exactly 1)
         logc = np.where((k == 0) | (k == n), 0.0, -np.log1p(n) - _sc.betaln(n - k + 1, k + 1))
-        return logc + _sc.xlogy(k, p) + _sc.xlog1py(n - k, -p)
+        out = logc + _sc.xlogy(k, p) + _sc.xlog1py(n - k, -p)
+        # (p so small that k log p is all there is: nothing cancels, and n p would lose digits)
+        big = (n >= 1000) & np.isfinite(n) & (k > 0) & (k < n) & (p > 1e-280) & (p < 1)
+        if np.any(big):
+            out[big] = [_binom_logpmf(*v) for v in zip(k[big].tolist(), n[big].tolist(), p[big].tolist())]
+        return out
 
     def _pmf(self, k, n, p):
         return np.exp(self._logpmf(k, n, p))
@@ -2178,7 +2222,7 @@ class binom_gen(rv_discrete):
         return random_state.binomial(n, p, size)
 
     def _support_raw(self, n, p):
-        return np.zeros_like(n), n
+        return np.zeros(np.shape(n), dtype=np.int64), n
 
 
 binom = binom_gen()

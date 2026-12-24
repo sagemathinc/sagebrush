@@ -80,8 +80,8 @@ for (const name of JOBS) {
   assert.deepEqual([w.jobs[name].needs].flat(), [ci.jobs[name].needs].flat(), `${name}: ci.yml's needs`);
   for (const m of JSON.stringify(w.jobs[name]).matchAll(/needs\.changes\.outputs\.(\w+)/g)) assert.ok(m[1] in w.jobs.changes.outputs, `${name} reads changes' output ${m[1]}`);
 }
-assert.deepEqual(w.jobs["node-tests"].strategy.matrix.shard, [1, 2, 3, 4, 5]);
-assert.ok(JSON.stringify(ci.jobs["node-tests"].steps).includes("matrix.shard }}/5"), "ci.yml still has five shards");
+assert.deepEqual(w.jobs["node-tests"].strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8]);
+assert.ok(JSON.stringify(ci.jobs["node-tests"].steps).includes("matrix.shard }}/8"), "ci.yml has eight shards");
 for (const [k, v] of Object.entries(w.jobs.changes.outputs)) assert.equal(v, `\${{ steps.paths.outputs.${k} }}`);
 
 // ---- the selection: a train's, from a merge commit that was pushed

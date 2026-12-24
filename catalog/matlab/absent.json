@@ -419,20 +419,6 @@
     ]
   },
   {
-    "name": "textscan",
-    "kind": "function",
-    "signature": "C = textscan(fileID, formatSpec)",
-    "summary": "Reads formatted fields from a text file or string into a cell array.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "fgetl line by line with strsplit and str2double, or regexp with 'tokens'.",
-    "tags": [
-      "files",
-      "text"
-    ]
-  },
-  {
     "name": "webread",
     "kind": "function",
     "signature": "data = webread(url)",
