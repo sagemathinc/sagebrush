@@ -503,6 +503,12 @@ class _FixedLength(list):
             Traceback (most recent call last):
             ...
             IndexError: slice assignment would change dimension
+            sage: x = polygen(QQ); v = vector([x, 1]); v[1] = 2; v[1].parent() is x.parent()
+            True
+            sage: v[1] = QuadraticField(2).gen()
+            Traceback (most recent call last):
+            ...
+            TypeError: Unable to coerce a to a rational
         """
         if self._immutable:
             raise ValueError("vector is immutable; please change a copy instead (use copy())")
@@ -641,6 +647,9 @@ class Vector(_FixedLength):
     def _converted(self, xs):
         """The entries xs in the base ring.  When only the entries tell the ring (_ring is None), it is the one where
         they meet, and a rational number may come beside integers."""
+        P = _polynomials_ring(self) if type(self) is Vector else None
+        if P is not None:
+            return [_mp()._converted(P, 0 if x is None else x) for x in xs]
         sa, R = _sa(), self._ring
         if R is None:
             R = self.base_ring()
@@ -685,22 +694,6 @@ class Vector(_FixedLength):
         # (an integral entry of a QQ vector is stored as an int: Sage hands
         # it out with parent QQ)
         return _qq_entry(x) if self._ring is _sa().QQ else x
-
-    def __setitem__(self, i, x):
-        """Set an entry; beside polynomials it is taken into their ring, and
-        refused where it isn't in it, as in Sage.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ); v = vector([x, 1]); v[1] = 2; v[1].parent() is x.parent()
-            True
-            sage: v[1] = QuadraticField(2).gen()
-            Traceback (most recent call last):
-            ...
-            TypeError: Unable to coerce a to a rational
-        """
-        P = _polynomials_ring(self) if type(self) is Vector else None
-        list.__setitem__(self, i, x if P is None else [_mp()._converted(P, a) for a in x] if isinstance(i, slice) else _mp()._converted(P, x))
 
     def __iter__(self):
         if self._ring is _sa().QQ:
