@@ -1218,9 +1218,8 @@ def _vector_ring(v):
         sage: matrix(GF(7), [[1, 2], [3, 5]])*v, v*matrix(GF(7), [[1, 2], [3, 5]]), v in v.parent()
         ((5, 6), (0, 5), True)
     """
-    R = _vec_base(v)
     if not _of_polynomials(v):
-        return R
+        return _vec_base(v)
     P = None
     for x in list.__iter__(v):
         S = _scalar_parent(x)
@@ -1511,6 +1510,8 @@ def _scalar_parent(s):
     Python int or bool: ZZ; float: RDF; complex: CDF; a Fraction: QQ; an
     element: its parent); None for anything else (matrices, vectors,
     lists, strings, None)."""
+    if type(s).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf") and hasattr(s, "parent"):
+        return s.parent()
     if s is None or isinstance(s, (list, tuple, str, dict, set)) or getattr(s, "_is_ffmatrix", False) or _vec_base(s) is not None:
         return None
     import _sage_matrix

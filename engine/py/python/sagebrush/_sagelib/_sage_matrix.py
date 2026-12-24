@@ -964,6 +964,8 @@ class Vector(list):
             return _sage_qqbar.QQbar
         if all(isinstance(x, int) for x in self):
             return sa.ZZ
+        if any(type(x).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf") and x.degree() > 0 for x in list.__iter__(self)):
+            return sa.SR  # (known without a conversion that fails, which is slow)
         try:
             [_F(x) for x in self]
             return sa.QQ
