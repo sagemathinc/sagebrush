@@ -379,9 +379,10 @@ export class BlockEditor {
     const { done } = this.steps, p = this.open && open ? done.at(-1) : undefined, end = x.at + x.del.length;
     this.steps.undone = [];
     this.open = open;
-    // (typed text that goes, by Backspace or typed over, is a step of its own, and so is what's typed after
-    //  it, as in the browser's own fields)
-    if (p && (own || (p.ins && !x.del)) && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
+    // (as in the browser's own fields: typed text that goes, by Backspace or typed over, begins a step of its own, and
+    //  what's typed next where it was goes on in it; only the first of that where nothing else is left)
+    if (p && !p.ins && !x.del && this.known === x.ins) this.open = false;
+    if (p && (own || !x.del) && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
     else if (p && !p.ins && !x.ins && end === p.at) { p.at = x.at; p.del = x.del + p.del; }
     else if (p && !p.ins && !x.ins && x.at === p.at) p.del += x.del;
     else done.push(x);

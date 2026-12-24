@@ -243,7 +243,7 @@ try {
     await run15b(async (see) => { await pick15(0, 7); await P.key("Delete", { windowsVirtualKeyCode: 46 }); await sleep(60); await see(); await press("z"); await see(); await press("z", true); await see(); }),
     await run15b(async (see) => { await back15(3); await P.send("Input.insertText", { text: "x" }); await sleep(60); await see(); for (let i = 0; i < 3; i++) { await press("z"); await see(); } }),
     await run15b(async (see) => { await pick15(4, 7); await P.send("Input.insertText", { text: "six" }); await sleep(60); await see(); await press("z"); await see(); })];
-  ok(JSON.stringify(gone15) === JSON.stringify([",one two,", "one x,one ,one two,", "one six,one two"]), "T15: typed text that was erased or typed over comes back with Undo", gone15);
+  ok(JSON.stringify(gone15) === JSON.stringify([",one two,", "one x,one two,,", "one six,one two"]), "T15: typed text that was erased or typed over comes back with Undo", gone15);
   // (an input method's: what it composed is one step, not its letters on the way; a selection it was over is back)
   const ime15 = await run15b(async (see) => {
     for (const x of ["n", "に", "にh", "日"]) await P.send("Input.imeSetComposition", { text: x, selectionStart: x.length, selectionEnd: x.length });
