@@ -33,6 +33,7 @@
   "test_special_limits.py",
   "test_special_logistic.py",
   "test_special_more.py",
+  "test_special_values.py",
   "test_spline_guides.py",
   "test_splines.py",
   "test_stats.py",

@@ -240,12 +240,28 @@ class _Dist:
         return _done(out, shape)
 
     def entropy(self, *args, **kwds):
+        """the entropy in nats: a continuous distribution's is the standard one's plus log(scale)"""
         from _scipy_rv import map_scalar
-        shape, ok, loc, scale, shp = self._parameters(args, kwds)
+        args, loc, scale = self._parse(args, kwds, not self.discrete)
+        # (what cannot be ordered or is not real is refused here: made a float64 below, it would lose its imaginary part
+        # or be read as text.  loc only has to equal itself)
+        for v in args:
+            v = np.asarray(v)
+            if v.dtype.kind == "c":
+                raise TypeError("'>=' not supported between instances of 'complex' and 'int'")
+            v > 0
+        scale = np.asarray(scale)
+        if scale.dtype.kind == "c":
+            raise TypeError("Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'")
+        scale > 0
+        loc = np.asarray(loc)
+        shape, (same, scale, *shp) = _flat(loc == loc, scale, *args)
+        ok = (same != 0) & (scale > 0) & self._argcheck(*shp)
         out = np.full(ok.shape, self.badvalue, dtype=float)
         if np.any(ok):
+            shp = [v[ok] for v in shp]
             h = map_scalar(self._entropy, *shp) if shp else self._entropy()
-            out[ok] = h + np.log(scale)
+            out[ok] = h + np.log(scale[ok])
         return _done(out, shape)
 
     def nnlf(self, theta, x):
@@ -706,7 +722,7 @@ class norm_gen(rv_continuous):
     name = "norm"
 
     def _entropy(self):
-        return .5 * (np.log(2*np.pi) + 1)
+        return _LOG_SQRT_2PI + 0.5
 
     def _pdf(self, z):
         return np.exp(-0.5 * z * z - _LOG_SQRT_2PI)
@@ -744,6 +760,22 @@ norm = norm_gen()
 
 # ------------------------------------------------------------------ Student's t
 
+# (t's entropy less the normal's: the coefficients of df^-16, ..., df^-1)
+_T_ENTROPY = (-929569 / 32, -929569 / 30, 5461 / 4, 38227 / 26, -691 / 8, -2073 / 22, 31 / 4, 155 / 18, -17 / 16,
+              -17 / 14, 1 / 4, 3 / 10, -1 / 8, -1 / 6, 1 / 4, 1.0)
+
+
+def _psi_half_step(x):
+    """psi(x + 1/2) - psi(x) for x > 0, without that difference's cancellation: DLMF 5.5.2's steps up to x >= 10, each a
+    positive term, then the derivative of DLMF 5.11.8's series for log Gamma(x + 1/2) - log Gamma(x)"""
+    s = 0.0
+    while x < 10:
+        s += 0.5 / (x * (x + 0.5))
+        x += 1
+    y = 1 / (x * x)
+    return s + 0.5 / x + y * (1 / 8 + y * (-1 / 64 + y * (1 / 128 + y * (-17 / 2048 + y * (31 / 2048 + y * (-691 / 16384 + y * (5461 / 32768 + y * (-929569 / 1048576))))))))
+
+
 class t_gen(rv_continuous):
     """Student's t with df degrees of freedom: its cdf by the incomplete beta
     function, I_(df/(df+x^2))(df/2, 1/2)/2 in the tails, and
@@ -756,11 +788,19 @@ class t_gen(rv_continuous):
     shapes = ("df",)
 
     def _entropy(self, df):
-        if df >= 100:
-            return (norm._entropy() + 1/df + df**-2./4 - df**-3./6
-                    - df**-4./8 + 3/10*df**-5. + df**-6./4)
-        a, b = df/2, (df+1)/2
-        return b*(_sc.digamma(b) - _sc.digamma(a)) + np.log(np.sqrt(df)*_sc.beta(a, .5))
+        # ((df+1)/2 (psi((df+1)/2) - psi(df/2)) + log(df)/2 + log B(df/2, 1/2); from df = 20 up its asymptotic series
+        # in 1/df (from DLMF 5.11.8's for log Gamma), whose next term is below 1e-16: the normal's entropy, exactly,
+        # at df = inf; 1/df alone below 1e-17)
+        n = float(df)
+        if n >= 20:
+            s = 0.0
+            for c in _T_ENTROPY:
+                s = (s + c) / n
+            return _LOG_SQRT_2PI + (0.5 + s)
+        if n > 1e-17:
+            x = n / 2
+            return (x + 0.5) * _psi_half_step(x) + 0.5 * np.log(n) + _sc.betaln(x, 0.5)
+        return 1 / n
 
     def _by_df(self, finite, normal, z, df):
         # (df = inf is the standard normal, its limit, as SciPy's; the other elements by the finite formulas)
