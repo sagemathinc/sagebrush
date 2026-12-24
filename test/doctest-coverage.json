@@ -51,7 +51,7 @@
   "_sage_real": 147,
   "_sage_rdf": 65,
   "_sage_series": 47,
-  "_sage_graph": 62,
+  "_sage_graph": 75,
   "_sage_sandpile": 108,
   "_sage_lie": 227,
   "_sage_crystals": 123,
@@ -81,5 +81,6 @@
   "_sage_ec_torsion": 10,
   "_parents": 11,
   "sagebrush.poly": 4,
-  "_sage_tower": 10
+  "_sage_tower": 10,
+  "_sage_ec_four": 2
 }

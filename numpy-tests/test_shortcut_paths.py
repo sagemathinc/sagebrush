@@ -394,3 +394,57 @@ big[:, ::2].flat = np.arange(70000.0)
 show("long strided runs", lambda: (big[0, -2:].tolist(), big[1, -2:].tolist(), big.sum()))
 big[:, ::2].flat = 3
 show("long strided runs, one value", lambda: (big[0, -2:].tolist(), big[1, -2:].tolist(), big.sum()))
+
+
+# arrays over a buffer's own bytes: swapped, misaligned, overlapping or read-only ones, left to the general case
+def over():
+    f = np.arange(1.0, 7.0)
+    yield ">f8", np.ndarray((5,), ">f8", bytearray(f.astype(">f8").tobytes()))
+    yield "odd f8", np.ndarray((5,), "f8", bytearray(b"\0" * 3 + f.tobytes()), offset=3)
+    yield "back f8", np.ndarray((5,), "f8", bytearray(f.tobytes()), offset=32, strides=(-8,))
+    yield "odd f4", np.ndarray((5,), "f4", bytearray(b"\0" + f.astype("f4").tobytes()), offset=1)
+    yield ">f4", np.array([1.5, 0.0, -2.5], ">f4")
+    yield ">i4", np.frombuffer(bytearray(np.arange(-2, 4).astype(">i4").tobytes()), ">i4")
+    yield "odd i8", np.ndarray((5,), "i8", bytearray(b"\0" * 5 + np.arange(6).tobytes()), offset=5)
+    yield "overlap", np.ndarray((5,), "i4", bytearray(range(24)), strides=(2,))
+    yield "2d >f8", np.ndarray((2, 3), ">f8", bytearray(f.astype(">f8").tobytes()))
+    yield "bytes", np.frombuffer(f.tobytes(), "f8", 5)
+
+
+def raw(name, f):
+    # (the result's byte order and bytes too)
+    def g():
+        r = f()
+        return (r.dtype.str, r.shape, r.tolist(), r.tobytes()) if isinstance(r, np.ndarray) else r
+    show(name, g)
+
+
+def after(make, change):
+    a = make()
+    change(a)
+    return a
+
+
+reads = {"copy": lambda a: a.copy(), "array": lambda a: np.array(a), "asarray f8": lambda a: np.asarray(a, "f8"), "a is": lambda a: np.asarray(a) is a,
+         "a[1]": lambda a: a[1], "a[[1, 0]]": lambda a: a[np.array([1, 0])], "a[>i4]": lambda a: a[np.array([1, -1], ">i4")], "take": lambda a: a.take(np.array([1, 0], ">i8")),
+         "wrap": lambda a: a.take(np.array([-7, 13], ">i8"), mode="wrap"), "clip mode": lambda a: a.take([-7, 13], mode="clip"), "a[a > 1]": lambda a: a[a > 1],
+         "flat[1:]": lambda a: a.flat[1:], "sum": lambda a: a.sum(), "max": lambda a: a.max(), "argmin": lambda a: a.argmin(), "any": lambda a: a.any(), "all": lambda a: np.all(a),
+         "cumsum": lambda a: a.cumsum(), "a + a": lambda a: a + a, "2 * a": lambda a: 2 * a, "a < 2": lambda a: a < 2, "add out": lambda a: np.add(a, a, out=np.zeros_like(a)),
+         "round": lambda a: np.round(a, 1), "clip": lambda a: np.clip(a, 1, 3), "astype f4": lambda a: a.astype("f4"), "astype >f8": lambda a: a.astype(">f8", casting="safe", copy=False),
+         "same_value": lambda a: a.astype("f4", casting="same_value"), "setdiff1d": lambda a: np.setdiff1d(a, a[:1]), "full_like": lambda a: np.full_like(a, 2), "dot": lambda a: np.dot(a, 2)}
+writes = {"flat = 1.5": lambda a: setattr(a, "flat", 1.5), "flat = list": lambda a: setattr(a, "flat", [1, 2]), "flat = a[::-1]": lambda a: setattr(a, "flat", a[::-1]),
+          "fill": lambda a: a.fill(3), "a[1:] = a[:-1]": lambda a: a.__setitem__(slice(1, None), a[:-1]), "a[:] = a[::-1]": lambda a: a.__setitem__(slice(None), a[::-1]),
+          "add out=a": lambda a: np.add(a, a, out=a), "add out=a[::-1]": lambda a: np.add(a, a, out=a[::-1])}
+for k, (name, _) in enumerate(over()):
+    make = lambda: list(over())[k][1]
+    for f in reads:
+        raw("%s: %s" % (name, f), lambda: reads[f](make()))
+    for f in writes:
+        raw("%s: %s" % (name, f), lambda: after(make, writes[f]))
+
+# a copy of a view in the other byte order holds that order's bytes, whatever writes it next
+for d in ("f8", "f4", "i4", "u2", "c16"):
+    make = lambda: np.arange(4).astype(d).view(">" + d).copy()
+    for f in ("flat = 1.5", "flat = list", "fill"):
+        if d[0] in "fc" or f != "flat = 1.5":
+            raw("view >%s copied: %s" % (d, f), lambda: after(make, writes[f] if f != "flat = list" else lambda a: setattr(a, "flat", [1, 2, 3, 4])))

@@ -1,34 +1,9 @@
-"""np.vectorize's object (NumPy 2.5.1, numpy/lib/_function_base_impl.py, BSD-3-Clause, see NOTICE.md). numpy imports this
-module at the first np.vectorize, so that a start of numpy loads none of its code."""
+"""The loop of np.vectorize over its arguments' elements (NumPy 2.5.1, numpy/lib/_function_base_impl.py, BSD-3-Clause, see
+NOTICE.md). numpy imports this module at the first call of a vectorize, so that a start of numpy loads none of its code."""
 import math as _math
-import re as _re
 
 import numpy as np
-from numpy import _builtins, _np, _NoValue, asarray, empty, ndarray
-
-_NAME = r"\w+"
-_ARGUMENT = r"\((?:%s(?:,%s)*)?\)" % (_NAME, _NAME)
-_ARGUMENTS = "%s(?:,%s)*" % (_ARGUMENT, _ARGUMENT)
-_SIGNATURE = "^%s->%s$" % (_ARGUMENTS, _ARGUMENTS)
-
-
-def _core_dims(signature):
-    signature = _re.sub(r"\s+", "", signature)
-    if not _re.match(_SIGNATURE, signature):
-        raise ValueError("not a valid gufunc signature: %s" % signature)
-    return [[tuple(_re.findall(_NAME, arg)) for arg in _re.findall(_ARGUMENT, side)] for side in signature.split("->")]
-
-
-def _add_sizes(sizes, arg, dims):
-    # (the sizes of one argument's core dimensions, its last ones, into sizes)
-    if not dims:
-        return
-    if arg.ndim < len(dims):
-        raise ValueError("%d-dimensional argument does not have enough dimensions for all core dimensions %r" % (arg.ndim, dims))
-    for dim, size in zip(dims, arg.shape[-len(dims):]):
-        if sizes.setdefault(dim, size) != size:
-            raise ValueError("inconsistent size for core dimension %r: %r vs %r" % (dim, size, sizes[dim]))
-
+from numpy import _builtins, _np, asarray, empty, ndarray
 
 # (the codes of a call's outputs: of the types an array of one always has)
 _CHARS = {float: "d", str: "U", _builtins.bool: "?", np.float64: "d", np.int64: "l"}
@@ -139,108 +114,20 @@ def _results(func, args, otypes):
     return tuple([_output(out, shape, t, axes) for out, t in zip(outs, otypes)])
 
 
-class vectorize:
-    def __init__(self, pyfunc=_NoValue, otypes=None, doc=None, excluded=None, cache=False, signature=None):
-        if pyfunc is not _NoValue and not callable(pyfunc):
-            raise TypeError("When used as a decorator, only accepts keyword arguments.")
-        self.pyfunc = pyfunc
-        self.cache = cache
-        self.signature = signature
-        name = getattr(pyfunc, "__name__", _NoValue)
-        if name is not _NoValue:
-            self.__name__ = name
-        self._doc = doc
-        self.__doc__ = getattr(pyfunc, "__doc__", None) if doc is None and pyfunc is not _NoValue else doc
-        if otypes is None:
-            pass
-        elif isinstance(otypes, str):
-            for char in otypes:
-                if char not in np.typecodes["All"]:
-                    raise ValueError("Invalid otype specified: %s" % char)
-        elif np.iterable(otypes):
-            # (a string or bytes dtype keeps only its kind)
-            otypes = [d.char if d.char in "SU" else d for d in map(np.dtype, otypes)]
-        else:
-            raise ValueError("Invalid otype specification")
-        self.otypes = otypes
-        self.excluded = set() if excluded is None else set(excluded)
-        self._in_and_out_core_dims = None if signature is None else _core_dims(signature)
+def elementwise(func, args, otypes, cache):
+    called = func
+    if otypes is None:
+        # (the number and types of the outputs from a call with the arguments' first elements, NumPy scalars; the
+        # loop calls the function for them again unless cache is true)
+        first = [_array(a) for a in args]
+        if _builtins.any([a.size == 0 for a in first]):
+            raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
+        outputs = func(*[a.flat[0] for a in first])
+        if cache:
+            cached = [outputs]
 
-    def __call__(self, *args, **kwargs):
-        if self.pyfunc is _NoValue:
-            return self._decorate(*args, **kwargs)
-        func, excluded = self.pyfunc, self.excluded
-        if kwargs or excluded:
-            names = [n for n in kwargs if n not in excluded]
-            inds = [i for i in range(len(args)) if i not in excluded]
-            the_args = list(args)
-
-            def func(*vargs):
-                for i, v in zip(inds, vargs):
-                    the_args[i] = v
-                kwargs.update(zip(names, vargs[len(inds):]))
-                return self.pyfunc(*the_args, **kwargs)
-            args = [args[i] for i in inds] + [kwargs[n] for n in names]
-        if self.signature is not None:
-            return self._with_signature(func, args)
-        return self._elementwise(func, args) if args else func()
-
-    def _decorate(self, pyfunc):
-        self.__name__ = pyfunc.__name__
-        self.pyfunc = pyfunc
-        self.__doc__ = getattr(pyfunc, "__doc__", None) if self._doc is None else self._doc
-        return self
-
-    def _elementwise(self, func, args):
-        otypes, called = self.otypes, func
-        if otypes is None:
-            # (the number and types of the outputs from a call with the arguments' first elements, NumPy scalars; the
-            # loop calls the function for them again unless cache is true)
-            first = [_array(a) for a in args]
-            if _builtins.any([a.size == 0 for a in first]):
-                raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
-            outputs = func(*[a.flat[0] for a in first])
-            if self.cache:
-                cached = [outputs]
-
-                def called(*vals):
-                    return cached.pop() if cached else func(*vals)
-            otypes = [_CHARS.get(type(v)) or asarray(v).dtype.char
-                      for v in (outputs if isinstance(outputs, tuple) else (outputs,))]
-        return _results(called, args, otypes)
-
-    def _with_signature(self, func, args):
-        ins, outs = self._in_and_out_core_dims
-        if len(args) != len(ins):
-            raise TypeError("wrong number of positional arguments: expected %r, got %r" % (len(ins), len(args)))
-        args = [_array(a) for a in args]
-        sizes = {}
-        for a, dims in zip(args, ins):
-            _add_sizes(sizes, a, dims)
-        shape = np.broadcast_shapes(*[a.shape[:a.ndim - len(dims)] for a, dims in zip(args, ins)])
-        args = [np.broadcast_to(a, shape + tuple(sizes[d] for d in dims)) for a, dims in zip(args, ins)]
-        nout, otypes, outputs = len(outs), self.otypes, None
-
-        def made(results):
-            return [empty(shape + tuple(sizes[d] for d in dims), t if t is not None else asarray(r).dtype)
-                    for dims, t, r in zip(outs, otypes or [None] * nout, results)]
-        for index in np.ndindex(*shape):
-            r = func(*[a[index] for a in args])
-            n = len(r) if isinstance(r, tuple) else 1
-            if n != nout:
-                raise ValueError("wrong number of outputs from pyfunc: expected %r, got %r" % (nout, n))
-            if nout == 1:
-                r = (r,)
-            if outputs is None:
-                for v, dims in zip(r, outs):
-                    _add_sizes(sizes, v, dims)
-                outputs = made(r)
-            for out, v in zip(outputs, r):
-                out[index] = v
-        if outputs is None:
-            if otypes is None:
-                raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
-            if _builtins.any(d not in sizes for dims in outs for d in dims):
-                raise ValueError("cannot call `vectorize` with a signature including new output dimensions on size 0 inputs")
-            outputs = made([None] * nout)
-        return outputs[0] if nout == 1 else tuple(outputs)
+            def called(*vals):
+                return cached.pop() if cached else func(*vals)
+        otypes = [_CHARS.get(type(v)) or asarray(v).dtype.char
+                  for v in (outputs if isinstance(outputs, tuple) else (outputs,))]
+    return _results(called, args, otypes)

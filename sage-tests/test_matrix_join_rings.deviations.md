@@ -6,7 +6,7 @@ The names are the test's: `Z1`, `Q3`, `G4u`, ... for 1 x 1 matrices, `X_1`, `K_1
 
 | Pairs | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
-| `Z1 augment ...`, `Z_1 augment ...` | converts the other entries to `ZZ`, else an error | over the ring where the two meet, as `stack` |
+| `Z1 augment ...`, `Z_1 augment ...`, the other ring of characteristic 0 | converts the other entries to `ZZ`, else an error | over the ring where the two meet, as `stack` |
 | GF(2) or Zmod(2) `augment` GF(2), GF(4) or `ZZ['t']` | converts the other entries to the binary ring, else an error | over the common ring, as `stack`; where there is none (rationals), converted as in Sage |
 | GF(4) `augment` ZZ, GF(2), Zmod(2) or `ZZ['t']` | `TypeError` | over the common ring, as `stack` |
 | `RR` or `CC` with `AA(2).sqrt()` | `1.41421356237309` | `1.41421356237310`: rounded correctly |
