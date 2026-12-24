@@ -90,6 +90,12 @@ def _sr_entry(x):
     return _symbolic_entry(x)
 
 
+def _sr_or_kept(x):
+    """_sr_entry(x); a fraction in several variables, which SR doesn't take
+    here, as it is."""
+    return x if type(x).__name__ == "MFraction" and not _ffmat()._coefficient_ring(x.parent()).characteristic() else _sr_entry(x)
+
+
 def _symbolic_entry(x):
     """x as an entry over SR (a number field's element by its embedding, a
     polynomial as an expression in its variable). An irrational algebraic
@@ -442,6 +448,43 @@ def _residue_divide(M, c, left=False):
     return M.solve_left(C) if left else C.solve_left(M)
 
 
+def _values_too(op):
+    """_sage_ffmat._values_too, which is loaded on the first failure."""
+    def f(self, other):
+        if type(self) is Vector and self._ring is None and not isinstance(other, (int, _F, list)) and _inexact_parent(other) is not None:
+            # (a real number times constants: a real vector)
+            self = _ffmat()._by_values(self, other)
+            if type(self) is not Vector:
+                return getattr(self, f.__name__)(other)
+        try:
+            r = op(self, other)
+            if r is not NotImplemented:
+                return r
+        except (TypeError, NotImplementedError):
+            pass
+        return _ffmat()._values_too(op)(self, other)
+    f.__name__, f.__qualname__, f.__doc__ = op.__name__, op.__qualname__, op.__doc__
+    return f
+
+
+def _reduced_times(v, c):
+    """The vector v over QQ times c, a polynomial, fraction or power series
+    over GF(q), with v reduced first (as beside an element of GF(q)); None
+    for any other v or c.
+
+    EXAMPLES::
+
+        sage: x = GF(7)['x'].gen(); v = vector(QQ, [1/2, 3]); x*v, v*(x + 1), vector(QQ, [2, 4])/x
+        ((4*x, 3*x), (4*x + 4, 3*x + 3), (2/x, 4/x))
+    """
+    if type(c).__name__ not in ("Polynomial_ff", "FractionFieldElement", "Series") or v.base_ring() is not _sa().QQ:
+        return None
+    B = _ffmat()._coefficient_ring(c.parent())
+    if B is None or not _ffmat()._mod_ring(B) or not B.is_field():
+        return None
+    return Vector(B(x) * c for x in list.__iter__(v))
+
+
 def _loose_residue(x, c):
     """Whether x is a vector or matrix of polynomials (_loose) and c a
     residue or an element of a finite field."""
@@ -540,6 +583,7 @@ class Vector(list):
     # vector arithmetic, as in Sage (a list would concatenate); with a
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
+    @_values_too
     def __add__(self, other):
         if _poly_scalar(other):
             return NotImplemented
@@ -551,6 +595,7 @@ class Vector(list):
             _different_degrees(self, other, "+")
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
+    @_values_too
     def __sub__(self, other):
         if _poly_scalar(other):
             return NotImplemented
@@ -602,28 +647,42 @@ class Vector(list):
             TypeError: unable to convert a to a rational
         """
         R = self._ring
-        if (R is not None and (R is _sa().QQ or R is _sa().ZZ)) or not isinstance(x, (int, _F, slice)):
+        if R is None and _ffmat()._nf()._loose(self):
+            # (polynomials, fractions or series, for which SR stands: their ring)
+            P = _ffmat()._vector_ring(self)
+            conv = (lambda t: t) if P is None else (lambda t: _ffmat()._converted(P, t))
+            x = [conv(t) for t in x] if isinstance(i, slice) else conv(x)
+        elif (R is not None and (R is _sa().QQ or R is _sa().ZZ)) or not isinstance(x, (int, _F, slice)):
             R = self.base_ring()
-            conv = (lambda t: _norm(_exact_entry(R, t))) if R is _sa().QQ or R is _sa().ZZ else _sr_entry if R is _sa().SR else (lambda t: t)
+            conv = (lambda t: _norm(_exact_entry(R, t))) if R is _sa().QQ or R is _sa().ZZ else _sr_or_kept if R is _sa().SR else (lambda t: t)
             x = [conv(t) for t in x] if isinstance(i, slice) else conv(x)
         list.__setitem__(self, i, x)
 
     def _over_scalar(self, c, op, left=False):
         """This vector over the ring where it meets the scalar c (Matrix's
         _over_scalar)."""
-        P = _ffmat()._scalar_ring(self.base_ring(), c, op)
-        if P is None or P is False and _ffmat()._nf()._loose(self):
-            return None  # (polynomials, for which SR stands: entry by entry)
+        f = _ffmat()
+        P = f._scalar_ring(self.base_ring(), c, op)
+        if P is None or P is False and f._nf()._loose(self):
+            # (polynomials, for which SR stands: entry by entry; constant
+            # ones beside an algebraic number, by their values)
+            S = f._scalar_parent(c)
+            v = f._constant_vector(self, S) if S is not None and f._ring_class(S) in ("AA", "QQbar") else None
+            return v if v is not None and v is not False else None
         if P is False:
             pair = (_sa().parent(c), self.parent()) if left else (self.parent(), _sa().parent(c))
             raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op,) + pair))
         return _sa().vector(P, list(self))
 
+    @_values_too
     def __mul__(self, other):
         # A vector times a linear function gives a componentwise MILP
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        r = _reduced_times(self, other)
+        if r is not None:
+            return r
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -673,9 +732,13 @@ class Vector(list):
             return w
         return _over_qq(w, self, other)
 
+    @_values_too
     def __rmul__(self, other):
         if isinstance(other, str):
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (type(other), self.parent()))
+        r = _reduced_times(self, other)
+        if r is not None:
+            return r
         if _poly_scalar(other):
             return self * other
         if getattr(self, "_ring", None) is _sa().SR:
@@ -690,7 +753,12 @@ class Vector(list):
             return w
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
+    @_values_too
     def __truediv__(self, other):
+        if type(other).__name__ in ("Polynomial_ff", "Series"):
+            r = _reduced_times(self, 1 / other)
+            if r is not None:
+                return r
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r
@@ -912,7 +980,8 @@ class Vector(list):
             return _AmbientZZ(len(self))
         if R is sa.QQ:
             return VectorSpace_QQ(len(self))
-        return _AmbientOther(R, len(self))
+        S = _ffmat()._vector_ring(self)
+        return _AmbientOther(R, len(self), S)
 
     def degree(self):
         """The number of entries.
@@ -2558,6 +2627,7 @@ class Matrix:
     def __neg__(self):
         return Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols())
 
+    @_values_too
     def __mul__(self, other):
         other = self._sr_number(other)
         L, other = self._scalar_lift(other)
@@ -3047,6 +3117,10 @@ class Matrix:
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
             import _sage_matrix_more
             return _sage_matrix_more.solve_over(self, B, check)
+        c = _ffmat()._constant_vector(B, _sa().ZZ)
+        if c is not None and c is not False:
+            # (constant polynomials: by their values)
+            return self.solve_right(c, check, extend=extend)
         if not isinstance(B, (Matrix, Vector)):
             f = _ffmat()
             if isinstance(B, (f.FFMatrix, f.FFVector)):
@@ -4262,6 +4336,12 @@ class FreeModule_:
             return True
         c = f._constant_vector(v, self._base)
         if c is not None:
+            if c is not False and self._base is _sa().ZZ and f._mod_ring(f._vec_base(c)):
+                # (residues, lifted)
+                try:
+                    c = vector([f._constant_of(x) for x in c])
+                except TypeError:
+                    return False
             return c is not False and c in self
         R = f._vec_base(v)
         if R is None or (f._mod_ring(R) and not (self._base is _sa().ZZ and _sa().is_prime(R.order()))):
@@ -4545,8 +4625,36 @@ class _AmbientZZ(FreeModule_):
 
 
 class _AmbientOther:
-    def __init__(self, R, n):
-        self._R, self._n = R, n
+    # (S: the ring of the entries, where SR stands for a ring that isn't recorded)
+    def __init__(self, R, n, S=None):
+        self._R, self._n, self._S = R, n, R if S is None else S
+
+    def __contains__(self, v):
+        """Whether v is a vector of this length over a ring that coerces into
+        this one's, or the integer 0.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; V = vector([x, 1]).parent()
+            sage: vector([x^2, x]) in V, vector(QQ, [1/2, 1]) in V, vector([x, 1, 1]) in V, 0 in V, [x, 1] in V
+            (True, True, False, True, False)
+        """
+        f = _ffmat()
+        if f._integral_zero(v):
+            return True
+        if f._vec_base(v) is None or len(v) != self._n:
+            return False
+        S = f._vector_ring(v)
+        if S is not None and f._coefficient_ring(S) is _sa().QQ and f._coefficient_ring(self._S) is _sa().ZZ:
+            # (polynomials over QQ with integer coefficients are in ZZ['x'], as Sage)
+            try:
+                return all(bool(f._converted(self._S, x) == x) for x in v)
+            except TypeError:
+                return False
+        try:
+            return S is not None and (S is self._S or f._meet_ring(S, self._S) == self._S)
+        except NotImplementedError:
+            return False
 
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
@@ -4883,11 +4991,11 @@ def vector(*args):
                 raise TypeError("unable to convert %s to an element of %r"
                                 % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))
         entries = conv
-    elif ring is sa.SR or type(ring).__name__ in ("PolynomialRing_", "PolynomialRing_ff_"):
+    elif ring is sa.SR or type(ring).__name__ in _ffmat()._OVER_COEFFICIENTS and type(ring).__name__ != "SeriesRing_":
         conv = []
         for x in entries:
             try:
-                conv.append(_sr_entry(x) if ring is sa.SR else ring(x))
+                conv.append(_sr_entry(x) if ring is sa.SR else ring(x) if isinstance(x, (int, _F, str)) or x is None else _sage_ffmat._converted(ring, x))
             except TypeError:
                 raise TypeError("unable to convert %s to an element of %r"
                                 % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))
@@ -4926,7 +5034,7 @@ def vector(*args):
     if ring is None and (v.base_ring() is sa.QQ or v and v.base_ring() is sa.ZZ):
         # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; and
         # vector([1, 2]) stays over ZZ: v[0] = 1/2 is refused, as Sage)
-        v._ring = v.base_ring()
+        v._ring = sa.QQ if any(isinstance(x, _F) for x in entries) else v.base_ring()
     if ring is sa.QQ or ring is sa.ZZ:
         if ring is sa.ZZ and any(not isinstance(x, int) for x in v):
             raise TypeError("no conversion of this rational to integer")

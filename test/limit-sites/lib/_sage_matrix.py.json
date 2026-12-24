@@ -300,6 +300,11 @@
   "owner": "coercion between rings",
   "reason": "Sage's own TypeError where two parents have no common one, or for an exponent None; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: _AmbientOther.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {
@@ -558,6 +563,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "An algebraic number that SR doesn't take stays an entry as it is."
+ },
+ "lib/_sage_matrix.py :: _values_too.f :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
  },
  "lib/_sage_matrix.py :: block_diagonal_matrix :: raise NotImplementedError(\"block_diagonal_matrix of other than matrices is not available in sagebrush yet\") #0": {
   "class": "coverage",

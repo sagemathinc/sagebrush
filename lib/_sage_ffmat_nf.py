@@ -4,8 +4,8 @@ and printing are the same whenever this loads."""
 import itertools
 from fractions import Fraction as _F
 
-from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _over, _rel_base,
-                         _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
+from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _complexified, _cross, _cyclo_meet, _entries, _nf_ring, _num_kind,
+                         _over, _rel_base, _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
 
 
 def _nf_meet(R, S, a, b):
@@ -218,6 +218,16 @@ def _nf_eq(x, y, R, S, rows, other):
         if _nf_unrelated(R, S):
             return False
         return all(_sage_nf._more()._embedded_eq(u, v) for u, v in zip(_entries(rows), _entries(other)))
+    K, N = (S, R) if _num_kind(R) else (R, S)
+    if _num_kind(N) and _nf_ring(K):
+        # (beside numerical entries: by the embedding, in the numerical ring, a complex one for a field
+        # that isn't real)
+        if not _sage_nf._nf_embedded(K):
+            return False
+        P = N if _num_kind(N)[0] or _sage_nf._more()._nf_real(K) else _complexified(N)
+        # (P converts no element of a field itself, but its symbolic value)
+        num = lambda x: P(_sr_entry(x) if type(x).__name__ == "NumberFieldElement" else x)
+        return all(bool(num(u) == num(v)) for u, v in zip(_entries(rows), _entries(other)))
     return None
 
 

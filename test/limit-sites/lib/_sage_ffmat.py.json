@@ -354,6 +354,16 @@
   },
   "owner": "Sage kernel"
  },
+ "lib/_sage_ffmat.py :: _converted :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError) as e: #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_ffmat.py :: _converted :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
  "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -388,6 +398,16 @@
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _join :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_ffmat.py :: _loose_pair :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
  },
  "lib/_sage_ffmat.py :: _matrix_exponent :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
   "class": "none",
@@ -435,6 +455,16 @@
   "owner": "python"
  },
  "lib/_sage_ffmat.py :: _rings_meet :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_ffmat.py :: _values_too.f :: except (TypeError, NotImplementedError) as e: #0": {
+  "class": "none",
+  "owner": "coercion between rings",
+  "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_ffmat.py :: _vector_ring :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion between rings",
   "reason": "the question where two rings meet, or whether a value converts, is answered 'no' or 'unknown' and the caller goes on; refuses nothing"

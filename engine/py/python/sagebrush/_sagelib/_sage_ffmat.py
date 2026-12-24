@@ -977,7 +977,12 @@ def _poly_meet(R, S):
     same variable; SR with SR; None when there is none."""
     from _sage_frac import _FractionField
     if S is _sa().SR or R is _sa().SR:
-        return _sa().SR
+        return _sa().SR if _rings_meet(R, S) else None
+    if R is _sa().QQ or S is _sa().QQ:
+        P = S if R is _sa().QQ else R
+        if isinstance(P, _FractionField) and _mod_ring(_coefficient_ring(P)):
+            # (1/2 is 4 in GF(7)(x))
+            return P
     rings = [X.ring() if isinstance(X, _FractionField) else X for X in (R, S)]
     names = {X.variable_name() for X in rings if _poly_ring(X)}
     if len(names) > 1:
@@ -992,7 +997,8 @@ def _poly_meet(R, S):
     # where it maps into them: QQ['x'] and QQ['y,w'] don't meet, as in Sage)
     if any(not _poly_ring(X) and _ring_class(X) is None and not _tower(X) and B != base
            for X, B in zip(rings, reversed(bases))):
-        return None
+        # (QQ['x'] goes into QQ['x,y'])
+        return _sum_ring(R, S)
     P = base[names.pop()]
     if not any(isinstance(X, _FractionField) for X in (R, S)):
         return P
@@ -1036,6 +1042,209 @@ def _tower(R):
     return m is not None and isinstance(R, m.NumberField_relative)
 
 
+def _sum_ring(R, S):
+    """The ring of 1 + 1 for the ones of R and S, or None: where rings meet
+    of which one isn't modelled here (polynomials in several variables,
+    their fractions, series)."""
+    if not _rings_meet(R, S):
+        return None
+    try:
+        return (R(1) + S(1)).parent()
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _constant_of(x):
+    """The value of a constant polynomial, fraction or series x, an element
+    of GF(q) or Z/n lifted to an int; any other x as it is.  TypeError where
+    x is not constant."""
+    name = type(x).__name__
+    if name == "Series":
+        if x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+            return _constant_of(x._c[0]) if x._c else 0
+    elif name in ("FractionFieldElement", "MFraction"):
+        n, d = _constant_of(x._num), _constant_of(x._den)
+        return n if d == 1 else _sa().QQ(n) / _sa().QQ(d)
+    elif name == "MPolynomial":
+        if x.is_constant():
+            return _constant_of(x.constant_coefficient())
+    elif name in _POLYNOMIALS:
+        if x.degree() <= 0:
+            return _constant_of(x[0])
+    elif isinstance(x, _ff.IntegerMod):
+        return int(x._v)
+    elif name == "FiniteFieldElement":
+        if not any(list(x._c)[1:]):
+            return int(x._c[0]) if x._c else 0
+    elif name == "Expression":
+        return _sa().QQ(x)
+    else:
+        return x
+    raise TypeError("%s is not a constant polynomial" % (x,))
+
+
+def _converted(P, x):
+    """x converted into the ring P of polynomials, fractions or series, as
+    Sage's P(x) does: a constant by its value, a polynomial by its
+    coefficients (lifted from GF(p)).
+
+    EXAMPLES::
+
+        sage: R.<x> = QQ[]; v = vector(R, [x, 1]); v[1] = GF(7)(3); v[0] = GF(7)['x'].gen() + 5; v
+        (x + 5, 3)
+        sage: v[1].parent() is R
+        True
+    """
+    if _scalar_parent(x) is P:
+        return x
+    try:
+        return P(x)
+    except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError) as e:
+        error = e
+    try:
+        name = type(x).__name__
+        if name in ("Polynomial", "Polynomial_ff", "Polynomial_nf") and x.degree() > 0 and _poly_ring(P):
+            g = P.gen()
+            y = P(0)
+            for c in reversed(x.list()):
+                y = y * g + P(_constant_of(c))
+            return y
+        if name == "FractionFieldElement" and (x._num.degree() > 0 or x._den.degree() > 0):
+            if x._den.degree() > 0 and type(P).__name__ != "_FractionField":
+                raise TypeError("the denominator is not constant")
+            return _converted(P, x._num) / _converted(P, x._den)
+        return P(_constant_of(x))
+    except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
+        raise TypeError("unable to convert %s to an element of %r" % (x, P)) from error
+
+
+def _values_too(op):
+    """The operator op of vectors and matrices; where the two operands don't
+    meet, a vector of constant polynomials or fractions among them is taken
+    by its values (a vector (1, 2) over QQ(x) times GF(7)(3) is (3, 6), as in
+    Sage)."""
+    def f(self, other):
+        try:
+            r = op(self, other)
+            if r is not NotImplemented or _scalar_parent(other) is None:
+                return r
+            error = None
+        except (TypeError, NotImplementedError) as e:
+            error = e
+        a, b = _by_values(self, other), _by_values(other, self)
+        if a is self and b is other:
+            if error is None:
+                return NotImplemented
+            raise error
+        r = getattr(a, f.__name__)(b)
+        if r is NotImplemented and error is not None:
+            raise error
+        return r
+    f.__name__, f.__qualname__, f.__doc__ = op.__name__, op.__qualname__, op.__doc__
+    return f
+
+
+def _by_values(v, other=None):
+    """A vector of constant polynomials or fractions as the vector of their
+    values, anything else as it is; beside other, a real or complex number,
+    vector or matrix, rational values of a number field are over QQ."""
+    if _vec_base(v) is None or other is not None and not _takes_values(v, other):
+        return v
+    c = _constant_vector(v, _sa().ZZ)
+    if c is None or c is False:
+        return v
+    if other is not None and _nf_ring(c.base_ring()) and _num_kind(
+            other.base_ring() if hasattr(other, "base_ring") and _scalar_parent(other) is None else _scalar_parent(other)) and all(x._is_rational() for x in c):
+        c = _sa().vector(_sa().QQ, [_sa().QQ(x) for x in c])
+    return c
+
+
+def _takes_values(v, other):
+    """Whether Sage takes a vector v of constants by its values beside other:
+    a scalar, vector or matrix over a ring of numbers or residues (but no
+    vector over AA), or a scalar in the variables of v."""
+    S = _scalar_parent(other)
+    if S is None:
+        Q = _vector_ring(other) if _vec_base(other) is not None else other.base_ring() if hasattr(other, "base_ring") else None
+        return Q is not None and _coefficient_ring(Q) is Q and _ring_class(Q) != "AA"
+    if _coefficient_ring(S) is S:
+        return True
+    P = _vector_ring(v)
+    return P is not None and _coefficient_ring(S) is not None and bool(_variables(P) & _variables(S))
+
+
+def _variables(R):
+    """The names of the variables of a ring of polynomials, fractions or series."""
+    R = R.ring() if type(R).__name__ == "_FractionField" else R
+    return set(map(str, R.variable_names() if hasattr(R, "variable_names") else [R.variable_name()]))
+
+
+def _of_polynomials(v):
+    """Whether v is a vector whose ring isn't recorded and that has entries
+    that are no numbers (polynomials, fractions, series): its base_ring() is
+    SR, or QQ when they are constant."""
+    from _sage_matrix import Vector
+    return type(v) is Vector and v._ring is None and _nf()._loose(v)
+
+
+def _vector_ring(v):
+    """The base ring of the vector v; for one of polynomials, fractions or
+    series, which reports SR, the ring where its entries meet (None when
+    they don't, or sagebrush doesn't model it).
+
+    EXAMPLES::
+
+        sage: R.<x> = GF(7)[]; v = vector([x + 1, 1]); v[1] = x; v
+        (x + 1, x)
+        sage: v = vector(R, [1, 2]); v == vector(GF(7), [1, 2]), v - vector(GF(7), [1, 1]), v*vector(GF(7), [3, 4])
+        (True, (0, 1), 4)
+        sage: matrix(GF(7), [[1, 2], [3, 5]])*v, v*matrix(GF(7), [[1, 2], [3, 5]]), v in v.parent()
+        ((5, 6), (0, 5), True)
+    """
+    R = _vec_base(v)
+    if not _of_polynomials(v):
+        return R
+    P = None
+    for x in list.__iter__(v):
+        S = _scalar_parent(x)
+        if S is None:
+            return None
+        if P is None or S is P:
+            P = S
+            continue
+        try:
+            P = _meet_ring(P, S)
+        except NotImplementedError:
+            return None
+        if P is None:
+            return None
+    return P
+
+
+def _loose_pair(u, v):
+    """The entries of the vectors u and v, one of them of polynomials,
+    fractions or series, in the ring where the two meet; False when they
+    don't meet, None for other vectors and rings that aren't modelled."""
+    SR = _sa().SR
+    if not (_of_polynomials(u) or _of_polynomials(v)):
+        return None
+    R, S = _vector_ring(u), _vector_ring(v)
+    if R is None or S is None:
+        return None
+    if R is SR or S is SR:
+        return None
+    if "AA" in (_ring_class(R), _ring_class(S)):
+        # (Sage has no map from polynomials to AA, or from AA to them)
+        return False
+    try:
+        P = _meet_ring(R, S)
+        if P is None:
+            return False
+        return [P(x) for x in u], [P(x) for x in v]
+    except (NotImplementedError, TypeError, ValueError, ArithmeticError):
+        return None
+
+
 def _meet_ring(R, S):
     """The ring where R and S meet, as _vector_pushout, towers of number
     fields included; None when there is none."""
@@ -1058,6 +1267,8 @@ def _meet_ring(R, S):
                 return (R(1) + S(1)).parent()
             except (AttributeError, TypeError):
                 pass
+        if None in classes:
+            return _sum_ring(R, S)
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
@@ -1090,7 +1301,8 @@ def _join(A, B, how, subdivide):
     """
     import _sage_matrix
     k = how == "stack"
-    R = _vec_base(B)
+    # (a vector of power series: its entries, as those of polynomials)
+    R = _sa().SR if isinstance(B, _sage_matrix.SeriesVector) else _vec_base(B)
     if R is not None:
         n = len(B)
         if k:
@@ -1104,7 +1316,15 @@ def _join(A, B, how, subdivide):
         B = (FFMatrix if isinstance(B, FFVector) else _sage_matrix.Matrix)(R, rows, n if k else 1)
     elif not _sage_matrix._is_any_matrix(B):
         raise TypeError("a matrix must be %s another matrix or a vector" % ("stacked with" if k else "augmented with"))
-    m = _joined(A, B, how)
+    try:
+        m = _joined(A, B, how)
+    except (TypeError, NotImplementedError):
+        v = _sage_matrix.Vector([x for r in B._rows for x in r])
+        c = None if R is None else _by_values(v, A)
+        if c is None or c is v:
+            raise
+        # (constant polynomials beside a ring that theirs isn't modelled with: by their values)
+        m = _join(A, c, how, False)
     if subdivide:
         m.subdivide(*(([A.nrows()], []) if k else ([], [A.ncols()])))
     return m
@@ -1118,6 +1338,20 @@ def _vector_matrix(v, column=False):
     if _is_ff(S):
         return FFMatrix(S, rows, n)
     return Matrix(S if _plain_base(S) else _sa().SR, rows, n)
+
+
+def _symbolic_or_kept(x):
+    """x as an entry over SR; a fraction or series that SR doesn't take by
+    its value when it is constant, else as it is."""
+    try:
+        return _symbolic_entry(x)
+    except TypeError:
+        if type(x).__name__ not in ("MFraction", "FractionFieldElement", "Series"):
+            raise
+    try:
+        return _symbolic_entry(_constant_of(x))
+    except TypeError:
+        return x
 
 
 def _joined(A, B, how):
@@ -1176,7 +1410,7 @@ def _joined(A, B, how):
         _admit_size(P, m, n)
     else:
         _shape(m, n)
-    into = _symbolic_entry if P is _sa().SR else P
+    into = _symbolic_or_kept if P is _sa().SR else P
     keep = [M.base_ring() is P and not _loose(M) for M in (A, B)]
     rows = [[list(r) if same else [into(x) for x in r] for r in M._rows] for M, same in zip((A, B), keep)]
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
@@ -1410,6 +1644,15 @@ def _coerced_eq(x, y):
     # (a matrix and a vector, or different shapes: no common parent)
     if kind != b[0] or len(rows) != len(b[2]) or ncols != b[3]:
         return False
+    if kind == "vector" and kind == b[0]:
+        p = _loose_pair(x, y)
+        if p:
+            return all(bool(u == v) for u, v in zip(*p))
+        u, v = _by_values(x), _by_values(y)
+        if u is not x or v is not y:
+            return _coerced_eq(u, v)
+        if p is False:
+            return False
     if R is b[1] or R == b[1]:
         # (over SR, an algebraic number that SR doesn't take beside an
         # expression; polynomials and the like compare as they are)
@@ -1479,7 +1722,7 @@ def _vec_base(v):
     return None
 
 
-_POLYNOMIALS = frozenset(("Polynomial", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
+_POLYNOMIALS = frozenset(("Polynomial", "Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
 
 
 def _constant_vector(v, K):
@@ -1521,6 +1764,10 @@ def _vector_op(u, v, op):
         u, v, r = _nf()._nf_vector_op(u, v, op)
         if r is not None:
             return r
+    p = _loose_pair(u, v) if len(u) == len(v) else None
+    if p:
+        u, v = map(_nf()._plain, p)
+        return u.cross_product(v) if op == "cross" else u + v if op == "+" else u - v if op == "-" else u * v
     R, S = _vec_base(u), _vec_base(v)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
@@ -1939,6 +2186,7 @@ class FFVector:
     # (with another vector: in the ring where their base rings meet, the
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage)
+    @_values_too
     def __add__(self, o):
         if _vec_base(o) is None:
             return NotImplemented
@@ -1960,6 +2208,7 @@ class FFVector:
     def __neg__(self):
         return self._kept(FFVector(self._base, [-a for a in self._e]))
 
+    @_values_too
     def __sub__(self, o):
         if _vec_base(o) is None:
             return NotImplemented
@@ -2042,6 +2291,7 @@ class FFVector:
         P = _scalar_parent(o)
         return P is not None and _ring_class(P) is None
 
+    @_values_too
     def __mul__(self, o):
         if _nf_base(self._base):
             import _sage_matrix
@@ -2073,6 +2323,7 @@ class FFVector:
             return NotImplemented
         return self._kept(FFVector(self._base, [a * c for a in self._e]))
 
+    @_values_too
     def __rmul__(self, o):
         """o * self for a scalar o of the base ring (an integer).
 
@@ -3046,6 +3297,7 @@ class FFMatrix:
             return self._uncoerced(o, "-", True) if p is None else p
         return q + (-self)
 
+    @_values_too
     def __mul__(self, o):
         """self * o.  Over GF(q) and Z/n, an operand over another of these
         rings meets this one where Sage's coercion meets them (_meet,
@@ -3119,6 +3371,14 @@ class FFMatrix:
         n = len(self._rows) if left else self._ncols
         if _nf_ring(self._base):
             v = _nf()._nf_view(v)
+        elif len(v) == n and _of_polynomials(v):
+            P = _vector_ring(v)
+            if P is not None and P is not _sa().SR:
+                # (a vector of polynomials: entry by entry, in the ring where the two meet)
+                P = _meet_ring(self._base, P)
+                if P is not None:
+                    from _sage_matrix import Matrix
+                    return Matrix(_sa().SR, [[P(x) for x in r] for r in self._rows], self._ncols), _nf()._plain([P(x) for x in v])
         B = _vec_base(v)
         P = _vector_pushout(self._base, B) if len(v) == n else None
         if P is None:
@@ -3592,6 +3852,10 @@ class FFMatrix:
             (1)
         """
         from _sage_matrix import Matrix
+        c = None if _num_kind(self._base) else _constant_vector(b, self._base)
+        if c is not None and c is not False:
+            # (constant polynomials: by their values)
+            b = c
         S = b.base_ring() if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)
         # (the right-hand side's size first, as Sage: zip dropped equations,
         # so a short b was solved as if the missing entries did not exist)
@@ -3886,6 +4150,10 @@ class FFMatrix:
             return _sa().matrix(R, self._rows)
         if _is_ff(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
+        elif type(R).__name__ in _OVER_COEFFICIENTS:
+            # (polynomials and fractions: a matrix of them)
+            from _sage_matrix import Matrix
+            return Matrix(_sa().SR, [[R(x) for x in r] for r in self._rows], self._ncols)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
 
     def lift(self):
@@ -4883,7 +5151,8 @@ class FFVectorSpace:
             return True
         c = _constant_vector(v, self._base)
         if c is not None:
-            return c is not False and c in self
+            # (Sage has no map from polynomials to AA)
+            return c is not False and _ring_class(self._base) != "AA" and c in self
         if isinstance(v, FFVector):
             if len(v) != self._n:
                 return False
@@ -5238,7 +5507,8 @@ class FFSubspace(FFVectorSpace):
             return True
         c = _constant_vector(v, self._base)
         if c is not None:
-            return c is not False and c in self
+            # (Sage has no map from polynomials to AA)
+            return c is not False and _ring_class(self._base) != "AA" and c in self
         R = _vec_base(v)
         if R is None or isinstance(v, FFMatrix) or len(v) != self._n:
             return False

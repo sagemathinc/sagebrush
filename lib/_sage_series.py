@@ -1847,6 +1847,10 @@ class Series:
         return o + (-self)
 
     def __mul__(self, o):
+        if type(o).__name__ in ("Vector", "SeriesVector", "FFVector"):
+            # (the vector's product, entry by entry: its entries are no
+            # coefficients of a series)
+            return o.__rmul__(self)
         o = _symbolic_factor(self._R, o)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
