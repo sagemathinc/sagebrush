@@ -1,0 +1,277 @@
+{
+ "cases": [
+  {
+   "id": "length-method-as-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "length-method-eapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "rebinds-as-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-eapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-element",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5\n"
+  },
+  {
+   "id": "rebinds-element-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y \n1 2 \n"
+  },
+  {
+   "id": "rebinds-list-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "rebinds-unsorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "rebinds-super",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-by-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "makes-another",
+   "status": 1,
+   "stderr": "Error in as.list.environment(e, sorted = TRUE) : \n  attempt to set index 2/2 in SET_VECTOR_ELT\nCalls: as.list -> as.list.environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "removes-another",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "removes-and-makes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"c\"\n"
+  },
+  {
+   "id": "rebinds-hidden",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 0\n $ c: num 3\n[1] 2\n"
+  },
+  {
+   "id": "rebinds-hidden-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 7\n"
+  },
+  {
+   "id": "changes-elsewhere",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\nList of 2\n $ a: num 1\n $ b: num 1\nList of 2\n $ a: num 1\n $ b: num 1\n[1] 1\n"
+  },
+  {
+   "id": "changes-inner-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-no-hash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rebinds-no-hash-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "rebinds-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ b: num 1\n $ x: num 1\n $ y: num 2\n"
+  },
+  {
+   "id": "length-method-top",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "ops-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "ops-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "math-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "summary-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "dollar-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "subset-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "subset2-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "mean-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "c-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "names-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "method-a-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"foo\"\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "mget-rebinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ b: num 1\n $ a: num 0\nList of 2\n $ a: num 0\n $ b: num 2\n"
+  },
+  {
+   "id": "plain-classed-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: int 1\n $ b: int 1\n"
+  },
+  {
+   "id": "method-not-reached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 2\n $ b: int 2\n[1] 1\n"
+  },
+  {
+   "id": "eapply-fun-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ a: num 4\n $ b: num 2\n $ d: num 6\n[1] 3\n"
+  },
+  {
+   "id": "one-promise-ok",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 2\n $ b: num 1\n"
+  },
+  {
+   "id": "reads-only-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "now\nList of 2\n $ a: num 2\n $ b: num 1\nList of 2\n $ a: num 2\n $ b: num 1\n"
+  },
+  {
+   "id": "local-scratch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 8\n $ b: num 1\n"
+  },
+  {
+   "id": "after-refused-still-works",
+   "status": 0,
+   "stderr": "Warning message:\nw \n",
+   "stdout": "List of 2\n $ a: num 4\n $ b: num 2\n[1] 7\n"
+  },
+  {
+   "id": "error-in-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no\"\n[1] 2\n"
+  },
+  {
+   "id": "attached-rebinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "rev-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  }
+ ],
+ "file": "rill-tests/env/test_17.R",
+ "format": "rill-out",
+ "v": 1
+}

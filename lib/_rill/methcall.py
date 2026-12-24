@@ -38,6 +38,8 @@ class _Method(_Entry):
         # is called as itself)
         name = self.target.name
         own = name == self.generic
+        if not own and sess.on_program is not None:
+            sess.on_program()
         # (`[`'s own error after a NextMethod() comes without its call)
         shown = PLAIN if own and name in ("[", "[[") else values_call(name, call_args(self.call))
         return sess._enter_builtin(name, (_DefaultCall if own else ShownCall)(sym(name), self.actuals, shown), konts)

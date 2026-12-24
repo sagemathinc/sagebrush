@@ -3794,6 +3794,151 @@
    "class": "r-inexact",
    "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
    "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
+  },
+  "rill-tests/env/test_17.R#length-method-as-list": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#length-method-eapply": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_17.R#rebinds-as-list": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-eapply": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "c8d7e0460c1bf4396762f3394cc2470bf66a78bc53d828d29f2b24f38559ebb1"
+  },
+  "rill-tests/env/test_17.R#rebinds-element": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-element-names": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-list-deep": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-unsorted": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-assign": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-super": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-by-function": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#makes-another": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#removes-another": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#removes-and-makes": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rebinds-hidden-all": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#length-method-top": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#ops-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#ops-group": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#math-group": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#summary-group": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#dollar-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#subset-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#subset2-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#mean-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#c-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#names-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#method-a-builtin": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_17.R#attached-rebinds": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here a promise changes another binding, whose old or new value the order decides: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "1762808cb1a52ca39d78125930fa67468516a1a9bab63f824f49e5a105a198f8"
+  },
+  "rill-tests/env/test_17.R#rev-method": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the order of the promises, one of which calls a method of the program's, shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
   }
  },
  "format": 1

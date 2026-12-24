@@ -218,7 +218,8 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   the components is arbitrary for hashed environments" (?eapply).  A program that needs R's results to match sorts them:
   ls(e), as.list(e, sorted = TRUE).  env.profile() isn't there.
 - as.list() and eapply() force the promises of a hashed environment.  With two or more whose order could show (a call
-  that isn't known to write and change nothing), they are refused.
+  that isn't known to write and change nothing, or one that reaches a method of the program's), they are refused; and
+  so is one promise that binds, makes or removes another of the names listed (rill-tests/env/test_17.R).
 
 The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
 environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
