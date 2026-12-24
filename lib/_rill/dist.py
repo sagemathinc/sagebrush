@@ -560,27 +560,60 @@ def _bad_rate(rate):
     return rate < 0 and rate != -INF or rate == 0 and math.copysign(1.0, rate) < 0
 
 
+# (bits for log(rate) - rate x next to 0: _log_rate_less)
+_LOG_RATE_BITS = 320
+
+
+@functools.lru_cache(maxsize=64)
+def _log_rate(rate):
+    """log(rate) with _LOG_RATE_BITS fraction bits, and as the sum of two doubles."""
+    from ._distmath import _log_ratio
+    one = 1 << _LOG_RATE_BITS
+    exact = _log_ratio(*rate.as_integer_ratio(), _LOG_RATE_BITS)
+    top = exact / one
+    n, d = top.as_integer_ratio()
+    return exact, top, (exact - n * (one // d)) / one
+
+
+def _log_rate_less(rate, x, u):
+    """log(rate) - rate x where rate x is within a factor of 2 of u, the double of log(rate) > 0, and can cancel most of it.  The
+    subtraction of the leading doubles is exact (Goldberg 1991, Theorem 11).
+
+    Three stages, as each costs more than the last (test_14.R, d14-dexp-log*).  From u / 4 on u's own error, half a last place and a
+    little, is at most 2.1 of the result's.  Below it log(rate) is taken as two doubles, good to 2^-105 u, which serves to 2^-50 u.
+    Closer still, all is done in _LOG_RATE_BITS.  The smallest difference found is of the size of 2 (rate - 1)^3, for rate = 1 + 2^-52
+    2^-156 (there x, a double, can match the first two terms of log(rate) / rate): 160 bits are left for it."""
+    h, l = _product(rate, x)
+    d = (u - h) - l
+    if abs(d) >= 0.25 * u:
+        return d
+    exact, top, low = _log_rate(rate)
+    d = (top - h) + (low - l)
+    if abs(d) >= 2.0 ** -50 * u:
+        return d
+    (n, m), (n1, m1) = rate.as_integer_ratio(), x.as_integer_ratio()
+    return (exact - (n * n1 << _LOG_RATE_BITS) // (m * m1)) / (1 << _LOG_RATE_BITS)
+
+
 def dexp(x, rate, log_):
     """The largest error found against mpmath (rill-tests/sample-dist.py) is 2.0 ulps, for rates of 1e-3 to 1e3 and rate x to 650, and
-    3.6 for a large rate and rate x past 700; of its log 1.8."""
+    3.6 for a large rate and rate x past 700; of its log 2.5, for any rate, also next to 1 and next to rate x = log(rate)."""
     if _bad_rate(rate) or math.isinf(rate) or rate == 0 and x == INF:
         return NAN
     if x < 0 or rate == 0 or x == INF:
         return -INF if log_ else 0.0
     if log_:
         u, y = math.log(rate), rate * x
-        if u < 2 * y < 4 * u:
-            # (the difference is smaller than half the larger one, and may cancel nearly all of it: in fixed point, the product
-            # from the exact ratios: test_14.R, d14-dexp-log)
-            from ._distmath import _div, _log_ratio, _to_float
-            (n, d), (n1, d1) = rate.as_integer_ratio(), x.as_integer_ratio()
-            return _to_float(_log_ratio(n, d) - _div(n * n1, d * d1))
-        return u - y
-    if rate * x > -EXP_NORMAL:
+        return _log_rate_less(rate, x, u) if 0.5 * u < y < 2.0 * u else u - y
+    y = rate * x
+    if y > 1500.0:
+        # (rate exp(-y) < 2^1024 exp(-1500) < 2^-1075; it also keeps y's error in the doubles: test_14.R, d14-dexp-overflow)
+        return 0.0
+    if y > -EXP_NORMAL:
         # (a large rate brings exp(-rate x) back: test_14.R, d14-dexp-far; h + l as in _exp_minus)
         h, l = _product(rate, x)
-        d = _far_exp(rate * EXP_M512, -h) if h < INF else 0.0
-        return d - d * l if d else 0.0
+        d = _far_exp(rate * EXP_M512, -h)
+        return d - d * l
     return rate * _exp_minus(rate, x)
 
 
