@@ -30,7 +30,8 @@ function bucket(over = {}) {
 const NOW = 1795000000, KEY = randomBytes(32), RELAY_KEY = randomBytes(32);
 const clock = Date.now;
 Date.now = () => NOW * 1000;
-const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), ...over });
+const APP = "https://dev.sagebrush.space";
+const env = (over = {}) => ({ LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: bucket(), APP_ORIGIN: APP, ...over });
 const bindings = env();
 const sign = (key, text) => createHmac("sha256", key).update(text).digest("base64url");
 function signed(context, account = "disk_0-A", expires = NOW + 600) {
@@ -45,8 +46,10 @@ const headers = {
 };
 async function request(path, init = {}, e = bindings) {
   const r = await worker.fetch(new Request(SITE + path, init), e);
-  const page = path === "/linux/" && r.status === 200;
-  ok(Object.entries(headers).every(([k, v]) => r.headers.get(k) === v) &&
+  const page = (path === "/linux/" || path === "/linux/frame") && r.status === 200;
+  // (the frame's page alone is same-site, for the app page to embed it; everything else same-origin)
+  const corp = path === "/linux/frame" && r.status === 200 ? "same-site" : "same-origin";
+  ok(Object.entries({ ...headers, "cross-origin-resource-policy": corp }).every(([k, v]) => r.headers.get(k) === v) &&
     (page || (!r.headers.has("x-frame-options") && !r.headers.has("content-security-policy"))) &&
     (init.method !== "HEAD" || !r.body), `${init.method ?? "GET"} ${path} (${r.status}): isolation and page-only headers`);
   return r;
@@ -64,7 +67,7 @@ for (const origin of [SITE + ".evil.tld", "https://dev.sagebrush.space", "null",
 }
 for (const [label, p, opts] of [
   ["bad signature", pass.replace("disk", "dusk")], ["expired", signed("linux-pass-v1", "a", NOW)],
-  ["too far ahead", signed("linux-pass-v1", "a", NOW + 601)], ["another version", signed("linux-pass-v2")],
+  ["too far ahead", signed("linux-pass-v1", "a", NOW + 606)], ["another version", signed("linux-pass-v2")],
   ["reserved account", signed("linux-pass-v1", "proto")], ["invalid account", signed("linux-pass-v1", "a+b")],
   ["long account", signed("linux-pass-v1", "a".repeat(65))], ["fractional expiry", signed("linux-pass-v1", "a", NOW + 1.5)],
   ["relay token", relay], ["cookie", value], ["invalid JSON", pass, { body: "{" }], ["wrong type", [pass]],
@@ -85,6 +88,16 @@ ok(r.status === 204 && !r.body && r.headers.get("cache-control") === "no-store" 
 ok(value !== relay && value !== pass, "cookie is neither a relay token nor a pass");
 r = await post(signed("linux-pass-v1", "b".repeat(64), NOW + 1));
 ok(r.status === 204 && r.headers.get("set-cookie").endsWith("Max-Age=1"), "a pass with one second left: no extension");
+// This Worker's clock 1 to 5 s behind the site's: a fresh pass and its cookie both work, and neither lives longer.
+for (const behind of [1, 5]) {
+  const early = signed("linux-pass-v1", "a", NOW + 600 + behind), kept = "__Host-sb_linux=" + signed("linux-asset-v1", "a", NOW + 600 + behind);
+  r = await post(early);
+  ok(r.status === 204 && r.headers.get("set-cookie") === kept + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600", `clock ${behind} s behind: a fresh pass is exchanged, Max-Age still 600`);
+  r = await request("/linux/assets/xterm-6.0.0/xterm.mjs", { method: "HEAD", headers: { cookie: kept } });
+  ok(r.status === 200, `clock ${behind} s behind: its cookie opens the assets at once`);
+}
+r = await request("/linux/assets/xterm-6.0.0/xterm.mjs", { method: "HEAD", headers: { cookie: "__Host-sb_linux=" + signed("linux-asset-v1", "a", NOW + 606) } });
+ok(r.status === 401, "a cookie 6 s too far ahead: refused");
 
 const X = "/linux/assets/xterm-6.0.0/xterm.mjs", XS = ASSETS["xterm-6.0.0/xterm.mjs"].size;
 // A sibling can set Domain=.sagebrush.space. Only the name/value arrive in Cookie.
@@ -105,13 +118,15 @@ ok((await request(X, { headers: { cookie: tossed + "; " + cookie } })).status ==
 ok((await request("/linux", { method: "POST" })).status === 405, "POST only on session");
 r = await request("/linux");
 ok(r.status === 308 && r.headers.get("location") === "/linux/", "canonical slash");
-for (const p of ["/", "/linux/frame", "/linuxx/", "/api/relay/token", "/linux/x", "/linux/assets/", "/linux/assets/nope.mjs", "/linux/assets/xterm-6.0.0/../LICENSE", "/linux/assets/xterm-6.0.0--xterm.mjs", "/linux/assets/__proto__"]) {
+for (const p of ["/", "/linux/frame/", "/linux/frame.mjs", "/linuxx/", "/api/relay/token", "/linux/x", "/linux/assets/", "/linux/assets/nope.mjs", "/linux/assets/xterm-6.0.0/../LICENSE", "/linux/assets/xterm-6.0.0--xterm.mjs", "/linux/assets/__proto__"]) {
   ok((await request(p)).status === 404, `${p}: 404`);
 }
 
 // ---- the page script's module is fresh: exactly ./src/linux-client.js, as gen-linux-client.mjs writes it
-const { render } = await import("./gen-linux-client.mjs");
-ok(readFileSync(new URL("./src/linux-client.gen.ts", import.meta.url), "utf8") === render(readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8")), "src/linux-client.gen.ts is fresh (node web/cloud/linux/gen-linux-client.mjs)");
+const { render, OUTPUTS } = await import("./gen-linux-client.mjs");
+for (const [src, out, name] of OUTPUTS) {
+  ok(readFileSync(new URL(`./src/${out}`, import.meta.url), "utf8") === render(readFileSync(new URL(`./src/${src}`, import.meta.url), "utf8"), `./${src}`, name), `src/${out} is fresh (node web/cloud/linux/gen-linux-client.mjs)`);
+}
 
 // ---- the page and its policy
 r = await request("/linux/");
@@ -129,6 +144,45 @@ ok(!/apt-get/.test(html) && /git clone …/.test(html) && /pip install …/.test
 ok(/kept in this browser, on this computer, between visits/.test(html) && /<button id="erase">Erase my Linux disk<\/button>/.test(html) && !/fresh machine/.test(html), "the directions: files are kept in this browser; an erase button");
 r = await request("/linux/", { method: "HEAD" });
 ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-security-policy") === csp, "HEAD /linux/: the same headers, no body");
+
+// ---- /linux/frame: the Agents page's frame (./src/frame-client.js), framed by the app origin only
+{
+  r = await request("/linux/frame");
+  const fhtml = await r.text(), fcsp = r.headers.get("content-security-policy") ?? "";
+  ok(r.status === 200 && fcsp === `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ${APP} wss://relay-dev.sagebrush.cloud; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors ${APP}; base-uri 'none'; form-action 'none'`, "the frame's exact CSP: framed by the app origin only; its fetches to here, the app (the relay token) and the relay", fcsp);
+  ok(!r.headers.has("x-frame-options") && r.headers.get("cross-origin-resource-policy") === "same-site" && r.headers.get("cache-control") === "no-store", "the frame: no X-Frame-Options (its CSP names the one ancestor), CORP same-site (the isolated app page embeds it), never cached");
+  ok(fhtml.includes(`<html lang="en" data-app="${APP}">`), "the app origin written into the page: the script's one postMessage target");
+  const fs = [...fhtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  ok(fs.length === 1 && /src="\/linux\/frame\.js"/.test(fs[0][1]) && fs[0][2].trim() === "" && !/\son[a-z]+=| style=|<style|\/linux\/assets\//i.test(fhtml), "one script, /linux/frame.js: nothing inline, no early asset load", fs.map((s) => s[0]));
+  r = await request("/linux/frame", { method: "HEAD" });
+  ok(r.status === 200 && r.headers.get("content-security-policy") === fcsp && (await r.text()) === "", "HEAD /linux/frame: the same headers, no body");
+  for (const bad of [undefined, "", "*", "null", `${APP}/`, `${APP}/agents/`, "http://dev.sagebrush.space", "https://*.sagebrush.space", `${APP}" onload="x`, `${APP} https://evil.example`, "javascript:alert(1)", "https://user@dev.sagebrush.space"]) {
+    r = await request("/linux/frame", {}, env({ APP_ORIGIN: bad }));
+    ok(r.status === 503 && !r.headers.has("content-security-policy"), `APP_ORIGIN ${JSON.stringify(bad)}: no frame (503, closed)`);
+  }
+  r = await request("/linux/frame.js");
+  const fjs = await r.text();
+  ok(r.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && fjs === readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8") && r.headers.get("cross-origin-resource-policy") === "same-origin", "/linux/frame.js: ./src/frame-client.js, exactly, same-origin only");
+  r = await request("/linux/frame.css");
+  ok(r.status === 200 && r.headers.get("content-type") === "text/css; charset=utf-8" && (await r.text()).includes("#term"), "the frame's styles");
+  // (what the script asks for: only listed assets, the agents' rows matching what the guest checks)
+  const UK3 = /const UK3 = "([^"]+)"/.exec(fjs)?.[1];
+  const wants = [...fjs.matchAll(/A \+ (?:UK3 \+ )?"([^"]+)"/g)].map((m) => (m[0].includes("UK3") ? UK3 : "") + m[1]);
+  ok(UK3 === "unkernel-0.3.0-261211-8c60aa6" && wants.length === 7 && wants.every((p) => Object.hasOwn(ASSETS, p)), "the frame asks only for listed assets (SDK 0.3.0, xterm and web links, Debian f690ed22, the two agents)", wants);
+  const claude = ASSETS["agents/claude-2.1.354-linux-arm64.gz"], codex = ASSETS["agents/codex-0.177.4-linux-arm64.tgz"];
+  ok(fjs.includes(`url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: ${claude.size}, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef"`), "Claude Code: the listed file, and the binary inside checked against Anthropic's manifest sha256 in the guest");
+  ok(fjs.includes(`url: A + "agents/codex-0.177.4-linux-arm64.tgz", gzip: false, name: "codex.tgz", size: ${codex.size}`) && fjs.includes('integrity: "sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q=="') && /sha512sum -c --quiet/.test(fjs), "Codex: the listed tarball, checked against npm's sha512 in the guest before it is unpacked");
+  ok(/if \(n !== p\.size\) throw/.test(fjs), "a provided file of another size than listed is never mounted");
+  ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /servers: \[relayUrl\(t\)\]/.test(fjs), "the guest's network: Sagebrush's relay only, never a public proxy (fails closed without a token)");
+  ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
+  ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
+  const posts = [...fjs.matchAll(/\.postMessage\(([^;]*?)\);/g)].map((m) => m[1]);
+  ok(posts.length === 2 && posts.includes("{ hello: { v: V } }, APP") && posts.includes("m") && !/postMessage\([^)]*["']\*["']/.test(fjs), "two postMessage calls: hello to the parent at exactly APP, and the port's own; never \"*\"", posts);
+  ok(/e\.source !== window\.parent \|\| e\.origin !== APP/.test(fjs) && /if \(port \|\|/.test(fjs) && /e\.ports\.length !== 1/.test(fjs), "the port: taken once, from the parent window at APP only, exactly one port");
+  ok((fjs.match(/addEventListener\("message"/g) ?? []).length === 1, "one window message listener (the handshake)");
+  const on = fjs.slice(fjs.indexOf("const ON = {"), fjs.indexOf("function onPort"));
+  ok(on.length > 0 && !/\b(read|exec|shell|file|spawn)\b\s*:/.test(on) && !/vm\.(exec|spawn)/.test(on), "the page's messages: no file read, exec or shell among them");
+}
 
 // ---- its script
 r = await request("/linux/app.js");
@@ -247,11 +301,25 @@ ok(!/console\.log|textContent = [^;]*token\b|window\.opener|postMessage|addEvent
 }
 
 // ---- the assets: the allow list, the bucket's keys, Range
-ok(Object.keys(ASSETS).length === 11 && Object.entries(ASSETS).every(([p, a]) => /^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/i.test(p) && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0), "11 listed assets (the agent layer the 11th), each a plain path with a size and a sha256");
-ok(Object.keys(ASSETS).filter((p) => p.startsWith("unkernel-")).every((p) => p.startsWith("unkernel-0.2.0-261123-8f039c5/")) && Object.hasOwn(ASSETS, "unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") && Object.hasOwn(ASSETS, "unkernel-0.2.0-261123-8f039c5/unkernel.wasm"), "the SDK's own relative imports (./_chunks/core.mjs, ./unkernel.wasm) are listed beside it, one pinned version");
-ok(["LICENSE", "LICENSE-MIT"].every((f) => Object.hasOwn(ASSETS, `unkernel-0.2.0-261123-8f039c5/${f}`)) && Object.hasOwn(ASSETS, "xterm-6.0.0/LICENSE"), "the licenses go with them (the kernel's GPL-2.0, the SDK's and xterm's MIT)");
+ok(Object.keys(ASSETS).length === 28 && Object.entries(ASSETS).every(([p, a]) => /^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/i.test(p) && /^[0-9a-f]{64}$/.test(a.sha256) && a.size > 0), "28 listed assets (11 for /linux/, 17 for /linux/frame), each a plain path with a size and a sha256");
+ok(Object.keys(ASSETS).filter((p) => p.startsWith("unkernel-")).every((p) => p.startsWith("unkernel-0.2.0-261123-8f039c5/") || p.startsWith("unkernel-0.3.0-261211-8c60aa6/")) && ["0.2.0-261123-8f039c5", "0.3.0-261211-8c60aa6"].every((v) => Object.hasOwn(ASSETS, `unkernel-${v}/_chunks/core.mjs`) && Object.hasOwn(ASSETS, `unkernel-${v}/unkernel.wasm`)), "each SDK's own relative imports (./_chunks/core.mjs, ./unkernel.wasm) are listed beside it: two pinned versions, /linux/'s and the frame's");
+ok(["0.2.0-261123-8f039c5", "0.3.0-261211-8c60aa6"].every((v) => ["LICENSE", "LICENSE-MIT"].every((f) => Object.hasOwn(ASSETS, `unkernel-${v}/${f}`))) && Object.hasOwn(ASSETS, "xterm-6.0.0/LICENSE") && Object.hasOwn(ASSETS, "xterm-addon-web-links-0.12.0/LICENSE"), "the licenses go with them (the kernel's GPL-2.0, the SDK's, xterm's and its addon's MIT)");
+{
+  // (the frame's SDK: every file its web build can name beside it (./_chunks/*.mjs, the wasm, the GPU files), and its
+  //  Debian image as its distros.json names it)
+  const U3 = "unkernel-0.3.0-261211-8c60aa6/";
+  ok(["web.mjs", "_chunks/core.mjs", "_chunks/client.mjs", "_chunks/vk-host.mjs", "_chunks/vk-shader.mjs", "unkernel.wasm", "kwvk-naga.wasm", "virgl.mjs", "virgl.wasm", "distros.json"].every((f) => Object.hasOwn(ASSETS, U3 + f)), "the frame's SDK, 0.3.0-261211-8c60aa6: web.mjs and every file it names beside it");
+  ok(ASSETS["debian-13.7-f690ed220a14dcec.erofs"]?.size === 77791232 && ASSETS["debian-13.7-f690ed220a14dcec.erofs"].sha256 === "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78", "its Debian image (abi 7): the size and sha256 its distros.json gives");
+  // (each row's type exactly as its object was uploaded: .mjs text/javascript, .wasm application/wasm, .json
+  //  application/json, LICENSE text/plain, .gz and .tgz application/gzip, .erofs application/octet-stream)
+  const TYPE = (p) => /\.mjs$/.test(p) ? "text/javascript" : /\.wasm$/.test(p) ? "application/wasm" : /\.json$/.test(p) ? "application/json" : /\/LICENSE(-MIT)?$/.test(p) ? "text/plain" : /\.t?gz$/.test(p) ? "application/gzip" : /\.erofs$/.test(p) ? "application/octet-stream" : null;
+  const frameRows = Object.keys(ASSETS).filter((p) => p.startsWith(U3) || p.startsWith("xterm-addon-web-links-0.12.0/") || p.startsWith("agents/") || p === "debian-13.7-f690ed220a14dcec.erofs");
+  ok(frameRows.length === 17 && frameRows.every((p) => ASSETS[p].type === TYPE(p)), "the frame's 17 rows: each type exactly its R2 object's", frameRows.map((p) => [p, ASSETS[p].type]));
+  ok(keyOf("agents/claude-2.1.354-linux-arm64.gz") === "agents--claude-2.1.354-linux-arm64.gz" && ASSETS["agents/claude-2.1.354-linux-arm64.gz"].type === "application/gzip", "the agents' keys in the bucket: agents--<file>");
+}
 ok(keyOf("unkernel-0.2.0-261123-8f039c5/_chunks/core.mjs") === "unkernel-0.2.0-261123-8f039c5--_chunks--core.mjs", "the bucket's key: the path, \"/\" as \"--\"");
-ok(!Object.keys(ASSETS).some((p) => /virgl|alpine|node\.mjs|cli\.mjs|\.tgz$/.test(p)), "no GPU renderer (virgl), Alpine image, Node or CLI entry, nor the package itself is served");
+ok(!Object.keys(ASSETS).some((p) => /alpine|node\.mjs|cli\.mjs|unkernel[^/]*\.tgz$/.test(p)), "no Alpine image, Node or CLI entry, nor the unkernel package itself is served");
+ok(!Object.keys(ASSETS).some((p) => p.startsWith("unkernel-0.2.0") && /virgl|kwvk|vk-/.test(p)), "/linux/'s SDK has no GPU files listed");
 {
   const client = readFileSync(new URL("./src/linux-client.js", import.meta.url), "utf8");
   ok(/gpu: false,/.test(client) && /gl: false,/.test(client), "the kernel gets no virtio-gpu device and no GL renderer (the page loads no virgl code)");
@@ -307,7 +375,8 @@ for (const headers of [{}, { range: "bytes=1-3" }]) {
 const config = readFileSync(new URL("./cloudflare.config.ts", import.meta.url), "utf8");
 ok(config.includes('if (mode !== "dev") throw') && config.includes('name: "sagebrush-linux-dev"') && config.includes('domains: ["linux-dev.sagebrush.space"]'), "DEV only on the Linux domain");
 ok(config.includes('LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" })') && config.includes("LINUX_ASSET_HMAC: bindings.secret()") &&
-  (config.match(/bindings\./g) ?? []).length === 2 && !/RELAY_HMAC|\bassets:/.test(config), "only R2 and the asset key, no site assets or relay key");
+  config.includes('APP_ORIGIN: bindings.text("https://dev.sagebrush.space")') &&
+  (config.match(/bindings\./g) ?? []).length === 3 && !/RELAY_HMAC|\bassets:/.test(config), "only R2, the asset key and the exact app origin; no site assets or relay key");
 
 Date.now = clock;
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);

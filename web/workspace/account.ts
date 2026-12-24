@@ -4,6 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -16,7 +17,8 @@ export type AccountState = { state: "none" } | { state: "out" } | { state: "in";
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   try {
-    const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", signal });
+    // (never from a cache, nor waiting for another tab's same question, which may have been asked for somebody else)
+    const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", cache: "no-store", signal });
     if (r.status === 401) return { state: "out" };
     if (!r.ok) return { state: "none" };
     return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown } | null);
@@ -24,6 +26,13 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
     return { state: "none" };
   }
 }
+
+/** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
+ *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
+ *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
+ *  every time (a sign-in can end, and another begin, while a page stays open). */
+export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
+const askSite = () => readAccount(AbortSignal.timeout(10_000));
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
@@ -48,6 +57,9 @@ export interface AccountHost {
    * account's too, so the endpoint is asked once as the page loads, not twice.  This control's own 10 s abort doesn't
    * cancel it: that check's own timeout bounds it */
   status?: Promise<ShareStatus>;
+  /** At the foot of a side panel (the Agents page's): Sign in across the panel; signed in, the initial and the name,
+   *  across the panel, its menu opening up */
+  side?: boolean;
 }
 
 const CSS = `
@@ -82,6 +94,15 @@ const CSS = `
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
 .sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
 .sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
+.sbacct-side .sbacct-in { flex: 1; justify-content: center; padding: 7px 11px; }
+.sbacct-side .sbacct-btn { width: 100%; height: auto; border-radius: 9px; padding: 6px 8px; display: flex; align-items: center; gap: 9px; justify-content: flex-start;
+  background: none; color: var(--ink, var(--fg, inherit)); font: 500 13.5px/1.25 system-ui, sans-serif; text-align: left; }
+.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+.sbacct-side .sbacct-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 13.5px/1 system-ui, sans-serif;
+  background: var(--accent2, var(--accent, #4a6b49)); color: var(--on-accent, #fff); }
+.sbacct-side .sbacct-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbacct-side .sbacct-menu { right: auto; left: 0; top: auto; bottom: calc(100% + 6px); width: 100%; box-sizing: border-box; }
 `;
 
 /** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
@@ -167,6 +188,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     document.head.append(st);
   }
   slot.classList.add("sbacct");
+  if (host.side) slot.classList.add("sbacct-side");
   slot.hidden = true;
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
@@ -200,7 +222,13 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "sbacct-btn";
-    btn.textContent = a.name.charAt(0).toUpperCase() || "?";
+    if (host.side) {
+      // (the initial in its circle, then the name, as ChatGPT, Claude and CoCalc show it at the foot of theirs)
+      const av = document.createElement("span"), nm = document.createElement("span");
+      av.className = "sbacct-av"; av.textContent = a.name.charAt(0).toUpperCase() || "?"; av.setAttribute("aria-hidden", "true");
+      nm.className = "sbacct-nm"; nm.textContent = a.name;
+      btn.append(av, nm);
+    } else btn.textContent = a.name.charAt(0).toUpperCase() || "?";
     btn.title = a.email ? `${a.name} (${a.email})` : a.name;
     btn.setAttribute("aria-label", `Account: ${btn.title}`);
     btn.setAttribute("aria-haspopup", "menu");
@@ -265,6 +293,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (!gone) draw(a);
     return a;
   });
+  void askOwner(askSite, ready);
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
@@ -274,8 +303,14 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 /** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
  *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
 const SITE_KEY_DB = "sagebrush-site-key-v1";
+/** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
+ *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
+ *  server's sign-out, the site keys, and the reload. The records and connections are gone as forgetHosts returns; the
+ *  server is asked at once, not after the key's deletion, which a browser's storage can leave unanswered. */
 async function signOut(): Promise<void> {
+  const forgotten = forgetHosts();
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
-  await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
+  await forgotten;
+  await deleteDb(SITE_KEY_DB);
   location.reload();
 }
