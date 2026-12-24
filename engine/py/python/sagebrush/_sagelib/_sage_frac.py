@@ -211,7 +211,8 @@ def _fraction_meet(a, b, R, op, reverse):
         return None
     elif kind == "PolynomialInexact" and p.parent().variable_name() != R.variable_name():
         return a, None
-    elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+    elif (kind == "FiniteFieldElement" or kind.startswith("IntegerMod")
+            or kind == "AlgebraicNumber" and type(R.base_ring()).__name__ == "_AlgebraicRealField"):
         other = b
     elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and not (kind == "float" and not b) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
         return a, None  # (a number, a series or a symbol of characteristic 0)
@@ -558,6 +559,9 @@ class FractionFieldElement:
                 return R(self._num) * o.denominator() == R(self._den) * o.numerator()
             except TypeError:
                 return False
+        if type(o).__name__ == "Expression" and type(self._num).__name__ in _UNIVARIATE + ("PolynomialInexact",):
+            f = self._symbolic(o)
+            return False if f is None else f == o
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
             if type(o).__name__ == "MFraction":
                 return self._flat_fraction() == o
@@ -573,8 +577,19 @@ class FractionFieldElement:
         except TypeError:
             return False
 
+    def _symbolic(self, o):
+        """self in SR, to compare with the expression o; None where they have
+        no comparison there (I is in QQ(i), and GF(7) isn't in SR)."""
+        SR = _sa().SR
+        try:
+            return None if o._s.startswith("z") else SR(self._num) / SR(self._den)
+        except TypeError:
+            return None
+
     def __ne__(self, o):
         r = self.__eq__(o)
+        if type(r).__name__ == "Expression":
+            return self._symbolic(o) != o
         return r if r is NotImplemented else not r
 
     def __hash__(self):

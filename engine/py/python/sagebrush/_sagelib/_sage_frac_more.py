@@ -11,10 +11,18 @@ from _sage_frac import FractionFieldElement, _over_zz, _inverse_mod
 
 def partial_fraction_decomposition(self):
     R = self._num.parent()
-    zz = _over_zz(R)
     n, d = self._num, self._den
-    if zz:
-        return _pfd_zz(n, d, R)
+    if _over_zz(R):
+        q, parts, monic = _pfd_zz(n, d, R)
+        if monic:
+            return q, parts
+        # (division in ZZ[x] by a factor such as 2*x + 7 keeps terms above the
+        # factor's degree in the remainders, so the quotient of n by d isn't
+        # the polynomial part: that is what the parts leave of the fraction)
+        q = self
+        for p in parts:
+            q = q - p
+        return q.numerator(), parts
     q, r = n.quo_rem(d)
     P = d.parent()
     parts = []
@@ -48,7 +56,7 @@ def _pfd_zz(n, d, R):
     # (x + 1 is 2 modulo x - 1: 1/(x^2 - 1) is "element is non-invertible"),
     # a content above 1 refused the same way
     from _sage_poly import PolynomialRing, QQ
-    if d.content() != 1:
+    if abs(d.content()) != 1:
         raise ArithmeticError("element is non-invertible")
     S = PolynomialRing(QQ, R.variable_name(), _internal=True)
     q, r = n.quo_rem(d)
@@ -71,9 +79,9 @@ def _pfd_zz(n, d, R):
         inv = _inverse_mod(S(other) % S(pk), S(pk))
         if any(_F(c).denominator != 1 for c in inv._c):
             raise ArithmeticError("element is non-invertible")
-        a = (r * R(inv)) % pk
+        a = ((r % pk) * R(inv)) % pk
         parts += _by_powers(a, g, e, lambda c, den: FractionFieldElement(c, den))
-    return q, parts
+    return q, parts, all(g.leading_coefficient() == 1 for g, _ in facs)
 
 
 def mfraction_hash(self):

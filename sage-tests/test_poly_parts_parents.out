@@ -1,0 +1,108 @@
+# partial fractions over ZZ: the parts add up to the fraction
+-1 [3/(z + 3), (z - 1)/(2*z + 7)] True True
+0 [(z^2 - z + 1)/(2*z + 1)] True True
+2 [-6/(2*z + 1), (-2*z + 3)/(3*z + 1)] True True
+z^3 - z^2 + z - 3 [(z + 4)/(2*z + 1), (-z^4 + z + 3)/(3*z + 1)] True True
+-z^2 - z [(-2*z - 15)/(3*z - 2), (2*z^3 + 18)/(4*z - 3)] True True
+z^2 + 5*z + 17 [4/(z - 1), 45/(z - 2), 35/(z^2 - 4*z + 4)] True True
+-2*z^2 + 2*z - 2 [3/(z + 1)] True True
+0 [z/(2*z + 1)] True True
+z - 1 [1/(z + 1)] True True
+324
+# gcd and lcm with zero, and of one polynomial
+u + 1 | Univariate Polynomial Ring in u over Algebraic Real Field
+v + 1 | Univariate Polynomial Ring in v over Algebraic Field
+u + 1 | Univariate Polynomial Ring in u over Algebraic Real Field
+v + 1 | Univariate Polynomial Ring in v over Algebraic Field
+x + 1 | Univariate Polynomial Ring in x over Rational Field
+x + 1 | Univariate Polynomial Ring in x over Rational Field
+t + 1 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+u + 1 | Univariate Polynomial Ring in u over Algebraic Real Field
+2*z + 2 | Univariate Polynomial Ring in z over Integer Ring
+-z | Univariate Polynomial Ring in z over Integer Ring
+3*g + 3 | Univariate Polynomial Ring in g over Finite Field of size 7
+3*g + 3 | Univariate Polynomial Ring in g over Finite Field of size 7
+1 | Univariate Polynomial Ring in z over Rational Field
+1 | Univariate Polynomial Ring in x over Rational Field
+1 | Univariate Polynomial Ring in x over Rational Field
+1 | Univariate Polynomial Ring in z over Rational Field
+z + 1 | Univariate Polynomial Ring in z over Rational Field
+1 | Univariate Polynomial Ring in v over Algebraic Field
+1 | Univariate Polynomial Ring in u over Algebraic Real Field
+0 | Univariate Polynomial Ring in u over Algebraic Real Field
+x + 1 | Univariate Polynomial Ring in x over Rational Field
+v + 1 | Univariate Polynomial Ring in v over Algebraic Field
+t + 1 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2*z + 2 | Univariate Polynomial Ring in z over Integer Ring
+x + 1 | Univariate Polynomial Ring in x over Rational Field
+# inverses and powers modulo a polynomial
+-v | Univariate Polynomial Ring in v over Algebraic Field
+ValueError
+ValueError
+-4/15*u^2 + 2/15*u - 1/15 | Univariate Polynomial Ring in u over Algebraic Real Field
+ValueError
+1/3 | Univariate Polynomial Ring in u over Algebraic Real Field
+ValueError
+-t | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+6*g | Univariate Polynomial Ring in g over Finite Field of size 7
+ArithmeticError
+-v | Univariate Polynomial Ring in v over Algebraic Field
+1/4*v | Univariate Polynomial Ring in v over Algebraic Field
+3 | Univariate Polynomial Ring in g over Finite Field of size 7
+-2*v | Univariate Polynomial Ring in v over Algebraic Field
+ValueError
+# roots over QQ are rational numbers
+5/3 | Rational Field
+[3/2, 1] [3/2, 1]
+5/3 | Rational Field
+1 | Integer Ring
+1 | Integer Ring
+3/2 | Rational Field
+1/4 | Rational Field
+6 | Rational Field
+[(5, 1)] [(1/2, 1), (-1/2, 1)] (6) * (x + 2) True
+# factors over ZZ are polynomials
+2 * 3 * (z + 2) [(0, True, 1), (0, True, 1), (1, True, 1)] 1 True True True
+(-1) * 2 * 3 * (z - 2) [(0, True, 1), (0, True, 1), (1, True, 1)] -1 True True True
+3 * 2^2 * (z - 1) * (z + 1) [(0, True, 1), (0, True, 2), (1, True, 1), (1, True, 1)] 1 True True True
+2^3 * (z - 1)^3 [(0, True, 3), (1, True, 3)] 1 True True True
+(z - 1) * (z + 1) [(1, True, 1), (1, True, 1)] 1 True True True
+[True, True, False] [True, True, False] [2, 3] True 2 \cdot 3 \cdot (z + 2)
+2^2 * 3 [Integer Ring, Integer Ring] 2 * 3 * (z + 2)
+-3 -1 -4 0 2
+# resultants beside an inexact or algebraic polynomial
+-4.50000000000000 | Real Field with 53 bits of precision
+-5.00000000000000 | Real Field with 53 bits of precision
+3.10000000000000 | Real Field with 53 bits of precision
+0.000000000000000 | Real Field with 53 bits of precision
+-4.5 | Real Double Field
+-4.5000000000000000000000000000 | Real Field with 100 bits of precision
+-2 | Algebraic Real Field
+-4.50000000000000 | Real Field with 53 bits of precision
+-2 | Rational Field
+# AA beside QQbar
+2*u | Univariate Polynomial Ring in u over Algebraic Field
+2*u | Univariate Polynomial Ring in u over Algebraic Field
+u + 2 | Univariate Polynomial Ring in u over Algebraic Field
+-u + 2 | Univariate Polynomial Ring in u over Algebraic Field
+1/2*u | Univariate Polynomial Ring in u over Algebraic Field
+2/u | Fraction Field of Univariate Polynomial Ring in u over Algebraic Field
+0 | Univariate Polynomial Ring in u over Algebraic Field
+1/2*u | Univariate Polynomial Ring in u over Algebraic Real Field
+I*u | Univariate Polynomial Ring in u over Algebraic Field
+I*u | Univariate Polynomial Ring in u over Algebraic Field
+u + I | Univariate Polynomial Ring in u over Algebraic Field
+-I*u | Univariate Polynomial Ring in u over Algebraic Field
+2*u | Univariate Polynomial Ring in u over Algebraic Field
+u^2 | Univariate Polynomial Ring in u over Algebraic Field
+u | Univariate Polynomial Ring in u over Algebraic Field
+2/u | Fraction Field of Univariate Polynomial Ring in u over Algebraic Field
+(I*u + 1)/u | Fraction Field of Univariate Polynomial Ring in u over Algebraic Field
+(u^2 + 1)/u | Fraction Field of Univariate Polynomial Ring in u over Algebraic Field
+2*u | Univariate Polynomial Ring in u over Algebraic Real Field
+2*v | Univariate Polynomial Ring in v over Algebraic Field
+False True False True True
+# fractions beside symbolic expressions
+True True False False True True
+True True False False False True
+(1/x) == 2/x | (1/x) != (1/x)
