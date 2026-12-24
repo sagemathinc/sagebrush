@@ -724,7 +724,7 @@
    "id": "outer-in-extra",
    "status": 0,
    "stderr": "",
-   "stdout": "unused argument (1) \nK\nunused argument (2) \nunused arguments (c(1, 2), k = \"u\") \nunused argument (Y) \n      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE  TRUE\n"
+   "stdout": "unused argument (1) \nK\nunused argument (2) \nunused arguments (c(1, 2), k = \"u\") \nunused argument (Y) \n      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE  TRUE\nunused argument (Y) \nunused argument (Y) \nunused arguments (X, Y) \n"
   },
   {
    "id": "apply-titles-no-labels",

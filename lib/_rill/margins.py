@@ -290,6 +290,22 @@ def addmargins(sess, call, args):
 
 # ---------------------------------------------------------------- apply
 
+def _rows_title(x, rest, row):
+    """The title over the rows of apply()'s result, whose names are row (None where the results have none, or not all the
+    same: apply/test_42.R apply-titles-names-differ).  Of the extents left out (rest) only the first can give its title
+    (apply-titles-three-extents)."""
+    if not rest:
+        return ""
+    first = rest[0]
+    if _labels(x)[first] is NULL:
+        # (an extent without labels heads rows without names, however many: apply-titles-no-labels)
+        shown = row is None
+    else:
+        # (one with labels heads rows with names, any names, if there is a row for each label: apply-titles)
+        shown = row is not None and len(row) == dim_of(x)[first]
+    return titles_of(x)[first] if shown else ""
+
+
 def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
     """apply(x, margin, FUN) for an array, or a matrix whose dimnames have names (R 4.5.3): FUN of each slice, a vector
     with its names or an array with its dimnames; one value each gives a vector (one margin) or an array over the
@@ -352,12 +368,7 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
                 row = None
             attrs = {"dim": int_([size] + [dim[k] for k in keep])}
             if titles is not None or row is not None or any(labels[k] is not NULL for k in keep):
-                # (the title of the first extent that is left out stays where the results have as many names as that extent
-                # has labels, none counting as 0; names that differ between results are none: apply/test_42.R apply-titles,
-                # apply-titles-no-labels, apply-titles-three-extents, apply-titles-names-differ)
-                count = lambda names: 0 if names is None or names is NULL else len(names)
-                heads = [titles[rest[0]] if rest and count(row) == count(labels[rest[0]]) else ""] + [titles[k] for k in keep] \
-                    if titles is not None else None
+                heads = [_rows_title(x, rest, row)] + [titles[k] for k in keep] if titles is not None else None
                 attrs["dimnames"] = RList([NULL if row is None else row] + [labels[k] for k in keep],
                                           {"names": chr_(heads)} if heads is not None else None)
             return RVector(kind, data, attrs)

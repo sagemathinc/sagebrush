@@ -573,6 +573,9 @@ tryCatch(print(outer(1:2, 1:2, "%in%", {cat("K\n"); 1 + 1})), error = function(e
 tryCatch(print(outer(1:2, 1:2, "%in%", c(1, 2), k = "u")), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(outer(1:2, 1:2, "%in%", x = 1)), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(outer(1:2, 2:3, "%in%")), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(outer(1:2, 1:2, "%in%", table = 1)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(outer(1:2, 1:2, "%in%", tab = 1)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(outer(1:2, 1:2, "%in%", x = 1, table = 2)), error = function(e) cat(conditionMessage(e), "\n"))
 #-- apply-titles-no-labels
 m <- matrix(1:6, 2, dimnames = list(A = NULL, B = c("p", "q", "r")))
 tryCatch(print(apply(m, 2, function(v) v)), error = function(e) cat(conditionMessage(e), "\n"))
