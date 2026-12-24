@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "body-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x + y\n[1] \"call\"\n`+`\n"
+  },
+  {
+   "id": "body-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"{\"\n[1] 3\ny <- x\ny * 2\n"
+  },
+  {
+   "id": "body-constant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\nNULL\n"
+  },
+  {
+   "id": "formals-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"y\"   \"...\"\n[1] 3\n[1] 2\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "formals-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n\n\n$y\n[1] 2\n\n$z\na + b\n\n"
+  },
+  {
+   "id": "formals-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 0\n[1] TRUE\n"
+  },
+  {
+   "id": "formals-length-arity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 0\n[1] 1\n"
+  },
+  {
+   "id": "formals-name-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"n\" \"p\"\nn^p\n"
+  },
+  {
+   "id": "formals-empty-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n    x     y \n TRUE FALSE \n$x\n[1] \"name\"\n\n$y\n[1] \"numeric\"\n\n"
+  },
+  {
+   "id": "formals-as-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n[1] \"x\" \"y\"\n[1] 1\n"
+  },
+  {
+   "id": "formals-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"s\"\nx + y\n"
+  },
+  {
+   "id": "alist-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\" \"z\"\np + q\n[1] \"list\"\n[1] 3\n"
+  },
+  {
+   "id": "args-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (a, b = 2, ...) \nNULL\nfunction (a, b = 2, ...) \nNULL\n"
+  },
+  {
+   "id": "args-not-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "print-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x, y = 2) \nx + y\nfunction (x, y = 2) \nx + y\n"
+  },
+  {
+   "id": "print-function-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x) \n{\n    y <- x + 1\n    if (y > 2) \n        \"big\"\n    else \"small\"\n}\n"
+  },
+  {
+   "id": "deparse-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "body-deparse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"{\"                    \"    s <- 0\"           \"    for (i in 1:n) {\"\n[4] \"        s <- s + x\"   \"    }\"                \"    s\"               \n[7] \"}\"                   \n"
+  },
+  {
+   "id": "function-shadowed-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "function-shadowed-formals-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "function-shadowed-body",
+   "status": 1,
+   "stderr": "Error: object 'x' not found\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/lang/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

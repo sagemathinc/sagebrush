@@ -1024,18 +1024,19 @@ def quad_(nargout, fun, *args):
     quad(fun, a, b, tol), quad(fun, a, b, tol, trace) and
     [q, fcnEvals] = quad(...), recursive adaptive Simpson quadrature of a
     vectorized fun over finite a and b, with tol an absolute error
-    tolerance on each subinterval (default 1e-6).  Each step is the one of
-    Gander and Gautschi, "Adaptive quadrature -- revisited" (BIT 40, 2000),
-    section 3, the reference the page gives: on [a, b], with f at a, the
-    midpoint m and b already known, f at the two quarter points (two new
-    values), Simpson's rule i1 on [a, b] and the composite one i2 on its
-    halves, and i1 replaced by one Romberg step (16*i2 - i1)/15.  A
-    subinterval is accepted, with that value, when |i1 - i2| <= tol (the
-    page's absolute tolerance, in place of the paper's relative test), or
-    when, as in the paper's criterion (2.7), it holds no machine number
-    between its ends and m (with a warning that tol may not be met);
-    otherwise its halves are integrated in turn.  There is no limit on the
-    recursion depth, as the paper argues.
+    tolerance on each subinterval (default 1e-6).  On a subinterval of
+    width w, f at its ends and midpoint is known and f at the two quarter
+    points is computed.  Simpson's rule for the points 0, 2 and 4 of the
+    five gives S = w/6 (f0 + 4 f2 + f4), and on each half, added,
+    T = w/12 (f0 + 4 f1 + 2 f2 + 4 f3 + f4).  For a smooth f the leading term
+    of the rule's error is a multiple of w^4 per unit length, so T's is 1/16
+    of S's, and the Romberg step R = T + (T - S)/15 cancels it.  The
+    subinterval is accepted, with the value R, when |R - T| is at most tol,
+    or when it holds no machine number between its ends and its midpoint
+    (with a warning that tol may not be met); otherwise its halves are
+    integrated in turn, to any depth.  (Its two tests are those of Gander
+    and Gautschi, "Adaptive quadrature -- revisited", BIT 40, 2000, the
+    reference the page gives, with the page's absolute tolerance.)
 
     At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson
     quadrature (quadv: observed, it stops at exactly 10001 whatever the
@@ -1091,6 +1092,32 @@ def quad_(nargout, fun, *args):
             return [complex(v) for v in y]
         return [float(v.real) if np.iscomplexobj(y) else float(v) for v in y]
 
+    def simpson(w, fs):
+        # (one interval's value and |R - T| for real samples; the plain S for three of them. An exact power of two
+        # keeps the sums from overflowing, or from losing digits below the normal range, before the width multiplies
+        # them)
+        big = max(abs(v) for v in fs)
+        c = 2.0 ** -8 if big > 2.0 ** 1015 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
+        if c != 1:
+            fs = [c * v for v in fs]
+        s = w * ((fs[0] + fs[-1] + 4 * fs[len(fs) // 2]) / 6)
+        if len(fs) == 3:
+            return s / c, 0.0
+        t = w * ((fs[0] + fs[4] + 4 * (fs[1] + fs[3]) + 2 * fs[2]) / 12)
+        r = t + (t - s) / 15
+        return r / c, abs(r - t) / c
+
+    def estimate(w, fs):
+        # (the value and |R - T|, the parts of complex samples each by itself)
+        if not any(isinstance(v, complex) for v in fs):
+            return simpson(w, fs)
+        r, d = simpson(w, [complex(v).real for v in fs])
+        ri, di = simpson(w, [complex(v).imag for v in fs])
+        return complex(r, ri), _math.hypot(d, di)
+
+    def isfinite(v):
+        return _math.isfinite(v.real) and _math.isfinite(v.imag)
+
     a, b = ends
     fa, fm, fb = values([a, (a + b) / 2, b])
     warned = set()
@@ -1105,33 +1132,34 @@ def quad_(nargout, fun, *args):
     # as the recursion would add them)
     stack = [{"lo": a, "hi": b, "f": (fa, fm, fb), "state": "new"}]
     result = None
+    parts = []
     while stack:
         fr = stack[-1]
         lo, hi = fr["lo"], fr["hi"]
-        flo, fmid, fhi = fr["f"]
+        f0, f2, f4 = fr["f"]
         m = (lo + hi) / 2
-        h = (hi - lo) / 4
+        w = hi - lo
         if count[0] + 2 > _QUAD_MAX_EVALS:
             # (no evaluations left for this interval's step: its Simpson
             # value from the three it has)
-            i1 = h / 1.5 * (flo + 4 * fmid + fhi)
-            finite = all(_math.isfinite(abs(v)) for v in (flo, fmid, fhi))
+            value, _ = estimate(w, (f0, f2, f4))
+            finite = all(isfinite(v) for v in (f0, f2, f4))
             met = tiny = False
             full = True
         else:
-            fml, fmr = values([lo + h, hi - h])
-            i1 = h / 1.5 * (flo + 4 * fmid + fhi)
-            i2 = h / 3 * (flo + 4 * (fml + fmr) + 2 * fmid + fhi)
-            i1 = (16 * i2 - i1) / 15
-            finite = all(_math.isfinite(abs(v)) for v in (flo, fmid, fhi, fml, fmr))
-            met = abs(i1 - i2) <= tol
+            f1, f3 = values([lo + w / 4, hi - w / 4])
+            value, change = estimate(w, (f0, f1, f2, f3, f4))
+            finite = all(isfinite(v) for v in (f0, f1, f2, f3, f4))
+            # (the correction as it was added, so 0 once it is below the
+            # last digit of T: with tol = 0 that is where the halving ends)
+            met = change <= tol
             tiny = m <= min(lo, hi) or max(lo, hi) <= m
             # (no evaluations left for its halves' steps: this value)
             full = count[0] + 2 > _QUAD_MAX_EVALS
         if not (met or tiny or not finite or full):
             fr["state"] = "left"
-            fr["mid"] = (fml, fmr)
-            stack.append({"lo": lo, "hi": m, "f": (flo, fml, fmid), "state": "new"})
+            fr["quarters"] = (f1, f3)
+            stack.append({"lo": lo, "hi": m, "f": (f0, f1, f2), "state": "new"})
             continue
         if not finite:
             warn("finite", "quad: the integrand is Inf or NaN in the interval, so the result is not finite.")
@@ -1140,8 +1168,9 @@ def quad_(nargout, fun, *args):
         elif not met:
             warn("count", "quad: the limit of %d function evaluations was reached; the tolerance may not be met." % _QUAD_MAX_EVALS)
         if trace:
-            _m._write("%10d %21.14g %21.14g %21.14g\n" % (count[0], lo, hi - lo, i1.real))
-        q = i1
+            _m._write("%10d %21.14g %21.14g %21.14g\n" % (count[0], lo, w, value.real))
+        parts.append(value)
+        q = value
         stack.pop()
         # (deliver q to the waiting parents)
         while stack:
@@ -1151,13 +1180,20 @@ def quad_(nargout, fun, *args):
                 parent["state"] = "right"
                 pm = (parent["lo"] + parent["hi"]) / 2
                 pf = parent["f"]
-                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["mid"][1], pf[2]), "state": "new"})
+                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["quarters"][1], pf[2]), "state": "new"})
                 break
             q = parent["left"] + q
             stack.pop()
         else:
             result = q
     q = result
+    if not isfinite(q) and all(map(isfinite, parts)):
+        # (only a partial sum overflowed: that part's values added again, scaled)
+        def total(v, vs):
+            return v if _math.isfinite(v) else _math.fsum(2.0 ** -16 * u for u in vs) * 2.0 ** 16
+
+        re = total(q.real, [v.real for v in parts])
+        q = complex(re, total(q.imag, [v.imag for v in parts])) if isinstance(q, complex) else re
     out = _m._canon(np.array([[q]], dtype=np.complex64 if cplx[0] else np.float32)) if single else q
     return out if nargout <= 1 else [out, float(count[0])][:nargout]
 
@@ -1182,106 +1218,76 @@ _GK_GAUSS[1::2] = [0.1294849661688697, 0.27970539148927664, 0.3818300505051189, 
                    0.3818300505051189, 0.27970539148927664, 0.1294849661688697]
 
 
-def _gk_sum(y, w):
-    """each subinterval's weighted sum of its 15 values (axis 1 of y): the products, then their sum in order from 0,
-    as Octave's quadgk sums them (not BLAS's gemv, whose lanes NumPy's dot and tensordot follow)"""
-    return np.cumsum(y * (w if y.ndim == 2 else w[:, None]), axis=1)[:, -1] + 0.0
+def _integrate_panels(F, breaks, xmap, atol, rtol, max_panels, solver, name_in_warning, warn=None, extras=(), scale=1.0):
+    """(Q, E): the integral of F over [breaks[0], breaks[-1]] and an error estimate.
 
-
-def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None, extras=(), sc=1.0):
-    """Shampine's vectorized global adaptive quadrature (L. F. Shampine,
-    "Vectorized adaptive quadrature in MATLAB", J. Comput. Appl. Math. 211,
-    2008, sections 3 to 6) of F over [breaks[0], breaks[-1]] in the
-    transformed variable t: F(t) gives the integrand's values (times dt's
-    factor) at a 1-D array of t, as an array of len(t) rows.  All active
-    subintervals are sampled at once, 15 points each; each one's integral
-    is the Kronrod value and its error estimate the difference from the
-    Gauss value.  With tol = max(atol, rtol*|Q|), the computation ends when
-    the summed estimates are at most tol; otherwise the subintervals whose
-    estimates are at most tol times their share of the interval's length
-    are accepted, and the rest bisected (section 3).  For an array-valued
-    integrand all of this is component by component (each component's
-    estimates against its own tol), as integral's page states its error
-    test, abs(q - Q) <= max(AbsoluteTolerance, RelativeTolerance*abs(q)),
-    for each element; the bound returned is the largest component's.  It stops, with a
-    warning, when bisecting would make more than maxint subintervals
-    (section 3), when a subinterval's ends in x are within 100*eps of each
-    other relatively (section 6), or when a value is Inf or NaN after the
-    first evaluation (an error on the first, section 6).  extras: further
-    breaks, which cut the starting subintervals once more.  sc: F and atol are
-    sc times the caller's, whose error bound the messages give.  Returns (Q, E)"""
-    warn = warn or _m.warning_
-    A, B = breaks[0], breaks[-1]
-    subs = list(zip(breaks[:-1], breaks[1:]))
-    if len(subs) < 10:
-        # (at least 10 subintervals at the start, section 5: each break
-        # interval cut into equal pieces, which gives the paper's 150
-        # samples for one interval)
-        k = -(-10 // len(subs))
-        subs = [(lo + (hi - lo) * j / k, lo + (hi - lo) * (j + 1) / k) for lo, hi in subs for j in range(k)]
-    for t in extras:
-        subs = [p for lo, hi in subs for p in (((lo, t), (t, hi)) if lo < t < hi else ((lo, hi),))]
-    QOK, EOK = 0.0, 0.0
-    first = True
+    On a panel [a, b] with midpoint c and half-width h, with the 15 Kronrod nodes x_j,
+    the Kronrod weights w_j and the 7-point Gauss weights g_j (0 at the other nodes),
+        q = h * sum_j w_j F(c + h x_j),    e = |q - h * sum_j g_j F(c + h x_j)|.
+    Q and E are the sums of q and e over all panels. The integral is accepted when
+    E <= tol = max(atol, rtol |Q|) in every component. Until then a panel with
+    e <= tol (b - a) / (total length) is closed, keeping its q and e, and the others
+    are halved; one call of F evaluates all open panels. E is returned for the worst
+    component. extras are further points at which the starting panels are cut. F and
+    atol are scale times the caller's; the messages give the caller's bound.
+    Method: L. F. Shampine, Vectorized adaptive quadrature in MATLAB, J. Comput.
+    Appl. Math. 211 (2008).
+    """
+    if warn is None:
+        warn = _m.warning_
+    pieces = -(-10 // (len(breaks) - 1))
+    # (every break is a panel's end exactly)
+    grid = [a + (b - a) * (i / pieces) for a, b in zip(breaks[:-1], breaks[1:]) for i in range(pieces)]
+    grid = np.array(sorted(grid + [breaks[-1]] + [t for t in set(extras).difference(grid) if breaks[0] < t < breaks[-1]]), dtype=float)
+    lo, hi = grid[:-1], grid[1:]
+    length = grid[-1] - grid[0]
+    q_closed = e_closed = 0.0
     Q = E = None
     while True:
-        lo = np.array([s[0] for s in subs])
-        hi = np.array([s[1] for s in subs])
+        half = (hi - lo) / 2
         mid = (lo + hi) / 2
-        hh = (hi - lo) / 2
-        t = (mid[:, None] + hh[:, None] * _GK_NODES[None, :]).reshape(-1)
-        y = F(t)
-        if not np.all(np.isfinite(y)):
-            if first:
-                raise _err("%s: the integrand is Inf or NaN at the first points tried; no approximation of the integral "
-                           "is possible." % solver)
-            warn("%s: the integrand is Inf or NaN at some points; the last approximation is returned. "
-                        "Approximate bound on error is %.1e." % (solver, E / sc))
+        y = np.asarray(F((mid[:, None] + half[:, None] * _GK_NODES).reshape(-1)))
+        if not np.isfinite(y).all():
+            if Q is None:
+                raise _err("%s: the integrand is Inf or NaN at the first points tried; "
+                           "no approximation of the integral is possible." % solver)
+            warn("%s: the integrand is Inf or NaN at some points; the last approximation is "
+                 "returned. Approximate bound on error is %.1e." % (solver, E / scale))
             return Q, E
-        first = False
-        y = y.reshape((len(subs), 15) + y.shape[1:])
-        Qs = _gk_sum(y, _GK_KRONROD) * (hh if y.ndim == 2 else hh[:, None])
-        Gs = _gk_sum(y, _GK_GAUSS) * (hh if y.ndim == 2 else hh[:, None])
-        # (an array-valued integrand's error estimates are its components',
-        # each held to its own tolerance, max(atol, rtol*|Q_k|), as the
-        # page's abs(q - Q) <= max(AbsoluteTolerance, RelativeTolerance*abs(q))
-        # says for each element: a large component does not hide a small one's)
-        Es = np.abs(Qs - Gs)
-        Q = QOK + np.sum(Qs, axis=0)
-        Ec = EOK + np.sum(Es, axis=0)
-        E = float(np.max(Ec))
-        tol = np.maximum(atol, rtol * np.abs(Q))
-        if np.all(Ec <= tol):
+        # Axes: panel, node, then those of the value. cumsum adds in node order;
+        # + 0.0 stands for the start from 0 (it only turns -0.0 into 0.0).
+        y = y.reshape((len(lo), 15) + y.shape[1:])
+        ones = (1,) * (y.ndim - 2)
+        h = half.reshape((-1,) + ones)
+        q = h * (np.cumsum(y * _GK_KRONROD.reshape((15,) + ones), axis=1)[:, -1] + 0.0)
+        e = abs(q - h * (np.cumsum(y * _GK_GAUSS.reshape((15,) + ones), axis=1)[:, -1] + 0.0))
+        Q = q_closed + np.sum(q, axis=0)
+        e_total = e_closed + np.sum(e, axis=0)
+        E = float(np.max(e_total)) if np.size(e_total) else 0.0
+        tol = np.maximum(atol, rtol * abs(Q))
+        if np.all(e_total <= tol):
             return Q, E
-        share = ((2 / (B - A)) * hh).reshape((-1,) + (1,) * (Es.ndim - 1))
-        ok = np.all((Es <= share * tol).reshape((len(subs), -1)), axis=1)
-        if np.any(ok):
-            # (only when there are some: Sagebrush's numpy sums an empty array
-            # along an axis to NaN)
-            QOK = QOK + np.sum(Qs[ok], axis=0)
-            EOK = EOK + np.sum(Es[ok], axis=0)
-        subs = [s for s, k in zip(subs, ok) if not k]
-        if not subs:
+        done = (e <= tol * (2 * h / length)).reshape(len(lo), -1).all(axis=1)
+        if done.all():
             return Q, E
-        if 2 * len(subs) > maxint:
-            if nocount_warning:
-                warn("%s: Reached the limit on the maximum number of intervals in use. Approximate bound on error "
-                            "is %.1e. The tolerances were not met." % (solver, E / sc))
-            else:
-                warn("Reached the limit on the maximum number of intervals in use. Approximate bound on error "
-                            "is %.1e." % (E / sc))
+        if done.any():
+            q_closed = q_closed + np.sum(q[done], axis=0)
+            e_closed = e_closed + np.sum(e[done], axis=0)
+        lo, mid, hi = lo[~done], mid[~done], hi[~done]
+        if 2 * len(lo) > max_panels:
+            text = ("Reached the limit on the maximum number of intervals in use. "
+                    "Approximate bound on error is %.1e." % (E / scale))
+            warn("%s: %s The tolerances were not met." % (solver, text) if name_in_warning else text)
             return Q, E
-        subs = [p for lo_, hi_ in subs for p in ((lo_, (lo_ + hi_) / 2), ((lo_ + hi_) / 2, hi_))]
-        ends = np.array([s[0] for s in subs] + [subs[-1][1]])
+        lo, hi = np.repeat(lo, 2), np.repeat(hi, 2)
+        hi[0::2] = mid
+        lo[1::2] = mid
         with np.errstate(divide="ignore", invalid="ignore"):
-            xs = xmap(ends)
-        # (an infinite end of the interval, x at t = 1, is not a short subinterval)
-        fin = np.isfinite(xs[:-1]) & np.isfinite(xs[1:])
-        dx = np.abs(np.diff(xs))[fin]
-        scale = np.maximum(np.abs(xs[:-1]), np.abs(xs[1:]))[fin]
-        if np.any(dx <= 100 * _EPS * scale):
-            warn("%s: a subinterval became too short for the precision of the arithmetic. Approximate bound on "
-                        "error is %.1e. The tolerances may not be met." % (solver, E / sc))
+            u, v = xmap(lo), xmap(hi)
+            short = abs(v - u) <= 100 * _EPS * np.maximum(abs(u), abs(v))
+        if (short & np.isfinite(u) & np.isfinite(v)).any():
+            warn("%s: a subinterval became too short for the precision of the arithmetic. "
+                 "Approximate bound on error is %.1e. The tolerances may not be met." % (solver, E / scale))
             return Q, E
 
 
@@ -1647,8 +1653,8 @@ def _integrate(nargout, solver, fun, a, b, opts):
         d = D(t)
         return y * (d if y.ndim == 1 else d[:, None])
     try:
-        Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == "integral",
-                        extras=extras, sc=sc)
+        Q, E = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == "integral",
+                        extras=extras, scale=sc)
     except _EmptyValue:
         return _finish_integral(nargout, np.zeros(shape[0]), 0.0, single, shape[0])
     Q = Q * sign / sc
@@ -1707,7 +1713,7 @@ def integral_(nargout, fun=None, a=None, b=None, *opts):
     1e-10), RelativeTolerance (RelTol, 1e-6), ArrayValued, Vectorized and
     Waypoints; infinite limits, and complex limits or waypoints for a
     straight-line contour.  The method is the one the page cites,
-    Shampine's vectorized adaptive Gauss-Kronrod quadrature (_gk_core,
+    Shampine's vectorized adaptive Gauss-Kronrod quadrature (_integrate_panels,
     _gk_path), with up to 650 subintervals.  Sagebrush's own choices: the
     map for (-Inf, Inf) and the parametrization of a complex path
     (_gk_path), the infinity norm for an array-valued integrand's error, a
@@ -1740,14 +1746,14 @@ def quadgk_(nargout, fun=None, a=None, b=None, *opts):
 
 def _quad1(g, a, b, atol, rtol, solver, warn):
     """the integral of g (a function of a numpy array of points) from a to b
-    by integral's method (_gk_path, _gk_core)"""
+    by integral's method (_gk_path, _integrate_panels)"""
     if a == b:
         return 0.0
     breaks, X, D, sign, _, sc = _gk_path(a, b, [])
 
     def F(t):
         return np.asarray(g(X(t)), dtype=float).reshape(-1) * D(t)
-    Q, _ = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, 650.0, solver, True, warn, sc=sc)
+    Q, _ = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, 650.0, solver, True, warn, scale=sc)
     return float(Q) * sign / sc
 
 
