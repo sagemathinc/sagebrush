@@ -562,23 +562,23 @@
   },
   "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-scalar-context": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_10.R#fg-zero-vector-context": {
    "class": "not-implemented",
-   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
-   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
   },
   "rill-tests/print/test_17230.R#fmtc-17230-d-of-nonfinite": {
    "class": "internal-call",
@@ -1899,6 +1899,116 @@
    "class": "not-implemented",
    "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_7.R#formatC-fixed-significant-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-small-negative-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-carry-exponent-grid": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_9.R#formatC-positive-small-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-fg-small-unpadded": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "7149a25f5f2d779b24cf34a226140eeceae33d9f93f3c827228d42fcdcce98da"
+  },
+  "rill-tests/print/test_6.R#formatc-conversions": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "2cf52cddcc7e0c33ddd5acdf2c77edd9cbb2a495340218a770d3b99894236178"
+  },
+  "rill-tests/print/test_17230.R#fmtc-17230-fg-zero-controls": {
+   "class": "not-implemented",
+   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_8.R#formatC-negative-noncarry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_10.R#fg-nonzero-scientific-neighbors": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_14.R#fg-close-below-a-power-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten; refused (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+  },
+  "rill-tests/print/test_14.R#fg-no-digits-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "993207eec36fea3f029753883f1719fd428a858021d0612235fc91adf40d5704"
+  },
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-controls": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "2cf9bf8b6aca011ce783cf8f0aff34f5e63d58e5c21f8deb3dc9d74c180f3520"
+  },
+  "rill-tests/print/test_10.R#fg-zero-no-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-fg-negative-fractional-digits": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "438dd3edd0edbee0ea30689f3de4821d97a0b4272303927e2a98f97d291e0f97"
+  },
+  "rill-tests/print/test_22297.R#fmtc-22297-negative-text-width": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg with digits = 0; refused (B)",
+   "sha256": "891b0af1af8fb1a48155ed4d7fae35c96bfa96ad7384e09961f3c1c8c60783f5"
+  },
+  "rill-tests/pretty/test_2.R#eps-correct-zero-end-tiny": {
+   "class": "not-implemented",
+   "reason": "pretty(eps.correct =) of a range that ends at 0 with a unit below 2.2e-298: how R moves a 0 end is not known there (B)",
+   "sha256": "b51270e9a8bd2bd42d54403fccc424b00eed139399ca6facce3f1e0a665d583c"
+  },
+  "rill-tests/pretty/test_2.R#a-point-among-the-smallest-doubles-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of one value whose test for a small range underflows (B)",
+   "sha256": "cb8425c07265383687a76ceea4819830ed2a8e4157f48859cb1af9bc89837ada"
+  },
+  "rill-tests/pretty/test_2.R#a-break-past-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() with a break past the largest double (B)",
+   "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
+  },
+  "rill-tests/pretty/test_2.R#a-range-wider-than-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of a range wider than the largest double (B)",
+   "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
+  },
+  "rill-tests/print/test_14.R#fg-below-a-power-without-a-carry-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten (B)",
+   "sha256": "1ca51ecc4c818420729084326cae9f6dd92aa8d7cc34662a5a847fb317d2b1b5"
+  },
+  "rill-tests/print/test_14.R#fg-double-below-its-power-with-a-point-refused": {
+   "class": "not-implemented",
+   "reason": "formatC(flag = \"#\") in format fg of the double below a power of ten past 1e22 (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   }
  },
  "format": 1
