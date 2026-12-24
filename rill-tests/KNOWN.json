@@ -2449,6 +2449,16 @@
    "class": "not-implemented",
    "reason": "scan()'s error before a non-ASCII character of a connection is refused: R leaves part of that character (A3: files)",
    "sha256": "26d0a17937e5a1222d7a72028ce3cdf1ea6d987133a4b0437b88ef6b0a4b77b6"
+  },
+  "rill-tests/str/test_805.R#follow-first-start-passed-over": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_805.R#follow-perl-gives-up": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R's perl engine gives up on this pattern and says there is no match, with a warning; Rill finds the match (design/rill.md §14)",
+   "sha256": "d77ef2c8007df375dc27efdb07a58a8dda2330f028c1cd4146e69d36ff6c93d8"
   }
  },
  "format": 1

@@ -267,7 +267,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | legends, matrix, factor, table, formula and quantile plots, `_rill/plots.py` | `rill-plots` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
-  | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py`, `_rill/rxsame.py` | `rill-text` |
+  | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py`, `_rill/rxfollow.py`, `_rill/rxread.py`, `_rill/rxsame.py` | `rill-text` |
   | `seq` and `rep` in full, and the rare forms of `stop`, `[[`, `complex` and lengths: `_rill/seqs.py`, `_rill/rare.py` | `rill-seqs` |
   | grouping (split, tapply, by, ave, rowsum, interaction), `_rill/group.py` | `rill-group` |
   | what works on data frames (cbind, rbind, merge, stack, expand.grid, `[<-`, within, all.equal): `_rill/dfbind.py`, `dfops.py`, `dfassign.py`, `merge.py`, `alleq.py` | `rill-df` |
@@ -635,6 +635,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | The sign of a zero quantile of `qbinom` and `qpois` | `1 / qbinom(0.5, 1, 0.125)` | `-Inf` (`-0` for some probabilities) | `Inf` (`+0`) |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 | `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
+| `perl = TRUE` patterns on which R's engine reaches its match limit | `grepl("(\\w+\\s?)+$", paste0(strrep("word ", 40), "! ab"), perl = TRUE)` | `FALSE`, with the warning `match limit exceeded` | `TRUE` (the match is there) |
 | `merge()`: rows with the same key (#23097) | `merge(data.frame(k = rep(1:3, 3), v = 1:9), data.frame(k = 1:3, w = 4:6))$v` | `1 7 4 2 5 8 6 3 9` | `1 4 7 2 5 8 3 6 9` (they keep their order) |
 | `cat()` to a file its own arguments read, or whose arguments fail (R-80 #9) | `writeLines("keep", "x"); try(cat("a", stop("no"), file = "x")); readLines("x")` | `character(0)` (emptied before the arguments run) | `"keep"` |
 | `cat()` and `writeLines()` to a path that can't be opened (R-80 #9): the error comes when the output is ready, after all arguments ran | `tryCatch(writeLines("a", "/no/dir/x", sep = {cat("S"); "\n"}), error = function(e) 0)` | prints nothing, `0` | prints `S`, `0` |
