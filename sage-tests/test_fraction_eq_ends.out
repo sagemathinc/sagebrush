@@ -1,0 +1,308 @@
+SR[x] 1/x [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+SR[x] x [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+SR[y] 1/y [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+QQ[x][y] 1/y [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+QQ[x][y] x/y [False, True, False, False, False, True, False, False, False, False, False, False] [False, True, False, False, False, True, False, False, False, False, False, False] True True
+QQ[x][y] (x + 1)/(y + 2) [False, False, True, False, False, False, True, False, False, False, False, False] [False, False, True, False, False, False, True, False, False, False, False, False] True True
+QQ[x][y] 1 [False, False, False, True, False, False, False, True, False, False, False, False] [False, False, False, True, False, False, False, True, False, False, False, False] True True
+QQ[x][y] y [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+QQ[z] 1/z [False, False, False, False, False, False, False, False, False, False, False, False] [False, False, False, False, False, False, False, False, False, False, False, False] True False
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+   1/x | False | False | True | True | False False
+   x/x | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   x/(x + 1) | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   2*x/x | 2*x == 1 | 2*x == 1 | 2*x != 1 | 2*x != 1 | False False
+   a*x/x | a*x == 1 | a*x == 1 | a*x != 1 | a*x != 1 | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   1/z | False | False | True | True | False False
+   z/z | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   (x^2 + a*x)/(x^2 + x) | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | x*sin(a) == 1 | x*sin(a) == 1 | x*sin(a) != 1 | x*sin(a) != 1 | False False
+   2 | (1/x) == 2 | 2 == (1/x) | (1/x) != 2 | 2 != (1/x) | False False
+   a | (1/x) == a | a == (1/x) | (1/x) != a | a != (1/x) | False False
+   1 | (1/x) == 1 | 1 == (1/x) | (1/x) != 1 | 1 != (1/x) | False False
+   0 | (1/x) == 0 | 0 == (1/x) | (1/x) != 0 | 0 != (1/x) | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+   1/x | False | False | True | True | False False
+   x/x | y == x | y == x | y != x | y != x | False False
+   x/(x + 1) | y == x | y == x | y != x | y != x | False False
+   2*x/x | 2*y == x | 2*y == x | 2*y != x | 2*y != x | False False
+   a*x/x | a*y == x | a*y == x | a*y != x | a*y != x | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | y == x | y == x | y != x | y != x | False False
+   1/z | False | False | True | True | False False
+   z/z | y == x | y == x | y != x | y != x | False False
+   (x^2 + a*x)/(x^2 + x) | y == x | y == x | y != x | y != x | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | y*sin(a) == x | y*sin(a) == x | y*sin(a) != x | y*sin(a) != x | False False
+   2 | x/y == 2 | 2 == x/y | x/y != 2 | 2 != x/y | False False
+   a | x/y == a | a == x/y | x/y != a | a != x/y | False False
+   1 | x/y == 1 | 1 == x/y | x/y != 1 | 1 != x/y | False False
+   0 | x/y == 0 | 0 == x/y | x/y != 0 | 0 != x/y | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+   1/x | False | False | True | True | False False
+   x/x | True | True | False | False | True True
+   x/(x + 1) | 0 == 1 | 0 == 1 | 0 != 1 | 0 != 1 | False False
+   2*x/x | 2 == 1 | 2 == 1 | 2 != 1 | 2 != 1 | False False
+   a*x/x | a == 1 | a == 1 | a != 1 | a != 1 | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | a == 0 | a == 0 | a != 0 | a != 0 | False False
+   1/z | False | False | True | True | False False
+   z/z | True | True | False | False | True True
+   (x^2 + a*x)/(x^2 + x) | a == 1 | a == 1 | a != 1 | a != 1 | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | sin(a) == 1 | sin(a) == 1 | sin(a) != 1 | sin(a) != 1 | False False
+   2 | 1 == 2 | 2 == 1 | 1 != 2 | 2 != 1 | False False
+   a | 1 == a | a == 1 | 1 != a | a != 1 | False False
+   1 | 1 == 1 | 1 == 1 | 1 != 1 | 1 != 1 | True True
+   0 | 1 == 0 | 0 == 1 | 1 != 0 | 0 != 1 | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+   1/x | False | False | True | True | False False
+   x/x | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   x/(x + 1) | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   2*x/x | True | True | False | False | True True
+   a*x/x | a == 2 | a == 2 | a != 2 | a != 2 | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   1/z | False | False | True | True | False False
+   z/z | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   (x^2 + a*x)/(x^2 + x) | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | sin(a) == 2 | sin(a) == 2 | sin(a) != 2 | sin(a) != 2 | False False
+   2 | 2 == 2 | 2 == 2 | 2 != 2 | 2 != 2 | True True
+   a | 2 == a | a == 2 | 2 != a | a != 2 | False False
+   1 | 2 == 1 | 1 == 2 | 2 != 1 | 1 != 2 | False False
+   0 | 2 == 0 | 0 == 2 | 2 != 0 | 0 != 2 | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+   1/x | False | False | True | True | False False
+   x/x | x + 1 == 1 | x + 1 == 1 | x + 1 != 1 | x + 1 != 1 | False False
+   x/(x + 1) | x + 1 == 1 | x + 1 == 1 | x + 1 != 1 | x + 1 != 1 | False False
+   2*x/x | 2*x + 2 == 1 | 2*x + 2 == 1 | 2*x + 2 != 1 | 2*x + 2 != 1 | False False
+   a*x/x | a*(x + 1) == 1 | a*(x + 1) == 1 | a*(x + 1) != 1 | a*(x + 1) != 1 | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | x + 1 == 1 | x + 1 == 1 | x + 1 != 1 | x + 1 != 1 | False False
+   1/z | False | False | True | True | False False
+   z/z | x + 1 == 1 | x + 1 == 1 | x + 1 != 1 | x + 1 != 1 | False False
+   (x^2 + a*x)/(x^2 + x) | x + 1 == 1 | x + 1 == 1 | x + 1 != 1 | x + 1 != 1 | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | (x + 1)*sin(a) == 1 | (x + 1)*sin(a) == 1 | (x + 1)*sin(a) != 1 | (x + 1)*sin(a) != 1 | False False
+   2 | (1/(x + 1)) == 2 | 2 == (1/(x + 1)) | (1/(x + 1)) != 2 | 2 != (1/(x + 1)) | False False
+   a | (1/(x + 1)) == a | a == (1/(x + 1)) | (1/(x + 1)) != a | a != (1/(x + 1)) | False False
+   1 | (1/(x + 1)) == 1 | 1 == (1/(x + 1)) | (1/(x + 1)) != 1 | 1 != (1/(x + 1)) | False False
+   0 | (1/(x + 1)) == 0 | 0 == (1/(x + 1)) | (1/(x + 1)) != 0 | 0 != (1/(x + 1)) | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+   1/x | 1 == 0 | 1 == 0 | 1 != 0 | 1 != 0 | False False
+   x/x | False | False | True | True | False False
+   x/(x + 1) | False | False | True | True | False False
+   2*x/x | False | False | True | True | False False
+   a*x/x | False | False | True | True | False False
+   x | False | False | True | True | False False
+   1/y | 1 == 0 | 1 == 0 | 1 != 0 | 1 != 0 | False False
+   (y + a)/y | False | False | True | True | False False
+   1/z | 1 == 0 | 1 == 0 | 1 != 0 | 1 != 0 | False False
+   z/z | False | False | True | True | False False
+   (x^2 + a*x)/(x^2 + x) | False | False | True | True | False False
+   0 | True | True | False | False | True True
+   sin(a)*x/x | False | False | True | True | False False
+   2 | 0 == 2 | 2 == 0 | 0 != 2 | 2 != 0 | False False
+   a | 0 == a | a == 0 | 0 != a | a != 0 | False False
+   1 | 0 == 1 | 1 == 0 | 0 != 1 | 1 != 0 | False False
+   0 | True | True | False | False | True True
+Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+   1/x | False | False | True | True | False False
+   x/x | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   x/(x + 1) | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   2*x/x | 2*x == 1 | 2*x == 1 | 2*x != 1 | 2*x != 1 | False False
+   a*x/x | a*x == 1 | a*x == 1 | a*x != 1 | a*x != 1 | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   1/z | False | False | True | True | False False
+   z/z | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   (x^2 + a*x)/(x^2 + x) | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | x*sin(a) == 1 | x*sin(a) == 1 | x*sin(a) != 1 | x*sin(a) != 1 | False False
+   2 | (1/x) == 2 | 2 == (1/x) | (1/x) != 2 | 2 != (1/x) | False False
+   a | (1/x) == a | a == (1/x) | (1/x) != a | a != (1/x) | False False
+   1 | (1/x) == 1 | 1 == (1/x) | (1/x) != 1 | 1 != (1/x) | False False
+   0 | (1/x) == 0 | 0 == (1/x) | (1/x) != 0 | 0 != (1/x) | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+   1/x | True | True | False | False | True True
+   x/x | False | False | True | True | False False
+   x/(x + 1) | False | False | True | True | False False
+   2*x/x | False | False | True | True | False False
+   a*x/x | False | False | True | True | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | False | False | True | True | False False
+   1/z | False | False | True | True | False False
+   z/z | False | False | True | True | False False
+   (x^2 + a*x)/(x^2 + x) | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   a | False | False | True | True | False False
+   1 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+   1/x | False | False | True | True | False False
+   x/x | False | False | True | True | False False
+   x/(x + 1) | False | False | True | True | False False
+   2*x/x | False | False | True | True | False False
+   a*x/x | False | False | True | True | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | False | False | True | True | False False
+   1/z | False | False | True | True | False False
+   z/z | False | False | True | True | False False
+   (x^2 + a*x)/(x^2 + x) | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   a | False | False | True | True | False False
+   1 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Symbolic Ring
+   1/x | False | False | True | True | False False
+   x/x | True | True | False | False | True True
+   x/(x + 1) | False | False | True | True | False False
+   2*x/x | False | False | True | True | False False
+   a*x/x | False | False | True | True | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | False | False | True | True | False False
+   1/z | False | False | True | True | False False
+   z/z | False | False | True | True | False False
+   (x^2 + a*x)/(x^2 + x) | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   a | False | False | True | True | False False
+   1 | True | True | False | False | True True
+   0 | False | False | True | True | False False
+Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+   1/x | False | False | True | True | False False
+   x/x | False | False | True | True | False False
+   x/(x + 1) | False | False | True | True | False False
+   2*x/x | False | False | True | True | False False
+   a*x/x | False | False | True | True | False False
+   x | False | False | True | True | False False
+   1/y | False | False | True | True | False False
+   (y + a)/y | False | False | True | True | False False
+   1/z | False | False | True | True | False False
+   z/z | False | False | True | True | False False
+   (x^2 + a*x)/(x^2 + x) | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   sin(a)*x/x | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   a | False | False | True | True | False False
+   1 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+True False True
+0 | 0 | 1 | 0 0 False True
+1 | 1 | 1 | 1 1 True False
+a | a | 1 | a a True False
+2 | 2 | 1 | 2 2 True False
+0 | 0 | x | pole 0 False True
+0 | 0 | x^2 | pole 0 False True
+x | x | 1 | 0 1 True False
+0 | 0 | x + 1 | 0 0 False True
+0 | 0 | 1 | 0 0 False True
+x/x | x | x | pole 1 True False
+1/a | 1/a | 1 | 1/a 1/a True False
+   0 | 0 == 1 | 0 == 1 | 0 != 1 | 0 != 1 | False False
+   1 | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   a | a*x == 1 | a*x == 1 | a*x != 1 | a*x != 1 | False False
+   2 | 2*x == 1 | 2*x == 1 | 2*x != 1 | 2*x != 1 | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | 0 == 1 | 0 == 1 | 0 != 1 | 0 != 1 | False False
+   x/x | x == 1 | x == 1 | x != 1 | x != 1 | False False
+   1/a | x/a == 1 | x/a == 1 | x/a != 1 | x/a != 1 | False False
+   0 | 0 == 1 | 0 == 1 | 0 != 1 | 0 != 1 | False False
+   1 | 1 == 1 | 1 == 1 | 1 != 1 | 1 != 1 | True True
+   a | a == 1 | a == 1 | a != 1 | a != 1 | False False
+   2 | 2 == 1 | 2 == 1 | 2 != 1 | 2 != 1 | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | 0 == 1 | 0 == 1 | 0 != 1 | 0 != 1 | False False
+   x/x | True | True | False | False | True True
+   1/a | (1/a) == 1 | (1/a) == 1 | (1/a) != 1 | (1/a) != 1 | False False
+   0 | 0 == x | 0 == x | 0 != x | 0 != x | False False
+   1 | y == x | y == x | y != x | y != x | False False
+   a | a*y == x | a*y == x | a*y != x | a*y != x | False False
+   2 | 2*y == x | 2*y == x | 2*y != x | 2*y != x | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | 0 == x | 0 == x | 0 != x | 0 != x | False False
+   x/x | y == x | y == x | y != x | y != x | False False
+   1/a | y/a == x | y/a == x | y/a != x | y/a != x | False False
+   0 | True | True | False | False | True True
+   1 | 1 == 0 | 1 == 0 | 1 != 0 | 1 != 0 | False False
+   a | a == 0 | a == 0 | a != 0 | a != 0 | False False
+   2 | 2 == 0 | 2 == 0 | 2 != 0 | 2 != 0 | False False
+   0 | True | True | False | False | True True
+   0 | True | True | False | False | True True
+   x | False | False | True | True | False False
+   0 | True | True | False | False | True True
+   0 | True | True | False | False | True True
+   x/x | False | False | True | True | False False
+   1/a | (1/a) == 0 | (1/a) == 0 | (1/a) != 0 | (1/a) != 0 | False False
+   0 | 0 == 2 | 0 == 2 | 0 != 2 | 0 != 2 | False False
+   1 | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   a | a == 2 | a == 2 | a != 2 | a != 2 | False False
+   2 | 2 == 2 | 2 == 2 | 2 != 2 | 2 != 2 | True True
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | 0 == 2 | 0 == 2 | 0 != 2 | 0 != 2 | False False
+   x/x | 1 == 2 | 1 == 2 | 1 != 2 | 1 != 2 | False False
+   1/a | (1/a) == 2 | (1/a) == 2 | (1/a) != 2 | (1/a) != 2 | False False
+   0 | False | False | True | True | False False
+   1 | False | False | True | True | False False
+   a | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x/x | False | False | True | True | False False
+   1/a | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   1 | True | True | False | False | True True
+   a | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   0 | False | False | True | True | False False
+   x/x | True | True | False | False | True True
+   1/a | False | False | True | True | False False
+   0 | True | True | False | False | True True
+   1 | False | False | True | True | False False
+   a | False | False | True | True | False False
+   2 | False | False | True | True | False False
+   0 | True | True | False | False | True True
+   0 | True | True | False | False | True True
+   x | False | False | True | True | False False
+   0 | True | True | False | False | True True
+   0 | True | True | False | False | True True
+   x/x | False | False | True | True | False False
+   1/a | False | False | True | True | False False
+[x == 0]
