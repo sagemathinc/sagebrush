@@ -1934,6 +1934,61 @@
    "class": "r-inexact",
    "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
    "sha256": "29f714e590c57d4b7db32ced701b488d192194e0eafa18d216be558de54930ce"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-3": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-4": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-5": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-almost-refused-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#dec-fg-almost-refused-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#dec-character-complex-wide-refused": {
+   "class": "not-implemented",
+   "reason": "formatC(mode = \"character\") of complex numbers with a width over 498, where R 4.5.3 stops widening: refused (A3)",
+   "sha256": "f3a9605b2cef16f111bda42cae5eee1d04c85aa12a179d3f113dc14629f8f4b1"
+  },
+  "rill-tests/print/test_906.R#dec-list-mode-refused-1": {
+   "class": "not-implemented",
+   "reason": "formatC() of a list or a language object with a mode or a number format: refused (A3)",
+   "sha256": "dc7c7380dfcaa4b5cf157413bf5ce6f2e79267bfb7e23912d78873eefe7a7bba"
+  },
+  "rill-tests/print/test_906.R#dec-list-mode-refused-2": {
+   "class": "not-implemented",
+   "reason": "formatC() of a list or a language object with a mode or a number format: refused (A3)",
+   "sha256": "dc7c7380dfcaa4b5cf157413bf5ce6f2e79267bfb7e23912d78873eefe7a7bba"
+  },
+  "rill-tests/print/test_906.R#h3-small-mark-e00": {
+   "class": "not-implemented",
+   "reason": "formatC(drop0trailing = TRUE) with \"e+\" in small.mark: refused (A3)",
+   "sha256": "c65bb5d9067e3b019e2b4a84b5e6b4eeb68e7df5721d9b640100c50021e5d233"
   }
  },
  "format": 1

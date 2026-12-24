@@ -21,13 +21,16 @@ FORMS = ("d", "f", "e", "E", "g", "G", "fg")
 C_DIGITS = 6  # C's precision where none is given (POSIX fprintf), and formatC's below 0 (its help page)
 
 # "fg" reads a number from its 17 significant digits, a whole number of 10^16 to 10^17.
-# Short of a power of ten by less than 2.3e-12 of itself, a number counts to that power's decade: 1e13 less 2.29e-12 of
-# it is "9999999999977.1" with 3 digits, less 2.32e-12 it is rounded up to "10000000000000" (fc-fg-near); between
-# them lies ln(10) * 1e-12, a step of 1e-12 in log10.
-ALMOST_TEN = 10 ** 17 - 230259
+# Short of a power of ten by up to 2.3e-12 of it, a number counts to that power's decade: 1e13 less 2.29e-12 of it is
+# "9999999999977.1" with 3 digits, less 2.32e-12 it is rounded up to "10000000000000" (fc-fg-near). Between 1e-31 and
+# 1e31 the change was always seen between 2.302e-12 and 2.305e-12 (h2-almost-ten), for other powers up to 2.43e-12, with
+# no plain bound that fits all: numbers in these strips are refused where it matters (dec-fg-almost-edge).
+ALMOST_TEN = 10 ** 17 - 230000
+NOT_ALMOST, NOT_ALMOST_FAR = 10 ** 17 - 231000, 10 ** 17 - 245000
 # A number short of a tie by less than 1e-12 of its leading digit is rounded up with it: 999.95 less 0.98e-13 of 1000 is
-# "1000" with 4 digits, less 1.03e-13 it is "999.9" (fc-fg-tie).
-TIE_SLACK = 10 ** 4
+# "1000" with 4 digits, less 1.03e-13 it is "999.9" (fc-fg-tie). From 0.998e-12 to 1.003e-12 it goes either way.
+TIE_SLACK, TIE_SLACK_MOST = 9980, 10030
+_EDGE = 'formatC(format = "fg") of a number this close to where R starts to round up'
 _ZERO = 'formatC(format = "fg", digits = 0) of a number that R shows with wrong digits'
 
 
@@ -45,8 +48,10 @@ def _parts(v, form, digits, width, flag):
             if a == 0:
                 return ["", "", "0", "", "", "", ""]  # (no sign, zeros or blanks, whatever the flag: s-fg, g-zero)
             text = _fixed(a, digits, sharp, minus)
-            if digits == 0 and "e" in text and not flag and abs(width) < 3 + minus:
-                # (9.6 is cut short, "1e+0", to width 2, and "1e+01" from 3 on, dec-fg-zero-digits)
+            if digits == 0 and "e" in text and (not flag and abs(width) < 3 + minus or
+                                                flag == "#" and minus and abs(width) < 5):
+                # (cut short: 9.6 is "1e+0" to width 2, -9.6 to width 3, and with the flag "#" alone "-1.e+0" to width
+                # 4. Whole from the next width on, and with any other flag, "##" too: dec-fg-zero-cut)
                 raise NotSupported(_ZERO)
             if a < 1e-4:
                 places = 0  # (not padded: 0.0001 is at width 16, the double below it isn't, u-fg-pad)
@@ -93,10 +98,18 @@ def _general(a, digits, sharp, form):
 def _fixed(a, digits, sharp, minus):
     """a > 0 in format "fg": fixed notation with at least `digits` significant digits, zeros at the end only with "#".
     digits = 0 is 1 digit where R shows the same, and refused elsewhere (fg-digits-0, u-fg-01)."""
-    p = max(digits, 1)
     head, x = ("%.16e" % a).split("e")
     m, x = int(head[0] + head[2:]), int(x)
-    almost = m >= ALMOST_TEN
+    text = _decade(a, m, x, m >= ALMOST_TEN, digits, sharp, minus)
+    if (NOT_ALMOST if abs(x + 1) < 32 else NOT_ALMOST_FAR) < m < ALMOST_TEN \
+            and text != _decade(a, m, x, True, digits, sharp, minus):
+        raise NotSupported(_EDGE)
+    return text
+
+
+def _decade(a, m, x, almost, digits, sharp, minus):
+    """_fixed() for a = m * 10^(x - 16), counted to the next decade if `almost`."""
+    p = max(digits, 1)
     if almost:
         x += 1
     if a < 1e-4:
@@ -109,14 +122,17 @@ def _fixed(a, digits, sharp, minus):
         return text if sharp else text.rstrip("0")
     if x >= 1 and not almost:
         # (rounded up to the next power of ten: 99.4 with 1 digit is "100", 94.9 "95", e-fg-power)
-        if m >= 10 ** 17 - 10 ** 17 // (2 * 10 ** p) - TIE_SLACK:
+        tie = 10 ** 17 - 10 ** 17 // (2 * 10 ** p)
+        if tie - TIE_SLACK_MOST < m < tie - TIE_SLACK:
+            raise NotSupported(_EDGE)
+        if m >= tie - TIE_SLACK:
             if minus:
                 raise NotSupported('formatC(format = "fg") of a negative number that rounds up to a power of ten, '
                                    "where R loses the sign")
             # (the double nearest to it; from 1e23 on R shows a double beside that for some, e-fg-1e24)
             x += 1
             a = float("1e%d" % x)
-        elif digits == 0 and m >= 10 ** 17 // 2 - TIE_SLACK:
+        elif digits == 0 and m >= 10 ** 17 // 2 - TIE_SLACK_MOST:
             raise NotSupported(_ZERO)  # (R shows 55 as "100")
     # (from 10 on at least all whole digits; below, just the digits asked for, so 9.5 with 1 digit is "1e+01",
     # fg-round-up)
@@ -276,6 +292,19 @@ def _whole(e):
 def _texts(sess, call, data, attrs, width, left, behind=True):
     """Strings (None: NA) padded to the widest of them, or to `width` if that is more: in front, or behind if left or
     the width is below 0 (never for numbers with mode = "character", behind=False: e-mode-character)."""
+    w, behind_too = _text_width(width, sess)
+    left = left or behind_too
+    texts = ["NA" if s is None else s for s in data]
+    used = [_columns(s) for s in texts]
+    # (numbers get at most 999 columns, strings as many as asked for: dec-character-wide)
+    w = max(w if behind else min(w, 999), max(used))
+    held, build = _built(len(texts), lambda i: _padded([texts[i]], w, left and behind, used=used[i]))
+    with held:
+        return RVector("character", build(), attrs or None)
+
+
+def _text_width(width, sess):
+    """The width for strings without its sign (0 if it isn't given), and whether it is a number below 0."""
     w = 0
     if width is not NULL and width is not MISSING:
         e = _compared(width, "width", sess)
@@ -286,19 +315,22 @@ def _texts(sess, call, data, attrs, width, left, behind=True):
             sess.warn(warning)
         if w is None:
             raise plain_error("invalid 'width' argument")
-        left = left or e < 0 if not isinstance(e, str) else left
-    texts = ["NA" if s is None else s for s in data]
-    used = [_columns(s) for s in texts]
-    w = max(abs(w), max(used))
-    held, build = _built(len(texts), lambda i: _padded([texts[i]], w, left and behind, used=used[i]))
-    with held:
-        return RVector("character", build(), attrs or None)
+        return abs(w), not isinstance(e, str) and e < 0
+    return w, False
 
 
-def _numbers_together(sess, call, x):
-    """The texts format() gives the numbers x together (mode = "character": c(1.5, 100) is "  1.5" "100.0")."""
+def _numbers_together(sess, call, x, width):
+    """The texts format() gives the numbers x together (mode = "character": c(1.5, 100) is "  1.5" "100.0"); of complex
+    ones each half is as wide as `width` ("        1+        2i" to 9, h2-complex-character)."""
     from .strings import format_
-    return format_(sess, call, [("x", RVector(x.type, x.data))]).data
+    args = [("x", RVector(x.type, x.data))]
+    if x.type == "complex":
+        w, _ = _text_width(width, sess)
+        if w > 498:
+            # (as wide as asked for up to 498, "NA" too; beyond, R stops short of it, dec-character-complex-wide)
+            raise NotSupported('formatC(mode = "character") of complex values with a width over 498')
+        args.append(("width", RVector("integer", [w])))
+    return format_(sess, call, args).data
 
 
 # ---------------------------------------------------------------- formatC
@@ -314,8 +346,8 @@ def formatC(sess, call, args):
     mode, given = _mode(_arg(args, "mode"), sess, call), _arg(args, "format")
     width = _arg(args, "width")
     if not isinstance(x, RVector):
-        form = None if mode == "character" else _form(given, call)
-        if mode or form in ("d", "s"):
+        # (with a mode R converts x before it looks at the format, h2-language-convert)
+        if mode or _form(given, call) in ("d", "s"):
             raise NotSupported("formatC() of a list or a language object as numbers or strings")
         from .base import typeof_
         kind = typeof_(sess, call, [("x", x)]).data[0]
@@ -326,7 +358,7 @@ def formatC(sess, call, args):
         return _texts(sess, call, x.data, _shape(x, False), width, flag == "-")
     if mode == "character":
         with mem.reserve(len(x.data), "character", extra_bytes=mem.text_extra(x)):
-            texts = _numbers_together(sess, call, x)
+            texts = _numbers_together(sess, call, x, width)
             return _texts(sess, call, texts, _shape(x, False), width, False, behind=False)
     if mode:
         x = _as(x, mode, call, sess)
@@ -417,7 +449,7 @@ def _vector(sess, args, call, data, form, digits, width, flag, attrs):
     _parts() gives; only the words NA, NaN, Inf and preserve.width = "common" look at the others."""
     if not data:
         return RVector("character", [])     # (no attributes, no complaints: e-attributes)
-    stand = _stand(args, data)
+    stand = _stand(args, data, flag)
     how = _Marks(sess, args, call, data)
     if stand is not None and how.big and not how.big_step:
         # (R puts marks into the words then, "N+A")
@@ -455,16 +487,16 @@ def _word(v):
     return "NA" if v is None else "NaN" if v != v else "Inf" if v > 0 else "-Inf"
 
 
-def _stand(args, data):
+def _stand(args, data, flag):
     """Whether the words stand left: for a negative width as given and for the flag "-" alone; "-0" or "--" leave them
     right (e-words-width, mk-words-side). None without any."""
     if all(map(_finite, data)):
         return None
     # (a width in words, "-6", is an error by now beside such a value: _sizes, e-words-width)
-    given, signs = _arg(args, "width", NULL), _arg(args, "flag", NULL)
+    given = _arg(args, "width", NULL)
     if isinstance(given, RVector) and given.type != "character" and given.data[0] < 0:
         return True
-    return isinstance(signs, RVector) and signs.data[0] == "-"
+    return flag == "-"      # (list("-") and factor("-") too: h3-words-flag-kinds)
 
 
 def _words(data, width, left):
@@ -589,11 +621,14 @@ class _Marks:
         if isinstance(self.big, str):
             self.big = _literal(self.big)
         self.small = _literal(self.small)
+        if self.drop and "e+" in self.small:
+            # (the mark reads as an exponent, "1.50e+0000e+000" becomes "1.50e+0000": h3-small-mark-e00)
+            raise NotSupported('formatC(drop0trailing = TRUE) with "e+" in small.mark')
 
     def _read_marks(self, args, drop_off):
         """The three marks as given. One that is NULL, empty, NA or longer than one is an error of its own only
         beside no other of these arguments (b-mark-null, b-mark-vec); beside others what comes first isn't recorded."""
-        marks, wrong, odd = [], [], []
+        marks, wrong, odd, alone = [], [], [], drop_off and self.zero is NULL
         for name, default in (("big.mark", ""), ("small.mark", ""), ("decimal.mark", self.sess.options["OutDec"])):
             v = _arg(args, name, MISSING)
             if v is MISSING:
@@ -615,11 +650,13 @@ class _Marks:
                 marks.append("TRUE" if v.type == "logical" else str(int(v.data[0])))
             else:
                 raise NotSupported("formatC(%s = ) other than a string" % name)
+            # (beside a mark other than the default, decimal.mark = "" and big.mark = "." too, no case settles it)
+            alone = alone and (v is NULL or v.data[:1] in ([], [None], [default]) or len(v.data) > 1)
         if not wrong:
             if len(odd) > 1 or odd and "" not in marks[:1] and "decimal.mark" in odd:
                 raise NotSupported("formatC(decimal.mark = ) other than a string beside big.mark or small.mark")
             return marks
-        if len(wrong) == 1 and drop_off and self.zero is NULL and all(m in ("", ".") for m in marks):
+        if len(wrong) == 1 and alone:
             raise RError(wrong[0], self.call)
         raise NotSupported("formatC() with a mark that isn't one string beside other marks")
 
