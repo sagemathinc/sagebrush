@@ -1,0 +1,6 @@
+{
+ "lib/_sage_rdf.py :: _cholesky_checked :: raise NotImplementedError(\"Cholesky factorization requires an RDF matrix\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic"
+ }
+}

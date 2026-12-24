@@ -88,6 +88,16 @@
   "owner": "power series",
   "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
  },
+ "lib/_sage_series.py :: Series._trig :: raise TypeError(\"unsupported operand parent(s) for //: '%s' and '%s'\" % (prec.parent(), prec.parent())) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage rejects this exponent type."
+ },
+ "lib/_sage_series.py :: Series._trig :: raise TypeError(\"unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage's type error for an exact zero series."
+ },
  "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"all roots not implemented over a non-integral domain\") #0": {
   "class": "coverage",
   "owner": "series rings",

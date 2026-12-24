@@ -864,7 +864,8 @@ function compileFunction(inherited: boolean): any {
 const compileBuiltin = compileFunction(false);
 // (a call of compile in code with `from __future__ import annotations`: src/frontend.ts)
 const compileInheriting = compileFunction(true);
-B.intrinsics.future_compile = (f: any) => (f === compileBuiltin ? compileInheriting : f);
+const inheriting = new Map<any, any>([[compileBuiltin, compileInheriting]]);
+B.intrinsics.future_compile = (f: any) => inheriting.get(f) ?? f;
 B.builtins.compile = compileBuiltin;
 // compile() for Sage source (lib/sage_all.py's timeit): 2^3 is a power and
 // 1/2 exact when the code object runs
@@ -1248,14 +1249,18 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   B.stdout.write(prompt + line + "\n");
   return line;
 }, "input");
-B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+// (inherited: as compile()'s)
+const execFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
-  return execIn(src, gl ?? null, lo, null, null);
+  return execIn(src, gl ?? null, lo, null, null, undefined, undefined, inherited);
 }, "exec");
-B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+const evalFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
-  return evalIn(src, gl ?? null, lo, null, null);
+  return evalIn(src, gl ?? null, lo, null, null, undefined, inherited);
 }, "eval");
+B.builtins.exec = execFunction(false);
+B.builtins.eval = evalFunction(false);
+inheriting.set(B.builtins.exec, execFunction(true)).set(B.builtins.eval, evalFunction(true));
 // (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
 // takes: None here, a source string having none)
 // (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
@@ -1278,11 +1283,11 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   }
   return args;
 }
-for (const name of ["eval", "exec"]) {
-  const f = B.builtins[name];
+for (const name of ["eval", "exec"]) for (const inherited of [false, true]) {
+  const f = inherited ? inheriting.get(B.builtins[name]) : B.builtins[name];
   f.$kw = (pos: any[], names: string[], values: any[]) => {
     const args = introArgs(name, pos, names, values);
-    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3]);
+    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3], inherited);
     return f(...args);
   };
 }
