@@ -530,7 +530,7 @@ const fnsym = (k) => (k ? FNSYM[k - 1] ?? String(k) : "");
 // (the classes whose \maketitle leaves \thanks as it is)
 const LATE_THANKS = /^(memoir|scr|llncs|acmart|paper|beamer|revtex|aastex|elsarticle)/;
 // (a title's fields, in the order their notes are listed; other: one not read here (authblk's \affil, KOMA's \subject))
-const FIELDS = ["title", "subtitle", "author", "institute", "date", "other"];
+const FIELDS = ["title", "subtitle", "author", "institute", "dedicatory", "date", "other"];
 // (the classes whose title notes are numbered with the footnotes)
 const NUM_NOTES = /^(beamer$|tufte-)/;
 class Renderer {
@@ -1212,10 +1212,10 @@ class Renderer {
   titleMark(flow, base = this.ctr.footnote) {
     const m = this.meta, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to: m.thanks.length, base, sage: { ...this.metaSage } };
     this.titles.push(t);
-    // (the fields' citations in their order, then their notes', unless the class prints none; in the AMS classes the notes'
-    //  first: the date, the subject classes, the key words, \thanks)
-    const at = (k, ...fs) => fs.flatMap((f) => (this.cites.tf[f] ?? []).map((c) => [0, c[k]])), T = ["title", "subtitle", "author", "institute", "date"], N = [...T, "thanks"];
-    if (this.hasTitle(m)) { this.citeHere(this.ams() ? [...at(0, "date", "subjclass", "keywords"), ...at(1, ...N), ...at(0, ...T)] : [...at(0, ...T), ...(this.noNotes?.() ? [] : at(1, ...N))], 0); delete this.cites.tf.thanks; this.tkFrom = t.to; delete m.tf.other; }
+    // (the fields' citations in their order, then their notes', unless the class prints none; in amsart and amsproc the notes'
+    //  first: amsart's date, the subject classes, the key words, \thanks; amsbook's addresses on the title page, its notes after it)
+    const at = (k, ...fs) => fs.flatMap((f) => (this.cites.tf[f] ?? []).map((c) => [0, c[k]])), ams = this.ams(), K = ["subjclass", "keywords"], T = ["title", "subtitle", "author", "institute"], N = [...T, "dedicatory", "date", "thanks"];
+    if (this.hasTitle(m)) { this.citeHere(this.cls === "amsbook" ? [...at(0, ...T, "info", "dedicatory", ...K, "translator"), ...at(1, "thanks", ...T, "dedicatory")] : ams ? [...at(0, ...(this.cls === "amsart" ? ["date"] : []), ...K), ...at(1, ...N), ...at(0, ...T, "dedicatory")] : [...at(0, ...T, "date"), ...(this.noNotes?.() ? [] : at(1, ...N))], 0); delete this.cites.tf.thanks; this.tkFrom = t.to; delete m.tf.other; }
     // (llncs's \maketitle clears the fields; beamer's and tufte's notes step the footnote number; acmart's abstract, set after it, is numbered with the text; elsewhere it starts again)
     if (this.cls === "llncs" && !this.titling()) { m.title = m.subtitle = m.author = m.institute = null; m.tf = {}; }
     if (NUM_NOTES.test(this.cls)) for (const [k, n] of this.thanksOrder(t)) { if (this.loose[k] == null) this.ctr.footnote = n; }
@@ -1631,7 +1631,7 @@ class Renderer {
   citeKeys() {
     const c = this.cites, keys = new Map(); let allAt;
     const walk = (m) => { for (const [k, v] of m) if (typeof v !== "string") { for (const [d, x] of v[0]) if (d <= v[1]) walk(x); } else if (k === "*") allAt ??= keys.size; else if (!keys.has(k)) keys.set(k, v); };
-    walk(c.seq); walk(c.last);
+    walk(c.seq); if (this.cls !== "amsbook") for (const [m] of c.tf.translator ?? []) walk(m); walk(c.last);
     return { all: allAt !== undefined, keys: [...keys.values()], over: c.over, ...(allAt !== undefined ? { allAt } : {}) };
   }
   bibliography(n, ctx, flow) {
@@ -1676,20 +1676,24 @@ class Renderer {
 
   ams() { return /^ams(art|book|proc)$/.test(this.cls); }
   authorInfo(nodes, i, ctx, kind) {
-    const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0);
-    (this.meta.info ??= []).push({ who: this.meta.authN ?? 0, kind, h: this.citing(this.ams() ? [this.cites.last] : this.citeTo, () => this.inline(a, ctx)) });
+    if (this.ams() && this.titleOff() && kind !== "urladdr") return i;
+    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), book = this.cls === "amsbook";
+    const [h, of] = this.citing(book ? this.titleCites("info") : this.ams() ? [this.cites.last] : this.citeTo, () => [a, o ?? []].map((x) => this.inline(x, ctx).replace(/<br\b[^>]*>\s*/g, ", ")));
+    if (h && !(book && this.titleSeen)) (this.meta.info ??= []).push({ who: this.meta.authN ?? 0, kind, h, of });
     return j;
   }
-  // (the authors' addresses as amsart prints them, after everything else: each author's, in the order given)
-  authorInfoHtml() {
-    const info = this.meta.info || []; if (!info.length) return "";
-    const LAB = { curraddr: "Current address", email: "Email address", urladdr: "URL" };
-    const by = new Map(); for (const x of info) { if (!by.has(x.who)) by.set(x.who, []); by.get(x.who).push(x); }
-    // (each author's in amsart's order, whatever the source's: address, current address, email, URL)
-    const ORDER = { address: 0, curraddr: 1, email: 2, urladdr: 3 };
-    for (const xs of by.values()) xs.sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
-    return '<div class="amsaddr">' + [...by.values()].map((xs) => '<div class="p">' + xs.map((x) => x.kind === "address" ? '<span style="font-variant:small-caps">' + x.h + "</span>" : "<i>" + LAB[x.kind] + "</i>: " + x.h).join("<br>") + "</div>").join("") + "</div>";
+  // (the authors' addresses in the order given: at amsart's and amsproc's end, on amsbook's title page; an \address or
+  //  another author's starts a paragraph)
+  authorInfoHtml(st = "") {
+    const LAB = { curraddr: "Current address", email: "Email address", urladdr: "URL" }; let t = "", who = null;
+    for (const x of this.meta.info ?? []) {
+      t += (!t ? "" : x.kind === "address" || x.who !== who ? '</div><div class="p">' : "<br>") + (x.kind === "address" ? (x.of && "(" + x.of + ") ") + '<span style="font-variant:small-caps">' + x.h + "</span>" : "<i>" + LAB[x.kind] + "</i>" + (x.of && ", " + x.of) + ": " + x.h);
+      who = x.who;
+    }
+    return t && '<div class="amsaddr"' + st + '><div class="p">' + t + "</div></div>";
   }
+  // ("A, B, and C")
+  andList(A) { return A.length > 1 ? A.slice(0, -1).join(", ") + (A.length > 2 ? ", and " : " and ") + A[A.length - 1] : A[0]; }
   amsShort(nodes, i) { return this.ams() ? this.opt(nodes, i) : [null, i]; }
   // (a list's \theenumN for its item now: enumitem's ref= or label= filled in, else LaTeX's own for its depth)
   // (a format filled in, the document's own where it gave one, else LaTeX's (\thesubsection is \thesection.\arabic
@@ -1859,8 +1863,8 @@ class Renderer {
     // (the AMS classes' date is a note of the first page's, "Date: ...", as amsart prints it: titleNotes)
     const date = this.noDate() || ams ? "" : m.date ?? "";
     // (the AMS classes' authors joined as amsart joins them: "A and B", "A, B, and C")
-    const A = m.authors ?? [], au = /^ams(art|proc)$/.test(this.cls) && A.length > 1 ? A.slice(0, -1).join(", ") + (A.length > 2 ? ", and " : " and ") + A[A.length - 1] : m.author;
-    return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.subtitle ? '<div class="subtitle">' + m.subtitle + "</div>" : "") + (this.titleRule?.() ?? "") + (au ? '<div class="author">' + au + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
+    const A = m.authors ?? [], au = /^ams(art|proc)$/.test(this.cls) && A.length > 1 ? this.andList(A) : m.author;
+    return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.subtitle ? '<div class="subtitle">' + m.subtitle + "</div>" : "") + (this.titleRule?.() ?? "") + (au ? '<div class="author">' + au + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (ams && this.cls === "amsbook" ? this.authorInfoHtml(' style="text-align:left"') : "") + (ams && m.dedicatory ? '<div class="dedicatory"><i>' + m.dedicatory + "</i></div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
       (bm ? this.titleNotes(m) : "") + "</div>" + (this.absInTitle || "");
   }
   // (the title's notes, as LaTeX sets them at the foot of the first page, before its footnotes: \thanks's, marked by
@@ -1871,7 +1875,7 @@ class Renderer {
     // (a note closed by a period unless it ends in punctuation: every one in amsart and amsproc, only \thanks's in amsbook)
     const dot = (h) => (/[.,;:?!]$/.test(h.replace(/<[^>]*>/g, "").trim()) ? h : h + "."), end = (h) => (art ? dot(h) : h);
     const notes = (this.cls === "amsart" && m.date && !this.titling() ? "<div><i>Date</i>: " + end(m.date) + "</div>" : "") +
-      (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + end(m.subjclass.h) + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + end(m.keywords) + "</div>" : "") +
+      (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + end(m.subjclass.h) + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + end(m.keywords) + "</div>" : "") + (ams && !art && m.tr && !this.titling() ? "<div>Translated by: " + this.andList(m.tr) + "</div>" : "") +
       this.thanksOrder(m).map(([k, n]) => !m.thanks[k] ? "" : "<div>" + (ams || !n ? "" : this.noteSym(n) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
     return notes ? '<div class="thanks">' + notes + "</div>" : "";
   }
@@ -1910,8 +1914,8 @@ class Renderer {
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
     this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam }, flow);
-    // (the AMS classes' author addresses: at the article's end, before the first page's notes and footnotes)
-    if (this.ams() && this.meta.info?.length) flow.block(this.authorInfoHtml());
+    // (amsart's and amsproc's translators and author addresses: at the article's end, before the first page's notes and footnotes)
+    if (this.ams() && this.cls !== "amsbook") { const { tr, info } = this.meta; if (tr) flow.block('<div class="p" style="text-align:right">Translated by ' + this.andList(tr) + "</div>"); if (info) flow.block(this.authorInfoHtml()); }
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
@@ -2004,7 +2008,14 @@ const CMDS = {
     this.meta.authN = (this.ams() ? this.meta.authN ?? 0 : 0) + 1;
     return j;
   },
-  // (amsart's author data: printed at the article's end, by the author it follows; \keywords and \subjclass, the
+  // (the AMS classes' own: a line under the authors, and the translators (amsbook's with the title's notes, else at the end))
+  dedicatory: function (nodes, i, ctx, flow) { if (!this.ams()) { this.unk("dedicatory", flow, ctx.st); return i; } if (this.titleOff()) return i; const [a, j] = this.arg(nodes, i); this.field("dedicatory", a, ctx); return j; },
+  translator: function (nodes, i, ctx, flow) {
+    if (!this.ams()) { this.unk("translator", flow, ctx.st); return i; }
+    const [a, j] = this.arg(nodes, i), h = this.citing(this.titleCites("translator"), () => this.inline(a, ctx));
+    if (h && !(this.cls === "amsbook" && this.titleSeen)) (this.meta.tr ??= []).push(h); return j;
+  },
+  // (the AMS classes' author data (authorInfoHtml); \keywords and \subjclass, the
   //  first page's notes)
   address: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "address"); },
   curraddr: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "curraddr"); },

@@ -1018,15 +1018,15 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
   const see = h.slice(h.indexOf("See"), h.indexOf("See") + 600);
   check("cite-note-typeset", see.includes("Nek12</a>, §B]") && see.includes('p.\u00a03, <span class="KI">x^2</span>]') && !see.includes("\\S"), see);
   // amsart's front matter (the arXiv paper's): every \author, an abstract written before \maketitle printed after the
-  // title, no date unless one is given, each author's address and email at the end, in amsart's order whatever the
-  // source's, and \subjclass and \keywords as the first page's notes after them, each closed by a period (TeX's text order:
+  // title, no date unless one is given, each author's address and email at the end, in the source's order
+  // (as pdflatex prints this document), and \subjclass and \keywords as the first page's notes after them, each closed by a period (TeX's text order:
   // the body, the addresses, then the page's foot)
   const fm = new Engine().update("\\documentclass{amsart}\n\\title{T}\n\\author[A. One]{Ann One}\n\\email{ann@x.org}\n\\address{Dept.~One}\n\\author{Bo Two}\n\\address{Dept.~Two}\n\\email{bo@y.org}\n\\keywords{forms, twists}\n\\subjclass[2010]{Primary 11F30}\n\\begin{document}\n\\begin{abstract}Abs text.\\end{abstract}\n\\maketitle\nBody.\n\\end{document}\n").chunks.join("");
   const tb = fm.slice(fm.indexOf('<div class="titleblock">'), fm.indexOf("Body."));
   const end = fm.slice(fm.indexOf('class="amsaddr"'));
   check("amsart-front-matter", (tb.match(/class="auth"/g) || []).length === 2 && tb.includes("Ann One") && tb.includes("Bo Two") && tb.indexOf("Abs text.") > tb.indexOf('class="title"')
     && (fm.match(/Abs text\./g) || []).length === 1 && !tb.includes("Mathematics Subject Classification") && end.includes("2010 Mathematics Subject Classification.</i> Primary 11F30.") && end.includes("Key words and phrases.</i> forms, twists.")
-    && !tb.includes('class="date"') && fm.indexOf('class="amsaddr"') > fm.indexOf("Body.") && end.indexOf("Dept.") < end.indexOf("ann@x.org") && end.indexOf("ann@x.org") < end.indexOf("Dept.\u00a0Two") && end.indexOf("Dept.\u00a0Two") < end.indexOf("bo@y.org"), [tb.slice(0, 500), end.slice(0, 400)]);
+    && !tb.includes('class="date"') && fm.indexOf('class="amsaddr"') > fm.indexOf("Body.") && end.indexOf("ann@x.org") < end.indexOf("Dept.\u00a0One") && end.indexOf("Dept.\u00a0One") < end.indexOf("Dept.\u00a0Two") && end.indexOf("Dept.\u00a0Two") < end.indexOf("bo@y.org"), [tb.slice(0, 500), end.slice(0, 400)]);
   // (the classes' title notes, headings and matter, as pdflatex prints them (each expected text is pdftotext's of the
   //  same document, run twice, compared without spaces or case; amsart sets its title in capitals; a page number TeX
   //  prints is left out): \thanks's notes after the body with the first page's footnotes, marked by the footnote symbols;
@@ -1043,6 +1043,14 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
       ["classes-thanks-symbols", D("article", "\\title{Clouds\\thanks{Sky.}}\\author{Robin\\thanks{Rain.} \\and Lee\\thanks{Snow.}}\\date{}", "\\maketitle\\thispagestyle{empty}Body.\\footnote{Fn.}"), "Clouds\u2217 Robin\u2020 Lee\u2021 Body.1 \u2217 Sky. \u2020 Rain. \u2021 Snow. 1 Fn."],
       ["classes-amsart-date-note", D("amsart", "\\title{Rain}\\author{Robin}\\date{May}", "\\begin{abstract}A summary.\\end{abstract}\\maketitle\\thispagestyle{empty} Body."), "RAIN ROBIN Abstract. A summary. Body. Date: May."],
       ["classes-amsart-notes-order", D("amsart", "\\title{Rain}\\author{Robin}\\thanks{With help.}\\thanks{Second.}\\date{May}\\keywords{clouds}\\subjclass[2010]{00A00}", "\\begin{abstract}A summary.\\end{abstract}\\maketitle\\thispagestyle{empty} Body.\\footnote{A note.}"), "RAIN ROBIN Abstract. A summary. Body.1 Date: May. 2010 Mathematics Subject Classification. 00A00. Key words and phrases. clouds. With help. Second. 1 A note."],
+      ["classes-ams-art", D("amsart", "\\title{Sky}\\author{Robin}\\address[A. One]{Dept. One\\\\Town}\\email[Ann]{ann}\\address{Dept. Two}\\curraddr[Ann]{Home}\\urladdr[U]{web}\\author{Lee}\\email{lee}\\address{}\\address{Sea}\\dedicatory{Old}\\dedicatory{To rain}\\translator{Kim}\\translator{Max}\\keywords{kw}", "\\maketitle\\thispagestyle{empty}Text."), "SKY ROBIN AND LEE To rain Text. Translated by KIM and MAX (A. One) Dept. One, Town Email address, Ann: ann Dept. Two Current address, Ann: Home URL, U: web Email address: lee Sea Key words and phrases. kw."],
+      ["classes-ams-proc", D("amsproc", "\\title{Sky}\\author{Robin}\\dedicatory{To rain}\\address{Sea}\\translator{Kim}\\date{May}", "\\maketitle\\thispagestyle{empty}Text."), "Sky Robin To rain Text. Translated by KIM Sea"],
+      ["classes-ams-book", D("amsbook", "\\title{Sky}\\author{Robin}\\address[A. One]{Dept. One\\\\Town}\\email[Ann]{ann}\\address{Dept. Two}\\curraddr[Ann]{Home}\\urladdr[U]{web}\\author{Lee}\\email{lee}\\address{}\\address{Sea}\\dedicatory{To rain}\\translator{Kim}\\translator{Max}\\translator{Ed}\\keywords{kw}\\thanks{Thx}", "\\maketitle Text."), "Sky Robin Lee (A. One) Dept. One, Town Email address, Ann: ann Dept. Two Current address, Ann: Home URL, U: web Email address: lee Sea To rain Key words and phrases. kw Translated by: KIM, MAX, and ED Thx. Text."],
+      ["classes-ams-late", D("amsart", "\\title{Sky}\\author{Robin}", "\\maketitle\\thispagestyle{empty}One \\dedicatory{two} \\address{three} \\curraddr{four} \\email{five}\\urladdr{web}\\translator{Kim} six."), "SKY ROBIN One two three four five six. Translated by KIM URL: web"],
+      ["classes-ams-book-late", D("amsbook", "\\title{Sky}\\author{Robin}", "\\maketitle One \\dedicatory{two} \\address{three}\\urladdr{web}\\translator{Kim} six."), "Sky Robin One two three six."],
+      ["classes-ams-book-untitled", D("amsbook", "\\title{Sky}\\author{Robin}\\address{Sea}\\dedicatory{To rain}\\translator{Kim}", "\\thispagestyle{empty}Text."), "Text."],
+      ["classes-ams-book-titling", D("amsbook", "\\usepackage{titling}\\title{Sky}\\author{Robin}\\address{Sea}\\dedicatory{To rain}\\translator{Kim}", "\\maketitle\\thispagestyle{empty}Text."), "Sky Text."],
+      ["classes-ams-art-untitled", D("amsart", "\\title{Sky}\\address{Sea}\\dedicatory{To rain}\\translator{Kim}", "\\thispagestyle{empty}Text."), "Text. Translated by KIM Sea"],
       ["classes-amsart-two-authors", D("amsart", "\\title{Sky}\\author{Robin}\\author{Lee}", "\\maketitle\\thispagestyle{empty}Text."), "SKY ROBIN AND LEE Text."],
       ["classes-amsart-three-authors", D("amsart", "\\title{Sky}\\author{Robin}\\author{Lee}\\author{Kim}", "\\maketitle\\thispagestyle{empty}Text."), "SKY ROBIN, LEE, AND KIM Text."],
       ["classes-amsart-headings", D("amsart", "", "\\thispagestyle{empty}\\section{Results}\\subsection{First case}Text.\\subsubsection{Deeper}More.\\subsection*{Star}S.\\section*{Starred}T.\\paragraph{Para}P.\\appendix\\section{First}\\subsection{Sub}X.\\label{b}See \\ref{b}."), "1. Results 1.1. First case. Text. 1.1.1. Deeper. More. Star. S. Starred T. Para. P. Appendix A. First A.1. Sub. X.See A.1."],
@@ -3215,6 +3223,14 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["title-replaced", "article", "\\title{B \\cite{b}}\\title{C \\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,a"],
       ["title-unprinted", "article", "\\title{B \\cite{b}}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
       ["title-ams-date", "amsart", "\\title{T}\\author{A \\cite{a}}\\date{B \\cite{b}}", "\\maketitle\n\\bibliographystyle{unsrt}", "b,a"],
+      ["ams-addr", "amsbook", "\\title{T}\\author{A \\cite{c}}\\address{X \\cite{b}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,b,a"],
+      ["ams-all", "amsbook", "\\title{T}\\author{A}\\thanks{X \\cite{b}}\\translator{$x\\nocite{a}$}\\keywords{K \\cite{d}}\\dedicatory{X \\cite{c}}", "\\maketitle A\n\\bibliographystyle{unsrt}", "c,d,a,b"],
+      ["ams-notes", "amsbook", "\\title{T\\thanks{\\cite{a}}}\\author{A}\\thanks{X \\cite{b}}\\subjclass{\\cite{c}}", "\\maketitle A \\cite{d}\n\\bibliographystyle{unsrt}", "c,b,a,d"],
+      ["ams-date", "amsbook", "\\title{T}\\date{X \\cite{b}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
+      ["ams-procdate", "amsproc", "\\title{T}\\author{A}\\date{X \\cite{b}}\\subjclass{\\cite{c}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "c,a"],
+      ["ams-ded", "amsart", "\\title{T}\\author{A \\cite{c}}\\dedicatory{X \\cite{b}}\\keywords{\\cite{d}}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "d,c,b,a"],
+      ["ams-trans", "amsart", "\\title{T}\\author{A}\\address{X \\cite{b}}\\translator{$x\\nocite{c}$}\\translator{$x\\nocite{d}$}", "\\maketitle A \\cite{a}\n\\bibliographystyle{unsrt}", "a,c,d,b"],
+      ["ams-untitled", "amsbook", "\\title{T}\\address{X \\cite{b}}\\translator{$x\\nocite{c}$}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a"],
       ["end-document", "article", "\\AtEndDocument{\\nocite{b}}\\AtEndDocument{\\nocite{d}}", "A \\cite{a}\n\\bibliographystyle{unsrt}", "a,b,d"],
       ["end-document-in-text", "article", "", "\\AtEndDocument{\\nocite{b}} A \\cite{a}\n\\bibliographystyle{unsrt}", "a,b"],
       ["marginpar", "article", "", "\\marginpar[A \\cite{a}]{B \\cite{b}} C \\cite{c}, \\cite{a}.\n\\bibliographystyle{unsrt}", "a,b,c"],
