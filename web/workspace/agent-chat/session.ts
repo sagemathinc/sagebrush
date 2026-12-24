@@ -1,7 +1,7 @@
 // The agents chat's conversation, apart from any page that draws it (the Agents page, and the chat panel to come): the
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
-import { apply, awayTurn, chatAgent, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
+import { apply, awayTurn, chatAgent, dropWithheldInputs, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
 import { putRuns, runsOf } from "./thread-merge";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -65,6 +65,11 @@ export interface SessionHost {
   /** a chat whose agent runs in this page (demo answers it), whatever is connected: its messages never go to the paired
    *  agent */
   inPage?(t: Thread): boolean;
+  /** a chat that isn't this browser's: kept and run on one of the person's hosts (page/host-agents.ts), by its id; it's
+   *  never among the session's threads, nor stored with them */
+  hosted?(id: string): Thread | null;
+  /** how such a chat is run: its host's, never the paired agent's nor this page's; null for this browser's own chats */
+  remote?(t: Thread): RemoteChat | null;
   /** what other tabs of this browser run now, where they share the kept chats: their turns' ids, and their chats' */
   elsewhere?(): ReadonlySet<string>;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
@@ -74,6 +79,14 @@ export interface SessionHost {
   changed(all: boolean): void;
   /** a message didn't go to the agent: its queue is full, it's over the connection's limit, or the agent is gone */
   notSent(why: "full" | "over" | "disconnected"): void;
+}
+
+/** A chat on one of the person's hosts, as the session needs it. */
+export interface RemoteChat {
+  running(): boolean;
+  /** the person's message, sent to the host as the composer says: false when it can't be taken (the draft stays) */
+  submit(text: string, mode: UserEntry["mode"]): boolean;
+  interrupt(): void;
 }
 
 /** What says that a message waiting hasn't gone, beside a connection (ChatSession.sure). */
@@ -169,9 +182,15 @@ export class ChatSession {
   private together = 0; // (changes under way that are kept as one, atOnce)
   private unkept = false;
 
+  /** the kept chats held what may not be kept (dropWithheldInputs): written again without it, once the host can draw */
+  private readonly rewrite: boolean = false;
+
   constructor(private readonly host: SessionHost) {
     const kept = host.load();
-    if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) this.state = kept;
+    if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) {
+      this.state = kept;
+      this.rewrite = kept.threads.map(dropWithheldInputs).includes(true);
+    }
     else {
       const t = newThread(id(), "New chat");
       this.state = { threads: [t], current: t.id };
@@ -197,6 +216,7 @@ export class ChatSession {
       this.unnamed(t);
       if (this.host.inPage?.(t)) this.goOn(t);
     }
+    if (this.rewrite) this.save();
   }
   /** The thread's turns that no session runs any more (`skip`: another tab does: left to it, never ended here; whether
    *  there was one). */
@@ -622,7 +642,11 @@ export class ChatSession {
   }
 
   current(): Thread {
-    return this.state.threads.find((t) => t.id === this.state.current) ?? this.state.threads[0];
+    return this.chat(this.state.current) ?? this.state.threads[0];
+  }
+  /** A chat by its id: this browser's, or one on a host. */
+  chat(id: string): Thread | undefined {
+    return this.state.threads.find((t) => t.id === id) ?? this.host.hosted?.(id) ?? undefined;
   }
   /** a new, empty chat, made current */
   newThread(): Thread {
@@ -651,11 +675,14 @@ export class ChatSession {
     return this.host.pairing()?.state === "granted";
   }
   isRunning(t: Thread): boolean {
+    const r = this.host.remote?.(t);
+    if (r) return r.running();
     return this.local.has(t.id) || this.liveRunning.has(t.id) || (this.left.has(t.id) && !this.host.inPage?.(t));
   }
   /** Whether the thread waits for a turn that is away: the paired agent's last one, not connected; there is no one to
    *  stop. Not while the page runs a turn of its own there, nor in a chat whose agent runs in this page. */
   isAway(t: Thread): boolean {
+    if (this.host.remote?.(t)) return false;
     return !this.local.has(t.id) && !this.host.inPage?.(t) && !!this.away(t);
   }
   /** the no-demo marker: a real agent was in this chat. It holds no credential; it is kept with the chats */
@@ -669,6 +696,7 @@ export class ChatSession {
   }
   /** not connected, in a chat the demo may not answer: Send is inert (a note still posts) */
   inert(t: Thread): boolean {
+    if (this.host.remote?.(t)) return false;
     return !this.live() && !this.host.mayDemo(t);
   }
   /** whether a message may be taken now: connected (or a demo chat), or the chat's last turn is away, when the message
@@ -714,6 +742,8 @@ export class ChatSession {
   /** Whether a message to this thread now can steer its running turn: the turn is the paired agent's, running, and
    *  that agent said it takes steers (chat.steer). */
   canSteer(thread: Thread): boolean {
+    const r = this.host.remote?.(thread);
+    if (r) return r.running();
     // (a local agent's running turn that takes steers: the /linux/ prototype's agent in browser)
     if (this.localSteer(thread)) return true;
     // (a chat whose agent now runs in this page: never a steer to the paired agent, whose turn may still be ending)
@@ -735,6 +765,8 @@ export class ChatSession {
     text = text.trim();
     if (!text) return false;
     const thread = this.current();
+    const remote = this.host.remote?.(thread);
+    if (remote) return remote.submit(text, mode);
     if (mode !== "note" && !this.canSend(thread)) return false;
     const busy = this.isRunning(thread);
     // (a turn away: no one to interrupt, so a message waits for its end, which the agent's log says once connected)
@@ -1067,6 +1099,7 @@ export class ChatSession {
    *  and its agent in this page (an open model, an agent in browser, the scripted demo); never the paired agent's,
    *  which keeps its own log of the conversation. As any message to an agent in the page, it waits for no log. */
   canRetry(thread: Thread): boolean {
+    if (this.host.remote?.(thread)) return false;
     if (this.isRunning(thread) || this.isAway(thread) || !this.host.demo) return false;
     return !!this.host.inPage?.(thread) || (!this.live() && this.host.mayDemo(thread));
   }
@@ -1093,6 +1126,8 @@ export class ChatSession {
   }
 
   interrupt(thread: Thread) {
+    const r = this.host.remote?.(thread);
+    if (r) return r.interrupt();
     // (both, where the chat has just changed from one to the other)
     this.local.get(thread.id)?.turn.interrupt();
     if (this.left.has(thread.id) || this.liveRunning.has(thread.id)) this.host.pairing()?.notify("chat.interrupt", { conversation: thread.id });
