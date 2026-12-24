@@ -1069,7 +1069,9 @@ export function gname(name: string): any {
   if (v !== undefined && Object.prototype.hasOwnProperty.call(builtins, name)) return v;
   raiseNameError(name, `name '${name}' is not defined`);
 }
-export function unboundLocal(name: string): never {
+/** Reading a local that is not bound; `lookups`: the methods that were to be looked up first, an object and a name each. */
+export function unboundLocal(name: string, ...lookups: any[]): never {
+  for (let i = 0; i < lookups.length; i += 2) getattr(lookups[i], lookups[i + 1]);
   raise(T.UnboundLocalError, `cannot access local variable '${name}' where it is not associated with a value`);
 }
 export function unboundFree(name: string): never {

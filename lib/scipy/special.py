@@ -176,8 +176,8 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 c = "d"
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
-        if (shown in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
-                and any(type(x) is int for x in args) and any(a.dtype.kind == "b" for a in arrs)):
+        if (c in "fd" and any(type(x) is int for x in args)
+                and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if not _weak(x))):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
         if (integer or name == "eval_legendre") and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
@@ -1416,12 +1416,19 @@ def _legendre(n, x):
 
 
 def _lpmv(m, v, x):
-    if abs(x) > 1:
+    if _math.isinf(v):
+        # (SciPy's: inf at x = -1 for an integer or infinite order, and past 1 for order 0)
+        return _INF if x == -1 and (_math.isinf(m) or m == _math.floor(m)) or m == 0 and x > 1 else _NAN
+    if abs(x) > 1 and (m != 0 or x < 0 and v != _math.floor(v)):
         return _NAN
     if v != _math.floor(v) or m != _math.floor(m):
         raise _S.NotCovered("a non-integer degree or order")
     if v < 0:
         v = -v - 1
+    if m == 0 and abs(x) > 1:
+        # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
+        r = _legendre(v, abs(x))
+        return -r if x < 0 and v % 2 == 1 else r
     return float(_S.assoc_legendre_p(int(v), int(m), x))
 
 
@@ -1440,7 +1447,8 @@ def _legendre_work(n, x):
 _legendre_real = _guard("eval_legendre", _legendre)
 # (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
 eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if x == 1 or n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
-lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
+lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv),
+              work=lambda m, v, x: _legendre_work(v, x) if m == 0 and abs(x) > 1 else (0, ""))
 
 
 # Integer loops of scipy.special.orthogonal_eval. The order of the
@@ -2039,6 +2047,8 @@ def _binom(n, k):
             return 0.0
         return num * _math.sin(k * _math.pi)
     b = _beta(1 + n - k, 1 + k)
+    if b == 0:  # (below the doubles, so the value is past them)
+        return _math.copysign(_INF, _math.copysign(n + 1, n + 1) * _math.copysign(1.0, b))
     return 1 / (n + 1) / b
 
 

@@ -17,8 +17,6 @@ Its expected output is Sagebrush's own; each row's comment has the argument.
 - The curves of parallel edges in a picture are Sagebrush's own (`bend`), so there is no row of Sage's for them.
 - A graph that is pickled and read back keeps the order of its vertices and of its parallel edges: after
   `G = Graph([(0, 1)]); G.add_vertex(2); G.relabel({0: 2, 1: 0, 2: 1})` both list `[2, 0, 1]`, and Sage's read back `[0, 1, 2]`.
-- Unsorted lists of edges and neighbours go by the vertices' places. In Sage a mutable graph with places above 15 lists them
-  by a hash table, whose order depends on the history of insertions.
 - `Sandpile(D).dict()` of a weighted digraph has no entry for an arrow that is not there; Sage has one of weight 0 where
   the opposite arrow is there.
 - `Sandpile` refuses a weight that is no integer; Sage computes with it (a group of order 1/2).
