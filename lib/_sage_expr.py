@@ -8944,8 +8944,36 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # N returns a machine float even for explicit precision requests.
     # Unlike numerical_integral, it has no error channel for a failed run.
+    try:
+        return _split_quadrature(_integrand(f, None), a, b)
+    except (TypeError, ValueError) as err:
+        # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
+        values = {}
+
+        def at(t):
+            if t not in values:
+                try:
+                    values[t] = complex(f.subs({x: _real(t)}))
+                except (ValueError, ZeroDivisionError):
+                    values[t] = complex(_INF, _INF)
+            return values[t]
+        left = a if _m.isfinite(a) else min(b, 0.0) - 1
+        right = b if _m.isfinite(b) else max(a, 0.0) + 1
+        if isinstance(err, ValueError) and not any(at(left + q * (right - left)).imag for q in (0.1, 0.3, 0.6, 0.9)):
+            raise
+        from sage_all import CC
+        return CC(_split_quadrature(lambda t: at(t).real, a, b), _split_quadrature(lambda t: at(t).imag, a, b))
+
+
+def _split_quadrature(g, a, b):
+    # A singular point at 0 is an endpoint of each part, never a sample.
     from _sage_quadrature import _integrate
-    return _integrate(_integrand(f, None), a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
+    try:
+        return _integrate(g, a, b, 1e-6, 1e-6, 87, 6, "qag", checked=True)
+    except ValueError:
+        if not a < 0 < b:
+            raise
+    return sum(_integrate(g, l, r, 1e-6, 1e-6, 87, 6, "qag", checked=True) for l, r in ((a, 0.0), (0.0, b)))
 
 
 def _quadratic_tail(rate, a, b, sine):
@@ -9067,13 +9095,20 @@ def _integrand(f, params):
 
         def sample(t):
             try:
-                return fast(_IntegrationPoint(t), *args)
+                v = fast(_IntegrationPoint(t), *args)
             except ZeroDivisionError:
                 return _INF
+            except OverflowError:
+                # (x/(e^x - 1) at x = 1000: a part is past the doubles, not
+                # the value)
+                return float(f.subs({Expression(_sym_s(n)): _expr(_Fraction(u)) for n, u in zip(names, (float(t), *args))}).n())
             except ValueError as err:
                 if "cannot evaluate" in str(err):
                     raise
                 return _m.nan
+            # one infinite sample drops out when its interval is bisected, as
+            # in GSL; 0*oo (sin(x)/x at 0) and -oo (log(x)) as well
+            return _INF if type(v) is float and not _m.isfinite(v) else v
         return sample
     if hasattr(f, "_fast_callable"):
         return f._fast_callable()
