@@ -32,6 +32,7 @@ import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQues
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
 import { uiNext } from "./ui-flag";
+import { leftOn } from "./kept-files";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
@@ -697,7 +698,9 @@ function panel(id: string) {
   if (l.link.client) void ask(); else { void openLink(r, l.link).then(ask); draw(); }
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.`)) return;
+  // (text typed in its files that isn't there yet: a tab that has one open still shows it, to copy; the rest goes)
+  const names = leftOn(l.record.id), left = names.length ? ` What you typed in ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""} isn't saved there yet: it goes too, unless a tab still has the file open.` : "";
+  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${left}`)) return;
   d.close();
   await forgetIt(l.record);
   sync();

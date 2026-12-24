@@ -57,7 +57,7 @@ function flush() {
     // (forgotten, or signed out, maybe in another tab: nothing of it is written again)
     if (!hostRecords().some((r) => `machine:${r.id}` === place)) { try { localStorage.removeItem(key); } catch {} continue; }
     hold();
-    const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.old ? { old: v.old } : {}), at: Date.now() };
+    const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.old ? { old: v.old } : {}), ...(v.place ? { place: v.place } : {}), at: Date.now() };
     const room = ALL - rows().reduce((n, r) => n + (r.key === key ? 0 : r.size), 0);
     let kept = false;
     // (no room for the write on its way beside the text: the text alone)
@@ -111,6 +111,8 @@ function take(r: Left, to = keyOf(r.place, r.path)): Kept {
   try { localStorage.removeItem(r.key); localStorage.setItem(to, JSON.stringify(kept)); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} }
   return asked(row);
 }
+/** The names of the files on host `id` with text kept from pages other than this: a forgetting of it lets that go. */
+export const leftOn = (id: string) => [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path.split("/").pop()!))];
 /** One that isn't the last text typed: no version is said to be its own, so the person is asked before it's saved. */
 const asked = (v: Kept): Kept => (v.old ? { ...v, base: null, sent: null } : v);
 /** A file or folder was renamed or moved: the text closed pages left of what's under it goes with it. `other`: where the
