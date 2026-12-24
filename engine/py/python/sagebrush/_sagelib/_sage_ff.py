@@ -1618,7 +1618,7 @@ def _engine_bin_op(op, p, *args):
         return out
     if err[0] == 3:
         return None
-    if err[0] == 7 and op in ("nmod_poly_resultant", "nmod_poly_subresultants"):
+    if err[0] == 7 and op in ("nmod_poly_resultant", "nmod_poly_subresultants", "nmod_poly_xgcd"):
         raise MemoryError(err[2])
     raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
@@ -5887,6 +5887,10 @@ class Polynomial_ff:
 
             sage: R(0).gcd(3*x + 3), R(3).gcd(7*x), (2*x + 1).gcd(R(0))
             (3*x + 3, 3, 2*x + 1)
+            sage: (3*x + 1).gcd(R(0)), R(0).gcd(R(3)), R(3).gcd(R(3))
+            (3*x + 1, 3, 1)
+            sage: S.<y> = GF(10^20 + 39)[]; (3*y + 6).gcd(S(0))
+            y + 2
         """
         a, b = self._common(b)
         if b._ring is not a._ring:
@@ -5917,17 +5921,29 @@ class Polynomial_ff:
         return a.monic()
 
     def xgcd(self, b):
-        """(g, s, t) with g = s self + t b.
+        """(g, s, t) with g = s self + t b, g the monic gcd: the cofactors of
+        least degree, as Euclid's algorithm gives them.  With a zero argument
+        g is gcd's: over GF(p), p < 2^64, and over extension fields the other
+        argument unchanged, over larger prime fields made monic.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; g, s, t = (x^2 + 1).xgcd(x + 3); g, s*(x^2 + 1) + t*(x + 3) == g
             (1, True)
-            sage: R(0).xgcd(3*x), PolynomialRing(GF(2^89 - 1), 'x')(0).xgcd(2)[0]
-            ((3*x, 0, 1), 1)
+            sage: (x^2 + 1).xgcd(x + 3), (x^2 - 1).xgcd(2*x + 2), R(3).xgcd(x), R(0).xgcd(3*x)
+            ((1, 5, 2*x + 1), (x + 1, 0, 4), (1, 5, 0), (3*x, 0, 1))
+            sage: (3*x + 1).xgcd(R(0)), R(0).xgcd(R(0))
+            ((3*x + 1, 1, 0), (0, 0, 1))
+            sage: F.<z> = GF(2^61 - 1)[]
+            sage: f, g = F([i^3 + 5 for i in range(1500)]), F([7*i^2 + 1 for i in range(1400)])
+            sage: d, s, t = f.xgcd(g); d == f.gcd(g) == s*f + t*g, s.degree() < g.degree() - d.degree()
+            (True, True)
+
+        Over GF(p), p < 2^63, in the engine: Euclid's algorithm or the half-gcd.
         """
         r0, r1 = self._common(b)
         R = r0._ring
+        B = R._base
         if r1._ring is not R:
             R = r0._common_ring(r1)
             return R(r0).xgcd(R(r1))
@@ -5936,8 +5952,21 @@ class Polynomial_ff:
                 return r1, R(0), R(1)
             if not r1:
                 return r0, R(1), R(0)
-        if R._implementation == "NTL" and not R._base.is_field():
+        if R._implementation == "NTL" and not B.is_field():
             raise NotImplementedError("xgcd over a composite modulus with NTL")
+        p = _engine_prime(B) if r0 and r1 and isinstance(B, IntegerModRing_) else None
+        if p and max(_flen(r0), _flen(r1)) <= _ENGINE_RESULTANT_MAX:
+            # Admit packing first, as for the resultant: the word arrays,
+            # the request and the reply, as many words again
+            import _capacity
+            import _memguard
+            need = 4096 + 192 * (_flen(r0) + _flen(r1))
+            limit = _capacity.heap_figure() // 4
+            if need > limit:
+                raise _memguard.memory_guard("Packing a polynomial xgcd", need, limit, "one polynomial computation")
+            w = _engine_bin_op("nmod_poly_xgcd", p, r0, r1)
+            if w is not None:
+                return tuple([_from_words(R, x) for x in w])
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
