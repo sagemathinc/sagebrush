@@ -2901,7 +2901,7 @@ def _real_imag(e, k):
     (lib/_sage_parts.py), else a double."""
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
-    r = _number_parts(e)
+    r = _number_parts(e) or _arc_hyp_parts(e)
     if r is not None:
         return r[k]
     from _sage_parts import constant_part
