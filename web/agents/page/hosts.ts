@@ -7,12 +7,13 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -170,7 +171,15 @@ function askToPair(link: Pairing) {
   const drop = () => { if (!d.open && !sent) return; dropped = true; sent = false; stop.abort(); d.close(); d.remove(); toast("Sign out was chosen in this browser, so this pairing was stopped. To pair, open a new link from the host.", 5000); };
   // (the hosts of somebody who used this browser before are forgotten as the page learns who is signed in now: this link
   //  is that person's own, and Pair waits for it. Asked as the link is shown, so it's known whose link this is)
-  void knowOwner();
+  // (a link through this site's own relay, which lets in only who is signed in here: said, with the way to sign in, as the
+  //  link is shown and again if Pair is pressed all the same. In a tab of its own, as this link is in no address bar any
+  //  more, and never in the address the sign-in returns to)
+  const signedOut = (whose: Whose) => whose === "out" && !!link.relay && link.relay === ownRelay(location) && !hostLinkAuth.token;
+  const saySignIn = () => {
+    const a = Object.assign(document.createElement("a"), { href: signInUrl(location.pathname + location.search), target: "_blank", rel: "noopener", textContent: "Sign in" });
+    msg.replaceChildren("You're not signed in here, and this host is reached through this site. ", a, " (it opens a new tab), then come back to this one to pair.");
+  };
+  void knowOwner().then((whose) => { if (signedOut(whose) && d.open && !yes.disabled && !msg.textContent) saySignIn(); });
   const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
@@ -184,6 +193,7 @@ function askToPair(link: Pairing) {
       const whose = await knowOwner(true), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
       if (dropped || stop.signal.aborted) return;
       if (!settled) break;
+      if (signedOut(whose)) { saySignIn(); yes.disabled = false; yes.textContent = "Try again"; return; }
       // (as in Forget: stopped, or signed out, meanwhile, and nothing is begun after)
       const at = linkEpoch(), found = await relaysFor(link.relay);
       if (dropped || stop.signal.aborted) return;

@@ -667,6 +667,25 @@ try {
       await press(T);
       ok(await back(T) && dialed.length === 0 && asked.length === 1, `S-7: another relay (${r.replace(/:\d+/, "")}) is refused, whatever the site says`, { dialed, asked });
     }
+    // (signed out: the relay would turn this browser away)
+    {
+      let who = 401;
+      meAnswer = async () => (who === 401 ? new Response("{}", { status: 401 }) : says({ account_id: "a", relay: "self" })());
+      const T = await open(own), msg = `document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")`;
+      dialed.length = 0;
+      const said = await seen(T, `/not signed in/.test(${msg}.textContent)`, 5000), link = await T.ev(`(() => { const a = ${msg}.querySelector("a"); return a && [a.textContent, a.getAttribute("href"), a.target]; })()`);
+      ok(said && link?.join() === "Sign in,/auth/login?return=%2Fagents%2F,_blank", "S-8: signed out, a link through the site's own relay: it says to sign in, before Pair, and the sign-in isn't told the link", link);
+      await press(T);
+      ok(await back(T) && await T.ev(`/not signed in/.test(${msg}.textContent)`) && dialed.length === 0, "S-8: …Pair all the same says so again, and dials nothing", dialed);
+      who = 200;
+      await press(T);
+      ok(await until(() => dialed.length > 0, 5000), "S-8: …signed in meanwhile, in another tab: Pair goes on with the same link", dialed);
+      await back(T); dialed.length = 0;
+      who = 401;
+      const O = await open("wss://relay.elsewhere.example");
+      ok(!(await seen(O, `/not signed in/.test(${msg}.textContent)`, 700)), "S-8: a link through another relay says nothing of signing in here");
+      meAnswer = null;
+    }
     // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)
     for (const how of ["a sign-out in another tab", "Cancel"]) {
       const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
