@@ -31,6 +31,9 @@ EACH_TEXT = 8
 # one core, the best of 5 passes over 140,000 different characters, "(.|..)*x"): 0.31 microseconds to look one up, 0.04
 # where its kind is kept.  A character stands for 0.1 microseconds in MAX_READ, so one looked up is 3 of them
 LOOKED_UP = 2
+# Looking for the next mark, in places for one character: a look over 100,001 places without one takes 31 microseconds in
+# Sagebrush's own Python (the best of 5 passes of 500), so 320 places in the 0.1 a character stands for
+PLACES = 256
 HELD_BYTES = 5 << 23    # what the patterns of a call can hold, reserved by the caller (40 MB: rxread.py)
 
 
@@ -75,7 +78,8 @@ class Follower:
         if any(n[0] == "look" for n in _walk(tree)):
             # (what one asks for can be further away than the characters beside a place; _follows sends none here)
             raise NotSupported("%s with a lookaround in a regular expression that has this many ways to match" % what)
-        self.what, self.reading, self.kept = what, Reading(tree, perl, what, share), KEPT // share
+        # (the reading is made at the first text, when the caller has reserved what it can hold)
+        self.what, self.reading, self.made, self.kept = what, None, (tree, perl, what, share), KEPT // share
         # (text's kinds, of the places 0 .. n: place i is between kinds[i] and kinds[i + 1])
         self.text, self.kinds, self.marks, self.left = None, None, None, MAX_READ // share
         self.guarded = False  # (whether sure() is asked about each match)
@@ -91,6 +95,8 @@ class Follower:
     def mark(self, s):
         """Every place where a match can start."""
         self.text = self.kinds = self.marks = None
+        if self.reading is None:
+            self.reading = Reading(*self.made)
         self.count(EACH_TEXT + len(s))
         kinds = self.reading.text(s)
         if len(self.reading.kind) >= self.kept:
@@ -116,7 +122,7 @@ class Follower:
             if stand.yes:
                 best = i
             i += 1
-        self.count(i - b + EACH)
+        self.count(i - b)
         return best
 
     def sure(self, s, b, e):
@@ -150,6 +156,8 @@ class Follower:
         if s is not self.text:
             self.mark(s)
         b = self.marks.find(1, at)
+        # (one that finds nothing costs its look too: the same text can be asked about many times)
+        self.count(EACH + ((b if b >= 0 else len(s)) - at) // PLACES)
         if b < 0:
             return None
         e = self.end(b)

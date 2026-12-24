@@ -1001,7 +1001,9 @@ class Regex:
                 if refused:
                     # (R 4.5.3: strsplit(c("\u00e9", "ab"), "^")[[2]] is "" "", not "a" "b")
                     raise NotSupported("strsplit() at an empty match, where some of the text isn't ASCII")
-                yield at, at + 1  # (an empty match here cuts one character)
+                # (an empty match here cuts one character; of one past U+FFFF R 4.5.3 gives "" in the default dialect:
+                # rill-tests/str/test_806.R)
+                yield at, at + (self.perl or s[at] <= "\uffff")
                 at += 1
             else:
                 yield at, b
