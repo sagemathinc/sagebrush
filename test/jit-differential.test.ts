@@ -3514,6 +3514,13 @@ function hostile(n: number, seed: number): Row[] {
   // (no arrays or numbers without a bound)
   const names = functions().filter(f => !/^np\.(random|zeros$|ones$|empty$|full$|eye|identity|arange|linspace)|factorial|perm|pow$/.test(f));
   const reduce = () => `v = a.${pick(["sum", "mean", "std", "var", "prod"])}()`;
+  /** A store into a part of an array from a part of it that overlaps. */
+  const overlap = (truth = false): string => {
+    const by = pick([1, 1, 2, 3]), [to, from] = pick([[`b[${by}:]`, `b[:-${by}]`], [`b[:-${by}]`, `b[${by}:]`], [`b[${by}:]`, `b[:-${by}]`], ["b[2:19]", "b[1:18]"], ["b[:]", "b[::-1]"]]);
+    return pick(truth ? [() => `${to} = ${from}`, () => `${to} = ${from}`, () => `${to} = ${from}[::-1]`, () => `${to} = np.where(${to}, ${from}, ${to})`] :
+      [() => `${to} = ${from}`, () => `${to} = ${from}`, () => `${to} ${pick(["+=", "-=", "*="])} ${from}`, () => `${to} = ${from} ${pick(["+", "*", ">"])} ${pick(["x", "2", to])}`,
+      () => `${to} = np.where(${pick([to, from])} > 0, ${from}, ${to})`, () => `${to} = ${from}[::-1]`])();
+  };
   const line = () => pick([
     reduce, reduce, () => `v = a.${pick(["sum", "mean", "max", "min", "std", "var", "prod", "any", "all", "argmax", "copy", "ravel"])}()`,
     () => `v = np.${pick(["sum", "mean", "median", "std", "var", "max", "sort", "copy", "abs", "sqrt", "isnan"])}(${pick(["a", "b"])})`,
@@ -3522,6 +3529,7 @@ function hostile(n: number, seed: number): Row[] {
     () => `v = math.${pick(["gcd", "lcm", "ldexp", "isqrt", "hypot"])}(${pick(["x", "a[i]", "a[i], 2", "x, 2", "5, a[i]"])})`,
     () => `b[${pick(["i", "-1", "x"])}] = ${pick(["a[i]", "a[-1]", "x", "v", "b[0]", "i"])}`,
     () => `b[${pick([":", "1:", "::2", "::-1", ":2"])}] = ${pick(["a", "a[:]", "a[1:]", "a[::2]", "a[:2]", "b[::-1]", "b", "x", "a[0]"])}`,
+    () => overlap(),
     () => `v = np.where(${pick(["a > 0", "a == a", "a != a", "b > 1"])}, ${pick(["a", "b", "x"])}, ${pick(["a", "b", "0.5", "1"])})`,
     () => `v = a[${pick(["a > 0", "a != a", "a == a", "::2", "::-1", "1:", "np.arange(3)", "np.arange(-1, -4, -1)"])}]`,
     () => `b[${pick(["b > 0", "b != b", "a > 0"])}] = ${pick(["x", "2", "0.5", "b[0]"])}`,
@@ -3530,13 +3538,19 @@ function hostile(n: number, seed: number): Row[] {
     () => `v = ${pick(["a", "b"])}.astype(${pick(["np.float64", "np.float32", "np.int64", "np.int32", "float", "bool"])})`,
     () => `v = ${pick(["x", "a[i]", "b[0]"])} ${pick(["+", "*", "//", "%", "**", "<", "=="])} ${pick(["x", "2", "a[0]", "0.5"])}`,
     () => `for k, u in ${pick(["enumerate", "enumerate"])}(${range()}):\n        s += k\n        if k > 3: break`,
-    () => `for k, u in zip(${range()}, reversed(${range()})):\n        s += 1\n        v = (k, u)\n        if s > 9: break`,
-    () => `for u in ${range()}:\n        s += 1\n        v = u\n        if s > 9: break`,
+    // (counted in a variable of their own: s can be NaN)
+    () => `c = 0\n    for k, u in zip(${range()}, reversed(${range()})):\n        s += 1\n        c += 1\n        v = (k, u)\n        if c > 9: break`,
+    () => `c = 0\n    for u in ${range()}:\n        s += 1\n        c += 1\n        v = u\n        if c > 9: break`,
     () => `for k, u in enumerate(${pick(["a", "b", "zip(a, b)", "reversed(a)"])}):\n        v = u\n        if k > 0: break`,
     () => `for u in ${pick(["a", "a.flat", "b"])}:\n        v = u\n        break`,
     () => "s += a[i]", () => "s += a.sum()", () => "v = x", () => "v = a[i]", () => "v = (x, a[i])", () => "x = v",
   ])();
-  return Array.from({ length: n }, () => {
+  return Array.from({ length: n }, (_, k) => {
+    if (k % 8 === 0) {
+      const kind = pick(["f8", "f4", "i8", "i4", "?", "?"]), size = pick([18, 20, 40]), truth = kind === "?";
+      const v = pick([array(kind, size), truth ? `np.arange(${size}) % 5 < 2` : `(np.arange(${size}) % 7).astype("${kind}")`]), lines = Array.from({ length: pick([1, 1, 2]) }, () => pick(["", "", `if ${pick(["i == 0", "b[1]", "len(a) > 5"])}: `]) + overlap(truth));
+      return [["b = a", `for i in range(${pick([1, 2])}):`, ...lines.map(l => "    " + l), ...pick([true, false, false]) ? ["a[len(a)]"] : [], "return a"].join("\n"), `${v}, ${pick(["1.5", "2", "np.float64(-0.5)"])}, 0`, "nans"];
+    }
     const size = pick([4, 4, 8, 20, 21, 5]), large = pick([0, 0, 0, 0, 0, 8196]), kind = pick(kinds);
     extreme = pick([true, false, false]);
     const lines = Array.from({ length: pick([1, 1, 2, 2, 3]) }, line);
@@ -3559,6 +3573,14 @@ function hostile(n: number, seed: number): Row[] {
 const COPIES = /^(v = a\.copy\(\)|v = np\.copy|v = np\.where|v = a\[|b\[[^\]]*\] = (a|b|x|v|i|2)|for |v = x|x = v|v = \(x)/;
 /** What reviewers found: each once wrong in compiled code. */
 const FOUND: Row[] = [
+  // (shifted in place, more than 16 elements)
+  ...["bool", "float", "np.int64"].flatMap((t): Row[] => [
+    ["for i in range(1): a[1:] = a[:-1]\nreturn a", `np.arange(20).astype(${t}) == 0, 0, 0`, "bits"],
+    ["for i in range(1): a[1:] = a[:-1]\nreturn a", `(np.arange(20) < 3).astype(${t}), 0, 0`, "bits"],
+    ["a[2:] = a[:-2]\nreturn a.sum()", `(np.arange(30) < 1).astype(${t}), 0, 0`, "bits"],
+    ["for i in range(1): a[3:20] = x[1:18]\nreturn a", `*(lambda v: (v, v))((np.arange(24) % 5 < 2).astype(${t})), 0`, "bits"],
+    ["for i in range(2): a[i][1:] = a[i][:-1]\nreturn a", `(np.arange(60) % 7 < 1).astype(${t}).reshape(2, 30), 0, 0`, "bits"],
+  ]),
   ["for i in range(1): v = math.gcd(a[i], 5)\nreturn v", "np.ones(1001, dtype=bool), 0, 0", "any"],
   ...["a.sum()", "a.mean()", "np.sum(a)"].map((e): Row => [`for i in range(1): v = ${e}\nreturn v`, "moved([2.**54] + [0.]*4095 + [-2.**54] + [0.]*4095 + [1.], 1), 0, 0", "any"]),
   ...["enumerate(range(0, 1, 9007199254740993))", "zip(range(5, -1, -9007199254740993), a)", "enumerate(reversed(range(0, 2**60, 9007199254740993)))"].map((e): Row =>
