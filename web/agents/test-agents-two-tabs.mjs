@@ -197,8 +197,9 @@ try {
     const MAX = 512 * 1024, TOTAL = 2 * MAX, EARLY = "sb-host-early-v1", beside = async () => JSON.parse(await S.ev(`localStorage.getItem("${EARLY}") ?? "[]"`)), stored = async () => JSON.parse(await S.ev(`localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}"`));
     const unkept = (T) => T.ev(`(() => { const n = document.querySelector('#draft-unkept'); return n?.checkVisibility() ? n.textContent : ''; })()`), size = async () => JSON.stringify(await stored()).length + JSON.stringify(await beside()).length;
     const shut = async (T) => { await B.send("Target.closeTarget", { targetId: T.targetId }); await sleep(500); };
-    // (a long text reaches out of the window: its box is opened by a click on its block, not on a place)
-    const put = async (T, text) => { await front(T); await T.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`); await T.ev(`(document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), 0), true)`); await T.until(`!!document.querySelector("#editor textarea")`); await T.ev(`(document.querySelector("#editor textarea").select(), true)`); if (text) await T.send("Input.insertText", { text }); else await T.key("Backspace", { windowsVirtualKeyCode: 8 }); };
+    // (a long text reaches out of the window: its box is opened by a click on its block, not on a place; one paragraph after
+    //  another taken out, so the text is all there is)
+    const put = async (T, text) => { await front(T); await T.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`); await T.ev(`(document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), 0), true)`); await T.until(`!!document.querySelector("#editor textarea")`); while (await T.ev(`(() => { const b = document.querySelector("#editor .mb-block"); if (!b) return false; b.click(); document.querySelector("#editor textarea").select(); return true; })()`)) await T.key("Backspace", { windowsVirtualKeyCode: 8 }); await T.ev(`(document.querySelector("#editor textarea").select(), true)`); if (text) await T.send("Input.insertText", { text }); else await T.key("Backspace", { windowsVirtualKeyCode: 8 }); };
     const fill = async (T, text) => { await put(T, text); await sleep(500); };
     /** a new chat with a draft in the first tab, and in `n` others words of their own there */
     const inTabs = async (title, first, ...others) => { await front(S); await newChat(S); await note(S, title); await sleep(800); const id = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`), all = []; for (const _ of others) { const T = await tab(); await goTo(T, id); all.push(T); } await fill(S, first); for (const [i, T] of all.entries()) await fill(T, others[i]); return { id, all }; };
@@ -256,18 +257,27 @@ try {
       await shut(U); await shut(V);
     }
     {
-      // (three chats' words that have no room together: the longest isn't kept, and stays in the page)
-      const ids = [];
+      // (three chats' words that have no room together: the last one typed isn't kept, and stays in the page)
+      const ids = [], len = (T) => T.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`);
       for (const [w, n] of [["A log", 90000], ["B log", 80000], ["C log", 60000]]) { await newChat(S); await note(S, `chat of ${w}`); await sleep(600); ids.push(await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`)); await fill(S, w.repeat(n)); await sleep(500); }
       const last = await unkept(S); await goTo(S, ids[0]);
-      const back = await S.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`), says = await unkept(S);
-      ok(back >= 450000 && last === "" && /no more room/.test(says) && await size() <= TOTAL, "three long texts in three chats: the one there's no room for stays in its box, and that it isn't kept is said there", [back, last, says, await size()]);
+      const first = [await len(S), await unkept(S)]; await goTo(S, ids[2]);
+      const back = [await len(S), await unkept(S)], d = await stored();
+      ok(/no more room.*isn't kept.*Send it, make it shorter, or clear an old draft.*loses it/.test(last) && first.join() === "450000," && back.join() === `300000,${last}` && d[ids[0]]?.length === 450000 && d[ids[1]]?.length === 400000 && !(ids[2] in d) && await size() <= TOTAL, "three long texts in three chats: the one there's no room for stays in its box, which says so and what to do; the stored ones stay", [last, first, back, await size()]);
+      // (room again: it isn't written by itself, only as the person types there; then an earlier version is stored)
+      await goTo(S, ids[1]); await put(S, ""); await sleep(600); const free = !(ids[2] in (await stored())); await goTo(S, ids[2]); const still = await unkept(S);
+      await fill(S, "C log".repeat(60001)); await sleep(500); const now = [(await stored())[ids[2]]?.length, await unkept(S)];
+      ok(free && still === last && now.join() === "300005,", "…with room again it's kept once it's typed in, not before, and that it isn't is no longer said", [free, still, now]);
+      await fill(S, "C log".repeat(130000)); await sleep(500); const older = await unkept(S);
+      ok(/too long to be kept.*Send it or make it shorter.*brings back only an older version/.test(older) && (await stored())[ids[2]]?.length === 300005, "…grown too long: its last version that had room stays, and it's said that a reload brings that one", older);
       for (const id of ids) { await goTo(S, id); await put(S, ""); await sleep(400); }
     }
     {
       const { all: [U, V] } = await inTabs("three long", "first " + "a".repeat(400000), "second " + "b".repeat(400000), "third " + "c".repeat(400000));
       ok(await size() <= TOTAL && await unkept(U) === "" && /no more room/.test(await unkept(V)), "three tabs' long texts in one chat: no more than there's room for is kept, and the third tab says so", [await size(), await unkept(U), await unkept(V)]);
-      await shut(U); await shut(V); await front(S); await put(S, ""); await sleep(500);
+      // (the second tab's words are in this box then too, and go with it)
+      await shut(U); await shut(V); await again(S); await sleep(500); await put(S, ""); await sleep(500);
+      ok(!(await beside()).length, "…and emptied once they're closed, none of them stays", (await beside()).map((e) => e.text.length));
     }
     {
       // (typed, and both pages left before their drafts' timer)
@@ -301,58 +311,36 @@ try {
       for (const x of [a, id]) { await goTo(S, x); await put(S, ""); await sleep(400); }
     }
     {
-      // (another tab has no room for what was typed here: it stays here, and is said not to be kept)
-      const long = "A log".repeat(90000), len = (T) => T.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`);
-      await newChat(S); await note(S, "typed here"); await sleep(600); const a = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`); await fill(S, long); await sleep(500);
-      const { id, all: [U] } = await inTabs("in the other tab", "B log".repeat(80000), "C log".repeat(60000));
-      await sleep(500); const out = !((await stored())[a]);
-      await goTo(S, a); const back = await len(S), says = await unkept(S);
-      ok(out && back === 450000 && /no more room/.test(says), "a long text another tab had no room for stays in the tab it was typed in, which says that it isn't kept", [out, back, says]);
-      // (once there's room it's kept again; sent in the other tab, it's gone in both)
-      await goTo(U, id); await put(U, ""); await sleep(500); await goTo(S, id); await put(S, ""); await sleep(600);
-      const again1 = (await stored())[a]?.length;
-      await goTo(U, a); const there = await len(U); await put(U, ""); await note(U, "sent there"); await sleep(600);
-      await goTo(S, a); const s1 = await box(S);
-      ok(again1 === 450000 && there === 450000 && s1 === "" && await unkept(S) === "", "…with room again it's kept; and sent in the other tab, it doesn't come back in this one", [again1, there, s1.slice(0, 40), await unkept(S)]);
-      // (in the box as it goes; then its chat deleted in the other tab)
-      await newChat(S); await note(S, "a third"); await sleep(600); const c = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`); await fill(S, "E log".repeat(24000)); await goTo(S, a);
-      await fill(S, long); await sleep(500);
-      await goTo(U, id); await fill(U, "D log".repeat(100000)); await sleep(700);
-      const out2 = !((await stored())[a]), says2 = await unkept(S); await goTo(S, id); await sleep(300); await goTo(S, a);
-      ok(out2 && /no more room/.test(says2) && await len(S) === 450000, "…one in the box as it goes: said at once, and there after another chat", [out2, says2, await len(S)]);
-      await goTo(S, id); await front(U);
-      await U.ev(`(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="${a}"]) .thread-more').click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); await sleep(500);
-      await U.ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent))?.click(), true)`); await S.until(`!document.querySelector('#threads [data-thread="${a}"]')`);
-      await goTo(U, id); await put(U, ""); await sleep(600); await fill(S, "short"); await sleep(300); const d = await stored(); await again(S); await sleep(800);
-      ok(!(a in d) && !(a in (await stored())) && await S.ev(`!document.querySelector('#threads [data-thread="${a}"]')`), "…and its chat deleted in the other tab: neither comes back", Object.keys(d));
-      await shut(U); for (const x of [id, c]) { await goTo(S, x); await put(S, ""); await sleep(500); }
-    }
-    {
-      // (a tab that only shows a draft another tab has no room for: it never writes it, whatever is typed or sent later)
+      // (what's stored stays, whatever another tab types; and nothing that was changed or sent comes back)
       const chats = async (...titles) => { const l = []; for (const t of titles) { await front(S); await newChat(S); await note(S, t); await sleep(500); l.push(await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`)); } return l; };
-      const write = async (id, text) => { await goTo(S, id); await fill(S, text); await sleep(400); }, len = async (T) => (await box(T)).length;
-      const show = async (T, id) => { await goTo(T, id); await sleep(300); };
-      for (const how of ["shortened", "sent"]) {
-        const [a, b, c] = await chats(`only shown, ${how}`, `beside it, ${how}`, `and more, ${how}`);
-        await write(a, "keep this" + "A log".repeat(90000));
-        const U = await tab(); await show(U, a); const saw = await len(U);
-        await write(b, "B log".repeat(80000)); await write(c, "C log".repeat(60000));
-        const out = !(a in (await stored()));
-        if (how === "shortened") await show(U, b);
-        await write(c, "");
-        if (how === "shortened") {
-          await write(a, "keep this"); await again(U); await again(S); await show(S, a); await show(U, a);
-          ok(saw === 450009 && out && await box(S) === "keep this" && await box(U) === "keep this" && (await stored())[a] === "keep this", "a long draft another tab showed, shortened where it was typed: both loaded again, it stays short", [saw, out, await len(S), await len(U)]);
+      const write = async (T, id, text) => { await goTo(T, id); await fill(T, text); await sleep(400); }, len = (T) => T.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`);
+      const show = async (T, id) => { await goTo(T, id); await sleep(300); }, A = "A log".repeat(90000), B1 = "B log".repeat(80000), C = "C log".repeat(60000);
+      const paras = (T) => T.ev(`document.querySelectorAll("#editor .mb > *").length`);
+      for (const how of ["changed", "sent", "typed again", "left"]) {
+        const [a, b, c] = await chats(`first, ${how}`, `beside it, ${how}`, `and more, ${how}`);
+        await write(S, a, how === "left" ? A : "keep this");
+        const U = await tab(); await show(U, a);
+        if (how !== "left") await fill(U, "keep this\n\n" + A);
+        await write(S, b, B1); await write(S, c, C);
+        const full = [(await stored())[a]?.length, (await stored())[b]?.length, c in (await stored()), await unkept(U), /no more room/.test(await unkept(S))];
+        const kept = JSON.stringify(full) === JSON.stringify([how === "left" ? 450000 : 450011, 400000, false, "", true]);
+        if (how === "left") {
+          // (the tab it was typed in loaded again, another draft cleared, and the tab that shows it goes to another chat and back)
+          //  (the page asks first, as it has a text that isn't stored; the browser lets it once a person used it, a key, say)
+          let asked = 0; const h = (m) => { if (m.sessionId === S.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void S.send("Page.handleJavaScriptDialog", { accept: true }); } };
+          B.handlers.add(h); await front(S); await S.key("End", { windowsVirtualKeyCode: 35 }); await again(S); B.handlers.delete(h); await write(S, c, ""); await show(U, b); await show(U, a); const n = await len(U);
+          await shut(U); await show(S, a);
+          ok(kept && asked === 1 && n === 450000 && await len(S) === 450000, "a long draft two tabs show: the one it was typed in loaded again, it's in the other over a switch, and in both after", [full, asked, n, await len(S)]);
         } else {
-          await show(S, a);
-          await S.ev(`((document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea"))).focus(), true)`);
-          await note(S, ""); await sleep(1500); const went = await len(S) === 0;
-          const line = await unkept(U);
-          ok(line === "", "…sent: a tab that shows it still doesn't say there's no room for it", line);
-          await show(U, b); await show(U, a); const back = await len(U); await again(U); await show(U, a);
-          ok(saw === 450009 && out && went && back === 0 && await len(U) === 0 && !(a in (await stored())), "…and it doesn't come back there, nor after a reload", [saw, out, went, back, await len(U)]);
+          await show(S, a); const both = [await len(S), await paras(S)];
+          if (how === "sent") { await S.ev(`((document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea"))).focus(), true)`); await note(S, ""); await sleep(1500); }
+          else await fill(S, how === "changed" ? "keep this" : "something else");
+          await write(S, c, ""); await sleep(600); const d = await stored(); await again(S); await show(S, a);
+          const s = await box(S); await show(U, b); await show(U, a); const u = await box(U), want = how === "sent" ? "" : how === "changed" ? "keep this" : "something else";
+          ok(kept && both[0] >= 450009 && (d[a] ?? "") === want && s === want && u === want, `a draft another tab made long, ${how} in this one: the long one doesn't come back in either, with room again and loaded again`, [full, both, d[a]?.length, s.length, u.length]);
+          await shut(U);
         }
-        await shut(U); for (const x of [a, b, c]) await write(x, "");
+        for (const x of [a, b, c]) await write(S, x, "");
       }
     }
     {
@@ -361,7 +349,7 @@ try {
       await S.ev(`(localStorage.setItem("${EARLY}", JSON.stringify(${JSON.stringify(ids)}.map((chat, i) => ({ chat, page: "p" + i, of: "", at: Date.now(), text: String.fromCharCode(97 + i).repeat(${each} + i) })))), true)`);
       await fill(S, "own words ".repeat(300));
       const [d, e] = [JSON.stringify(await stored()), JSON.stringify(await beside())];
-      ok(ids.length > 4 && d.length + e.length <= total && (await beside()).length === ids.length - 1 && d.includes("own words"), "drafts and other tabs' words have one limit together: the longest goes", [ids.length, d.length, e.length, total]);
+      ok(ids.length > 4 && d.length + e.length <= total && (await beside()).length === ids.length && !d.includes("own words") && /no more room/.test(await unkept(S)), "drafts and other tabs' words have one limit together: what's stored stays, and what's typed is said not to be kept", [ids.length, d.length, e.length, total, await unkept(S)]);
       await S.ev(`(localStorage.removeItem("${EARLY}"), true)`);
     }
     ok(!S.errors.length && !T.errors.length, "neither tab threw", [S.errors, T.errors]);
