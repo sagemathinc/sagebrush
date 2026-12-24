@@ -105,7 +105,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const k of Object.keys(localStorage)) if (k.startsWith(FILE_KEPT_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[0]; from = JSON.parse(localStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) localStorage.removeItem(k); }
   } catch {}
   if (host === undefined) try {
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; } catch {} if (at(p)) sessionStorage.removeItem(k); }
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; from = JSON.parse(sessionStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) sessionStorage.removeItem(k); }
   } catch {}
 }
 /** Where a sign-out tells this site's other tabs. */

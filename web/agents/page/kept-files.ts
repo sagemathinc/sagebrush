@@ -41,6 +41,15 @@ const waiting = new Map<string, Now>();
 /** the files of no host whose text this page keeps here, each with the host it's from: moved from one, with a text of a page
  *  closed since */
 const moved = new Map<string, string>();
+/** The host the text of file `k`, in this browser now, was typed on; undefined: none. */
+export const typedOn = (k: string) => moved.get(k);
+/** Signed out: every such file, each let go of by `drop`; what's typed in it from here on is this browser's own. */
+export function forgetTyped(drop: (k: string) => void) {
+  for (const k of [...moved.keys()]) drop(k);
+  moved.clear();
+}
+/** The text of a file that was on host place `from`, carried by its view to file `k` of this browser. */
+export function cameFrom(k: string, from: string) { if (ofHost(from) && !ofHost(fileOf(k)[0])) moved.set(k, from); }
 const ofHost = (place: string) => place.startsWith("machine:");
 let timer = 0;
 /** The text of file `k` as it is now, kept (within half a second, or as the page goes; asked for then, if it's a function);
@@ -117,7 +126,7 @@ export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Ke
 function take(r: Left, place = r.place, path = r.path, of = page): Kept {
   const { on, from: was, ...row } = r.row, to = keyOf(place, path, of), from = ofHost(place) ? undefined : was ?? (ofHost(r.place) ? r.place : undefined);
   hold();
-  if (from && of === page) moved.set(UNSAVED_PREFIX + JSON.stringify([place, path]), from);
+  if (from && of === page) cameFrom(UNSAVED_PREFIX + JSON.stringify([place, path]), from);
   // (without locks: open from now if it's this page's; else its page is as it was)
   const kept = { ...row, ...(from ? { from } : {}), ...(locks ? {} : { on: of === page ? Date.now() : on }) };
   // (the old one first: there may be no room for both. It fits where it was)
@@ -144,7 +153,11 @@ export function moveLeft(from: { place: string; path: string }, to: { place: str
   // (and what this page keeps of a file of no host is kept at its new name)
   if (!ofHost(to.place)) for (const [k, host] of [...moved]) {
     const [place, path] = fileOf(k);
-    if (place === from.place && (path === from.path || path.startsWith(from.path === "/" ? "/" : from.path + "/"))) moved.set(UNSAVED_PREFIX + JSON.stringify([to.place, to.path + path.slice(from.path.length)]), host);
+    if (place === from.place && (path === from.path || path.startsWith(from.path === "/" ? "/" : from.path + "/"))) {
+      cameFrom(UNSAVED_PREFIX + JSON.stringify([to.place, to.path + path.slice(from.path.length)]), host);
+      // (once its view has let go of that name: a new file of it is no host's)
+      setTimeout(() => moved.delete(k));
+    }
   }
   if (!rows().some(under)) return;
   during((async () => {
@@ -184,12 +197,14 @@ async function reclaim() {
     if (!r) continue;
     const v = take(r);
     // (after a crash the tab's copy may be the older one)
-    if (r.row.at > x.at) try { sessionStorage.setItem(x.k, JSON.stringify({ ...v, page, at: r.row.at })); } catch {}
+    if (r.row.at > x.at) try { sessionStorage.setItem(x.k, JSON.stringify({ ...v, ...(typedOn(x.k) ? { from: typedOn(x.k) } : {}), page, at: r.row.at })); } catch {}
   }
 }
 
 if (typeof window !== "undefined") {
   rows(); // (those too old go)
+  // (the tab's own copies say which host they're from, also one too long for a record)
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try { const { from } = JSON.parse(sessionStorage.getItem(k)!); if (typeof from === "string") cameFrom(k, from); } catch {} } catch {}
   during(reclaim());
   const open = (on: number) => { for (const r of rows()) if (r.page === page) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
   window.addEventListener("pagehide", () => { flush(); if (!locks) open(0); });

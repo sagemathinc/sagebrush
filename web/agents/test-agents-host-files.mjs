@@ -41,6 +41,7 @@ writeFileSync(join(home, "proj", "notes.txt"), "# Notes\n\nfirst");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+let signedOut = null;
 let H = startHost({ ...hostOpts, port: 0 });
 const LOC = `machine:${H.transport.keys.id}`;
 
@@ -499,6 +500,26 @@ try {
       const kept11 = await keptHere(), after = await inTab("base11b.csv");
       ok("HF-moved-renamed", [before, after].every(([text, bar]) => /base closed draft/.test(text) && /earlier|changed elsewhere/.test(bar)), "a closed tab's text of a file moved to this browser, the file renamed while it asks and that tab crashed: there again under the new name", { before, kept11, after });
       ok("HF-moved-whose", /"from":"machine:/.test(await keptHere()), "…and still known to be text of its host's, which a sign-out takes away", await keptHere());
+      // (run last, below: signed out while a tab shows it)
+      const rec11 = await ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11b")); return [k, localStorage.getItem(k)]; })()`);
+      signedOut = async () => {
+        await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}, ${JSON.stringify(rec11[1])}), true)`);
+        const X = await anotherTab(), own = `Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => k + sessionStorage.getItem(k)).join(" ")`;
+        const look = async () => [(await X.ev(shown)).trim().slice(0, 80), (await X.ev(ask)).slice(0, 80), await X.ev(own)];
+        const open = async () => { if (!(await X.until(`!!${row("base11b.csv", "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`); await X.until(`!!${row("base11b.csv", "browser")}`); await X.ev(`(${row("base11b.csv", "browser")}.click(), true)`); };
+        await open(); await X.until(`/^base11/.test(${ask})`, 8000).catch(() => {});
+        const was = await look();
+        // (as a sign-out in this tab does it, web/workspace/hostlink/sign-out.ts forgetNow: the records gone, the other tabs told)
+        await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget " + Date.now()), true)`);
+        await sleep(1500);
+        const then = await look();
+        await X.send("Page.reload"); await sleep(500); await X.until(`document.readyState === "complete" && !!${mine}`); await sleep(1500);
+        if (!(await X.ev(shown)).trim()) await open();
+        await sleep(2500);
+        const after = await look(), kept = await keptHere();
+        await X.die();
+        return { was, then, after, kept };
+      };
       await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11")).forEach((k) => localStorage.removeItem(k)), true)`);
 
       const long = `base12${"x".repeat(240)}.png`, me = { send, ev, until };
@@ -619,6 +640,19 @@ try {
   ok("HF-forgotten", await seen(`!${place} && !/lab box/.test(document.querySelector('#side-files-body')?.textContent ?? "")`, 10000), "Forget: the host's node leaves the Files tree");
   ok("HF-forgotten-kept", !(await ev(`Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:"))`)), "…and the unsaved text kept of its files goes from this browser's storage");
   await ev(`(document.querySelector("dialog[open]")?.close(), true)`);
+
+  // ---- signed out while a tab shows text typed on a host, its file in this browser since: gone from that tab too, and
+  //      not there after the tab is loaded again
+  // (forgotten, this browser's key is no device of that host any more: a new one)
+  await ev(`new Promise((r) => { const d = indexedDB.deleteDatabase("sagebrush-host-device-v1"); d.onsuccess = d.onerror = d.onblocked = () => r(true); })`);
+  await send("Page.navigate", { url: "about:blank" });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20#${H.transport.pairing().query}` });
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  if (!(await seen(`!!${place} && ${says("connected")}`, 15000))) throw new Error("paired again, not shown: " + (await ev(`[...document.querySelectorAll("dialog[open]")].map((d) => [d.querySelector(".sb-hosts-msg")?.textContent, d.innerText.slice(-60)]).join(" | ")`)));
+  if (!(await seen(`!!${row("proj/")}`, 4000))) { await press(place); await until(`!!${row("proj/")}`, 15000); }
+  const out = await signedOut();
+  ok("HF-moved-signed-out", /base closed draft/.test(out.was[0]) && /base closed draft/.test(out.was[2]) && [out.then, out.after].every(([text, bar, own]) => /base newer|^base$/.test(text) && !bar && !own) && !out.kept, "signed out: a tab that shows text typed on a host in a file of this browser shows the file as it is, also loaded again, with nothing kept", out);
   ok("HF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

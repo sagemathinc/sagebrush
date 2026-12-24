@@ -4,7 +4,7 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, FILE_KEPT_PREFIX, forgetKept } from "../workspace/hostlink/sign-out.ts";
+import { BOARD_DRAFTS, FILE_KEPT_PREFIX, forgetKept, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -87,6 +87,16 @@ const files = (host) => {
   return [...m.keys()].filter((k) => k.startsWith(FILE_KEPT_PREFIX)).map((k) => JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[1]).join();
 };
 ok(files("a") === "/2,/4" && files() === "", "text kept of files: a computer's goes as it's forgotten, all of it at a sign-out, wherever the file is now", [files("a"), files()]);
+
+// (…and the tab's own copies: a forgotten computer's stay, as only there is the text still; a sign-out takes them all, but
+//  not text of a file that was this browser's all along)
+const inTab = (host) => {
+  const m = new Map(), s = globalThis.sessionStorage = new Proxy(mem(), { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: (_, k) => (m.has(k) ? { enumerable: true, configurable: true, value: m.get(k) } : undefined), get: (_, k) => ({ getItem: (x) => m.get(x) ?? null, setItem: (x, v) => m.set(x, String(v)), removeItem: (x) => m.delete(x) })[k] });
+  for (const [place, path, from] of [["machine:a", "/1"], ["browser", "/2", "machine:a"], ["browser", "/3"]]) s.setItem(UNSAVED_PREFIX + JSON.stringify([place, path]), JSON.stringify({ text: "t", ...(from ? { from } : {}) }));
+  forgetKept(host);
+  return [...m.keys()].filter((k) => k.startsWith(UNSAVED_PREFIX)).map((k) => JSON.parse(k.slice(UNSAVED_PREFIX.length))[1]).join();
+};
+ok(inTab("a") === "/1,/2,/3" && inTab() === "/3", "…the tab's own copies too: all of the computers' at a sign-out, wherever the file is now", [inTab("a"), inTab()]);
 
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
 process.exit(fails ? 1 : 0);
