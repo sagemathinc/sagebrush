@@ -311,6 +311,41 @@ test("ties follow the page order", async () => {
   assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2", "c1"]);
 });
 
+test("a change from elsewhere, held: nothing runs, what it affects is stale till a run", async () => {
+  // never run: a cell removed
+  const nb = notebook(["a = 1", "b = a", "print(b)", "c = 1"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.del(0);
+  let rep = await nb.r.reordered({ hold: true });
+  assert.deepEqual([rep.ran, rep.stale], [[], ["c1", "c2"]]);
+  // run, then a definition removed, and one moved: the same, and only what they affect
+  const two = notebook(["x = 1", "x = 2", "print(x)", "y = 1"], [], true);
+  two.r.budget = Infinity;
+  await two.r.load();
+  await two.r.runAll();
+  two.move(1, 2); // x = 1, print(x), x = 2
+  rep = await two.r.reordered({ hold: true });
+  assert.deepEqual(rep.ran, []);
+  assert.ok(two.r.stale.has("c2") && !two.r.stale.has("c0") && !two.r.stale.has("c3"));
+  // (a later change held or not runs none of what waits; the person's run does)
+  assert.deepEqual((await two.r.reordered()).ran, []);
+  assert.deepEqual((await two.r.run(["c2"])).ran, ["c2"]);
+  two.del(0);
+  rep = await two.r.reordered({ hold: true });
+  assert.deepEqual(rep.ran, []);
+  assert.ok(two.r.stale.has("c2"));
+  // an updater removed: its family waits, to be run whole
+  const v = notebook(["v = [1]", "v.append(2)", "print(v)"]);
+  v.r.budget = Infinity;
+  await v.r.load();
+  await v.r.runAll();
+  v.del(1);
+  rep = await v.r.reordered({ hold: true });
+  assert.deepEqual([rep.ran, [...v.r.stale].sort()], [[], ["c0", "c2"]]);
+  assert.deepEqual((await v.r.run(["c2"])).ran, ["c0", "c2"]);
+});
+
 test("cycles and syntax errors", async () => {
   const nb = notebook(["a = b", "b = a", "x = (", "c = 1"]);
   nb.r.budget = Infinity;

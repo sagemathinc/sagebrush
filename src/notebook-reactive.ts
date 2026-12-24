@@ -611,10 +611,12 @@ export class Reactive {
 
   /**
    * Cells moved (or deleted elsewhere): the order of ties changes, and with
-   * page-order scoping, which definition a cell reads: those rerun.
+   * page-order scoping, which definition a cell reads: those rerun.  With
+   * `hold` (a change nobody made here, of a notebook whose code has a
+   * computer's files), nothing runs: they are stale, till a person's Run.
    */
-  reordered(): Promise<RunReport> {
-    return this.serial(() => this.mutateAndRun([], [], this.budget, false));
+  reordered(opts: { hold?: boolean } = {}): Promise<RunReport> {
+    return this.serial(() => this.mutateAndRun([], [], this.budget, false, undefined, [], !!opts.hold));
   }
 
   /** Files changed outside the cells (an upload): the cells that read them rerun, within the budget. */
@@ -864,7 +866,7 @@ export class Reactive {
     return !!this.asNow && !this.asNow.parents(id).has(p) && !this.outcome.has(p);
   }
 
-  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> {
+  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], hold = false): Promise<RunReport> {
     if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
@@ -1029,6 +1031,11 @@ export class Reactive {
     }
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));
+    if (hold) {
+      if (initialForget && this.host.executeWave && this.actionSession === this.session) await this.host.forget(initialForget.names, initialForget.cells);
+      for (const id of optional) this.markStale(id, "changed");
+      return this.report([], optional, [], []);
+    }
     return this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null);
   }
 
