@@ -1,0 +1,110 @@
+// ci: web-browser/board-b order=101
+// A board's note written in the new Markdown editor (web/mdedit, inplace.ts), an option (?editor=new): its file is fetched
+// only when a note is first written in, and takes over the text, the caret and the focus from the blocks; opening and
+// leaving changes nothing; a visit is one undo step; the note's keys, its menu, a drag over its text and a zoomed board work
+// as with the blocks. Without the option nothing changes. Serve web/dist first (python3 web/serve.py 8765), then
+//   CHROME=google-chrome bun web/board/test-md-notes.mjs
+import { openPage } from "../mdedit/test-browser.mjs";
+
+const url = (process.env.SB_URL ?? "http://127.0.0.1:8765/") + "board/";
+const { pg, errs, close } = await openPage(url + "?editor=new");
+let n = 0, bad = 0;
+const eq = (what, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log(`FAIL ${what}\n   got  ${JSON.stringify(got)}\n   want ${JSON.stringify(want)}`); } };
+const ev = pg.evaluate, sleep = pg.waitForTimeout, press = async (...ks) => { for (const k of ks) await (k[0] === "~" ? pg.keyboard.type(k.slice(1)) : pg.keyboard.press(k)); };
+const MD = "Some *text* with $x^2$\nand more.\n\n* one\n* two\n\n## Head\n\nlast";
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const DOC = { sagebrush_board: 1, title: "Notes", nodes: [
+  { id: "a", title: "Alpha", text: MD, x: 0, y: 0, w: 320 },
+  { id: "b", text: "plain", x: 420, y: 0, w: 260 },
+  { id: "g", kind: "group", title: "Group", text: "of *notes* here", children: [{ id: "m", title: "Member", text: "inside" }], x: 420, y: 160 },
+], edges: [] };
+const load = async (doc = DOC) => { await ev((d) => sagebrush.board.load(d).then(() => 1), doc); await pg.waitForFunction((t) => sagebrush.board.snapshot().doc?.title === t && !!window.board?.item("a"), doc.title); await ev(() => { sagebrush.board.editing(true); return 1; }); await sleep(150); };
+const go = async (q) => { await pg.cdp("Page.navigate", { url: url + q }); await pg.waitForFunction((q) => location.search === q && window.sagebrush?.board?.snapshot().items.length > 0, q); };
+const node = (id) => ev((id) => sagebrush.board.snapshot().doc.nodes.find((x) => x.id === id), id);
+const at = (sel) => ev((sel) => { const e = [...document.querySelectorAll(sel)].at(-1), r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, sel);
+// (the words of an item as shown, once they are: where)
+const word = (text, scope = ".board-note") => pg.waitForFunction(([text, scope]) => {
+  for (const it of document.querySelectorAll(scope)) { const w = document.createTreeWalker(it, 4); while (w.nextNode()) { const i = w.currentNode.data.indexOf(text); if (i >= 0 && w.currentNode.parentElement.checkVisibility()) { const r = document.createRange(); r.setStart(w.currentNode, i); r.setEnd(w.currentNode, i + text.length); const b = r.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; } } }
+  return null;
+}, [text, scope]);
+const twice = async (p) => pg.mouse.click(p.x + p.w / 2, p.y + p.h / 2, { clickCount: 2 });
+const state = () => ev(() => { const e = document.querySelector(".board-editing"), a = document.activeElement; return { on: window.board.editing, me: !!e?.querySelector(".me"), mb: !!e?.querySelector(".mb"), focus: !!a?.closest?.(".board-editing .me") }; });
+const inNew = () => pg.waitForFunction(() => !!document.querySelector(".board-editing .me")), left = () => pg.waitForFunction(() => !window.board.editing);
+const outside = async () => { await pg.mouse.click(1150, 700); await left(); await sleep(50); };
+const fetched = () => ev(() => performance.getEntriesByType("resource").filter((r) => r.name.includes("sagebrush-mdeditor.js")).length);
+const near = (a, b, d = 1.5) => !!a && !!b && Math.abs(a.x - b.x) <= d && Math.abs(a.y - b.y) <= d;
+try {
+  await pg.waitForFunction(() => window.sagebrush?.board?.snapshot().items.length > 0);
+  await load();
+  eq("not fetched with the page, nor by Edit", await fetched(), 0);
+  // opened where it was double-clicked; its text stays where it was; left unchanged
+  await pg.waitForFunction(() => !!document.querySelector(".board-note .katex"));
+  const words = ["and more", "one", "Head", "last"], was = []; for (const w of words) was.push(await word(w));
+  await twice(was[3]); await inNew(); await sleep(150);
+  eq("fetched once", await fetched(), 1);
+  eq("written in the new editor", await state(), { on: "a", me: true, mb: false, focus: true });
+  for (let i = 0; i < words.length; i++) { const now = await word(words[i], ".board-editing"); eq(`"${words[i]}" stays where it was`, near(now, was[i]) || [now, was[i]], true); }
+  eq("its math is typeset", await ev(() => !!document.querySelector(".board-editing .me .katex")), true);
+  await outside();
+  eq("left: the text as it was", (await node("a")).text, MD);
+  // typing, bold by the key, then a press outside: kept, one undo step
+  await twice(await word("last")); await inNew(); await press("Control+End", "~ and ", "Control+b", "~bold", "Control+b"); await sleep(50);
+  eq("nothing is kept while writing", (await node("a")).text, MD);
+  await outside();
+  eq("kept", (await node("a")).text, MD + " and **bold**");
+  await press("Control+z"); await sleep(150);
+  eq("one undo takes the visit back", (await node("a")).text, MD);
+  // math typed is typeset; Escape keeps, once
+  await twice(await word("plain")); await inNew(); await press("Control+End", "~ $y_1$ x"); await sleep(400);
+  eq("math as it is typed", await ev(() => !!document.querySelector(".board-editing .me .katex")), true);
+  await press("Escape"); await left(); eq("Escape keeps", (await node("b")).text, "plain $y_1$ x");
+  // the menu: one button; choosing in it stays in the note, Escape closes it alone
+  await twice(await word("plain")); await inNew(); await press("Control+a");
+  await pg.click(".board-editing .me-more"); await sleep(50);
+  eq("the menu", await ev(() => [document.querySelectorAll(".me-menu").length, window.board.editing]), [1, "b"]);
+  await press("Escape"); await sleep(50);
+  eq("Escape: the menu only", await ev(() => [document.querySelectorAll(".me-menu").length, window.board.editing]), [0, "b"]);
+  await pg.click(".board-editing .me-more"); await pg.click(".me-menu [data-k=h2]"); await sleep(50);
+  eq("a heading by the menu, still written in", await state(), { on: "b", me: true, mb: false, focus: true });
+  await press("Control+Shift+m"); await sleep(80);
+  const src = await ev(() => { const t = document.querySelector(".board-editing .me-rawt"); return [t.value, t.getBoundingClientRect().height >= 15]; });
+  eq("its source", src, ["## plain $y_1$ x", true]);
+  await press("Control+End", "~!"); await outside();
+  eq("written in the source, kept", (await node("b")).text, "## plain $y_1$ x!");
+  // a drag over the text selects, the note stays; Ctrl+Enter leaves; Alt+Enter goes on in another
+  await twice(await word("last")); await inNew(); const w = await word("and more", ".board-editing"), x0 = (await node("a")).x;
+  await pg.mouse.move(w.x + 1, w.y + w.h / 2); await pg.mouse.down(); await pg.mouse.move(w.x + w.w - 1, w.y + w.h / 2, { steps: 5 }); await pg.mouse.up();
+  eq("a drag selects", (await ev(() => getSelection().toString())).length >= 6, true); eq("...and moves nothing", (await node("a")).x, x0);
+  await press("ArrowRight", "Delete", "Control+z", "Control+Enter"); await left();
+  eq("the keys are the text's: undone there, nothing changed", (await node("a")).text, MD);
+  const k = await ev(() => sagebrush.board.snapshot().doc.nodes.length);
+  await twice(await word("last")); await inNew(); await press("Alt+Enter"); await sleep(300);
+  eq("Alt+Enter: another note, written in", [await ev(() => sagebrush.board.snapshot().doc.nodes.length), (await state()).on !== "a"], [k + 1, true]);
+  await press("~New", "Enter", "~words"); await sleep(50); eq("Enter in its title: its text", (await state()).focus, true); await press("Escape"); await left();
+  eq("the new note", await ev(() => { const x = sagebrush.board.snapshot().doc.nodes.find((x) => x.title === "New"); return [x?.title, x?.text]; }), ["New", "words"]);
+  // a zoomed board; a group's text
+  await load({ ...DOC, title: "Zoomed" }); await ev(() => { const b = window.board; b.setCamera({ z: 1.6, x: -60, y: -90 }); b.render(); return 1; }); await sleep(300);
+  const z = await word("last"); await twice(z); await inNew(); await sleep(100);
+  eq("zoomed in: where it was", near(await word("last", ".board-editing"), z, 2.5) || [await word("last", ".board-editing"), z], true);
+  await press("Control+End", "~Z"); await outside(); eq("...and kept", (await node("a")).text, MD + "Z");
+  await load({ ...DOC, title: "Group" }); await twice(await word("notes", ".board-group")); await inNew(); await press("Control+End", "~!"); await outside();
+  eq("a group's text", (await node("g")).text, "of *notes* here!");
+  // pictures: a data: one shown, another site's only when asked for, as in the shown note
+  await load({ ...DOC, title: "Pictures", nodes: [{ id: "a", text: `here ![](${PNG}) and ![](https://picture.invalid/a.png) end`, x: 0, y: 0, w: 320 }] });
+  await twice(await word("here")); await inNew(); await sleep(100);
+  eq("its pictures", await ev(() => [[...document.querySelectorAll(".board-editing .me img")].filter((i) => i.getAttribute("src")).map((i) => i.src.slice(0, 15)), document.querySelectorAll(".board-editing .me-held button").length]), [["data:image/png;"], 1]);
+  await press("Escape"); await left();
+  // the option off: the blocks, and nothing fetched
+  await go("?editor=plain"); await load({ ...DOC, title: "Off" });
+  await twice(await word("last")); await pg.waitForFunction(() => !!document.querySelector(".board-editing .mb")); await sleep(300);
+  eq("off: the blocks", [(await state()).me, await fetched()], [false, 0]); await press("Escape"); await left(); eq("off: unchanged", (await node("a")).text, MD);
+  // the file late: what is written in the blocks goes on in the new editor, the caret with it
+  await go("?editor=new"); await load({ ...DOC, title: "Late" });
+  await pg.cdp("Network.enable"); await pg.cdp("Network.setCacheDisabled", { cacheDisabled: true }); await pg.cdp("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
+  await twice(await word("last")); await pg.waitForFunction(() => !!document.querySelector(".board-editing :is(.mb, .me)")); eq("the blocks meanwhile", (await state()).mb, true); await press("End", "~ fi"); await inNew(); await press("~rst"); await outside();
+  eq("the file late: nothing typed is lost", (await node("a")).text, MD + " first");
+  eq("no page errors", errs, []);
+} catch (e) { bad++; console.log("FAIL " + (e?.stack ?? e)); }
+console.log(`${n - bad}/${n} checks passed`);
+await close();
+process.exit(bad || !n ? 1 : 0);

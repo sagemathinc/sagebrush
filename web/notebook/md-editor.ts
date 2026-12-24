@@ -1,6 +1,7 @@
 // The new Markdown editor (web/mdedit) in a notebook's Markdown cell: a file of its own (sagebrush-mdeditor.js), fetched
 // when somebody first writes in such a cell with the option on (notebook.js openBlocks). What it gives back is used as the
-// block editor is (web/board/blocks.ts); the cell's textarea keeps the text, as it does there.
+// block editor is (web/board/blocks.ts); the cell's textarea keeps the text, as it does there. A board's note is written in
+// it too (web/board/inplace.ts).
 import { menu } from "../mdedit/buttons.ts";
 import { Editor } from "../mdedit/editor.ts";
 import { fromHtml } from "../mdedit/from-html.ts";
@@ -12,11 +13,19 @@ const CELL_CSS = `
 .sbnb .cell .me-c :is(h1, h2, h3, h4, h5, h6) { margin: .6em 0 .3em; line-height: 1.25; } .sbnb .cell .me-c h1 { font-size: 1.7em; } .sbnb .cell .me-c h2 { font-size: 1.4em; } .sbnb .cell .me-c h3 { font-size: 1.2em; }
 .sbnb .cell .me-c > :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw), .sbnb .cell .me-c blockquote > :not(:last-child) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c .me-mb { margin: 1.3em 0; } .sbnb .cell .me-mb:not(.me-on) { line-height: 0; } .sbnb .cell .me-mb .me-atom { line-height: 1.5; } .sbnb .cell .me-c :is(.math.display, .katex-display) { margin: 0; }
 .sbnb .cell .me > .me-more { position: absolute; bottom: 2px; right: 4px; z-index: 1; border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-more, .sbnb .cell .me > .me-more[aria-expanded=true] { opacity: 1; }
+/* a board's note, laid out as the note shows its text (board.css), in the board's colors */
+.board-editing .me { padding: 0; overflow: visible; cursor: text; --fg: var(--board-editor-ink); --dim: var(--board-ink-faint); --dim2: var(--board-ink-soft); --line: var(--board-hairline); --line2: var(--board-border-strong); --accent: var(--board-accent); --code: var(--board-code-bg); --bg: var(--board-surface); }
+.board-editing .me-c { line-height: inherit; min-height: 1.45em; }
+.board-editing .me-c > :is(p, ul, ol, .me-tb, .me-cb, .me-raw, .me-mb):not(:last-child) { margin: 0 0 6px; } .board-editing .me-c :is(ul, ol) { padding-left: 18px; }
+.board-editing .me-c h1 { font-size: 2em; margin: .67em 0; } .board-editing .me-c h2 { font-size: 1.5em; margin: .83em 0; } .board-editing .me-c h3 { font-size: 1.17em; margin: 1em 0; } .board-editing .me-c h4 { margin: 1.33em 0; } .board-editing .me-c h5 { font-size: .83em; margin: 1.67em 0; } .board-editing .me-c h6 { font-size: .67em; margin: 2.33em 0; } .board-editing .me-c :is(h1, h2, h3, h4, h5, h6) { line-height: inherit; }
+.board-editing .me > .me-more { position: absolute; bottom: -5px; right: -7px; z-index: 1; border: 1px solid var(--board-border); border-radius: 5px; background: var(--board-surface); color: var(--board-ink-soft); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .board-editing .me:is(:hover, :focus-within) > .me-more, .board-editing .me > .me-more[aria-expanded=true] { opacity: 1; }
 `;
 export type Typed = { e: Event | null; type: string; chars: number };
 export interface Parts {
   value: string;
   placeholder: string;
+  /** what it is, for a screen reader; a notebook's "Markdown cell" without it */
+  label?: string;
   /** the person changed the text; `how`: what the input journal keeps of it */
   onChange(text: string, how: Typed): void;
   onCaret(e: Event | null, at: number): void;
@@ -60,7 +69,7 @@ export function open(o: Parts) {
   };
   const moved = () => { if (ed.m.f === at) return; at = ed.m.f; if (ed.focused || ed.ta) o.onCaret(now, at); };
   const ed: Editor = new Editor(box, {
-    value: o.value, placeholder: o.placeholder, label: "Markdown cell", breaks: false, fromHtml, remote: o.remote,
+    value: o.value, placeholder: o.placeholder, label: o.label ?? "Markdown cell", breaks: false, fromHtml, remote: o.remote,
     onChange(v) { const h = how(v); text = v; at = ed.m.f; o.onChange(v, h); },
     onSelect() { if (ed && !setting) moved(); },
     onFocus() { setTimeout(() => { if (el.contains(document.activeElement)) { at = -1; moved(); } }, 0); }, // (back in this cell: said again)

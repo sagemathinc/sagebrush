@@ -1576,6 +1576,8 @@ const host: BoardHost = {
     const own = document.getElementById("sb-math")?.textContent;
     return import(own ? URL.createObjectURL(new Blob([own], { type: "text/javascript" })) : new URL("../sagebrush-math.js", import.meta.url).href);
   },
+  // (an exported file has no such file beside it: its notes are written as blocks)
+  mdEditor: file ? undefined : () => import(new URL("../sagebrush-mdeditor.js", import.meta.url).href),
   // TimeTravel: patchflow (in sagebrush-history.js) and a database of its own; not in an exported file
   // (each document its own: by its name beside it in this browser)
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
