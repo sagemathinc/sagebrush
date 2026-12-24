@@ -12,10 +12,10 @@ import { $, esc, toast } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
-import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
+import { type Host, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
-import { FILES, paneOf } from "./home";
+import { FILES } from "./home";
 
 /** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser and its folder,
  *  how it is, Copy address: page/place-views.ts), in place of the path line. Null in the classic UI. */
@@ -24,7 +24,7 @@ function browserHead(path: string) {
   const loc = locations().find((l) => l.id === "browser");
   return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
 }
-import { agentCellsByPath, hosts, setHeadKey, workspace } from "./state";
+import { agentCellsByPath, hosts, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -69,11 +69,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
         if (shownHost() === h) renderBar(h);
       },
       agentName,
-      running: (on) => {
-        h.running = on;
-        setHeadKey("");
-        if (paneOf().id === threadId) renderArtifacts();
-      },
+      running: (on) => ranOrStopped(h, on),
       notice: (text) => toast(text, 8000),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)

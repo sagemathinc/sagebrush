@@ -450,7 +450,8 @@
   .pane-host { flex: 1; overflow: auto; min-height: 0; }
   .pane-host[hidden] { display: none; }
   .pane-bar[hidden] { display: none; } /* (else display: flex below beats [hidden]: an empty strip, BAC-7) */
-  .pane-bar { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--line); background: #fff7e6; }
+  /* (under what's shown, so nothing in it moves as the bar comes or goes) */
+  .pane-bar { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; order: 1; border-top: 1px solid var(--line); background: #fff7e6; }
   .pane-bar.refused, .pane-bar.gone { background: #fdecea; }
   .pane-bar button { font-size: 12px; }
   /* (Open, at the head's right: the artifact's file on its own page, in a new tab, #1614) */
@@ -876,7 +877,7 @@
   .hnb-tt { margin: 0 0 8px; } .hnb-tthead input[type=range] { flex: 1 1 140px; min-width: 100px; } .hnb-ttinfo { color: var(--muted); font-size: 13px; } .hnb-ttnote { font-size: 12px; margin: 6px 0 8px; }
   .hnb .hnb-b.primary { background: #4a6b49; border-color: #4a6b49; color: #fff; } .hnb .hnb-b:disabled { opacity: .45; cursor: default; }
   .hnb-warn[hidden] { display: none; }
-  .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; position: sticky; bottom: 8px; z-index: 6; box-shadow: 0 2px 10px rgba(0,0,0,.12); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   /* ==== end of the next UI's file views ==== */
   /* the message board (page/board.ts; its own styles come with it, board/view.ts) */
   #side-board { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }

@@ -515,18 +515,14 @@ try {
     await click(".cl-dlg .cl-go");
     await until(`!document.querySelector('.cl-dlg')`, 5000);
   };
-  const busy = () => ev(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`);
   await cloneIt();
-  const asks = await maybe(`document.querySelector('#close-running').open`, 3000);
-  await ev(`(document.querySelector('#close-running').close(''), true)`);
-  await sleep(500);
-  const stayed = { chat: (await chats()).current, busy: await busy(), list: await ev(`[...document.querySelectorAll('#threads .thread')].map((x) => x.textContent)`) };
-  ok("CL-running-asks", asks && stayed.chat === "nb2" && stayed.busy && stayed.list.some((x) => /\(clone\)/.test(x)), "Clone with a cell running: asked first; kept running, this chat stays shown and the clone is in the list", { asks, stayed });
-  await cloneIt();
-  await maybe(`document.querySelector('#close-running').open`, 3000);
-  await ev(`(document.querySelector('#close-running').close('stop'), true)`);
-  await maybe(`/\\(clone\\)/.test(document.querySelector('#threads .thread.on')?.textContent ?? '')`, 10000);
-  ok("CL-running-stopped", (await chats()).current !== "nb2", "…stopped by the person: the clone shown");
+  // (its notebook goes on behind, as when any chat is left: nothing to ask)
+  const gone = await maybe(`/\\(clone\\)/.test(document.querySelector('#threads .thread.on')?.textContent ?? '')`, 10000), asks = await ev(`document.querySelector("#close-running").open`);
+  ok("CL-running", gone && !asks && (await chats()).current !== "nb2", "Clone with a cell running: the clone is shown, nothing asked", { gone, asks });
+  const RUNS = `/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`;
+  ok("CL-running-with", await maybe(RUNS, 5000), "…the clone has the same notebook open, its cell running on", await ev(`document.querySelector('#artifacts')?.innerText.slice(0, 300)`));
+  await click(`#threads .thread[data-thread="nb2"]`);
+  ok("CL-running-on", await maybe(RUNS, 5000), "…and so has the chat it was cloned from, shown again", await ev(`document.querySelector('#artifacts')?.innerText.slice(0, 300)`));
 
   // ==== the classic UI: none of it
   await fresh({ query: "&ui=classic", speed: 0.1 });

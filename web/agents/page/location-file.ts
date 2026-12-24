@@ -21,12 +21,12 @@ import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
-import { closeTab, type Host, hostKey, saveDownload, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
+import { closeTab, type Host, hostKey, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
-import { hosts, setHeadKey, workspace } from "./state";
+import { hosts, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
@@ -350,7 +350,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       box, loc, path, address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
       edited: (changed) => { if (letGo) return; guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
-      running: (on) => { h.running = on; setHeadKey(""); if (paneOf().id === threadId) renderArtifacts(); },
+      running: (on) => ranOrStopped(h, on),
     });
     writeKept(key, null);
     const unsaved = () => nb.unsaved();
@@ -368,7 +368,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const gone = () => { letGo = true; off(); unsavedDocs.delete(unsaved); guardLeave(); };
     // (a notebook's host: the pane asks it whether a cell runs before it closes, and interrupts it if the person says)
     h.nb = {
-      el: box, ready: nb.ready, isRunning: nb.isRunning, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
+      el: box, ready: nb.ready, isRunning: nb.isRunning, kernel: nb.kernel, stopKernel: nb.stopKernel, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
       hidden: (on: boolean) => { h.el.hidden = on; if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true; },
       edit: async () => ({ ok: false, code: "busy", why: "a notebook of another place isn't edited by cell here" }),
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },

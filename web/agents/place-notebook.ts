@@ -33,6 +33,9 @@ export type PlaceNotebook = {
   text(): string;
   isRunning(): boolean;
   interrupt(): void;
+  /** Its interpreter now (notebook-artifact.ts NotebookHost). */
+  kernel(): { running: boolean } | null;
+  stopKernel(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
   /** the version of the file its edits came from; null: not known, or the file as it is now can't be shown */
@@ -116,7 +119,7 @@ export function mountPlaceNotebook(o: {
       throw new Error("no free name for a copy");
     } : undefined,
   });
-  o.box.replaceChildren(chrome.top, art);
+  o.box.replaceChildren(chrome.top, art, chrome.warning);
   const watch = new MutationObserver(() => {
     const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length;
     if ((n > 0) !== (running > 0)) o.running?.(n > 0);
@@ -296,8 +299,8 @@ export function mountPlaceNotebook(o: {
     chrome.dispose();
     doc.dispose();
     try { comp?.detach?.(); } catch {}
-    try { kernel?.stop?.("\nThis notebook was closed.\n"); } catch {}
-    try { kernel?.worker?.terminate?.(); } catch {}
+    // (closed whole: a Stop on its way to a cell would else start another interpreter, for nobody)
+    try { kernel?.close("\nThis notebook was closed.\n"); } catch {}
     try { comp?.destroy?.(); } catch {}
     for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
   };
@@ -342,6 +345,8 @@ export function mountPlaceNotebook(o: {
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
+    kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); } },
     interrupt: () => comp?.interrupt(),
     baseSha: () => doc.baseSha(),
     // (while it closes too: until the close has written or copied it, the edit is only here)

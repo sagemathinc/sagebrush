@@ -14,11 +14,11 @@ import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome,
 import { fileOpened } from "./hooks";
 import { oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
-import { current, save } from "./session";
+import { current, save, session } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
-import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
+import { fullscreen, headKey, hostAgents, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
 // The pane: a head (tabs and buttons, redrawn when what it shows changes) and one host per artifact, kept while
 // its thread is shown. A host is mounted once: full screen, a new artifact or another tab only hide or show it,
@@ -91,12 +91,69 @@ export function moveHost(h: Host, to: string, id: string) {
   if (h.bar?.kind === "refused") h.bar = notClosed(to, h, h.bar.text);
 }
 
+// ---- notebooks that go on when their chat (or Home) is left (the next UI): one with an interpreter started stays as it
+// is, hidden, its cells running on, and is there again with its variables when its place is shown. Only its own tab
+// closed, its kernel stopped (Activity), or its chat deleted ends it. One without an interpreter is closed as any file.
+const goesOn = (h: Host) => { try { return uiNext() && !!h.nb?.kernel?.(); } catch { return false; } };
+/** when each was left, and how many of those not running a cell stay (each holds an interpreter's memory) */
+const leftAt = new WeakMap<Host, number>();
+const MAX_IDLE = 4;
+const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
+// (a chat made on its host since has another id there)
+const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
+/** The file a host is of, as its chat has it now (a file renamed since has its new name). */
+function fileOf(k: string): string | null {
+  const a = threadOf(ownerOf(k))?.artifacts.find((x) => x.id === k.slice(k.indexOf("\u0000") + 1));
+  return a?.path ? `${a.location ?? "browser"}\u0000${a.path}` : null;
+}
+/** The notebook of this file that goes on elsewhere, taken here: one notebook, whichever chat shows it. */
+export function takeOver(key: string): Host | undefined {
+  const f = uiNext() ? fileOf(key) : null;
+  if (!f || hosts.has(key)) return;
+  for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && fileOf(k) === f) { moveHost(h, ownerOf(key), key.slice(key.indexOf("\u0000") + 1)); return h; }
+}
+/** The notebooks with an interpreter started, shown or not: what Activity lists. */
+export function runningNotebooks(): { key: string; thread: string; id: string; title: string; running: boolean; h: Host }[] {
+  return [...hosts].flatMap(([key, h]) => {
+    const n = goesOn(h) ? h.nb!.kernel() : null, id = key.slice(key.indexOf("\u0000") + 1), a = threadOf(ownerOf(key))?.artifacts.find((x) => x.id === id);
+    return n && a ? [{ key, thread: ownerOf(key), id, title: a.title, running: n.running, h }] : [];
+  });
+}
+/** A cell of a host's notebook started, or the last one stopped. */
+export function ranOrStopped(h: Host, on: boolean) {
+  h.running = on;
+  setHeadKey("");
+  if (h.key.startsWith(`${paneOf().id}\u0000`)) renderArtifacts();
+  for (const f of hooks.notebooks) f();
+}
+async function letGo(k: string, h: Host) {
+  const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
+  if (r.ok) { if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); }
+}
+/** Those whose chat is gone are closed; of those that only wait, the ones left longest ago once there are many. */
+function trim() {
+  if (!uiNext()) return;
+  const here = paneOf().id, behind = [...hosts].filter(([k, h]) => h.nb && ownerOf(k) !== here);
+  for (const [k, h] of behind) if (!threadOf(ownerOf(k))) void letGo(k, h);
+  const idle = behind.filter(([k, h]) => threadOf(ownerOf(k)) && goesOn(h) && !h.nb!.isRunning() && !h.unsaved?.()).sort((a, b) => (leftAt.get(b[1]) ?? 0) - (leftAt.get(a[1]) ?? 0));
+  for (const [k, h] of idle.slice(MAX_IDLE)) void letGo(k, h);
+}
+/** A chat is about to be deleted: its notebooks' running cells stopped if the person says so, and all of them closed. */
+export async function mayEndThread(threadId: string): Promise<boolean> {
+  if (!(await mayStopRunning([...hosts].filter(([k, h]) => ownerOf(k) === threadId && h.nb?.isRunning())))) return false;
+  if (await releaseHosts(threadId)) return true;
+  // (shown, its bar says so)
+  if (paneOf().id !== threadId) toast("The chat wasn't deleted: a notebook beside it has changes that couldn't be saved. Open the chat to see to them.", 8000);
+  return false;
+}
+
 /** Close every host of a thread: each saves, or keeps what it couldn't save as a copy, then goes (notebooks stopped,
  * editors destroyed). One that could do neither stays, shown, with its own bar: Try again, or Close without keeping.
- * True when all have gone. */
-export async function releaseHosts(threadId: string | null): Promise<boolean> {
+ * True when all have gone. `left`: the thread is only left: its notebooks go on (goesOn). */
+export async function releaseHosts(threadId: string | null, left = false): Promise<boolean> {
   if (!threadId) return true;
-  const mine = [...hosts].filter(([k]) => k.startsWith(threadId + "\u0000"));
+  const all = [...hosts].filter(([k]) => k.startsWith(threadId + "\u0000")), stay = left ? all.filter(([, h]) => goesOn(h)) : [], mine = all.filter((x) => !stay.includes(x));
+  for (const [, h] of stay) { leftAt.set(h, Date.now()); h.nb!.hidden(true); h.el.hidden = true; h.flush?.().catch(() => {}); }
   let kept: [string, Host] | null = null;
   await Promise.all(
     mine.map(async ([k, h]) => {
@@ -133,7 +190,7 @@ export function saveDownload(f: { name: string; text: string; type: string } | n
 /** The pane of a thread closed, once each of its hosts has saved or kept its content. */
 async function closePaneOf(threadId: string) {
   if (paneOf().id !== threadId) return;
-  if (!(await releaseHosts(threadId)) || paneOf().id !== threadId) return;
+  if (!(await releaseHosts(threadId, true)) || paneOf().id !== threadId) return;
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -176,16 +233,16 @@ export async function mayLeaveThread(): Promise<boolean> {
 }
 /** The thread (or Home, its files as one) being left while its hosts are let go (leaveHosts), else null. */
 export let leavingThread: string | null = null;
-/** A thread's or Home's hosts let go as it's left, its tabs kept: whether it may be left. */
-export async function leaveHosts(id: string): Promise<boolean> {
+/** A thread's or Home's hosts let go as it's left, its tabs kept: whether it may be left. `end`: the thread itself is gone. */
+export async function leaveHosts(id: string, end = false): Promise<boolean> {
   leavingThread = id;
-  try { return await releaseHosts(id); } finally { leavingThread = null; }
+  try { return await releaseHosts(id, !end); } finally { leavingThread = null; }
 }
 
 /** Before a pane or thread closes: a running cell is stopped only if the person says so. */
 export async function mayClosePane(threadId: string | null): Promise<boolean> {
   if (!threadId) return true;
-  return mayStopRunning([...hosts].filter(([k, h]) => k.startsWith(threadId + "\u0000") && h.nb?.isRunning()));
+  return mayStopRunning([...hosts].filter(([k, h]) => k.startsWith(threadId + "\u0000") && h.nb?.isRunning() && !goesOn(h)));
 }
 /** These hosts' running cells stopped, if the person says so (one tab closing, a pane or a thread). */
 async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
@@ -361,9 +418,10 @@ export function renderArtifacts() {
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
-    void releaseHosts(paneThread);
+    void releaseHosts(paneThread, true);
     paneThread = thread.id;
   }
+  trim();
   const { head, body } = paneShell(pane);
   if (!a) {
     for (const h of hosts.values()) (h.nb ? h.nb.hidden(true) : (h.el.hidden = true));
@@ -375,8 +433,9 @@ export function renderArtifacts() {
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
-  // (the tab shown is seen: its "changed" mark goes)
-  const seenHost = hosts.get(hostKey(thread.id, a.id));
+  // (the tab shown is seen: its "changed" mark goes. A notebook that goes on in another chat is taken here first, so its
+  //  tab says that it runs)
+  const seenHost = hosts.get(hostKey(thread.id, a.id)) ?? takeOver(hostKey(thread.id, a.id));
   if (seenHost) seenHost.changed = false;
   // the head: tabs (a running notebook's name says so, and one the agent changed behind another), copy, full screen, close
   const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, hosts.get(hostKey(thread.id, x.id))?.running ?? false, hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);

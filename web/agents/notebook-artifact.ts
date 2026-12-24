@@ -50,6 +50,10 @@ export type NotebookHost = {
   /** After a failed close: the content it kept frozen, as a file to download (.ipynb), or null. */
   download(): { name: string; text: string; type: string } | null;
   isRunning(): boolean;
+  /** Its interpreter now: null, none (not started, or ended). */
+  kernel(): { running: boolean } | null;
+  /** Its kernel ended, its variables gone; the notebook stays as it is. */
+  stopKernel(): void;
   /** An agent's edit by cell (A12 step 1): checked whole against what's shown, then applied, then saved once; or
    * refused with nothing changed.  Resolves once the change is saved (or says why not). */
   /** `hold` (a notebook in /Branches: the branches' rule, chat plan PR 3): asked after every wait, right before the
@@ -213,7 +217,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
   const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, text: () => (nb && toIpynb ? toIpynb(nb.snapshot()) : ""), flush: () => host.flush() }) ?? null;
-  if (chrome) { box.insertBefore(chrome.top, el); notice.remove(); }
+  if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";
@@ -316,6 +320,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     },
     download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, text: toIpynb(kept), type: "application/x-ipynb+json" } : null),
     isRunning: () => running > 0,
+    kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); } },
     hidden(on) {
       el.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
