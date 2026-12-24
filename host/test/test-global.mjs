@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { idOf, openGlobal } from "../src/global/store.ts";
 import { check as checkRec, COPY_MAX, notesOf, REC_MAX, textOf, VERSIONS_MAX } from "../src/global/records.ts";
 import { startHost } from "../src/main.ts";
-import { newDevice, pairedClient } from "./client.mjs";
+import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("global");
@@ -172,8 +172,8 @@ try {
   const took = (await c1.call("global.take", { ids: big.map(idOf) }, 20_000)).result;
   ok(took.records.length === 120 || took.left > 0, "a take that's too large for one answer says how many are left", [took.records.length, took.left]);
   // removed
-  const dev2 = await pairedClient({ url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H2.pairingLink().code });
-  H2.transport.sessions.remove(H2.transport.sessions.list().devices.find((d) => d.signer === me.key).key);
+  const devB = newDevice(), dev2 = await pairedClient({ url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw, device: devB }, { kind: "browser", code: H2.pairingLink().code });
+  H2.transport.sessions.remove(keyOf(devB), keyOf(dev));
   await dev2.client.call("global.give", { records: [await me.sign("note", nid(90), note({ description: "Said after it was removed", confirmed: true, created: t }))] });
   ok(H2.memory.get(nid(77)).provenance === "confirmed" && H2.memory.get(nid(90)).claims, "the browser is removed from dev: what it had said stays, what it says after waits for the person");
   // memory.import
