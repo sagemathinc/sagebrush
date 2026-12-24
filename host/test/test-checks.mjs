@@ -143,7 +143,15 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   await Promise.all(Array.from({ length: 20 }, (_, i) => t2.run({ kind: "gh-pr", repo: `a/b${i}`, number: 1 })));
   ok(calls().filter((c) => c.argv[0] === "auth").length === auths0 + 1, "20 first checks at once: gh's sign-in asked once, shared");
   ok(r2.status === "unavailable" && /isn't signed in/.test(r2.error) && views().length === n0, "gh not signed in: unavailable, and no view run", r2);
+  // (gh says no when it can't reach GitHub, too: asked again soon, not after ten minutes)
+  let at = 1e12;
+  const t3 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH, now: () => at }), auths = () => calls().filter((c) => c.argv[0] === "auth").length;
+  const one = async (n) => (await t3.run({ kind: "gh-pr", repo: "a/b", number: n })).status;
+  const a0 = auths(), got = [await one(1)];
+  at += 10_000; got.push(await one(2)); const a1 = auths();
   delete process.env.GH_STUB_AUTH;
+  at += 10_000; got.push(await one(3)); at += 9 * 60_000; got.push(await one(4)); const a2 = auths();
+  ok(got.join() === "unavailable,unavailable,ok,ok" && a1 === a0 + 1 && a2 === a0 + 2, "gh said no once: asked again after 15 seconds, and a yes is kept for ten minutes", { got, a0, a1, a2 });
   ok(commandOf({ kind: "file-exists", path: "/x" }) === "file-exists /x", "a file check's command, as shown");
 }
 

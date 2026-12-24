@@ -166,6 +166,26 @@ const TODAY = "2026-12-03";
   });
   eq(quiet(() => collect(g.gh, REPO, SINCE, {}, at)), [{ test: { suite: "rust", name: "a::flaky_one", binary: "sagebrush-sym::trace_stop", panic: null, sources: undefined, touched: undefined }, run: 1 }], "same run, attempts flip");
   ok(g.calls.includes(`repos/o/r/compare/${BASE}...${S(1)}`), "the train's change at the tested revision read, for the guard");
+  // (GitHub failing at a rerun's jobs: asked again; failing each time: that run left out and said, the others' flakes
+  // still found; any other error isn't asked again)
+  {
+    const two = () => fake({
+      runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 }), run(2, "batch/auto-b", S(2), { run_attempt: 2 })],
+      attempts: { 1: [[job(11, "rust (1/4)", "failure")], [job(13, "rust (1/4)", "success")]], 2: [[job(21, "rust (1/4)", "failure")], [job(23, "rust (1/4)", "success")]] },
+      trees: { [S(1)]: "t1", [S(2)]: "t2" },
+      logs: { 11: rustLog("a::one"), 13: rustPass("a::one"), 21: rustLog("a::two"), 23: rustPass("a::two") },
+    });
+    const failing = (g, times, message) => (args) => {
+      if (args.some((a) => /runs\/1\/attempts\/2\/jobs/.test(a)) && times-- > 0) { g.calls.push("failed"); throw new Error(message); }
+      return g.gh(args);
+    };
+    const E502 = "Command failed: gh api x\ngh: Server Error (HTTP 502)\n", E404 = "Command failed: gh api x\ngh: Not Found (HTTP 404)\n";
+    for (const [times, message, names, left, asked, waits] of [[2, E502, ["a::one", "a::two"], [], 2, [5000, 10000]], [9, E502, ["a::two"], [1], 3, [5000, 10000]], [9, E404, ["a::two"], [1], 1, []]]) {
+      const g = two(), unread = [], waited = [];
+      const found = quiet(() => collect(failing(g, times, message), REPO, SINCE, {}, at, { unread, pause: (ms) => waited.push(ms) }));
+      eq([found.map((f) => f.test.name), unread, g.calls.filter((c) => c === "failed").length, waited], [names, left, asked, waits], `a run's jobs unreadable ${times} times: ${message.slice(-10)}`);
+    }
+  }
   // (the train's change touching the test: its own bug, not a flake)
   g = fake({
     runs: [run(1, "batch/auto-a", S(1), { run_attempt: 2 })],
