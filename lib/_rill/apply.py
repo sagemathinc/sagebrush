@@ -472,7 +472,8 @@ def _iterate(sess, call, args, name, callback=None):
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     # (FUN is looked up before X is missed, X read before FUN.VALUE is: apply/test_43.R missing-*)
     target = yield from _target(sess, _given(vals, "FUN", call), call)
-    x = _data((yield from _force(_given(vals, "X", call), call)), name)
+    given = yield from _force(_given(vals, "X", call), call)
+    x = _data(given, name)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
@@ -486,7 +487,8 @@ def _iterate(sess, call, args, name, callback=None):
             raise RError("invalid 'USE.NAMES' value", call)
         if not use_names:
             names = None
-        elif names is None and isinstance(x, RVector) and x.type == "character":
+        elif names is None and isinstance(x, RVector) and x.type == "character" and not given.attrs:
+            # (a character matrix or array gives none, though sapply() takes it: apply/test_43.R vapply-attribute-names)
             names = x
         return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
     with mem.reserve(n, "list"):

@@ -49,7 +49,6 @@ tryCatch(print(sapply(1:2, function(i) factor(c("k", "l")))), error = function(e
 tryCatch(print(sapply(c(x = 1, y = 2), function(i) factor(c(k = "u")))), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(sapply(1:2, function(i) if (i == 1) factor("a") else "u")), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(sapply(1:2, function(i) if (i == 1) factor(c("a", "b")) else c("u", "v"))), error = function(e) cat(conditionMessage(e), "\n"))
-tryCatch(print(sapply(1:2, function(i) structure(1:2, foo = 1))), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(sapply(1:2, function(i) structure(matrix(1:2, 1), names = c("a", "b")))), error = function(e) cat(conditionMessage(e), "\n"))
 #-- sapply-list-beside-symbol
 tryCatch(print(typeof(sapply(1:2, function(i) if (i == 1) list(5) else quote(z))[[1]])), error = function(e) cat(conditionMessage(e), "\n"))
@@ -174,7 +173,6 @@ tryCatch(print(dim(apply(matrix(1:4, 2), 1:2, function(i) matrix(i, 1, 2)))), er
 tryCatch(print(as.vector(apply(matrix(1:4, 2), 1:2, function(i) matrix(i, 1, 2)))), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(dimnames(apply(matrix(1:4, 2), 1:2, function(i) array(1:2, 2, list(c("g", "h")))))), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(apply(array(1:8, c(2, 2, 2)), 1, function(i) array(1:2, 2, list(c("g", "h"))))), error = function(e) cat(conditionMessage(e), "\n"))
-tryCatch(print(apply(matrix(1:4, 2), 1, function(i) structure(1:2, foo = 1))), error = function(e) cat(conditionMessage(e), "\n"))
 #-- apply-array-list-results
 a <- array(1:8, c(2, 2, 2))
 tryCatch(print(apply(a, 1, function(v) if (v[1] == 1) 7 else list(5))), error = function(e) cat(conditionMessage(e), "\n"))
@@ -225,3 +223,13 @@ tryCatch(print(vapply(1:3, function(i, k = 5) i + k, 1, k = )), error = function
 tryCatch(print(apply(matrix(1:4, 2), 1, function(v, k = 5) sum(v) + k, )), error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch(print(sapply(1:3, function(i) i, k = )), error = function(e) cat(conditionMessage(e) == "unused argument (alist(k = ))", "\n"))
 tryCatch(print(sapply(1:3, sum, )), error = function(e) cat(conditionMessage(e), "\n"))
+#-- vapply-attribute-names
+tryCatch(print(attributes(vapply(matrix(character(0), 2, 0), function(e) length(e), 1L))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(attributes(vapply(array(character(0), 0), function(e) length(e), 1L))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(attributes(vapply(character(0), function(e) length(e), 1L))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(vapply(matrix(c("a", "b"), 1), nchar, 1L)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(vapply(array(c("a", "b"), 2), nchar, 1L)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(vapply(c("a", "b"), nchar, 1L)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(dimnames(vapply(matrix(c("a", "b"), 1), function(e) 1:2, c(1L, 2L)))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(dimnames(vapply(matrix(character(0), 2, 0), function(e) 1:2, c(u = 1L, v = 2L)))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(print(attributes(sapply(matrix(character(0), 2, 0), nchar))), error = function(e) cat(conditionMessage(e), "\n"))

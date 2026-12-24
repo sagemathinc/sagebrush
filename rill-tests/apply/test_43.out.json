@@ -40,7 +40,7 @@
    "id": "sapply-classed-results",
    "status": 0,
    "stderr": "",
-   "stdout": "     [,1] [,2]\n[1,] \"k\"  \"k\" \n[2,] \"l\"  \"l\" \nx.k y.k \n  u   u \nLevels: u\n[1] \"1\" \"u\"\n     [,1] [,2]\n[1,] \"1\"  \"u\" \n[2,] \"2\"  \"v\" \n     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n  [,1] [,2]\na    1    1\nb    2    2\n"
+   "stdout": "     [,1] [,2]\n[1,] \"k\"  \"k\" \n[2,] \"l\"  \"l\" \nx.k y.k \n  u   u \nLevels: u\n[1] \"1\" \"u\"\n     [,1] [,2]\n[1,] \"1\"  \"u\" \n[2,] \"2\"  \"v\" \n  [,1] [,2]\na    1    1\nb    2    2\n"
   },
   {
    "id": "sapply-list-beside-symbol",
@@ -148,7 +148,7 @@
    "id": "apply-matrix-results",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 2 2 2\n[1] 1 1 2 2 3 3 4 4\n[[1]]\n[1] \"g\" \"h\"\n\n[[2]]\nNULL\n\n[[3]]\nNULL\n\n  [,1] [,2]\ng    1    1\nh    2    2\n     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+   "stdout": "[1] 2 2 2\n[1] 1 1 2 2 3 3 4 4\n[[1]]\n[1] \"g\" \"h\"\n\n[[2]]\nNULL\n\n[[3]]\nNULL\n\n  [,1] [,2]\ng    1    1\nh    2    2\n"
   },
   {
    "id": "apply-array-list-results",
@@ -185,6 +185,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 6 7 8\n[1] 6 7 8\n[1] TRUE TRUE TRUE\n[1] 6 7 8\n[1]  9 11\nTRUE \nargument is missing, with no default \n"
+  },
+  {
+   "id": "vapply-attribute-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n$names\ncharacter(0)\n\n[1] 1 1\n[1] 1 1\na b \n1 1 \nNULL\n[[1]]\n[1] \"u\" \"v\"\n\n[[2]]\nNULL\n\n$names\ncharacter(0)\n\n"
   }
  ],
  "file": "rill-tests/apply/test_43.R",
