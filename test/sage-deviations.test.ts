@@ -205,6 +205,52 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
 
+test("arctanh and arccosh off the real domain, where Sage 10.10 gives NaN or drops a component", () => {
+  // [input, Sage 10.10's answer, Sagebrush's]
+  const rows = [
+    ["arctanh(pi).n()", "NaN", "0.329765314956699 + 1.57079632679490*I"],
+    ["arccosh(-pi).n()", "NaN", "-1.81152627246085 + 3.14159265358979*I"],
+    ["arccosh(sqrt(2)/2).n()", "NaN", "0.785398163397448*I"],
+    ["arccosh(RR(-2))", "NaN", "1.31695789692482 + 3.14159265358979*I"],
+    ["arctanh(SR(1e200))", "-1.57079632679490*I", "1.00000000000000e-200 - 1.57079632679490*I"],
+    ["arctanh(ComplexField(100)(2^-300, 3)).real()", "1.4693679385278593849609206715e-39", "4.9090934652977265530957719550e-92"],
+    ["arctanh(SR(ComplexField(100)(2^40)))", "9.0949470177292823791503906250e-13 - 1.5707963267948966192313216916*I", "9.0949470177292823791503931327e-13 - 1.5707963267948966192313216916*I"],
+  ];
+  const src = [
+    ...rows.map(r => `print(${r[0]})`),
+    // (the reasons: the inverse of each, and x/(1 + y^2))
+    "print(all(abs(t) < 1e-14 for t in (CC(arctanh(pi)).tanh() - CC(pi), CC(arccosh(-pi)).cosh() + CC(pi), CC(arccosh(sqrt(2)/2)).cosh() - CC(sqrt(2)/2))))",
+    "print(RealField(100)(2^-300/10))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [...rows.map(r => r[2]), "True", rows[5][2]]);
+  assert.ok(rows.every(r => r[1] !== r[2]));
+});
+
+test("function('sin') is not sin (Sage 10.10 hands it to Maxima by name)", () => {
+  const src = "sine = sin; f = function('sin'); sin = sine\nprint(bool(f(x) == sin(x)), integrate(f(x), x), f(pi/2).simplify_full(), f(0), sin(0), bool(function('H', nargs=1)(x) == function('H')(x)))";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "False integrate(sin(x), x) sin(1/2*pi) sin(0) 0 False\n"); // Sage 10.10: True -cos(x) 1 sin(0) 0 True
+});
+
+test("infinities in symbolic expressions: directions, and SignError is a RuntimeError", () => {
+  const src = [
+    "print(I*SR(oo), SR(oo)*(pi - 3), SR(oo)*cos(2))",
+    "for f in (lambda: SR(oo) - SR(oo), lambda: 0*SR(oo), lambda: x*oo, lambda: I*SR(oo) + oo):",
+    "    try: f()",
+    "    except RuntimeError as e: print(type(e).__name__, e)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  // (Sage 10.10: ((pi - 3)/abs(pi - 3))*Infinity, (cos(2)/abs(cos(2)))*Infinity, and RuntimeError in each)
+  assert.deepEqual(out.trim().split("\n"), [
+    "(I)*Infinity +Infinity -Infinity",
+    "SignError cannot add infinity to minus infinity",
+    "SignError cannot multiply infinity by zero",
+    "RuntimeError indeterminate expression: infinity * f(x) encountered.",
+    "RuntimeError indeterminate expression: infinity - infinity encountered.",
+  ]);
+});
+
 test("real and imaginary parts of constants, written out or as good doubles", () => {
   const src = [
     "print(arctan(1+I).real_part())",
