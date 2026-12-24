@@ -32,6 +32,7 @@ import { startInterpreter, runCells, type Mode } from "./reactive-session";
 import { collect, interactError, reportText, summary } from "./board-run";
 import { oneLine, textLines } from "./terminal-text";
 import { writeReplacing } from "./fs-write";
+import { dropNotes, parseExact, stringifyExact } from "./exact-json";
 import { confinedPath, setConfine } from "./runtime/modules";
 
 const USAGE = `usage: sagebrush notebook run FILE.ipynb [--json] [--timeout S] [--write] [--confine DIR]... [--until-stdin-ends]
@@ -100,9 +101,10 @@ const joinText = (t: unknown) => (Array.isArray(t) ? t.join("") : typeof t === "
 /** A notebook's JSON read for running: its code cells (key = the cell's id), its mode and seed; or why it can't be. */
 export function readNotebook(text: string): { nb: any; mode: Mode; seed: string; newSeed: boolean; cells: { key: string; code: string; index: number }[] } | Error {
   let nb: any;
-  try { nb = JSON.parse(text); } catch (e: any) { return new Error(`not JSON: ${e?.message ?? e}`); }
+  try { nb = parseExact(text); } catch (e: any) { return new Error(`not JSON: ${e?.message ?? e}`); }
   if (!nb || typeof nb !== "object" || Array.isArray(nb) || !Array.isArray(nb.cells)) return new Error("not a Jupyter notebook (nbformat 4): no cells");
-  if (nb.nbformat !== undefined && nb.nbformat !== 4) return new Error(`nbformat ${JSON.stringify(nb.nbformat)}: only nbformat 4 is run (open it in Sagebrush and save it first)`);
+  if (nb.nbformat !== undefined && nb.nbformat !== 4) return new Error(`nbformat ${stringifyExact(nb.nbformat)}: only nbformat 4 is run (open it in Sagebrush and save it first)`);
+  dropNotes(nb);
   const seen = new Set<string>(), cells: { key: string; code: string; index: number }[] = [];
   for (const [index, c] of nb.cells.entries()) {
     if (!c || typeof c !== "object" || c.cell_type !== "code") continue;
@@ -201,7 +203,10 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
       const c = nb.cells[index], r = run.reports.get(key)!;
       c.id = key;
       const ran = r.status === "ok" || r.status === "failed" || r.status === "timeout";
-      c.outputs = ran ? run.outputs.get(key) ?? [] : [];
+      // Keep the original stderr text for the terminal and JSON reports.
+      c.outputs = ran ? (run.outputs.get(key) ?? []).map((o) => o.exception
+        ? { output_type: "error", ...o.exception, traceback: o.text.replace(/\n$/, "").split("\n") }
+        : o) : [];
       c.execution_count = r.n;
       const md = c.metadata && typeof c.metadata === "object" && !Array.isArray(c.metadata) ? c.metadata : {};
       const sb = md.sagebrush && typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? { ...md.sagebrush } : {};
@@ -214,7 +219,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
     nb.metadata = { ...md, sagebrush: { ...sb, seed } };
     try {
       const target = at(file);
-      writeReplacing(dirname(target), basename(target), new TextEncoder().encode(JSON.stringify(nb, null, 1)));
+      writeReplacing(dirname(target), basename(target), new TextEncoder().encode(stringifyExact(nb, 1)));
     } catch (e: any) { say(`could not write ${file}: ${e?.code ?? e?.message ?? e}`); return 1; }
     wrote = true;
   }
@@ -246,7 +251,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
 export async function runNotebook(cells: { key: string; code: string }[], o: { mode: Mode; seed: string; timeout: number; dir: string; confine?: string[] }) {
   const reports = new Map<string, CellReport>(cells.map(({ key }, i) => [key, { n: i + 1, id: key, status: "not run" as Status, stdout: "", stderr: "", outputs: [] }]));
   const label = (k: string) => { const r = reports.get(k); return r ? `cell ${r.n}` : "a cell"; };
-  const outputs = new Map<string, any[]>(), kept = { run: 0 };
+  const outputs = new Map<string, any[]>(), kept = { run: 0, errors: true };
   if (!cells.length) return { reports, outputs, dead: null as string | null, workerErr: [] as string[] };
   const interp = await startInterpreter({ mode: o.mode, label, dir: o.dir, ...(o.confine ? { confine: o.confine } : {}) });
   try {

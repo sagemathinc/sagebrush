@@ -260,6 +260,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 `npy_aquicksort`, `npy_heapsort` and `npy_aheapsort` in
 `numpy/_core/src/npysort/quicksort_generic.cpp` and `heapsort.cpp`, with the
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
+`searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
+`numpy/_core/src/npysort/binsearch.cpp`;
 and the
 size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
@@ -354,6 +356,18 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+**duccfft (BSD 3-Clause)**
+
+`lib/scipy/fft.py` adapts the type I–III cosine and sine transforms and
+root calculation from SciPy 1.18.1's duccfft (`fft.h` and `unity_roots.h`).
+The BSD 3-Clause terms and disclaimer printed for pocketfft above also
+apply to these portions, with the following copyright notices.
+
+    Copyright (C) 2010-2026 Max-Planck-Society
+    Copyright (C) 2019 Peter Bell
+    Copyright (C) 2019-2021 Max-Planck-Society
+    All rights reserved.
+
 ### ARPACK and arnaud (BSD 3-Clause)
 
 The sparse eigenvalue and truncated SVD routines in `lib/scipy/sparse/linalg`
@@ -439,9 +453,120 @@ adapt SciPy 1.18.1's `sparse/_base.py`, `_data.py`, `_compressed.py`,
 `_coo.py`, `_dia.py`, `_dok.py`, `_bsr.py`, `_index.py` and `_sputils.py`, and
 `lib/scipy/sparse/linalg/_operator.py` adapts `sparse/linalg/_interface.py`.
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
+`lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
+for argument handling, normalization and errors. `test/scipy_fft_examples.py`
+adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
+
+`lib/scipy/ndimage.py` follows SciPy 1.18.1 (`scipy/ndimage`), including its
+filter accumulation order, distance transforms and spline recursions. The
+image tests include examples from its tutorial and docstrings.
+
+Copyright (C) 2003-2005 Peter J. Verveer
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+3. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior
+   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The NaN path for running ranks follows SciPy 1.18.1's
+`scipy/ndimage/src/_rank_filter_1d.cpp` (MIT).
+
+```
+Copyright (c) 2011 ashelly.myopenid.com
+Modified in 2024 by Gideon Genadi Kogan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+The callback order in `labeled_comprehension` follows NumPy 2.5.1's
+indirect quicksort (`numpy/_core/src/npysort/quicksort.hpp`, under the
+NumPy license above) and x86-simd-sort's AVX2 partition and sorting
+network (under the following license).
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2022, Intel. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
+
+`expm` in `lib/scipy/linalg.py` chooses its degree and scaling as SciPy 1.18.1's
+`scipy/linalg/src/_matfuncs_expm.c` does (Al-Mohy and Higham's algorithm of
+2009), and takes a triangular matrix's first two diagonals from the
+exponentials themselves, as it does.
 
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
@@ -497,6 +622,42 @@ reflection follow SciPy 1.18.1's orthogonal_eval, _orthogonal and
 _spherical_bessel modules. Additional scalar kernels are ported from
 xsf, SciPy's special-function library (below).
 
+The `gaussian_kde` class in `lib/scipy/stats.py` adapts SciPy 1.18.1's
+`scipy/stats/_kde.py` (Copyright 2004-2005 by Enthought, Inc.) and
+`_stats.pyx`. The integration routines in `lib/scipy/_kde_box.py` adapt
+`scipy/stats/_qmvnt.py`, `_qmvnt_cy.pyx` and the bivariate normal integral
+from `xsf/stats.h` (xsf license below). The multivariate normal integration
+code carries the following notice.
+
+```
+Copyright (C) 2013, Alan Genz,  All rights reserved.
+Python implementation is copyright (C) 2022, Robert Kern,  All rights
+reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided the following conditions are met:
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+  3. The contributor name(s) may not be used to endorse or promote
+     products derived from this software without specific prior
+     written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 `lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
 and argument handling of its statistics functions (`_stats_py.py` and
 `_morestats.py`). `levene`, `bartlett` and `fligner` are ported step for
@@ -513,7 +674,14 @@ step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
 paired samples, `too_small` and its NaN-propagation override); `iqr`'s
 quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
 `kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
-`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`. The normality and Kolmogorov-Smirnov
+tests follow SciPy 1.18.1's `_stats_py.py`, `_morestats.py`, `_stats_pythran.py`
+and `_ksstats.py`, with the one-sided tail following XSF's
+`include/xsf/cephes/kolmogorov.h`. Multiscale graph correlation follows
+`_mgc.py` and the local correlations in `_stats.pyx`.
+The warning defaults follow
+`_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
+adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -559,7 +727,14 @@ docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
 `CubicHermiteSpline`, `PchipInterpolator`, `pchip_interpolate` and
 `CubicSpline` (`_cubic.py`), with `PPoly`'s evaluation, `fix_continuity`
 and `integrate` (`_ppoly.pyx`) as numpy loops, so that results are SciPy's.
-Its tridiagonal solve translates LAPACK's dgtsv (3.12), under LAPACK's
+The Bernstein polynomials, real roots and Akima interpolators also follow
+SciPy 1.18.1's `_interpolate.py`, `_ppoly.pyx` and `_cubic.py`.
+`lib/scipy/_bsplines.py` and `lib/scipy/_fitpack.py` port the B-spline
+algorithms and procedural interface from `_bsplines.py`, `_fitpack_py.py`,
+`_fitpack_impl.py` and `src/__fitpack.cc`, including Paul Dierckx's FITPACK
+(Netlib) as translated to C in SciPy 1.18.1's `src/dfitpack.c`.
+The tridiagonal solve, band elimination and QR rotations follow LAPACK's
+dgtsv, gbsv and dlartg, under LAPACK's
 license:
 
 ```
@@ -901,6 +1076,40 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
+### libmpdec 2.5.1 (BSD 2-Clause), in lib/_pydecimal.py
+
+`lib/_pydecimal.py`'s `Decimal._power_int_libmpdec` ports libmpdec's integer power (`_mpd_qpow_int`, `_mpd_qpow_uint`,
+`_mpd_qpow_mpd`) and its overflow and underflow test (`_qcheck_pow_bounds`, `_lower_bound_zeta`), from
+`Modules/_decimal/libmpdec/mpdecimal.c` as CPython 3.14 bundles it (libmpdec 2.5.1), so that integer powers come out as
+the C `decimal` module's (pinned against CPython 3.14.10 with libmpdec 4.0.0).
+
+```
+Copyright (c) 2008-2020 Stefan Krah. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
 ### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
 
 `lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
@@ -945,8 +1154,8 @@ DAMAGE.
 `lib/scipy/special.py` ports functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
 (`include/xsf/binom.h`), the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
-with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), Cephes's `ndtr` approximation
+(`include/xsf/cephes/ndtr.h`), and `ndtri` with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
 
 The additional routines in `lib/scipy/special.py` and
 `lib/scipy/_special_kernels.py` follow SciPy 1.18.1's xsf headers
@@ -997,8 +1206,9 @@ from their paper ("Significant digit computation of the incomplete beta
 function ratios", ACM TOMS 18, 1992): the cancellation-free prefactor, the
 expansion for large a and the continued fraction in lambda, derived from the
 mathematics and written in Sagebrush's own form, not translated from the
-paper's Fortran (Algorithm 708). The inverses are Sagebrush's, with Numerical
-Recipes' starting values (invbetai, invgammp), formulas only.
+paper's Fortran (Algorithm 708). The inverses are Sagebrush's. Their starting
+values are from A&S 26.2.12, 26.2.23, 26.2.29 and 26.4.17, DLMF 5.5.2, 5.7.3,
+5.11, 8.7.1, 8.9.2, 8.11.2 and 8.17.7, and from derivations given beside them.
 
 ```
 BSD 3-Clause License
@@ -1032,6 +1242,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+The binomial tails and quantile in `lib/scipy/stats.py` and float32 Student
+and F tails in `lib/_scipy_stats_py.py` adapt Boost.Math's `binomial.hpp`,
+`inv_discrete_quantile.hpp`, `students_t.hpp`, `fisher_f.hpp`, `beta.hpp`,
+`gamma.hpp`, `lanczos.hpp` and `fraction.hpp`. Copyright John Maddock
+2005–2007, 2013–2020, Paul A. Bristow 2006–2007, 2012–2014, 2017,
+Thomas Mang 2012, Nikhar Agrawal 2013–2014 and Christopher Kormanyos
+2013–2014, 2020.
 
 `lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
 `_hg_cdf`, for `fisher_exact`) port Boost.Math's
@@ -1091,12 +1309,13 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
-`lib/matplotlib/pyplot.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
+`lib/matplotlib/_fill_between.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
 `pts_to_midstep`), so that its polygons are matplotlib's. The changes made: rewritten for Python lists, a point's
 values not finite left out where matplotlib masks them, and strings and dates refused (no unit conversion).
-`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
+`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorevery_mask`, and `_errorbar_bars` and `_eb_errors` in
+`lib/matplotlib/_errorbar.py`) follows
 matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
 their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
 and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
@@ -1815,7 +2034,14 @@ generator accepts MPL-2.0 for the app only (decided: fine for the app, as are
 the AppImage's LGPL system libraries; README.md's table says which
 distribution contains what). The app uses the platform's web
 view; the Linux AppImage also bundles the build system's shared libraries
-(GTK, WebKitGTK, ..., LGPL), which that file does not list.
+(GTK, WebKitGTK, ..., LGPL), which that file does not list. The AppImage
+begins with the AppImage runtime, type2-runtime 20251108 (MIT, Copyright (c)
+2004-23 probonopd), used unmodified: a static program that contains musl,
+squashfuse, zstd, zlib and mimalloc, and libfuse 3.15.0, which is LGPL-2.1.
+Its source and build scripts are
+https://github.com/AppImage/type2-runtime/tree/20251108. The tools that only
+build the AppImage (linuxdeploy, its AppImage plugin and appimagetool, all MIT)
+are not in it.
 
 ### Plotly.js 3.1.0 (MIT)
 

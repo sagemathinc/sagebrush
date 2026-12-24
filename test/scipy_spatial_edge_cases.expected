@@ -1,0 +1,246 @@
+cosine [0.0, nan, 0.33333333333333337, 0.0]
+cosine nan
+cosine nan
+cosine nan
+cosine [nan, 0.33333333333333337, 0.0, nan, nan, 0.33333333333333337]
+cosine [[0.0, nan, 0.33333333333333337, 0.0], [nan, nan, nan, nan]]
+cosine [nan, nan, nan, nan, nan, nan]
+correlation [0.0, nan, 2.0, 0.0]
+correlation nan
+correlation nan
+correlation nan
+correlation [nan, 1.9999999999999998, 2.220446049250313e-16, nan, nan, 1.9999999999999998]
+correlation [[2.220446049250313e-16, nan, 1.9999999999999998, 2.220446049250313e-16], [nan, nan, nan, nan]]
+correlation [nan, nan, nan, nan, nan, nan]
+chebyshev [2.0, 4.0, 0.0, 4.0, 2.0, 0.0, inf, 0.0, inf, 0.0]
+chebyshev [[0.0, 2.0, 4.0, 0.0, 4.0], [2.0, 0.0, 2.0, 0.0, inf]]
+chebyshev [0.0, 4.0, 0.0, 4.0, 2.0, 0.0, inf, 0.0, inf, 0.0]
+chebyshev [2.0, 4.0, 0.0, 4.0, 2.0, 0.0, inf, 0.0, inf, 0.0]
+chebyshev [0.0, 0.0, 0.0]
+chebyshev nan
+chebyshev 2.0
+jensenshannon [inf, inf, inf]
+canberra 1.3333333333333333
+canberra 0.8333333333333333
+canberra 0.3333333333333333
+canberra 0.0
+canberra [1.3333333333333333]
+canberra [nan]
+euclidean ValueError array must not contain infs or NaNs
+euclidean ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+seuclidean ValueError array must not contain infs or NaNs
+euclidean ValueError array must not contain infs or NaNs
+euclidean [nan]
+euclidean ValueError array must not contain infs or NaNs
+euclidean ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+minkowski ValueError array must not contain infs or NaNs
+seuclidean ValueError array must not contain infs or NaNs
+euclidean ValueError array must not contain infs or NaNs
+euclidean [inf]
+seuclidean ValueError array must not contain infs or NaNs
+euclidean 5.0
+sqeuclidean inf
+sqeuclidean nan
+sqeuclidean inf
+sqeuclidean inf
+sqeuclidean inf
+mahalanobis inf
+seuclidean [inf, nan, nan, inf, inf, nan]
+seuclidean [[nan, inf, nan, nan], [inf, nan, inf, inf]]
+seuclidean [nan, inf, nan, inf, nan, inf]
+seuclidean [[nan, nan, inf, nan], [nan, nan, inf, nan]]
+seuclidean [nan, nan, nan, inf, nan, nan]
+seuclidean [[nan, nan, nan, nan], [nan, nan, inf, nan]]
+seuclidean [nan, nan, nan]
+dice [nan, nan, nan, nan, nan, nan]
+dice [[nan, nan, nan, nan], [nan, nan, nan, nan]]
+dice nan
+dice [1.0, nan, nan, 1.0, 1.0, nan]
+dice [[nan, 1.0, nan, nan], [1.0, 0.0, 1.0, 1.0]]
+dice nan
+dice [0.0, 1.0, 0.5, 1.0, 0.5, 1.0]
+dice [[0.0, 0.0, 1.0, 0.5], [0.0, 0.0, 1.0, 0.5]]
+dice 0.5
+dice [nan, nan, nan]
+hamming [nan, nan, nan, nan, nan, nan]
+hamming [[nan, nan, nan, nan], [nan, nan, nan, nan]]
+hamming nan
+hamming [1.0, 0.0, 0.0, 1.0, 1.0, 0.0]
+hamming [[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 1.0, 1.0]]
+hamming 0.0
+hamming [0.0, 0.3333333333333333, 0.6666666666666666, 0.3333333333333333, 0.6666666666666666, 1.0]
+hamming [[0.0, 0.0, 0.3333333333333333, 0.6666666666666666], [0.0, 0.0, 0.3333333333333333, 0.6666666666666666]]
+hamming 0.6666666666666666
+hamming [nan, nan, nan]
+jaccard [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+jaccard [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+jaccard 0.0
+jaccard [1.0, 0.0, 0.0, 1.0, 1.0, 0.0]
+jaccard [[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 1.0, 1.0]]
+jaccard 0.0
+jaccard [0.0, 1.0, 0.6666666666666666, 1.0, 0.6666666666666666, 1.0]
+jaccard [[0.0, 0.0, 1.0, 0.6666666666666666], [0.0, 0.0, 1.0, 0.6666666666666666]]
+jaccard 0.6666666666666666
+jaccard [0.0, 0.0, 0.0]
+rogerstanimoto [nan, nan, nan, nan, nan, nan]
+rogerstanimoto [[nan, nan, nan, nan], [nan, nan, nan, nan]]
+rogerstanimoto ZeroDivisionError division by zero
+rogerstanimoto [1.0, 0.0, 0.0, 1.0, 1.0, 0.0]
+rogerstanimoto [[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 1.0, 1.0]]
+rogerstanimoto 0.0
+rogerstanimoto [0.0, 0.5, 0.8, 0.5, 0.8, 1.0]
+rogerstanimoto [[0.0, 0.0, 0.5, 0.8], [0.0, 0.0, 0.5, 0.8]]
+rogerstanimoto 0.8
+rogerstanimoto [nan, nan, nan]
+russellrao [nan, nan, nan, nan, nan, nan]
+russellrao [[nan, nan, nan, nan], [nan, nan, nan, nan]]
+russellrao nan
+russellrao [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+russellrao [[1.0, 1.0, 1.0, 1.0], [1.0, 0.0, 1.0, 1.0]]
+russellrao 1.0
+russellrao [0.6666666666666666, 1.0, 0.6666666666666666, 1.0, 0.6666666666666666, 1.0]
+russellrao [[0.6666666666666666, 0.6666666666666666, 1.0, 0.6666666666666666], [0.6666666666666666, 0.6666666666666666, 1.0, 0.6666666666666666]]
+russellrao 0.6666666666666666
+russellrao [nan, nan, nan]
+sokalsneath [nan, nan, nan, nan, nan, nan]
+sokalsneath [[nan, nan, nan, nan], [nan, nan, nan, nan]]
+sokalsneath ValueError Sokal-Sneath dissimilarity is not defined for vectors that are entirely false.
+sokalsneath [1.0, nan, nan, 1.0, 1.0, nan]
+sokalsneath [[nan, 1.0, nan, nan], [1.0, 0.0, 1.0, 1.0]]
+sokalsneath ValueError Sokal-Sneath dissimilarity is not defined for vectors that are entirely false.
+sokalsneath [0.0, 1.0, 0.8, 1.0, 0.8, 1.0]
+sokalsneath [[0.0, 0.0, 1.0, 0.8], [0.0, 0.0, 1.0, 0.8]]
+sokalsneath 0.8
+sokalsneath [nan, nan, nan]
+yule [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+yule [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+yule 0.0
+yule [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+yule [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+yule 0.0
+yule [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+yule [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+yule 0.0
+yule [0.0, 0.0, 0.0]
+int8 150000.0
+int8 [60000.0, 90000.0, 290000.0]
+int8 [120000.0, 460000.0, 900000.0]
+int8 1500.0
+int8 1500.0
+uint8 600000.0
+uint8 [240000.0, 360000.0, 1160000.0]
+uint8 [480000.0, 1840000.0, 3600000.0]
+uint8 3000.0
+uint8 3000.0
+int16 13500000000.0
+int16 [5400000000.0, 8100000000.0, 26100000000.0]
+int16 [10800000000.0, 41400000000.0, 81000000000.0]
+int16 450000.0
+int16 450000.0
+uint16 54000000000.0
+uint16 [21600000000.0, 32400000000.0, 104400000000.0]
+uint16 [43200000000.0, 165600000000.0, 324000000000.0]
+uint16 900000.0
+uint16 900000.0
+int32 6e+19
+int32 [2.4e+19, 3.6e+19, 1.16e+20]
+int32 [4.8e+19, 1.84e+20, 3.6e+20]
+int32 30000000000.0
+int32 30000000000.0
+uint32 2.4e+20
+uint32 [9.6e+19, 1.44e+20, 4.64e+20]
+uint32 [1.92e+20, 7.36e+20, 1.44e+21]
+uint32 60000000000.0
+uint32 60000000000.0
+int64 1.8133887294219438e+25
+int64 [7.253554917687775e+24, 1.0880332376531663e+25, 3.5058848768824246e+25]
+int64 [1.450710983537555e+25, 5.561058770227294e+25, 1.0880332376531663e+26]
+int64 16492674416640.0
+int64 16492674416640.0
+bool 15.0
+bool [6.0, 9.0, 29.0]
+bool [12.0, 46.0, 90.0]
+bool 15.0
+bool 15.0
+int8 150000.0
+int8 [60000.0, 90000.0, 290000.0]
+int8 [120000.0, 460000.0, 900000.0]
+int8 1500.0
+int8 1500.0
+uint8 600000.0
+uint8 [240000.0, 360000.0, 1160000.0]
+uint8 [480000.0, 1840000.0, 3600000.0]
+uint8 3000.0
+uint8 3000.0
+int16 13500000000.0
+int16 [5400000000.0, 8100000000.0, 26100000000.0]
+int16 [10800000000.0, 41400000000.0, 81000000000.0]
+int16 450000.0
+int16 450000.0
+uint16 54000000000.0
+uint16 [21600000000.0, 32400000000.0, 104400000000.0]
+uint16 [43200000000.0, 165600000000.0, 324000000000.0]
+uint16 900000.0
+uint16 900000.0
+int32 6e+19
+int32 [2.4e+19, 3.6e+19, 1.16e+20]
+int32 [4.8e+19, 1.84e+20, 3.6e+20]
+int32 30000000000.0
+int32 30000000000.0
+uint32 2.4e+20
+uint32 [9.6e+19, 1.44e+20, 4.64e+20]
+uint32 [1.92e+20, 7.36e+20, 1.44e+21]
+uint32 60000000000.0
+uint32 60000000000.0
+int64 1.8133887294219438e+25
+int64 [7.253554917687775e+24, 1.0880332376531663e+25, 3.5058848768824246e+25]
+int64 [1.450710983537555e+25, 5.561058770227294e+25, 1.0880332376531663e+26]
+int64 16492674416640.0
+int64 16492674416640.0
+bool 15.0
+bool [6.0, 9.0, 29.0]
+bool [12.0, 46.0, 90.0]
+bool 15.0
+bool 15.0
+int8 np.float64(1.0944911182523067)
+int8 np.float64(1.0944911182523067)
+int8 np.float32(0.51761806)
+uint8 np.float64(1.0944911182523067)
+uint8 np.float64(1.0944911182523067)
+uint8 np.float32(0.51761806)
+int16 np.float64(1.0944911182523067)
+int16 np.float64(1.0944911182523067)
+int16 np.float32(0.51761806)
+int32 np.float64(1.0944911182523067)
+int32 np.float64(1.0944911182523067)
+int32 np.float64(0.517618089381134)
+int64 np.float64(1.0944911182523067)
+int64 np.float64(1.0944911182523067)
+int64 np.float64(0.517618089381134)
+float64 np.float64(1.0944911182523067)
+float64 np.float64(1.0944911182523067)
+float64 np.float64(0.517618089381134)
+float32 np.float32(1.0944911)
+float32 np.float32(1.0944911)
+float32 np.float32(0.51761806)
+large np.float64(0.8333333321725853)
+complex np.float64(2.7071067811865475)
+seuclidean [nan]
+seuclidean [3.4641016151377544]
+seuclidean [1.7320508075688772]
+mahalanobis [nan]
+chebyshev [3.0]
+chebyshev [0.0]
+uint64 np.uint64(13835058055282163712)
+uint64 np.uint64(13835058055282163712)
+uint64 np.float64(1.3835058055282164e+19)
+uint64 np.float64(nan)
+uint64 np.uint64(9223372036854775808)
+uint64 np.float64(1.0312043428088988e+19)

@@ -656,6 +656,18 @@ class RealNumber(float):
         """
         return _RealField()
 
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RR(12).factor(), list(RR(12).factor()), RR(-6).factor().unit()
+            (12.0000000000000, [], -6.00000000000000)
+        """
+        import sage_all
+        return sage_all._unit_factorization(self)
+
     def is_integer(self):
         """Whether the number is an integer.
 
@@ -824,7 +836,9 @@ class RealNumber(float):
             return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
         if not x > 0:
             raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        return _rr_fn(self, _m.lgamma, "log_gamma")
+        # (rounded once from the MP value: the C library's loses every digit
+        # next to the zeros 1 and 2)
+        return _rr_from_mp(_rr_mp()(x).log_gamma())
 
     def nth_root(self, n):
         """The real n-th root.
@@ -970,6 +984,9 @@ class RealNumber(float):
         _sage_real._str_supported("RR", base, e, skip_zeroes, args)
         _sage_real._str_digits(digits, truncate)
         D = int(digits) if digits else (_sage_real._digits(53) if truncate else 17)
+        # str() counts the leading zero among the requested digits.
+        if not self and not truncate:
+            D -= 1
         return _sage_real._format(Fraction(float(self)), D, no_sci)
 
 
