@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "as-name-third",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`0.3333333`\n[1] \"0.3333333\"\n[1] \"0.333333333333333\"\n"
+  },
+  {
+   "id": "as-name-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.6666667 \n33.33333 \n3.141593 \n-3.141593 \n123456.8 \n1234568 \n1e+08 \n9.007199e+15 \n9744803446 \n4.940656e-324 \n1e+05 \n123456 \n0.3 \n"
+  },
+  {
+   "id": "as-name-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3333333+0.6666667i\"\n[1] \"123456.8+0.001i\"\n"
+  },
+  {
+   "id": "as-name-digits-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`12`\n`99999`\n`12345`\n"
+  },
+  {
+   "id": "as-name-found",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"hit\"\n"
+  },
+  {
+   "id": "as-name-in-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`3.142857` + 1\n"
+  },
+  {
+   "id": "as-name-integer-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`123456789`\n`TRUE`\n`NA`\n"
+  },
+  {
+   "id": "as-name-first-element",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`0.3333333`\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

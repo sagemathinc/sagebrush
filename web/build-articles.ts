@@ -8,6 +8,7 @@
 // web/build-articles.ts`); writes into web/site/public.
 import { Marked, type Tokens } from "marked";
 import { mathExtensions } from "./markdown-math";
+import { textRenderer } from "./markdown-text";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -26,6 +27,8 @@ const out = join(siteDir, "public");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function renderer(): Marked {
+  // (raw HTML stays as written: this build reads only articles/, files reviewed in this repository, never a person's or
+  //  imported text)
   const m = new Marked({ gfm: true });
   m.use({
     extensions: [
@@ -51,6 +54,7 @@ export function renderer(): Marked {
       ...mathExtensions,
     ],
     renderer: {
+      ...textRenderer,
       // links between articles: name.md -> name, README.md -> the series
       link({ href, title, tokens }: Tokens.Link) {
         let h = href;
