@@ -7260,11 +7260,11 @@ class MReal:
                 q, k = _round_bits(m, 1, bits)
                 m, e = q, e + k
             if abs(e) > _REAL_EXP_BITS:
-                raise MagmaError("a real with a binary exponent of more than %d is not supported yet" % _REAL_EXP_BITS)
+                raise _real_range()
             r = MReal(0, 0, self.prec)
             r.m, r.e = (-m if self.m < 0 and n % 2 else m), e
             return r
-        return Exp(MReal.of(n, self.prec) * Log(self))
+        return _real_pow(self, n)
 
     def __neg__(self):
         return MReal(-self.m, self.e, self.prec)
@@ -7327,6 +7327,41 @@ class MReal:
             # (Magma: 0.0005000000000 in RealField(10), 5.000000000E-5)
             return sign + "0." + "0" * (-e - 1) + d
         return sign + d[0] + "." + d[1:] + "E" + str(e)
+
+
+def _real_pow(a, n):
+    """a^n for a real a and a rational or real n: rounded once, in a's field
+    or, where n is a real of a lower precision, in n's, as Magma's."""
+    p = min(a.prec, n.prec) if isinstance(n, MReal) else a.prec
+    a, n = MReal.of(a, p), MReal.of(n, p)
+    odd = False
+    if n.e >= 0 or not n.m & ((1 << -n.e) - 1):
+        # (an integral exponent, of a negative base too)
+        if n.m.bit_length() + n.e <= 30:
+            return a ** (n.m << n.e if n.e >= 0 else n.m >> -n.e)
+        odd = n.e <= 0 and (n.m >> -n.e) & 1
+    elif a.m < 0:
+        # (no real number: Magma's is @NaN@)
+        raise MagmaError("a power of a negative number that is not real (@NaN@ in Magma) is not supported yet")
+    if a.m == 0:
+        if n.m < 0:
+            raise MagmaError("Division by zero")
+        return a
+    # e^|n log a|, inverted where n log a is negative (Exp's error is
+    # absolute), each with 20 digits more than the result's
+    g = p + 20
+    x = MReal.of(n, g) * Log(MReal.of(abs(a), g))
+    if x < -(1 << 30):
+        return MReal(0, 0, p)  # (below Magma's least real, about 2^-2^30)
+    if abs(x) > _REAL_EXP_BITS * 693147 // 10 ** 6:  # (log 2 is 0.693147...)
+        raise _real_range()
+    y = Exp(abs(x))
+    r = MReal.of(MReal(1, 0, g) / y if x.m < 0 else y, p)
+    return -r if odd and a.m < 0 else r
+
+
+def _real_range():
+    return MagmaError("a real with a binary exponent of more than %d is not supported yet" % _REAL_EXP_BITS)
 
 
 def _real_ok(o):
@@ -12519,29 +12554,38 @@ def _no_matrices(name, args):
         raise _bad_types(name, args)
 
 
+def _in_one_field(args):
+    """The numbers args, a real among them, in the field they meet in, the
+    real one of the least precision: Max(2, 1.5) is 2.000..., as Magma's."""
+    if any(isinstance(x, MReal) for x in args) and all(isinstance(x, MReal) or _num(x) for x in args):
+        p = min(x.prec for x in args if isinstance(x, MReal))
+        return [MReal.of(x, p) for x in args]
+    return args
+
+
 def Max(*args):
     if len(args) == 1:
         return _extreme(args[0], max, "Max")
     _no_matrices("Max", args)
-    return max(args)
+    return max(_in_one_field(args))
 
 
 def Min(*args):
     if len(args) == 1:
         return _extreme(args[0], min, "Min")
     _no_matrices("Min", args)
-    return min(args)
+    return min(_in_one_field(args))
 
 
 def Maximum(s, *rest):
     if rest:
-        return max((s,) + rest)
+        return max(_in_one_field((s,) + rest))
     return _extreme(s, max, "Maximum")
 
 
 def Minimum(s, *rest):
     if rest:
-        return min((s,) + rest)
+        return min(_in_one_field((s,) + rest))
     return _extreme(s, min, "Minimum")
 
 
@@ -14804,6 +14848,8 @@ def Norm(x, sub=None):
         return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _NFField) else _m_num(x.norm())
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
         return x  # (the norm of an integer or rational is itself, as Magma's)
+    if isinstance(x, MReal):
+        return abs(x)  # (Magma's: Norm(-1.5) is 1.500...)
     return x * x
 
 
