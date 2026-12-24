@@ -278,6 +278,7 @@
   "rill-tests/list/test_31.R",
   "rill-tests/logic/test_31.R",
   "rill-tests/arith/test_31.R",
+  "rill-tests/arith/test_32.R",
   "rill-tests/math/test_31.R",
   "rill-tests/print/test_31.R",
   "rill-tests/print/test_71.R",

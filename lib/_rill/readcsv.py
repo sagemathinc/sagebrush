@@ -84,7 +84,8 @@ def _number(s):
 # (a complete hexadecimal number, any form R reads: digits, a fraction, a binary exponent)
 _HEX_FORM = re.compile(r"[+-]?0[xX][0-9a-fA-F]*(\.[0-9a-fA-F]*)?([pP][+-]?[0-9]+)?\Z")
 # (what may be a complex number to R: number characters with a digit, ending in i)
-_COMPLEX_FORM = re.compile(r"[0-9a-fA-FxX.eEpP+-]*[0-9][0-9a-fA-FxX.eEpP+-]*i\Z")
+# (up to the first digit, then the rest: one way for each string, so a long number costs time by its length)
+_COMPLEX_FORM = re.compile(r"[a-fA-FxX.pP+-]*[0-9][0-9a-fA-FxX.pP+-]*i\Z")
 
 
 def _unread(v):

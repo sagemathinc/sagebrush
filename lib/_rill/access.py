@@ -589,7 +589,8 @@ def _constructor(rtype):
 # without a warning)
 _LEAD_SPACE = " \t\n\v\f\r"
 _TRAIL_SPACE = _LEAD_SPACE + "\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
-_DECIMAL = re.compile(r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+# (each string matches in one way: a number with a wrong end takes time by its length)
+_DECIMAL = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
 _HEX = re.compile(r"0[xX]([0-9a-fA-F]*)(\.[0-9a-fA-F]*)?(?:[pP]([+-]?[0-9]+))?\Z")
 _NAMED = {"inf": math.inf, "infinity": math.inf, "nan": math.nan}
 

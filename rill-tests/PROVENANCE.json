@@ -100,6 +100,11 @@
    "out_sha256": "9be8c4bb3e5302f1217fa8cc38f64304904860e53c40128ef77f7d98233aab84",
    "r_sha256": "4b10ac8046d4f7cda9be0207857e56b09c19a7310b15adf4803eeb3dd533a03b"
   },
+  "rill-tests/arith/test_32.R": {
+   "cases": 5,
+   "out_sha256": "b1a797ea2108751d4bf20a89c4f8735e17eba10d19f704dc2c1aafc6cc5fc946",
+   "r_sha256": "4453d4cd97587ac31a254d85eab3a07cdcf4499d3123c139cfe6e5841345cd56"
+  },
   "rill-tests/arith/test_4.R": {
    "cases": 48,
    "out_sha256": "b2a77b6a3486ec7aea029f6b2d320ad3944e7a3861305de6cbfba284de51130c",
