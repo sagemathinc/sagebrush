@@ -99,6 +99,13 @@ ok((await run(A2, "k1", 9, "echo on")) === "on", "and the kernel no longer waits
 for (let i = 10; i < 15; i++) await run(A2, "k1", i, "echo " + "y".repeat(1500));
 ok((await A2.call("kernel.attach", { id: "k1", have: 1 })).result?.lost === true, "messages no longer kept: it says some were lost");
 
+for (const seq of [1, 2, 2, 1]) await A2.call("kernel.send", { id: "k1", seq, m: { id: 100 + seq, code: `echo s${seq}` } });
+await A2.call("kernel.send", { id: "k1", seq: 3, m: { id: 103, code: "echo s3" } });
+await over(A2, "k1", 103);
+ok(["s1", "s2", "s3"].every((t, i) => text(A2, "k1", 101 + i) === t) && (await A2.call("kernel.attach", { id: "k1", have: 1e9 })).result?.seq === 3, "a numbered message sent again is taken once", [101, 102, 103].map((i) => text(A2, "k1", i)));
+
+ok(reason(await A2.call("kernel.send", { id: "k1", seq: 9, m: { id: 109, code: "echo s9" } })) === "out_of_order", "one whose earlier ones the host never had waits for them");
+
 // ends
 const child = Number(await run(A2, "k1", 20, "child"));
 ok(alive(w.pid) && alive(child), "(its server and a process it started run)");
