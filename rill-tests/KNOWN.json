@@ -4059,6 +4059,161 @@
    "class": "internal-call",
    "reason": "R's Calls: line also lists its own functions between transform() and the program's; Rill names only transform() (clean room); the header matches R",
    "sha256": "5e468fe552b7a07b6c72298e3ced4f7edd315391b44c95f3a7c5529ac226146e"
+  },
+  "rill-tests/env/test_18.R#review-1i": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() inside with() without envir (A3)",
+   "sha256": "21007f574d1c458d145c1a8012f290d417220e4faf1aeaa277626359c8398449"
+  },
+  "rill-tests/env/test_18.R#review-1y": {
+   "class": "not-implemented",
+   "reason": "refused by name: rm() called by a function like lapply() without an environment (A3)",
+   "sha256": "f3908f5e7bc9afd755a9ea627b9e82b855cdcab8fba5f7a42e4d3e1e772379d4"
+  },
+  "rill-tests/env/test_18.R#review-1z": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() called by a function like lapply() of a name that function uses itself (A3)",
+   "sha256": "b959568cdbdb2eb8e3c1069690c79717556d27bcbef004441b976f2ce8f76bd5"
+  },
+  "rill-tests/env/test_18.R#review-5f": {
+   "class": "not-implemented",
+   "reason": "refused by name: transform() with an empty argument passed on (A3)",
+   "sha256": "1f358e7e900d21e52365dc866fa254334c9ab627c8def3705c4afbd2fcbd0593"
+  },
+  "rill-tests/env/test_18.R#review-5j": {
+   "class": "not-implemented",
+   "reason": "refused by name: transform() with an empty argument passed on (A3)",
+   "sha256": "1f358e7e900d21e52365dc866fa254334c9ab627c8def3705c4afbd2fcbd0593"
+  },
+  "rill-tests/env/test_18.R#review-6c": {
+   "class": "not-implemented",
+   "reason": "refused by name: within() of a list with a variable set to NULL (A3)",
+   "sha256": "0963402c13e9d3011d01f3147420d1c12ebad02aadd90cae96ddd29dc1831c05"
+  },
+  "rill-tests/env/test_18.R#review-6d": {
+   "class": "not-implemented",
+   "reason": "refused by name: within() with a variable of this kind (A3)",
+   "sha256": "09edd7e5087acdbd067442e945007e501686adc1f980862ed6e15256d73635ba"
+  },
+  "rill-tests/env/test_18.R#review-7d": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (A3)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/env/test_18.R#review-8d": {
+   "class": "internal-call",
+   "reason": "R's Calls: line also lists mean(), whose argument is being evaluated, after f; the header matches R",
+   "sha256": "0e1cd7fc006b735552911467253452aa528c813847b14163c7becd3a7b7335d4"
+  },
+  "rill-tests/env/test_18.R#review-8g": {
+   "class": "internal-call",
+   "reason": "R's Calls: line also lists its own functions between subset() and the program's; Rill names only subset() (clean room); the header matches R",
+   "sha256": "b8eb59d17ed8f63ee1596761e78e6977f45c279974837b9bfed0636781a6e6e4"
+  },
+  "rill-tests/env/test_18.R#review-9b": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() inside with() without envir (A3)",
+   "sha256": "21007f574d1c458d145c1a8012f290d417220e4faf1aeaa277626359c8398449"
+  },
+  "rill-tests/env/test_18.R#callback-a13": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() called by a function like lapply() of a variable named as one of base's (A3)",
+   "sha256": "53430a97008e5c61146ae96c44f4fb4c5e11fa4f4a59c0afe2e72fdf7a9c3442"
+  },
+  "rill-tests/env/test_18.R#callback-a14": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() called by a function like lapply() of a variable named as one of base's (A3)",
+   "sha256": "53430a97008e5c61146ae96c44f4fb4c5e11fa4f4a59c0afe2e72fdf7a9c3442"
+  },
+  "rill-tests/env/test_18.R#callback-a16": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() called by a function like lapply() of a variable named as one of base's (A3)",
+   "sha256": "53430a97008e5c61146ae96c44f4fb4c5e11fa4f4a59c0afe2e72fdf7a9c3442"
+  },
+  "rill-tests/env/test_18.R#callback-a17": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() called by a function like lapply() of a variable named as one of base's (A3)",
+   "sha256": "53430a97008e5c61146ae96c44f4fb4c5e11fa4f4a59c0afe2e72fdf7a9c3442"
+  },
+  "rill-tests/env/test_18.R#callback-a22": {
+   "class": "not-implemented",
+   "reason": "refused by name: a list of this kind of value (A3)",
+   "sha256": "b37ac5ea8abbc916efccb13c5f478761ad0ccda78c63bf61de9cf4725f9d5a8b"
+  },
+  "rill-tests/env/test_18.R#callback-a23": {
+   "class": "not-implemented",
+   "reason": "refused by name: a list of this kind of value (A3)",
+   "sha256": "b37ac5ea8abbc916efccb13c5f478761ad0ccda78c63bf61de9cf4725f9d5a8b"
+  },
+  "rill-tests/env/test_18.R#callback-a35": {
+   "class": "not-implemented",
+   "reason": "refused by name: exists() called by a function like lapply() of a name that function uses itself (A3)",
+   "sha256": "7b7d89c2e84ef0286d658c1da57b571a54711fb78fb27f8d5d5868a88233e68f"
+  },
+  "rill-tests/env/test_18.R#callback-a36": {
+   "class": "not-implemented",
+   "reason": "refused by name: exists() called by a function like lapply() of a name that function uses itself (A3)",
+   "sha256": "7b7d89c2e84ef0286d658c1da57b571a54711fb78fb27f8d5d5868a88233e68f"
+  },
+  "rill-tests/env/test_18.R#callback-a47": {
+   "class": "not-implemented",
+   "reason": "refused by name: get() called by a function like lapply() of a variable named as one of base's (A3)",
+   "sha256": "53430a97008e5c61146ae96c44f4fb4c5e11fa4f4a59c0afe2e72fdf7a9c3442"
+  },
+  "rill-tests/env/test_18.R#among-b7": {
+   "class": "not-implemented",
+   "reason": "refused by name: an error in a call made with values (A3)",
+   "sha256": "ea1f63005fa80818a70683b5a26a0c64e150c3a52565e68a3cccc315b5f1e628"
+  },
+  "rill-tests/env/test_18.R#among-b9": {
+   "class": "not-implemented",
+   "reason": "refused by name: subset() of a vector without a condition (A3)",
+   "sha256": "44a14700d240d03019da5e208e0c6d449909b54034d477874171b497ee13831a"
+  },
+  "rill-tests/env/test_18.R#among-d6": {
+   "class": "not-implemented",
+   "reason": "refused by name: names() of an environment of data that repeats a name (A3)",
+   "sha256": "6aea56c46ffaea7c4f8b251b3b1af75c6df52430caba7f0c964fd4e3415a752c"
+  },
+  "rill-tests/env/test_18.R#among-d14": {
+   "class": "not-implemented",
+   "reason": "refused by name: eapply() of an environment of data that repeats a name (A3)",
+   "sha256": "ee87522a80dae251c7fff0ee90afdbf4737155e2b9f2c3091582b4fa36d5d2df"
+  },
+  "rill-tests/env/test_18.R#among-d15": {
+   "class": "not-implemented",
+   "reason": "refused by name: as.list() of an environment of data that repeats a name (A3)",
+   "sha256": "95d1a32625c81e41e2c58dfabbd0b4556e59d9b38b93d8f7ae14114edd6c6a9c"
+  },
+  "rill-tests/env/test_18.R#among-e5": {
+   "class": "not-implemented",
+   "reason": "refused by name: within() of this kind of value (A3)",
+   "sha256": "c086169425b4672301847d02f8c6b7f729e5aa028d187f36b7d22b31e1d22338"
+  },
+  "rill-tests/env/test_18.R#among-f4": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (A3)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/env/test_18.R#among-f5": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (A3)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/env/test_18.R#among-f6": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (A3)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/env/test_18.R#more-i1": {
+   "class": "internal-call",
+   "reason": "R's Calls: line also lists its own functions between subset() and the program's; Rill names only subset() (clean room); the header matches R",
+   "sha256": "2d59be8144843e870ecbeddca79ff08737e2a81b2e80cdca57a1bdb324bdfabb"
+  },
+  "rill-tests/env/test_18.R#more-i6": {
+   "class": "not-implemented",
+   "reason": "refused by name: within() of data with repeated or missing names (A3)",
+   "sha256": "0885fb5b4caed6e9f62bb9325bcb2e56ae57d4a7823b686e40e9ebcbe973819b"
   }
  },
  "format": 1

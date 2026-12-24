@@ -127,7 +127,7 @@ def left_out(name, e, args, plan):
     keep = [i for i, (_, v) in enumerate(args) if plan[i] is None or not _is_empty(v)]
     args = [(args[i][0], EMPTY_DOT if _is_empty(args[i][1]) else args[i][1]) for i in keep]
     shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
-    call = _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+    call = _AliasCall(name, args, e.alias, shown, made=e.made) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
     return call, args, [plan[i] for i in keep]
 
 
@@ -149,7 +149,7 @@ def passed_empty(sess, name, e, args, own):
 def _with_args(name, e, args):
     """The call e with args for its arguments, shown as it was."""
     shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
-    return _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+    return _AliasCall(name, args, e.alias, shown, made=e.made) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
 
 
 def absent_as_empty(sess, name, args):
@@ -196,6 +196,9 @@ def empty_left_out(sess, name, e, sig, args, plan, own):
     keep, given = [], any(p == first and not _is_empty(v) for (_, v), p in zip(args, plan))
     for i, (tag, v) in enumerate(args):
         if not _is_empty(v):
+            keep.append(i)
+        elif name in ("with", "within") and plan[i] is None:
+            # (what neither evaluates, or an empty expr: withdata.py, dfassign.py)
             keep.append(i)
         elif plan[i] is None and first != "..." and (not own or name in ("aggregate", "sweep")):
             # (one for the `...` of a function that has a first argument of its own may never be read; head() and
@@ -469,6 +472,8 @@ def closure_special(sess, name, call, konts):
         arg = sym(arg.data[0])
     if not isinstance(arg, Sym):
         raise RError("invalid use of 'missing'", call)
+    if not arg.name:
+        raise RError("attempt to use zero-length variable name", call)
     # (the name as it is: missing("a b") and missing(`a b`) too, R 4.5.3)
     unfound = "'missing(%s)' did not find an argument" % ("..." if _dot_index(arg.name) is not None else arg.name)
     own = sess._own_scopes()

@@ -265,6 +265,9 @@ def call_context(sess, err, konts):
             frames += sess.nested[i]
         names, whole = frame_names(sess, sess.stacks[i], err if i == last else None)
         frames += names
+        if i == last and sess.eval_used and not whole:
+            from .withdata import among_frames
+            frames += among_frames(sess, err, sess.stacks[i])
         if whole:
             # (nor the frames of the code that raised it)
             err.frames = None

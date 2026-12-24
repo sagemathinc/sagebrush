@@ -2037,7 +2037,7 @@ class Session:
             # f <- function(...) mean(...); f(stop("x")) is "Error in mean(...) : x", never the expanded promises,
             # R 4.5.3)
             if isinstance(e, _AliasCall):
-                e = _AliasCall(name, args, e.alias, e.shown)
+                e = _AliasCall(name, args, e.alias, e.shown, made=e.made)
             elif name == "warning":
                 e = _AliasCall(name, args, name, written)
             else:
@@ -2557,12 +2557,13 @@ class _AliasCall(ShownCall):
     an error's header names (r(text = ""), FUN(X[[i]], ...)), or None for the builtin's own call (R 4.5.3, a
     black box: "Calls: r -> read.table", "Calls: lapply -> FUN -> FUN", "Calls: do.call -> <Anonymous> -> FUN",
     d <- do.call; d("g", 1) is "Error in d("g", 1) : second argument must be a list")."""
-    __slots__ = ("alias", "values")
+    __slots__ = ("alias", "values", "made")
 
-    def __init__(self, name, args, alias, shown=None, values=False):
+    def __init__(self, name, args, alias, shown=None, values=False, made=False):
         ShownCall.__init__(self, sym(name), args, shown)
-        # (values: do.call()'s, a ValuesCall)
-        self.alias, self.values = alias, values
+        # (values: do.call()'s, a ValuesCall; made: a builtin's, of its function argument, evaluated in a frame of R's
+        # own: envs.HiddenFrame)
+        self.alias, self.values, self.made = alias, values, made
 
     @property
     def written(self):
@@ -2582,7 +2583,10 @@ def _named_call(name, call):
         alias, shown = "<Anonymous>", call if isinstance(call, ValuesCall) else None
     if alias == name and shown is call:
         return Lang(sym(name), call.args)
-    return _AliasCall(name, call.args, alias, shown, isinstance(call, ValuesCall))
+    values = isinstance(call, ValuesCall)
+    # (x %>% (get) is the pipe's call, in its environment)
+    made = isinstance(call.fn, RBuiltin) and not values and not getattr(call, "piped", False)
+    return _AliasCall(name, call.args, alias, shown, values, made)
 
 
 def _aliased(e, names):

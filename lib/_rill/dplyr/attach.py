@@ -444,6 +444,7 @@ def _dot_frame(sess, lhs, data):
 
 class _Made(Lang):
     """The call of `.` by the function that a pipe's parentheses gave."""
+    piped = True  # (eval._named_call)
     __slots__ = ()
 
 

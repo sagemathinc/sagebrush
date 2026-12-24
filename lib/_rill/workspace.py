@@ -62,6 +62,9 @@ def _target(sess, call, args, what):
         pos = _arg(args, "name")
         pos = _arg(args, "pos") if pos is None else pos
         if pos is None:
+            made = envs._made_in(sess, call, what)
+            if made is not None:
+                raise NotSupported("%s called by a function like lapply() without an environment" % what)
             return _frame(sess), (False if sess._own_scopes() else sess.frame)
         frame = envs._frame(sess, pos, call, what, kind="pos")
     return envs._bindings(sess, frame, what), frame
@@ -226,13 +229,14 @@ def _exists(sess, call, args):
     check_name(n, call)
     mode = envs._mode(_arg(args, "mode"), call)
     envir, where = _arg(args, "envir"), _arg(args, "where")
-    if envir is not None or where is not None or mode != "any":
+    made = envs._made_in(sess, call, "exists()") if envir is None and where is None else None
+    if envir is not None or where is not None or mode != "any" or made is not None:
         if envir is not None:
             frame = envs._frame(sess, envir, call, "exists()")
         elif where is not None:
             frame = envs._frame(sess, where, call, "exists()", kind="pos")
         else:
-            frame = envs._current(sess, "exists(mode =)")
+            frame = envs._current(sess, "exists(mode =)") if made is None else made
         found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
         return RVector("logical", [found is not envs._NOT_FOUND])
     found = n in _frame(sess) or inherits and (

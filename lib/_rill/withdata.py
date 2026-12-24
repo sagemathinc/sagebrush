@@ -34,9 +34,9 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import (LOOP_FRAMES, NO_JUMP, PLAIN, Forcing, LazyArg, NotSupported, NullScope, RError, _dot_index, _LoopJump,
-                   _own_entry, _Promise, _ReturnJump, ended, pending_calls)
-from .values import NULL, Lang, RList, RVector, Sym
+from .eval import (EMPTY_DOT, LOOP_FRAMES, NO_JUMP, PLAIN, Forcing, LazyArg, NotSupported, NullScope, RError, _dot_index,
+                   _LoopJump, _own_entry, _Promise, _ReturnJump, ended, pending_calls)
+from .values import MISSING, NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -230,13 +230,15 @@ def _match_expr(call, rest):
     """with()'s expr among the arguments after data, matched as R matches a formal: an exact name first, then a
     unique partial one, then the first unnamed argument; a formal matched twice is R's error in the call.  The
     others are `...`, ignored and never evaluated."""
+    unnamed = [e for n, e in rest if n is None]
     for hits in ([e for n, e in rest if n == "expr"],
                  [e for n, e in rest if n and n != "expr" and "expr".startswith(n)]):
         if len(hits) > 1:
             raise RError('formal argument "expr" matched by multiple actual arguments', call)
-        if hits:
+        if hits and not (hits[0] is EMPTY_DOT and unnamed):
+            # (a named empty one leaves its place to the first unnamed: R 4.5.3, f <- function(...) with(d, ...);
+            # f(expr = , a))
             return hits[0]
-    unnamed = [e for n, e in rest if n is None]
     return unnamed[0] if unnamed else None
 
 
@@ -248,19 +250,9 @@ def relay(sess, err, own):
         return
     pending = getattr(err, "pending", None) or ()
     frames = list(own) + _closure_frames(sess, pending)
-    if err.no_call or err.callless:
-        pass
-    elif err.call is None:
+    if err.call is None and not err.no_call and not err.callless:
         err.call = PLAIN
-    elif err.frames is None:
-        # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
-        # primitive none, and a function that isn't found none)
-        name = getattr(err.call.fn, "name", None)
-        if name not in PRIMITIVES and not hasattr(err, "unused") and not err.message.startswith(
-                "could not find function") and not any(
-                c is err.call or getattr(c, "written", None) is err.call for c in pending):
-            # (a stop() in an argument is under the call it is the argument of, pending already)
-            frames.append(name)
+    frames += _called(err, pending)
     frames += list(err.frames or ())
     from .errors import frame_names
     outer, whole = frame_names(sess, sess.stacks[-1])
@@ -273,6 +265,39 @@ def relay(sess, err, own):
     err.pending = None
 
 
+def _called(err, pending):
+    """The frame of the function whose call err is under, where Rill leaves it to the call: none or its name."""
+    if not err.no_call and not err.callless and err.call is not None and err.call is not PLAIN and err.frames is None:
+        # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
+        # primitive none, and a function that isn't found none)
+        name = getattr(err.call.fn, "name", None)
+        if name not in PRIMITIVES and not hasattr(err, "unused") and not err.message.startswith(
+                "could not find function") and not any(
+                c is err.call or getattr(c, "written", None) is err.call for c in pending):
+            # (a stop() in an argument is under the call it is the argument of, pending already)
+            return [name]
+    return []
+
+
+def among_frames(sess, err, konts):
+    """The frames of an error raised directly in with()'s expression, evaluated in an environment of its own
+    (evalenv.among), after with()'s: the functions whose arguments were being evaluated, and the call's."""
+    for i in range(len(konts) - 1, -1, -1):
+        k = konts[i]
+        if k[0] in ("closure", "closure_exit"):
+            return []
+        if k[0] == "environment" and k[5] is not None:
+            if not k[5].among:
+                return []
+            pending = pending_calls(konts[i:])
+            try:
+                return _closure_frames(sess, pending) + _called(err, pending)
+            except NotSupported:
+                # (R has a frame there whose name Rill doesn't know)
+                return []
+    return []
+
+
 # (calls that make or ask for the environment they are evaluated in)
 _ENVIRONMENT = frozenset(("function", "local", "eval", "evalq", "environment", "get", "get0", "mget", "exists",
                           "assign", "ls"))
@@ -282,6 +307,29 @@ _FUNCTION = frozenset(("parent.frame", "sys.call", "sys.function", "sys.nframe",
                        "UseMethod", "NextMethod", "standardGeneric"))
 
 
+def _asks(expr):
+    """Whether expr calls one of _FUNCTION, or has it as a value: not a variable of its own by that name, a formal or
+    one it assigns."""
+    from .language import _children
+    from .values import Formals
+    called, named, bound, stack = set(), set(), set(), [expr]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, Sym):
+            named.add(v.name)
+        elif isinstance(v, Formals):
+            bound.update(n for n, _ in v.items)
+            stack.extend(a for _, a in v.items)
+        elif isinstance(v, Lang):
+            f = v.fn.name if isinstance(v.fn, Sym) else None
+            if f is not None:
+                called.add(f)
+            if f in ("<-", "=") and v.args and isinstance(v.args[0][1], Sym):
+                bound.add(v.args[0][1].name)
+            stack.extend(a for _, a in _children(v)[f is not None:])
+    return not _FUNCTION.isdisjoint(called) or not _FUNCTION.isdisjoint(named - bound)
+
+
 def own_environment(sess, expr):
     """Whether expr, an expression among data, is evaluated in an environment of its own, as eval() of a list does
     (evalenv.py), not over the data as Session.scopes: where it makes a function or asks for its environment."""
@@ -289,7 +337,7 @@ def own_environment(sess, expr):
         return False
     from .evalenv import _names_used
     names = _names_used(expr)
-    return not _ENVIRONMENT.isdisjoint(names) and _FUNCTION.isdisjoint(names)
+    return not _ENVIRONMENT.isdisjoint(names) and (_FUNCTION.isdisjoint(names) or not _asks(expr))
 
 
 class Enclosed:
@@ -312,6 +360,21 @@ class Enclosed:
         self.sess.frame, self.sess.scopes, self.sess.data_columns = self.held
 
 
+def _in_place(sess, expr, data):
+    """Whether with() evaluates expr as eval() does though it asks for no environment: for NULL, in the function around
+    it, where that lacks an argument; and where it may remove a name that data repeats."""
+    if not isinstance(expr, (Lang, Sym)) or sess.data_columns is not None or sess._own_scopes():
+        return False
+    if data is NULL:
+        return not _jumps(expr) and sess.frame is not None and (
+            bool(sess.frame.missing) or any(v is MISSING for v in sess.frame.bindings.values()))
+    names = data.attrs.get("names") if isinstance(data, RList) and data.attrs else None
+    if names is None or len(set(names.data)) == len(names.data):
+        return False
+    from .evalenv import _names_used
+    return "rm" in _names_used(expr) and not _asks(expr)
+
+
 def with_(sess, call, args):
     data = None
     rest = []
@@ -324,7 +387,9 @@ def with_(sess, call, args):
     if data is None:
         raise NotSupported("with() without data")
     given, expr = expr, _own_expression(sess, expr, data, "with")
-    if expr is given and (data is NULL or isinstance(data, RList)) and own_environment(sess, expr):
+    if expr is EMPTY_DOT:
+        given = expr = None
+    if expr is given and (_in_place(sess, expr, data) or isinstance(data, RList) and own_environment(sess, expr)):
         from .evalenv import among
         return among(sess, expr, data, FRAMES)
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;

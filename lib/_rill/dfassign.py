@@ -17,7 +17,7 @@ from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
 from .factors import is_factor
 from .framecol import unique_columns
 from .frames import _is_time_column, class_last, is_df, nrow_of
-from .values import MISSING, NULL, Lang, RList, RVector, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, sym
 
 _CALL = Lang(sym("[<-"), [(None, sym("x")), (None, sym("i")), ("value", sym("value"))])
 _KINDS = ("logical", "integer", "double", "character")
@@ -514,7 +514,7 @@ def within(sess, call, args):
                 continue
             old = data.data[names.index(k)] if k in names else None
             if v is not old:
-                if not isinstance(v, (RVector, RList) if not frame else RVector) or \
+                if not isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym) if not frame else RVector) or \
                         frame and v.attrs and "dim" in v.attrs:
                     raise NotSupported("within() with a variable of this kind")
                 if frame:

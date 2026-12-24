@@ -11,8 +11,8 @@ from .collate import key
 from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise,
                    _missing_error, plain_call)
 from .r_names import NAMES
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
-                     check_name,
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, MadeCall,
+                     PathFrame, check_name,
                      RBuiltin, RClosure, REnv, RList, RPairlist,
                      RVector, SpecialFrame, Sym, sym, user_marked)
 
@@ -22,13 +22,14 @@ HIDDEN = "%s of an expression sapply(, eval) evaluates"
 
 
 class HiddenFrame(EnvFrame):
-    """The frame of R's own lapply(), where sapply(exprs, eval) evaluates (evalenv.py): no user variable is in it, and
-    what would read or change its own is refused (_HiddenBindings)."""
+    """The frame of R's own lapply(), where sapply(exprs, eval) evaluates (evalenv.py), or of another of its functions
+    that calls get(), assign() and the like as its function argument (_made_in): no user variable is in it, and what
+    would read or change its own is refused (_HiddenBindings)."""
     __slots__ = ()
 
-    def __init__(self, sess):
+    def __init__(self, sess, bindings=None):
         EnvFrame.__init__(self, None, None)
-        self.bindings = _HiddenBindings()
+        self.bindings = _HiddenBindings() if bindings is None else bindings
         self.bindings.sess = sess
 
     def past(self, name):
@@ -61,6 +62,52 @@ class _HiddenBindings(dict):
 
     __getitem__ = __setitem__ = __delitem__ = __iter__ = __len__ = _refuse
     keys = values = items = pop = update = setdefault = clear = copy = _refuse
+
+
+# (the variables of R's functions that call another, as exists() called by each tells of some 300 common names, R 4.5.3:
+# lapply()'s, which sapply(), tapply(), Filter() and aggregate() call too, vapply()'s, and those of any other)
+_LAPPLY_OWN = frozenset(("X", "FUN", "i", "FUN.VALUE", "USE.NAMES", "..."))
+_CALLERS_OWN = _LAPPLY_OWN | frozenset((
+    "MoreArgs", "SIMPLIFY", "dots", "f", "classes", "deflt", "how", "object", "env", "MARGIN", "simplify", "ans", "d", "d2",
+    "d.ans", "d.call", "dl", "dn", "dn.ans", "ds", "newX", "s.ans", "s.call", "tmp"))
+
+
+class _CallerBindings(_HiddenBindings):
+    """The bindings of the frame get(), assign() and the like run in as the function argument of one of R's functions:
+    what they bind is gone with it."""
+
+    def __init__(self, own, what):
+        self.own, self.what = own, what
+
+    def _own(self, name):
+        if name in self.own:
+            raise NotSupported("%s called by a function like lapply() of a name that function uses itself" % self.what)
+
+    def __contains__(self, name):
+        self._own(name)
+        maps = getattr(self.sess.values, "maps", ())[:-1]
+        if name in self.sess.globals or any(name in m for m in maps):
+            from .base_names import BASE
+            if name in BASE:
+                raise NotSupported("%s called by a function like lapply() of a variable named as one of base's" % self.what)
+        return False
+
+    def __setitem__(self, name, value):
+        self._own(name)
+
+    def _refuse(self, *args):
+        raise NotSupported("%s called by a function like lapply()" % self.what)
+
+
+def _made_in(sess, call, what):
+    """The frame the default environment of get(), assign() and the like is where one of R's functions calls them as its
+    function argument, never the one its own call is in (R 4.5.3: x <- 9; f <- function() { x <- 1; sapply("x", get) };
+    f() is 9), or None for another call."""
+    if not getattr(call, "made", False) and not isinstance(call, MadeCall):
+        return None
+    from .apply import FUN_CALL
+    own = _LAPPLY_OWN if getattr(call, "shown", None) is FUN_CALL else _CALLERS_OWN
+    return HiddenFrame(sess, _CallerBindings(own, what))
 
 
 # (names of R's other packages a user's variable often has, not base's)
@@ -111,6 +158,22 @@ class AttachedFrame(EnvFrame):
             k = seen[n] = seen.get(n, -1) + 1
             out.append(self.older[n][-k] if k else v)
         return out
+
+
+class DataFrame(EnvFrame):
+    """An environment of a list that repeats a name, for eval() and with(): older as in AttachedFrame."""
+    __slots__ = ("older",)
+    places = {}
+
+    def __init__(self, parent, older):
+        EnvFrame.__init__(self, parent, None)
+        self.older = older
+
+    def check_repeated(self, what):
+        """(a repeated name's value is the first, then the next once rm() took that: R 4.5.3)"""
+
+    def removing(self, name):
+        """(rm() takes one: unbind())"""
 
 
 def names_of(frame, bindings):
@@ -366,7 +429,10 @@ def _where(sess, args, call, what, default=-1):
     pos = _arg(args, "pos", _arg(args, "where"))
     if pos is not None:
         return _frame(sess, pos, call, what, kind="pos")
-    return _current(sess, what) if default == -1 else None
+    if default != -1:
+        return None
+    made = _made_in(sess, call, what)
+    return _current(sess, what) if made is None else made
 
 
 def _bindings(sess, frame, what):
@@ -565,6 +631,8 @@ def order(sess, frame, every, what):
         names = []
     elif isinstance(frame, AttachedFrame):
         names = _attached_order(frame)
+    elif isinstance(frame, DataFrame) and any(frame.older.values()):
+        raise NotSupported("%s of an environment of data that repeats a name" % what)
     elif isinstance(frame, EnvFrame):
         names = frame.bindings if frame.hashed else reversed(list(frame.bindings))
     else:
@@ -1016,7 +1084,9 @@ def _delayed_assign(sess, callback, call, args, xa):
     if value is None:
         raise NotSupported("delayedAssign() without a value")
     ev, av = _arg(args, "eval.env"), _arg(args, "assign.env")
-    here = _current(sess, "delayedAssign()") if ev is None or av is None else None
+    here = None
+    if ev is None or av is None:
+        here = _made_in(sess, call, "delayedAssign()") or _current(sess, "delayedAssign()")
     # (both are forced in delayedAssign()'s own frame)
     callback.depth = 1
     eval_frame = here if ev is None else _frame(sess, (yield from _lazy(ev)), call, "delayedAssign()",

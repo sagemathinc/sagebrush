@@ -250,6 +250,14 @@ line lists.
 
 A return() of the environment local() is called from, evaluated late inside local(), ends local() with its value.
 
+get(), get0(), mget(), exists(), assign() and delayedAssign() as the function argument of lapply(), Map() or another of
+R's functions run in that function's own frame, whose parents are base's namespace and the global environment: never the
+environment that call is in.  What they bind there is gone.  A name that frame has itself, and a variable named as one of
+base's, are refused (envs._made_in; rill-tests/env/test_18.R).
+
+A list that repeats a name keeps each value for eval() and with(): rm() uncovers the next (envs.DataFrame).  An unsorted
+listing of such an environment is refused.
+
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
 detached only base's names are past it (base_names.py).  <<- and assign(inherits = TRUE)

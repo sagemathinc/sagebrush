@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
+from .eval import EMPTY_DOT, NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
 from .values import MISSING, Lang, RList, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -216,6 +216,9 @@ def subset_(sess, call, args):
     if x is MISSING:
         raise NotSupported("subset() without x")
     rest = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "x"]
+    # (an empty argument a function's own `...` hands on is one here too: R 4.5.3, f <- function(...) subset(d, ...);
+    # f(, b))
+    rest = [(n, MISSING if forwarded(sess, call, e) is EMPTY_DOT else e) for n, e in rest]
     written = {id(e): forwarded(sess, call, e) for _, e in rest}
     if any(isinstance(e, _Promise) for e in written.values()):
         # (lapply(frames, subset, cond) hands every call one promise, whose value the first frame fixes: R
