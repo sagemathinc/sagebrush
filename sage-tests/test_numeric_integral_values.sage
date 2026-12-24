@@ -40,6 +40,8 @@ print(close(integrate(log(x), x, -1, 10).n(), 10*log(10) - 11 + I*pi, 3e-6), clo
 print(close(integrate(x/(exp(1.0*x) - 1), x, 0, oo).n(), pi^2/6), close(integrate(I*x*log(x + 1), x, 1, 2).n(), I*integrate(x*log(x + 1), x, 1, 2).n()))
 print(numerical_integral(sin(x)/x, -1, 1, algorithm='qng'), numerical_integral(sin(x)/x, -1, 1, max_points=1))
 print(close(numerical_integral(sin(x)/x, -1, 1, algorithm='qags')[0], 1.89216614073437), close(numerical_integral(x^2/(exp(x) + 1), 0, 2000)[0], 1.8030853547394137, 1e-13))
+print("a narrow peak where a part is past the doubles")
+print(close(integrate(exp(-100*(x - 900)^2)*cosh(x)/cosh(900), x, 0, 1000).n(), sqrt(pi)/10*exp(1/400), 1e-8))
 
 # across the branch cuts of the inverse functions: Sage's values on them
 x = SR.var("x")

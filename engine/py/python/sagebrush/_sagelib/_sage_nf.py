@@ -427,8 +427,8 @@ class NumberField_absolute(_ParentMethods):
                 # coercions between unrelated fields stay refused)
                 if all(c == 0 for c in x._c[1:]):
                     return self(x._c[0])
-                if _cyclo_maps(self, x._K):
-                    # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage)
+                if _cyclo_order(self) and _cyclo_order(x._K) and _cyclo_order(x._K) % _cyclo_order(self) == 0:
+                    # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage; zeta_3 in Q(zeta_2) is a TypeError)
                     raise ValueError("Element %s has no image in the codomain" % (x,))
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x if x.parent() is self else self._from_model(x._c)
@@ -1750,6 +1750,19 @@ def _is_expression(x):
     return m is not None and isinstance(x, m.Expression)
 
 
+def _symbolic_side(x, K):
+    """Whether != of an element of K and x is a relation in Sage: x has a variable, a function, or a constant such
+    as pi or sqrt(2) (variables, functions, derivatives, sums, products, powers, and pi, e, euler_gamma), or is
+    infinite beside a field that is not real.  With anything else != is True or False: a number (I and 2*I + 1 are
+    elements of QQ[I] in Sage), an infinity beside a real quadratic field, a relation (y == 1)."""
+    if not _is_expression(x):
+        return False
+    s = x._s
+    if s[:1] in ("s", "F", "D", "A", "M", "P") or s in ("cp", "ce", "cg"):
+        return True
+    return s in ("c+", "c-", "cu") and bool(_cyclo_order(K) or not _more()._nf_real(K))
+
+
 def _is_algebraic(x):
     m = _sys.modules.get("_sage_qqbar")
     return m is not None and isinstance(x, m.AlgebraicNumber)
@@ -1963,6 +1976,8 @@ class NumberFieldElement(_RationalValue):
             # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
             # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
             return _more()._embedded_hash(self)
+        if hasattr(self._K, "_cyclotomic_order"):
+            return hash(_cyclotomic_coordinates(self))  # (Magma mode's, compared by these)
         return hash(tuple(self._c))
 
     def __eq__(self, other):
@@ -2066,6 +2081,12 @@ class NumberFieldElement(_RationalValue):
         return self._compare(other) >= 0
 
     def __ne__(self, other):
+        if _nf_embedded(self._K) and _symbolic_side(other, self._K):
+            # (K(-1) != y was the bool True)
+            try:
+                return _more()._sa().SR(self) != other
+            except NotImplementedError:
+                pass  # (no form in radicals: by the value, as ==)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
@@ -2115,6 +2136,9 @@ class NumberFieldElement(_RationalValue):
         if _inexact_number(other):
             return _more()._with_inexact(self, other, "+", True)
         return self.__add__(other)
+
+    def __pos__(self):
+        return self
 
     def __neg__(self):
         return type(self)(self._K, [-a for a in self._c])

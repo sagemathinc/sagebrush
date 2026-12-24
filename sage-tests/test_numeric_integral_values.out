@@ -24,6 +24,8 @@ True True
 True True
 (nan, nan) (nan, nan)
 True True
+a narrow peak where a part is past the doubles
+True
 arcsin(x) 1 2 1.57080 -0.90186
 arcsin(x) -3 -2 -1.57080 1.55795
 arcsin(x) 3/2 5/2 1.57080 -1.30011
