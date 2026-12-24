@@ -2,7 +2,7 @@
 // The engine publisher (scripts/engine-publish.mjs) and its S3 signer (scripts/engine-s3.mjs): AWS's published
 // signature example; a new engine (lib objects, its files, its manifest LAST, read back); another manifest or a lib
 // object of another size refuses before ANY write; an engine already published only gets its missing lib objects; an
-// unclear GET stops; a HEAD without a length (R2's compressed answer, Nov 22 2026) is settled by the object's sha256;
+// unclear GET stops; two engines published at once, sharing lib objects; a HEAD without a length (R2's compressed answer, Nov 22 2026) is settled by the object's sha256;
 // reads ask for the stored bytes, unsigned; validation refuses a tampered file, a symlink, an unsafe key, a bad id;
 // the environment.
 //   node --test scripts/test-engine-publish.mjs
@@ -31,8 +31,8 @@ test("s3: AWS's published GET example signs to its published signature", () => {
 });
 
 const ID = "0123456789abcdef0123";
-function engineDir(files) {
-  const rel = `e${n++}`, man = { id: ID, files: {} };
+function engineDir(files, id = ID) {
+  const rel = `e${n++}`, man = { id, files: {} };
   for (const [f, data] of Object.entries(files)) {
     put(join(rel, f), data);
     man.files[f] = { size: Buffer.byteLength(data), sha256: sha(data), headers: { "Content-Type": "application/octet-stream" } };
@@ -46,7 +46,12 @@ function fakeS3(objects = new Map()) {
     log, objects,
     async head(k) { log.push(["HEAD", k]); return objects.has(k) ? { status: 200, size: objects.get(k).length } : { status: 404, size: null }; },
     async get(k) { log.push(["GET", k]); return objects.has(k) ? { status: 200, body: objects.get(k) } : { status: 404, body: null }; },
-    async put(k, b) { log.push(["PUT", k]); objects.set(k, Buffer.from(b)); return { status: 200 }; },
+    async put(k, b, _type, { onlyIfAbsent = false } = {}) {
+      log.push(["PUT", k]);
+      if (onlyIfAbsent && objects.has(k)) return { status: 412 };
+      objects.set(k, Buffer.from(b));
+      return { status: 200 };
+    },
   };
 }
 const quiet = () => {};
@@ -107,6 +112,119 @@ test("publish: already published with this manifest: only missing lib objects", 
   const s3 = fakeS3(new Map([[`engine/${ID}/manifest.json`, readFileSync(join(dir, "manifest.json"))]]));
   await publishEngine({ dir, s3, log: quiet });
   assert.deepEqual(s3.log.filter(([m]) => m === "PUT").map(([, k]) => k).sort(), ["lib/a.chunk", `lib/tzdata/${"f".repeat(64)}.tzif`]);
+});
+// (several publishes at once, .github/workflows/engine-publish.yml: every request takes a turn of its own, in an order the
+// seed picks; a write to a key another write is still on is answered 429, as R2 does.  `writes`: how often each was written)
+function busyS3(seed) {
+  let x = seed;
+  const rnd = (k) => (x = (Math.imul(x, 1103515245) + 12345) >>> 0, (x >>> 16) % k);
+  const objects = new Map(), writing = new Set(), writes = new Map(), statuses = new Map();
+  const turns = async () => { for (let i = rnd(6); i >= 0; i--) await new Promise((r) => setImmediate(r)); };
+  const s3 = {
+    async head(k) { await turns(); return objects.has(k) ? { status: 200, size: objects.get(k).length } : { status: 404, size: null }; },
+    async get(k) { await turns(); return objects.has(k) ? { status: 200, body: objects.get(k) } : { status: 404, body: null }; },
+    async put(k, b, _type, { onlyIfAbsent = false } = {}) {
+      const answer = (status) => { statuses.set(status, (statuses.get(status) ?? 0) + 1); return { status }; };
+      await turns();
+      if (writing.has(k)) return answer(429);
+      if (onlyIfAbsent && objects.has(k)) return answer(412);
+      writing.add(k);
+      await turns();
+      const m = /^engine\/([0-9a-f]{20})\/manifest\.json$/.exec(k);
+      // (the manifest last: everything it names is there as it is written)
+      if (m) for (const f of Object.keys(JSON.parse(b.toString()).files)) assert.ok(objects.has(f.startsWith("lib/tzdata/") ? f : `engine/${m[1]}/${f}`), `${f} before its manifest`);
+      objects.set(k, Buffer.from(b));
+      writes.set(k, (writes.get(k) ?? 0) + 1);
+      writing.delete(k);
+      return answer(200);
+    },
+  };
+  return { s3, objects, writes, statuses };
+}
+const nap = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+const OTHER = "fedcba98765432100123";
+test("publish: two engines sharing lib objects, at once: both whole, each shared object written once", async () => {
+  const shared = Object.fromEntries([..."abcdefgh"].map((c) => [`lib/${c}.chunk`, c.repeat(9)]));
+  const a = engineDir({ ...FILES, ...shared, "worker.js": "one" }), b = engineDir({ ...FILES, ...shared, "worker.js": "two" }, OTHER);
+  const seen = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const t = busyS3(seed);
+    const rs = await Promise.all([a, b].map(({ dir }) => publishEngine({ dir, s3: t.s3, log: quiet, sleep: nap })));
+    for (const { dir, man } of [a, b]) {
+      assert.deepEqual(t.objects.get(`engine/${man.id}/manifest.json`), readFileSync(join(dir, "manifest.json")));
+      for (const f of Object.keys(man.files)) assert.equal(sha(t.objects.get(f.startsWith("lib/tzdata/") ? f : `engine/${man.id}/${f}`)), man.files[f].sha256, `${seed} ${f}`);
+    }
+    for (const [k, times] of t.writes) assert.equal(times, 1, `${seed}: ${k} written ${times} times`);
+    assert.equal(rs[0].uploaded + rs[1].uploaded, t.writes.size, "each counts what it wrote");
+    for (const s of t.statuses.keys()) seen.add(s);
+  }
+  assert.deepEqual([...seen].sort(), [200, 412, 429], "the orders tried include both kinds of meeting");
+});
+// (a publisher from before this one, still under way as the workflow changes: it writes without a condition and stops at the
+// first answer that isn't 200.  It may fail, with no manifest; the one beside it never does)
+test("publish: beside an older publisher sharing lib objects: this engine is whole; the older one's is whole or not served", async () => {
+  const shared = Object.fromEntries([..."abcdefgh"].map((c) => [`lib/${c}.chunk`, c.repeat(9)]));
+  const a = engineDir({ ...FILES, ...shared, "worker.js": "one" }), b = engineDir({ ...FILES, ...shared, "worker.js": "two" }, OTHER);
+  let stopped = 0;
+  const older = async (s3) => {
+    const put = async (k, bytes) => { const r = await s3.put(k, bytes); if (r.status !== 200) throw new Error(`PUT ${k}: ${r.status}`); };
+    const lib = Object.keys(b.man.files).filter((f) => f.startsWith("lib/")), want = [];
+    for (const f of lib) if ((await s3.head(f)).status === 404) want.push(f);
+    for (const f of want) await put(f, readFileSync(join(b.dir, f)));
+    for (const f of Object.keys(b.man.files)) if (!f.startsWith("lib/tzdata/")) await put(`engine/${OTHER}/${f}`, readFileSync(join(b.dir, f)));
+    await put(`engine/${OTHER}/manifest.json`, readFileSync(join(b.dir, "manifest.json")));
+  };
+  for (let seed = 1; seed <= 200; seed++) {
+    const t = busyS3(seed);
+    const [, old] = await Promise.allSettled([publishEngine({ dir: a.dir, s3: t.s3, log: quiet, sleep: nap }).catch((e) => assert.fail(`${seed}: ${e.message}`)), older(t.s3)]).then((rs) => { if (rs[0].status === "rejected") throw rs[0].reason; return rs; });
+    if (old.status === "rejected") { stopped++; assert.match(old.reason.message, /^PUT lib\/.*: 429$/); }
+    assert.equal(t.objects.has(`engine/${OTHER}/manifest.json`), old.status === "fulfilled");
+    for (const { man } of old.status === "fulfilled" ? [a, b] : [a]) for (const f of Object.keys(man.files)) assert.equal(sha(t.objects.get(f.startsWith("lib/tzdata/") ? f : `engine/${man.id}/${f}`)), man.files[f].sha256, `${seed} ${f}`);
+  }
+  assert.ok(stopped > 0, "the orders tried include the older one stopped by a 429: why the workflow runs its own commit's publisher");
+});
+test("publish: the same engine again, right after: nothing written; its manifest is the last thing the first one wrote", async () => {
+  const { dir } = engineDir(FILES), t = busyS3(7);
+  await publishEngine({ dir, s3: t.s3, log: quiet, sleep: nap });
+  const before = [...t.writes];
+  assert.equal(before.at(-1)[0], `engine/${ID}/manifest.json`);
+  assert.equal((await publishEngine({ dir, s3: t.s3, log: quiet, sleep: nap })).uploaded, 0);
+  assert.deepEqual([...t.writes], before);
+});
+// (the workflow's group keeps this from happening; should it, one may fail on R2's 429, and nothing half there is served)
+test("publish: the same engine twice at once: a manifest is there only with every file it names", async () => {
+  const { dir, man } = engineDir(FILES);
+  let served = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const t = busyS3(seed);
+    const rs = await Promise.allSettled([0, 1].map(() => publishEngine({ dir, s3: t.s3, log: quiet, sleep: nap })));
+    for (const r of rs) if (r.status === "rejected") assert.match(r.reason.message, /^PUT engine\/.*: 429$/, String(seed));
+    if (!t.objects.has(`engine/${ID}/manifest.json`)) continue;
+    served++;
+    for (const f of Object.keys(man.files)) assert.equal(sha(t.objects.get(f.startsWith("lib/tzdata/") ? f : `engine/${ID}/${f}`)), man.files[f].sha256, `${seed} ${f}`);
+  }
+  assert.ok(served > 100, `${served} of 200 served`);
+});
+test("publish: a lib object another publish put meanwhile with other bytes refuses, and no manifest is written", async () => {
+  const { dir } = engineDir(FILES), s3 = fakeS3(), put0 = s3.put;
+  s3.put = async (k, ...a) => { if (k === "lib/a.chunk") s3.objects.set(k, Buffer.from("bbbb")); return put0(k, ...a); };
+  await assert.rejects(publishEngine({ dir, s3, log: quiet, sleep: nap }), /meanwhile with ANOTHER content/);
+  assert.equal(s3.objects.get("lib/a.chunk").toString(), "bbbb");
+  assert.ok(!s3.objects.has(`engine/${ID}/manifest.json`));
+});
+test("publish: a lib object's PUT answered 429: again while nothing is there, five times at most", async () => {
+  const run = async (fails) => {
+    const { dir } = engineDir(FILES), s3 = fakeS3(), put0 = s3.put, naps = [];
+    let left = fails;
+    s3.put = async (k, ...a) => (k === "lib/a.chunk" && left-- > 0 ? { status: 429 } : put0(k, ...a));
+    return { naps, s3, done: publishEngine({ dir, s3, log: quiet, sleep: async (ms) => { naps.push(ms); } }) };
+  };
+  const ok = await run(4);
+  await ok.done;
+  assert.deepEqual(ok.naps, [1000, 2000, 3000, 4000]);
+  const bad = await run(5);
+  await assert.rejects(bad.done, /PUT lib\/a\.chunk: 429, 5 times/);
+  assert.ok(!bad.s3.objects.has(`engine/${ID}/manifest.json`));
 });
 test("publish: a GET that is neither 200 nor 404, or a PUT that isn't 200, stops", async () => {
   const a = engineDir(FILES), s3 = fakeS3();

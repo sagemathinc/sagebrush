@@ -367,20 +367,6 @@
     ]
   },
   {
-    "name": "sscanf",
-    "kind": "function",
-    "signature": "A = sscanf(str, formatSpec)",
-    "summary": "Reads formatted numbers from text.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "str2double(strsplit(str)) for numbers separated by spaces or another delimiter; regexp with 'tokens' for other layouts.",
-    "tags": [
-      "text",
-      "strings"
-    ]
-  },
-  {
     "name": "sym",
     "kind": "function",
     "signature": "x = sym('x')",

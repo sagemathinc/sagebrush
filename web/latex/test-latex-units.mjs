@@ -20,8 +20,9 @@ import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs"
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
 import { PMap } from "./core/pmap.mjs";
-import { setKatex, installTables, render, installBeamer, installExam, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, render, installBeamer, installExam, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as figuresCode from "./engine/figures.mjs";
@@ -1267,6 +1268,60 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
+  // (\[..\] with a \tag: the same; a \label after it is the section's, and so is one in $$..$$, which has no \tag in LaTeX)
+  const tagged = (o, c) => tdoc("\\section{S}" + o + "x\\tag{Z}\\label{e}" + c + "\\label{s}\nSee \\ref{e}, \\eqref{e}, \\ref{s}.");
+  check("tag-in-bracket-display", tagged("\\[", "\\]").startsWith("See Z, (Z), 1."), tagged("\\[", "\\]"));
+  check("tag-in-dollars-is-not-a-label", tagged("$$", "$$").startsWith("See 1, (1), 1."), tagged("$$", "$$"));
+  const brk = tdoc("\\begin{equation*}\\begin{aligned}a\\\\tag{b}\\end{aligned}\\tag{Z}\\label{e}\\end{equation*}\nSee \\ref{e}.");
+  check("tag-not-after-a-line-break", brk.startsWith("See Z."), brk);
+  // (Codex round 1 of #23016, each text pdflatex's: a footnote's label in the display is the footnote's; a longer command
+  //  isn't \tag; an unbraced tag makes a label in align, gather and multline alone; \theequation in a tag; its spaces)
+  for (const [n, b, want] of [
+    ["footnote-label", "\\section{S}\\[x\\footnote{Note\\label{f}}\\tag{Z}\\label{e}\\]See \\ref{f}, \\eqref{e}.", "See 1, (Z)."],
+    ["second-footnote-label", "\\section{S}Q\\footnote{q}\\begin{equation}x\\footnote{Note\\label{f}}\\tag{Z}\\label{e}\\end{equation}See \\ref{f}, \\eqref{e}.", "See 2, (Z)."],
+    ["only-a-footnote-label", "\\begin{equation*}x\\footnote{Note\\label{e}}\\tag{Z}\\end{equation*}See \\ref{e}.", "See 1."],
+    ["longer-name", "\\[\\tagger(x)\\tag{Z}\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See Z, (Z)."],
+    ["unbraced", "\\[x\\tag Z\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See ??, (??)."],
+    ["unbraced-equation", "\\begin{equation}x\\tag Z\\label{e}\\end{equation}See \\ref{e}.", "See ??."],
+    ["unbraced-gather", "\\begin{gather}x\\tag Z\\label{e}\\end{gather}See \\ref{e}.", "See Z."],
+    ["theequation", "\\begin{equation}a\\end{equation}\\[x\\tag{\\theequation}\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See 1, (1)."],
+    ["theequation-numbered", "\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation a}\\label{e}\\end{equation}\\begin{equation}c\\label{c}\\end{equation}See \\ref{e}, \\ref{c}.", "See 1a, 2."],
+    ["theequation-align", "\\begin{align}p\\\\x\\tag{\\theequation'}\\label{e}\\end{align}See \\ref{e}.", "See 1’."],
+    ["alph-equation", "\\setcounter{equation}{2}\\[x\\tag{\\alph{equation}}\\label{e}\\]See \\ref{e}.", "See b."],
+    ["forward-in-a-tag", "See $\\eqref{e}$. \\[x\\tag{\\ref{a}a}\\label{e}\\]\\begin{equation}y\\label{a}\\end{equation} Then \\eqref{e}.", "See (1a)."],
+    ["forward-cite-in-a-tag", "See $\\eqref{e}$. \\[x\\tag{A\\cite{k}}\\label{e}\\] Then.\\begin{thebibliography}{9}\\bibitem{k}K\\end{thebibliography}", "See (A[1])."],
+  ]) { const t = tdoc(b, "\\DeclareMathOperator{\\tagger}{tag}"); check("tag-" + n, t.startsWith(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  // (\numberthis and its like: the counter's change inside the formula, then the tag)
+  const nt = (c) => "\\newcommand\\numberthis{" + c + "\\tag{\\theequation}}\\begin{equation}z\\end{equation}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{a}\\\\e&=f\\\\g&=h\\numberthis\\label{b}\\end{align*}\\begin{equation}y\\label{c}\\end{equation}\\[u\\numberthis\\label{d}\\]\\[\\setcounter{equation}{8}k\\tag{\\theequation}\\label{f}\\]See \\ref{a}, \\ref{b}, \\ref{c}, \\ref{d}, \\ref{f}.";
+  for (const [n, c] of [["addtocounter", "\\addtocounter{equation}{1}"], ["stepcounter", "\\stepcounter{equation}"], ["refstepcounter", "\\refstepcounter{equation}"]]) { const t = tdoc(nt(c)); check("tag-numberthis-" + n, t.startsWith("See 2, 3, 4, 5, 8."), t); }
+  // (Codex round 2: \theequation in a tag has the section or chapter the equations are numbered within, a document's own
+  //  \arabic{equation} hasn't; each text pdflatex's)
+  {
+    const wdoc = (cls, pre, body) => { const h = shown(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("")); return h.slice(h.lastIndexOf("See ")).split(".}")[0]; };
+    const nw = "\\numberwithin{equation}{section}", end = "\\begin{equation}y\\label{f}\\end{equation}\nSee \\eqref{e}, \\eqref{f}.";
+    for (const [n, cls, pre, body, want] of [
+      ["section", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-refstep", "article", nw, "\\section{S}\\[x\\refstepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-numberthis", "article", nw + "\\newcommand\\numberthis{\\addtocounter{equation}{1}\\tag{\\theequation}}", "\\section{S}\\section{T}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{e}\\end{align*}" + end, "See (2.1), (2.2)."],
+      ["section-prime", "article", nw, "\\section{S}\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation$'$}\\label{e}\\end{equation}" + end, "(1.2)."],
+      ["section-arabic", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\arabic{equation}}\\label{e}\\]" + end, "See (1), (1.2)."],
+      ["own-format", "article", "\\renewcommand{\\theequation}{E\\arabic{equation}}", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]\nSee \\eqref{e}.", "See (E1)."],
+      ["chapter", "book", "", "\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["before-a-chapter", "book", "", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1), (2)."],
+      ["appendix", "book", "", "\\appendix\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (A.1), (A.2)."],
+    ]) { const t = wdoc(cls, pre, body); check("tag-theequation-" + n, t.includes(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  }
+  // (a footnote in a formula: the mark there, after a superscript too, its text at the foot, the next one's number)
+  const fnm = new Engine().update("\\documentclass{article}\\begin{document}$x^2\\footnote{Two $y\\footnote{In}$ $z$.}+\\text{w\\footnote{Tx}}$ C\\footnote{Six}\\end{document}").chunks.join("");
+  check("footnote-in-math", !fnm.includes("katex-error") && ["Two ", "In", "Tx", "Six"].every((x) => fnm.slice(fnm.indexOf('<div class="footnotes">')).includes("</sup> " + x)) && !fnm.slice(0, fnm.indexOf('<div class="footnotes">')).includes("Tx") && />4<\/a><\/sup>/.test(fnm), fnm.replace(/<math[^]*?<\/math>/g, "").slice(-900));
+  const sp = tdoc("\\[x\\tag{ Z }\\label{e}\\]See [\\ref{e}], \\eqref{e}.").replace(/\u00a0/g, " ");
+  check("tag-spaces", sp.startsWith("See [ Z ], ( Z )."), sp.slice(0, 60));
+  // (the labels a tag looks at are its display's only: thousands of displays in a document with as many labels)
+  {
+    const big = (n) => { const t = "\\documentclass{article}\\usepackage{amsmath}\\begin{document}" + Array.from({ length: n }, (_, i) => "\\label{l" + i + "}T \\[x\\]\n\n").join("") + "\\end{document}"; new Engine().update(t, { cold: true }); const t0 = performance.now(); new Engine().update(t, { cold: true }); return performance.now() - t0; };
+    const a = Math.min(big(1000), big(1000)), b = Math.min(big(4000), big(4000));
+    check("displays-linear-in-labels", b < 12 * a + 200, { a, b });
+  }
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
@@ -1940,6 +1995,84 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("the-of-the-page-register-is-said", !/Page \d|Q \d/.test(txt(pg)) && pg.problems.some((p) => p.name === "count") && pg.problems.some((p) => p.name === "mypage"), [txt(pg)]);
     check("spacefactor-reads-are-said", /42\.$/.test(txt(a)) && a.problems.some((p) => p.name === "spacefactor") && b.problems.some((p) => p.name === "spacefactor"), [txt(a), txt(b)]);
   }
+  // (a rule as wide as the line, a length of the document's own, a sum of lengths: pdflatex's \the\wd of each; the text is
+  //  345pt wide there, 100% here)
+  {
+    const css = (pre, b, cls = "article") => { const r = new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }); return [...r.chunks.join("").matchAll(/style="(?:display:inline-block;position:relative;)?(?:width|bottom|height):([^;"]+(?:;height:[^;"]*%?)?)/g)].map((m) => m[1].replace(/;height:(?:1\.00pt|1\.000ex|0\.40pt|1\.00ex)$/, "")).join(" ") + (r.problems.length ? " " + r.problems.map((p) => p.name).join() : ""); };
+    const N = "\\newlength{\\tw}\\setlength{\\tw}{200pt}", N20 = "\\newlength{\\tw}\\setlength{\\tw}{20pt}", U = "\\rule{\\tw}{1pt}", bad = [];
+    for (const [pre, b, want, cls] of [
+      ["", "\\rule{\\linewidth}{1ex}\\rule{\\textwidth}{0.4pt}\\rule{\\columnwidth}{1pt}\\rule{0.5\\linewidth}{1pt}", "100.00% 100.00% 100.00% 50.00%"],
+      ["", "\\begin{frame}\\rule{\\linewidth}{1ex}\\end{frame}", "100.00%", "beamer"],
+      [N, U + "\\rule{.5\\tw}{1pt}\\hspace{\\tw}\\raisebox{.1\\tw}{a}\\makebox[\\tw]{a}", "200.00pt 100.00pt 200.00pt 20.00pt 200.00pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.8\\textwidth}", U + "\\rule{.5\\tw}{1pt}", "80.00% 40.00%"],
+      ["\\newlength{\\ta}\\newlength{\\tb}\\setlength{\\ta}{2cm}\\setlength{\\tb}{3\\ta}\\addtolength{\\tb}{1cm}\\addtolength{\\tb}{-\\ta}", "\\rule{\\tb}{1pt}", "142.26pt"],
+      ["\\newlength{\\tw}", U, "0.00pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{10pt}", "{\\setlength{\\tw}{20pt}" + U + "}" + U, "20.00pt 10.00pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{10pt plus 2pt}", U, "10.00pt"],
+      ["\\usepackage{calc}\\newlength{\\tw}\\setlength{\\tw}{\\textwidth-2cm}", U + "\\rule{\\linewidth-1cm}{1pt}", "calc(100.00% + -56.91pt) calc(100.00% + -28.45pt) calc"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{\\dimexpr\\textwidth-2cm\\relax}", U, "calc(100.00% + -56.91pt)"],
+      ["\\usepackage{tabularx}" + N, "\\begin{tabularx}{\\tw}{XX}a & b\\end{tabularx}", "200.00pt 50.00% 50.00%"],
+      [N, "\\begin{minipage}{\\tw}a\\end{minipage}\\parbox{.5\\tw}{a}", "200.00pt 100.00pt"],
+      ["\\usepackage{graphicx}" + N, "\\includegraphics[width=\\textwidth]{a}\\includegraphics[width=\\tw]{a}", "100.00% 200.00pt"],
+      // (a length measured from text, and one of LaTeX's the preview doesn't keep: said)
+      ["\\newlength{\\tw}", "\\settowidth{\\tw}{abc}" + U, "0 settowidth"],
+      ["", "\\rule{\\parindent}{1pt}", "0 parindent"],
+      // (a share of the line less some of LaTeX's own lengths, set or not; pandoc's columns; a term over a number)
+      ["\\usepackage{calc}", "\\parbox{0.3\\textwidth-2\\tabcolsep}{a}\\parbox{\\dimexpr0.48\\textwidth-\\fboxsep-\\fboxrule\\relax}{a}{\\setlength{\\tabcolsep}{4pt}\\rule{\\tabcolsep}{1pt}}\\rule{\\tabcolsep}{1pt}", "calc(30.00% + -12.00pt) calc(48.00% + -3.40pt) 4.00pt 6.00pt calc"],
+      ["\\usepackage{calc,array}", "\\begin{tabular}{@{}p{(\\columnwidth - 2\\tabcolsep) * \\real{0.5000}}@{}}a\\end{tabular}\\rule{\\linewidth/4}{1pt}\\rule{2cm*3}{1pt}", "calc(50.00% + -6.00pt) 25.00% 170.72pt calc"],
+      ["\\usepackage{calc}", "\\parbox{0.3\\textwidth-\\parindent}{a}", "30.00% calc"],
+      // (in the box it sized, a length is as wide as the box; \linewidth there is the box's)
+      ["\\newlength{\\tw}\\setlength{\\tw}{.5\\textwidth}", "\\begin{minipage}{\\tw}" + U + "\\rule{\\linewidth}{1pt}\\setlength{\\tw}{.5\\linewidth}" + U + "\\end{minipage}" + U, "50.00% 100.00% 100.00% 50.00% 50.00%"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.4\\textwidth}", "\\begin{tabular}{p{\\tw}}" + U + "\\end{tabular}\\parbox{.5\\tw}{\\rule{.25\\tw}{1pt}}", "calc(40.00% + 1.000em) 100.00% 100.00% 20.00% 50.00%"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.25\\textwidth}", "\\begin{frame}\\begin{columns}\\column{.5\\textwidth}" + U + "\\end{columns}\\end{frame}", "50.00% 50.00%", "beamer"],
+      // (TeX's assignments, \newdimen, a length in \kern and \hskip; a group's end; a length made in a group is made everywhere)
+      ["\\newlength{\\tw}\\tw=5cm", "\\parbox{\\tw}{a}\\tw 40pt " + U + "\\kern.5\\tw\\hskip\\tw b", "142.26pt 40.00pt 20.00pt 40.00pt"],
+      ["\\newdimen\\tw\\tw=30pt", U, "30.00pt"],
+      ["\\newdimen\\tw\\tw=\\textwidth\\advance\\tw by -2cm", U + "\\divide\\tw by 2" + U + "\\multiply\\tw 2" + U + "\\advance\\tw 1pt" + U, "calc(100.00% + -56.91pt) calc(50.00% + -28.45pt) calc(100.00% + -56.91pt) calc(100.00% + -55.91pt)"],
+      ["", "\\count255=3\\advance\\count255 by 2 \\ifnum\\count255=5 \\rule{5pt}{1pt}\\fi\\advance\\parindent by 5pt\\rule{1pt}{1pt}", "5.00pt 1.00pt"],
+      [N, "\\begingroup\\setlength{\\tw}{20pt}" + U + "\\endgroup" + U, "20.00pt 200.00pt"],
+      ["", "{\\newlength{\\tw}\\setlength{\\tw}{5pt}}\\setlength{\\tw}{7pt}" + U, "7.00pt"],
+      // (Codex's round 1 of #22894, each as pdflatex measures it, the line 345pt: \multiply's number read to its end and no
+      //  further, signed or a counter's; nested expressions, and a part of one; a decimal comma, units in capitals, true,
+      //  dd and cc; a \glueexpr's terms after a stretch; em by the size it was set in; a height a share of the line)
+      [N20, "\\multiply\\tw by -2\\relax\\rule{-\\tw}{1pt}\\divide\\tw by +2 \\rule{-\\tw}{1pt}\\count255=3\\relax\\multiply\\tw by \\count255\\relax\\rule{-\\tw}{1pt}", "40.00pt 20.00pt 60.00pt"],
+      [N20, "\\setlength{\\tw}{\\dimexpr40pt-\\dimexpr20pt-5pt\\relax\\relax}" + U + "\\tw=20pt\\rule{.5\\dimexpr\\tw-4pt\\relax}{1pt}", "25.00pt 8.00pt"],
+      [N20, ["1,5cm", "10PT", "10truept", "10 true pt", "10dd", "2cc", "- -3pt"].map((x) => "\\tw=" + x + "\\relax" + U).join(""), "42.68pt 10.00pt 10.00pt 10.00pt 10.70pt 25.68pt 3.00pt"],
+      [N20, "\\setlength{\\tw}{\\glueexpr10pt plus 1pt + 5pt\\relax}" + U, "15.00pt"],
+      [N20, "\\setlength{\\tw}{2em}" + U + "{\\Huge" + U + "}{\\Huge\\setlength{\\tw}{1em}" + U + "}", "2.000em 0.803em 1.000em"],
+      [N20, "\\setlength{\\tw}{.5\\linewidth}\\rule{\\tw}{\\tw}\\rule{1pt}{.1\\linewidth}", "50.00%;height:172.50pt 1.00pt;height:34.50pt"],
+      // (a box its width: \minipage's less a part, \makebox's, a lone X column's; one as wide as its text)
+      [N20, "\\setlength{\\tw}{\\dimexpr\\linewidth-10pt\\relax}\\begin{minipage}{\\tw}" + U + "\\end{minipage}", "calc(100.00% + -10.00pt) 100.00%"],
+      [N20, "\\setlength{\\tw}{.5\\linewidth}\\makebox[\\tw]{" + U + "}\\fbox{" + U + "}", "50.00% 100.00% 172.50pt"],
+      ["\\usepackage{tabularx}" + N20, "\\setlength{\\tw}{.5\\linewidth}\\begin{tabularx}{\\tw}{@{}X@{}}" + U + "\\end{tabularx}", "50.00% 100.00% 100.00%"],
+      // (a name with fil in it; what a measuring command leaves unknown, said by its own name)
+      // (a word or a box wider than its column: the columns their shares and the rules their lengths, the table not sized; a
+      //  share of a column whose width isn't known; without a length of its own, a table as before)
+      ["\\newlength{\\tw}\\setlength{\\tw}{.05\\linewidth}", "\\begin{tabular}{p{\\tw}}incomprehensibilities\\\\" + U + "\\end{tabular}", "5.00% 5.00% 17.25pt"],
+      ["\\newlength{\\tw}\\setlength{\\tw}{.1\\linewidth}", "\\begin{tabular}{p{\\tw}}\\mbox{a rather long box}\\\\" + U + "\\end{tabular}", "10.00% 10.00% 34.50pt"],
+      ["\\usepackage{tabularx}\\newlength{\\tw}", "\\begin{tabularx}{\\linewidth}{lX}A&\\setlength{\\tw}{.4\\linewidth}" + U + "\\end{tabularx}", "100.00% 0 100.00% 40.00%"],
+      ["\\usepackage{tabularx}", "\\begin{tabular}{p{.4\\linewidth}}\\rule{\\linewidth}{1pt}\\end{tabular}", "40.00% 138.00pt"],
+      ["\\newlength{\\filter}\\setlength{\\filter}{20pt}", "A\\kern\\filter B\\hskip\\filter C", "20.00pt 20.00pt"],
+      [N20, "\\settoheight{\\tw}{X}" + U, "0 settoheight"], [N20, "\\settodepth{\\tw}{g}" + U, "0 settodepth"],
+      // (one that can't be read: \setlength said, not \settowidth)
+      ["\\newlength{\\tw}\\setlength{\\tw}{\\parindent}", U, "0 setlength"],
+    ]) { const got = css(pre, b, cls); if (got !== want) bad.push([pre + b, got, want]); }
+    check("lengths-named-relative-and-summed", !bad.length, bad);
+    // (what a length's command leaves of the text around it, as pdflatex prints it)
+    const text = (b) => new Engine().update("\\documentclass{article}\n" + N20 + "\\newskip\\gaplen\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").trim(), badt = [];
+    for (const [b, want] of [["A\\multiply\\tw by 2. B", "A. B"], ["A\\multiply\\tw by 2 B", "AB"], ["\\the\\tw=10pt\\relax,\\the\\tw", "20.0pt=10pt,20.0pt"], ["\\tw=.1pt\\the\\tw\\divide\\tw 3 /\\the\\tw\\tw=-1.5cm/\\the\\tw", "0.1pt/0.03333pt/-42.67912pt"],
+      ["A\\gaplen=10pt plus 2pt minus 1pt\\relax B", "AB"], ["A\\advance\\gaplen by 1pt plus 2fil\\relax B", "AB"], ["A\\setlength{\\tw}{3pt}\\tw=4pt plus 1pt B", "AB"], ["\\newdimen\\dd A\\dd=4pt plus 1pt B", "Aplus 1pt B"],
+      // (\global: past its group, in the order they are set)
+      ["{\\global\\advance\\tw by 5pt}\\the\\tw", "25.0pt"], ["{\\global\\tw=7pt}\\the\\tw", "7.0pt"], ["{\\global\\multiply\\tw by 3 }\\the\\tw", "60.0pt"], ["{\\global\\setlength\\tw{3pt}\\tw=1pt\\relax\\the\\tw}/\\the\\tw", "1.0pt/3.0pt"],
+      ["{\\global\\tw=7pt}{\\tw=1pt }\\the\\tw\\tw=2pt /\\the\\tw{\\tw=5pt \\def\\x{in}}/\\the\\tw", "7.0pt/2.0pt/2.0pt"], ["\\def\\x{out}{\\global\\tw=7pt \\def\\x{in}\\tw=9pt}\\x/\\the\\tw", "out/7.0pt"]]) { const got = text(b); if (got !== want) badt.push([b, got, want]); }
+    check("lengths-leave-the-text-around-them", !badt.length, badt);
+    // (one of TeX's own changed in a formula is no part of it, in the text neither)
+    { const h = new Engine().update("\\documentclass{article}\n\\begin{document}\nA $x{\\advance\\lineskip 2pt}y$ B\\advance\\unknownlen C\n\\end{document}\n", { cold: true }).chunks.join(""); check("lengths-in-a-formula", !/advance|lineskip|unknownlen/.test(h) && /BC/.test(h.replace(/<[^>]+>/g, "")), h.slice(0, 600)); }
+    const t0 = performance.now(); css("\\newlength{\\tw}", "\\setlength{\\tw}{" + "1".repeat(200000) + "}\\rule{" + "(".repeat(200000) + "1pt}{1pt}\\rule{" + "1".repeat(200000) + "\\tw}{1pt}");
+    check("lengths-long-input-bounded", performance.now() - t0 < 4000, performance.now() - t0);
+    const c = new Engine().update("\\documentclass{article}\n\\usepackage{xcolor}\n\\begin{document}\n\\textcolor{red}{a}\\colorbox{red!50}{b}\\textcolor{blue!50!red}{c}\\textcolor{purple}{d}\n\\end{document}\n", { cold: true }).chunks.join("");
+    check("xcolor-base-colours", ["#f00", "rgb(255,128,128)", "rgb(128,0,128)", "#bf0040"].every((x) => c.includes(x)), c);
+  }
   // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after, either one empty and left
   //  out; a single note is the one after; under natbib \cite takes two as well; a class that loads natbib (revtex4-2) the
   //  same. Each line pdflatex's, natbib's numbers; before, the second note was read as the key: "[?, see]p. 5]k.")
@@ -2302,6 +2435,54 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
       check(name, t.endsWith(want) && !r.problems.some((p) => /url|href/.test(p.name)), [t, r.problems.map((p) => p.kind + ":" + p.name)]);
     }
+  }
+  // (url's \path, \Url, \urldef and \DeclareUrlCommand and hyperref's \nolinkurl: the address as written, "%" no comment;
+  //  each line pdflatex's. Without the packages \path is no command, and said; TikZ's own in a picture stays its own)
+  {
+    const run = (pk, b) => { const r = new Engine().update("\\documentclass{article}" + (pk && "\\usepackage{" + pk + "}") + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }); return [r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim(), r.problems.map((p) => p.kind + ":" + p.name).join()]; };
+    for (const [pk, b, want] of [
+      ["url", "A \\path{src/a_b%c#d.txt} B", "A src/a_b%c#d.txt B"],
+      ["url", "A \\path|C:\\a_b| B", "A C:\\a_b B"],
+      ["url", "A \\path+a{b+ B", "A a{b B"],
+      ["hyperref", "A \\path|a%b| \\path{src/a_b~c.txt} B", "A a%b src/a_b~c.txt B"],
+      ["url", "\\path{a\\_b} \\path{a\\b} \\path{a b c} B", "a\\_b a\\b abc B"],
+      ["url", "A\\footnote{\\path{x\\y_z}} B", "A 1 B 1 x\\y_z"],
+      ["hyperref", "A \\nolinkurl{a_b%c#d} \\nolinkurl{a\\_b\\%c} B", "A a_b%c#d a_b%c B"],
+      ["url", "\\urldef{\\myurl}\\url{http://a.b/c%d_e}A \\myurl\\ B", "A http://a.b/c%d_e B"],
+      ["url", "\\urldef\\myurl\\path{a_b%c}A\\footnote{See \\myurl.} B", "A 1 B 1 See a_b%c."],
+      ["url", "\\urldef{\\a}\\path|a%b_c|\\a B", "a%b_c B"],
+      ["url", "\\DeclareUrlCommand\\email{\\urlstyle{rm}}A \\email{a_b@c.d} \\email|a%b| B", "A a_b@c.d a%b B"],
+      ["url", "\\DeclareUrlCommand\\p{\\def\\x{in}}\\def\\x{out}\\p{c} \\x", "c out"],
+      ["url", "\\path{C:\\d\\} B", "C:\\d\\ B"],
+      ["url", "\\DeclareUrlCommand\\q{Q:}\\q{c} B", "Q: c B"],
+      ["url", "\\newcommand{\\email}{\\begingroup\\urlstyle{rm}\\Url}A \\email{a_b%c@d} B", "A a_b%c@d B"],
+      ["url", "A \\url(a%b( B", "A a%b B"],
+      ["hyperref", "A {\\catcode37=12 \\nolinkurl{test}} B %hidden", "A test B"],
+      ["url", "{\\catcode37=12 \\url{x} \\path{y}} A %hidden", "x y A"],
+      ["url", "\\urldef{\\site}{\\url}{a%b}A \\site{} B", "A a%b B"],
+      ["hyperref", "\\def\\base{one}\\urldef{\\site}\\url{\\base/a}\\def\\base{two}A \\site{} B", "A one/a B"],
+      ["hyperref", "\\urldef{\\site}\\nolinkurl{a\\%b}A \\site{} B", "A a%b B"],
+      ["url", "\\urldef{\\site}\\path{a##b###c}A \\site{} \\path{a##b} B", "A a#b##c a##b B"],
+      ["url", "A \\path~a%b~ \\path(c%d( \\path[e%f[ \\path^g%h^ \\path xi%jx B", "A a%b c%d e%f g%h i%j B"],
+      ["url", "\\DeclareUrlCommand\\f{}A \\f~a%b~ \\f_c%d_ B", "A a%b c%d B"],
+      ["url", "\\newcommand\\file[1]{\\path|#1|}A \\file{a_b} \\textbf{\\path|x_y| z} B", "A a_b x_y z B"],
+      ["url", "\\newcommand\\g[1]{\\url|#1|}A \\g{a/b} B", "A a/b B"],
+      ["hyperref", "\\let\\showme\\nolinkurl A \\showme{a%b} B", "A a%b B"],
+      ["hyperref", "A \\nolinkurl{a b c} \\nolinkurl{a##b} \\nolinkurl{a\\\\b} B", "A abc a#b a\\b B"],
+      ["bookmark", "A \\path{a_b%c} B", "A a_b%c B"],
+      ["hyperref", "A \\url|a/b| B", "A | a/b| B"],
+      ["hyperref", "\\newcommand{\\file}{Project Plan.pdf}\\urldef{\\plan}\\url{\\file}A \\plan{} \\nolinkurl{\\file} B", "A ProjectPlan.pdf ProjectPlan.pdf B"],
+      ["hyperref", "\\newcommand{\\file}[1]{\\nolinkurl{x#1}}A \\file{a##b\\#c##1} B", "A xa#b#c#1 B"],
+    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "package:bookmark" : ""), [t, e]); }
+    for (const [b, want, hy] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"],
+      ["A \\nolinkurl{Project Plan.pdf} B", "A Project Plan.pdf B", 1], ["\\urldef{\\p}\\url{Project Plan.pdf}\\urldef{\\q}\\nolinkurl{a b}A \\p{} \\q{} B", "A Project Plan.pdf a b B", 1]])
+      for (const [o, pre] of [["", "\\usepackage[obeyspaces]{url}"], ["", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"], ["[obeyspaces]", "\\usepackage{url}"]]) {
+        const r = new Engine().update("\\documentclass" + o + "{article}" + pre + (hy ? "\\usepackage{hyperref}" : "") + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").trim(); check("url-command-obeyspaces " + o + pre + b, t === want && !r.problems.length, [t, r.problems]);
+      }
+    check("url-command-path-without-the-package", run("", "\\path{a}")[1] === "command:path", run("", "\\path{a}"));
+    check("url-command-path-alone-said", run("url", "\\path a")[1] === "command:path", run("url", "\\path a"));
+    for (const pic of ["\\begin{tikzpicture}\\path (0,0) -- (1,1) (2,0) -- (3,1);\\path[draw] (0,0) -- (1,1);\\path |a| b;\\end{tikzpicture}", "\\tikz\\path (0,0) -- (1,1); C", "\\tikz \\path node {green}; C"]) { const [a, b] = ["tikz", "url,tikz"].map((p) => run(p, pic + " D").join()); check("url-command-tikz-path " + pic, a === b, [a, b]); }
+    { const [t, e] = run("url,tikz", "\\begin{tikzpicture}\\path (0,0);\\end{tikzpicture} \\path{a_b}"); check("url-command-path-after-a-picture", t === "a_b" && !e.includes("path"), [t, e]); }
   }
   // (\arabic, \roman, \Roman, \alph, \Alph and \fnsymbol of a counter in the text and in a \the of the document's own: they
   //  were unknown commands (installed where the machine never read them), so \renewcommand\theqn{\arabic{qn}} printed
@@ -3110,7 +3291,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     && ![amb, ambg, tailP, tailM].some((r) => names(r).some((n) => /lengthexpr/.test(n))), [txt(amb), txt(ambg), txt(tailP), txt(tailM), names(amb)]);
   // (the nesting, parentheses and nested expressions together, at most EXPR_DEPTH: past it the assignment isn't read and
   //  that is said; a nested \\dimexpr doesn't start the count again)
-  const { EXPR_DEPTH } = await import("./engine/render.mjs");
+  const { EXPR_DEPTH } = await import("./engine/lengths.mjs");
   const nest = (open, n) => run("\\noindent A\\textwidth=\\dimexpr" + open.repeat(n) + "1pt" + ")".repeat(n) + "\\relax B");
   const okD = nest("(", EXPR_DEPTH - 1), overD = nest("(", EXPR_DEPTH), mixD = nest("\\dimexpr(", EXPR_DEPTH / 2 + 1);
   // (in a glue's plus part too: past the depth, refused and said; the amount before it read)

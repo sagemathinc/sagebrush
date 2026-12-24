@@ -4737,6 +4737,7 @@ _NOMETHOD = object()
 
 _type = _builtins.type
 # (types none of whose instances has a method NumPy would hand them to: not looked up)
+_pybool = _builtins.bool
 _METHODLESS = frozenset((_builtins.list, _builtins.tuple, _builtins.int, _builtins.float, _builtins.complex,
                          _builtins.bool, _builtins.str, _builtins.bytes, _builtins.dict, _builtins.range,
                          _builtins.type(None)))
@@ -6196,11 +6197,25 @@ def corrcoef(x, y=None, rowvar=True, *, dtype=None):
 # ------------------------------------------------------------------ shapes
 
 def shape(a):
-    return asarray(a).shape
+    # (NumPy asks an array-like, a scipy.sparse array say, for its own shape, ndim and transpose. Scalars and
+    # sequences, which have none, are told by type: a caught AttributeError costs more than the answer)
+    t = _type(a)
+    if t is int or t is float or t is list or t is tuple or t is _pybool or t is complex or t in _METHODLESS:
+        return asarray(a).shape
+    try:
+        return a.shape
+    except AttributeError:
+        return asarray(a).shape
 
 
 def ndim(a):
-    return asarray(a).ndim
+    t = _type(a)
+    if t is int or t is float or t is list or t is tuple or t is _pybool or t is complex or t in _METHODLESS:
+        return asarray(a).ndim
+    try:
+        return a.ndim
+    except AttributeError:
+        return asarray(a).ndim
 
 
 def size(a, axis=None):
@@ -6280,6 +6295,17 @@ def ravel(a, order="C"):
 
 
 def transpose(a, axes=None):
+    t = _type(a)
+    if t is ndarray or t is int or t is float or t is list or t is tuple or t is _pybool or t is complex or isinstance(a, generic):
+        return _np.transpose(asarray(a), axes)
+    if _own(a):
+        method = getattr(a, "transpose", None)
+        if method is not None:
+            # (a TypeError sends NumPy back to the array, too)
+            try:
+                return method(axes)
+            except TypeError:
+                pass
     return _method_result(a, _np.transpose(asarray(a), axes))
 
 

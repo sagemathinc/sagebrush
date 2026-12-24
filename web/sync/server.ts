@@ -339,7 +339,9 @@ export async function handleSync(req: Request, env: Env): Promise<Response | nul
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers }), (v) => json(v, 201));
+      // (fresh: this server's sessions don't record when a sign-in was last confirmed, so it can't ask for a recent one;
+      // the site's own server does, web/cloud/sync/server.ts)
+      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: true }), (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
       const kind = url.searchParams.get("kind"), id = url.searchParams.get("id");
