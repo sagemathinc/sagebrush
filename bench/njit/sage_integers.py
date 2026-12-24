@@ -117,7 +117,8 @@ for f, x in CASES:
     g = _njit.dispatcher(f)
     a, plain = best(f, x)
     b, marked = best(g, x)
-    same = a == b and type(a) is type(b) and _njit.stats(g)[1] == 0
+    compiled, _, undone = _njit.stats(g)  # (past 2^53 most calls are left to the interpreter)
+    same = a == b and type(a) is type(b) and compiled > 0 and undone == 0
     if check:
         for _ in range(4):  # (a busy machine can slow one of the two: again)
             if marked < plain * float(1.25):
