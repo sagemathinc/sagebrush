@@ -1,0 +1,35 @@
+wedge [True, 1, False, 4, 'b', ['b'], 1]
+renamed [0, ['B']]
+props (False, 4, False, 5)
+limits [-0.05, 1.05, -0.05, 1.05]
+texts [('new', (1, 1), 10.0), ('new', (1, 1), 10.0), 3, 20.0, 'bold', True, True]
+shadow [[0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0, 0.5, 3.0, False, True, False, ''], [0.0, 0.0, 1.0, 0.2, 0.0, 0.0, 1.0, 0.2, 3.0, True, False, True, 's']]
+styles ['-', '--', 'dashdot', ':', 'None', 'None', 'solid', '--']
+palette [(1.0, 0.0, 0.0, 1), (0.0, 0.5, 0.0, 1)]
+colors [(1.0, 0.0, 0.0, 1), (0.0, 0.0, 1.0, 1), (1.0, 0.0, 0.0, 1)]
+numbers ['1', '2.5']
+numpy dashes True
+sizes TypeError Got both 'size' and 'fontsize', which are aliases of one another
+text alpha ValueError alpha (2) is outside 0-1 range
+text alpha type TypeError alpha must be numeric or None, not <class 'str'>
+shadow alpha ValueError alpha (2) is outside 0-1 range
+shadow name AttributeError 'Shadow' object has no property 'bad'
+shade ValueError shade must be between 0 and 1.
+style ValueError Unrecognized linestyle: 'bad'
+wedge name AttributeError Wedge.set() got an unexpected keyword argument 'foo'
+wedge both TypeError Got both 'lw' and 'linewidth', which are aliases of one another
+no colors StopIteration 
+linestyle ValueError Unrecognized linestyle: 'bad'
+linestyle ValueError Unrecognized linestyle: 3
+linestyle ValueError Unrecognized linestyle: (None, (1, 1))
+a wedge alone TypeError A single argument passed to legend() must be a list of labels, but found an Artist in there.
+a wedge's name AttributeError Wedge.set() got an unexpected keyword argument 'foo'
+disc True
+hidden True
+unfilled True
+low True
+cut True
+color True
+dpi True
+text alpha True
+dashes [(14.8, 6.4)] [(3.7, 1.6)] [(32.0, 8.0)] [(14.8, 6.4), (14.8, 6.4)]
