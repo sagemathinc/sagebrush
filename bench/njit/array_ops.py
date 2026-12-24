@@ -11,10 +11,10 @@ OPS = {
     "maximum": "c = np.maximum(a, b)", "where": "c = np.where(m, a, b)", "exp": "c = np.exp(a)", "sum": "s += a.sum()", "deviation": "s += a.std()", "norm": "s += np.linalg.norm(a)",
     "dot": "s += a @ b", "axis": "c = A.sum(axis=0)", "mask": "c = a[m]", "add in place": "a += b", "scale in place": "a *= 1.0",
     "fill": "a[1:] = 0.5", "copy to": "a[:] = b", "shift": "a[1:] = a[:-1]", "mask store": "a[m] = 0.5", "row": "A[i] = b",
-    "row in place": "A[i, :] /= 1.5", "row sum": "s += A[i, :].sum()", "column": "A[:, 0] = 1.0", "sum of squares": "s += ((a - b) ** 2).sum()",
+    "row in place": "A[i, :] /= 1.5", "row sum": "s += A[i, :].sum()", "column": "A[:, 0] = 1.0", "tall column": "T[:, i % 3] = 1.0", "copy column": "T[:, 0] = T[:, 1]", "step": "a[::2] = 0.5", "edges": "T[0] = T[-1] = 1.0; T[:, 0] = 1.0", "copy 2-D": "T[:] = U", "fill 2-D": "T[:] = 0.5", "sum of squares": "s += ((a - b) ** 2).sum()",
 }
 ROWS = 20
-HEAD = "def {0}{1}(a, b, m, A):\n    s = 0.0\n    c = a\n    i = 3\n"
+HEAD = "def {0}{1}(a, b, m, A, T, U):\n    s = 0.0\n    c = a\n    i = 3\n"
 # (a function is compiled from its source text: the functions are written to a module)
 SOURCE = "import numpy as np\n" + "".join(
     HEAD.format("once", k) + "    " + body + "\n    return s, c\n" +
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as folder:
 def arguments(n):
     rng = np.random.RandomState(1)
     kind = np.float32 if '--float32' in sys.argv else np.float64
-    return rng.rand(n).astype(kind), rng.rand(n).astype(kind), rng.rand(n) > 0.5, rng.rand(ROWS, n).astype(kind)
+    return rng.rand(n).astype(kind), rng.rand(n).astype(kind), rng.rand(n) > 0.5, rng.rand(ROWS, n).astype(kind), rng.rand(n, 4).astype(kind), rng.rand(n, 4).astype(kind)
 
 
 def best(f, g, n, repeat, rounds):
