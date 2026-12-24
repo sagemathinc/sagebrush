@@ -120,3 +120,24 @@ def err(f):
 J = B.ideal(s*B.0)
 T('ideal 2', lambda: [err(f) for f in (lambda: J.elimination_ideal([B.0]), lambda: J.dimension(), lambda: J.normal_basis(2), lambda: J.vector_space_dimension(), lambda: J.groebner_basis(), lambda: J.reduce(B.0), lambda: J.basis_is_groebner(), lambda: B.quotient(J)(B.0))])
 T('ideal 3', lambda: [err(f)[0] for f in (lambda: J.intersection(B.ideal(B.1)), lambda: J.quotient(B.ideal(B.1)))])
+
+# division over polynomials with inexact coefficients, and of those polynomials
+def divided(n, f):
+    try:
+        print(n, '->', f())
+    except Exception as e:
+        print(n, '->', type(e).__name__)
+
+for k in (RR, RDF, CC):
+    B = k['s']; s = B.gen()
+    for a, b in ((s, 2), (s^2 + 1, s - 1), (s^3 + 2*s + 1, 3*s^2 + 1), (B(3), B(2)), (B(3), s), (B(0), s), (5, s), (s^2 + 1, 1/3), (s, B(0))):
+        divided(f'{k}: {a} by {b}', lambda: (a // b, a % b, B(a).quo_rem(b), divmod(a, b)))
+    divided(f'{k}: divides', lambda: (s.divides(B(0)), B(0).divides(s), s.divides(B(3)), B(2).divides(s)))
+    R = B['x,y']; x, y = R.gens()
+    divided(f'{k}: x by x', lambda: (x // x, x % x, x.quo_rem(x), x.divides(x), x.divides(y), (x - 1).divides(x^2 - 1)))
+    divided(f'{k}: by x', lambda: ((s*x*y + y) // x, (s*x*y + y) % x, ((x + 1)*(y + 3)).quo_rem(x)))
+A = QQ['s']['x,y']; x, y = A.gens(); s = A.base_ring().gen()
+X, Y = RR['x,y'].gens()
+for f in ((x + 1)*(y + 3), s*x*y + x + 1, s*x^2):
+    for g in (X, X*Y):
+        divided(f'{f} by {g} over RR', lambda: (f // g, f % g, f.divides(g)))
