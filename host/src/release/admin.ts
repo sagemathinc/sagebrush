@@ -34,6 +34,8 @@ export const NOTEBOOKS_MS = 86_400_000;
 
 export type UpgradeRequest = {
   when?: When; rollback?: boolean; cancel?: boolean;
+  /** the version the person was shown and said yes to: another one that's ready by now is refused, never installed */
+  expect?: string;
   /** the version an install placed here, started without the updater's say (only through the admin endpoint: the
    *  host.upgrade verb never passes it) */
   install?: string;
@@ -108,6 +110,7 @@ export function startAdmin(o: AdminOptions) {
       // (an upgrade under way and a rollback asked for, or the other way round: refused, never turned into the other)
       if (!!r.rollback !== upgrading.rollback) return { ok: false, error: `${upgrading.rollback ? "a rollback" : "an upgrade"} to ${upgrading.to} is under way: cancel it first (${command(o.dir, "upgrade", "--cancel")})` };
       if (r.install && r.install !== upgrading.to) return { ok: false, error: `an upgrade to ${upgrading.to} is under way: let it finish, or cancel it (${command(o.dir, "upgrade", "--cancel")})` };
+      if (r.expect !== undefined && r.expect !== upgrading.to) return { ok: false, error: `an upgrade to ${upgrading.to} is under way there, not to ${r.expect.slice(0, 40)}` };
       if (when === "now") { upgrading.pause(); upgrading.drain.escalate(); }
       return { ok: true, to: upgrading.to, ...waits() };
     }
@@ -116,6 +119,7 @@ export function startAdmin(o: AdminOptions) {
     if (r.install !== undefined && !(VERSION_RE.test(r.install) && existsSync(exeOf(o.dir, r.install)))) return { ok: false, error: `there's no version ${String(r.install).slice(0, 40)} in ${layout(o.dir).versions}` };
     const to = r.install ?? (r.rollback ? linkVersion(layout(o.dir).previous) : o.updater?.recheck());
     if (!to) return { ok: false, error: r.rollback ? "there's no previous version to go back to" : `no new version is downloaded yet (${command(o.dir, "upgrade", "--check")} looks for one now)` };
+    if (r.expect !== undefined && to !== r.expect) return { ok: false, error: `${to} is the version ready there now, not ${r.expect.slice(0, 40)}` };
     if (to === o.version && !r.install) return { ok: false, error: `${to} is the version running` };
     const what = to === o.version ? `restarting ${to}` : `${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to}`;
     // (messages are refused only from here on: not while it waits for notebooks, which may be long)

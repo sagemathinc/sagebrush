@@ -90,7 +90,7 @@ function hostsList(d: HTMLDialogElement) {
     : `<p class="muted">This browser isn't paired with any host yet.</p>`;
   for (const e of box.querySelectorAll(".sb-host-ic")) e.append(icon("computer"));
   // (each one's version, once it has said it: a host that isn't connected isn't dialed for that)
-  for (const h of list) box.querySelector(`[data-id="${CSS.escape(h.id)}"] small`)?.after(versionLine(linkOf(h)));
+  for (const h of list) box.querySelector(`[data-id="${CSS.escape(h.id)}"] small`)?.after(versionLine(linkOf(h), d));
   // (a host's chats: a module of their own, loaded when first opened)
   for (const b of box.querySelectorAll<HTMLButtonElement>(".sb-chats")) {
     b.onclick = () => { const id = (b.closest("[data-id]") as HTMLElement).dataset.id!; d.close(); if (hostAgents) { hostAgents.panel(id); return; } void import("./host-chats").then((m) => m.openHostChats(id)); };

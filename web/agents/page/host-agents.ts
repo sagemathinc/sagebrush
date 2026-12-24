@@ -123,6 +123,7 @@ function sync() {
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw);
     const clonesOff = cloneHost(id, link);
     l.off = () => { clonesOff(); link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); };
+    link.busy = () => l.chats.chats.filter((c) => c.running).length;
     live.set(id, l);
     void openLink(r, link).then(() => { void catchUp(l); redraw(); });
   }
@@ -458,6 +459,8 @@ async function once(l: Live, id: string, text: string, mode: UserEntry["mode"]) 
   // (taken out of the box meanwhile, by the person, or as the host turned out to have it: nothing to say)
   if (holds && !unsentIn(id).trim()) return;
   if (state.current === id && !fileMode && editor.value.trim() === text) sendNow(mode);
+  // (promised as it was held: it goes as it was left, though another chat is shown by now)
+  else if (holds && unsentIn(id).trim() === text) { if (submit(id, text, mode)) { setUnsent(id, ""); redraw(); } }
   else toast(`${l.record.name} is connected. Your message to it hasn't been sent: it's in its chat's box.`, 6000);
 }
 /** the messages sent, in order; and those that came back to a chat's box, at its start, by that order */
@@ -618,7 +621,8 @@ const effortsOf = (l: Live, a: AgentKind, model: string) => {
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function dialog(cls: string, title: string) {
-  document.querySelector(`dialog.${cls}`)?.remove();
+  // (closed, not just taken out: what it listens to is let go of)
+  { const was = document.querySelector<HTMLDialogElement>(`dialog.${cls}`); was?.close(); was?.remove(); }
   const d = el("dialog", { className: `arts-dlg ${cls}` }, el("h3", { textContent: title }));
   d.addEventListener("close", () => d.remove());
   // (a click outside it closes it)
@@ -727,7 +731,7 @@ function panel(id: string) {
   const r = l.record, d = dialog("host-page-dlg", r.name);
   const dl = el("dl", { className: "host-dl" }), acts = el("div", { className: "row" });
   const si = signIns({ record: r, client: () => l.link.client });
-  const version = versionLine(l.link, () => l.chats.chats.filter((c) => c.running).length);
+  const version = versionLine(l.link, d);
   let devices: string[] | null = null;
   let on: boolean | null = null;
   const draw = () => {
