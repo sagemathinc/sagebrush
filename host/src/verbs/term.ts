@@ -8,11 +8,15 @@
 //       read. src: this page's own name for its typing, from: the byte of it this starts at: sent again after a lost
 //       answer, it's typed once; typed: how much of it has been taken)
 //   term.ack {id, at} → {}                    (this page has taken the output up to byte `at`: more may come)
-//   term.resize {id, cols, rows} → {}
+//   term.resize {id, cols, rows, use?} → {}   (its size in this page; use: the person is using this page now. The terminal
+//       has the size of the page last used)
 //   term.close {id} → {}                      (this page is done with it: the shell goes on, one of its own ends)
-//   term.end {id, device?} → {ended}          (device: another browser's, by the fingerprint term.list gives)
+//   term.end {id, run?, device?} → {ended}    (run: that run of it only, not one started since; device: another
+//       browser's, by the fingerprint term.list gives)
 //   term.list {} → {now, terminals: [{id, kind, since, attached, mine, device}]}
-// To the pages attached: term.data {id, run, at, data (base64)}, and at its end term.exit {id, run, code, why?}.
+// To the pages attached: term.data {id, run, at, data (base64)}, at its end term.exit {id, run, code, why?},
+// and as it changes term.pages {id, run, yours, attached}: is this page the one in use (the only one that may answer what a
+// program asks of its terminal), and how many show it.
 // A refusal is NOT_ALLOWED with data.reason: gone, limit, busy, refused or unsupported.
 import { ERR } from "../protocol.ts";
 import { absOf, fsError } from "../files/place.ts";
@@ -65,8 +69,11 @@ export function registerTermVerbs(verbs: VerbTable, terms: Terms) {
     return { id: id(p), data: b, src: p.src === undefined ? undefined : str(p, "src", { max: 40 }), from: int(p, "from", { def: 0 }) };
   }, (p, v) => terms.input(v, p.id, p.data, p.src, p.from));
   reg("term.ack", ["id", "at"], (p) => ({ id: id(p), at: int(p, "at") }), (p, v) => terms.ack(v, p.id, p.at));
-  reg("term.resize", ["id", "cols", "rows"], (p) => ({ id: id(p), size: size(p) }), (p, v) => terms.resize(v, p.id, p.size));
+  reg("term.resize", ["id", "cols", "rows", "use"], (p) => {
+    if (p.use !== undefined && typeof p.use !== "boolean") throw bad("use: true or false");
+    return { id: id(p), size: size(p), use: p.use === true };
+  }, (p, v) => terms.resize(v, p.id, p.size, p.use));
   reg("term.close", ["id"], (p) => ({ id: id(p) }), (p, v) => terms.close(v, p.id));
-  reg("term.end", ["id", "device"], (p) => ({ id: id(p), device: p.device === undefined ? undefined : str(p, "device", { max: 40 }) }), (p, v) => ({ ended: terms.endOne(v, p.id, p.device) }));
+  reg("term.end", ["id", "run", "device"], (p) => ({ id: id(p), run: p.run === undefined ? undefined : str(p, "run", { max: 40 }), device: p.device === undefined ? undefined : str(p, "device", { max: 40 }) }), (p, v) => ({ ended: terms.endOne(v, p.id, p.device, p.run) }));
   reg("term.list", [], () => ({}), (_, v) => ({ now: Date.now(), terminals: terms.list(v) }));
 }

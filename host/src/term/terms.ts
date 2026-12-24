@@ -29,7 +29,7 @@ const WRITE = 2048;
 /** pages whose typing a terminal keeps count of. One is let go only past that many, and once it's been silent a day: a
  *  page forgotten earlier could have what it sends again typed twice */
 const PAGES_KNOWN = 1000, PAGE_SILENT_MS = 86400_000;
-/** how long what ignores the hang-up has, ended by the person, and as the host itself stops (which waits for it) */
+/** how long what ignores the hang-up has, ended by the person, and as the host itself stops (which waits for it, and as long again, at most, for the kill) */
 const GRACE_MS = 3000, STOP_MS = 300;
 /** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
 const FLUSH_MS = 5;
@@ -54,12 +54,16 @@ export type TermsOptions = {
 };
 
 type Kind = "shell" | "folder" | "sign-in";
-type Sub = { v: Viewer; sent: number; acked: number };
+/** `size`: the terminal in that page; `told`: what it was last told of the pages (Terms.pages) */
+type Sub = { v: Viewer; sent: number; acked: number; size?: Size; told?: string };
 type Term = {
   id: string; run: string; kind: Kind; dev: string; since: number; size: Size; signIn?: SignIn;
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
   pty: { write(b: Uint8Array): number; resize(c: number, r: number): void; close(): void } | null;
   ring: Buffer; total: number; subs: Map<string, Sub>;
+  /** the page in use: the last one of its pages that the person went to or typed in. It has that page's size, and only
+   *  that page answers what a program asks of the terminal (as the page is told: term.pages) */
+  user?: string;
   /** typed, not given to the terminal yet; and whether it still has the last piece */
   queue: Uint8Array[]; waiting: number; writing: boolean;
   /** how much of each page's typing it has taken: a page that isn't sure a call arrived sends it again */
@@ -75,7 +79,9 @@ export class Terms {
   private hooked = new Set<string>();
   private removed = new Set<string>();
   /** sign-ins being looked up, by where they'd be: closed (or their page gone) before they start, they don't */
-  private opening = new Map<string, Set<{ stopped: boolean }>>();
+  private opening = new Map<string, Set<{ stopped: boolean; page: string }>>();
+  /** what was hung up on and has GRACE_MS to end by itself: a host that stops meanwhile kills it */
+  private dying = new Set<Group[]>();
   private stopped = false;
   constructor(private o: TermsOptions) {}
 
@@ -99,8 +105,9 @@ export class Terms {
     if (from.signIn) {
       if (!this.o.signIn) throw new TermError("this host can't sign in from here yet", "unsupported");
       // (while it's looked up another call may open more: this one is counted until it's done)
-      this.room(v.key);
-      const key = this.at(v.key, id), me = { stopped: false }, now = this.opening.get(key) ?? new Set();
+      const key = this.at(v.key, id);
+      this.room(v.key, key);
+      const me = { stopped: false, page: v.id }, now = this.opening.get(key) ?? new Set();
       this.opening.set(key, now.add(me));
       v.onClose(() => { me.stopped = true; });
       let run: SignInRun | null;
@@ -119,7 +126,7 @@ export class Terms {
     }
     // (the host is stopping, or this device was removed while the sign-in was looked up)
     if (this.stopped || this.removed.has(v.key)) throw new TermError("no new terminal can be opened now", "refused");
-    if (id !== MAIN) this.room(v.key);
+    if (id !== MAIN) this.room(v.key, this.at(v.key, id));
     this.drop(this.at(v.key, id));
     const t = this.start(id, kind, v.key, size, argv, extra, cwd, from.signIn);
     return { ...this.join(v, t, null), joined: false, cwd, ...(note ? { note } : {}) };
@@ -168,23 +175,50 @@ export class Terms {
     s.acked = Math.max(s.acked, Math.min(at, s.sent));
     this.pump(t, s);
   }
-  resize(v: Viewer, id: string, size: Size) {
-    const { t } = this.mine(v, id);
+  /** The size of it in this page; `use`: the person is using this page now. Another page's size waits until it's used. */
+  resize(v: Viewer, id: string, size: Size, use = false) {
+    const { t, s } = this.mine(v, id);
+    s.size = size;
+    if (use) t.user = v.id;
+    this.fit(t);
+    this.pages(t);
+  }
+  /** Give it the size it has in the page in use. */
+  private fit(t: Term) {
+    const size = t.user === undefined ? undefined : t.subs.get(t.user)?.size;
+    if (!size || t.over || (size.cols === t.size.cols && size.rows === t.size.rows)) return;
     t.size = size;
     t.pty!.resize(size.cols, size.rows);
+  }
+  /** Tell its pages how many they are, and which is in use, where that changed. */
+  private pages(t: Term) {
+    if (t.over) return;
+    for (const s of t.subs.values()) {
+      const now = { yours: s.v.id === t.user, attached: t.subs.size }, told = JSON.stringify(now);
+      if (s.told === told) continue;
+      s.told = told;
+      s.v.notify("term.pages", { id: t.id, run: t.run, ...now });
+    }
+  }
+  /** A page left it: were it the one in use, the one that came last is. */
+  private left(t: Term, page: string) {
+    if (!t.subs.delete(page)) return;
+    if (t.user === page) { t.user = [...t.subs.keys()].at(-1); this.fit(t); }
+    this.pages(t);
   }
   /** This page is done with it: the shell goes on; one of its device's own ends, unless another page still shows it. */
   close(v: Viewer, id: string) {
     const key = this.at(v.key, id), t = this.terms.get(key);
-    for (const o of this.opening.get(key) ?? []) o.stopped = true;
+    for (const o of this.opening.get(key) ?? []) if (o.page === v.id) o.stopped = true;
     if (!t) return;
-    t.subs.delete(v.id);
+    this.left(t, v.id);
     if (t.kind !== "shell" && !t.subs.size) this.end(t, "closed");
   }
-  /** End one: this device's (or the shell), or another device's by its fingerprint, as list() gives it. */
-  endOne(v: Viewer, id: string, device?: string): boolean {
+  /** End one: this device's (or the shell), or another device's by its fingerprint, as list() gives it. `run`: only that
+   *  run of it: one started since under the same name isn't what the person meant. */
+  endOne(v: Viewer, id: string, device?: string, run?: string): boolean {
     const t = device === undefined ? this.terms.get(this.at(v.key, id)) : [...this.terms.values()].find((x) => x.id === id && fingerprint(x.dev) === device);
-    if (!t || t.over) return false;
+    if (!t || t.over || (run !== undefined && t.run !== run)) return false;
     this.end(t, "ended by the person, in this or another browser");
     return true;
   }
@@ -199,26 +233,26 @@ export class Terms {
   /** The host is stopping, and exits right after this: what ignores the hang-up is killed before it returns. */
   stop() {
     this.stopped = true;
-    const left = [...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t));
+    const left = [...this.dying, ...[...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t))];
     for (const t of [...this.terms.values()]) this.end(t, "the host is stopping", false);
     const until = Date.now() + STOP_MS;
     while (Date.now() < until && left.some((g) => g.some(runs))) Bun.sleepSync(10);
     for (const g of left) kill(g);
+    // (a kill takes effect a moment after it's sent)
+    for (const end = Date.now() + STOP_MS; Date.now() < end && left.some((g) => g.some(runs)); ) Bun.sleepSync(5);
   }
 
   // ----
 
   private running(v: Viewer, id: string) { const t = this.terms.get(this.at(v.key, id)); return t && !t.over ? t : null; }
-  private room(key: string) {
-    // (one that's over keeps its last output for a page that hasn't had it yet: it counts too, and is the first to go)
-    const own = () => [...this.terms.values()].filter((t) => t.kind !== "shell"), its = () => own().filter((t) => t.dev === key);
+  /** Is there room for one more of `key`'s, at `place` (one that's over there already is replaced, and isn't counted)?
+   *  One that's over counts: it has output its page hasn't had yet, which isn't thrown away for a new one. */
+  private room(key: string, place: string) {
+    const own = [...this.terms.entries()].filter(([at, t]) => t.kind !== "shell" && at !== place).map(([, t]) => t), its = own.filter((t) => t.dev === key);
     const opening = [...this.opening.values()].reduce((n, x) => n + x.size, 0);
-    const over = (l: Term[]) => { const t = l.find((x) => x.over); if (t) this.drop(this.at(t.dev, t.id), t); return !!t; };
-    while (its().length >= OWN_MAX && over(its()));
-    while (own().length + opening >= ALL_MAX - 1 && over(own()));
-    if (its().length >= OWN_MAX) throw new TermError(`at most ${OWN_MAX} terminals at once in a browser, besides the shell: close one first`, "limit");
+    if (its.length >= OWN_MAX) throw new TermError(`at most ${OWN_MAX} terminals at once in a browser, besides the shell${its.some((t) => t.over) ? " (one that ended counts until its page has the last of its output)" : ""}: close one first`, "limit");
     // (one place is always the shell's)
-    if (own().length + opening >= ALL_MAX - 1) throw new TermError("too many terminals are open on this host: close one first", "limit");
+    if (own.length + opening >= ALL_MAX - 1) throw new TermError("too many terminals are open on this host: close one first", "limit");
   }
 
   private start(id: string, kind: Kind, dev: string, size: Size, argv: string[], extra: Record<string, string>, cwd: string, signIn?: SignIn): Term {
@@ -274,21 +308,23 @@ export class Terms {
     if (!t.over) { clearTimeout(t.detached); t.detached = undefined; }
     const sent = have === null ? 0 : Math.min(have, t.total), s: Sub = { v, sent, acked: sent };
     t.subs.set(v.id, s);
+    t.user ??= v.id;
     if (!this.hooked.has(v.id)) {
       this.hooked.add(v.id);
-      v.onClose(() => { this.hooked.delete(v.id); for (const x of [...this.terms.values()]) if (x.subs.delete(v.id)) this.alone(x); });
+      v.onClose(() => { this.hooked.delete(v.id); for (const x of [...this.terms.values()]) if (x.subs.has(v.id)) { this.left(x, v.id); this.alone(x); } });
     }
     // (the answer to the call goes first)
     setTimeout(() => {
+      this.pages(t);
       if (t.subs.get(v.id) === s) this.pump(t, s);
     }, 0);
     return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true };
   }
-  /** No page shows it now: the shell goes on; another waits for its device, then ends (or, ended already, is forgotten). */
+  /** No page shows it now: the shell goes on; another waits for its device, then ends. One that's over
+   *  already is kept as long as it was going to be, for a page that comes back for the last of its output. */
   private alone(t: Term) {
     if (t.subs.size) return;
-    if (t.kind === "shell") { if (t.over) this.drop(MAIN, t); return; }
-    this.expire(t);
+    if (t.over ? !t.detached : t.kind !== "shell") this.expire(t);
   }
   /** Not kept longer than this: one no page shows, and one that's over whose pages haven't taken the last of its output. */
   private expire(t: Term) {
@@ -301,7 +337,7 @@ export class Terms {
     if (!t.over) {
       // (closing the terminal is a hang-up, as when an ssh connection ends; then, what ignores it is killed: the shell, and
       //  what runs in front in it. What was put in the background to go on (nohup, tmux) goes on, as with ssh)
-      if (later) { const g = this.groups(t); setTimeout(() => kill(g), this.o.graceMs ?? GRACE_MS); }
+      if (later) { const g = this.groups(t); this.dying.add(g); setTimeout(() => { this.dying.delete(g); kill(g); }, this.o.graceMs ?? GRACE_MS); }
       this.finish(t, { code: -1, why });
     }
     this.drop(this.at(t.dev, t.id), t);
@@ -315,8 +351,8 @@ export class Terms {
   private exited(t: Term, code: number) {
     if (t.over) return;
     this.finish(t, { code });
-    if (!t.detached) this.expire(t);
-    if (!t.subs.size) { this.alone(t); return; }
+    clearTimeout(t.detached);
+    this.expire(t);
     for (const s of [...t.subs.values()]) this.pump(t, s);
   }
   private finish(t: Term, over: { code: number; why?: string }) {
@@ -332,9 +368,10 @@ export class Terms {
     if (!t || this.terms.get(key) !== t) return;
     clearTimeout(t.detached); clearTimeout(t.flush);
     this.terms.delete(key);
-    const subs = [...t.subs.values()];
+    const subs = [...t.subs.values()], over = t.over ?? { code: -1 };
     t.subs.clear();
-    for (const s of subs) s.v.notify("term.exit", { id: t.id, run: t.run, ...(t.over ?? { code: -1 }) });
+    // (one that lacks some of its output is told so: it doesn't look like all of it)
+    for (const s of subs) s.v.notify("term.exit", { id: t.id, run: t.run, ...over, ...(s.sent < t.total && !over.why ? { why: "the last of its output wasn't taken in time, and isn't kept any more" } : {}) });
   }
 }
 

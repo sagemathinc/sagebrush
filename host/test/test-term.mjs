@@ -70,7 +70,7 @@ const why = (r) => r.error?.data?.reason;
   ok((await Promise.all([{ id: "../x" }, { id: "" }, { id: "a/b" }, { id: "x".repeat(41) }, { cols: 9 }, { cols: 501 }, { rows: 2 }, { rows: 1.5 }, { cwd: "proj" }, { cwd: "/a\u0007" }].map((x) => refused("term.open", { id: "t", ...S, ...x })))).every(Boolean), "a bad id, size or folder: refused");
   ok(await refused("term.input", { id: "main", data: "A" }) && await refused("term.input", { id: "main", data: b64("x".repeat((64 << 10) + 1)) }), "input that isn't base64, or over 64 KiB: refused");
   const s = await A.call("term.open", { id: "si", ...S, signIn: { agent: "claude", id: "a" } });
-  ok(["unsupported", "refused"].includes(why(s)), "a sign-in on a host that has none to give: refused, said plainly", s);
+  ok(why(s) === "refused", "a sign-in of a program the host was given, which isn't its to change: refused, said plainly", s);
   ok((await A.call("term.list", {})).result?.terminals.length === 0, "none of these started anything");
 }
 
@@ -287,6 +287,26 @@ const B2 = await again(D2);
   const s2 = screen(G2, "away");
   ok(r.result && await until(() => exits(G2, "away")[0]?.code === 3) && s2.text().includes("result"), "one that ended with no page connected: its output and its code, when the page is back", exits(G2, "away"));
   ok(why(await G2.call("term.attach", { id: "away", have: 0 })) === "gone", "…once");
+  // (two pages show it: it has the size of the one in use, which each is told; and an End meant for another run of it ends nothing)
+  {
+    const P1 = await again(D1), P2 = await again(D1), pages = (c) => c.notes.filter((n) => n.method === "term.pages" && n.params.id === "two").map((n) => `${n.params.yours} ${n.params.attached}`).join(), size = () => { const t = H.terms.terms.get(`${keyOf(D1)}/two`); return `${t.size.cols}x${t.size.rows}`; };
+    const o = await P1.call("term.open", { id: "two", ...S, cwd: home });
+    await P1.call("term.resize", { id: "two", cols: 90, rows: 25 });
+    const own = size();
+    await P2.call("term.attach", { id: "two", have: 0 });
+    await P2.call("term.resize", { id: "two", cols: 40, rows: 10 });
+    ok(own === "90x25" && size() === "90x25" && await until(() => pages(P1) === "true 1,true 2" && pages(P2) === "false 2"), "a second page's size waits while the first is the one in use, and both are told so", { own, now: size(), p1: pages(P1), p2: pages(P2) });
+    await P2.call("term.resize", { id: "two", cols: 41, rows: 11, use: true });
+    const s1 = screen(P1, "two");
+    await type(P2, "two", "stty size\n");
+    ok(size() === "41x11" && await until(() => /\b11 41\r/.test(s1.text())) && pages(P1) === "true 1,true 2,false 2" && pages(P2) === "false 2,true 2", "…once it's used it has its size, and answers", { t: s1.text(), now: size(), p1: pages(P1), p2: pages(P2) });
+    P2.close();
+    ok(await until(() => size() === "90x25" && pages(P1).endsWith("true 1")), "…and when it goes, the other is in use again, at its size", { now: size(), p1: pages(P1) });
+    const no = await P1.call("term.end", { id: "two", run: "another" });
+    ok(no.result?.ended === false && (await type(P1, "two", "\n")).result && (await P1.call("term.end", { id: "two", run: o.result.run })).result?.ended === true, "End names the run it means: another one goes on", no);
+    ok((await P1.call("term.resize", { id: "main", ...S, use: 1 })).error?.code === ERR.BAD_PARAMS, "use is true or false");
+    P1.close();
+  }
   // (a program that ignores the hang-up is killed)
   H.terms.o.graceMs = 300;
   await G2.call("term.open", { id: "deaf", ...S, cwd: home });
@@ -305,16 +325,30 @@ const B2 = await again(D2);
   await G2.call("term.end", { id: "front" });
   ok(fg > 1 && bg > 1 && await until(() => !alive(fg), 3000) && alive(bg), "a program in front that ignores the hang-up is killed; one left to go on in the background goes on", { fg, bg });
   try { process.kill(bg); } catch {}
-  // (many that ended, their output not taken: no more of them are kept than may be open, and not for ever)
+  // (as many that ended as may be open, their output not taken: it's kept for their page, and a new one is refused)
+  const over = (id) => H.terms.terms.get(`${keyOf(D1)}/${id}`)?.over;
+  const flood = async (c, id) => { await c.call("term.open", { id, ...S, cwd: home }); await type(c, id, "head -c 500000 /dev/zero | tr '\\0' z; echo COMP''LETE; exit\n"); return until(() => over(id)); };
+  const es = Array.from({ length: OWN_MAX }, (_, i) => `e${i}`), kept = () => es.filter(over).join();
+  for (const id of es) await flood(G2, id);
+  const fifth = await G2.call("term.open", { id: "e9", ...S, cwd: home });
+  ok(why(fifth) === "limit" && /one that ended counts/.test(fifth.error.message) && kept() === es.join(), "terminals that ended, their output not taken, count: a new one is refused, and none is thrown away for it", { fifth, kept: kept() });
+  ok((await G2.call("term.open", { id: "e1", ...S, cwd: home })).result?.joined === false && !over("e1") && over("e0") && over("e2") && over("e3"), "…one opened again under the same name takes its own place, no other's", kept());
+  ok(/isn't kept any more/.test(exits(G2, "e1")[0]?.why ?? ""), "…and the page is told that the old one's output wasn't all of it", exits(G2, "e1"));
+  const se = screen(G2, "e0");
+  se.take();
+  ok(await until(() => { se.take(); return exits(G2, "e0").length; }) && !se.skipped && se.bytes().length > 500_000 && se.text().trimEnd().endsWith("COMPLETE") && exits(G2, "e0")[0].why === undefined, "…its page then gets all of it, and the end", { n: se.bytes().length, x: exits(G2, "e0") });
+  await G2.call("term.end", { id: "e1" });
+  for (const id of ["e2", "e3"]) await G2.call("term.close", { id });
+  // (kept so long from its end, whatever pages come and go; then a page that still hasn't taken it is told)
   H.terms.o.detachedMs = 1500;
-  for (let i = 0; i < 7; i++) {
-    await G2.call("term.open", { id: `e${i}`, ...S, cwd: home });
-    await type(G2, `e${i}`, "head -c 500000 /dev/zero | tr '\\0' z; exit\n");
-    await until(() => (H.terms.terms.get(`${keyOf(D1)}/e${i}`)?.over));
-  }
-  const kept = () => [...H.terms.terms.values()].filter((t) => t.over).length;
-  ok(kept() > 0 && kept() <= OWN_MAX, "terminals that ended, their output not taken: at most as many kept as may be open", kept());
-  ok(await until(() => kept() === 0, 4000) && exits(G2, "e6").length === 1, "…and not for ever: their page is told they're over", kept());
+  const G3 = await again(D1);
+  await flood(G3, "old");
+  const t0 = performance.now();
+  await sleep(900);
+  G3.close();
+  await sleep(200);
+  await G2.call("term.attach", { id: "old", have: 0 });
+  ok(over("old") && await until(() => exits(G2, "old").length, 3000) && performance.now() - t0 < 2100 && /isn't kept any more/.test(exits(G2, "old")[0].why), "one that ended isn't kept longer because pages come and go; its page is told", { ms: performance.now() - t0, x: exits(G2, "old") });
   // (with no page: kept for its device, then ended)
   H.terms.o.detachedMs = 400;
   await G2.call("term.open", { id: "left", ...S, cwd: home });
@@ -363,6 +397,14 @@ const B2 = await again(D2);
   await until(() => ran === 2);
   await sleep(100);
   ok(why(shut) === "gone" && ![...H.terms.terms.values()].some((t) => ["shut", "left2"].includes(t.id)), "a sign-in closed, or its page gone, before it started: it never does", shut);
+  // (two pages of one browser ask for the same one: closed in one of them, the other still gets it)
+  const Q2 = await again(D1), pa = A.call("term.open", { id: "two", ...S, signIn: { agent: "claude", id: "x" } }), pb = Q2.call("term.open", { id: "two", ...S, signIn: { agent: "claude", id: "x" } });
+  await sleep(50);
+  await A.call("term.close", { id: "two" });
+  const [ra, rb] = await Promise.all([pa, pb]);
+  ok(why(ra) === "gone" && rb.result?.id === "two" && await until(() => screen(Q2, "two").text().includes("started")), "a sign-in two pages asked for, closed in one: the other gets it", { ra, rb });
+  await Q2.call("term.end", { id: "two" });
+  Q2.close();
   // (its browser removed while the host still looks it up: nothing starts)
   H.terms.o.signIn = async () => { await sleep(200); return { argv: ["/bin/sh", "-c", `touch ${join(home, "started")}; sleep 30`] }; };
   const D3 = newDevice(), R = await pair(D3);
@@ -402,6 +444,33 @@ const B2 = await again(D2);
   ok(await until(() => !alive(shellPid)), "the host stops: the shell with it");
   ok(await until(() => /host is stopping/.test(exits(A, "main").at(-1)?.why ?? "")), "…and its page is told why", exits(A, "main"));
   ok(!logs.some((l) => /from-b|flood-over|proj/.test(l)), "nothing typed or shown is ever in the log");
+}
+
+// ================= a second host: its shell ends with no page there, and it stops right after a shell was ended
+{
+  const H2 = startHost({ dir: join(home, "h2"), name: "Box 2", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const at2 = { url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw }, D = newDevice();
+  const C1 = (await pairedClient({ ...at2, device: D }, { kind: "browser", code: H2.pairingLink().code })).client;
+  const o = await C1.call("term.open", { id: "main", ...S });
+  await type(C1, "main", "head -c 500000 /dev/zero | tr '\\0' z; echo by''e; exit 5\n");
+  await until(() => H2.terms.terms.get("main")?.over);
+  await sleep(100);
+  const c1 = screen(C1, "main"); c1.ack = false;
+  const had = c1.take().at;
+  C1.close();
+  await sleep(300);
+  const C2 = (await pairedClient({ ...at2, device: D }, { kind: "browser" })).client;
+  const r = await C2.call("term.attach", { id: "main", have: had, run: o.result.run }), s = screen(C2, "main", had);
+  ok(r.result && await until(() => exits(C2, "main")[0]?.code === 5) && had > 0 && !s.skipped && !s.odd && s.text().trimEnd().endsWith("bye"), "the shell ended, and its page's connection was cut before it had all: the rest and the code when the page is back", { had, r, x: exits(C2, "main") });
+  const again2 = await C2.call("term.open", { id: "main", ...S });
+  await type(C2, "main", `stty -echo; echo pid=$$.; exec nohup sh -c 'echo > ${join(home, "going")}; sleep 1.5; echo done > ${join(home, "completed")}'\n`);
+  await until(() => existsSync(join(home, "going")));
+  const pid = Number(/pid=(\d+)\./.exec(s.text())?.[1]);
+  await C2.call("term.end", { id: "main" });
+  const left = alive(pid);
+  H2.stop();
+  await sleep(1800);
+  ok(again2.result?.joined === false && left && !existsSync(join(home, "completed")) && !alive(pid), "a shell ended, and the host stopped right after: what ignored the hang-up is killed by then", { left, pid, done: existsSync(join(home, "completed")) });
 }
 for (const p of proxies) p.stop(true);
 await done();
