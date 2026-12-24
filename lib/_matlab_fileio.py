@@ -444,8 +444,8 @@ class _TsScan:
             p += 1
         return p
 
-    def blank(self, p):
-        """past white space and comments"""
+    def blank(self, p, lines=False):
+        """past white space and comments; lines: past the end of the line that a one-symbol comment runs to, too"""
         while True:
             p = self.spaces(p)
             c = self.o.comment
@@ -453,7 +453,10 @@ class _TsScan:
                 return p
             if len(c) == 1:
                 m = self.o.eol.search(self.data, p)
-                return m.start() if m else len(self.data)
+                if not m or not lines:
+                    return m.start() if m else len(self.data)
+                p = m.end()
+                continue
             q = self.data.find(c[1], p + len(c[0]))
             p = q + len(c[1]) if q >= 0 else len(self.data)
 
@@ -613,8 +616,9 @@ class _TsScan:
         """the start of the next row, past the ends of lines; raises _TsStop at the end of the data"""
         comma = False
         if self.starts_with_char():
-            # (%c reads any character, the end of a line too, but for the one between two rows)
-            q = self.blank(self.finish(p) if after else p)
+            # (%c reads any character, the end of a line too, but for the one between two rows and
+            # the one that ends a comment)
+            q = self.blank(self.finish(p) if after else p, True)
             if q == len(self.data):
                 raise _TsStop(q, False)
             self.line_start = False
@@ -658,6 +662,8 @@ class _TsScan:
                 after = False
             if lit or f.kind != "c":
                 p = self.blank(p)
+            elif self.o.comment and data.startswith(self.o.comment[0], self.spaces(p)):
+                p = self.blank(p, True)
             ended = p == n or bool(self.o.eol.match(data, p))
             if lit:
                 if not data.startswith(f, p):

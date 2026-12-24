@@ -161,3 +161,22 @@ test("textscan: wide lines, numbers beside delimiters and words, widths, charact
     "isequal(textscan('1 2', '', 'Whitespace', ''), {1, 2}) && isequal(one(['a' newline 'b c'], '%s%*[^\\n]'), {'a';'b'})",
   ]);
 });
+
+test("textscan: %c after a comment, whose end of line belongs to the comment", () => {
+  const hash = "'CommentStyle', '#'", block = "'CommentStyle', {'/*', '*/'}";
+  checks([
+    `[A, ap] = textscan(sprintf('A 1\\n# skip\\nB 2'), '%c %f', ${hash}); [D, dp] = textscan(sprintf('A,1\\n# skip\\nB,2'), '%c %f', ${hash}, 'Delimiter', ',');`,
+    `f = fopen('c.txt'); [F, fp] = textscan(f, '%c %f', ${hash}); fclose(f); f = fopen('d.txt'); [G, gp] = textscan(f, '%c %f', ${hash}, 'Delimiter', ','); fclose(f);`,
+    `f = fopen('c.txt'); c = ''; v = []; while ~feof(f), C = textscan(f, '%c %f', 1, ${hash}); c = [c C{1}]; v = [v C{2}]; end, fclose(f);`,
+    `t = @(x, fmt) textscan(sprintf(x), fmt, ${hash});`,
+  ], [
+    "isequal(A, {['A';'B'], [1;2]}) && ap == 14", "isequal(D, A) && dp == 14", "isequal(F, A) && fp == 14", "isequal(G, A) && gp == 14", "strcmp(c, 'AB') && isequal(v, [1 2])",
+    // (first in the text, more than one, after a row, after CRLF, with white space before it)
+    "isequal(t('# x\\nA 1\\nB 2', '%c %f'), A) && isequal(t('A 1 # x\\n# y\\n#\\nB 2', '%c %f'), A) && isequal(t('A 1\\r\\n# x\\r\\nB 2', '%c %f'), A) && isequal(t('A 1\\n  # x\\n  B 2', '%c %f'), A)",
+    // (an end of line that no comment runs to is a character)
+    "isequal(double(one(sprintf('A\\n# x\\n\\nB'), '%c', " + hash + ")), [65;10;66])",
+    `isequal(double(one(sprintf('/* x */\\nA'), '%c', ${block})), [10;65]) && isequal(textscan(sprintf('A 1\\n/* x */B 2'), '%c %f', ${block}), A)`,
+    // (before a %c that isn't the first field)
+    "isequal(t('1 # x\\nA\\n2 B', '%f %c'), A([2 1])) && isequal(t('x # y\\nA', 'x %c'), {'A'}) && isequal(textscan('1 /* x */ A', '%f %c', " + block + "), {1, 'A'})",
+  ], { "c.txt": "A 1\n# skip\nB 2", "d.txt": "A,1\n# skip\nB,2" });
+});
