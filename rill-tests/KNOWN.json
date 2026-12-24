@@ -515,6 +515,11 @@
    "reason": "gl() with several values of n that repeat k to as many as the levels: R answers, by a rule no help page gives (A3)",
    "sha256": "521be79a7ac607aa7c830380294d1595ac338ab0b136a442cee78bbb953e9a3a"
   },
+  "rill-tests/fac/test_913.R#t4-gl-several-empty-factor": {
+   "class": "not-implemented",
+   "reason": "gl() with several values of n and an empty factor, Date or difftime as k: refused (A3)",
+   "sha256": "130bd0f4b49fc118fbdadb3a070c0d00b78943f84ebe695e6ba6936d35e45266"
+  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

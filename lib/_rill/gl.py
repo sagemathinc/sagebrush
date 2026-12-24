@@ -87,12 +87,16 @@ def _several(sess, n, k, call):
     if _no_number(x) or x < 0:
         raise RError(BAD_N, call)
     _whole(x, "n")
-    _no_vector(k, call)
+    _no_vector(sess, k, call)
     plain = isinstance(k, (RList, RExpr)) and (is_df(k) or not _classed(k))
     if k is not NULL and not plain and (not isinstance(k, RVector) or _classed(k) and not _counted(k)):
         raise NotSupported("gl() with several values of n and this kind of k")
     size = 0 if k is NULL else len(k)
+    own = is_factor(k) or has_class(k, "Date") or has_class(k, "difftime")
     if not size:
+        if own and int(x) == 0:
+            # (R's result is NA there, as for n = 0: t4-gl-several-empty-factor)
+            raise NotSupported("gl() with several values of n and an empty k of this kind")
         raise RError(BAD_K, call)
     # (k is repeated by n, as rep(k, times = n) is (help page base/rep): each value of k as often as n's value at its
     # place says; that is an error, or as long as the levels, or an error later [r4-gl-several-repeated])
@@ -102,7 +106,6 @@ def _several(sess, n, k, call):
         valid = not any(_no_number(c) or c <= -1 for c in counts)
         total = sum(map(int, counts)) if valid else None
     if not valid:
-        own = is_factor(k) or has_class(k, "Date") or has_class(k, "difftime")
         raise RError("invalid 'times' argument" if own else BAD_K, call)
     if total in (1, int(x)):
         raise NotSupported("gl() with several values of n that repeat k to as many as the levels")
@@ -114,12 +117,12 @@ def _counted(v):
     return any(has_class(v, c) for c in ("Date", "difftime", "factor", "AsIs", "noquote", "table"))
 
 
-def _no_vector(k, call):
+def _no_vector(sess, k, call):
     """The error of a k that is an environment or a function [r4-gl-times-kinds]."""
-    kinds = ((REnv, "environment"), (RClosure, "closure"), (RBuiltin, "builtin"))
-    for cls, word in kinds:
-        if isinstance(k, cls):
-            raise RError("attempt to replicate an object of type '%s'" % word, call)
+    if isinstance(k, (REnv, RClosure, RBuiltin)):
+        from .listops import function_type
+        word = "environment" if isinstance(k, REnv) else function_type(sess, k)
+        raise RError("attempt to replicate an object of type '%s'" % word, call)
 
 
 def _one_number(v):
@@ -131,7 +134,7 @@ def _one_number(v):
 def _group_size(sess, k, n, call):
     """k as the number it holds, not cut yet; None or not finite only without levels, where R takes any [k-negative,
     k-na]."""
-    _no_vector(k, call)
+    _no_vector(sess, k, call)
     if not n:
         if not (isinstance(k, RVector) and k.type in ("logical", "integer", "double") and len(k.data) == 1
                 and not (k.attrs and "class" in k.attrs)):

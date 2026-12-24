@@ -113,6 +113,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"argument \\\"nm\\\" is missing, with no default\"\n[1] \"argument \\\"nm\\\" is missing, with no default\"\n[1] \"argument \\\"nm\\\" is missing, with no default\"\nnm\nran\na \n1 \n"
+  },
+  {
+   "id": "r4-setnames-function-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'closure' to vector of type 'character'\"\n[1] \"cannot coerce type 'special' to vector of type 'character'\"\n[1] \"cannot coerce type 'builtin' to vector of type 'character'\"\n[1] \"cannot coerce type 'environment' to vector of type 'character'\"\n"
+  },
+  {
+   "id": "t4-gl-several-empty-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA NA\n[1] NA NA NA\n[1] NA NA NA\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] NA NA NA\n[1] NA NA NA\n[1] NA NA NA\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] NA NA NA\n[1] NA NA NA\n[1] NA NA NA\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] NA NA NA\n[1] NA NA NA\n[1] NA NA NA\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] NA NA NA\n[1] NA NA NA\n[1] NA NA NA\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] NA NA NA\n[1] NA NA NA\n[1] NA NA NA\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "t4-gl-several-empty-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"argument must be coercible to non-negative integer\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n[1] \"invalid 'times' value\"\n"
+  },
+  {
+   "id": "t4-table-levels-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 NA NA | 1 \n1 | 1 \n1 | z \n"
+  },
+  {
+   "id": "t4-gl-function-kinds",
+   "status": 0,
+   "stderr": "Warning message:\nfirst element used of 'length.out' argument \nWarning message:\nfirst element used of 'length.out' argument \n",
+   "stdout": "[1] \"attempt to replicate an object of type 'closure'\"\n[1] \"attempt to replicate an object of type 'builtin'\"\n[1] \"attempt to replicate an object of type 'special'\"\n[1] \"attempt to replicate an object of type 'closure'\"\n[1] \"attempt to replicate an object of type 'builtin'\"\n"
   }
  ],
  "file": "rill-tests/fac/test_913.R",
