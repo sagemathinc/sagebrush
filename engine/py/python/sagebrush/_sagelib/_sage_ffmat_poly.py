@@ -947,11 +947,15 @@ def _constants(rows, R):
 
     def constant(x):
         P = getattr(x, "parent", int)()
+        if type(P).__name__ == "_TowerRing":
+            return 0 if not x else x if x.degree() > 0 else constant(x[0])
         if not _has_variables(P):
-            return 0 if type(P).__name__ == "_TowerRing" and not x else x
+            return x
         if type(P).__name__ == "_FractionField":
             if x.denominator() != 1:
-                return x
+                n, d = constant(x.numerator()), constant(x.denominator())
+                # (1/2 in Frac(ZZ[x]))
+                return _sa().QQ(n) / d if isinstance(n, (int, _F)) and isinstance(d, (int, _F)) and not _characteristic(P) else x
             x = x.numerator()
         if isinstance(x, (int, _F)) or x and x.degree() > 0:
             return x

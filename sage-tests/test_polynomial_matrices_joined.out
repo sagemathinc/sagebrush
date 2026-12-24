@@ -699,6 +699,9 @@ TypeError
 [3] | Integer Ring | True
 [1/2   1] | Rational Field | True
 [0 1] | Rational Field | True
+[1 2] | Rational Field | True
+TypeError
+[3/2   1] | Rational Field | True
 [x 1] | Univariate Polynomial Ring in x over Integer Ring | True
 [x 1] | Multivariate Polynomial Ring in x, y over Rational Field | True
 [x 1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True

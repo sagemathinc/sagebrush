@@ -65,7 +65,7 @@ for R in (QQ['x'], ZZ['x'], GF(4, 'c')['x'], Zmod(6)['x'], K['x'], AA['x'], QQ['
               lambda: g*identity_matrix(matrix([[g, 1], [1, g]]).base_ring(), 2) - A, lambda: block_diagonal_matrix(matrix([[g]]), identity_matrix(R, 1)), lambda: A.change_ring(R).transpose()*A):
         print(shown(f))
 x = QQ['x'].gen(); z = ZZ['x'].gen(); u = GF(25, 'c')['x'].gen(); c = GF(25, 'c').gen(); kx = K['x'].gen(); h = Frac(ZZ['x'])(1)/2; W = QQ['x']['y'].gen()
-for M, R in ((matrix([[a*kx/kx]]), QQ), (matrix([[kx - kx + a]]), QQ), (matrix([[u - u + c]]), QQ), (matrix([[x - x + 1/2]]), ZZ), (matrix([[kx - kx + 3]]), ZZ), (matrix([[h, 1]]), QQ), (matrix([[W - W, 1]]), QQ),
+for M, R in ((matrix([[a*kx/kx]]), QQ), (matrix([[kx - kx + a]]), QQ), (matrix([[u - u + c]]), QQ), (matrix([[x - x + 1/2]]), ZZ), (matrix([[kx - kx + 3]]), ZZ), (matrix([[h, 1]]), QQ), (matrix([[W - W, 1]]), QQ), (matrix([[W^0, 2*W^0]]), QQ), (matrix([[W^0, W]]), QQ), (matrix([[Frac(ZZ['x,y'])(3)/2, 1]]), QQ),
              (matrix([[u, 1]]), ZZ['x']), (matrix([[GF(4, 'c')['x'].gen(), 1]]), QQ['x,y']), (matrix([[u, 1]]), Frac(ZZ['x'])), (matrix([[u, 1]]), ZZ['t']), (matrix([[RR(1/2), 1]]), ZZ['x']), (matrix([[RR(2), 1]]), ZZ['x']),
              (matrix([[K(1/2), 1]]), ZZ['x']), (matrix([[K(1/2), 1]]), GF(5)['x,y']), (matrix([[RR(1/2), 1]]), GF(5)['x,y']), (matrix([[1/2, 1]]), GF(5)['x,y']), (matrix([[1/2, 1]]), Frac(ZZ['x'])), (matrix(GF(5), [[2, 1]]), QQ['x']),
              (matrix(GF(3), [[2, 1]]), Zmod(6)['x']), (matrix([[AA(1/2), 1]]), QQ['x']), (matrix([[SR(2), 1]]), ZZ['x']), (matrix([[SR.var('x'), 1]]), QQ['x']), (matrix([[SR.var('x') + 1/2, 1]]), QQ['x'])):
