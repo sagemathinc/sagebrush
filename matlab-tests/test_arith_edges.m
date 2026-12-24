@@ -38,8 +38,15 @@ refused(@() hypot(int8(100), int8(100)));
 refused(@() eps(int8(5)));
 refused(@() isprime(NaN));
 refused(@() isprime(1+2i));
-refused(@() [1 1; 0 1]^0.5);
-refused(@() [3 1; -1 1]^0.5);
+show([1 1; 0 1]^0.5);
+show(r([3 1; -1 1]^0.5 / sqrt(2)));
+show(r([1 1; 0 1]^-1.5));
+show([eye(2)^0.5 (4*eye(2))^0.5 zeros(2)^0.5]);
+show(r([2 0 0; 0 2 0; 0 0 5]^0.5));
+show(r(real(ones(3)^0.5) * sqrt(3)));
+show(r([2 1 1; 1 2 1; 1 1 2]^0.5));
+refused(@() [1 1; 0 1]^0.3);
+refused(@() [0 1; 0 0]^0.5);
 show([(-0)^-1 (-0)^-2 0^-1 (-0)^-0.5]);
 refused(@() max([1 2 3], []));
 try

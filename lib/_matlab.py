@@ -1646,7 +1646,27 @@ def mpower(a, b):
         return _finish(_farr(_unmat(R)), cls)
     # (a fractional power is a product of A's eigenvectors, so it is refused as products are)
     _matprod_finite(A)
+    if 2 * p == _math.floor(2 * p) and A.size and not _eig_ok(A):
+        # (a half-integer power needs no eigenvectors: A^0.5 is sqrtm(A), and A^2.5 its fifth power)
+        S = _B["sqrtm"].call(1, [_unmat(A)])
+        if np.all(np.isfinite(_farr(S))):
+            return _convert(mpower(S, 2 * p), cls)
     return _finish(_farr(_unmat(_eig_function(A, lambda w: w.astype(np.complex128) ** p))), cls)
+
+
+def _eig_inverse(V):
+    """the inverse of a matrix of eigenvectors, or None when they are not independent (but for rounding: a matrix with
+    too few eigenvectors gives nearly parallel ones, 1e-8 apart for a double eigenvalue; equal eigenvalues with
+    independent eigenvectors, as eye(2)'s, are well apart)"""
+    if _lu_factors(V) is None:
+        return None
+    # (numpy.linalg.inv is for real matrices here; a complex V's inverse is a solve)
+    W = np.linalg.inv(V) if V.dtype.kind != "c" else _solve(V, np.eye(V.shape[0]))
+    return W if np.max(np.abs(V)) * np.max(np.abs(W)) < 1e7 else None
+
+
+def _eig_ok(A):
+    return _eig_inverse(np.linalg._eig(A)[1]) is not None
 
 
 def _eig_function(A, f):
@@ -1655,16 +1675,12 @@ def _eig_function(A, f):
     w, V = np.linalg._eig(A)
     with np.errstate(all="ignore"):
         d = f(w)
-    if not np.all(np.isfinite(d)):
-        raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
     if V.size == 0:
         return V
-    # (numpy.linalg.inv is for real matrices here; a complex V's inverse is a solve)
-    ok = _lu_factors(V) is not None
-    if ok:
-        W = np.linalg.inv(V) if V.dtype.kind != "c" else _solve(V, np.eye(V.shape[0]))
-        ok = np.max(np.abs(V)) * np.max(np.abs(W)) < 1e7  # (two equal eigenvalues come out 1e-8 apart)
-    if not ok:
+    if not np.all(np.isfinite(d)):
+        raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
+    W = _eig_inverse(V)
+    if W is None:
         raise _err("This power of a matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
     return V @ np.diag(d) @ W
 
