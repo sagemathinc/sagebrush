@@ -49,6 +49,10 @@ def _poly_base(R):
     return _prime_poly(R) or _qq_mpoly(R) or _poly_fraction(R)
 
 
+def _is_algebraic_field(R):
+    return str(R) in ("Algebraic Field", "Algebraic Real Field")
+
+
 def _has_variables(R):
     return type(R).__name__ in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField")
 
@@ -4133,7 +4137,7 @@ class FFMatrix:
         if _has_variables(self._base) and R != self._base and R is not _sa().SR:
             from _sage_ffmat_poly import _constants
             rows = _constants(rows, R)
-        if _prime_poly(self._base) and not _poly_base(R) and R is not _sa().SR and _characteristic(R) == 0:
+        if _prime_poly(self._base) and not _poly_base(R) and R is not _sa().SR and _characteristic(R) == 0 and not _is_algebraic_field(R):
             from _sage_matrix import _ring_entry
             return _sa().matrix(R, self.nrows(), self._ncols, [_ring_entry(x, R) for r in self._rows for x in r])
         if self.is_sparse() and _poly_base(R):
