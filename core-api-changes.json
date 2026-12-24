@@ -855,9 +855,9 @@
   {
    "name": "sage_all.Graph.minimum_outdegree_orientation",
    "old": "(self, use_edge_labels=, solver=, verbose=, **kwds=)",
-   "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
-   "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
-   "pr": 22914
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage 10.10's own signature (by_weight, weight_function, check_weight, solver, verbose, integrality_tolerance), behind a wrapper that takes use_edge_labels as the old name of by_weight, as Sage does",
+   "pr": 22961
   },
   {
    "name": "matplotlib.gridspec.GridSpec.subplots",
@@ -914,6 +914,48 @@
    "new": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, *, width_ratios=, height_ratios=, subplot_kw=, gridspec_kw=, num=, clear=, **kw=)",
    "reason": "width_ratios, height_ratios, subplot_kw, gridspec_kw, num and clear are Matplotlib's own keywords (3.11.1); **kw took them before.",
    "pr": 22848
+  },
+  {
+   "name": "sage_all.DiGraph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
   },
   {
    "name": "numpy.vectorize",
