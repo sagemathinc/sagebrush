@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { sagebrushCommand } from "../../host/src/kernels/kernels.ts";
+import { fakeRelease } from "../../host/test/fake-release.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,6 +51,9 @@ writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, sourc
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+const STUB_VERSION = "9.8.7";
+const RL = await fakeRelease();
+const release = (v) => RL.put(v, `#!/bin/sh\n[ "$1" = --version ] && { echo "sagebrush ${v}"; exit 0; }\nexec ${JSON.parse(process.env.SB_SAGEBRUSH).map((w) => `'${w}'`).join(" ")} "$@"\n`);
 let H = startHost({ ...hostOpts, port: 0 });
 const LOC = `machine:${H.transport.keys.id}`;
 
@@ -179,11 +184,23 @@ try {
     if (old) VerbTable.prototype.register = function (v) { if (!v.name.startsWith("kernel.")) return reg.call(this, v); };
     try { H = startHost({ ...hostOpts, port: p, ...o }); } finally { VerbTable.prototype.register = reg; }
   };
-  await restart({ kernels: { command: () => null } });
+  // (the program its release address has: a small one that runs the built sagebrush)
+  let there = false;
+  const pin = release(STUB_VERSION);
+  await restart({ kernels: { command: () => (there ? sagebrushCommand(hostOpts.dir, {}, () => null, home) : null), program: { pinned: pin.pinned, url: pin.url } } });
   ok("HN-ended", await seen(`/ended|isn't running/.test(${word("hnb-kstate")} + ${word("hnb-warn")} + ${pane}.innerText) || /error/.test(${word("hnb-kstate")})`, 30000), "the host restarted: its kernel is gone, and that's shown", await ev(word("hnb-kstate")));
   await sleep(1000);
   await run("first");
   ok("HN-no-program", await seen(`/sagebrush program/.test(${word("hnb-warn")})`, 20000), "a host without the program: said, with what to do", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
+  const button = (t) => `[...document.querySelectorAll('#artifacts .hnb-warn button')].find((b) => b.textContent.startsWith(${JSON.stringify(t)}))`;
+  ok("HN-install-offer", await ev(`!!${button("Install it (")} && !!${button("Run in this browser")}`), "…installing it offered, and running here", await ev(word("hnb-warn")));
+  ok("HN-install-asks", H.kernels.install(false).state === "none", "…nothing installed before the person says so");
+  await shot("install");
+  there = true;
+  await press(button("Install it ("));
+  ok("HN-install", await seen(`!document.querySelector('#artifacts .hnb-warn:not([hidden])')`, 30000) && H.kernels.install(false).state === "installed", "Install it: the program is on the host", await ev(word("hnb-warn")));
+  await run("first");
+  ok("HN-install-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 60000), "…and cells run there", await ev(out("first")));
   await restart({}, true);
   await sleep(4000);
   await run("first");
@@ -212,6 +229,7 @@ try {
   console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 900));
 } finally {
   try { H.stop(); } catch {}
+  RL.close();
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);

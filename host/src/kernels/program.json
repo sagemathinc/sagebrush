@@ -1,0 +1,9 @@
+{
+ "version": "0.10.10",
+ "files": {
+  "linux-x64": { "name": "sagebrush-x86_64-unknown-linux-gnu.xz", "sha256": "ca87f0ea98c628eeafa5ed11251eb909902089c5005c134abaa9ca28b6230fd6", "size": 37487172 },
+  "linux-arm64": { "name": "sagebrush-aarch64-unknown-linux-gnu.xz", "sha256": "ed67267ac0147958ff780ca99e393f50a2172bb4c3c611598643215dfb887828", "size": 36290512 },
+  "darwin-arm64": { "name": "sagebrush-aarch64-apple-darwin.xz", "sha256": "85022beb529e0af8664cd69034d68427de06517a0415449072a73a299d834afb", "size": 33133208 },
+  "darwin-x64": { "name": "sagebrush-x86_64-apple-darwin.xz", "sha256": "a318320612457de1bd45ef82af5b5413008115b6caa413a2cb3a3572f38c8ff0", "size": 35374548 }
+ }
+}

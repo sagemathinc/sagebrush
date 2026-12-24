@@ -107,7 +107,7 @@ export type HostOptions = {
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
-  kernels?: Pick<KernelsOptions, "command" | "limits">;
+  kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;

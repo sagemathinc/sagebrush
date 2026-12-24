@@ -23,6 +23,7 @@ import { agentEnv } from "../agents/turn.ts";
 import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { notebookProgram, ownCopy, type ProgramOptions } from "./program.ts";
 
 export const LIMITS = {
   /** kernels one connection may have, and the host */
@@ -42,7 +43,7 @@ export const LIMITS = {
 };
 
 export type Reason = "not_running" | "exists" | "limit" | "no_program" | "not_a_notebook" | "too_large" | "restarting" | "out_of_order";
-export class KernelError extends Error { constructor(message: string, readonly reason: Reason) { super(message); } }
+export class KernelError extends Error { constructor(message: string, readonly reason: Reason, readonly more?: Record<string, unknown>) { super(message); } }
 
 /** A connection a kernel is with: its id, the device's key, and how to tell it something. */
 export type Page = { id: string; device: string; notify(method: string, params: unknown): boolean };
@@ -62,7 +63,7 @@ type Kernel = {
 
 export const NO_PROGRAM = "Notebooks need the sagebrush program on this host, and it isn't installed. In a terminal on the host, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
 
-/** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush,
+/** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush, else the copy this host installed (program.ts),
  *  else sagebrush on the PATH, else where its installer puts it (~/.local/bin: a service's PATH may not have it); null
  *  when there's none. Looked for at each start, so one installed meanwhile is found without a restart. */
 export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir()): string[] | null {
@@ -73,6 +74,8 @@ export function sagebrushCommand(dir: string, env: Record<string, string | undef
   }
   const mine = join(dir, "bin", "sagebrush");
   if (existsSync(mine)) return [mine];
+  const own = ownCopy(dir);
+  if (own) return [own];
   const w = which("sagebrush"), local = join(home, ".local", "bin", "sagebrush");
   return w ? [w] : existsSync(local) ? [local] : null;
 }
@@ -124,10 +127,13 @@ export type KernelsOptions = {
   /** why no kernel starts now (an upgrade is about to restart the host), or null */
   paused?: () => string | null;
   limits?: Partial<typeof LIMITS>;
+  /** for tests: another pinned program */
+  program?: Omit<ProgramOptions, "dir" | "log">;
 };
 
 export function openKernels(o: KernelsOptions) {
   const L = { ...LIMITS, ...o.limits }, command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home));
+  const program = notebookProgram({ ...o.program, dir: o.dir, log: o.log });
   const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
   const servers = new Map<number, string>();
   /** why each of the latest ended kernels did, for the device it was of */
@@ -274,7 +280,7 @@ export function openKernels(o: KernelsOptions) {
       if (!statSync(folder).isDirectory()) throw new FsError("its folder isn't a folder", "not_a_folder");
       if ([...kernels.values()].filter((k) => k.pages.has(page.id)).length >= L.perConn) throw new KernelError(`at most ${L.perConn} notebooks run at once from one page: close one first`, "limit");
       const cmd = command();
-      if (!cmd) throw new KernelError(NO_PROGRAM, "no_program");
+      if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
       // (at the host's limit: the oldest that no page is with makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
       if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
@@ -323,6 +329,12 @@ export function openKernels(o: KernelsOptions) {
     /** kernels that were given something to run, so a restart would lose their variables (release/admin.ts waits for them) */
     holding: () => [...kernels.values()].filter((k) => k.used).length,
     count: () => kernels.size,
+    /** the sagebrush program installed for the person (program.ts): how it goes, begun with `start` */
+    install(start: boolean) {
+      const r = program.install(start);
+      if (!r) throw new KernelError("there's no sagebrush program for this kind of computer to install", "no_program");
+      return r;
+    },
     stopAll(why = "the host stopped") { for (const k of [...kernels.values()]) end(k, why); },
   };
 }
