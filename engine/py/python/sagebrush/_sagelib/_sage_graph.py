@@ -364,13 +364,20 @@ class GenericGraph:
             self._weighted = data._weighted
         if self._hash_labels is None:
             self._hash_labels = data._hash_labels
+        given = data
+        if self._directed != data._directed:
+            # (Sage has the other kind of graph in between; there the opposite arcs of a simple digraph would be one edge)
+            if data._directed and self._multiedges and not data._multiedges and any(
+                    u != v and u in data._adj[v] for u, row in data._adj.items() for v in row):
+                data = DiGraph(data, multiedges=True)
+            data = data.to_directed() if self._directed else data.to_undirected()
         has_loops = any(v in row for v, row in data._adj.items())
         if self._directed and has_loops and loops is False:
             # (a Graph leaves the loops out)
             raise ValueError("the digraph was built with loops=False but input data has a loop")
         if self._directed and multiedges is False and data._has_parallel_edges():
             raise ValueError("no multiple edges but input digraph has multiple edges")
-        if self._directed == data._directed and (self._multiedges or not data._has_parallel_edges()):
+        if self._multiedges or not data._has_parallel_edges():
             self._adj, self._in = data._stored_anew()
             order, places = data._layout()
             self._room = room = max(10, len(order))
@@ -382,39 +389,16 @@ class GenericGraph:
                 for v in self._adj:
                     self._adj[v].pop(v, None)
         else:
-            order, given = data._vertex_order(), data
-            between = self._directed != data._directed and (self._multiedges or not data._immutable)
-            if self._directed != data._directed:
-                # (Sage has a digraph in between, but not for a simple immutable one)
-                if between:
-                    order = _Order(order).vertices()
+            order = data._vertex_order()
             self._places = _Order(order, max(10, len(order)))
-            if between and self._multiedges and data._directed:
-                # (whose opposite arcs are one bundle there already)
-                both = data if data._multiedges else DiGraph(data, multiedges=True)
-                given, data, between = data, both.to_undirected(immutable=False), False
-                data._adj, data._in = data._stored_anew(fixed=given._immutable)
             self._from_vertices = True
             self.add_vertices(order)
-            orient_both = self._directed and not data._directed
-            back = []
-            for u, v, labels in data._edge_buckets(by_tail=not self._multiedges) if data._directed else data._first_ends():
-                if u == v and loops is False:
-                    continue
-                if not self._multiedges and len(labels) > 1:
+            for u, v, labels in data._edge_buckets(by_tail=True) if data._directed else data._listed():
+                if u != v or loops is not False:
                     # (one edge is left: one without a label if there is one, else a digraph's first or a graph's last)
-                    labels = [None] if any(x is None for x in labels) else labels[:1] if data._directed else labels[-1:]
-                reverse = orient_both and (u != v or data._multiedges)
-                if multiedges is False and u == v and reverse:
-                    raise ValueError("no multiple edges but input digraph has multiple edges")
-                labels = labels if data is not given else _label_order(labels)  # (that copy turned them round)
-                for label in labels:
-                    self._add_edge(u, v, label)
-                back += [(v, u, label) for label in labels] if reverse else []
-            self.add_edges(back)
-            if between or self._directed != data._directed:
-                self._adj, self._in = self._stored_anew(fixed=data._immutable)
-            self._from_vertices, data = False, given
+                    self._add_edge(u, v, None if any(x is None for x in labels) else labels[0 if data._directed else -1])
+            self._from_vertices = False
+        data = given
         if name is None:
             self._name = data._name
         if data._pos is not None:
@@ -1121,7 +1105,7 @@ class GenericGraph:
             return sorted(neighbors, key=None if places is None else places.__getitem__)
         return _tree_order(neighbors, places)
 
-    def _stored_anew(self, edges=None, fixed=False):
+    def _stored_anew(self, edges=None):
         """A copy's two dictionaries of rows. As in Sage each vertex's edges
         are added by their other ends' places modulo 16, then by _place_key
         (from an immutable or dense graph by their places); or the
@@ -1139,7 +1123,7 @@ class GenericGraph:
         if places is not None:
             order = sorted(order, key=places.__getitem__)
 
-        fixed = fixed or self._immutable or self._dense
+        fixed = self._immutable or self._dense
 
         def turn(v):
             p = v if places is None else places[v]
@@ -1192,12 +1176,6 @@ class GenericGraph:
         both of its ends), as the graph lists them."""
         places = self._spots()
         return [(u, v, self._adj[u][v]) for u in tails for v in self._near(self._adj[u], places)]
-
-    def _first_ends(self):
-        """A graph's edges as edges() lists them, each from the end whose
-        edges are listed there."""
-        edges = self._listed(sort_vertices=False)
-        return edges if self._immutable else [(u, v, labels) for v, u, labels in edges]
 
     def _edge_buckets(self, sort_vertices=True, by_tail=False):
         """[(u, v, labels)], the labels of all edges from u to v together (a
@@ -2552,7 +2530,7 @@ class Graph(GenericGraph):
         D._from_vertices, D._dense = True, self._new_dense(data_structure, sparse)
         D.add_vertices(self._vertex_order())
         # (a loop's labels all once, and then again)
-        edges = [(u, v, label) for u, v, labels in self._first_ends() for label in _label_order(labels)]
+        edges = [(u, v, label) for u, v, labels in self._listed() for label in _label_order(labels)]
         # (all edges, and then all of them reversed; so a loop, if parallel edges are allowed, is there twice)
         D.add_edges(edges)
         D.add_edges((v, u, label) for u, v, label in edges)
@@ -2669,7 +2647,7 @@ class DiGraph(GenericGraph):
         # (as Sage: the vertices of an immutable digraph in the order of a mutable copy)
         D._from_vertices = True
         D.add_vertices((self.copy(immutable=False) if self._immutable else self)._vertex_order())
-        D.add_edges((v, u, label) for u, v, labels in self._edge_buckets() for label in _label_order(labels))
+        D.add_edges((v, u, label) for u, v, labels in self._edge_buckets(by_tail=True) for label in _label_order(labels))
         D._from_vertices = False
         if self._immutable if immutable is None else immutable:
             if D._multiedges:
