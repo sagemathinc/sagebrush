@@ -529,8 +529,15 @@ ENTRIES.update({k: _trampolined(_by_group(k), preserve_visibility=k == "group_wa
 
 def _refused(name):
     def refused(sess, call, args):
+        from .exports import HELPERS
+        if name in HELPERS:
+            # (a selection's helper outside one is dplyr's own error: errors._lacking)
+            from ..errors import _lacking
+            raise _lacking('could not find function "%s"' % name, name, call, sess)
         raise NotSupported("%s() of dplyr" % name)
-    return _unevaluated(refused)
+    f = _unevaluated(refused)
+    f.refused = True
+    return f
 
 
 # (dplyr 1.2.1's other exports, getNamespaceExports("dplyr"): they mask what R's do, and a call is refused in words
