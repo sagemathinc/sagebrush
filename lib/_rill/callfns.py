@@ -140,7 +140,8 @@ def passed_empty(sess, name, e, args, own):
     args = [(tag, v if not gone else MISSING if name in SUBSCRIPTS else EMPTY_DOT) for (tag, v), gone in zip(args, empty)]
     sig = sess.formals.get(name)
     if name in REFUSE_EMPTY or sig is None and not own and name not in (*SUBSCRIPTS, *EVALUATE_EMPTY, "%in%"):
-        raise NotSupported("%s() with an empty argument passed on" % name)
+        named = name in COUNT_ARGS and all(tag is not None for (tag, _), gone in zip(args, empty) if gone)
+        raise NotSupported("%s() with %s" % (name, "a named empty argument" if named else "an empty argument passed on"))
     # (whether the arguments are evaluated before their number is looked at: builtin-empty-evaluated-first)
     return _with_args(name, e, args), args, isinstance(sig, Primitive) or name in ("crossprod", "tcrossprod")
 
