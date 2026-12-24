@@ -7241,6 +7241,43 @@ async function sealedBusy() {
   await stop(c);
 }
 
+// The key chain, read again, has something this version doesn't know (a newer client wrote it): the client ends, saying to
+// update, whether it met the new head while sending or while reading. It doesn't connect again and again, and it lets the
+// lock go: an updated tab of the same browser, waiting for it, syncs.
+async function sealedNewer() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  let reads = 0, newer = false;
+  const older = { ...f.provider, chain: async (refresh) => { if (refresh && newer) { reads++; throw Object.assign(new Error("newer"), { code: "unsupported_op" }); } return f.provider.chain(refresh); } };
+  const c = client(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => settled(w, c)), "sealed newer: synced");
+  // (the updated tab, waiting for the lock)
+  const c2 = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  await sleep(300);
+  check(c2.stats.connects === 0, "sealed newer: the other tab waits for the lock");
+  const said = (x) => x.status.state === "paused" && /update Sagebrush/.test(x.status.reason ?? "");
+  // (sending: the server is past the head this device seals under)
+  newer = true;
+  await f.move();
+  await w.mkdir("/newer");
+  check(await until(() => said(c), 15_000), "sealed newer: sending, ended, saying to update: " + J(c.status));
+  check(await until(() => settled(w, c2), 15_000), "sealed newer: the updated tab takes the lock and sends the kept record: " + J(c2.status));
+  const n = c.stats.connects;
+  await sleep(1500);
+  check(reads === 1 && c.stats.connects === n && c.stats.ends.outdated === 1 && said(c), "sealed newer: it doesn't connect again, and still says why: " + J({ reads, n, now: c.stats.connects, ends: c.stats.ends, s: c.status }));
+  await stop(c); await stop(c2);
+  // (reading: another device's op, under a head this one hasn't read yet)
+  const w3 = await fresh(), other = client(w3, { e2e: { keys: await f.device(), kit: f.kit } });
+  check(await until(() => settled(w3, other), 15_000), "sealed newer: another device synced: " + J(other.status));
+  await ctl("log", { reset: true });
+  await w3.mkdir("/theirs");
+  check(await until(async () => sealedSends(await ctl("log")).length > 0 && settled(w3, other), 15_000), "sealed newer: its op in the log: " + J(other.status));
+  const c4 = viewClient(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => said(c4), 15_000) && !(await w.stat("/theirs")), "sealed newer: reading, ended, saying to update, nothing of the op applied: " + J({ s: c4.status, reads }));
+  await stop(c4); await stop(other);
+}
+
 async function sealedLogFull() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -8572,6 +8609,7 @@ async function largeRenamedTwice() {
 }
 
 const CASES = {
+  sealedNewer,
   t14Figures,
   largeRenamedTwice,
   sealedDocFrames,
