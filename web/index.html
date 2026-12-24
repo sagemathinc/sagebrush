@@ -6340,13 +6340,23 @@ function wsRenameCancel() { clearTimeout(wsRenameTimer); wsRenameGen++; }
 function wsRenameSoon(delay = 800, target = null) {
   wsRenameCancel();
   const id = target?.id ?? current.id, name = target?.name ?? docName(), openGen = target?.openGen ?? docGen, gen = wsRenameGen;
-  const still = () => gen === wsRenameGen && docGen === openGen && current.kind === "browser" && current.id === id;
+  // (and while its title is still this one: another tab's, or a newer save of this one's, may have come since)
+  const still = () => gen === wsRenameGen && docGen === openGen && current.kind === "browser" && current.id === id && (nb.meta.name || "Untitled") === name;
   if (!still() || !id) return;
   // (not from a tab that isn't the notebook's writer: its file is the writer's to rename)
   if (!pageMay().rename) return;
   wsRenameTimer = setTimeout(async () => {
     const w = await wsNow();
     if (!w) return;
+    // (as the notebook opened (`target`): a newer title of its last visit may have been stored just after it was read
+    // here, and be told to this page in a moment. The file is renamed once the stored title is this one; else by the
+    // next opening, as the mark stays)
+    for (let i = 0; target && still(); i++) {
+      const rec = await nb.store?.loadRecord?.().catch(() => null);
+      if (!rec || rec.name === name) break;
+      if (i === 50) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     // (moved elsewhere meanwhile, by another tab: from where it is then)
     for (let i = 0; i < 3 && still(); i++) {
       try {

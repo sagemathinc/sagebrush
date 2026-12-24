@@ -4041,9 +4041,10 @@ export function createNotebook(root, opts = {}) {
     meta = merged;
     gateCfg = null;
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
-    // (the language, the same way: the one chosen here since the base stays)
+    // (the language, the same way: the one chosen here since the base stays. A base with none, or with one this page
+    // doesn't know, shown as Python, was not left by a choice)
     const was = prior?.doc.mode;
-    if (m && m !== mode) { if (prior && (was === m || (MODES.includes(was) && was !== mode))) dirty = true; else setMode(m, false); }
+    if (m && m !== mode) { if (prior && (was === m || (was in LANG_NAME && was !== mode))) dirty = true; else setMode(m, false); }
     const order = cells().map((c) => c.id);
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
@@ -4246,10 +4247,9 @@ export function createNotebook(root, opts = {}) {
     markEdited(cell);
     schedule();
   }
-  const MODES = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"];
   function setMode(m, notify = true) {
     const before = mode, wasReactive = reactive();
-    mode = MODES.includes(m) ? m : "python";
+    mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
     // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted

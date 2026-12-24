@@ -29,7 +29,8 @@
 //     shown after, is saved through it;
 //  6. a notebook opened while the switch holds the notebook is read-only, its title, language and settings too, until the
 //     switch lets go.
-// And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back.
+// And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back;
+// 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/page/test-open-typing.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
@@ -261,6 +262,22 @@ try {
         const langs = [await lang("sage", "python"), await lang("python", "r"), await lang("sage", "r"), await lang("r", "r")];
         say(J(langs) === J(["sage", "r", "sage", "r"]), "the language chosen here stays over another chosen elsewhere meanwhile; one chosen only there is taken", langs);
         await ev(`${NB}.setMode("python"), ${NB}.saved().then(() => 1, () => 0)`);
+      }
+      if (!on) {
+        // 8. a title typed, its save landing just after the notebook is opened again with the title before it, whose file
+        // was never renamed: the file isn't renamed to that older title, which would write it over the newer
+        const d = await create(), put = (name) => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const db = r.result, t = db.transaction("notebooks", "readwrite"), st = t.objectStore("notebooks"), g = st.get(${J(d)}); g.onsuccess = () => st.put({ ...g.result, rev: (g.result.rev ?? 0) + 1, name: ${J(name)}, file_rename: ${J(name)} }); t.oncomplete = () => { db.close(); ok(1); }; }; })`);
+        const where = () => ev(`${W}.list("/").then((l) => l.find((e) => e.ref === ${J(d)})?.path ?? "")`);
+        await open(await create());
+        await put("Older title");
+        await ev(`(() => { const nb = ${NB}, off = nb.on("attached", () => { off(); window.__put = new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const db = r.result, t = db.transaction("notebooks", "readwrite"), st = t.objectStore("notebooks"), g = st.get(${J(d)}); g.onsuccess = () => st.put({ ...g.result, rev: g.result.rev + 1, name: "Newer title", file_rename: "Newer title" }); t.oncomplete = () => { db.close(); ok(1); }; }; }); }); })()`);
+        await ev(`${S}.open(${J(d)}).then(() => window.__put)`);
+        await sleep(1500);
+        const stays = await name(d), path = await where();
+        await open(await create());
+        await open(d);
+        const renamed = await (async () => { for (let i = 0; i < 60; i++, await sleep(100)) if ((await where()) === "/Newer title.ipynb") return true; return false; })();
+        say(stays === "Newer title" && !/Older/.test(path) && renamed && (await name(d)) === "Newer title", "a title stored just after the notebook was opened again with an older one: it stays, and the file gets it", { stays, path, renamed, name: await name(d) });
       }
       if (!on) {
         // …in a second tab with the same notebook, and the first one's next edit doesn't bring it back
