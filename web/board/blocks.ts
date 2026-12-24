@@ -32,8 +32,9 @@ export type BlockKind = "paragraph" | "heading" | "item" | "quote" | "math" | "c
 
 /** A block's Markdown, and the space after it (before the next block; "" for the last). */
 export interface Block { src: string; sep: string }
-/** A paste in a block: its text before and after, and what was selected. */
-type Paste = { b: Block; was: string; now: string; s: number; end: number };
+/** A change of the text being written: at `at`, `del` went and `ins` came; the caret or selection before it. */
+type Step = { at: number; del: string; ins: string; s: number; e: number };
+type Steps = { done: Step[]; undone: Step[] };
 
 const BLANK = /^[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -165,13 +166,12 @@ export class BlockEditor {
     this.ta.rows = 1;
     this.ta.spellcheck = true;
     this.box.append(this.pre, this.ta);
-    this.ta.addEventListener("input", (e) => {
-      this.browsers = /^history/.test((e as InputEvent).inputType);
-      if (!this.browsers) this.unpasted = [];
-      this.input();
-    });
+    this.ta.addEventListener("input", (e) => { this.typed((e as InputEvent).inputType ?? ""); this.input(); });
     // (Undo from the browser's own menu)
-    this.ta.addEventListener("beforeinput", (e) => { if (/^history/.test(e.inputType) && this.history(e.inputType === "historyRedo")) e.preventDefault(); });
+    this.ta.addEventListener("beforeinput", (e) => {
+      if (/^history/.test(e.inputType)) { if (this.history(e.inputType === "historyRedo")) e.preventDefault(); }
+      else if (!e.isComposing) this.sel = [this.ta.selectionStart, this.ta.selectionEnd];
+    });
     this.ta.addEventListener("keydown", (e) => this.key(e));
     this.ta.addEventListener("paste", (e) => this.paste(e));
     // (focus gone elsewhere: the block is shown again)
@@ -303,7 +303,10 @@ export class BlockEditor {
       i = Math.max(0, Math.min(this.deactivate(i), this.blocks.length - 1));
       this.active = i;
       this.offset = undefined;
-      this.ta.value = this.blocks[i].src;
+      const b = this.blocks[i], again = this.left?.b === b && this.left.src === b.src;
+      this.ta.value = this.known = b.src;
+      this.steps = again ? this.left!.steps : { done: [], undone: [] };
+      this.open = false;
       this.views[i].replaceWith(this.box);
       this.views[i] = this.box;
       this.ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
@@ -325,6 +328,7 @@ export class BlockEditor {
     if (parts.length) parts[parts.length - 1].sep = b.sep;
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
+    this.left = now.length === 1 && now[0].src === this.known ? { b: now[0], src: now[0].src, steps: this.steps } : undefined;
     this.blocks.splice(i, 1, ...now);
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);
@@ -334,6 +338,7 @@ export class BlockEditor {
   }
 
   private paint() {
+    if (this.ta.value !== this.known) { this.steps = { done: [], undone: [] }; this.known = this.ta.value; this.open = false; }
     this.pre.innerHTML = (this.o.highlight ?? ((s: string) => highlightMarkdown(s, false)))(this.ta.value);
     // (its kind as it is typed: "# " makes it a heading; first, so the field is measured in the heading's font)
     const k = kindOf(this.ta.value), h = /^ {0,3}(#{1,6})/.exec(this.ta.value);
@@ -354,11 +359,64 @@ export class BlockEditor {
     const ta = this.ta, s = ta.selectionStart, end = ta.selectionEnd, was = ta.value;
     if (s === end && !t) return;
     ta.setRangeText(t, s, end, "end");
-    this.pasted.push({ b: this.blocks[this.active], was, now: ta.value, s, end });
-    while (this.pasted.length > 20 || (this.pasted.length > 1 && this.pasted.reduce((n, p) => n + p.was.length + p.now.length, 0) > 4e6)) this.pasted.shift();
-    this.unpasted = [];
-    this.browsers = true;
+    this.step({ at: s, del: was.slice(s, end), ins: t, s, e: end }, false);
+    this.known = ta.value;
     this.input();
+  }
+
+  /** Undo and Redo of the block being written, its own: a paste is put in all at once (the browser's way of doing that
+   *  draws a long text again for each of its lines), which the browser's Undo doesn't know, and its Redo doesn't outlive. */
+  private steps: Steps = { done: [], undone: [] };
+  /** the text those steps lead to: with another put there (paint), they're no longer of it */
+  private known = "";
+  /** what's typed next goes on in the last step */
+  private open = false;
+  private sel?: [number, number];
+  /** the block left last, with its steps */
+  private left?: { b: Block; src: string; steps: Steps };
+  private step(x: Step, open: boolean) {
+    const { done } = this.steps, p = this.open && open ? done.at(-1) : undefined, end = x.at + x.del.length;
+    this.steps.undone = [];
+    this.open = open;
+    if (p && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
+    else if (p && !p.ins && !x.ins && end === p.at) { p.at = x.at; p.del = x.del + p.del; }
+    else if (p && !p.ins && !x.ins && x.at === p.at) p.del += x.del;
+    else done.push(x);
+    let n = done.reduce((k, y) => k + y.del.length + y.ins.length, 0);
+    while (done.length > 1 && (done.length > 500 || n > 4e6)) { const y = done.shift()!; n -= y.del.length + y.ins.length; }
+  }
+  /** The browser changed the text: what it changed, found by the caret after it. */
+  private typed(how: string) {
+    const was = this.known, now = this.ta.value, c = this.ta.selectionEnd, sel = this.sel;
+    this.sel = undefined;
+    if (was === now) return;
+    let z = 0, a = 0;
+    for (const m = Math.min(was.length, now.length - c); z < m && was[was.length - 1 - z] === now[now.length - 1 - z]; ) z++;
+    for (const m = Math.min(was.length, now.length) - z; a < m && was[a] === now[a]; ) a++;
+    const x = { at: a, del: was.slice(a, was.length - z), ins: now.slice(a, now.length - z) };
+    this.known = now;
+    // (its own Undo or Redo of what was typed, by a command no key or menu gave: the same step)
+    if (/^history/.test(how)) {
+      const redo = how === "historyRedo", from = redo ? this.steps.undone : this.steps.done, p = from.at(-1);
+      if (p && now === (redo ? was.slice(0, p.at) + p.ins + was.slice(p.at + p.del.length) : was.slice(0, p.at) + p.del + was.slice(p.at + p.ins.length))) {
+        (redo ? this.steps.done : this.steps.undone).push(from.pop()!);
+        this.open = false;
+        return;
+      }
+    }
+    const [s, e] = sel ?? [a, a + x.del.length];
+    this.step({ ...x, s, e }, /^(insertText|insertLineBreak|insertCompositionText|insertFromComposition|deleteContent|deleteComposition)/.test(how));
+  }
+  private history(redo: boolean): boolean {
+    const from = redo ? this.steps.undone : this.steps.done, p = from.pop();
+    if (!p) return false;
+    (redo ? this.steps.done : this.steps.undone).push(p);
+    const ta = this.ta, v = ta.value;
+    ta.value = this.known = redo ? v.slice(0, p.at) + p.ins + v.slice(p.at + p.del.length) : v.slice(0, p.at) + p.del + v.slice(p.at + p.ins.length);
+    this.open = false;
+    if (redo) ta.setSelectionRange(p.at + p.ins.length, p.at + p.ins.length); else ta.setSelectionRange(p.s, p.e);
+    this.input();
+    return true;
   }
 
   /** The whole text in the field, selected: what's typed, cut or copied then is all of it. */
@@ -375,25 +433,6 @@ export class BlockEditor {
       this.paint();
     }
     this.ta.select();
-  }
-
-  /** Undo and Redo of pastes, which the browser's own don't know: put in all at once, as its own way of doing that draws a
-   *  long text again for each of its lines. What's typed is the browser's to undo: a paste is taken back only where
-   *  the text is as that left it. */
-  private pasted: Paste[] = [];
-  private unpasted: Paste[] = [];
-  /** the last change of the text was an Undo, a Redo or a paste, nothing typed */
-  private browsers = false;
-  private history(redo: boolean): boolean {
-    const from = redo ? this.unpasted : this.pasted, p = from.at(-1);
-    if (!p || !this.browsers || p.b !== this.blocks[this.active] || this.ta.value !== (redo ? p.was : p.now)) return false;
-    from.pop();
-    (redo ? this.pasted : this.unpasted).push(p);
-    this.ta.value = redo ? p.now : p.was;
-    const at = p.now.length - (p.was.length - p.end);
-    this.ta.setSelectionRange(redo ? at : p.s, redo ? at : p.end);
-    this.input();
-    return true;
   }
 
   private key(e: KeyboardEvent) {
