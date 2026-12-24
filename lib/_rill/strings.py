@@ -874,7 +874,7 @@ def pretty_num(sess, call, args):
     if any(name not in ("x", "big.mark") for name, _ in args):
         raise NotSupported("prettyNum() with additional decoration controls")
     x = _arg(args, "x")
-    if not isinstance(x, RVector) or x.type not in ("integer", "double") or x.attrs:
+    if not isinstance(x, RVector) or x.type not in ("integer", "double") or x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("prettyNum() of this kind of value")
     mark = _big_mark(args, "prettyNum", call)
     digits, scipen = sess.options["digits"], sess.options["scipen"]

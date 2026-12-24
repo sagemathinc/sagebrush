@@ -392,9 +392,9 @@ def str_lines(x, scipen=0, width=WIDTH):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
-        elif isinstance(v, Lang) and not v.attrs and len(fmt.deparse(v, scipen)) <= 50:
-            # (a longer call is cut to the width in a way not checked here)
-            out.append(prefix + "language " + fmt.deparse(v, scipen))
+        elif isinstance(v, Lang) and not v.attrs:
+            from .language import call_line
+            out.append(prefix + call_line(v, scipen, width))
         else:
             raise NotSupported("str() of this kind of value")
     return out
