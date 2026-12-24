@@ -247,7 +247,7 @@ def _generator_name(name, names=None):
     return _sa()._poly_var_name(names)
 
 
-from _parents import ParentMethods as _ParentMethods, number_field_member as _number_field_member, _ALGEBRAIC, _POLYNOMIALS, _is_a, _layer, _rational  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, number_field_member as _number_field_member, _ALGEBRAIC, _FRACTIONS, _POLYNOMIALS, _is_a, _layer, _rational  # Sage's generic parent methods (defaults)
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -2209,7 +2209,7 @@ class NumberFieldElement(_RationalValue):
             return other
         if _is_tower_element(other):
             raise TypeError("arithmetic belongs to the extension")
-        if _is_nf_polynomial(other):
+        if _is_a(other, _POLYNOMIALS) or _is_a(other, _FRACTIONS):
             # (K(f) converts a constant f, but arithmetic with f is in f's ring)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_expression(other) or _is_algebraic(other):

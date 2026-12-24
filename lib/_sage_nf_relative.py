@@ -52,7 +52,9 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         if _is_expression(x):
             # (a variable was read as a polynomial in the generator: L(x) was r)
             x = _sa().QQ(x)
-        if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring().one()):
+        if type(x).__name__ == "MPolynomial" and x.is_constant():
+            return self(x.constant_coefficient())
+        if type(x).__name__ == "MPolynomial" and _is_algebraic(x.base_ring()(1)):
             raise TypeError("no conversion of a polynomial over %s into this field" % x.base_ring())
         return self._element(self, super().__call__(x).lift())
 

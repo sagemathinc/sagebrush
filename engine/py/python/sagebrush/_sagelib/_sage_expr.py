@@ -3717,6 +3717,17 @@ class _SymbolicRing:
     def __contains__(self, x):
         return _member(self, x)
 
+    def characteristic(self):
+        """The characteristic, 0.
+
+        EXAMPLES::
+
+            sage: SR.characteristic(), SR['t,u'].characteristic()
+            (0, 0)
+        """
+        import sage_all
+        return sage_all.Integer(0)
+
     def is_integral_domain(self, proof=True):
         """Whether SR is a domain.
 
