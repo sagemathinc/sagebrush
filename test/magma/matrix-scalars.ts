@@ -31,6 +31,14 @@ test("an integer matrix or vector times a residue or an integral scalar stays ov
   assert.equal(runMagma(HEAD + bad.map((s) => s + ";\n").join("")).split("Arguments are not compatible\n").length - 1, bad.length);
 });
 
+test("a matrix with polynomial entries times a rational", () => {
+  const M = "[1/2*y     0]\n[    0 1/2*y]";
+  same([
+    ["M := y*IdentityMatrix(Q, 2); M*(1/2); (1/2)*M; M *:= 1/2; M;", [M, M, M].join("\n")],
+    ["K := x*IdentityMatrix(Z, 2); K*2; K*(4/2); K*(P!3);", ["[2*x   0]\n[  0 2*x]", "[2*x   0]\n[  0 2*x]", "[3*x   0]\n[  0 3*x]"].join("\n")],
+  ]);
+});
+
 test("Minors gives the last columns first, and for the same columns the last rows first", () => {
   same([
     ["Minors(Matrix(Z, 3, 3, [6, 5, -4, 0, 5, 0, 1, 6, -4]), 2);", "[ -20, 4, 20, 0, -20, 0, -5, 31, 30 ]"],

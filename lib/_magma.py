@@ -14916,6 +14916,8 @@ def _scaled(a, b, pos, op="*"):
     R, vector = M._base, isinstance(M, _MVector)
     if R is not _sa.ZZ and R is not _sa.QQ or type(c) is int:
         return None
+    if any(isinstance(x, _sp.Polynomial) for x in (M if vector else (x for row in M._rows for x in row))):
+        return None  # (t*IdentityMatrix(Q, 2) says it is over Q, and has polynomials)
     square = not vector and M.is_square() and not isinstance(M, _MModMat)
     ff, poly = isinstance(c, _MResElt) or _is_ff(c), _zq_poly(c)
     if not (ff or poly or _num(c) and not isinstance(c, bool)):
