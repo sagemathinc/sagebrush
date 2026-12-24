@@ -94,6 +94,10 @@ try {
   await told("- [ ] a"); await ev(() => __D.querySelector(".me-ck").click()); eq("a task ticked", await said().then((l) => l.filter((x) => !x.startsWith("cursor"))), ["insertReplacementText 1"]); await done();
   await told("a "); await ev(() => { const d = new DataTransfer(); d.setData("text/plain", "x\ny"); __m.editor.c.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); const pasted = await said(); await ev(() => [...__D.querySelectorAll(".me-bar button")].find((b) => b.textContent === "Code block").click()); const other = await said();
   eq("a paste, and another way for it", [pasted[0], other.filter((x) => !x.startsWith("cursor")).every((x) => x.startsWith("insertReplacementText")) && other.length > 0], ["insertFromPaste 3", true]); await done();
+  // Escape: the bar under a paste goes first, then the cell is left
+  await three("first"); await write(); await sleep(50); await press("End"); await ev(() => { const d = new DataTransfer(); d.setData("text/plain", "x\ny"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); await sleep(50);
+  const bar = () => ev(() => [!!sagebrush.notebook.cells()[1].blocks?.editor?.bar, sagebrush.notebook.cells()[1].el.contains(document.activeElement) && document.activeElement.isContentEditable]);
+  const b0 = await bar(); await press("Escape"); const b1 = await bar(); await press("Escape"); eq("Escape: the bar, then the cell", [b0, b1, (await bar())[1]], [[true, true], [false, true], false]);
   // a picture pasted in CoCalc, at the address the notebook gives for it: asked for with no cookies and no referrer, as in the shown cell
   await ev(async () => { const m = await import(new URL("sagebrush-mdeditor.js", document.baseURI)), set = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src"); globalThis.__asked = [];
     Object.defineProperty(HTMLImageElement.prototype, "src", { ...set, set(v) { __asked.push([v, this.crossOrigin, this.referrerPolicy].join(" ")); } });

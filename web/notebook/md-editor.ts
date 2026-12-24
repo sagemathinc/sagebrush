@@ -79,6 +79,7 @@ export function open(o: Parts) {
     onFocus() { setTimeout(() => { if (el.contains(document.activeElement)) { at = -1; moved(); } }, 0); }, // (back in this cell: said again)
     onKey(e) {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { toggleButtons(); return true; }
+      if (e.key === "Escape" && ed.bar && !e.isComposing) { e.preventDefault(); ed.pasteBar(null); return true; } // (the bar under a paste first, then the cell)
       return o.onKey(e);
     },
     onEdge: (d) => o.onEdge(d < 0),
