@@ -5,9 +5,12 @@
 // frame's 1 MiB ended here; Stop before the frame connected takes the turn out of the queue; when the frame took a
 // prompt. With the page's own grant (page/linux-grant.ts: its run verb arguments as the executor takes them, and a run
 // verb's call ending with its turn), the Linux origin map (linux-origin.ts) and the Agents page's frame-src
-// (csp-policy.mts). A stand-in frame on real MessagePorts.
+// (csp-policy.mts). A message's pictures (message-pictures.ts): which it names, the port's limits, sent with its turn or
+// steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
 import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame } from "./agent-frame-host.ts";
+import { cleanPictures, messagePictures, picturesNamed, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
+import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
 import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
@@ -319,6 +322,101 @@ function setup(over = {}) {
   t.fromFrame({ event: { turn: id2, draft: { type: "turn_finished", outcome: "completed" } } });
   await tick();
   ok(a2 === 1, "a turn whose prompt the agent took (steerable, its text, completed): accepted, once", a2);
+}
+
+// ---- a message's pictures: which it names (this browser's attachments only), and the port's limits
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "image/png", data: PNG, ...over });
+{
+  const named = (t) => JSON.stringify(picturesNamed(t));
+  const A = "/Attachments/c1/a.png";
+  ok([`Image: \`${A}\``, `File: \`browser:${A}\``, `![x](${A})`, `![](<${A}>)`, `![](${A} "title")`, `<img src="${A}" width=300>`, `<img alt='x'\n  src='${A}'>`, `see ![x](${A}) and \`${A}\``].every((t) => named(t) === JSON.stringify([A])), "pictures a message names: the composer's Image and File lines, Markdown's image, an <img> tag; each once");
+  ok(named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`") === JSON.stringify(["/Attachments/c1/my pic (2).png", "/Attachments/c1/my pic.png"]), "  ...a name with spaces and parentheses, as a link has it or as it is", named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`"));
+  const no = [`![](https://evil.example${A})`, `<img src="//evil.example${A}">`, `<img src="https://evil.example${A}">`, `<a href="${A}">`, "![](/notes/a.png)", "![](/Attachments/a.png)", "![](/Attachments/c1/../../secret.png)", "![](/Attachments/c1/%2e%2e/a.png)", "![](/Attachments/c1/x%2Fy.png)", "![](/Attachments/../a/b.png)", "![](/Attachments/c1/.hidden.png)", "![](/Attachments/c1/a%0Ab.png)", "![](/Attachments/c1/a%E2%80%AEb.png)", `cloud:${A}`, `![](cloud:${A})`, `just ${A} in words`, "File: `browser:/Attachments/c1/data.csv`", "![](/Attachments/c1/%zz.png)"];
+  ok(no.every((t) => named(t) === "[]"), "  ...never a web address, a link, another folder, a path that climbs, a hidden name, a control or invisible character, another place, or a file that isn't a picture", no.filter((t) => named(t) !== "[]"));
+  const t0 = performance.now();
+  picturesNamed("<img ".repeat(200_000)); picturesNamed("![".repeat(500_000) + "](/Attachments/"); picturesNamed("<img src=/Attachments/".repeat(50_000));
+  ok(performance.now() - t0 < 2000, "  ...a megabyte made to be slow to read isn't", performance.now() - t0);
+
+  const clean = (pictures) => cleanPictures({ pictures, left: [] });
+  const bad = [pic(1, { mimeType: "image/svg+xml" }), pic(1, { mimeType: "image/jpeg" }), pic(1, { data: "PHN2Zz48L3N2Zz4=" }), pic(1, { data: PNG + "\n" }), pic(1, { data: "iVBORw0KGgo!" }), pic(1, { data: "iVBORw0KGgoA=" }), pic(1, { data: "" }), pic(1, { data: PNG.slice(0, 12).padEnd(PICTURE_DATA_MAX + 4, "A") }), pic(1, { name: "/etc/passwd" }), pic(1, { name: "https://x/Attachments/c1/a.png" }), pic(1, { name: ["/Attachments/c1/a.png"] }), null, "x"];
+  ok(bad.every((p) => clean([p]).pictures.length === 0) && bad.slice(0, 8).every((p) => clean([p]).left.length === 1), "the port's pictures: another type, bytes that aren't the type said, not whole base64, over 2 MiB, or another name: never sent, and said", bad.filter((p) => clean([p]).pictures.length));
+  const big = (n) => pic(n, { data: PNG.slice(0, 12).padEnd(PICTURE_DATA_MAX, "A") });
+  ok(clean([1, 2, 3, 4].map(big)).pictures.length === 4 && clean([1, 2, 3, 4, 5].map(big)).pictures.length === 4 && clean([1, 2, 3, 4, 5].map(big)).left.length === 1 && PICTURES_DATA_MAX === 4 * PICTURE_DATA_MAX, "  ...8 MiB together, exactly: the fifth of 2 MiB left out, said");
+  ok(clean(Array.from({ length: 9 }, (_, i) => pic(i))).pictures.length === PICTURES_MAX && clean([pic(1), pic(1)]).pictures.length === 1 && !("x" in clean([pic(1, { x: 1 })]).pictures[0]), "  ...at most 8, each path once, only the checked fields");
+
+  const asked = [];
+  const m = await messagePictures(Array.from({ length: 10 }, (_, i) => `![](/Attachments/c1/${i}.png)`).join(" "), async (p) => { asked.push(p); if (p.endsWith("/3.png")) throw new Error("gone"); return new Uint8Array([p.charCodeAt(16)]); }, async (u, o) => (u[0] === 52 ? { why: "it's damaged" } : { mimeType: "image/png", data: PNG, w: 1, h: 1, from: { w: 1, h: 1 }, max: o.max }));
+  ok(messagePictures("no picture", () => { throw new Error("read"); }) === null && asked.length === 8 && m.pictures.length === 6 && m.left.length === 4 && /still there/.test(m.left[0].why) && /damaged/.test(m.left[1].why) && /at most 8/.test(m.left[2].why), "a message's pictures read: at most 8 files; one that's gone, one that's damaged and those past 8 said, the others sent", { asked, left: m.left });
+}
+
+// ---- pictures with a turn and a steer: sent once read, to a frame that takes them; to an older one, said
+{
+  const later = () => { let done; const p = new Promise((r) => (done = r)); return { p, done }; };
+  const turnOf = (t) => t.seen.filter((m) => m.turn).at(-1)?.turn;
+  const start = (o = {}) => { const t = setup(); t.hello(); if (o.takes !== false) t.fromFrame({ takes: { pictures: true } }); if (o.ready !== false) t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); return t; };
+  const ask = (t, pictures, prompt = "look", emit = () => {}) => t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt, pictures }, emit);
+  let t = start(), w = later();
+  await tick();
+  ask(t, w.p);
+  await tick();
+  ok(!turnOf(t) && t.host.running().length === 1, "a turn whose pictures are still being read: running, not sent yet");
+  t.fromFrame({ call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } } });
+  await tick(10);
+  ok(t.log.calls.length === 0 && t.seen.some((m) => m.result?.isError), "  ...a tool call for its chat before it is sent: refused");
+  w.done({ pictures: [pic(1), pic(2)], left: [{ name: "/Attachments/c1/3.png", why: "it couldn't be read" }] });
+  await tick();
+  ok(turnOf(t)?.pictures?.length === 2 && JSON.stringify(turnOf(t).pictures[0]) === JSON.stringify(pic(1)) && /^look\n\n\[Sagebrush: not shown to you with this message: \/Attachments\/c1\/3\.png \(it couldn't be read\)/.test(turnOf(t).prompt), "read: the turn goes with its pictures, and says which couldn't be", turnOf(t)?.prompt);
+  t.fromFrame({ call: { id: 2, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } } });
+  await tick(10);
+  ok(t.log.calls.length === 1, "  ...and its tool calls are answered");
+  // (steers: in the order sent, one with pictures held till they're read)
+  const id = turnOf(t).id;
+  t.fromFrame({ steerable: { turn: id, on: true } });
+  await tick();
+  const steers = () => t.seen.filter((m) => m.steer).map((m) => m.steer);
+  const running = start(); await tick(); const h = ask(running, null); await tick(); running.fromFrame({ steerable: { turn: turnOf(running).id, on: true } }); await tick();
+  t = running; w = later();
+  ok(h.steer("one", w.p) === true && h.steer("two") === true, "a steer with pictures, then one without: both taken");
+  await tick();
+  ok(steers().length === 0, "  ...neither sent before the first's pictures are read");
+  w.done({ pictures: [pic(1)], left: [] });
+  await tick();
+  ok(steers().map((s) => s.text).join() === "one,two" && steers()[0].pictures?.length === 1 && !("pictures" in steers()[1]), "  ...then both, in order, the pictures with their own", steers().map((s) => [s.text, s.pictures?.length]));
+  w = later(); h.steer("late", w.p);
+  t.fromFrame({ event: { turn: turnOf(t).id, draft: { type: "turn_finished", outcome: "completed" } } });
+  await tick(); w.done({ pictures: [pic(1)], left: [] }); await tick();
+  ok(steers().length === 2 && t.log.steerLost.at(-1) === "c1", "a steer whose turn ended while its pictures were read: not sent, said lost");
+  // (Stop, and another turn in the chat, meanwhile: never sent, no interrupt for what the frame never had)
+  t = start(); await tick();
+  w = later(); const e1 = [], stopped = ask(t, w.p, "stopped", (d) => e1.push(d));
+  stopped.interrupt();
+  await stopped.done;
+  const w2 = later(), e2 = []; ask(t, w2.p, "replaced", (d) => e2.push(d)); ask(t, null, "kept");
+  w.done({ pictures: [pic(1)], left: [] }); w2.done({ pictures: [pic(1)], left: [] });
+  await tick();
+  ok(e1.at(-1)?.outcome === "interrupted" && e2.at(-1)?.outcome === "interrupted" && t.seen.filter((m) => m.turn).length === 1 && turnOf(t).prompt === "kept" && !t.seen.some((m) => m.interrupt), "Stop, or another turn, while the pictures are read: never sent", t.seen.map((m) => Object.keys(m)[0]));
+  // (an older frame: it says nothing of pictures before its ready, and would refuse the whole turn for them)
+  t = start({ takes: false, ready: false }); await tick();
+  ask(t, Promise.resolve({ pictures: [pic(1)], left: [] })); await tick();
+  ok(!turnOf(t), "a turn with pictures waits for the frame's ready (which frame it is)");
+  t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); await tick();
+  ok(turnOf(t) && !("pictures" in turnOf(t)) && /Look at each with the read tool: browser:\/Attachments\/c1\/1\.png\]$/.test(turnOf(t).prompt), "an older frame: the turn without its pictures, saying where to look at them", turnOf(t));
+  // (it loads again as a new one: what the one before said doesn't count)
+  t.hello(); t.fromFrame({ takes: { pictures: true } }); t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); await tick();
+  ask(t, Promise.resolve({ pictures: [pic(1)], left: [] })); await tick();
+  ok(turnOf(t).pictures?.length === 1, "  ...loaded again as one that takes them: sent");
+  t.hello(); t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); await tick();
+  ask(t, Promise.resolve({ pictures: [pic(1)], left: [] })); await tick();
+  ok(!("pictures" in turnOf(t)), "  ...and again as an older one: not sent");
+  // (asked for before the frame is there)
+  t = setup(); ask(t, Promise.resolve({ pictures: [pic(1)], left: [] })); await tick();
+  t.hello(); t.fromFrame({ takes: { pictures: true } }); t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); await tick();
+  ok(t.seen.map((m) => Object.keys(m)[0]).join() === "grant,turn" && turnOf(t).pictures?.length === 1, "a turn with pictures asked for before the frame connected: sent once it has said it takes them");
+  const refused = t.seen.filter((m) => m.refused).length;
+  for (const m of [{ takes: { pictures: "yes" } }, { takes: {} }, { takes: { pictures: true, files: true } }, { event: { turn: turnOf(t).id, draft: { type: "text_delta", message: "m", revision: 1, text: "x", pictures: [pic(1)] } } }]) t.fromFrame(m);
+  await tick(10);
+  ok(t.seen.filter((m) => m.refused).length === refused + 4, "a malformed takes, or a picture from the frame in an event: refused");
 }
 
 // ---- cleanDraft and cleanResult on their own
