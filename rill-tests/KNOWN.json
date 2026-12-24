@@ -1797,8 +1797,8 @@
   },
   "rill-tests/distributions/test_8.R#d8-qnorm-log-centre": {
    "class": "r-inexact",
-   "reason": "the second quantile is exactly 1.6821e-16: Rill's value is 0.2 of what one last place of p moves it by off, R's 0.8 (design/rill.md section 14)",
-   "sha256": "353f935c3fb4c444c1070eefb1a3c8c2623850c9f816666e4a191f5249fcaf38"
+   "reason": "exactly 2.9064941568900345e-17, 1.6821076280248870e-16, -1.1008087966468800e-16, 0.64586998620126358, 1.4263501089171918; Rill is within 2 units in the last place, R farther (section 14)",
+   "sha256": "ecb2d4e8cdff3118504716084057b09a2f623bf03e3bd4ccf34a33c55e937857"
   },
   "rill-tests/quant/test_1.R#quant-2": {
    "class": "r-inexact",
@@ -1807,8 +1807,8 @@
   },
   "rill-tests/quant/test_1.R#quant-3": {
    "class": "r-inexact",
-   "reason": "the exact quantile is 1.6821e-16: Rill's value is 0.2 of what one last place of p moves it by off, R's 0.8 (design/rill.md section 14)",
-   "sha256": "af9e8c855d557887928647616e14932e25b6e9d079675a6184164c826409130f"
+   "reason": "the exact quantile is 1.6821076280248870e-16, whose nearest double Rill gives; R 2.78e-16 (design/rill.md section 14)",
+   "sha256": "d89a83715bf50a8d13416ce20e074d17e474f16220a956110866b7eb414bd73a"
   },
   "rill-tests/quant/test_1.R#quant-6": {
    "class": "r-inexact",
@@ -1904,6 +1904,26 @@
    "class": "r-inexact",
    "reason": "x - mean is past the doubles, z isn't: exactly 0.9986501 at z = 3, and 1/2 for sd = Inf; R gives 1 and 0 (design/rill.md section 14)",
    "sha256": "ff35cde17f457fb051322183d673bad989e799fe5c93ae900f64692a712509cc"
+  },
+  "rill-tests/quant/test_3.R#quant-13": {
+   "class": "r-inexact",
+   "reason": "exactly 5.9133457784173251e-5, 7.0178740534005379e-10, -1.1008087966468800e-16, 2.9064941568900345e-17: Rill's are the nearest doubles, R's 13,000 units off or more (section 14)",
+   "sha256": "3fae1cc93eadb7e082842fd4ac62f0ffb2abc1b82120b06a891b4b5c42899c22"
+  },
+  "rill-tests/quant/test_3.R#quant-14": {
+   "class": "r-inexact",
+   "reason": "exactly -5.9133457784173251e-5 and -7.0178740534005379e-10: Rill's are the nearest doubles, R's 4,677 units off or more (design/rill.md section 14)",
+   "sha256": "736d92ad09f998ef85b46e7508117dfd3fb4704718e7db84f735783ef260ece0"
+  },
+  "rill-tests/quant/test_3.R#quant-15": {
+   "class": "r-inexact",
+   "reason": "exactly 0.98778150101257966, -0.24565358098498875, -0.99933001040870463, -1.0058778496198204, 1.0026253630294586, 0.99914434836630358: R up to 5 units off, Rill 1.3 (section 14)",
+   "sha256": "127a1743f42e9e731181d44adebe74edcac2a81abfac21c14ed3a6778d0429f3"
+  },
+  "rill-tests/quant/test_3.R#quant-17": {
+   "class": "r-inexact",
+   "reason": "exactly -2.7838631627671694, -1.7688027676180845, -1.3911828143255685, -1.4969317203738320: Rill is within 1 unit in the last place, R up to 4 off (design/rill.md section 14)",
+   "sha256": "408298f1487ac2a4265636bdbef7d6effd71b6e42ff1ee89bfeda8083ac37d18"
   }
  },
  "format": 1

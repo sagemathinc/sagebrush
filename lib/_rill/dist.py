@@ -8,7 +8,7 @@ argument gives NA if any argument is NA, else NaN; and a NaN computed from argum
 The numerics, on Python's math module (each function says its formulas and errors): the normal density by its formula,
 with z and its square in two doubles; the exponential functions by theirs, with rate x in two doubles; the normal tail
 by exp(-x^2/2) times the Taylor series or, far out, the asymptotic series of the rest (DLMF 7.12.1); the normal
-quantile by Wichura's AS 241 (PPND16), refined in the tails for a log probability, and by Newton's steps beyond its range; the binomial and Poisson probabilities
+quantile by Wichura's AS 241 (PPND16), with one more step for a log probability, and by Newton's steps beyond its range; the binomial and Poisson probabilities
 by Loader's saddle-point formulas, in doubles where a bound of a few ulps holds and otherwise in integers (their
 section says how).  The runtime's special functions (lib/_special.py) import NumPy at load, so they are not used here.
 """
@@ -413,6 +413,14 @@ def _as241(q, r):
     return num / den
 
 
+def _qnorm_step(z, lp):
+    """Newton's step from z towards the root of log P(Z > z) = lp; the slope is -k / T(z)."""
+    p, e = _half_square(z)
+    t = _scaled_tail(z)
+    # (-lp - p is a difference of close numbers, exact next to the root far out)
+    return z - ((-lp - p) + (math.log(t) - e)) * (-t / SQRT_2PI_INV)
+
+
 def _qnorm_far(lp):
     """The z > 0 with log P(Z > z) = lp, for lp < -729.
 
@@ -425,10 +433,7 @@ def _qnorm_far(lp):
     if lp < -2.0**64:
         return z
     for _ in range(3):
-        p, e = _half_square(z)
-        t = _scaled_tail(z)
-        # (-lp - p is a difference of close numbers, exact after the first step)
-        z -= ((-lp - p) + (math.log(t) - e)) * (-t / SQRT_2PI_INV)
+        z = _qnorm_step(z, lp)
     return z
 
 
@@ -439,24 +444,46 @@ def _qnorm_tail(ltail):
     return _as241(None, r) if r <= 27.0 else _qnorm_far(ltail)
 
 
+# (log(2) - LN2 and sqrt(2 pi) - SQRT_2PI as doubles, checked with mpmath)
+_LN2_REST = 2.3190468138462996e-17
+SQRT_2PI = 2.5066282746310005024157652848
+_SQRT_2PI_REST = -1.8328579980459167e-16
+# (-1)^n / (2^n n! (2n + 1)) for n = 16 to 1: at z = 1 the next term is below 2^-70)
+_CENTRE = [(-1) ** n / (2 ** n * math.factorial(n) * (2 * n + 1)) for n in range(16, 0, -1)]
+
+
 def _qnorm_log(p, lower):
     """The standard normal quantile of a probability given by its natural log, -Inf < p < 0: z with log P(Z <= z) = p, or
-    log P(Z > z) = p when not lower."""
-    # P = exp(p), and q = P - 1/2, from expm1 or exp, whichever is below 1/2 in size: an ulp of it is at most 2^-54, and that is
-    # what p's last place moves P by near z = 0.  AS 241's centre is |q| <= 0.425
-    q = math.expm1(p) + 0.5 if p > -LN2 else math.exp(p) - 0.5
-    if abs(q) <= 0.425:
-        z = abs(_as241(q, None))
+    log P(Z > z) = p when not lower.  The largest error found against mpmath is 2.3 units in the last place, just below
+    z = 1; no proven bound."""
+    # q = e^p - 1/2 = (e^(p + log 2) - 1) / 2 is near 0 where z is, and must be good relative to its own size: s + e = p + log 2,
+    # s rounded and e what that took (as in _half_z_squared), and expm1(s + e) = expm1(s) + e exp(s).  Next to -log 2 the sum s
+    # is exact (Goldberg 1991, Theorem 11) and e is the rest of log 2: test_3.R, quant-13 and quant-14
+    s = p + LN2
+    e = ((p - s) + LN2 if p < -LN2 else (LN2 - s) + p) + _LN2_REST
+    m = math.expm1(s)
+    q, r = 0.5 * m, 0.5 * (e + e * m)
+    below = q + r < 0
+    if below:
+        q, r = -q, -r
+    z = _as241(q + r, None) if q <= 0.425 else INF
+    if z < 1.0:
+        # AS 241's rounding alone is up to 5 units.  With q sqrt(2 pi) = the integral of exp(-t^2 / 2) from 0 to z = z (1 + w)
+        # (DLMF 7.6.1 at z / sqrt(2)), one step of Newton's rule; h - z is exact, as -0.15 < w <= 0, so only w's rounding is left
+        h, l = _product(q, SQRT_2PI)
+        l += q * _SQRT_2PI_REST + r * SQRT_2PI
+        y, w = z * z, 0.0
+        for c in _CENTRE:
+            w = (w + c) * y
+        z += ((h - z) + l - z * w) * math.exp(0.5 * y)
     else:
-        ltail = p if q < 0 else _log1mexp(p)
-        z = _qnorm_tail(ltail)
-        if z >= 2.8284271247461903 and ltail >= -729.0:
-            # (_qnorm_tail is AS 241 alone to -ltail = 27^2.  From z = sqrt(8) on, one step of ltail = log(_scaled_tail(z)) - z^2 / 2,
-            # solved for the z of the square, divides AS 241's error by z^2 >= 8.  Against mpmath the
-            # largest errors seen, no proven bounds, were 2.3 units in the last place with the step (6.2 without it, at 1,500 points),
-            # in the centre about 5 (4.97 at p = -0.17629555126559904), and in the tail below sqrt(8) 4.3.  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
-            z = math.sqrt(2.0) * math.sqrt(math.log(_scaled_tail(z)) - ltail)
-    return -z if (q < 0) == lower else z
+        ltail = p if below else _log1mexp(p)
+        if z == INF:
+            z = _qnorm_tail(ltail)
+        if ltail >= -729.0:
+            # (_qnorm_tail is AS 241 alone to -ltail = 27^2, up to 6 units off: one of the steps _qnorm_far takes)
+            z = _qnorm_step(z, ltail)
+    return -z if below == lower else z
 
 
 def _qnorm_std(p, lower, log_p):
