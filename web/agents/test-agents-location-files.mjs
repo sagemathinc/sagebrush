@@ -8,6 +8,8 @@
 // And a writable location (a stand-in registered by the test in the page's own registry, as a paired machine will be):
 // an edit saved on the version it started from; a change made elsewhere while the person's text isn't saved shows the
 // pane's bar, nothing written over it; Keep mine writes theirs over; Reload theirs drops the person's by their choice.
+// A change made elsewhere leaves the caret at its words, in Markdown (the block being written stays) and in code, and the
+// next key goes there; another writer of the file, once a second while the person types without a pause: all of both kept.
 // (A text file, notes.txt: since N4 a Markdown file is edited in the block editor, as the prototype's; the doc's rules
 // are the same for both.)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-location-files.mjs
@@ -438,6 +440,81 @@ try {
   await settle(`!${closeX}`);
   await tap(`document.querySelector("#threads [data-thread]")`);
   await settle(`!${inHome}`);
+  // ---- a change made elsewhere while the person writes in the file: the next key goes where the last one did
+  const FIELD = `[...document.querySelectorAll('#artifacts textarea.lf-edit, #artifacts .mb-edit textarea')].find((x) => x.offsetParent !== null)`;
+  const fileText = (p) => ev(`window.__testLoc.files.get(${JSON.stringify(p)}).t`);
+  /** `p` opened beside the chat as `text`, ✎ Edit, the caret after `after` in it (in Markdown: a click on its block). */
+  await register("-");
+  const writeIn = async (p, text, after) => {
+    await ev(`(window.__testLoc.files.set(${JSON.stringify(p)}, { t: ${JSON.stringify(text)}, v: 1 }), window.__testLoc.subs.forEach((f) => f()), true)`);
+    const at = row(p.slice(1), "machine:test");
+    await until(`!!${at}`, 10000);
+    await press(at);
+    await until(`!!${toggle} && ${label} === "Saved"`, 10000);
+    await press(toggle);
+    if (p.endsWith(".md")) {
+      const block = `[...document.querySelectorAll('#artifacts .mb-block')].find((b) => b.offsetParent !== null && b.textContent.includes(${JSON.stringify(after.split("\n").at(-1))}))`;
+      await until(`!!${block}`, 5000);
+      await press(block);
+    }
+    await until(`!!${FIELD}`, 5000);
+    await ev(`(() => { const t = ${FIELD}, k = t.value.indexOf(${JSON.stringify(after)}) + ${after.length}; t.focus(); t.setSelectionRange(k, k); return true; })()`);
+  };
+  const shut = async (p) => { const x = `[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:${p}"]')].find((x) => x.offsetParent !== null)`; await tap(x); await settle(`!${x}`); };
+  // (each: the text, after which words the caret is, what is typed and saved, theirs from what's there then, what's typed next, the file at the end)
+  for (const [id, p, text, after, first, theirs, next, want] of [
+    ["md-append", "/z.md", "first\n\nsecond\n", "first", " my", (t) => t + "\nfrom the agent\n", " next words", "first my next words\n\nsecond\n\nfrom the agent\n"],
+    ["md-above", "/z.md", "one\n\nfirst\n\nsecond\n", "first", " my", (t) => "# New\n\n" + t.replace("second", "2nd"), " next", "# New\n\none\n\nfirst my next\n\n2nd\n"],
+    ["md-same-block", "/z.md", "first words here\n\nsecond\n", "words", " my", (t) => t.replace("first", "The very first").replace("here", "there, now"), " next", "The very first words my next there, now\n\nsecond\n"],
+    ["md-block-gone", "/z.md", "first\n\nsecond\n\nthird\n", "second", " my", (t) => t.replace("second my\n\n", ""), "new", "first\n\nnew\n\nthird\n"],
+    ["code-append", "/z.py", "line one\nline two\n", "line one", " a", (t) => t + "# the agent added this\n", " MINE", "line one a MINE\nline two\n# the agent added this\n"],
+    ["code-above", "/z.py", "line one\nline two\n", "line one", " a", (t) => "import x\n" + t.replace("two", "2"), " MINE", "import x\nline one a MINE\nline 2\n"],
+    ["code-same-line", "/z.py", "a = one + two\n", "one", "s", (t) => t.replace("a =", "total =").replace("two", "three"), "X", "total = onesX + three\n"],
+  ]) {
+    await writeIn(p, text, after);
+    await send("Input.insertText", { text: first });
+    await settle(`window.__testLoc.files.get("${p}").t !== ${JSON.stringify(text)} && ${label} === "Saved"`);
+    const saved = await fileText(p), now = theirs(saved);
+    await ev(`(window.__testLoc.theirs("${p}", ${JSON.stringify(now)}), true)`);
+    await sleep(400);
+    const field = await ev(`document.activeElement === ${FIELD} && document.activeElement !== null`);
+    await send("Input.insertText", { text: next });
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)}`, 3000);
+    ok("LF-caret-" + id, field && (await fileText(p)) === want, "a change made elsewhere, all saved here: the caret stays at its words, the next key goes there", { field, saved, now: await fileText(p) });
+    await shut(p);
+  }
+  // (Enter's new, still empty block, and a selection, are where they were too)
+  await writeIn("/z.md", "first\n\nsecond\n", "first");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  await sleep(1200);
+  await ev(`(window.__testLoc.theirs("/z.md", window.__testLoc.files.get("/z.md").t.replace("first", "the first") + "\\nend\\n"), true)`);
+  await sleep(400);
+  await send("Input.insertText", { text: "between" });
+  await settle(`/between/.test(window.__testLoc.files.get("/z.md").t) && ${label} === "Saved"`, 3000);
+  ok("LF-caret-md-empty", (await fileText("/z.md")).replace(/\n{2,}/g, "\n\n") === "the first\n\nbetween\n\nsecond\n\nend\n", "a new empty block: still there after a change elsewhere, a block of its own", await fileText("/z.md"));
+  await shut("/z.md");
+  await writeIn("/z.py", "line one\nline two\n", "line one");
+  await ev(`(${FIELD}.setSelectionRange(5, 8), window.__testLoc.theirs("/z.py", "import x\\nline one\\nline two\\n"), true)`);
+  await sleep(400);
+  const chosen = await ev(`(() => { const t = ${FIELD}; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
+  ok("LF-caret-selection", chosen === "one", "what was selected is still selected", chosen);
+  await shut("/z.py");
+  // (another writer, once a second, while the person types without a pause: never saved yet when it writes)
+  for (const [id, p, text] of [["md", "/w.md", "tick 0\n\nhere:\n\nlast\n"], ["code", "/w.py", "# tick 0\n\nhere = 1\n\nlast = 2\n"]]) {
+    const after = id === "md" ? "here:" : "here = 1";
+    await writeIn(p, text, after);
+    await ev(`(() => { let n = 0; const w = () => window.__testLoc.theirs("${p}", window.__testLoc.files.get("${p}").t.replace(/tick \\d+\\n(?!.*tick)/, (x) => x + "${id === "md" ? "" : "# "}tick " + ++n + "\\n").replace(/(last.*\\n)[^]*$/, "$1ends " + n + "\\n")); window.__writer = setInterval(w, 1000); window.__wrote = () => n; return true; })()`);
+    let typed = "";
+    for (const t = Date.now(); Date.now() - t < 6500; ) { const c = " the quick brown fox jumps over it,"[typed.length % 35]; typed += c; await send("Input.insertText", { text: c }); await sleep(40); }
+    const n = await ev(`(clearInterval(window.__writer), window.__wrote())`), tick = id === "md" ? "tick " : "# tick ";
+    const want = Array.from({ length: n + 1 }, (_, i) => tick + i + "\n").join("") + "\n" + after + typed + "\n\n" + (id === "md" ? "last" : "last = 2") + "\nends " + n + "\n";
+    await settle(`window.__testLoc.files.get("${p}").t === ${JSON.stringify(want)} && ${label} === "Saved"`);
+    const got = await fileText(p);
+    ok("LF-caret-writer-" + id, n >= 5 && got === want && (await ev(bar)) === "" && (await ev(`document.activeElement === ${FIELD}`)), "a writer once a second, typing without a pause: every key at its place, in order, and all the writer wrote", { n, typed: typed.length, bar: await ev(bar), got: got.slice(0, 200), end: got.slice(-60) });
+    await shut(p);
+  }
+  ok("LF-caret-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
   // (a tab of it again, for the classic UI's case)
   await register("# Notes\n\nthere now");
   await until(`!!${row("notes.txt", "machine:test")}`, 10000);

@@ -209,6 +209,44 @@ export class BlockEditor {
     return this.offset;
   }
 
+  /** Its text changed elsewhere (`v`: all of it), told to nobody: the block being written stays, with its focus, and its
+   *  caret at the same words, whatever changed around it or in it.  `at`: where a place in the text as it was is in `v`. */
+  follow(v: string, at: (k: number, end?: boolean) => number) {
+    if (this.active < 0) { this.value = v; return; }
+    const ta = this.ta, from = this.fieldOffset, was = ta.value;
+    let s = at(from), z = Math.max(s, at(from + was.length));
+    const caret = [at(from + ta.selectionStart), at(from + ta.selectionEnd, ta.selectionStart < ta.selectionEnd)];
+    // (whole lines; all of it taken out there: an empty block where it was)
+    if (z > s || (s > 0 && v[s - 1] !== "\n")) {
+      s = s && v.lastIndexOf("\n", s - 1) + 1;
+      z = v.indexOf("\n", z);
+      if (z < 0) z = v.length;
+    }
+    const src = v.slice(s, z), up = v.slice(0, s), down = v.slice(z);
+    const above = splitBlocks(up), below = splitBlocks(down);
+    // (an empty one has a blank line on both sides, so that what is typed in it is a block of its own)
+    const apart = (sep: string) => (src.trim() || /\n[ \t]*\n/.test(sep) ? sep : "\n\n");
+    if (above.length) above[above.length - 1].sep = apart(up.slice(/^(?:[ \t]*\n)*/.exec(up)![0].length + joinBlocks(above).length));
+    const own: Block = { src, sep: below.length ? apart(/^(?:[ \t]*\n)*/.exec(down)![0]) : "" };
+    // (a block that says what one said is that one, as it's drawn; the box never leaves the page, which would end its focus)
+    const drawn = new Map<string, HTMLElement[]>();
+    this.blocks.forEach((b, i) => { if (i !== this.active) drawn.set(b.src, [...(drawn.get(b.src) ?? []), this.views[i]]); });
+    this.active = above.length;
+    this.offset = undefined;
+    this.blocks = [...above, own, ...below];
+    const view = (b: Block) => drawn.get(b.src)?.shift() ?? this.view(b), before = above.map(view), after = below.map(view);
+    for (const x of [...this.el.children]) if (x !== this.box) x.remove();
+    this.box.before(...before);
+    this.box.after(...after);
+    this.views = [...before, this.box, ...after];
+    ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
+    if (src === was) return;
+    const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
+    ta.value = src;
+    ta.setSelectionRange(a, b, way);
+    this.paint();
+  }
+
   /** Write in it: at the start, the end, or the block at a point of the page (the caret there). */
   focus(at: "start" | "end" | { x: number; y: number } = "end") {
     if (at === "start") return this.activate(0, 0);

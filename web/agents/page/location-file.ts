@@ -5,7 +5,8 @@
 // board frame, a picture, a PDF or anything binary as it is (page/place-views.ts), Markdown drawn and code in colour,
 // each with ✎ Edit where the place is writable.
 // Its text and the person's edits are the LocationDoc's (web/workspace/location-doc.ts): written on the version they
-// started from; a change made elsewhere meanwhile shown, never written over (the pane's bar: Reload theirs, Keep mine,
+// started from; a change made elsewhere meanwhile shown around the caret, which stays at the same words, and merged with
+// what isn't saved yet; the same lines changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
@@ -13,6 +14,8 @@ import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
+import { mergeText, resolveText } from "../../workspace/review/merge3";
+import { type Change, lineDiff, mapPos, singleEdit } from "../../latex/posmap";
 import { BlockEditor } from "../../board/blocks";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
@@ -275,6 +278,22 @@ function docBar(doc: LocationDoc, name: string, setBar: (b: Host["bar"]) => void
   else setBar(null);
 }
 
+/** Where a place in `a` is in `b`, the same text changed elsewhere: at the same words. By lines, then by words in the lines
+ *  that changed, then by letters in those words. (A place at a line's start goes with its line, below lines put in before
+ *  it; within a line it stays after what it follows. `end`: a selection's end, which takes in nothing put in at it.) */
+function placeIn(a: string, b: string): (k: number, end?: boolean) => number {
+  // (each text with a last line's end, so that a line added after the last one isn't a change of that one)
+  const A = a + "\n", lines = lineDiff(A, b + "\n", 1000), whole = new Set<number>(), cs: Change[] = [];
+  // (each space a line's end: words as lines, every place where it was)
+  const words = (t: string) => t.replace(/[ \t]/g, "\n");
+  lines.changes.forEach((c, i) => {
+    if (c.from === c.to) { whole.add(c.from); cs.push(c); return; }
+    const x = words(A.slice(c.from, c.to)), d = lineDiff(x, words(lines.inserted[i]), 1000);
+    d.changes.forEach((w, j) => { for (const e of singleEdit(x.slice(w.from, w.to), d.inserted[j])) cs.push({ from: c.from + w.from + e.from, to: c.from + w.from + e.to, insert: e.insert }); });
+  });
+  return (k, end = false) => Math.min(b.length, mapPos(k, cs, whole.has(k) && !end ? 1 : -1));
+}
+
 /** The name a file's text is downloaded under when it couldn't be kept anywhere. */
 const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
@@ -456,12 +475,28 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     timer = window.setTimeout(() => void doc.save(), 700);
   };
   const doc = new LocationDoc(loc, path, {
-    // (the file's text, shown: only ever when nothing of the person's is unsaved, so it never replaces their typing)
+    // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
+    //  being written stay, so the next key goes where the last one did)
     text: (t) => {
-      if (mode === "edit" && !isMd) { if (ta.value !== t) { ta.value = t; paint(hl, t + "\n"); fit(); } }
-      else if (mode === "edit" && isMd) show();
+      if (mode === "edit" && !isMd) {
+        if (ta.value === t) return;
+        const at = placeIn(ta.value, t), s = ta.selectionStart, e = ta.selectionEnd, way = ta.selectionDirection, y = ta.scrollTop, x = ta.scrollLeft;
+        const sel = [at(s), at(e, s < e)];
+        ta.value = t;
+        ta.setSelectionRange(sel[0], Math.max(...sel), way);
+        paint(hl, t + "\n");
+        ta.scrollTop = y; ta.scrollLeft = x;
+        fit();
+      } else if (mode === "edit" && ed) {
+        if (mdValue() === t) return;
+        ed.follow(t, placeIn(ed.value, t));
+        edFrom = t;
+        edInitial = ed.value;
+      } else if (mode === "edit") show();
       else drawView(t);
     },
+    // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
+    merge: (base, mine, theirs) => { const m = mergeText(base, mine, theirs); return m.conflicts ? null : resolveText(m, {}); },
     state: () => { if (gone) return; paintState(); keep(); },
   });
   // (while it closes too: until the close has written or copied it, the text is only here)

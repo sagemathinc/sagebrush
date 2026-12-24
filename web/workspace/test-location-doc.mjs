@@ -6,6 +6,7 @@
 // or hands it back where the location takes no new files.
 //   bun web/workspace/test-location-doc.mjs
 import { LocationDoc } from "./location-doc.ts";
+import { mergeText, resolveText } from "./review/merge3.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -212,6 +213,29 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   L.canWrite = true;
   const again = await d.close();
   ok(again === null && L.now("/l (copy).txt") === "mine", "…Try again once it can: kept as a copy then (the doc stayed open)", { again, creates: L.creates });
+}
+// 15b. a view that merges: a change elsewhere in another place than the unsaved text: both kept, nothing asked; in the same
+//      place: asked, as ever
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const L = stand({ "/mg.txt": "one\ntwo\nthree\n" }), shown = [];
+  const d = new LocationDoc(L, "/mg.txt", { text: (t) => shown.push(t), state: () => {}, merge });
+  await until(() => d.state().kind === "clean");
+  d.edit("one, mine\ntwo\nthree\n");
+  await L.theirs("/mg.txt", "one\ntwo\nthree\nfour\n");
+  const both = "one, mine\ntwo\nthree\nfour\n";
+  ok(await until(() => L.now("/mg.txt") === both && d.state().kind === "clean") && shown.at(-1) === both, "merged: told of a change in another place, both kept, shown and written", { file: L.now("/mg.txt"), st: d.state() });
+  // (found only by the save)
+  L.quiet = true;
+  await L.theirs("/mg.txt", both.replace("three", "3"));
+  L.quiet = false;
+  d.edit("one, mine too\ntwo\nthree\nfour\n");
+  await d.save();
+  ok(await until(() => L.now("/mg.txt") === "one, mine too\ntwo\n3\nfour\n" && d.state().kind === "clean"), "merged: a change only the save met, too", { file: L.now("/mg.txt"), st: d.state() });
+  d.edit("one, again\ntwo\n3\nfour\n");
+  await L.theirs("/mg.txt", "one, theirs\ntwo\n3\nfour\n");
+  ok(await until(() => d.state().kind === "conflict") && L.now("/mg.txt") === "one, theirs\ntwo\n3\nfour\n" && d.text() === "one, again\ntwo\n3\nfour\n", "the same line changed on both sides: asked, theirs untouched, the person's text kept", d.state());
+  d.dispose();
 }
 // 16. a copy's name never over another file
 {
