@@ -57,12 +57,19 @@ def _holds_users_class(v):
     return False
 
 
+def _own(sess, e, inside):
+    """Whether the program has a print method for e, a list's element of a class of R's (base._has_method)."""
+    from .base import _has_method
+    return bool(getattr(e, "attrs", None)) and "class" in e.attrs and not user_marked(e) and \
+        sess.has_shown("print") and _has_method(sess, e, inside)
+
+
 def _given(args):
     """print()'s arguments but x, which the print methods of a list's elements get too."""
     return [(name, a) for name, a in args or () if name != "x"]
 
 
-def steps(sess, v, digits, width, max_print, args):
+def steps(sess, v, digits, width, max_print, args, inside):
     """The printing of a value with attributes of the user's (attrs.py), or with no class and attributes beyond its
     names, dim and dimnames that no print of Rill's handles (unclass() of a factor); None: not such a value."""
     if not isinstance(v, (RVector, RList)):
@@ -71,15 +78,15 @@ def steps(sess, v, digits, width, max_print, args):
             "class" in v.attrs or "dim" in v.attrs or "capture.start" in v.attrs and MATCH_ATTRS.issuperset(v.attrs) or
             isinstance(v, RVector) and v.attrs.get("origin") is not None):
         return None
-    return _attrs_steps(sess, v, digits, width, max_print, args is None, _given(args))
+    return _attrs_steps(sess, v, digits, width, max_print, args is None, _given(args), inside)
 
 
-def _attrs_steps(sess, v, digits, width, max_print, own, given):
+def _attrs_steps(sess, v, digits, width, max_print, own, given, inside):
     """v by the user's print method for its class (own), or the value with just its names, dim and dimnames, then
     each other attribute as attr(,"name") and its value, in order (R 4.5.3)."""
     if own:
         from .s3 import print_method
-        method = print_method(sess, v, given)
+        method = print_method(sess, v, given, inside)
         if method is not None:
             yield method
             return
@@ -109,7 +116,7 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
             raise NotSupported("printing an attribute whose name needs escaping")
     shown = {k: a for k, a in v.attrs.items() if k in PLAIN_ATTRS} or None
     rest = _print(sess, RList(v.data, shown) if isinstance(v, RList) else RVector(v.type, v.data, shown), digits, width,
-                  args=given)
+                  args=given, inside=inside or "class" in v.attrs)
     if rest is not None:
         yield from rest
     for k in extra:
@@ -117,7 +124,7 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         print_value(sess, v.attrs[k], digits, width)
 
 
-def list_steps(sess, v, opts, digits, width, args):
+def list_steps(sess, v, opts, digits, width, args, inside):
     """base._print_list for a list holding values with classes of the user's own, each printed as print() prints it."""
     given = _given(args)
     strings = extra = tag_chars = 0
@@ -131,7 +138,7 @@ def list_steps(sess, v, opts, digits, width, args):
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if _users_class(e):
+            if _users_class(e) or _own(sess, e, inside):
                 # (printed by its own print, which reserves its own)
                 pass
             elif isinstance(e, RList):
@@ -145,10 +152,10 @@ def list_steps(sess, v, opts, digits, width, args):
                 strings, extra = max(strings, k), max(extra, b)
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        yield from _write_list(sess, v, sess.write_out, opts, digits, width, given)
+        yield from _write_list(sess, v, sess.write_out, opts, digits, width, given, inside)
 
 
-def _write_list(sess, v, write, opts, digits, width, given):
+def _write_list(sess, v, write, opts, digits, width, given, inside):
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -161,9 +168,14 @@ def _write_list(sess, v, write, opts, digits, width, given):
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if not _users_class(e) and _own(sess, e, inside):
+            from .s3 import print_method
+            yield print_method(sess, e, given, inside)
+            write("\n")
+            continue
         if _users_class(e):
             if not (sess.s3_methods and _by_package(sess, e)):
-                yield from _attrs_steps(sess, e, digits, width, None, True, given)
+                yield from _attrs_steps(sess, e, digits, width, None, True, given, inside)
             write("\n")
             continue
         if isinstance(e, RList) and e.data:

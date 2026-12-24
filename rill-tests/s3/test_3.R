@@ -1,0 +1,428 @@
+# Rill corpus: the program's own print(), format() and summary() methods for classes and types of R's own (R 4.5.3):
+# at the prompt, called by name, and reached from inside R's functions.
+#-- own-factor
+print.factor <- function(x, ...) cat("mine\n")
+x <- factor("a"); x
+print(factor("a"))
+format.factor <- function(x, ...) "mine"
+format(factor("a"))
+summary.factor <- function(object, ...) "mine"
+summary(factor("a"))
+#-- own-date
+print.Date <- function(x, ...) cat("mine\n")
+x <- as.Date("2020-01-01"); x
+print(as.Date("2020-01-01"))
+format.Date <- function(x, ...) "mine"
+format(as.Date("2020-01-01"))
+summary.Date <- function(object, ...) "mine"
+summary(as.Date("2020-01-01"))
+#-- own-data-frame
+print.data.frame <- function(x, ...) cat("mine\n")
+x <- data.frame(a = 1); x
+print(data.frame(a = 1))
+format.data.frame <- function(x, ...) "mine"
+format(data.frame(a = 1))
+summary.data.frame <- function(object, ...) "mine"
+summary(data.frame(a = 1))
+#-- own-difftime
+print.difftime <- function(x, ...) cat("mine\n")
+x <- as.difftime(1, units = "secs"); x
+print(as.difftime(1, units = "secs"))
+format.difftime <- function(x, ...) "mine"
+format(as.difftime(1, units = "secs"))
+summary.difftime <- function(object, ...) "mine"
+summary(as.difftime(1, units = "secs"))
+#-- own-table
+print.table <- function(x, ...) cat("mine\n")
+x <- table(1); x
+print(table(1))
+format.table <- function(x, ...) "mine"
+format(table(1))
+summary.table <- function(object, ...) "mine"
+summary(table(1))
+#-- own-ordered
+print.ordered <- function(x, ...) cat("mine\n")
+x <- factor("a", ordered = TRUE); x
+print(factor("a", ordered = TRUE))
+format.ordered <- function(x, ...) "mine"
+format(factor("a", ordered = TRUE))
+summary.ordered <- function(object, ...) "mine"
+summary(factor("a", ordered = TRUE))
+#-- own-numeric
+print.numeric <- function(x, ...) cat("mine\n")
+x <- 5; x
+print(5)
+format.numeric <- function(x, ...) "mine"
+format(5)
+summary.numeric <- function(object, ...) "mine"
+summary(5)
+#-- own-integer
+print.integer <- function(x, ...) cat("mine\n")
+x <- 5L; x
+print(5L)
+format.integer <- function(x, ...) "mine"
+format(5L)
+summary.integer <- function(object, ...) "mine"
+summary(5L)
+#-- own-double
+print.double <- function(x, ...) cat("mine\n")
+x <- 5; x
+print(5)
+format.double <- function(x, ...) "mine"
+format(5)
+summary.double <- function(object, ...) "mine"
+summary(5)
+#-- own-character
+print.character <- function(x, ...) cat("mine\n")
+x <- "a"; x
+print("a")
+format.character <- function(x, ...) "mine"
+format("a")
+summary.character <- function(object, ...) "mine"
+summary("a")
+#-- own-logical
+print.logical <- function(x, ...) cat("mine\n")
+x <- TRUE; x
+print(TRUE)
+format.logical <- function(x, ...) "mine"
+format(TRUE)
+summary.logical <- function(object, ...) "mine"
+summary(TRUE)
+#-- own-list
+print.list <- function(x, ...) cat("mine\n")
+x <- list(1); x
+print(list(1))
+format.list <- function(x, ...) "mine"
+format(list(1))
+summary.list <- function(object, ...) "mine"
+summary(list(1))
+#-- own-matrix
+print.matrix <- function(x, ...) cat("mine\n")
+x <- matrix(1); x
+print(matrix(1))
+format.matrix <- function(x, ...) "mine"
+format(matrix(1))
+summary.matrix <- function(object, ...) "mine"
+summary(matrix(1))
+#-- own-array
+print.array <- function(x, ...) cat("mine\n")
+x <- array(1, c(1, 1, 1)); x
+print(array(1, c(1, 1, 1)))
+format.array <- function(x, ...) "mine"
+format(array(1, c(1, 1, 1)))
+summary.array <- function(object, ...) "mine"
+summary(array(1, c(1, 1, 1)))
+#-- own-complex
+print.complex <- function(x, ...) cat("mine\n")
+x <- 1i; x
+print(1i)
+format.complex <- function(x, ...) "mine"
+format(1i)
+summary.complex <- function(object, ...) "mine"
+summary(1i)
+#-- own-function
+f <- function(a) 1; print.function <- function(x, ...) cat("mine\n")
+x <- f; x
+print(f)
+#-- own-null
+print.NULL <- function(x, ...) cat("mine\n")
+x <- NULL; x
+print(NULL)
+#-- own-name
+print.name <- function(x, ...) cat("mine\n")
+x <- quote(a); x
+print(quote(a))
+#-- own-call
+print.call <- function(x, ...) cat("mine\n")
+x <- quote(a(1)); x
+print(quote(a(1)))
+#-- own-formula
+print.formula <- function(x, ...) cat("mine\n")
+x <- y ~ x; x
+print(y ~ x)
+#-- own-lm
+print.lm <- function(x, ...) cat("mine\n")
+x <- lm(y ~ x, data.frame(x = 1:3, y = c(1, 3, 4))); x
+print(lm(y ~ x, data.frame(x = 1:3, y = c(1, 3, 4))))
+#-- own-condition
+print.condition <- function(x, ...) cat("mine\n")
+x <- simpleCondition("a"); x
+print(simpleCondition("a"))
+#-- own-simpleerror
+print.simpleError <- function(x, ...) cat("mine\n")
+x <- simpleError("a"); x
+print(simpleError("a"))
+#-- own-default
+print.default <- function(x, ...) cat("mine\n")
+x <- 5; x
+print(5)
+format.default <- function(x, ...) "mine"
+format(5)
+summary.default <- function(object, ...) "mine"
+summary(5)
+#-- own-environment
+print.environment <- function(x, ...) cat("mine\n")
+x <- globalenv(); x
+print(globalenv())
+#-- own-expression
+print.expression <- function(x, ...) cat("mine\n")
+x <- expression(a); x
+print(expression(a))
+#-- own-noquote
+print.noquote <- function(x, ...) cat("mine\n")
+x <- noquote("a"); x
+print(noquote("a"))
+#-- own-rle
+print.rle <- function(x, ...) cat("mine\n")
+x <- rle(1); x
+print(rle(1))
+#-- own-summarydefault
+print.summaryDefault <- function(x, ...) cat("mine\n")
+x <- summary(c(1, 2)); x
+print(summary(c(1, 2)))
+#-- print-factor-1
+print.factor <- function(x, ...) cat("mine\n"); list(factor("a"))
+#-- print-factor-2
+print.factor <- function(x, ...) cat("mine\n"); print(list(factor("a")))
+#-- print-function-1
+print.function <- function(x, ...) cat("mine\n"); list(function(a) 1)
+#-- print-simpleerror-1
+print.simpleError <- function(x, ...) cat("mine\n"); list(simpleError("a"))
+#-- print-factor-3
+print.factor <- function(x, ...) cat("mine\n"); factor("a", ordered = TRUE)
+#-- format-factor-1
+format.factor <- function(x, ...) "mine"; format(factor("a", ordered = TRUE))
+#-- summary-factor-1
+summary.factor <- function(object, ...) "mine"; summary(factor("a", ordered = TRUE))
+#-- print-condition-1
+print.condition <- function(x, ...) cat("mine\n"); simpleError("a")
+#-- print-error-1
+print.error <- function(x, ...) cat("mine\n"); simpleError("a")
+#-- print-default-1
+print.default <- function(x, ...) cat("mine\n"); factor("a")
+#-- print-default-2
+print.default <- function(x, ...) cat("mine\n"); as.Date("2020-01-01")
+#-- print-default-3
+print.default <- function(x, ...) cat("mine\n"); data.frame(a = 1)
+#-- print-default-4
+print.default <- function(x, ...) cat("mine\n"); simpleError("a")
+#-- print-default-5
+print.default <- function(x, ...) cat("mine\n"); f <- function(a) 1; f
+#-- print-default-6
+print.default <- function(x, ...) cat("mine\n"); print(function(a) 1)
+#-- print-default-7
+print.default <- function(x, ...) cat("mine\n"); y ~ x
+#-- print-default-8
+print.default <- function(x, ...) cat("mine\n"); summary(c(1, 2))
+#-- print-default-9
+print.default <- function(x, ...) cat("mine\n"); table(1)
+#-- format-default-1
+format.default <- function(x, ...) "mine"; format(factor("a"))
+#-- format-default-2
+format.default <- function(x, ...) "mine"; format(as.Date("2020-01-01"))
+#-- format-numeric-1-refused
+format.numeric <- function(x, ...) "mine"; data.frame(a = 1:2, b = c("x", "y"))
+#-- format-numeric-2-refused
+format.numeric <- function(x, ...) "mine"; data.frame(a = c(1.5, 2))
+#-- format-character-1-refused
+format.character <- function(x, ...) "mine"; data.frame(a = c("x", "y"))
+#-- format-default-3
+format.default <- function(x, ...) "mine"; data.frame(a = c("x", "y"))
+#-- format-factor-2
+format.factor <- function(x, ...) "mine"; data.frame(a = factor(c("x", "y")))
+#-- format-date-1
+format.Date <- function(x, ...) "mine"; data.frame(a = as.Date("2020-01-01"))
+#-- format-date-2
+format.Date <- function(x, ...) "mine"; as.Date("2020-01-01")
+#-- format-date-3
+format.Date <- function(x, ...) "mine"; paste(as.Date("2020-01-01"))
+#-- format-numeric-3
+format.numeric <- function(x, ...) "mine"; paste(1.5); 1.5; cat(1.5, "\n"); matrix(1.5)
+#-- format-numeric-4-refused
+format.numeric <- function(x, ...) "mine"; summary(c(1.5, 2))
+#-- print-matrix-1-refused
+print.matrix <- function(x, ...) cat("mine\n"); data.frame(a = 1:2)
+#-- print-matrix-2-refused
+print.matrix <- function(x, ...) cat("mine\n"); table(c(1, 1), c(2, 3))
+#-- print-table-1
+print.table <- function(x, ...) cat("mine\n"); summary(data.frame(a = 1:2))
+#-- print-character-1-refused
+print.character <- function(x, ...) cat("mine\n"); as.Date("2020-01-01")
+#-- print-character-2-refused
+print.character <- function(x, ...) cat("mine\n"); noquote("a")
+#-- print-character-3-refused
+print.character <- function(x, ...) cat("mine\n"); factor("a")
+#-- print-integer-1
+print.integer <- function(x, ...) cat("mine\n"); table(1)
+#-- print-numeric-1
+print.numeric <- function(x, ...) cat("mine\n"); summary(c(1, 2))
+#-- print-numeric-2
+print.numeric <- function(x, ...) cat("mine\n"); rle(c(1, 1))
+#-- print-numeric-3
+print.numeric <- function(x, ...) cat("mine\n"); str(1); head(1:3); invisible(print(1:2))
+#-- summary-numeric-1-refused
+summary.numeric <- function(object, ...) "mine"; summary(data.frame(a = 1:2))
+#-- summary-default-1
+summary.default <- function(object, ...) "mine"; summary(data.frame(a = 1:2))
+#-- summary-factor-2
+summary.factor <- function(object, ...) "mine"; summary(data.frame(a = factor(1:2)))
+#-- summary-numeric-2
+summary.numeric <- function(object, ...) "mine"; summary(as.Date("2020-01-01"))
+#-- summary-numeric-3
+summary.numeric <- function(object, ...) "mine"; sapply(list(1, 2:3), summary)
+#-- print-numeric-4
+print.numeric <- function(x, ...) cat("mine\n"); x <- sapply(list(1, 2), print)
+#-- format-numeric-5
+format.numeric <- function(x, ...) "mine"; sapply(list(1, 2), format)
+#-- print-numeric-5
+print.numeric <- function(x, digits = 3, ...) {cat("n ", digits, "\n"); NextMethod()}; print(pi); print(pi, digits = 5)
+#-- print-data-frame-1
+print.data.frame <- function(x, ...) {cat("df", nrow(x), "\n"); invisible(x)}; data.frame(a = 1:2); print(data.frame(a = 1:3), row.names = FALSE)
+#-- print-data-frame-2-refused
+print.data.frame <- function(x, ...) {cat("df\n"); NextMethod()}; data.frame(a = 1:2)
+#-- print-factor-4-refused
+print.factor <- function(x, ...) {cat("fac\n"); NextMethod("print")}; factor("a")
+#-- format-date-4-refused
+format.Date <- function(x, ...) paste0("<", NextMethod(), ">"); format(as.Date("2020-01-01"))
+#-- summary-data-frame-1-refused
+summary.data.frame <- function(object, ...) {cat("sum\n"); NextMethod()}; summary(data.frame(a = 1:2))
+#-- print-factor-5
+f <- function() {print.factor <- function(x, ...) cat("local\n"); x <- factor("a"); print(x); print(5)}; f(); factor("a")
+#-- print-numeric-6
+f <- function() {print.numeric <- function(x, ...) cat("local\n"); print(5); 5}; f()
+#-- print-numeric-7
+print.numeric <- function(x, ...) cat("mine\n"); print(x = 5); print(digits = 3, 5)
+#-- print-numeric-8
+print.numeric <- function(x, ...) cat("mine\n"); print(5, stop("e")); 
+#-- print-numeric-9
+print.numeric <- function(x, ...) cat("num\n"); print.double <- function(x, ...) cat("dbl\n"); print(5); print(5L)
+#-- print-matrix-3
+print.matrix <- function(x, ...) {cat("mat\n"); NextMethod()}; print(matrix(1:2))
+#-- print-function-2
+print.function <- function(x, ...) cat("mine\n"); print(function(a) 1); f <- function(a) 1; f; (f)
+#-- print-factor-6
+print.factor <- function(x, ...) cat("mine\n"); invisible(lapply(list(factor("a")), print))
+#-- print-factor-7
+print.factor <- function(x, ...) cat("mine\n"); invisible(lapply(list(factor("a")), function(e) print(e)))
+#-- print-factor-8
+print.factor <- function(x, ...) cat("mine\n"); do.call("print", list(factor("a")))
+#-- print-factor-9
+print.factor <- function(x, ...) cat("mine\n"); do.call(print, list(factor("a")))
+#-- print-ordered-1
+print.ordered <- function(x, ...) cat("mine\n"); invisible(lapply(list(factor("a", ordered = TRUE)), print))
+#-- format-date-5
+format.Date <- function(x, ...) "mine"; sapply(list(as.Date("2020-01-01")), format)
+#-- format-date-6
+format.Date <- function(x, ...) "mine"; do.call(format, list(as.Date("2020-01-01")))
+#-- summary-factor-3
+summary.factor <- function(object, ...) "mine"; sapply(list(factor("a")), summary)
+#-- summary-data-frame-2
+summary.data.frame <- function(object, ...) "mine"; sapply(list(data.frame(a = 1)), summary)
+#-- print-numeric-10
+print.numeric <- function(x, ...) cat("mine\n"); do.call("print", list(5))
+#-- print-numeric-11
+print.numeric <- function(x, ...) cat("mine\n"); f <- function(g, v) g(v); f(print, 5)
+#-- print-factor-10
+print.factor <- function(x, ...) cat("mine\n"); f <- function(g, v) g(v); f(print, factor("a"))
+#-- print-factor-11
+print.factor <- function(x, ...) cat("mine\n"); try(factor("a"))
+#-- print-factor-12
+print.factor <- function(x, ...) cat("mine\n"); if (TRUE) factor("a")
+#-- print-factor-13
+print.factor <- function(x, ...) cat("mine\n"); eval(quote(factor("a")))
+#-- print-factor-14
+print.factor <- function(x, ...) cat("mine\n"); eval(quote(print(factor("a"))))
+#-- print-factor-15
+print.factor <- function(x, ...) cat("mine\n"); local(print(factor("a")))
+#-- print-factor-16
+print.factor <- function(x, ...) cat("mine\n"); list(list(a = factor("a")), 2)
+#-- print-factor-17
+print.factor <- function(x, ...) cat("mine\n"); print(list(list(a = factor("a")), 2))
+#-- print-simpleerror-2
+print.simpleError <- function(x, ...) cat("mine\n"); print(list(simpleError("a")))
+#-- print-ordered-2
+print.ordered <- function(x, ...) cat("mine\n"); print(list(factor("a", ordered = TRUE)))
+#-- print-formula-1
+print.formula <- function(x, ...) cat("mine\n"); list(y ~ x)
+#-- print-formula-2
+print.formula <- function(x, ...) cat("mine\n"); print(list(y ~ x))
+#-- print-data-frame-3
+print.data.frame <- function(x, ...) cat("mine\n"); list(data.frame(a = 1))
+#-- print-table-2
+print.table <- function(x, ...) cat("mine\n"); table(1); print(table(1))
+#-- print-summarydefault-1
+print.summaryDefault <- function(x, ...) cat("mine\n"); summary(1); print(summary(1))
+#-- format-table-1
+format.table <- function(x, ...) "mine"; format(table(1))
+#-- summary-table-1
+summary.table <- function(object, ...) "mine"; summary(table(1))
+#-- print-lm-1
+print.lm <- function(x, ...) cat("mine\n"); print(list(lm(y ~ x, data.frame(x = 1:3, y = c(1, 3, 4)))))
+#-- print-lm-2
+print.lm <- function(x, ...) cat("mine\n"); lapply(list(lm(y ~ x, data.frame(x = 1:3, y = c(1, 3, 4)))), print)[0]
+#-- summary-lm-1
+summary.lm <- function(object, ...) "mine"; summary(lm(y ~ x, data.frame(x = 1:3, y = c(1, 3, 4))))
+#-- print-factor-18
+print.factor <- function(x, ...) invisible(7); y <- print(factor("a")); y; print(factor("a"))
+#-- print-factor-19
+print.factor <- function(x, ...) 7; print(factor("a")); factor("a")
+#-- print-numeric-12
+print.numeric <- function(x, ...) 7; print(5); y <- print(5); y
+#-- format-numeric-6
+format.numeric <- function(x, ...) "mine"; print(c(1.5, 2)); format(c(a = 1)); format(1:2); format(TRUE)
+#-- print-numeric-13
+print.numeric <- function(x, ...) cat(substr("mine", 1, 2), names(list(...)), "\n"); print(5, digits = 3); print(5, 3)
+#-- print-numeric-14
+print.numeric <- function(x, ...) cat("mine\n"); print(structure(5, foo = 1)); structure(5, foo = 1)
+#-- print-zz-1
+print.zz <- function(x, ...) cat("zz\n"); print.numeric <- function(x, ...) cat("mine\n"); print(structure(5, class = "zz")); print(structure(5, class = "yy"))
+#-- print-integer-2
+print.integer <- function(x, ...) cat("int\n"); print(factor("a")); print(as.Date("2020-01-01")); 1:2
+#-- print-integer-3
+print.integer <- function(x, ...) cat("int\n"); data.frame(a = 1:2)
+#-- print-character-4-refused
+print.character <- function(x, ...) cat("chr\n"); data.frame(a = 1:2)
+#-- print-character-5-refused
+print.character <- function(x, ...) cat("chr\n"); table(c(1, 1), c(2, 3)); print(y ~ x); summary(c(1, 2))
+#-- print-numeric-15-refused
+print.numeric <- function(x, ...) cat("num\n"); as.difftime(1, units = "secs"); as.difftime(1:2, units = "secs"); lm(y ~ x, data.frame(x = 1:3, y = c(1, 3, 4)))
+#-- print-list-1
+print.list <- function(x, ...) cat("lst\n"); list(list(1)); print(list(1)); data.frame(a = 1)
+#-- print-factor-20
+print.factor <- function(x, ...) cat("mine\n"); invisible(Map(print, list(factor("a"))))
+#-- print-factor-21
+print.factor <- function(x, ...) cat("mine\n"); invisible(vapply(list(factor("a")), function(e) {print(e); 1}, 1))
+#-- summary-factor-4
+summary.factor <- function(object, ...) "mine"; vapply(list(factor("a")), summary, 1L)
+#-- print-factor-22
+print.factor <- function(x, ...) cat("mine\n"); invisible(Filter(function(e) TRUE, list(factor("a")))); invisible(Reduce(function(a, b) print(b), list(factor("a"), factor("b"))))
+#-- summary-numeric-4
+summary.numeric <- function(object, ...) "mine"; tapply(1:2, c(1, 1), summary)
+#-- summary-factor-5
+summary.factor <- function(object, ...) "mine"; tapply(factor(c("a", "b")), c(1, 1), summary)
+#-- format-date-7
+format.Date <- function(x, ...) "mine"; do.call("format", list(as.Date("2020-01-01")))
+#-- summary-data-frame-3
+summary.data.frame <- function(object, ...) "mine"; by(data.frame(a = 1:2), c(1, 1), summary)
+#-- summary-data-frame-4
+summary.data.frame <- function(object, ...) "mine"; lapply(split(data.frame(a = 1:2), 1:2), summary)
+#-- format-date-8
+format.Date <- function(x, ...) "mine"; lapply(list(as.Date("2020-01-01")), FUN = format)
+#-- format-date-9
+format.Date <- function(x, ...) "mine"; fmt <- format; sapply(list(as.Date("2020-01-01")), fmt)
+#-- format-numeric-7
+format.numeric <- function(x, ...) "mine"; apply(matrix(1:2, 1), 1, format)
+#-- print-noquote-1
+print.noquote <- function(x, ...) cat("mine\n"); invisible(lapply(list(noquote("a")), print))
+#-- print-data-frame-4
+print.data.frame <- function(x, ...) cat("mine\n"); with(data.frame(a = factor("q")), print(a)); data.frame(a = 1)
+#-- print-factor-23
+print.factor <- function(x, ...) cat("mine\n"); structure(list(factor("a")), foo = 1)
+#-- print-factor-24
+print.factor <- function(x, ...) cat("mine\n"); structure(list(factor("a")), class = "zz")
+#-- print-factor-25
+print.factor <- function(x, ...) cat("mine\n"); print(structure(list(factor("a")), foo = 1))
+#-- print-factor-26
+print.factor <- function(x, ...) cat("mine\n"); on.exit(1); tryCatch(print(factor("a")), error = function(e, ...) 1); suppressWarnings(print(factor("a")))
+#-- print-factor-27
+print.factor <- function(x, ...) cat("mine\n"); switch("a", a = print(factor("a"))); y <- if (TRUE) print(factor("a")); invisible(print(factor("a")))

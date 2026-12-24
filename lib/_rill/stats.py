@@ -952,6 +952,9 @@ def summary(sess, call, args):
     qtype = _arg(args, "quantile.type")
     maxsum = _arg(args, "maxsum")
     if _is_data_frame(obj):
+        if sess.has_shown("summary") or sess.has_shown("format"):
+            from .s3 import refuse_basic
+            refuse_basic(sess, "summary", obj)
         return _summary_df(sess, obj, digits, maxsum, qtype, call)
     from .values import RList
     if isinstance(obj, RList) and obj.attrs and "class" in obj.attrs and "lm" in obj.attrs["class"].data:

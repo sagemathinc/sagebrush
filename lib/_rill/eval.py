@@ -192,6 +192,10 @@ class _Entry:
     __slots__ = ()
 
 
+# (s3.SHOWN, which isn't loaded at the start)
+_SHOWN = frozenset(("print", "format", "summary"))
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
@@ -925,7 +929,8 @@ class Session:
                                 raise NotSupported("list() of the empty symbol")
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
-                        if i == 1 and getattr(val, "attrs", None) and user_marked(val):
+                        if i == 1 and (getattr(val, "attrs", None) and user_marked(val) or
+                                       e.fn.name in _SHOWN and self.has_shown(e.fn.name)):
                             # (a user's own method of [, mean, print, ... is called before the other arguments are
                             # evaluated, R 4.5.3: mean(f, stop("e")) with mean.foo <- function(x, ...) 1 is 1)
                             from .s3 import first_method
@@ -2028,6 +2033,15 @@ class Session:
             raise RError("empty alternative in numeric switch")
         return branch
 
+    def has_shown(self, generic):
+        """Whether the program has bound a name that a method of generic would have, print.numeric, where it is seen."""
+        prefix, frame = generic + ".", self.frame
+        while frame is not None:
+            if any(name.startswith(prefix) for name in frame.bindings):
+                return True
+            frame = frame.parent
+        return any(name.startswith(prefix) for name in self.globals)
+
     def _apply_now(self, f, e, done, konts):
         try:
             v = self._apply(f, e, done)
@@ -2057,6 +2071,12 @@ class Session:
                 return v
         # (plain: whether every argument is a vector without attributes, which none of the checks below is about)
         plain = True
+        if name in _SHOWN and args and type(e) is not _DefaultCall and self.has_shown(name):
+            # (a basic value or one of R's classes: a method of the program's for it, s3.shown_method)
+            from .s3 import builtin_method, once
+            method = builtin_method(self, name, e, args)
+            if method is not None:
+                return Callback(once(method), preserve_visibility=True)
         for _, v in args:
             if type(v) is RVector and not v.attrs:
                 continue
