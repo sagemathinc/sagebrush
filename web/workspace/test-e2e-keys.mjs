@@ -110,6 +110,9 @@ const apply = (s, bytes) => E.applyChainEntry(s, bytes, ctx).then((r) => r.state
   await refuses("bad_keyring", () => E.openKeyring({ S: S3, account: ctx.account, row: { ...r3.meta, bytes: flip }, expect: flipHash }), "keyring: a changed ciphertext under its own hash fails authentication");
   for (const [k, v] of [["generation", "g" + newId()], ["epoch", 4], ["suite", 2], ["prev", b64(random(32))], ["prev_ring", r1.hash]])
     await refuses("bad_keyring", () => E.openKeyring({ S: S3, account: ctx.account, row: { ...row(r3), [k]: v }, expect: r3.hash }), `keyring: another ${k} in its row doesn't open it`);
+  // (exactly its keys: a row or a meta with one more, the rest valid and the AAD unchanged, is refused, #3744)
+  await refuses("bad_keyring", () => E.openKeyring({ S: S3, account: ctx.account, row: { ...row(r3), extra: 1 }, expect: r3.hash }), "keyring: a row with an unknown key is refused");
+  await refuses("bad_keyring", () => E.sealKeyring({ S: S3, account: ctx.account, meta: { ...r3.meta, extra: 1 }, secret: S2 }), "keyring: a meta with an unknown key isn't sealed");
   await refuses("bad_keyring", () => E.openKeyring({ S: S3, account: newId(), row: row(r3), expect: r3.hash }), "keyring: another account doesn't open it");
   await refuses("bad_keyring", () => E.openKeyring({ S: S2, account: ctx.account, row: row(r3), expect: r3.hash }), "keyring: another epoch's secret doesn't open it");
   await refuses("bad_keyring", () => E.sealKeyring({ S: S1, account: ctx.account, meta: { epoch: 2, generation: gen, suite: 1, prev: "x", prev_ring: "" }, secret: s0 }), "keyring: only epoch 1 has no previous keyring");
