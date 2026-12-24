@@ -88,6 +88,10 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
+# (cor, cov, var and sd: each value is checked before the next argument is evaluated, and var reads na.rm only without
+# use; R 4.5.3, rill-tests/stats/test_23.R; stats.next_arguments)
+SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
+                "sd": ("na.rm", "x")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq", "merge"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
@@ -1056,6 +1060,8 @@ class Session:
                         if type(order) is _FileOrder:
                             if e.fn.name in ("regmatches", "regmatches<-"):
                                 from .textfns import next_arguments
+                            elif e.fn.name in SPREAD_ORDER:
+                                from .stats import next_arguments
                             else:
                                 from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
@@ -1453,6 +1459,16 @@ class Session:
                 else:
                     expanded.append((tag, arg))
             return expanded
+
+    def _var_plan(self, args, plan):
+        """var's plan without a use = that only passes on an argument no call gave: it isn't evaluated, and na.rm is read
+        as without use (R 4.5.3: rill-tests/stats/test_27.R, use-forwarded-missing; a default counts as given,
+        use-forwarded-given)."""
+        from .conditions import _left_out
+        # (in with()'s data, use is looked up there first)
+        data = self.scopes or self.data_columns is not None
+        return [None if formal == "use" and not data and _left_out(self, arg) else formal
+                for (_, arg), formal in zip(args, plan)]
 
     def _is_missing(self, name, frame):
         return name in frame.missing or self._leads_to_missing(name, frame)
@@ -2070,7 +2086,7 @@ class Session:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
-        order = _argument_order(name, sig, plan, len(args))
+        order = _argument_order(name, sig, self._var_plan(args, plan) if name == "var" else plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
@@ -2591,6 +2607,12 @@ def _argument_order(name, sig, plan, count):
                 if "n" in plan:
                     fs = ("na.strings", "n", "what") + tuple(f for f in fs[2:] if f != "what")
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
+        if name in SPREAD_ORDER:
+            fs = SPREAD_ORDER[name]
+            order = [j for j in order if plan[j] is not None and not (plan[j] == "na.rm" and "use" in plan) and not (
+                # (y isn't read when x, which var reads first, is missing)
+                name == "var" and "x" not in plan and plan[j] == "y")]
+            order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:

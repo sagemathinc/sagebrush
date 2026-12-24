@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "rank-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            mpg        cyl       disp         hp\nmpg   1.0000000 -0.9108013 -0.9088824 -0.8946646\ncyl  -0.9108013  1.0000000  0.9276516  0.9017909\ndisp -0.9088824  0.9276516  1.0000000  0.8510426\nhp   -0.8946646  0.9017909  0.8510426  1.0000000\n            mpg        cyl       disp         hp\nmpg   1.0000000 -0.7953134 -0.7681311 -0.7428125\ncyl  -0.7953134  1.0000000  0.8144263  0.7851865\ndisp -0.7681311  0.8144263  1.0000000  0.6659987\nhp   -0.7428125  0.7851865  0.6659987  1.0000000\n       a      b      c\na  2.500 -1.375  1.250\nb -1.375  2.375 -0.625\nc  1.250 -0.625  1.875\n    a   b  c\na  20 -10  8\nb -10  18 -4\nc   8  -4 12\n"
+  },
+  {
+   "id": "rank-matrix-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a  b         c         d\na  1 NA        NA        NA\nb NA  1        NA        NA\nc NA NA 1.0000000 0.5590654\nd NA NA 0.5590654 1.0000000\n   a  b   c   d\na NA NA  NA  NA\nb NA NA  NA  NA\nc NA NA 3.3 1.9\nd NA NA 1.9 3.5\n          a         b         c         d\na 1.0000000 0.6324555 0.6324555 0.6324555\nb 0.6324555 1.0000000 1.0000000 0.2000000\nc 0.6324555 1.0000000 1.0000000 0.2000000\nd 0.6324555 0.2000000 0.2000000 1.0000000\n    a         b         c         d\na 1.5 1.0000000 1.0000000 1.0000000\nb 1.0 1.6666667 1.6666667 0.3333333\nc 1.0 1.6666667 1.6666667 0.3333333\nd 1.0 0.3333333 0.3333333 1.6666667\n   a  b         c         d\na  1 NA        NA        NA\nb NA  1        NA        NA\nc NA NA 1.0000000 0.3580574\nd NA NA 0.3580574 1.0000000\n   a  b  c  d\na NA NA NA NA\nb NA NA NA NA\nc NA NA 26 10\nd NA NA 10 30\n          a         b         c         d\na 1.0000000 0.5477226 0.5477226 0.5477226\nb 0.5477226 1.0000000 1.0000000 0.0000000\nc 0.5477226 1.0000000 1.0000000 0.0000000\nd 0.5477226 0.0000000 0.0000000 1.0000000\n   a  b  c  d\na 10  6  6  6\nb  6 12 12  0\nc  6 12 12  0\nd  6  0  0 12\nmissing observations in cov/cor \n"
+  },
+  {
+   "id": "rank-constant",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(k = c(3, 3, 3), a = c(1, 5, 2)), method = \"spearman\") :\n  the standard deviation is zero\n",
+   "stdout": "   k  a\nk  1 NA\na NA  1\n"
+  },
+  {
+   "id": "rank-constant-last",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(a = c(1, NA, 2), k = c(Inf, Inf, Inf)), method = \"spearman\") :\n  the standard deviation is zero\n",
+   "stdout": "   a  k\na  1 NA\nk NA  1\n   k  a\nk  1 NA\na NA  1\n"
+  },
+  {
+   "id": "rank-one-row",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n   a  b\na NA NA\nb NA NA\n   a  b\na NA NA\nb NA NA\n"
+  },
+  {
+   "id": "pairwise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "             Ozone     Solar.R        Wind       Temp\nOzone    1.0000000  0.34834169 -0.60154653  0.6983603\nSolar.R  0.3483417  1.00000000 -0.05679167  0.2758403\nWind    -0.6015465 -0.05679167  1.00000000 -0.4579879\nTemp     0.6983603  0.27584027 -0.45798788  1.0000000\n             Ozone    Solar.R      Wind      Temp\nOzone   1088.20052 1056.58346 -70.93853 218.52121\nSolar.R 1056.58346 8110.51941 -17.94597 229.15975\nWind     -70.93853  -17.94597  12.41154 -15.27214\nTemp     218.52121  229.15975 -15.27214  89.59133\n             Ozone       Solar.R          Wind       Temp\nOzone    1.0000000  0.3481864700 -0.5901551241  0.7740430\nSolar.R  0.3481865  1.0000000000 -0.0009773325  0.2074275\nWind    -0.5901551 -0.0009773325  1.0000000000 -0.4465408\nTemp     0.7740430  0.2074275160 -0.4465407773  1.0000000\n             Ozone    Solar.R       Wind       Temp\nOzone    1.0000000  0.2616243 -0.1070240  0.1885618\nSolar.R  0.2616243  1.0000000 -0.1723149  0.1044893\nWind    -0.1070240 -0.1723149  1.0000000 -0.4891377\nTemp     0.1885618  0.1044893 -0.4891377  1.0000000\n[1] TRUE\n"
+  },
+  {
+   "id": "pairwise-few-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a  b\na  1 NA\nb NA  1\n   a   b\na  2  NA\nb NA 4.5\n   a  b\na NA NA\nb NA  1\n   a  b\na NA NA\nb NA NA\n"
+  },
+  {
+   "id": "pairwise-constant",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(m, use = \"pairwise\") : the standard deviation is zero\n",
+   "stdout": "   k          a          b\nk NA         NA         NA\na NA  1.0000000 -0.8910421\nb NA -0.8910421  1.0000000\n  k         a         b\nk 0  0.000000  0.000000\na 0 12.916667 -2.833333\nb 0 -2.833333  2.333333\n"
+  },
+  {
+   "id": "pairwise-constant-ranks",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In cor(cbind(k = c(3, 3, NA, 3), a = c(1, 5, 2, 9), b = c(4, 1,  :\n  the standard deviation is zero\n2: In cor(cbind(k = c(3, 3, NA, 3), a = c(1, 5, 2, 9), b = c(4, 1,  :\n  the standard deviation is zero\n3: In cor(cbind(k = c(3, 3, NA, 3), a = c(1, 5, 2, 9), b = c(4, 1,  :\n  the standard deviation is zero\n",
+   "stdout": "   k  a  b\nk NA NA NA\na NA  1 -1\nb NA -1  1\n"
+  },
+  {
+   "id": "pairwise-constant-kendall",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(a = c(1, 1, 2, NA), b = c(5, 3, NA, 1), c = c(1, 2,  :\n  the standard deviation is zero\n",
+   "stdout": "          a  b          c\na 1.0000000 NA  0.8164966\nb        NA  1 -1.0000000\nc 0.8164966 -1  1.0000000\n"
+  },
+  {
+   "id": "pairwise-infinite",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(a = c(Inf, 1, 2), b = c(1, 1, 1), c = c(2, NA, 3)),  :\n  the standard deviation is zero\n",
+   "stdout": "    a  b   c\na NaN NA NaN\nb  NA NA  NA\nc NaN NA   1\n"
+  },
+  {
+   "id": "pairwise-infinite-ranks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a  b\na  1 -1\nb -1  1\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_24.R",
+ "format": "rill-out",
+ "v": 1
+}
