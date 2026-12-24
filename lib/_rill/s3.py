@@ -625,6 +625,8 @@ def _string(v, what):
 def use_method(sess, call):
     """UseMethod(generic, object): a generator, for Callback; the evaluator returns its value from the generic."""
     frame = sess.frame
+    if frame is not None and sess.scopes:
+        raise NotSupported("UseMethod() inside with() or a dplyr verb")
     if not isinstance(frame, _Frame):
         raise RError("'UseMethod' used in an inappropriate fashion", call)
     args = {n: v for (_, v), n in zip(call.args, match(call, Closure("generic", "object"), "UseMethod"))}
@@ -719,6 +721,8 @@ def refuse_fun(sess, caller, name, values):
 def next_method(sess, call):
     """NextMethod(generic = NULL, object = NULL, ...): a generator, for Callback."""
     frame = sess.frame
+    if frame is not None and sess.scopes:
+        raise NotSupported("NextMethod() inside with() or a dplyr verb")
     m = getattr(frame, "s3", None)
     if m is None or m.generic is None:
         raise NotSupported("NextMethod() in a function that UseMethod() didn't call")

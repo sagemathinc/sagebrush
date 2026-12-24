@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "pipe-across-dot-nested-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z\n1 1 3 7\n2 2 4 7\n"
+  },
+  {
+   "id": "pipe-across-dot-across-column-taken",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b x\n1 1 3 7\n2 2 4 7\n"
+  },
+  {
+   "id": "pipe-across-dot-across-in-parentheses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 3\n2 7 4\n"
+  },
+  {
+   "id": "pipe-across-dot-across-in-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 3\n2 7 4\n"
+  },
+  {
+   "id": "pipe-across-dot-function-of-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 3\n2 7 4\n"
+  },
+  {
+   "id": "pipe-across-dot-across-piped-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b across(a, ~.x %>% sum(., 1)) %>% sum(., 1)\n1 1 3                                          8\n2 2 4                                          8\n"
+  },
+  {
+   "id": "pipe-across-dot-if-any-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "pipe-across-dot-if-any-two-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "pipe-across-dot-beside-a-field",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a b\n1 46 3\n2 46 4\n"
+  },
+  {
+   "id": "pipe-across-dot-after-another-step",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z\n1 1 3 6\n2 2 4 6\n"
+  },
+  {
+   "id": "pipe-across-dot-group-by-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   a [1]\n      a     b\n  <dbl> <int>\n1     7     3\n2     7     4\n"
+  },
+  {
+   "id": "pipe-across-dot-everyday-steps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  a b z\n1 1 3 4\n2 2 4 6\n  a b\n1 2 4\n"
+  },
+  {
+   "id": "pipe-across-dot-of-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z\n1 1 3 6\n2 2 4 6\n  a b\n1 4 3\n2 4 4\n"
+  },
+  {
+   "id": "pipe-across-dot-predicate-not-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n[1] a b\n<0 rows> (or 0-length row.names)\n  a b     k\n1 1 3 FALSE\n2 2 4 FALSE\n"
+  },
+  {
+   "id": "pipe-across-dot-function-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z\n1 1 3 4\n2 2 4 4\n  a b\n1 4 3\n2 4 4\n"
+  },
+  {
+   "id": "pipe-across-dot-function-of-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 3\n2 4 4\n  a b\n1 5 3\n2 5 4\n"
+  },
+  {
+   "id": "pipe-across-dot-called-as-it-stands",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 3\n2 4 4\n  a b\n1 4 3\n2 4 4\n  a b\n1 4 3\n2 4 4\n"
+  },
+  {
+   "id": "pipe-across-dot-beside-a-call-of-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a b\n1 13 3\n2 13 4\n"
+  },
+  {
+   "id": "pipe-across-dot-beside-a-column-named-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a get\n1 13   3\n2 13   4\n   a get\n1 11   3\n2 11   4\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7805.R",
+ "format": "rill-out",
+ "v": 1
+}

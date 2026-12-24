@@ -2135,11 +2135,6 @@
    "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
    "sha256": "7df15cf0daa29999b64aa366acc94f92c7cab6b602498568338f11db128fe72f"
   },
-  "rill-tests/lm/test_6.R#lm-qr-coef-inf-beside": {
-   "class": "not-implemented",
-   "reason": "lm() with a coefficient past the largest double beside others: refused (A3, design/rill.md)",
-   "sha256": "f8545c0a76e1e6d312540f4d42808d6afe1347bfd6039102a0ee25e1608978b8"
-  },
   "rill-tests/stats/test_5.R#lm-zero-column": {
    "class": "lapack-rounding",
    "reason": "a residual that is 0 in exact arithmetic: 0 here, 2.22e-16 in R (design/rill.md section 14)",
@@ -2350,12 +2345,22 @@
    "reason": ". %>% f, a function made by a pipe that starts at a bare dot (A4; refused in words, never a wrong value)",
    "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
   },
-  "rill-tests/dplyr/test_16.R#where-function-of-the-group": {
+  "rill-tests/dplyr/test_7800.R#pipe-formula-g12": {
    "class": "not-implemented",
-   "reason": "dplyr reads the selection before there is a group (B)",
-   "sha256": "4438c49289d9c22009426e113645119dabce23a00f1e8d0a5c1f1ed4c321ce6e"
+   "reason": "aggregate() in a pipe that has a variable of a formula made outside it (A4; refused in words, never the pipe's value)",
+   "sha256": "dc9830c13099c92811e7b73c71a03898dfe949a5fe925eb135accbf3d600bbec"
   },
-  "rill-tests/dplyr/test_16.R#where-function-of-the-group-in-pick": {
+  "rill-tests/dplyr/test_7800.R#pipe-formula-h2": {
+   "class": "not-implemented",
+   "reason": "model.frame() in a pipe of a formula made outside it with a `.` of its own (A4; refused in words, never the pipe's value)",
+   "sha256": "a10d05556ac6bab7b46c1a582a89dda326a59f3471182d869a561b652a55e1da"
+  },
+  "rill-tests/dplyr/test_7800.R#pipe-formula-h14": {
+   "class": "not-implemented",
+   "reason": "model.frame() of a formula made in a pipe that has ended (A4; refused in words, never another variable's value)",
+   "sha256": "c1b8f4ddce53a0bb748b60f79f2e2d550d575c93cd8e33301325bbc754f6dbd5"
+  },
+  "rill-tests/dplyr/test_16.R#where-function-of-the-group": {
    "class": "not-implemented",
    "reason": "dplyr reads the selection before there is a group (B)",
    "sha256": "4438c49289d9c22009426e113645119dabce23a00f1e8d0a5c1f1ed4c321ce6e"
@@ -2370,15 +2375,70 @@
    "reason": "dplyr writes the column in the place of .x (B)",
    "sha256": "3ccb1cc464815567a2afbff7e1eda2e1ce2c44d6d421d7cde4f25dd334ef6866"
   },
-  "rill-tests/dplyr/test_16.R#formula-that-looks-its-argument-up": {
+  "rill-tests/lm/test_6.R#lm-qr-coef-inf-beside": {
    "class": "not-implemented",
-   "reason": "dplyr writes the column in the place of .x (B)",
-   "sha256": "9e393f10f8d063b3e7d480c78e6929bf30461003dc81a38ac08a0eade2072c39"
+   "reason": "lm() with a coefficient past the largest double beside others: refused (A3, design/rill.md)",
+   "sha256": "f8545c0a76e1e6d312540f4d42808d6afe1347bfd6039102a0ee25e1608978b8"
   },
   "rill-tests/dplyr/test_16.R#group-walk-of-an-x": {
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/dplyr/test_16.R#where-function-of-the-group-in-pick": {
+   "class": "not-implemented",
+   "reason": "dplyr reads the selection before there is a group (B)",
+   "sha256": "4438c49289d9c22009426e113645119dabce23a00f1e8d0a5c1f1ed4c321ce6e"
+  },
+  "rill-tests/dplyr/test_16.R#formula-that-looks-its-argument-up": {
+   "class": "not-implemented",
+   "reason": "dplyr writes the column in the place of .x (B)",
+   "sha256": "9e393f10f8d063b3e7d480c78e6929bf30461003dc81a38ac08a0eade2072c39"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-quotes-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that quotes its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-assigns-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that assigns its argument (B)",
+   "sha256": "0a08f5b06b248a59aea880f9c80e665bb529595a782580309bf750a79b633fac"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-as-across-function": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left-bound": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-function-named-dot-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-with-two-sides": {
+   "class": "not-implemented",
+   "reason": "across() of a two-sided formula, an error in dplyr (B)",
+   "sha256": "5162e1b487a3e1b40bc10ca5a3f0105b42009c3affdf1ea100028a1de732fe4f"
+  },
+  "rill-tests/dplyr/test_15.R#dot-as-a-field-name": {
+   "class": "not-implemented",
+   "reason": "$ with the name `.` (B)",
+   "sha256": "1bd9c4822589ffc037db37ce3db22bf5134240a1b2597bfe6da7190e6c40d98f"
+  },
+  "rill-tests/dplyr/test_7801.R#field-named-dot": {
+   "class": "not-implemented",
+   "reason": "$ with the name `.` (B)",
+   "sha256": "1bd9c4822589ffc037db37ce3db22bf5134240a1b2597bfe6da7190e6c40d98f"
   },
   "rill-tests/files/test_7.R#scan-changed-before-carriage-return-ends": {
    "class": "not-implemented",
@@ -2654,6 +2714,71 @@
    "class": "not-implemented",
    "reason": "merge() by the row names of a data frame with an empty column name (B)",
    "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/dplyr/test_7804.R#pipe-return-with-an-argument-too": {
+   "class": "not-implemented",
+   "reason": "%>% return() with an argument of its own, where R takes the first (B)",
+   "sha256": "bf574e5d47270a0b1dcc69efd36599453585979a8773b0e00fa3517b4e98a889"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-nested-across": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-column-taken": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-in-parentheses": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-in-braces": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-function-of-dot": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-piped-on": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-if-any-filter": {
+   "class": "not-implemented",
+   "reason": "if_any() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-if-any-two-columns": {
+   "class": "not-implemented",
+   "reason": "if_any() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-beside-a-field": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-after-another-step": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-group-by-across": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-beside-a-call-of-get": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
   },
   "rill-tests/env/test_16.R#list2env-101": {
    "class": "layout-undocumented",
@@ -3794,6 +3919,161 @@
    "class": "r-inexact",
    "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
    "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
+  },
+  "rill-tests/dplyr/test_7806.R#parenthesized-assigns-g": {
+   "class": "not-implemented",
+   "reason": "refused by name: . %>% f, a function made by a pipe (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-b": {
+   "class": "not-implemented",
+   "reason": "refused by name: if_any() of a function with %>% and its dot in this form (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-all": {
+   "class": "not-implemented",
+   "reason": "refused by name: if_all() of a function with %>% and its dot in this form (B)",
+   "sha256": "d2791f2bf41fa42677e7273962edf1559827f13a2251951cf931e0344f7aa3bf"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-c": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#dot-function-column-x-d": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot-b": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot-d": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "398dee3acf09eccba9e15c6ae2176409c93b771a5dd63f22c78db845a6bfabfc"
+  },
+  "rill-tests/dplyr/test_7806.R#more-11": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (B)",
+   "sha256": "186b34f3a85b90125b56b270f15d7efb47934c2d7db1001d6d46bdc29f2f20bb"
+  },
+  "rill-tests/dplyr/test_7806.R#more-16": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#more-17": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#more-19": {
+   "class": "not-implemented",
+   "reason": "refused by name: stack(select =) inside a function (B)",
+   "sha256": "077f33fd47510b2f7c24958985065d8a8155fa6619fa4bbe822412df01492c28"
+  },
+  "rill-tests/dplyr/test_7806.R#more-22": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made outside the pipe that has its variables (B)",
+   "sha256": "751c0df75740c627fb3304930e7f20e28334ae38a95507eef2f9277e9ffc8640"
+  },
+  "rill-tests/dplyr/test_7806.R#more-24": {
+   "class": "not-implemented",
+   "reason": "refused by name: model.frame() of a formula made outside the pipe that has its variables (B)",
+   "sha256": "a10d05556ac6bab7b46c1a582a89dda326a59f3471182d869a561b652a55e1da"
+  },
+  "rill-tests/dplyr/test_7806.R#more-25": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another pipe (B)",
+   "sha256": "3934fda505e9c0a1dceb741e781b139a70dcf453ccc57a7dddcadbe28fb95a41"
+  },
+  "rill-tests/dplyr/test_7806.R#more-27": {
+   "class": "not-implemented",
+   "reason": "refused by name: within() of this kind of value (B)",
+   "sha256": "28ee6c681dfb8117167a579b29c3f52f60ac92ab21a309b3edc03a95ce3255ca"
+  },
+  "rill-tests/dplyr/test_7806.R#more-29": {
+   "class": "not-implemented",
+   "reason": "refused by name: a closure created inside a data environment (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/dplyr/test_7806.R#column-named-dot-piped": {
+   "class": "not-implemented",
+   "reason": "refused by name: across() of a function with %>% and its dot in this form (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#model-frame-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: model.frame() of a formula made in a non-global environment (B)",
+   "sha256": "67a4c4871ede23c7359cb205e1f09ccdc58dd704da011b1ebe6b18b1f7aea74f"
+  },
+  "rill-tests/dplyr/test_7806.R#xtabs-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: model.frame() of a formula made in a non-global environment (B)",
+   "sha256": "67a4c4871ede23c7359cb205e1f09ccdc58dd704da011b1ebe6b18b1f7aea74f"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-other-data": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-kept": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-piped": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#aggregate-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: aggregate() of a formula made in a non-global environment (B)",
+   "sha256": "2cd3952321fbba0cb59a6fd97a1d9723ede9367e5cc5e4ce3d41b7aca448cbfc"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-with-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#parentheses-order-11": {
+   "class": "not-implemented",
+   "reason": "refused by name: an error in a call made with values (B)",
+   "sha256": "fb21abc107f72d35c56675d8bd12ece214911c8917326ad106f800143825d83e"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-formula-call": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-within-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
+  },
+  "rill-tests/dplyr/test_7806.R#lm-with-as-formula": {
+   "class": "not-implemented",
+   "reason": "refused by name: lm() of a formula made in another environment, with variables data doesn't have (B)",
+   "sha256": "9bf95412a396daab977ebca669c7979db3d2dc0eb3ebaab8943f557a014c45ff"
   }
  },
  "format": 1

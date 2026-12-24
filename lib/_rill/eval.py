@@ -192,6 +192,18 @@ class EnvFrame:
         self.hashed = hashed
 
 
+class PipeFrame(EnvFrame):
+    """The environment %>% runs its call in (dplyr/attach.py)."""
+    __slots__ = ()
+
+
+def pipes_only(frame):
+    """Whether frame is the global environment, or a pipe's in nothing but pipes there."""
+    while type(frame) is PipeFrame:
+        frame = frame.parent
+    return frame is None
+
+
 # (the search for a function, resumed past the global environment: packages and base are left)
 _PAST_GLOBAL = object()
 
@@ -282,6 +294,28 @@ class _Entry:
 _SHOWN = frozenset(("print", "format", "summary"))
 
 
+class Piped(_Entry):
+    """The left-hand side of a pipe, not to be read as the argument's own code: written `.`."""
+    __slots__ = ("expr",)
+    written = Sym(".")
+
+    def __init__(self, expr):
+        self.expr = expr
+
+    def enter(self, sess, konts):
+        return "eval", self.expr, None
+
+
+class PipedCall(Lang):
+    """The left-hand side of a pipe that is a pipe itself, whose own call substitute(.) shows: x %>% sum(1) %>%
+    { substitute(.) } is sum(., 1) (dplyr 1.2.1)."""
+    __slots__ = ("shown",)
+
+    def __init__(self, fn, args, shown):
+        Lang.__init__(self, fn, args)
+        self.shown = shown
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
@@ -319,7 +353,7 @@ def argument_expr(e):
     R 4.5.3)."""
     while isinstance(e, _Promise):
         e = e.expr
-    return e.written if isinstance(e, _Literal) else e
+    return e.written if isinstance(e, (_Literal, Piped)) else e
 
 
 class ValuesCall(Lang):
@@ -716,8 +750,15 @@ class Session:
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
         own = self._own_scopes()
+        if not own:
+            # (with(NULL, ...): the environment around it)
+            frame = self._assignment_frame(name, superassign)
+            self._bindings(frame)[name] = val
+            if frame is not None:
+                frame.missing.discard(name)
+            return
         if not superassign:
-            (own[-1] if own else self.globals)[name] = val
+            own[-1][name] = val
             return
         for i in range(len(own) - 1, -1, -1):
             scope = own[i]
@@ -733,7 +774,7 @@ class Session:
             if home is not None:
                 home.missing.discard(name)
         else:
-            home = None if own and name in self.globals else self._past_global(name)
+            home = None if name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
 
     def _own_scopes(self):
@@ -1980,8 +2021,6 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "within", "transform", "subset") and self.frame is not None:
-            raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
         args = e.args if name == "expression" else self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
@@ -2132,7 +2171,7 @@ class Session:
             if frame[0] in LOOP_FRAMES and current is scope and columns is variable_columns and (
                     _own_entry(scopes) is variables) and (
                     not crossed and not (sequence and opaque) or variables is not None or columns is not None
-                    or self._has_context(frame[1], scope, i)):
+                    or self._has_context(frame[1], scope, i, scopes)):
                 return self._transfer(_LoopJump(call, jump), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current, crossed = frame[2], True
@@ -2180,10 +2219,10 @@ class Session:
         error_call = closure or (call if sequence and not uncalled else callback_call(self))
         raise RError("no loop for break/next, jumping to top level", error_call)
 
-    def _has_context(self, loop, scope, i):
+    def _has_context(self, loop, scope, i, scopes):
         """Whether loop catches a break or next from outside its own code (jumps.py)."""
         from .jumps import has_context
-        return has_context(self, loop, scope, i)
+        return has_context(self, loop, scope, i, scopes)
 
     def _r_closure(self, fn):
         """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""
