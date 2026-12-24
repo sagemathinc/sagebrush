@@ -2175,6 +2175,7 @@ function putCplxWords(d: any, k: number, words: Uint32Array | undefined): boolea
   return true;
 }
 // (src/jit/rt.ts, the JIT's runtime: compiled code reads and makes arrays and scalars with these)
+const oneFloat32 = new Float32Array(1);
 export function jitSupport() {
   return {
     D,
@@ -2183,7 +2184,7 @@ export function jitSupport() {
     // (np.errstate's 'print': the message goes out where the operation is done)
     prints: (): boolean => Object.values(scalarModes).includes("print"),
     // (a float32 NaN in an array of its own: the scalar keeps its bits)
-    scalar: (name: string, x: number): any => pyScalarOf(D[name], x !== x && name === "float32" ? new Float32Array([x]) : [x], 0),
+    scalar: (name: string, x: number): any => pyScalarOf(D[name], x !== x && name === "float32" ? (oneFloat32[0] = x, oneFloat32) : [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
     // (a ufunc of one float64, as its scalar path computes it)
     unary: (op: string) => (x: number): number => f64Unary(op, x) ?? NaN,

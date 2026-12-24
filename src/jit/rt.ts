@@ -481,14 +481,7 @@ export const H = {
   },
   /** An element about to be stored over in some other way. */
   note(c: Ctx, d: any, k: number): void {
-    const snaps = c.snaps;
-    if (snaps !== null) { if (!snaps.has(d)) H.snap(c, d); return; }
-    const log = (c.log ??= []);
-    log.push(d, k, d.slice(k, k + 1));
-    if (log.length >= 3 * LOG_LIMIT) {
-      c.snaps = new Map();
-      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
-    }
+    H.st(c, d, k, d[k]);
   },
   /** An array's data copied for rollback, the copies admitted as working memory first (numpy.ts admitWork: past
    *  the limit a MemoryError, so the call rolls back and the interpreter answers, as its own admission would). */
