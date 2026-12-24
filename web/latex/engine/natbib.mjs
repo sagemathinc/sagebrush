@@ -37,7 +37,7 @@ class Natbib {
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
-        if (/^(setcitestyle|citestyle|bibpunct|biboptions)$/.test(cs)) d.set = true; else if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
+        if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
         else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
@@ -73,8 +73,6 @@ class Natbib {
       supBr: br, supSep: comma ? "," : ";", br: br || (num ? "[]" : "()"), sep: comma ? ", " : "; ", aysep: aas ? " " : ", ", dot: false, citep: rmp, noted: raised };
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay;
-    // (\natexlab{a}'s letter dropped, unless \setcitestyle or its like, not followed here, may ask for authors and years)
-    nat.drop = !nat.ay && !doc.set;
   }
   // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
   //  shown only where a citation prints that part: one the reader never sees is never run)
@@ -174,7 +172,7 @@ class Natbib {
     if (solid.length === 1 && solid[0].t === "g") return this.ayLabel(solid[0].kids);
     const text = (ns) => this.str(ns).replace(/[{}~\s]/g, ""), cs = this.csName(solid[0]), args = [];
     // (\natexlab{a}, its argument in its place, the .bbl's \providecommand{\natexlab}[1]{#1})
-    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") { if (this.nat?.drop) k = this.arg(ns, k)[1]; continue; } out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
+    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") continue; out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
     const parts = (short, year, long = null) => { year = unlab(year); return { short, year, long: long && text(long) ? long : null, y: text(year) }; };
     while (args.length < 4 && solid[args.length + 1]?.t === "g") args.push(solid[args.length + 1].kids);
     if (cs === "citeauthoryear" && args.length > 2) return parts(args[1], args.slice(2).flat(), args[0]);

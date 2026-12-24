@@ -706,7 +706,6 @@ class Renderer {
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
-            if (nm === "natexlab" && this.nat) { if (this.nat.drop) i = this.arg(nodes, i)[1]; break; }
             if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "{}^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}"; i = j; break; }
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             if (this.opCites && Object.hasOwn(this.opCites, nm)) for (const k of this.opCites[nm]) this.cited(null, k);
@@ -1683,7 +1682,6 @@ class Renderer {
   // (a citation's note, \cite[\S B]{key}: its text with TeX's text symbols, ties and dashes, its $...$ as math)
   noteHtml(s, plain) {
     let out = "";
-    if (this.nat) s = String(s).replace(/\\natexlab *\{([^{}]*)\}/g, this.nat.drop ? "" : "$1");
     const parts = String(s).split(/(\$[^$]*\$)/);
     for (const p of parts) {
       if (/^\$[^$]*\$$/.test(p)) { out += plain ? p.slice(1, -1) : this.math(p.slice(1, -1), false); continue; }
@@ -1899,8 +1897,6 @@ const st1 = (fn) => function (nodes, i, ctx, flow) {   // a style command with o
 const decl = (fn) => function (nodes, i, ctx) { fn(ctx.st); return i; };
 const box = (render) => function (nodes, i, ctx, flow) { return render.call(this, nodes, i, ctx, flow); };
 const CMDS = {
-  // (natbib's letter after a year, \natexlab{a}: dropped by number, else its argument as it stands)
-  natexlab(nodes, i, ctx, flow) { if (this.nat?.drop) return this.arg(nodes, i)[1]; if (!this.nat && !this.needNatbib) this.unk("natexlab", flow, ctx.st); return i; },
   textbf: st1((s) => { s.b = true; }), textit: st1((s) => { s.i = true; }), textsl: st1((s) => { s.sl = true; }), textsc: st1((s) => { s.sc = true; }),
   texttt: st1((s) => { s.f = "tt"; }), textsf: st1((s) => { s.f = "sf"; }), textrm: st1((s) => { s.f = ""; }), textup: st1((s) => { s.i = false; s.sl = false; }),
   textmd: st1((s) => { s.b = false; }), textnormal: st1((s) => { s.f = ""; s.b = false; s.i = false; s.sl = false; s.sc = false; }),

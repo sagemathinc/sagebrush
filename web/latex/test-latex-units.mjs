@@ -2737,6 +2737,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       if (got !== want) bad.push([pre, got, want]);
     }
     check("natbib-letters-where-natbib-defines-them", bad.length === 0, bad);
+    // (a macro, as natbib's: its argument read before it is expanded, and dropped without running; gone in an \edef and a
+    //  note. Defined again at each setting in the document, for its group. Each as pdflatex sets it)
+    {
+      const P = M + "\\def\\natexlab#1{}", bad = [], one = (cls, pre, body) => new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\nQQ " + body + " /\n\\begin{thebibliography}{1}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Doe(2001)]{a} J.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join(" ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").replace(/^.*?QQ | \/.*$/g, "");
+      const macro = [["\\def\\suffix{}2001\\natexlab\\suffix{ ed 2}.", "2001 ed 2.", "2001 ed 2."], ["\\def\\suffix{ab}2001\\natexlab\\suffix.", "2001.", "2001ab."],
+        ["2001\\natexlab{\\gdef\\flag{A}}. \\ifdefined\\flag YES\\else NO\\fi{}", "2001. NO", "2001. YES"], ["\\edef\\saved{2001\\natexlab{a}}\\def\\natexlab#1{(#1)}\\saved.", "2001.", "2001a."],
+        ["\\citep[2001\\natexlab a]{a}. \\citep[2001\\natexlab{{b}}]{a}", "[1, 2001]. [1, 2001]", "(Doe, 2001, 2001a). (Doe, 2001, 2001b)"], ["\\let\\sv\\natexlab\\citep[2001\\sv{a}]{a}", "[1, 2001]", "(Doe, 2001, 2001a)"],
+        ["\\citep[\\natexlab{a}]{a}. \\citet[\\natexlab{b}]{a}", "[1]. Doe [1]", "(Doe, 2001, a). Doe (2001, b)"]];
+      for (const [body, num, ay] of macro) for (const [pre, want] of [[P, num], [M, num], [N, ay]]) { const got = one("{article}", pre, body); if (got !== want) bad.push([pre, body, got, want]); }
+      const Z = "2001\\natexlab{z}", K = "2001z", X = "2001", bp = (m) => "\\bibpunct{(}{)}{;}{" + m + "}{,}{,}", set = (o) => "\\setcitestyle{" + o + "}", sty = (o) => "\\citestyle{" + o + "}";
+      const mode = [[M + set("square"), X], [N + set("square"), K], [N + set("numbers"), X], [N + set("super"), X], [M + set("authoryear"), K], [M + set("numbers,authoryear"), K], [M + set("authoryear,numbers"), X], [M + set("authoryear, numbers"), K],
+        [N + bp("n"), X], [N + bp("s"), X], [M + bp("a"), K], [N + sty("plain"), X], [M + sty("plainnat"), K], [M + sty("nosuch"), X], [N + sty("nosuch"), K], [M + "{" + set("authoryear") + "}", X], [M + "{" + bp("a") + "}", K], [N + "{" + sty("plain") + "}", X],
+        [N + "\\AtBeginDocument{" + set("numbers") + "}", X], ["\\usepackage[numbers,authoryear]{natbib}", K], ["\\usepackage[super]{natbib}", X], [N, X, "[numbers]{article}"], [M, K, "[authoryear]{article}"], [M + "\\usepackage[authoryear]{natbib}", X], [M + "\\newcommand{\\md}{authoryear}" + set("\\md"), K],
+        ["", X, "{elsarticle}"], ["", K, "[authoryear]{elsarticle}"], ["\\biboptions{authoryear}", K, "{elsarticle}"], ["\\biboptions{sort}", X, "{elsarticle}"], [set("numbers") + "\\biboptions{authoryear}", X, "{elsarticle}"], [set("numbers"), X, "[authoryear]{elsarticle}"],
+        ["", X, "{revtex4-2}"], ["", K, "[rmp]{revtex4-2}"], ["", K, "[aip,author-year]{revtex4-2}"], ["", K, "[sor,author-year]{revtex4-2}"], ["", X, "[sor,author-year]{revtex4-1}"], ["", X, "[aps,author-year]{revtex4-2}"], ["", X, "{achemso}"], ["", X, "{acmart}"], [sty("acmauthoryear"), K, "{acmart}"], [sty("acmnumeric"), X, "{acmart}"], [sty("acmauthoryear") + sty("acmnumeric"), X, "{acmart}"], [N + sty("acmnumeric"), K], ["", X, "[aip]{revtex4-2}"], [N, K, "[natbib=false]{acmart}"]];
+      for (const [pre, want, cls = "{article}"] of mode) { const got = one(cls, pre, Z); if (got !== want) bad.push([cls, pre, got, want]); }
+      // (in the document: from there on, for the group; over the document's own definition, except by a \citestyle natbib doesn't know)
+      const own = "\\def\\natexlab#1{(#1)}", seen = [[M, set("authoryear") + Z, K], [N, "{" + set("numbers") + Z + "}" + Z, X + K], [N, Z + bp("n") + Z, K + X], [M, "\\let\\sv\\natexlab" + set("authoryear") + "2001\\sv{z}", X], [M, own + set("square") + Z, X], [M, own + sty("nosuch") + Z, "2001(z)"]];
+      for (const [pre, body, want] of seen) { const got = one("{article}", pre, body).replace(/\\(setcitestyle(authoryear|numbers|square)|citestylenosuch|bibpunct\(\);n,,)/g, ""); if (got !== want) bad.push([pre, body, got, want]); }
+      check("natexlab-a-macro-as-natbib-defines-it", bad.length === 0, bad);
+    }
     const none = new Engine().update("\\documentclass{article}\n\\begin{document}\nYear 2001{\\natexlab{a}}.\n\\end{document}\n", { cold: true });
     check("natexlab-undefined-without-natbib", none.problems.some((p) => p.name === "natexlab"), none.problems);
     setKatex((src) => "<i>" + src.replace(/[<>&]/g, "") + "</i>");
