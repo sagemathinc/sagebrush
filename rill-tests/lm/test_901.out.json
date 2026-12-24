@@ -497,6 +497,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 10\n"
+  },
+  {
+   "id": "mp4-inside-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# coef \n[1] 1\n[1] \"own default\"\n[1] \"own default\"\n[1] 1\n[1] 1\n[1] 1\n[1] \"own default\"\n# fitted \n[1] 2\n[1] \"own default\"\n[1] \"own default\"\n[1] 2\n[1] 2\n[1] 2\n[1] \"own default\"\n# residuals \n[1] 3\n[1] \"own default\"\n[1] \"own default\"\n[1] 3\n[1] 3\n[1] 3\n[1] \"own default\"\n# deviance \n[1] 4\n[1] \"own default\"\n[1] \"own default\"\n[1] 4\n[1] 4\n[1] 4\n[1] \"own default\"\n# coefficients \n[1] 1\n[1] \"own default\"\n[1] \"own default\"\n[1] 1\n[1] 1\n[1] 1\n[1] \"own default\"\n# resid \n[1] 3\n[1] \"own default\"\n[1] \"own default\"\n[1] 3\n[1] 3\n[1] 3\n[1] \"own default\"\n# fitted.values \n[1] 2\n[1] \"own default\"\n[1] \"own default\"\n[1] 2\n[1] 2\n[1] 2\n[1] \"own default\"\n"
+  },
+  {
+   "id": "mp4-inside-lm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n                 [,1]      [,2]\n(Intercept) 37.285126 37.285126\nwt          -5.344472 -5.344472\n# coef \n[1] 1\n[1] \"own lm\"\n[1] \"own lm\"\n# fitted \n[1] 1\n[1] \"own lm\"\n[1] \"own lm\"\n# residuals \n[1] 32\n[1] \"own lm\"\n    Mazda RX4 Mazda RX4 Wag \n   -2.2826106    -0.9197704 \n# deviance \n[1] 1\n[1] \"own lm\"\n[1] 278.3219\n"
+  },
+  {
+   "id": "mp4-inside-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# coef \n     [,1]      \n[1,] \"own mine\"\n[2,] \"1\"       \n[1] \"own mine\"    \"own default\"\n[1] \"own mine\"    \"own default\"\n# fitted \n     [,1]      \n[1,] \"own mine\"\n[2,] \"2\"       \n[1] \"own mine\"    \"own default\"\n[1] \"own mine\"    \"own default\"\n# residuals \n     [,1]      \n[1,] \"own mine\"\n[2,] \"3\"       \n[1] \"own mine\"    \"own default\"\n[1] \"own mine\"    \"own default\"\n# deviance \n     [,1]      \n[1,] \"own mine\"\n[2,] \"4\"       \n[1] \"own mine\"    \"own default\"\n[1] \"own mine\"    \"own default\"\n"
+  },
+  {
+   "id": "mp4-inside-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"local default\"\n[1] 1\n[1] \"local other\"\n"
+  },
+  {
+   "id": "mp4-inside-callers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 99 99\n[1] 99\n[1] 1\n     [,1]\n[1,]   99\n[1] 99\na \n1 \n[1] 1\n[1] 99\n[1] 99\n"
   }
  ],
  "file": "rill-tests/lm/test_901.R",

@@ -598,6 +598,11 @@ class _GlobalMethod(_Method):
 MODEL_PARTS = frozenset(("coef", "coefficients", "fitted", "fitted.values", "residuals", "resid", "deviance"))
 
 
+def _own_part(generic, cls):
+    from .modelparts import has_own
+    return has_own(generic, cls)
+
+
 def once(method):
     """A generator, for Callback: enters method and gives its value."""
     return (yield method)
@@ -794,8 +799,8 @@ def next_method(sess, call):
         if given is not None and (any(c in _RS_METHODS[m.generic] for c in _classes(v)) or _classes((yield given))):
             # (R's own method for the old value's class gets the new value: rill-tests/s3/test_3.R next-replaced-*)
             raise NotSupported("NextMethod() with another %s" % GENERICS[m.generic].formals[0])
-    if m.inside and name == m.generic + ".default":
-        # (R's own default comes first there)
+    if m.inside and (name == m.generic + ".default" or m.generic in MODEL_PARTS and rest and _own_part(m.generic, rest[0])):
+        # (R's own default comes first there, and of coef() and the like its own method for a class: "mp4-inside-next")
         f, name = RBuiltin(m.generic), m.generic
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
     kind = type(m) if type(m) in (_InsideMethod, _GlobalMethod) else _Method

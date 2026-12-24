@@ -335,3 +335,26 @@ residuals.a <- function(object, ...) { object <- list(residuals = 3); NextMethod
 #-- mp3-next-unclassed-refused
 z <- lm(mpg ~ wt, data = mtcars); class(z) <- c("a", "lm")
 deviance.a <- function(object, ...) { object <- list(residuals = c(1, 3), deviance = 5); NextMethod() }; deviance(z)
+#-- mp4-inside-default
+o <- structure(list(coefficients = 1, fitted.values = 2, residuals = 3, deviance = 4), class = "mine")
+coef.default <- fitted.default <- residuals.default <- deviance.default <- function(object, ...) "own default"
+for (f in c("coef", "fitted", "residuals", "deviance", "coefficients", "resid", "fitted.values")) { cat("#", f, "\n"); g <- get(f)
+  print(sapply(list(o), g)); print(g(o)); print(do.call(g, list(o))); print(unlist(Map(g, list(o)))); print(mapply(g, list(o))); print(sapply(list(o), f)); print(sapply(list(o), function(z, ...) g(z))) }
+#-- mp4-inside-lm
+m <- lm(mpg ~ wt, data = mtcars); coef.default <- function(object, ...) 99; print(coef(m)); print(sapply(list(m, m), coef)); rm(coef.default)
+residuals.lm <- deviance.lm <- coef.lm <- fitted.lm <- function(object, ...) "own lm"
+for (f in c("coef", "fitted", "residuals", "deviance")) { cat("#", f, "\n"); g <- get(f); print(length(sapply(list(m), g))); print(g(m)); print(head(lapply(list(m), g)[[1]], 2)) }
+#-- mp4-inside-next
+o <- structure(list(coefficients = 1, fitted.values = 2, residuals = 3, deviance = 4), class = "mine")
+coef.default <- fitted.default <- residuals.default <- deviance.default <- function(object, ...) "own default"
+coef.mine <- fitted.mine <- residuals.mine <- deviance.mine <- function(object, ...) c("own mine", NextMethod())
+for (f in c("coef", "fitted", "residuals", "deviance")) { cat("#", f, "\n"); g <- get(f); print(sapply(list(o), g)); print(g(o)); print(do.call(g, list(o))) }
+#-- mp4-inside-local
+o <- structure(list(coefficients = 1), class = "other")
+h <- function() { coef.default <- function(object, ...) "local default"; print(coef(1)); coef.other <- function(object, ...) "local other"
+  print(sapply(list(o), coef)); print(coef(o)) }; h()
+#-- mp4-inside-callers
+o <- structure(list(coefficients = 1, residuals = 3), class = "mine"); coef.default <- function(object, ...) 99
+print(vapply(list(o), coef, 1)); print(rapply(list(1, 2), function(x) coef(o), how = "unlist")); print(Reduce(function(a, b) coef(b), list(o, o)))
+print(length(Filter(function(z) coef(z) > 50, list(o)))); print(outer(1, 1, function(a, b) coef(o))); k <- coef; print(k(o)); print(sapply(list(a = o), k))
+print(sapply(list(o), coef, complete = FALSE)); print(local(coef(o))); print(eval(quote(coef(o))))

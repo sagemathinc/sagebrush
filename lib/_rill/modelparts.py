@@ -233,32 +233,38 @@ def _own_or_users(sess, generic, call, args, obj):
         c = call.classes[0] if call.classes else None
         return c if c is not None and has_own(generic, c) else None
     classes = s3.dispatch_class(obj)
+    # (a function of R's calls it, as sapply() its FUN: R's own methods come before the user's of the same class, the
+    # default too, and one bound inside the user's function isn't seen: "mp4-inside-*")
+    at = next((i for i, (name, _) in enumerate(call.args) if name == "object"), 0)
+    inside = s3._from_inside(call, at)
     for i, c in enumerate(classes):
-        f = _users(sess, "%s.%s" % (generic, c))
+        f = None if inside and has_own(generic, c) else _users(sess, "%s.%s" % (generic, c), inside)
         if f is not None:
-            return _enter(sess, generic, c, f, classes[i:], call, args)
+            return _enter(sess, generic, c, f, classes[i:], call, args, inside)
         if has_own(generic, c):
             return c
-    f = _users(sess, generic + ".default")
+    f = None if inside else _users(sess, generic + ".default")
     return None if f is None else _enter(sess, generic, "default", f, [], call, args)
 
 
-def _users(sess, name):
+def _users(sess, name, inside=False):
     """The user's method of that name where the generic was called, or around it; R doesn't find one that is only
-    attached ("mp3-attached-method")."""
+    attached ("mp3-attached-method").  inside: called by a function of R's."""
     from . import s3
-    f = s3.find_method(sess, name, sess.frame)
-    if f is None or sess._binding(name, sess.frame)[0] is None:
+    frame = None if inside else sess.frame
+    f = s3.find_method(sess, name, frame, not inside)
+    if f is None or sess._binding(name, frame)[0] is None:
         return None
     return f
 
 
-def _enter(sess, generic, cls, f, classes, call, args):
+def _enter(sess, generic, cls, f, classes, call, args, inside=False):
     from . import s3
     name = "%s.%s" % (generic, cls)
     via = (getattr(call, "alias", None) or call.fn.name,)
-    method = s3._Method(f, s3._call(generic, call, name), s3._actuals(sess, call, args), generic, classes, sess.frame,
-                        via)
+    method = s3._Method(f, s3._call(generic, call, name), s3._actuals(sess, call, args), generic, classes,
+                        None if inside else sess.frame, via)
+    method.inside = inside
     return Callback(s3.once(method), preserve_visibility=True)
 
 
