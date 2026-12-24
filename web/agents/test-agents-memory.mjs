@@ -321,7 +321,13 @@ try {
     await openMem();
     ok("M-wait", await seen(`/your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${n}`))})?.innerText)`) && await text(key(`edit ${ID}/${n}`)) === "Go on with your change", "the window opened again: the note's line and its button say that a change waits", await line(n));
     const has1 = await kept();
-    ok("M-wait-own", /Where all the logs are/.test(has1) && !/big disk|Where the logs/.test(has1), "only what was typed is kept in the browser, none of the note's own words", has1);
+    ok("M-wait-own", /Where all the logs are/.test(has1) && !/big disk|Where the logs/.test(has1), "only the field that was changed is kept in the browser", has1);
+    // (its line says so as it's typed, and no more once it's put back)
+    await show(n); await press(`edit ${ID}/${n}`); const at1 = await line(n);
+    await type("line ", "Where the logs are"); const at2 = await line(n), k2 = await kept();
+    await type("line ", "Where all the logs are"); const at3 = await line(n);
+    ok("M-wait-live", /isn't saved/.test(at1) && !/isn't saved/.test(at2) && !k2.includes(n) && /isn't saved/.test(at3), "the line says that a change waits as it's typed, and not once it's put back", [at1, at2, at3]);
+    await shut(); await openMem();
     await shot("memory-waits"); await wide();
     await press("new"); await type("line new", "Ask before deleting"); await choose("kind new", "profile");
     await go2("typed"); await openMem();
@@ -340,10 +346,48 @@ try {
     ok("M-wait-saved", (await note(n)).description === "Where all the logs are" && (await note(n)).body === "On the big disk." && !(await kept()).includes(n) && !/isn't saved/.test(await body()), "saved: nothing waits any more, or is kept", await kept());
     await press("go");
     ok("M-reload-new", await value("line new") === "Ask before deleting" && await value("kind new") === "profile", "a new one begun before is there too, with what was chosen", await body());
+    // (typed back to the older words while a save is under way: kept, as they're not what will be saved)
+    {
+      const m = (await verb(c1, "memory.write", { kind: "fact", description: "Original", body: "The rest." })).note.id;
+      await openMem(); await show(m); await press(`edit ${ID}/${m}`); await type("line ", "Commit");
+      let go = () => {}; const held = new Promise((r) => { go = r; });
+      before["memory.edit"] = async () => { await held; };
+      await press("save"); await sleep(200); await type("line ", "Original");
+      const k = await kept();
+      go(); await said(/^Saved, but/); delete before["memory.edit"];
+      ok("M-while-back", k.includes(m) && /Original/.test(k) && (await kept()).includes(m), "the older words typed again while a save is under way: they're kept", k);
+      await go2("while"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
+      ok("M-while-reload", await value("line ") === "Original" && (await note(m)).description === "Commit", "…and there after the page is loaded again", await body());
+      await press("cancel");
+      // (one field put the same elsewhere, then changed again there: it's the note's own by then)
+      await press(`edit ${ID}/${m}`); await type("line ", "My title"); await type("text ", "Second");
+      edit(m, { description: "Other title", body: "Second" }); await has(D + ".mem-theirs", /Other title/);
+      edit(m, { body: "Third" }); await seen(`document.querySelector(${JSON.stringify(D + '[data-key^="text "]')})?.value === "Third"`);
+      await go2("third"); await openMem(); await show(m); await press(`edit ${ID}/${m}`);
+      ok("M-third", await value("text ") === "Third" && await value("line ") === "My title" && await ev(`document.querySelectorAll("dialog.win .mem-theirs").length`) === 1, "a field that is as the note has it isn't kept as typed: what it says later is shown", [await value("text "), await value("line "), await kept()]);
+      await press("cancel");
+    }
+    // (what a new one replaces: gone with its kind, here and after a reload, and seen while the notes aren't there yet)
+    {
+      const w = (await verb(c1, "memory.write", { kind: "fact", description: "Weekend", body: "" })).note.id;
+      await openMem(); await press("go"); await press("drop new"); await press("new"); await type("line new", "Monday"); await choose("kind new", "fact"); await seen(`[...document.querySelector(${JSON.stringify(key("replaces new"))})?.options ?? []].some((o) => o.value === ${JSON.stringify(w)})`);
+      await choose("replaces new", w); const with1 = await kept();
+      let go = () => {}; const held = new Promise((r) => { go = r; });
+      before["memory.list"] = async () => { await held; };
+      await go2("replaces"); await openMem(); await press("go");
+      const shown = await value("replaces new");
+      await choose("kind new", "decision"); await choose("kind new", "fact");
+      const with2 = await kept();
+      go(); delete before["memory.list"];
+      ok("M-replaces", with1.includes(w) && shown === w && !with2.includes(w), "the note a new one replaces is shown before the notes are there, and let go of with its kind", [shown, with2]);
+      await press("drop new"); await press("new"); await type("line new", "Ask before deleting"); await choose("kind new", "profile");
+    }
     // (more than is kept)
     const free = !(await asks());
     await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text new"))}); e.value = "x".repeat(70000); e.oninput(); })()`);
     ok("M-too-long", free && await asks() && (await kept()).length < 1000, "words longer than are kept: leaving the page asks first", (await kept()).length);
+    await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text new"))}); e.value = "漢".repeat(25000); e.oninput(); })()`);
+    ok("M-too-many-bytes", await asks() && (await kept()).length < 1000, "…measured in bytes", (await kept()).length);
     await press("drop new");
     ok("M-dropped", !(await asks()) && !(await kept()).includes(`new ${ID}"`), "thrown away: nothing is kept, and leaving asks nothing", await kept());
   }
