@@ -13,6 +13,7 @@ import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
+import type { Whole } from "./notebook-whole";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -76,7 +77,9 @@ export type NotebookChrome = {
  */
 export function notebookChrome(o: {
   art: HTMLElement; nbRoot: HTMLElement; path: string; where: string; whereTitle?: string; savedIn: string;
-  comp(): any; mod(): any; kernel(): any; text(): string; flush(): Promise<void>;
+  comp(): any; mod(): any; kernel(): any; flush(): Promise<void>;
+  /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
+  whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
   history?: string | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
@@ -219,17 +222,26 @@ export function notebookChrome(o: {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   };
+  // (its .ipynb, made at the click from the notebook as it is then: closed meanwhile, it's still that)
+  const file = async () => { const mod = o.mod(), w = await o.whole(); return { text: mod.toIpynb(w.doc) as string, but: w.but }; };
+  const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
-    if (k === "ipynb") download(fileName(".ipynb"), o.text(), "application/x-ipynb+json");
-    else if (k === "py" && comp && mod) download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
+    if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
+    else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
+    else if (k === "py") download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
     else if (k === "copyaddr" && o.address) void navigator.clipboard.writeText(o.address).then(() => say(`Copied ${o.address}`, 2000), () => say("Couldn't copy"));
     else if (k === "duplicate" && o.saveCopy) {
-      void (async () => { try { await o.flush(); } catch {} return o.saveCopy!(fileName(".ipynb"), new TextEncoder().encode(o.text())); })()
-        .then((at) => say(`Saved a copy: ${at}`, 3000), (err) => say(`Not copied: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 5000));
+      void (async () => {
+        const made = file();
+        made.catch(() => {}); // (said below, once what's typed is saved)
+        try { await o.flush(); } catch {}
+        const f = await made, at = await o.saveCopy!(fileName(".ipynb"), new TextEncoder().encode(f.text));
+        say(`Saved a copy: ${at}${f.but}`, f.but ? 8000 : 3000);
+      })().catch((err) => say(`Not copied: ${why(err)}`, 5000));
     }
   });
   // (⋯: the notebook page's items that apply: the search, a text cell, Restart, Figures; its tools; the kernel's
