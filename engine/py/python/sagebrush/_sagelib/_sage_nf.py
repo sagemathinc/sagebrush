@@ -1990,8 +1990,6 @@ class NumberFieldElement(_RationalValue):
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
             return type(self) is type(other) and _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
-        if type(other).__module__ == "_sage_qqbar":
-            return NotImplemented  # (an algebraic number compares by this field's embedding: w == AA(w) as AA(w) == w)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:

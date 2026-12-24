@@ -469,7 +469,7 @@ Number Field in a with defining polynomial x^2 - 5
    b.n(100) | TypeError
    b.n(digits=30) | TypeError
    N(1/b, 80) | TypeError
-   b == QQbar(b) | TypeError
+   b == QQbar(b) | ValueError
    b == RR(1) | False
    b == b.n() | TypeError
    b != RR(1) | True
@@ -478,7 +478,7 @@ Number Field in a with defining polynomial x^2 - 5
    vector | TypeError
    polynomial | TypeError
    polynomial RR | TypeError
-   AA | TypeError
+   AA | ValueError
    (b^2 + b + 1).n() | TypeError
    b in RR | False
    b in CC | False
@@ -506,7 +506,7 @@ Number Field in b with defining polynomial x^2 - 5
    b.n(100) | TypeError
    b.n(digits=30) | TypeError
    N(1/b, 80) | TypeError
-   b == QQbar(b) | TypeError
+   b == QQbar(b) | ValueError
    b == RR(1) | False
    b == b.n() | TypeError
    b != RR(1) | True
@@ -515,7 +515,7 @@ Number Field in b with defining polynomial x^2 - 5
    vector | TypeError
    polynomial | TypeError
    polynomial RR | TypeError
-   AA | TypeError
+   AA | ValueError
    (b^2 + b + 1).n() | TypeError
    b in RR | False
    b in CC | False

@@ -646,8 +646,8 @@ def _quotient_pair(a, b, op, reverse):
     ff = _sys.modules.get("_sage_ff")
     known = lambda K: K is ZZ or K is QQ or _algebraic_rank(K) or (ff is not None and ff._is_ff_base(K))
     C = A if A is B or S._R == T._R else _common_base(A, B, A(0), B(0), op, False) if known(A) and known(B) else None
-    if C is None or C.characteristic() == 1:
-        return _no_common_parent(a, b, op, reverse)
+    if C is None or C.characteristic() == 1 or C != A and C != B and type(C).__name__ != "IntegerModRing_":
+        return _no_common_parent(a, b, op, reverse)  # (GF(4) and GF(8): in no quotient that both map to by themselves)
     P = _ring_over(C, S._R, T._R)
     move = lambda p: _over(p, P)
     f, g = move(S._f), move(T._f)
@@ -699,6 +699,8 @@ def _fraction_pair(a, b, op, reverse):
         # where this one gives None)
         if not fraction and _finite_polynomial(R, b):
             return _no_common_parent(a, b, op, reverse)  # (a residue has no lift to QQ[x])
+        if not fraction and not _tower(a):
+            return a, None  # (a nested polynomial's own arithmetic: R(b) would read its variable as a number)
         return (a, b) if fraction or reverse and op != "/" else (a, a._coerce(b))
     from _sage_poly import ZZ, QQ, _is_polynomial
     ff = _sys.modules.get("_sage_ff")
