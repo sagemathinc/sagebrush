@@ -1,0 +1,12 @@
+{
+ "engine/sym/src/simplify.rs :: fraction :: const MAX_DEGREE: u64 = 64; #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Above this degree a sum's numerator and denominator are not brought together; the numerator and denominator as they were are returned, and nothing is refused."
+ },
+ "engine/sym/src/simplify.rs :: fraction :: if degree_of(e, &mut powers)? > MAX_DEGREE { #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Above this degree a sum's numerator and denominator are not brought together; the numerator and denominator as they were are returned, and nothing is refused."
+ }
+}
