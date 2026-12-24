@@ -97,37 +97,85 @@ export function flushDrafts() {
  *  the hosts were of as this page came up, for that account alone (HOST_EARLY). */
 let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
-type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string };
+type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
 const EARLY_DAYS = 30, page = Math.random().toString(36).slice(2), of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (): Early[] => {
   try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && e.at > Date.now() - EARLY_DAYS * 86_400_000) : []; } catch { return []; }
 };
 // (storage that is full keeps nothing new: they're in the box, as any draft then)
 const writeEarly = (l: Early[]) => { try { if (l.length) localStorage.setItem(HOST_EARLY, JSON.stringify(l)); else localStorage.removeItem(HOST_EARLY); } catch {} };
+// (an account that never comes back: its old words go from the storage too)
+try { const n = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]")?.length, l = readEarly(); if (n !== l.length) writeEarly(l); } catch {}
 /** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
 const ours = (e: Early) => e.of === "" || e.of === ownerNow();
-/** Now it is known: the words typed in that chat, in this page (`words`) and in others gone since, follow the draft kept. */
+/** This page says it's open, from its first such words until they're in the draft: they are its own to put there. */
+let unlock: (() => void) | null = null;
+const LOCK = "sb-early-";
+function hold() {
+  if (unlock || typeof navigator === "undefined" || !navigator.locks) return;
+  unlock = () => {};
+  navigator.locks.request(LOCK + page, () => new Promise<void>((r) => { unlock = r; })).catch(() => {});
+}
+function letOwnGo() { unlock?.(); unlock = null; }
+/** The page this tab showed before (loaded again, say): closed for certain, so its words are ours at once. */
+let before = "";
+try { const k = "sb-early-page"; before = sessionStorage.getItem(k) ?? ""; sessionStorage.setItem(k, page); } catch {}
+// (no locks, as at a plain http address of one's own server: a page with such words says it's open by the time beside
+//  them, each 20 seconds (a hidden tab's timers run once a minute); three minutes without, and it's taken for closed)
+const OPEN_MS = 180_000, locks = () => (typeof navigator === "undefined" ? undefined : navigator.locks);
+if (typeof window !== "undefined" && !locks()) window.setInterval(() => { const l = readEarly(); if (l.some((e) => e.page === page)) writeEarly(l.map((e) => (e.page === page ? { ...e, on: Date.now() } : e))); }, 20_000);
+const later = new Set<string>();
+/** Which words are nobody's to put away but ours: this page's, and those of pages closed since. */
+async function left(): Promise<(e: Early) => boolean> {
+  let open: Set<string> | null = null;
+  try { if (locks()) open = new Set((await navigator.locks.query()).held?.map((l) => l.name ?? "")); } catch {}
+  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : e.page === before || (e.on ?? e.at) < Date.now() - OPEN_MS);
+}
+/** `all` with these below it, each once (another tab may have put them there already). */
+function below(all: string, texts: string[]): string {
+  for (const t of texts) if (t.trim() && !`\n\n${all}\n\n`.includes(`\n\n${t}\n\n`)) all = all.trim() ? `${all}\n\n${t}` : t;
+  return all;
+}
+/** In the draft, and only once that is stored let go of here. */
+function drafted(id: string, all: string, was: string, mine: Early[]) {
+  if (draftOf === id && editor.value !== all) editor.value = all;
+  if (all !== was) putDraft(id, all, true);
+  if (mine.length && (readDrafts()[id] ?? "") === all) writeEarly(readEarly().filter((e) => !mine.some((m) => m.chat === e.chat && m.page === e.page && m.text === e.text)));
+}
+/** Now it is known: the words typed in that chat, in this page (`words`) and in others closed since, follow the draft kept. */
 export function openedDraft(id: string, words: string) {
   early = "";
-  const kept = draftsPending.get(id) ?? readDrafts()[id] ?? "", mine = readEarly().filter((e) => e.chat === id && ours(e));
-  let all = kept;
-  // (never twice: another tab may have put them there already)
-  for (const t of [...mine.filter((e) => e.page !== page).sort((a, b) => a.at - b.at).map((e) => e.text), words])
-    if (t.trim() && !`\n\n${all}\n\n`.includes(`\n\n${t}\n\n`)) all = all.trim() ? `${all}\n\n${t}` : t;
-  if (draftOf === id && editor.value !== all) editor.value = all;
-  if (all !== kept) putDraft(id, all, true);
-  // (let go only once they're in the draft that is stored)
-  if (mine.length && readDrafts()[id] === all) writeEarly(readEarly().filter((e) => !mine.some((m) => m.chat === e.chat && m.page === e.page && m.text === e.text)));
+  const kept = draftsPending.get(id) ?? readDrafts()[id] ?? "";
+  drafted(id, below(kept, [words]), kept, readEarly().filter((e) => e.chat === id && e.page === page && ours(e)));
+  letOwnGo();
+  void take(id, words);
+}
+/** The words of closed pages, in the order they were typed: before this page's own (`words`), where those still end it. */
+async function take(id: string, words = "") {
+  if (!readEarly().some((e) => e.chat === id && ours(e))) return;
+  const free = await left();
+  if (waits(id)) return;
+  // (no locks: those of a page that may still be open are looked at again once that is known)
+  if (!locks() && !later.has(id) && readEarly().some((e) => e.chat === id && ours(e) && !free(e))) { later.add(id); setTimeout(() => { later.delete(id); void take(id); }, OPEN_MS / 3); }
+  const mine = readEarly().filter((e) => e.chat === id && ours(e) && free(e)).sort((a, b) => a.at - b.at);
+  if (!mine.length) return;
+  const was = draftOf === id ? editor.value : draftsPending.get(id) ?? readDrafts()[id] ?? "", ends = !!words.trim() && `\n\n${was}`.endsWith(`\n\n${words}`);
+  const texts = mine.map((e) => e.text);
+  drafted(id, ends ? below(below(was.slice(0, was.length - words.length).replace(/\n\n$/, ""), texts), [words]) : below(was, texts), was, mine);
 }
 /** The same for every other chat that's known here (`known`) and isn't the one being written in. */
 export function earlyDrafts(known: (id: string) => boolean) {
-  for (const id of new Set(readEarly().filter(ours).map((e) => e.chat))) if (id !== draftOf && known(id)) openedDraft(id, "");
+  for (const id of new Set(readEarly().filter(ours).map((e) => e.chat))) if (id !== draftOf && known(id)) void take(id);
 }
+/** The answer is that somebody else is signed in now: whoever is at this page, still open, more likely typed its words
+ *  than the account the hosts were of, so they're kept for neither. */
+export function dropOwnEarly() { early = ""; const l = readEarly(), rest = l.filter((e) => e.page !== page); if (rest.length < l.length) writeEarly(rest); letOwnGo(); }
 /** A chat that's gone: nothing typed for it stays. */
 export function forgetEarly(...ids: string[]) { const l = readEarly(), rest = l.filter((e) => !(ids.includes(e.chat) && ours(e))); if (rest.length < l.length) writeEarly(rest); }
 export function putDraft(id: string, text: string, now = false) {
   if (waits(id)) {
     early = text;
+    if (text.trim()) hold();
     writeEarly([...readEarly().filter((e) => e.chat !== id || e.page !== page), ...(text.trim() ? [{ chat: id, page, of, at: Date.now(), text }] : [])]);
     return;
   }
