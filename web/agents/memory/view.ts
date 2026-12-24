@@ -35,7 +35,8 @@ export function mountMemory(o: ViewOptions): View {
     let r: Answer<T>;
     try { r = await memory.call<T>(host, method, params); } finally { busy.delete(key); }
     // (what the computer changed comes by itself, memory.note; no answer: it's read again)
-    if ("ok" in r) said = done(r.ok); else { said = r.no; if (r.unsure) void memory.load(host); }
+    // (forgotten meanwhile: nothing more of it is said)
+    if (!memory.get(host)) said = ""; else if ("ok" in r) said = done(r.ok); else { said = r.no; if (r.unsure) void memory.load(host); }
     if (memory.get(host)?.log) void memory.log(host);
     draw();
   }
@@ -163,10 +164,18 @@ export function mountMemory(o: ViewOptions): View {
     ];
   }
 
+  /** A computer forgotten takes along what was said of it, and what was typed over its notes. */
+  let drawnHosts: string[] = [];
+  function left() {
+    const now = memory.all().map((h) => h.id), gone = drawnHosts.filter((id) => !now.includes(id));
+    if (gone.length) said = "";
+    for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k.startsWith(`${id}/`))) m.delete(k);
+    drawnHosts = now;
+  }
   const win = makeWindow({
     label: "Memory",
-    sig: () => JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, drafts.has("new"), drafts.get("new")?.kind, drafts.get("new")?.scope, drafts.get("new")?.replaces, [...busy], [...tags], Math.floor(Date.now() / 60_000),
-      memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]),
+    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, drafts.has("new"), drafts.get("new")?.kind, drafts.get("new")?.scope, drafts.get("new")?.replaces, [...busy], [...tags], Math.floor(Date.now() / 60_000),
+      memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
     title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
     body, said: () => said,
     closed: () => { said = ""; },
