@@ -438,6 +438,11 @@
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
+ "lib/_sage_expr.py :: _real_imag :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "erf inside arcsin has 53 bits only: the value is then taken as doubles, and nothing is refused."
+ },
  "lib/_sage_expr.py :: _reduce_maxima :: args[i] = _reduce_maxima(t) #0": {
   "class": "none",
   "owner": "Sage numerics",
