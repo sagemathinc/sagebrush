@@ -33,6 +33,9 @@ SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", 
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"Exec", "Tailcall", "all", "any", "crossprod", "list", "log", "max", "min", "prod", "range", "substitute",
                                     "rep", "round", "signif", "sum", "tcrossprod"}
+# (the primitives that match as closures do and leave out an empty argument, R 4.5.3: f <- function(...) round(...);
+# f(1.23, digits = , 1) is 1.2)
+MATCH_EMPTY = frozenset(("log", "rep", "round", "signif"))
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
 # for (i in 1:3) for (j in sqrt(break)) 0 leaves i at 1, and for (j in c(break)) 0 finds no loop), with unary
@@ -78,17 +81,22 @@ EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", 
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py; pretty and
 # .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
+# builtins (closures in R) that call a function on each part of a value: an empty argument for a formal is one left out, one
+# for `...` reaches the function (apply/test_43.R empty-*)
+APPLY_FAMILY = frozenset(("lapply", "sapply", "vapply", "eapply", "apply", "Reduce", "Filter", "do.call"))
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq"} | CALLBACK_DOTS
+             "seq", "merge"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
                 "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                # (read in an order of its own, or never: df/test_89.R merge-reads-*)
+                "merge": {"y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups", "incomparables"},
                 # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
                 # graphics/test_15 unused-barplot, unused-hist, unused-boxplot)
                 "barplot": {"width", "space", "names.arg", "beside", "horiz", "density", "angle", "col", "border", "main",
@@ -102,7 +110,7 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
 # (the set functions and noquote read their second argument after the first, or never: onneed.py)
-PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "do.call", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
                  "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote",
                  "write.table", "write.csv", "write.csv2"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
@@ -116,6 +124,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                # (conditions.py: message first, whatever the call's order)
                "simpleCondition", "simpleError", "simpleWarning", "simpleMessage", "errorCondition", "warningCondition",
                "conditionMessage", "conditionCall", "signalCondition"} | HELP_FORMS
+# (builtins that take an empty argument for their `...` themselves: tryCatch(1, ), dplyr's verbs, subset(d, , b), and those
+# that pass it on to a function: apply/test_44.R own-function-empty-passed-on)
+READ_EMPTY = UNEVALUATED | {"outer", "subset", "Map", "mapply", "tapply", "by", "aggregate", "ave", "sweep", "combn"}
 # (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
 # (the drawing functions with a method for formulas, ?plot.formula, that Rill hasn't: refused as soon as the formula is
 # seen, before an argument that would be looked up in its data)
@@ -1427,7 +1438,11 @@ class Session:
             raise RError("%s used in an incorrect context, no ... to look in" % name)
         if not 0 < index <= len(dots):
             raise RError("the ... list contains fewer than %d element%s" % (index, "" if index == 1 else "s"))
-        return dots[index - 1][1]
+        value = dots[index - 1][1]
+        if type(value) is _Promise and value.expr is EMPTY_DOT:
+            # (an empty argument a builtin passed on: apply/test_44.R empty-dot-by-number)
+            raise _missing_error(name)
+        return value
 
     def _expand_dots(self, args, builtin=False):
         occurrences = 0
@@ -1471,7 +1486,8 @@ class Session:
                 value = frame.dots[index - 1][1]
             else:
                 value = frame.bindings.get(name)
-            if value is MISSING:
+            if value is MISSING or type(value) is _Promise and value.expr is EMPTY_DOT:
+                # (the second an empty argument a builtin passes on)
                 return True
             # (a default that is only a symbol is followed too: R 4.5.3, f <- function(x, y = x) g(y))
             if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
@@ -1985,11 +2001,23 @@ class Session:
         # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
         # `:`(cat("A"), , 3) prints A and is "argument 2 is empty"; the builtin and the "args" step do both)
         colon = name == ":" and f is self.builtins.get(":")
+        empty, own = False, name in READ_EMPTY or getattr(f, "unevaluated", False)
+        if name in MATCH_EMPTY and self.frame is not None:
+            from .callfns import absent_as_empty
+            args = absent_as_empty(self, name, args)
         for _, v in args:
-            if v is MISSING and name not in EMPTY_ARGS and not colon:
+            if v is EMPTY_DOT or type(v) is _Promise and v.expr is EMPTY_DOT:
+                empty = True
+            elif v is MISSING and name not in EMPTY_ARGS and name not in APPLY_FAMILY and not colon:
                 raise NotSupported("an empty argument")
+        if empty:
+            from .callfns import passed_empty
+            e, args, evaluated = passed_empty(self, name, e, args, own)
+            if evaluated:
+                konts.append(("args", e, f, [], 1, None, list(range(len(args)))))
+                return "eval", self._arg(e, 0), None
         sig = self.formals.get(name)
-        if len(args) != 2 and name == "%in%":
+        if name == "%in%" and (empty or len(args) != 2):
             from .args import Closure
             sig = Closure("x", "table")
         plan = None
@@ -1997,11 +2025,12 @@ class Session:
             if sig is not None:
                 from .args import match
                 plan = match(e, sig, name)
-                for tag, v in args:
-                    if tag is not None and (v is MISSING or v is EMPTY_DOT):
-                        from .callfns import named_empty
-                        e, args, plan = named_empty(name, e, sig, args, plan)
-                        break
+                if name in APPLY_FAMILY and any(v is MISSING or v is EMPTY_DOT for _, v in args):
+                    from .callfns import left_out
+                    e, args, plan = left_out(name, e, args, plan)
+                elif empty or any(tag is not None and v is MISSING for tag, v in args):
+                    from .callfns import empty_left_out
+                    e, args, plan = empty_left_out(self, name, e, sig, args, plan, own)
             check = self.preflight.get(name)
             if check is not None:
                 if getattr(check, "with_session", False):

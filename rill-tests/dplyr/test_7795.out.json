@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "later-own-function-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n[1] \"my union\"\n[1] \"mine\" \"mine\"\n"
+  },
+  {
+   "id": "later-own-function-after",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"later\"\n[1] \"my setdiff\"\n[1] \"my setdiff\"\n"
+  },
+  {
+   "id": "later-own-function-in-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 2\n2 3\n3 4\n  x     y\n1 1  TRUE\n2 2 FALSE\n"
+  },
+  {
+   "id": "later-own-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n  lead src z\n1    1   3 4\n2    2   4 6\n[1] 3\n"
+  },
+  {
+   "id": "later-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "later-not-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "could not find function \"lead\" \n[1] 1 2 3\n"
+  },
+  {
+   "id": "set-functions-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 2\n[1] 1\n[1] TRUE\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "set-union-data-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "set-intersect-data-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 2\n"
+  },
+  {
+   "id": "set-setdiff-data-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n"
+  },
+  {
+   "id": "set-setequal-data-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "set-union-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (4) \n"
+  },
+  {
+   "id": "set-intersect-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (4) \n"
+  },
+  {
+   "id": "set-setdiff-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (4) \n"
+  },
+  {
+   "id": "set-setequal-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (4) \n"
+  },
+  {
+   "id": "later-lead",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  3 NA\n"
+  },
+  {
+   "id": "later-if-else-in-try",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "later-across-in-summarise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 2\n"
+  },
+  {
+   "id": "later-case-when-in-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 1 b\n2 2 b\n3 3 a\n"
+  },
+  {
+   "id": "later-left-join",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k a  b\n1 1 3 NA\n2 2 4  5\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7795.R",
+ "format": "rill-out",
+ "v": 1
+}
