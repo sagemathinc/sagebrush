@@ -24,10 +24,10 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
  },
- "engine/arith/src/zpoly.rs :: resultant_small_primes :: let words = max_bits(a).max(max_bits(b)).div_ceil(64) as usize; #0": {
+ "engine/arith/src/zpoly.rs :: resultant_small_primes :: let mut red = SmallReducer::new(max_bits(a).max(max_bits(b))); #0": {
   "class": "none",
   "owner": "univariate polynomials (engine)",
-  "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
+  "reason": "The largest coefficient size gives the number of digit powers. No refusal."
  },
  "engine/arith/src/zpoly.rs :: subresultants_impl :: let bits = max_bits(&g).max(max_bits(&r)); #0": {
   "class": "none",
