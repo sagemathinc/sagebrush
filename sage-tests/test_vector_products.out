@@ -114,4 +114,4 @@ e | e | () Integer Ring | 0  | [] Integer Ring | 0
 e | 3 | TypeError | TypeError | TypeError | TypeError
 e | l | TypeError | ArithmeticError | TypeError | ArithmeticError
 e | N | TypeError | TypeError | TypeError | TypeError
-e | [] Integer Ring | [] Integer Ring | True  | () Integer Ring | () Complex Field with 53 bits of precision | () Rational Field | () Finite Field of size 7 | () Symbolic Ring | () Real Field with 53 bits of precision | () Real Field with 53 bits of precision | () Real Field with 100 bits of precision | () Real Field with 20 bits of precision
+e | [] Integer Ring | [] Integer Ring | True  | () Integer Ring | () Integer Ring | () Rational Field | () Finite Field of size 7 | () Symbolic Ring | () Real Field with 53 bits of precision | () Integer Ring | () Integer Ring | () Integer Ring

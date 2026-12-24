@@ -7,4 +7,3 @@
 | `v.outer_product([1, 2])`, `v.outer_product(None)` | `AttributeError` | `TypeError` |
 | A vector over RR beside one over `QuadraticField(2)` | over RR | `NotImplementedError`, not available yet |
 | `n()` of a vector over QQbar whose values are real | over CC | over RR, the same values |
-| `n()` and `change_ring` of the vector without entries over ZZ | over ZZ | over the ring that was asked for |

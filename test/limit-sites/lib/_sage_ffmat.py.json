@@ -159,6 +159,11 @@
   "owner": "matrices over inexact fields",
   "reason": "Sage's refusal (TypeError) of a vector divided by anything that has no inverse (a str, a list, an object with its own __rtruediv__), in Sage's text; refuses nothing for size"
  },
+ "lib/_sage_ffmat.py :: FFVector._inexact_meet :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), P)) #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "a vector over a field of characteristic 0 times a residue mod n: Sage's TypeError; refuses nothing for size"
+ },
  "lib/_sage_ffmat.py :: FFVectorSpace.__contains__ :: except (TypeError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "sage",
@@ -388,7 +393,7 @@
   "class": "none",
   "owner": "linear algebra/runtime memory",
   "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
-  },
+ },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

@@ -1362,27 +1362,37 @@ def _products(u, v, outer=False):
             return FFVector(P, [x * y for x, y in zip(a, b)])
         return FFMatrix(P, [[x * y for y in b] for x in a], len(b))
     from _sage_ffmat import _is_ff, _ring_class, _vector_pushout
-    from _sage_matrix import _sr_module
+    from _sage_matrix import Matrix, _shape, _sr_module
+    if outer:
+        _shape(len(u), len(v))
     m = _sr_module()
     R, S = m._ring_of(u), m._ring_of(v)
-    bad = "no common canonical parent for objects with parents: '%s' and '%s'"
-    if any(type(A).__name__ == m._ENCLOSING and _ring_class(B) == "num" for A, B in ((R, S), (S, R))):
-        raise TypeError(bad % (u.parent(), v.parent()))
-    met = m._met(R, S, u, v, outer)
-    if met is None:
+
+    def refused():
+        if not (m._tracked(u) or m._tracked(v)):
+            _vector_pushout(R, S)  # (it raises when it doesn't know where they meet)
+        return TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (u.parent(), v.parent()))
+    closed = [_ring_class(B) for A, B in ((R, S), (S, R)) if type(A).__name__ == m._ENCLOSING]
+    if "num" in closed:
+        raise refused()
+    try:
+        met = m._met(R, S, u, v, outer)
+    except NotImplementedError:
         a, b = m._both_demoted(u, v)
-        if a is u and b is v or any(type(A).__name__ == m._ENCLOSING and _ring_class(B) == "nf" for A, B in ((R, S), (S, R))):
-            if not (m._tracked(u) or m._tracked(v)):
-                _vector_pushout(R, S)  # (it raises when it doesn't know where they meet)
-            raise TypeError(bad % (u.parent(), v.parent()))
-        return _products(a, b, outer)
+        if (a is not u or b is not v) and "nf" not in closed:
+            return _products(a, b, outer)
+        if not (m._tracked(u) or m._tracked(v)) or closed:
+            raise refused() from None
+        met = None, list(u), list(v)
+    if met is None:
+        raise refused()
     P, a, b = met
     if not outer:
-        return m._in_ring(P, [x * y for x, y in zip(a, b)]) if P is not sa.ZZ and P is not sa.QQ else sa.vector(P, [x * y for x, y in zip(a, b)])
-    if a and b and P is not sa.ZZ and P is not sa.QQ and P is not sa.SR and not _is_ff(P):
-        # (over polynomials a matrix is made from its rows)
-        return sa.matrix([[x * y for y in b] for x in a])
-    return sa.matrix(P, len(a), len(b), [x * y for x in a for y in b])
+        return Vector(m._plain(x * y) for x, y in zip(a, b)) if P is None else m._in_ring(P, [x * y for x, y in zip(a, b)])
+    if P is not None and (P is sa.ZZ or P is sa.QQ or P is sa.SR or _is_ff(P)):
+        return sa.matrix(P, len(a), len(b), [x * y for x in a for y in b])
+    # (a matrix of polynomials doesn't record their ring)
+    return Matrix(sa.SR, [[x * y for y in b] for x in a], len(b))
 
 
 class FFVectorMethods:
@@ -1476,9 +1486,10 @@ class FFVectorMethods:
             sage: vector(GF(5), [1, 2]).change_ring(GF(25, 'a')).parent()
             Vector space of dimension 2 over Finite Field in a of size 5^2
         """
-        sa = _sa()
+        from _sage_matrix import _sr_module
+        to = _sr_module()._to
         # (into ZZ and QQ a residue by its lift, as vector() has it)
-        return sa.vector(R, self._e)
+        return _sa().vector(R, [to(R, x) for x in self._e])
 
     def apply_map(self, phi, R=None):
         """The vector of the values phi(a) for the entries a (over R).
@@ -1488,7 +1499,8 @@ class FFVectorMethods:
             sage: vector(GF(5), [1, 2]).apply_map(lambda a: a^2), vector(GF(5), [1, 2]).apply_map(lambda a: ZZ(a) + 7, ZZ)
             ((1, 4), (8, 9))
         """
-        return _sa().vector(*([] if R is None else [R]), [phi(a) for a in self._e])
+        from _sage_matrix import _sr_module
+        return _sr_module()._mapped(self, phi, R) if self._e else self
 
     def monic(self):
         """self divided by its first nonzero entry (the zero vector as it is).

@@ -6,6 +6,7 @@ field's.  The rules (parents, printing, the order of the arithmetic) are Sage's,
 probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
+from _parents import polynomial_order as _polynomial_order
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -949,6 +950,8 @@ class PolynomialInexact:
 
     def __xor__(self, other):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
+
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
 
     def __eq__(self, other):
         try:

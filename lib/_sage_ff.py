@@ -191,6 +191,7 @@ def _ring_exponent_error(e):
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
 
 
+from _parents import polynomial_order as _polynomial_order
 from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class IntegerModRing_(_ParentMethods):
@@ -5510,6 +5511,8 @@ class Polynomial_ff:
         if b is None:
             return NotImplemented
         return b._fraction(self)
+
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
 
     def __eq__(self, b):
         if _inexact(b) is not None:

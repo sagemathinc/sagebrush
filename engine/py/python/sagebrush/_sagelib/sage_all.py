@@ -5166,7 +5166,9 @@ def zero_vector(ring, degree=None):
         sage: zero_vector(3), zero_vector(SR, 2).parent()
         ((0, 0, 0), Vector space of dimension 2 over Symbolic Ring)
     """
-    return vector(ZZ, ring) if degree is None else vector(ring, degree)
+    if degree is None:
+        ring, degree = ZZ, ring
+    return vector(ring, int(ZZ(degree)))
 
 
 def tmp_filename(name="tmp_", ext=""):

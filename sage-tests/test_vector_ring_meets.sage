@@ -4,7 +4,7 @@ R.<t> = QQ[]; Z = ZZ['t']; F5 = GF(5); T5 = F5['t']; w = T5.gen(); S.<u, v> = QQ
 def show(f):
     try:
         r = f()
-    except (TypeError, ArithmeticError, ValueError) as e:
+    except (TypeError, ArithmeticError, ValueError, KeyError) as e:
         print(type(e).__name__)
     else:
         print(r, '|', r.base_ring() if hasattr(r, 'base_ring') else r.parent() if hasattr(r, 'parent') else '')
@@ -85,3 +85,12 @@ show(lambda: vector(K, [a, 1]).pairwise_product(vector(Fr, [1/t, 2])))
 show(lambda: vector(RR, [1, 3]) + vector(RIF, [1, 3]))
 show(lambda: vector(R, [t, 2]) + vector(RIF, [1, 3]))
 show(lambda: vector(R, [t, 2]) * vector(RIF, [1, 3]))
+show(lambda: vector(T5, [w, 2*w]) / vector(F5, [1, 2]))
+show(lambda: vector([x, 2*x]) / vector([1, 2]))
+show(lambda: vector([x, 2*x]) / vector([x, 2*x]))
+show(lambda: vector(GF(25, 'c'), [1, 2]) / ZZ['u,v'].gen(0))
+show(lambda: vector(SR['s'], [1, 2]) + vector(RR['t'], [RR['t'].gen(), 1]))
+show(lambda: vector(R, [t, 2]).row())
+show(lambda: vector(S, [u, 2])(t=3))
+show(lambda: vector(GF(25, 'c'), [1, 2]) / ZZ['u,v'](1))
+print(max(vector(SR['s'], [T.gen(), 2*T.gen()])))

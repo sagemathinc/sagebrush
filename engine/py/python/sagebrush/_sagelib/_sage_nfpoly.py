@@ -24,6 +24,7 @@ is negative (_element_key).
 from fractions import Fraction as _F
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
+from _parents import polynomial_order as _polynomial_order
 from _parents import FactorizationOrder as _FactorizationOrder
 
 
@@ -814,6 +815,8 @@ class Polynomial_nf:
             return NotImplemented
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
+
+    __lt__, __le__, __gt__, __ge__ = _polynomial_order()
 
     def __eq__(self, b):
         if _inexact_number(b):

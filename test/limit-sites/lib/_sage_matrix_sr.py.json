@@ -44,20 +44,45 @@
   "owner": "symbolic vectors and matrices",
   "reason": "a ring that cannot tell its characteristic is taken for one of characteristic 0; the conversion of the element into SR then decides"
  },
+ "lib/_sage_matrix_sr.py :: _common_ring :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "entries whose common ring isn't known: the vector remembers none; refuses nothing for size"
+ },
  "lib/_sage_matrix_sr.py :: _eigen :: raise NotImplementedError(\"the eigenvalues of this symbolic matrix are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "an unsupported case (roots of the characteristic polynomial not found by solve), not a cap"
  },
- "lib/_sage_matrix_sr.py :: _meet :: except (NotImplementedError, TypeError, AttributeError): #0": {
+ "lib/_sage_matrix_sr.py :: _fractions :: raise NotImplementedError(\"the fractions of %s are not available in sagebrush yet\" % (A,)) from None #0": {
   "class": "none",
-  "owner": "matrices over SR",
-  "reason": "the ring where two rings meet: none that is known, so the numbers in the vectors are used or the operation has Sage's TypeError; refuses nothing for size"
+  "owner": "vectors and their rings",
+  "reason": "a ring of polynomials whose field of fractions isn't available, such as CC['t']; refuses nothing for size"
  },
- "lib/_sage_matrix_sr.py :: _meet :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+ "lib/_sage_matrix_sr.py :: _meet :: \"\"\"The ring where the rings R and S meet, or None when there is none; NotImplementedError when it isn't known. #0": {
   "class": "none",
-  "owner": "matrices over SR",
-  "reason": "the ring where two rings meet, by adding an element of each: elements that don't add have none; refuses nothing for size"
+  "owner": "vectors and their rings",
+  "reason": "two rings whose meeting isn't modelled, such as of power series; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _meet :: raise NotImplementedError(\"vectors over %s and %s are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "two rings whose meeting isn't modelled, such as of power series; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _meet_numbers :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "the ring where two fields of numbers meet, by adding an element of each where no rule knows it: elements that don't add have none; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _meet_numbers :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "the ring where two fields of numbers meet, by adding an element of each where no rule knows it: elements that don't add have none; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _meets_scalar :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "a meeting that isn't known may exist: the division goes on and decides; refuses nothing for size"
  },
  "lib/_sage_matrix_sr.py :: _memory_error :: def _memory_error(what, need, limit): #0": {
   "class": "2",
@@ -79,10 +104,10 @@
   "owner": "matrices over SR",
   "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
  },
- "lib/_sage_matrix_sr.py :: _met :: except (TypeError, ValueError, NotImplementedError, AttributeError): #0": {
+ "lib/_sage_matrix_sr.py :: _met :: \"\"\"(P, xs in P, ys in P) for the ring P where R and S meet, or None when there is none; NotImplementedError when #0": {
   "class": "none",
-  "owner": "matrices over SR",
-  "reason": "entries without an image in the common ring: the numbers in the vectors are used or the operation has Sage's TypeError; refuses nothing for size"
+  "owner": "vectors and their rings",
+  "reason": "a line of the documentation; refuses nothing for size"
  },
  "lib/_sage_matrix_sr.py :: _nonzero :: checked against _SR_MAX_CHARS before it is tested. The entry itself is #0": {
   "class": "2",
@@ -144,6 +169,11 @@
   "owner": "matrices over SR",
   "reason": "lane 4b's zero-proof stage: its input admitted and its reduced result checked against _SR_MAX_CHARS (the COPY review's A3 ruling), raised as the memory guard's error"
  },
+ "lib/_sage_matrix_sr.py :: _over_names :: raise NotImplementedError(\"polynomials over %s are not available in sagebrush yet\" % (B,)) #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "polynomials over a ring that has none here, such as RIF['t']; refuses nothing for size"
+ },
  "lib/_sage_matrix_sr.py :: _reduce_trig :: NotImplementedError, before expanding).\"\"\" #0": {
   "class": "none",
   "owner": "matrices over SR",
@@ -153,6 +183,41 @@
   "class": "none",
   "owner": "matrices over SR",
   "reason": "Sage's TypeError for operands whose parents have no common one"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_eq :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "rings whose meeting isn't known: the numbers in the vectors or the entries themselves are compared; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_matvec :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "rings whose meeting isn't known: the entries themselves are multiplied; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_op :: TypeError: unsupported operand parent(s) for +: 'Vector space of dimension 2 over Finite Field of size 5' and 'Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Rational Field' #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "an example of Sage's TypeError in the documentation; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_op :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "rings whose meeting isn't known: the numbers in the vectors or the entries themselves are used; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_quotient :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "a quotient that is no number of the divisor's field stays in the common one; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_scaled :: TypeError: unsupported operand parent(s) for *: 'Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Finite Field of size 5' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "an example of Sage's TypeError in the documentation; refuses nothing for size"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_scaled :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "vectors and their rings",
+  "reason": "rings whose meeting isn't known: the numbers in the vector or the scalar are used; refuses nothing for size"
  },
  "lib/_sage_matrix_sr.py :: _scalar :: TypeError: unsupported operand parent(s) for *: 'Power Series Ring in t over Rational Field' and 'Vector space of dimension 2 over Symbolic Ring' #0": {
   "class": "none",
