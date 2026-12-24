@@ -1480,6 +1480,17 @@ class QuotientRing_:
         (True, x^3 + 7, 3, Univariate Polynomial Ring in x over Finite Field of size 97)
     """
 
+    def __getitem__(self, names):
+        """A ring over this one: S['w'] and S[['w']].
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; S = R.quotient(x^2 + 1, 'i'); S[['w']]
+            Power Series Ring in w over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def __init__(self, R, f, name):
         self._R, self._f, self._name = R, f, name
         from _sage_poly import PolynomialRing

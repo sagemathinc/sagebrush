@@ -22,15 +22,21 @@ _RINGS = {}
 
 def _series_ring_from_list(base, names):
     """K[['x']]: the power series ring in x, each name checked as Sage checks
-    it (an entry 'x,y' is two names); several names (K[['x', 'y']], K[['x,y']])
-    are a multivariate power series ring, not here yet."""
+    it.  One entry is split at its commas (K[['x,y']] is K[['x', 'y']]) or a
+    tuple of names; several entries are one name each (K[['x,y', 'z']] fails
+    on 'x,y').  Several names are a multivariate power series ring, not here
+    yet."""
     import _sage_poly
-    flat = []
-    for t in names:
-        flat += [u.strip() for u in str(t).split(",")] if "," in str(t) else [str(t)]
-    if not flat:
+    if not names:
         raise TypeError("power series rings must have at least one variable")
-    names = _sage_poly.ring_names(flat)
+    flat = names
+    if len(names) == 1:
+        if isinstance(names[0], list):
+            raise TypeError("unhashable type: 'list'")  # (K[[['x']]])
+        flat = names[0] if isinstance(names[0], tuple) else str(names[0]).split(",")
+        if not flat:
+            raise IndexError("the number of names must equal the number of generators")
+    names = _sage_poly.ring_names(list(flat))
     if len(names) > 1:
         raise NotImplementedError("multivariate power series rings are not available in sagebrush yet")
     return PowerSeriesRing(base, names[0])
