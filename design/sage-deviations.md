@@ -543,6 +543,7 @@ the embedding, or in a quotient ring the constant polynomial, and refuses an irr
 | `1/r + i` for `r = RR['x'].gen()` and `i = QuadraticField(-1).gen()` | `(x^2 + 1.00000000000000)/x` | `(I*x + 1.00000000000000)/x` |
 | `QQ['x'].quotient(x^2 - 2, 'p').gen() + w` for `w = QuadraticField(2, 'w').gen()` | `2*w` | `p + w` |
 | `t*vector(QuadraticField(-1), [1, 2])` for `t = QQ['x'].quotient(x^2 + 1, 't').gen()` | `(a, 2*a)` | `(t, 2*t)` |
+| `e*vector(QuadraticField(2, 'w'), [w, 1])` for `e = GF(5)['x'].quotient(x^2 + 2, 'e').gen()` | `(3, e)`, that is `w = e`, though `w^2` is 2 and `e^2` is 3 | `TypeError: unsupported operand parent(s) for *: ...`, as Sage for `e*w` |
 | `1/QQ['x'].gen() in {1/AA['x'].gen()}` | `False` | `True` |
 | `AA(1) + CyclotomicField(2)(1)` | `TypeError: unsupported operand parent(s) for +: ...` | `2` |
 | `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |

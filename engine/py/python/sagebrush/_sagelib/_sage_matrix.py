@@ -279,7 +279,29 @@ def _product_ring(R):
 
 
 def _over_product(v):
-    return type(v) is Vector and _product_ring(v._ring)
+    """Whether v is a vector over such a ring, by its entries when it was made from them."""
+    if type(v) is not Vector:
+        return False
+    if v._ring is not None:
+        return _product_ring(v._ring)
+    # (the types first: an integer vector of any length is over no such ring)
+    return any(t.__name__ in _PRODUCT_ENTRIES for t in set(map(type, list.__iter__(v)))) and _product_ring(v.base_ring())
+
+
+_PRODUCT_ENTRIES = frozenset(("Polynomial_ff", "PolynomialInexact", "QuotientElement", "FractionFieldElement"))
+
+
+def _product_entry(x):
+    return type(x).__name__ in _PRODUCT_ENTRIES and _product_ring(x.parent())
+
+
+def _meets_product(v, c):
+    """Whether v*c, for a scalar c, is over such a ring: v's, or c's for a vector v of polynomials."""
+    return not isinstance(c, list) and (_over_product(v) or _product_entry(c)) and _ffmat()._scales_to_product(v, c)
+
+
+def _products_meet(u, v):
+    return isinstance(v, Vector) and (_over_product(u) or _over_product(v)) and _ffmat()._vectors_meet(u, v)
 
 
 def _poly_action(v, scalar, divide=False):
@@ -448,7 +470,7 @@ class Vector(list):
             return NotImplemented
         if getattr(type(other), "_milp_vector", False):
             return NotImplemented
-        if _is_ffvector(other) or _over_product(self) or _over_product(other):
+        if _is_ffvector(other) or _products_meet(self, other):
             return _ffmat()._vector_op(self, other, "+")
         if not isinstance(other, (list, tuple)) and hasattr(other, "parent"):
             return NotImplemented  # (a scalar, such as a polynomial, whose coefficients are no vector)
@@ -461,19 +483,18 @@ class Vector(list):
             return NotImplemented
         if getattr(type(other), "_milp_vector", False):
             return NotImplemented
-        if _is_ffvector(other) or _over_product(self) or _over_product(other):
+        if _is_ffvector(other) or _products_meet(self, other):
             return _ffmat()._vector_op(self, other, "-")
         if not isinstance(other, (list, tuple)) and hasattr(other, "parent"):
             return NotImplemented  # (a scalar, such as a polynomial, whose coefficients are no vector)
         if len(other) != len(self):
             _different_degrees(self, other, "-")
-        return _over_qq(self + (-Vector(other)), self, other)
+        return _over_qq(self + (-(other if _over_product(self) and type(other) is Vector else Vector(other))), self, other)
 
     def __neg__(self):
-        w = _over_qq(Vector(-a for a in self), self)
         if _over_product(self):
-            w._ring = self._ring
-        return w
+            return _ffmat()._negative(self)
+        return _over_qq(Vector(-a for a in self), self)
 
     def _scalar_lift(self, other):
         """Extend a rational matrix or vector to the scalar's field.
@@ -492,7 +513,7 @@ class Vector(list):
         return _sa().vector(F, self)
 
     def __mul__(self, other):
-        if _over_product(self) and _ffmat()._scalar_parent(other) is not None:
+        if _meets_product(self, other):
             return _ffmat()._scale_over_ring(self, other, False)
         # A vector times a linear function gives a componentwise MILP
         # expression. Keep its comparison operators for vector constraints.
@@ -509,7 +530,7 @@ class Vector(list):
         L = None if poly else self._scalar_lift(other)
         if L is not None:
             return L * other
-        if _is_ffvector(other) or _over_product(self) and isinstance(other, Vector) or _over_product(other):
+        if _is_ffvector(other) or _products_meet(self, other):
             return _ffmat()._vector_op(self, other, "*")
         if getattr(other, "_is_ffmatrix", False):
             # (the vector-matrix product over a finite or other field; it
@@ -517,10 +538,10 @@ class Vector(list):
             return other._vecmat(self)
         if isinstance(other, Matrix):
             # the vector-matrix product
-            if len(self) != other.nrows():
-                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
             if _over_product(self):
                 return _ffmat()._matrix_over_ring(self, other, False)
+            if len(self) != other.nrows():
+                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
             sv = _raw_entries(self)
             w = Vector(_norm(sum((a * b for a, b in zip(sv, c)), 0)) for c in other._raw_columns())
             # (over QQ when either factor is, integral entries too, as in
@@ -547,7 +568,7 @@ class Vector(list):
         return _over_qq(w, self, other)
 
     def __rmul__(self, other):
-        if _over_product(self) and _ffmat()._scalar_parent(other) is not None:
+        if _meets_product(self, other):
             return _ffmat()._scale_over_ring(self, other, True)
         if _poly_scalar(other):
             return self * other
@@ -564,9 +585,11 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
-        if _over_product(self) and _ffmat()._scalar_parent(other) is not None:
+        if _meets_product(self, other):
             # (by the inverse in other's own ring, an integer's in QQ, as Sage)
             return self * (_sa().QQ(1) / other if isinstance(other, int) else 1 / other)
+        if _is_ffvector(other) and _over_product(self) or _products_meet(self, other):
+            return _ffmat()._vector_quotient(self, other)
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r
@@ -736,7 +759,7 @@ class Vector(list):
             sage: vector([1, 0, 0]).cross_product(vector([0, 1, 0]))
             (0, 0, 1)
         """
-        if _is_ffvector(other):
+        if _is_ffvector(other) or _products_meet(self, other):
             return _ffmat()._vector_op(self, other, "cross")
         # (a list or vector is in memory already, its length checked before
         # it is read; another iterable is read boundedly)
@@ -766,7 +789,7 @@ class Vector(list):
             [_F(x) for x in self]
             return sa.QQ
         except (TypeError, ValueError):
-            return sa.SR
+            return _ffmat()._entries_ring(self) or sa.SR
 
     def parent(self):
         """The ambient space.
@@ -814,7 +837,7 @@ class Vector(list):
             sage: vector([1, 2, 3]).dot_product(vector([4, 5, 6]))
             32
         """
-        if _is_ffvector(other):
+        if _is_ffvector(other) or _products_meet(self, other):
             return _ffmat()._vector_op(self, other, "dot")
         if len(other) != len(self):
             raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(other)))
@@ -961,6 +984,9 @@ def _over_qq(r, *operands):
     vector(QQ, [1, 2]) + vector(QQ, [1, 2]) is over QQ, not ZZ); with SR
     when an operand is a vector over SR."""
     sa = _sa()
+    if any(type(o) is Vector and o._ring is sa.SR for o in operands):
+        r._ring = sa.SR
+        return r
     if isinstance(operands[0], Vector) and _poly_base(operands[0]._ring):
         r._ring = operands[0]._ring
     if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):
