@@ -1,0 +1,97 @@
+z expand | +infinity
+z numerator | (+infinity, 1)
+z real, imag | (0.000000000000000, +infinity)
+z == *1 | (True, True, True, False, False)
+z == *2 | (True, True, True, False, False)
+z == *1/3 | (True, True, True, False, False)
+z == *pi | (True, True, True, False, False)
+z == *sqrt(2) | (True, True, True, False, False)
+z == *5/7 | (True, True, True, False, False)
+z power | (True, True, True, True)
+z conjugate | (0.000000000000000, -infinity, True)
+z subs | (True, True, True, True, True)
+z f | True
+z f args | True
+w expand | +infinity
+w numerator | (+infinity, 1)
+w real, imag | (+infinity, +infinity)
+w == *1 | (True, True, True, False, False)
+w == *2 | (True, True, True, False, False)
+w == *1/3 | (True, True, True, False, False)
+w == *pi | (True, True, True, False, False)
+w == *sqrt(2) | (True, True, True, False, False)
+w == *5/7 | (True, True, True, False, False)
+w power | (True, True, True, True)
+w conjugate | (+infinity, -infinity, True)
+w subs | (True, True, True, True, True)
+w f | True
+w f args | True
+(3+4*I)*oo expand | +infinity
+(3+4*I)*oo numerator | (+infinity, 1)
+(3+4*I)*oo real, imag | (+infinity, +infinity)
+(3+4*I)*oo == *1 | (True, True, True, False, False)
+(3+4*I)*oo == *2 | (True, True, True, False, False)
+(3+4*I)*oo == *1/3 | (True, True, True, False, False)
+(3+4*I)*oo == *pi | (True, True, True, False, False)
+(3+4*I)*oo == *sqrt(2) | (True, True, True, False, False)
+(3+4*I)*oo == *5/7 | (True, True, True, False, False)
+(3+4*I)*oo power | (True, True, True, True)
+(3+4*I)*oo conjugate | (+infinity, -infinity, True)
+(3+4*I)*oo subs | (True, True, True, True, True)
+(3+4*I)*oo f | True
+(3+4*I)*oo f args | True
+(I*pi+1)*oo expand | +infinity
+(I*pi+1)*oo numerator | (+infinity, 1)
+(I*pi+1)*oo real, imag | (+infinity, +infinity)
+(I*pi+1)*oo == *1 | (True, True, True, False, False)
+(I*pi+1)*oo == *2 | (True, True, True, False, False)
+(I*pi+1)*oo == *1/3 | (True, True, True, False, False)
+(I*pi+1)*oo == *pi | (True, True, True, False, False)
+(I*pi+1)*oo == *sqrt(2) | (True, True, True, False, False)
+(I*pi+1)*oo == *5/7 | (True, True, True, False, False)
+(I*pi+1)*oo power | (True, True, True, True)
+(I*pi+1)*oo conjugate | (+infinity, -infinity, True)
+(I*pi+1)*oo subs | (True, True, True, True, True)
+(I*pi+1)*oo f | True
+(I*pi+1)*oo f args | True
+(2-I)*oo expand | -infinity
+(2-I)*oo numerator | (-infinity, 1)
+(2-I)*oo real, imag | (+infinity, -infinity)
+(2-I)*oo == *1 | (True, True, True, False, False)
+(2-I)*oo == *2 | (True, True, True, False, False)
+(2-I)*oo == *1/3 | (True, True, True, False, False)
+(2-I)*oo == *pi | (True, True, True, False, False)
+(2-I)*oo == *sqrt(2) | (True, True, True, False, False)
+(2-I)*oo == *5/7 | (True, True, True, False, False)
+(2-I)*oo power | (True, True, True, True)
+(2-I)*oo conjugate | (+infinity, +infinity, True)
+(2-I)*oo subs | (True, True, True, True, True)
+(2-I)*oo f | True
+(2-I)*oo f args | True
+-I*oo expand | -infinity
+-I*oo numerator | (-infinity, 1)
+-I*oo real, imag | (0.000000000000000, -infinity)
+-I*oo == *1 | (True, True, True, False, False)
+-I*oo == *2 | (True, True, True, False, False)
+-I*oo == *1/3 | (True, True, True, False, False)
+-I*oo == *pi | (True, True, True, False, False)
+-I*oo == *sqrt(2) | (True, True, True, False, False)
+-I*oo == *5/7 | (True, True, True, False, False)
+-I*oo power | (True, True, True, True)
+-I*oo conjugate | (0.000000000000000, +infinity, True)
+-I*oo subs | (True, True, True, True, True)
+-I*oo f | True
+-I*oo f args | True
+hash | True
+sorted parts | [True, False, False, False, False, True, False, False, False, False, True, False, False, False, False, True]
+sqrt | (+infinity, +infinity)
+sum | (I)*Infinity
+sum w | ((1/2*I + 1/2)*sqrt(2))*Infinity
+quotient | RuntimeError
+0*w | RuntimeError
+subs product | RuntimeError
+subs power | 0
+w | (((1/2*I + 1/2)*sqrt(2))*Infinity, ((1/2*I + 1/2)*sqrt(2))*Infinity, ((1/2*I + 1/2)*sqrt(2))*Infinity, ((1/2*I + 1/2)*sqrt(2))*Infinity)
+expand | [(I)*Infinity, ((1/2*I + 1/2)*sqrt(2))*Infinity, (-(1/2*I + 1/2)*sqrt(2))*Infinity, f((I)*Infinity), x^2 + x + f(((1/2*I + 1/2)*sqrt(2))*Infinity)]
+numerator | [(I)*Infinity, ((1/2*I + 1/2)*sqrt(2))*Infinity, (-(1/2*I + 1/2)*sqrt(2))*Infinity]
+legendre_P | (False, legendre_P(y, x))

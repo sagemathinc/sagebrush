@@ -1,7 +1,7 @@
 # Sagebrush's own refusals for an inexact number with Zmod(n), finite fields and number fields (lib/_sage_ff.py
-# refuse_inexact; test/ff-inexact.test.ts; L34): with a number field that has an embedding Sage computes
-# (w + RR(2) is 3.41421356237309, == compares values: L33); sagebrush does so for a rational element (K(2) == RDF(2)
-# is True) and refuses the others rather than answer; Zmod(1) is outside the class families probed in Sage.
+# refuse_inexact; test/ff-inexact.test.ts; L34): with a number field that has an embedding an element is computed as in
+# Sage (w + RR(2) is 3.41421356237309, == compares values: L33), and a polynomial over the field is refused rather than
+# answered; Zmod(1) is outside the class families probed in Sage.
 def show(f):
     try:
         print(f())

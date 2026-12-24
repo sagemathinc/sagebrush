@@ -7,10 +7,12 @@ import * as C from "../src/compile";
 import * as Obj from "../src/runtime/object";
 import { floatBits } from "../src/runtime/ops";
 import { NDArray } from "../src/runtime/numpy";
+import { NUMPY } from "../src/jit/dispatch";
 
 const header = `
 import numpy as np, math, sys, io, _njit
 from _njit import dispatcher as njit
+_njit.always(True)
 def run(f, args, on):
     _njit.enable(on)
     np.random.seed(17)
@@ -54,7 +56,8 @@ function snapshot(x: any): unknown {
   if (x instanceof NDArray) {
     const bytes = Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength);
     const w = x.data.BYTES_PER_ELEMENT;
-    return [Obj.typeName(x), x.dt.name, x.shape, positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
+    // (the order in memory too: a later sum adds in it)
+    return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
   if (x instanceof Obj.FloatBox) return ["FloatBox", floatBits(x, x.v)];
@@ -72,13 +75,14 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     const [r, error, output, rng] = m.run(f, args, on);
     const results = arrays(r);
     const state = () => [...results, ...inputs].map(snapshot);
-    // Compare aliases within the result and back to arguments, including
-    // immutable tuples. Object numbers are local to this execution.
+    // Compare which arrays are one object, within the result and back to
+    // arguments. Numbers and tuples promise only equal values and types.
     const ids = new Map<object, number>();
     function aliases(x: any): unknown {
-      if (x === null || typeof x !== "object") return null;
+      if (Array.isArray(x)) return x.map(aliases);
+      if (x === null || typeof x !== "object" || x instanceof Obj.FloatBox || "$v" in x) return null;
       if (!ids.has(x)) ids.set(x, ids.size);
-      return Array.isArray(x) ? [ids.get(x), x.map(aliases)] : ids.get(x);
+      return ids.get(x);
     }
     const before = [aliases(args), aliases(r), snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
     const writes: unknown[] = [];
@@ -106,7 +110,7 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   refused += 1 - hit - undo;
   const count = m._njit.bigints(f) - prev;
   if (count) wide++;
-  if (expect === "corpus") return;
+  if (expect === "corpus" || expect === "any") return;
   if (expect === "refuse") assert.equal(hit + undo, 0, label);
   else if (expect === "undo") assert.equal(undo, 1, label);
   else {
@@ -157,6 +161,68 @@ function edges(): Row[] {
     ["for i in range(len(a)):\n    x *= 3\n    a[i] = x\nreturn x, a", "np.zeros(4), 2**52, 0", "wide"],
     ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
     ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
+    ["return ~x, x << y, y << 60, 1 << 1100", "None, 2**53-2, 2"],
+    // numbers that are in a result more than once
+    ["z = x + 2.0\nreturn z, z, (z, x), x", "None, 1.0, 2"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 0"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 2", "any"],
+    ["z = x + 2.5\nw = z\nfor i in range(y): w = w + 1.0 if i else z\nreturn z, w, +w", "None, 1.0, 3"],
+    ["u, v = x + 1.0, x + 2.0\nfor i in range(y): u, v = v, u\nreturn u, v, u", "None, 1.0, 3"],
+    ["return +x, x, float(x), +y, y", "None, np.float64(2.0), 3.0"],
+    ["return +x, +y", "None, True, 2**60"],
+    ["() = (x,)\nreturn 5", "None, 1, 0", "refuse"],
+    // (a conversion chosen for an int, where a later round of the loop brings a float)
+    ["z = 1\nw = 0\nfor i in range(y):\n  w = +z\n  z = x\nreturn w, z", "None, 2.5, 3", "any"],
+    ["z = a[0]\nreturn z, z, a[0]", "np.array([2.0, 3.0]), 0, 0"],
+    ["return (x*3+9007199254740993) & 255, (x*3+9007199254740993) % 256", "None, 5, 0", "wide"],
+    ["return a.sum(), np.mean(a)", "np.array([1e308, 1e308]), 0, 0", "undo"],
+    ["return a.sum(), np.mean(a)", "np.array([np.inf, -np.inf]), 0, 0", "undo"],
+    ["return a.sum(), np.mean(a)", "np.array([np.inf, 1.0]), 0, 0"],
+    ["return a.sum(), np.mean(a)", "np.array([np.nan, 1.0]), 0, 0"],
+    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0"],
+    ["return x.sqrt()", "None, 2.0, 0", "refuse"],
+    ["return x.isfinite()", "None, np.float64(2.0), 0", "refuse"],
+    ["return x & y, x | y, x ^ y", "None, True, False"],
+    ["s = 0\nfor i in range(y):\n    x = (1103515245 * x + 12345) & 0x7fffffff\n    s ^= x >> 3\nreturn s, x", "None, 1, 50"],
+    // the elements of a[i][j], a row that is kept, and one stored through
+    ["return a[1][2], a[-1][-2], a[x][y]", "np.arange(12.).reshape(3,4)[:, ::-1], 0, 3"],
+    ["a[1][2] = x\na[-1][-y] += x\nr = a[0]\nr[1] = x\nreturn r[y], a", "np.arange(12.).reshape(3,4), 7.5, 2"],
+    ["s = 0.0\nr = a[0]\nfor i in range(a.shape[0]):\n    r = a[i]\n    for j in range(a.shape[1]):\n        s += r[j] * a[i][j]\nreturn s, r", "np.arange(12.).reshape(3,4).T, 0, 0"],
+    ["r = a[x]\na[x] = a[y]\nreturn r", "np.arange(12.).reshape(3,4), 0, 1", "refuse"],
+  );
+  const bits = ["0", "1", "-1", "5", "-6", "2**31-1", "2**31", "-2**31", "-2**31-1", "2**32", "2**40+12345", "-2**45-777", "2**53-1", "-2**53+1", "2**53", "2**70+3", "-2**70-1"];
+  for (const x of bits) for (const y of bits) rows.push(["return x & y, x | y, x ^ y", `None, ${x}, ${y}`]);
+  for (const x of bits) rows.push([`return x >> 0, x >> 3, x >> 40, x >> y, x << 5${x === "2**53-1" ? "" : ", ~x"}`, `None, ${x}, 80`]);
+  for (const x of bits) for (const y of ["3", "-7", "2**52+1", "2**70+9"]) rows.push(
+    ["return (x * y + 12345) & 0xffffffff, (x * y - x) & 0x7fff, (-x * x) % 2**32, (x ^ (x << 13) ^ y) & 0xffffffff, x & 0, x % 1, 255 & y", `None, ${x}, ${y}`],
+    ["return ((x + y) * (x - y) | (x << 40)) % 1024, (x * x) & 2**33, x & 2**32 - 1, (x << 3) % 2**31, -x % 8", `None, ${x}, ${y}`],
+    // an overflow between the parts goes on with integers: nothing it needs may be missing
+    ["return (x * y + (x * x * y // 7)) & 0xffff, (x * 5 + float(x) * 0) , ((x * 3) & 255) + x * y", `None, ${x}, ${y}`]);
+  // Compiled code calls the module's own kernels: the same bits for every ordinary argument, and its errors.
+  const points = ["0.0", "-0.0", "5e-324", "1e-300", "0.1", "-0.3", "0.5", "1.0", "-1.0", "1.5", "-2.5", "3.0", "-3.0", "20.25", "171.7", "710.0", "-746.0", "1e22", "1e300", "-1e300",
+    "float('inf')", "-float('inf')", "float('nan')", "2", "-1", "0", "True", "2**53+1"];
+  for (const f of ["exp", "expm1", "exp2", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
+    "asinh", "acosh", "atanh", "erf", "erfc", "gamma", "lgamma", "cbrt", "degrees", "radians", "sqrt", "fabs", "floor", "ceil", "trunc", "isnan", "isinf", "isfinite", "ulp"])
+    for (const x of points) rows.push([`return math.${f}(x)`, `None, ${x}, 0`, "any"]);
+  for (const f of ["atan2", "hypot", "pow", "fmod", "copysign", "log", "remainder", "nextafter"])
+    for (const x of points) for (const y of ["0.0", "-0.0", "1", "2.5", "-3.0", "0.1", "1e300", "float('inf')", "float('nan')"])
+      rows.push([`return math.${f}(x, y)`, `None, ${x}, ${y}`, "any"]);
+  for (const f of ["sqrt", "abs", "exp", "log", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "log2", "log10", "log1p", "expm1",
+    "exp2", "cbrt", "floor", "ceil", "isnan", "isinf", "isfinite"])
+    for (const x of [...points, ...["0.0", "-0.7", "3.75", "-746.0", "1e-310"].map(p => `np.float64(${p})`), "np.int64(7)", ...(f.startsWith("is") ? [] : ["np.True_"])])
+      rows.push([`return np.${f}(x)`, `None, ${x}, 0`, "any"]);
+  rows.push(
+    ["return math.gcd(x, y), math.gcd(-x, y), math.isqrt(x), math.factorial(y)", "None, 84, 18"],
+    ["return math.gcd(x, y)", "None, 2**70, 2**40*3"],
+    ["return math.factorial(x), math.comb(x, 12) + 1, math.lcm(x, y)", "None, 60, 7"],
+    ["return math.frexp(x)", "None, 1.5, 0", "refuse"],
+    ["s = 0.0\nfor i in range(3):\n    s += np.float64(i + 1) if i > x else 1.5\nreturn np.sqrt(s), math.exp(s), np.sin(s)", "None, 0, 0", "refuse"],
+    ["s = 0.0\nfor v in a:\n    s += v\nreturn np.sqrt(s), math.exp(s), np.sin(s), math.isfinite(s)", "np.array([.5, .25]), 0, 0"],
+    ["s = 0.0\nfor v in a:\n    s += v\nreturn np.sqrt(s)", "np.zeros(0), 0, 0"],
+    ["return np.sum(x), np.mean(x)", "None, np.arange(1000.)[::3]**0.5, 0"],
+    ["return np.mean(x)", "None, np.arange(1000)[::3], 0"],
+    ["return np.mean(x)", "None, (np.arange(1000) % 3 == 0)[::7], 0"],
+    ["return np.sum(x), np.mean(x)", "None, (np.arange(3000.).reshape(300, 10)**0.5)[:, 3], 0"],
   );
   // Every failing operation follows a visible store and a draw. Compare
   // exceptions too, including the argument state at the point of failure.
@@ -167,27 +233,22 @@ function edges(): Row[] {
     ["return x[np.random.randint(0, 2, -1)]", "np.arange(2.), 0"],
     ["return np.median(x[np.random.randint(0,1,3)])", "np.array([np.nan]), 0"],
     ["return float(x)", "2**1100, 0"],
-    ["return x << y", "2**52, 2"],
-    ["return x >> y", "2**70+3, 64"],
-    ["return x | y", "2**70, 3"],
     ["return x == y", "2**53+1, np.float64(2**53)"],
     ["return x == y", "10**400, float('inf')"],
     ["return x.sum()", "np.frombuffer(bytearray([2,4]),dtype=bool), 0"],
-    ["return ~x", "2**53-1, 0"],
     ["return x + y", "np.int64(2**52), 2**52"],
     ["return np.abs(x)", "True, 0"],
-    ["return math.frexp(x)", "1.5, 0"],
     ["return a[x]", "9, 0"], ["raise ValueError('bad')", "0, 0"],
     ["for i in range(0, 5, y):\n    pass\nreturn x", "1, 0"],
     ["return np.zeros(x)", "-1, 3"], ["return np.random.randint(x, y)", "4, 2"],
     ["return np.median(x)", "np.array([]), 0"], ["return np.median(x)", "np.array([np.nan]), 0"],
     ["return np.median(x)", "np.array([0.]), 0"], ["return np.median(x)", "np.array([0.,1.]), 0"],
     ["return np.mean(x)", "np.array([]), 0"], ["return np.mean(x)", "np.arange(0), 0"],
-    ["return np.sum(x)", "np.arange(5.)[::2], 0"], ["return np.sum(x)", "np.arange(5)[::2], 0"],
+    ["return np.sum(x)", "np.arange(5.)[::-2], 0"], ["return np.sum(x)", "np.arange(5)[::2], 0"],
     ["return np.sum(x)", "np.array([2**52, 2**52]), 0"], ["return x[0]", "np.array([2**53]), 0"],
     ["return math.sqrt(x)", "-1., 0"], ["return int(x)", "float('inf'), 0"],
-    ["return int(x)", "1e40, 0"], ["return x & y", "2**40, 1"],
-    ["return x << y", "1, -1"], ["return x >> y", "1, -1"], ["return x << y", "1, 54"],
+    ["return int(x)", "1e40, 0"],
+    ["return x << y", "1, -1"], ["return x >> y", "1, -1"],
     ["return x ** y", "float('inf'), 2."], ["return x ** y", "0., -1."],
     ["return x ** y", "-1., 0.5"], ["return x ** y", "1e200, 2."],
     ["return x ** y", "np.float64(-1.), 0.5"], ["return x ** y", "np.float64(0.), -1."],
@@ -196,10 +257,40 @@ function edges(): Row[] {
   for (const op of ["/", "//", "%"]) for (const x of ["5", "2**54", "5.", "np.float64(5.)"])
     risks.push([`return x ${op} y`, `${x}, 0`]);
   for (const [body, xy] of risks) rows.push([prefix + body, "np.ones(2), " + xy, "undo"]);
+  // operands in every order in memory: the result's order is NumPy's, and with it the last digit of a sum of it
+  const layouts = ["m", "m.T", "m.T[::-1]", "m[::2]", "m.T[:, ::2]", "m[:1]", "m.T[:1]", "m[:, :1]", "m.T[:, :1]", "m[0]", "m[:0]", "q", "q.T"];
+  const other = (s: string) => s.replace("m", "(m * 0.7)").replace("q", "(q + 0.3)");
+  const wide = layouts.filter(s => s !== "m[0]");
+  for (const u of wide) {
+    const at = (args: string) => args.replace(/\bm\b/g, "(np.arange(1., 36.).reshape(5, 7) / 7)").replace(/\bq\b/g, "(np.arange(1., 26.).reshape(5, 5) / 9)");
+    rows.push(["b = a * 1.1\nreturn b", at(`${u}, 0, 0`), "any"], ["b = a * 1.1\nreturn np.sum(b), np.mean(b), np.sum(a)", at(`${u}, 0, 0`), "any"],
+      ["return np.sqrt(a), a > 0.5, np.sqrt(a) + a", at(`${u}, 0, 0`), "any"]);
+    for (const v of layouts) rows.push(["b = a + x\nreturn b, b < x", at(`${u}, ${other(v)}, 0`), "any"],
+      ["b = (a + x) * y\nreturn b, np.sum(b)", at(`${u}, ${other(v)}, ${u}`), "any"], ["b = (a + x) * y\nreturn b", at(`${other(v)}, ${u}, ${v}`), "any"]);
+  }
   return rows;
 }
 
+// Every function the compiler knows by name: math's (all of them), NumPy's and the builtins.
+function functions(): string[] {
+  const math = C.R.importModule("math");
+  C.R.importModule("numpy");
+  return [...Object.keys(math).filter(k => typeof math[k] === "function").map(k => "math." + k),
+    ...Object.entries(NUMPY).flatMap(([prefix, names]) => names.map(k => `${prefix}.${k}`)),
+    "abs", "len", "min", "max", "int", "float", "bool", "round", "divmod", "pow"];
+}
+// Each with no to four arguments: every legal number, and one too many. A kernel written for two ignores a third.
+function counts(): Row[] {
+  const rows: Row[] = [];
+  for (const f of functions()) {
+    for (const args of ["None, 3.0, 4.0", "None, 12, 5", "None, np.float64(0.5), np.int64(2)"])
+      for (let n = 0; n <= 4; n++) rows.push([`return ${f}(${["x", "y", "12.0", "2"].slice(0, n).join(", ")})`, args, "any"]);
+    if (!f.startsWith("math.")) for (const rest of ["", ", x", ", x, y", ", x, y, 2"]) rows.push([`return ${f}(a${rest})`, "np.arange(1., 7.)*1.5, 0, 2", "any"]);
+  }
+  return rows;
+}
 function generate(n: number): Row[] {
+  const names = functions();
   let seed = 0x1a51;
   const pick = <T>(xs: T[]) => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -229,6 +320,12 @@ function generate(n: number): Row[] {
       const a = rank ? `np.arange(${offset}.,${offset+8}.).reshape(${shape})${pick(["", "[::-1]"])}` : `np.array(${offset}.)`;
       return ["return np.median(a[0])", `(${a},), 0, 0`, rank === 1 || rank === 2 ? "compile" : "refuse"];
     }
+    if (family === 11 || family === 12) {
+      // Any function with any number of arguments, in a loop.
+      const args = Array.from({ length: pick([0, 1, 1, 1, 2, 2, 2, 3, 3, 4]) }, () => pick(["x", "y", "i", "x+i", "2.5", "3", "0.25*i", "a[i]"]));
+      return [`s = None\nfor i in range(3):\n    s = ${pick(names)}(${args.join(", ")})\nreturn s, i`,
+        `np.arange(1., 5.)/4, ${pick(["2.5", "3", "0.75", "np.float64(1.5)", "True"])}, ${pick(["2", "-1.5", "np.int64(4)", "0.5"])}`, "any"];
+    }
     if (family === 10) return ["return a, a", `(${wide}, (${pick([1,2,3])},)), 0, 0`];
     const start = pick(["1", "-7", "2**52", "-2**53 + 1", "2**53", "10**30"]);
     const size = pick([1, 2, 5, 7, 12]);
@@ -252,6 +349,54 @@ function generate(n: number): Row[] {
   });
 }
 
+/**
+ * Functions that call compiled helpers which return tuples: of 1, 2 or 3 members, the same number several times among
+ * them, from a branch or a loop, through a second helper; unpacked, swapped, kept from one round to the next.
+ */
+function helperPrograms(n: number, first = 0): string {
+  let seed = 0x7e1 + first;
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  const list = (k: number, from: string[]) => Array.from({ length: k }, () => pick(from));
+  const tuple = (xs: string[]) => `(${xs.join(", ")}${xs.length === 1 ? "," : ""})`;
+  const names = (k: number, p: string) => Array.from({ length: k }, (_, j) => p + j);
+  const expr = (of: string[]) => pick([
+    () => `${pick(of)} * ${pick(["2.0", "0.5", "1.25"])}`, () => `${pick(of)} + ${pick(of)}`, () => `${pick(of)} - ${pick(["1", "0.25", "2.0"])}`,
+    () => `+${pick(of)}`, () => pick(of), () => `float(${pick(of)})`, () => `math.sqrt(abs(${pick(of)}))`, () => `a[${pick(["0", "-1", "1"])}]`, () => `+a[${pick(["0", "-1"])}]`,
+  ])();
+  const out: string[] = [];
+  for (let k = first; k < first + n; k++) {
+    const m = pick([1, 2, 2, 2, 3, 3]), lines: string[] = [];
+    // The first helper: one value, returned m times or beside others.
+    const values = pick([["v"], ["v"], ["v", "u"], ["v", "w"], ["v", "+v", "float(v)"], ["u"]]);
+    lines.push("@njit", `def p${k}(a, u, w):`, `    v = ${expr(["u", "w"])}`);
+    const shape = pick(["plain", "branch", "loop", "loop"]);
+    if (shape === "branch") lines.push(`    if u > ${pick(["1", "2.5", "w"])}:`, `        return ${tuple(list(m, values))}`);
+    if (shape === "loop") lines.push(`    for j in range(${pick(["2", "3", "len(a)"])}):`, `        ${pick(["v = v + j", "v, u = u, v", "v = +v", "u = v", "v = a[j % len(a)]"])}`);
+    lines.push(`    return ${tuple(list(m, values))}`);
+    // The second helper hands on what the first returned.
+    const q = names(m, "q"), deep = pick([true, false]), called = deep ? "g" + k : "p" + k;
+    if (deep) {
+      lines.push("@njit", `def g${k}(a, u, w):`, `    ${q.join(", ")}, = p${k}(a, u, w)`);
+      if (pick([true, false])) lines.push(`    for j in range(${pick(["1", "2"])}):`, `        ${q.join(", ")}, = ${pick([[...q].reverse().join(", ") + ",", `p${k}(a, ${q[0]}, w)`])}`);
+      if (pick([true, false])) lines.push(`    if u < w: return ${tuple(list(m, q))}`);
+      lines.push(`    return ${pick([tuple(q), tuple(list(m, q)), `p${k}(a, u, ${q[0]})`])}`);
+    }
+    // The function: what came back, in a loop.
+    const b = names(m, "b");
+    lines.push("@njit", `def f${k}(a, x, y):`, `    s = ${pick(["0.0", "0.0", "x"])}`, "    lo = hi = x", `    ${b.join(" = ")} = x`,
+      `    for i in range(${pick(["y", "len(a)", "3", "5"])}):`, `        ${b.join(", ")}, = ${called}(a, ${pick(["x", "s", "0.5*i", "0.5*i", "lo", "i"])}, ${pick(["x", "hi", "2.0", "2.0", "i"])})`,
+      `        ${pick(["lo, hi = b0, b0", "lo, hi = hi, b0", `if i % 2: lo, hi = b0, ${b[m - 1]}`, "v = +a[i % len(a)]; lo, hi = v, v", `v = b0; lo, hi = v, v`, `lo = ${b[m - 1]}`])}`,
+      `        s ${pick(["+=", "-="])} ${b.join(" + ")}`);
+    if (pick([true, false, false])) lines.push(`        if s > ${pick(["20", "3"])}: ${pick(["break", "return lo, hi, s"])}`);
+    lines.push(`    return ${pick(["s", "lo, hi, s", "lo, hi, s", `${b.join(", ")}, s`, "(lo, hi), (hi, s), s", `${called}(a, lo, hi), s, lo`, "s, s, lo"])}`);
+    out.push(lines.join("\n"), `cases.append((f${k}, (${pick(["np.arange(4.)", "np.arange(4.)", "np.arange(1, 5)", "np.array([0.5, -0.0, 1.5])"])}, ${pick(["1.0", "1.0", "2.5", "2.5", "3", "-0.0", "np.float64(1.5)", "float('nan')"])}, ${pick(["0", "1", "4", "5"])})))`);
+  }
+  return out.join("\n") + "\n";
+}
+
 test("Python differential gate", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
@@ -268,6 +413,9 @@ test("Python differential gate", async () => {
   const rows = edges();
   batch(rows);
   console.log(`edges ${rows.length}, cumulative deopts ${deopts}, fallbacks ${refused}`);
+  const every = counts(), sofar = compiled;
+  for (let i = 0; i < every.length; i += 500) batch(every.slice(i, i + 500));
+  console.log(`argument counts ${every.length}: compiled ${compiled - sofar}`);
   const nested = moduleOf(`
 @njit
 def touch(a):
@@ -311,18 +459,22 @@ a = np.ones(1)
   const reasons = new Set([...String(changed._njit.report()).matchAll(/deopt x\d+: (.+)/g)].map(m => m[1]));
   assert.deepEqual([...reasons].sort(), [
     "NaN in a median",
-    "a bitwise operation past 32 bits",
     "a complex power",
     "a float NaN with a payload",
     "a float power out of range",
     "a negative shift count",
     "a non-finite float power",
     "a strided sum",
+    "a sum that overflows, or of both infinities",
     "an np.float64 NaN with a payload",
     "an np.float64 power that is NaN",
     "an np.float64 power the interpreter answers",
     "an np.int64 past 2**53",
     "empty or boolean median",
+    "exception: OverflowError",
+    "exception: TypeError",
+    "exception: ValueError",
+    "exception: ZeroDivisionError",
     "expected MT19937",
     "float division by zero",
     "float floor division by zero",
@@ -348,7 +500,6 @@ a = np.ones(1)
     "randint bounds",
     "shapes that do not broadcast",
     "sqrt of a negative number or NaN",
-    "unexpected runtime result",
     "wide integer comparison",
     "zero median element",
     "zero range step",
@@ -359,4 +510,25 @@ a = np.ones(1)
   const programs = generate(total), before = deopts, firstWide = wide, ran = compiled, skipped = refused;
   for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
   console.log(`seed 0x1a51, ${total}/${total} identical, ${compiled - ran} compiled, ${refused - skipped} refused, ${wide - firstWide} used BigInt, ${deopts - before} deopts`);
+});
+
+test("helpers that return tuples: always compiled, and as an ordinary call", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const total = process.env.JIT_LONG ? 6000 : 300;
+  for (const mode of ["True", "False"]) {
+    const was = [compiled, deopts, refused];
+    for (let k = 0; k < total; k += 100) {
+      const source = `_njit.always(${mode})\n` + helperPrograms(100, k);
+      const m = moduleOf(source);
+      for (const [f, args] of m.cases) for (let again = 0; again < 3; again++) {
+        try { compare(m, f, args, "any"); }
+        catch (e) { console.error(mode, args.map((x: any) => snapshot(x)), source.split("@njit\n").filter(x => new RegExp(`^def [pgf]${f.__name__.slice(1)}\\(`).test(x)).join("\n")); throw e; }
+      }
+    }
+    const [ran, undone, not] = [compiled - was[0], deopts - was[1], refused - was[2]];
+    console.log(`helpers with tuples, always(${mode}): ${total} functions, 3 calls each, ${ran} compiled, ${undone} deopts, ${not} interpreted`);
+    if (mode === "True") assert.ok(ran > total * 1.5, "most of the calls ran compiled");
+  }
+  C.R.importModule("_njit").always(true);
 });
