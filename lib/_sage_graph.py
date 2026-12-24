@@ -362,6 +362,7 @@ class GenericGraph:
             while k in self._adj:
                 k += 1
             u, v = (k, v) if u is None else (u, k)
+            self._put_vertex(k)  # (it has the first place, before the edge's other end)
         self._put(u, v, label)
 
     def add_edge(self, u, v=None, label=None):
@@ -542,23 +543,25 @@ class GenericGraph:
         return self._directed
 
     def vertices(self, sort=None, key=None, degree=None, vertex_property=None):
-        """The vertices (sorted by default).
+        """The vertices, in the graph's own order, that of degree() and list(G), unless sort=True.
 
         EXAMPLES::
 
             sage: graphs.CycleGraph(4).vertices(sort=True)
             [0, 1, 2, 3]
+            sage: D = DiGraph([('s', 'a'), ('a', 't')]); D.vertices(), D.in_degree(), D.vertices(sort=True)
+            (['s', 'a', 't'], [0, 1, 1], ['a', 's', 't'])
         """
         if not sort and key is not None:
             raise ValueError("sort keyword is False, yet a key function is given")
-        vs = list(self._adj)
+        vs = self._own_order()
         if degree is not None:
             vs = [v for v in vs if self.degree(v) == degree]
         if vertex_property is not None:
             vs = [v for v in vs if vertex_property(v)]
         if key is not None:
             return sorted(vs, key=key)
-        return _sorted(vs) if sort or sort is None else vs
+        return _sorted(vs) if sort else vs
 
     def __iter__(self):
         return iter(self.vertices(sort=False))
@@ -585,7 +588,7 @@ class GenericGraph:
     num_verts = n_vertices = order
 
     def edges(self, vertices=None, labels=True, sort=None, key=None, sort_vertices=True):
-        """The edges (u, v, label), sorted by default.
+        """The edges (u, v, label), in the order of the vertices unless sort=True.
 
         EXAMPLES::
 
@@ -606,7 +609,7 @@ class GenericGraph:
         out = []
         seen = set()
         if vertices is None:
-            at = self._adj
+            at = self._own_order()
         elif self._has(vertices):
             at = [vertices]
         else:
@@ -615,9 +618,13 @@ class GenericGraph:
         if as_met:
             among = set(at)
             at = [v for v in self._own_order(by_place=True) if v in among]
+        rank = {v: i for i, v in enumerate(self._own_order(by_place=True))}
         for u in at:
-            for v, l in self._adj[u].items():
+            # (a vertex's neighbors by their places, as Sage goes through them)
+            for v, l in self._adj[u].items() if sort else sorted(self._adj[u].items(), key=lambda e: rank[e[0]]):
                 if not self._directed:
+                    if vertices is None and rank[v] < rank[u]:
+                        continue  # (met at the end with the first place)
                     # (by the pair seen from its other end: labels need not be comparable, or have distinct reprs)
                     if (v, u) in seen:
                         continue
@@ -627,8 +634,7 @@ class GenericGraph:
                         if not as_met and b < a:
                             a, b = b, a
                     except TypeError:
-                        if repr(b) < repr(a):
-                            a, b = b, a
+                        a, b = v, u  # (as met, as Sage)
                     out.append((a, b, l))
                 else:
                     out.append((u, v, l))
@@ -637,7 +643,7 @@ class GenericGraph:
             out = [(a, b) for a, b, _ in out]
         if key is not None:
             out.sort(key=key)
-        elif sort or sort is None:
+        elif sort:
             try:
                 out.sort(key=lambda e: (e[0], e[1]))
             except TypeError:
@@ -938,20 +944,22 @@ class GenericGraph:
         return M.base_ring()(abs(_sa().matrix(M.base_ring(), rows).det()))
 
     def to_dictionary(self, edge_labels=False, multiple_edges=False):
-        """{vertex: neighbours} (or {vertex: {neighbour: label}}).
+        """{vertex: neighbours} (or {vertex: {neighbour: label}}), in the order of vertices().
 
         EXAMPLES::
 
             sage: graphs.CycleGraph(4).to_dictionary()
             {0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}
         """
-        out = {}
-        for v in self.vertices(sort=True):
-            if edge_labels:
-                out[v] = {w: self._adj[v][w] for w in _sorted(self._adj[v])}
-            else:
-                out[v] = _sorted(self._adj[v])
-        return out
+        if edge_labels:
+            out = {v: {} for v in self.vertices()}
+            for u, v, l in self.edges():
+                out[u][v] = l
+                if not self._directed:
+                    out[v][u] = l
+            return out
+        rank = {v: i for i, v in enumerate(self._own_order(by_place=True))}
+        return {v: sorted(self._adj[v], key=rank.get) for v in self.vertices()}
 
     def _ends(self, *vs):
         for v in vs:
