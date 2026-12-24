@@ -56,6 +56,7 @@ _NO_HUE = "hue_order hue_norm legend"  # (these say how hue= is drawn, and hue= 
 EXEMPT = {
     "matplotlib.use": "backend force",           # one backend, whatever is asked for
     "pyplot.show": "block",                      # figures are shown in the page: there is no window to wait for
+    "Container": "kl",                           # the artists, which tuple.__new__ has read already
     "FuncAnimation": "blit cache_frame_data",    # how fast it is made, not what it shows
     "ArtistAnimation": "blit",
     "Animation": "blit",
@@ -69,8 +70,6 @@ EXEMPT = {
     "PairGrid.set": _REFUSED,
     "Axes.get_figure": "root",                   # there are no subfigures
     "Legend.get_figure": "root",
-    "GridSpec.get_grid_positions": "fig",        # the grid has its figure
-    "SubplotSpec.get_position": "fig",
     "Text.draw": "renderer",                     # there is one renderer
     "Figure.set_size_inches": "forward",         # there is no window to resize with the figure
     "Figure.set_figwidth": "forward",
@@ -87,7 +86,7 @@ EXEMPT = {
     "seaborn.histplot": "align width " + _NO_HUE + " palette common_bins thresh pthresh pmax cbar cbar_ax cbar_kws",
     "seaborn.kdeplot": "c " + _NO_HUE + " palette common_grid common_norm levels thresh cbar cbar_ax cbar_kws",
     "seaborn.displot": _NO_HUE + " palette row_order col_order col_wrap",
-    "seaborn.barplot": "align label",
+    "seaborn.barplot": "label",
     "seaborn.boxplot": _NO_HUE + " dodge",
     "seaborn.violinplot": _NO_HUE + " dodge",
     "seaborn.stripplot": _NO_HUE + " dodge",
@@ -106,6 +105,9 @@ NOT_IN_REFERENCE = {
     "Axes.set_prop_cycle": "a cycler's property names, checked by matplotlib._axes_props._prop_cycle",
     "Style": "a style's parameters, checked by matplotlib._annotations._style",
     "ConnectionStyle": "the same",
+    "BarContainer": "hands them to Container, which takes label only",
+    "SubplotSpec.subgridspec": "hands them to GridSpecFromSubplotSpec, which takes no **kw",
+    "GridSpecFromSubplotSpec.update": "always raises: Matplotlib's has no update",
     "pyplot.GridSpec": "hands them to matplotlib.gridspec.GridSpec, which takes no **kw",
 }
 
