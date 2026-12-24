@@ -174,3 +174,24 @@ t[x = 2] <- 9
 t
 t[i = 1] <- 7
 t
+#-- drop-twice-unforced
+m <- function(v) tryCatch(v, error = conditionMessage)
+c <- function(...) { cat("own c\n"); 1 }
+for (x in list(factor("a"), as.Date("2024-01-02"), as.difftime(1, units = "days"), data.frame(a = 1), table(1))) {
+  print(m(x[drop = -"a", drop = TRUE]))
+  print(m(x[1, drop = TRUE, drop = c(1)]))
+  print(m(x[{ cat("i\n"); 1 }, drop = TRUE, drop = stop("e")]))
+}
+#-- drop-twice-runs
+m <- function(v) tryCatch(v, error = conditionMessage)
+for (x in list(1, matrix(1), list(1), noquote("a"), NULL)) {
+  print(m(x[drop = -"a", drop = TRUE]))
+  print(m(x[drop = TRUE, drop = { cat("A\n"); TRUE }]))
+}
+#-- drop-twice-x-computed
+m <- function(v) tryCatch(v, error = conditionMessage)
+f <- function(...) factor("a")[...]
+m(f(drop = { cat("A\n"); 1 }, drop = 2))
+f(1, drop = { cat("A\n"); TRUE })
+m({ cat("x\n"); factor("a") }[drop = { cat("A\n"); 1 }, drop = 2])
+m(stop("x")[drop = 1, drop = 2])

@@ -466,7 +466,8 @@ def _round1(x, d):
     # Beyond 22 places the candidates' own rounding is as large as the difference: there x is a tie if it is the double of
     # the decimal half way, and goes to the even digit (R's answers there differ either way: design/rill.md)
     dl, dh = abs(x - clo), abs(chi - x)
-    if abs(d) > 22 and x == _decimal(10 * lo + 5, d + 1):
+    # A candidate past the largest double isn't one: round(1.5e308, -308) is 1e308, not Inf ("round-largest-doubles")
+    if abs(d) > 22 and not math.isinf(clo) and not math.isinf(chi) and x == _decimal(10 * lo + 5, d + 1):
         dl = dh
     r = clo if dl < dh else chi if dh < dl else (clo if lo % 2 == 0 else chi)
     return _signed(r, x)

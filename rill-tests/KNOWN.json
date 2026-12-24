@@ -65,16 +65,6 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
-  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
-   "class": "not-implemented",
-   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
-  },
-  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
-   "class": "not-implemented",
-   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
-  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -2140,16 +2130,6 @@
    "reason": "a complex power with products past 2^25, where the last digits of the angle show (B)",
    "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
   },
-  "rill-tests/access/test_6.R#drop-forwarded-factor-computed": {
-   "class": "not-implemented",
-   "reason": "drop = given twice to a factor beside a value that has to be computed: refused, since R 4.5.3 reports it before the values run (A3)",
-   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
-  },
-  "rill-tests/access/test_6.R#drop-forwarded-data-frame-computed": {
-   "class": "not-implemented",
-   "reason": "drop = given twice to a data frame beside a value that has to be computed: refused, since R 4.5.3 reports it before the values run (A3)",
-   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
-  },
   "rill-tests/access/test_6.R#drop-assign-factor-twice": {
    "class": "not-implemented",
    "reason": "x[i, j] <- value of a factor, an error in R 4.5.3: refused (A3)",
@@ -2199,6 +2179,11 @@
    "class": "r-inexact",
    "reason": "lm(): an element that decides a sign is 0 on paper: each program takes the sign of its own rounding error there (design/rill.md)",
    "sha256": "7df15cf0daa29999b64aa366acc94f92c7cab6b602498568338f11db128fe72f"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-coef-inf-beside": {
+   "class": "not-implemented",
+   "reason": "lm() with a coefficient past the largest double beside others: refused (A3, design/rill.md)",
+   "sha256": "f8545c0a76e1e6d312540f4d42808d6afe1347bfd6039102a0ee25e1608978b8"
   },
   "rill-tests/stats/test_5.R#lm-zero-column": {
    "class": "lapack-rounding",

@@ -221,6 +221,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1.31623 1.26631 1.21850 1.28921 1.35562 1.34293 1.55384 1.00268\n[1] 8\n"
+  },
+  {
+   "id": "lm-qr-coef-inf-beside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n       -Inf         Inf \n"
+  },
+  {
+   "id": "lm-qr-coef-large-beside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n  0.5000000   0.6428571 \n"
   }
  ],
  "file": "rill-tests/lm/test_6.R",

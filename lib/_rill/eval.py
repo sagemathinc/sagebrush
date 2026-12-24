@@ -1026,6 +1026,10 @@ class Session:
                             if method is not None:
                                 mode, expr, val = "eval", method, None
                                 continue
+                        if i == 1 and len(e.args) > 2 and e.fn.name == "[" and type(e) is not _DefaultCall and \
+                                getattr(val, "attrs", None) and "class" in val.attrs:
+                            from .access import drop_twice
+                            drop_twice(e, val)
                         if type(order) is _FileOrder:
                             if e.fn.name in ("regmatches", "regmatches<-"):
                                 from .textfns import next_arguments
