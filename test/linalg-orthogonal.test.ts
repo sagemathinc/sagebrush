@@ -78,6 +78,12 @@ arrow[0, 1:] = arrow[1:, 0] = np.append(np.ones(39), 1e-7) * 1e-295
 eigh("arrow", arrow)
 if not np.abs(np.linalg.eigvalsh(arrow)[[0, -1]] / 1e-295 - 39 ** .5 * np.array([-1, 1])).max() < 1e-13:
     bad.append("eigvalsh arrow")
+# (40 eigenvalues of 1e-200 beside one of -1e130, which scaling to 1 would lose)
+b = np.diag([1e-48] + [1e-218] * 39, 1)
+a = np.diag([-1e130] + [1e-200] * 40) + b + b.T
+eigh("1e-200 beside 1e130", a)
+if not (np.linalg.eigvalsh(a) == [-1e130] + [1e-200] * 40).all():
+    bad.append("eigvalsh 1e-200 beside 1e130")
 # (rows of very different size, too many for Jacobi's iteration: over 40, or over 200 if definite)
 for n in (30, 44, 90, 220):
     for corner in (50.0, 0.5):
@@ -114,7 +120,10 @@ print(seen)
 for a in (np.array([[np.nan]]), np.full((2, 1, 1), np.nan)):
     print(np.linalg.svd(a, hermitian=True)[1].tolist(), np.linalg.svd(a, compute_uv=False, hermitian=True).tolist(),
           np.linalg.pinv(a, hermitian=True).tolist(), np.linalg.matrix_rank(a, hermitian=True).tolist())
+a = np.array([[np.nan, 0], [0, 3]]) # (a np.bool_ is as good as a bool)
+print([raises(lambda a: f(a, hermitian=np.bool_(False)), a) for f in (np.linalg.svd, np.linalg.pinv, np.linalg.matrix_rank)])
+print(np.linalg.svd(np.ones((3, 2)), full_matrices=np.bool_(False))[0].shape)
 a = np.zeros((3, 3)); a[0, 2] = np.nan
 print(np.linalg.svd(a, hermitian=True)[1], np.linalg.matrix_rank(a, hermitian=True))
-`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n[0. 0. 0.] 0\n");
+`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n");
 });

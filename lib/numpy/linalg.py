@@ -386,7 +386,8 @@ def eigvalsh(a, UPLO="L"):
 
 
 def _svd1(m, full, uv, hermitian=False):
-    m, k = _scaled(m)
+    # (bool: for the runtime a np.bool_ is an object, so true)
+    m, k, full, hermitian = *_scaled(m), bool(full), bool(hermitian)
     if not uv:
         return _ldexp(_L.svd(m, False, False, hermitian), -k)
     u, s, vh = _L.svd(m, full, True, hermitian)
