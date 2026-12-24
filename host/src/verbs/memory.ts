@@ -4,9 +4,11 @@
 //                                                                      4 MiB; archived ones only when asked)
 //   memory.write {kind, description, body?, scope?, replaces?, name?, triggers?, checks?, pr?, private?, pinned?}
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
-//   memory.edit {id, description?, body?, triggers?, checks?, pr?, private?}
+//   memory.edit {id, version?, description?, body?, triggers?, checks?, pr?, private?}
 //                                               -> {note, entry, warn?}  (in place, recorded in the change log)
-//   memory.change {id, pinned?, confirm?, archived?, approve?}  -> {note}
+//   memory.change {id, version?, pinned?, confirm?, archived?, approve?}  -> {note}
+//                                                                     (version: the note as the person read it; one that
+//                                                                      changed since is refused, not changed)
 //   memory.undo {entry}                         -> {entry}
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // Notification to every paired client: memory.note {note} (a note written or changed).
@@ -42,7 +44,11 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
   return v;
 };
 
+const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
+
 export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
+  /** Refused if the note isn't the version the person read any more. */
+  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); };
   t.register({
     name: "memory.list",
     params: (raw) => {
@@ -70,17 +76,17 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
   });
   t.register({
     name: "memory.edit",
-    params: (raw) => { const o = obj(raw); return { id: idOf(o), patch: only(o, EDITABLE, ["id"]) }; },
-    handler: (p) => { const r = mem.edit(p.id, p.patch); return r.ok ? { note: r.note, entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    params: (raw) => { const o = obj(raw); return { id: idOf(o), version: versionOf(o), patch: only(o, EDITABLE, ["id", "version"]) }; },
+    handler: (p) => { asRead(p.id, p.version); const r = mem.edit(p.id, p.patch); return r.ok ? { note: r.note, entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.change",
     params: (raw) => {
       const o = obj(raw);
-      only(o, ["pinned", "confirm", "archived", "approve"], ["id"]);
-      return { id: idOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
+      only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version"]);
+      return { id: idOf(o), version: versionOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
     },
-    handler: (p) => { const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note } : refused(r.why); },
   });
   t.register({
     name: "memory.undo",
