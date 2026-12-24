@@ -1,0 +1,966 @@
+5 True Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 False Number Field in a with defining polynomial x^2 - 5
+5 None Number Field in a with defining polynomial x^2 - 5
+5 1 Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 -1 Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 0 Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 2.2 Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 -2.2 Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 1/2 Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 CC(1,1) Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 CC(1,-1) Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 CC(0,-5) Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 RDF(-3) Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 sqrt Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 -sqrt Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 AA(2) Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 QQbar(I) Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 RealField(100)(-2) Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+5 CDF(3,-1) Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+5 I ValueError
+5 -I ValueError
+5 symbolic sqrt 2.23606797749979
+5 minus it -2.23606797749979
+5 sqrt(7) ValueError
+5 pi ValueError
+5 oo ValueError
+5 nan ValueError
+5 RIF(-2.3,-2.2) -2.23606797749979
+5 RIF(0,1) ValueError
+5 text TypeError
+5 float -2.23606797749979
+12 True Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 False Number Field in a with defining polynomial x^2 - 12
+12 None Number Field in a with defining polynomial x^2 - 12
+12 1 Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 -1 Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 0 Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 2.2 Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 -2.2 Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 1/2 Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 CC(1,1) Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 CC(1,-1) Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 CC(0,-5) Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 RDF(-3) Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 sqrt Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 -sqrt Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 AA(2) Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 QQbar(I) Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 RealField(100)(-2) Number Field in a with defining polynomial x^2 - 12 with a = -3.464101615137755?
+12 CDF(3,-1) Number Field in a with defining polynomial x^2 - 12 with a = 3.464101615137755?
+12 I ValueError
+12 -I ValueError
+12 symbolic sqrt 3.46410161513775
+12 minus it -3.46410161513775
+12 sqrt(7) ValueError
+12 pi ValueError
+12 oo ValueError
+12 nan ValueError
+12 RIF(-2.3,-2.2) ValueError
+12 RIF(0,1) ValueError
+12 text TypeError
+12 float -3.46410161513775
+-1 True Number Field in a with defining polynomial x^2 + 1 with a = 1*I
+-1 False Number Field in a with defining polynomial x^2 + 1
+-1 None Number Field in a with defining polynomial x^2 + 1
+-1 1 ValueError
+-1 -1 ValueError
+-1 0 ValueError
+-1 2.2 ValueError
+-1 -2.2 ValueError
+-1 1/2 ValueError
+-1 CC(1,1) Number Field in a with defining polynomial x^2 + 1 with a = 1*I
+-1 CC(1,-1) Number Field in a with defining polynomial x^2 + 1 with a = -1*I
+-1 CC(0,-5) Number Field in a with defining polynomial x^2 + 1 with a = -1*I
+-1 RDF(-3) ValueError
+-1 sqrt Number Field in a with defining polynomial x^2 + 1 with a = I
+-1 -sqrt Number Field in a with defining polynomial x^2 + 1 with a = -I
+-1 AA(2) ValueError
+-1 QQbar(I) Number Field in a with defining polynomial x^2 + 1 with a = I
+-1 RealField(100)(-2) ValueError
+-1 CDF(3,-1) Number Field in a with defining polynomial x^2 + 1 with a = -1*I
+-1 I 1.00000000000000*I
+-1 -I -1.00000000000000*I
+-1 symbolic sqrt 1.00000000000000*I
+-1 minus it -1.00000000000000*I
+-1 sqrt(7) ValueError
+-1 pi ValueError
+-1 oo ValueError
+-1 nan ValueError
+-1 RIF(-2.3,-2.2) ValueError
+-1 RIF(0,1) ValueError
+-1 text TypeError
+-1 float ValueError
+-3 True Number Field in a with defining polynomial x^2 + 3 with a = 1.732050807568878?*I
+-3 False Number Field in a with defining polynomial x^2 + 3
+-3 None Number Field in a with defining polynomial x^2 + 3
+-3 1 ValueError
+-3 -1 ValueError
+-3 0 ValueError
+-3 2.2 ValueError
+-3 -2.2 ValueError
+-3 1/2 ValueError
+-3 CC(1,1) Number Field in a with defining polynomial x^2 + 3 with a = 1.732050807568878?*I
+-3 CC(1,-1) Number Field in a with defining polynomial x^2 + 3 with a = -1.732050807568878?*I
+-3 CC(0,-5) Number Field in a with defining polynomial x^2 + 3 with a = -1.732050807568878?*I
+-3 RDF(-3) ValueError
+-3 sqrt Number Field in a with defining polynomial x^2 + 3 with a = 1.732050807568878?*I
+-3 -sqrt Number Field in a with defining polynomial x^2 + 3 with a = -1.732050807568878?*I
+-3 AA(2) ValueError
+-3 QQbar(I) Number Field in a with defining polynomial x^2 + 3 with a = 1.732050807568878?*I
+-3 RealField(100)(-2) ValueError
+-3 CDF(3,-1) Number Field in a with defining polynomial x^2 + 3 with a = -1.732050807568878?*I
+-3 I ValueError
+-3 -I ValueError
+-3 symbolic sqrt 1.73205080756888*I
+-3 minus it -1.73205080756888*I
+-3 sqrt(7) ValueError
+-3 pi ValueError
+-3 oo ValueError
+-3 nan ValueError
+-3 RIF(-2.3,-2.2) ValueError
+-3 RIF(0,1) ValueError
+-3 text TypeError
+-3 float ValueError
+-4 True Number Field in a with defining polynomial x^2 + 4 with a = 2*I
+-4 False Number Field in a with defining polynomial x^2 + 4
+-4 None Number Field in a with defining polynomial x^2 + 4
+-4 1 ValueError
+-4 -1 ValueError
+-4 0 ValueError
+-4 2.2 ValueError
+-4 -2.2 ValueError
+-4 1/2 ValueError
+-4 CC(1,1) Number Field in a with defining polynomial x^2 + 4 with a = 2*I
+-4 CC(1,-1) Number Field in a with defining polynomial x^2 + 4 with a = -2*I
+-4 CC(0,-5) Number Field in a with defining polynomial x^2 + 4 with a = -2*I
+-4 RDF(-3) ValueError
+-4 sqrt Number Field in a with defining polynomial x^2 + 4 with a = 2*I
+-4 -sqrt Number Field in a with defining polynomial x^2 + 4 with a = -2*I
+-4 AA(2) ValueError
+-4 QQbar(I) Number Field in a with defining polynomial x^2 + 4 with a = 2*I
+-4 RealField(100)(-2) ValueError
+-4 CDF(3,-1) Number Field in a with defining polynomial x^2 + 4 with a = -2*I
+-4 I ValueError
+-4 -I ValueError
+-4 symbolic sqrt 2.00000000000000*I
+-4 minus it -2.00000000000000*I
+-4 sqrt(7) ValueError
+-4 pi ValueError
+-4 oo ValueError
+-4 nan ValueError
+-4 RIF(-2.3,-2.2) ValueError
+-4 RIF(0,1) ValueError
+-4 text TypeError
+-4 float ValueError
+x^2 - 5 None Number Field in c with defining polynomial x^2 - 5
+x^2 - 5 1.20000000000000 Number Field in c with defining polynomial x^2 - 5 with c = 2.236067977499790?
+x^2 - 5 -1.20000000000000 Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 0 Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 1.00000000000000*I Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 -2.00000000000000*I Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 100.000000000000 Number Field in c with defining polynomial x^2 - 5 with c = 2.236067977499790?
+x^2 - 5 -1 Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 2.236067977499790? Number Field in c with defining polynomial x^2 - 5 with c = 2.236067977499790?
+x^2 - 5 -2.236067977499790? Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 -2.236067977499790? Number Field in c with defining polynomial x^2 - 5 with c = -2.236067977499790?
+x^2 - 5 2.236067977499790? Number Field in c with defining polynomial x^2 - 5 with c = 2.236067977499790?
+x^2 - x - 1 None Number Field in c with defining polynomial x^2 - x - 1
+x^2 - x - 1 1.20000000000000 Number Field in c with defining polynomial x^2 - x - 1 with c = 1.618033988749895?
+x^2 - x - 1 -1.20000000000000 Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 0 Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 1.00000000000000*I Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 -2.00000000000000*I Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 100.000000000000 Number Field in c with defining polynomial x^2 - x - 1 with c = 1.618033988749895?
+x^2 - x - 1 -1 Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 2.236067977499790? Number Field in c with defining polynomial x^2 - x - 1 with c = 1.618033988749895?
+x^2 - x - 1 -2.236067977499790? Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 -0.618033988749895? Number Field in c with defining polynomial x^2 - x - 1 with c = -0.618033988749895?
+x^2 - x - 1 1.618033988749895? Number Field in c with defining polynomial x^2 - x - 1 with c = 1.618033988749895?
+x^2 + x + 1 None Number Field in c with defining polynomial x^2 + x + 1
+x^2 + x + 1 1.20000000000000 ValueError
+x^2 + x + 1 -1.20000000000000 ValueError
+x^2 + x + 1 0 ValueError
+x^2 + x + 1 1.00000000000000*I Number Field in c with defining polynomial x^2 + x + 1 with c = -0.50000000000000000? + 0.866025403784439?*I
+x^2 + x + 1 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^2 + x + 1 with c = -0.50000000000000000? - 0.866025403784439?*I
+x^2 + x + 1 -2.00000000000000*I Number Field in c with defining polynomial x^2 + x + 1 with c = -0.50000000000000000? - 0.866025403784439?*I
+x^2 + x + 1 100.000000000000 ValueError
+x^2 + x + 1 -1 ValueError
+x^2 + x + 1 2.236067977499790? ValueError
+x^2 + x + 1 -2.236067977499790? ValueError
+x^2 + x + 1 -0.50000000000000000? - 0.866025403784439?*I Number Field in c with defining polynomial x^2 + x + 1 with c = -0.50000000000000000? - 0.866025403784439?*I
+x^2 + x + 1 -0.50000000000000000? + 0.866025403784439?*I Number Field in c with defining polynomial x^2 + x + 1 with c = -0.50000000000000000? + 0.866025403784439?*I
+x^3 - 2 None Number Field in c with defining polynomial x^3 - 2
+x^3 - 2 1.20000000000000 Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 -1.20000000000000 Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 0 Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 1.00000000000000*I Number Field in c with defining polynomial x^3 - 2 with c = -0.6299605249474365? + 1.091123635971722?*I
+x^3 - 2 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^3 - 2 with c = -0.6299605249474365? - 1.091123635971722?*I
+x^3 - 2 -2.00000000000000*I Number Field in c with defining polynomial x^3 - 2 with c = -0.6299605249474365? - 1.091123635971722?*I
+x^3 - 2 100.000000000000 Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 -1 Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 2.236067977499790? Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 -2.236067977499790? Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 1.259921049894873? Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?
+x^3 - 2 -0.6299605249474365? + 1.091123635971722?*I Number Field in c with defining polynomial x^3 - 2 with c = -0.6299605249474365? + 1.091123635971722?*I
+x^3 - 3*x + 1 None Number Field in c with defining polynomial x^3 - 3*x + 1
+x^3 - 3*x + 1 1.20000000000000 Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 1.532088886237957?
+x^3 - 3*x + 1 -1.20000000000000 Number Field in c with defining polynomial x^3 - 3*x + 1 with c = -1.879385241571817?
+x^3 - 3*x + 1 0 Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 0.3472963553338607?
+x^3 - 3*x + 1 1.00000000000000*I Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 0.3472963553338607?
+x^3 - 3*x + 1 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^3 - 3*x + 1 with c = -1.879385241571817?
+x^3 - 3*x + 1 -2.00000000000000*I Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 0.3472963553338607?
+x^3 - 3*x + 1 100.000000000000 Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 1.532088886237957?
+x^3 - 3*x + 1 -1 Number Field in c with defining polynomial x^3 - 3*x + 1 with c = -1.879385241571817?
+x^3 - 3*x + 1 2.236067977499790? Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 1.532088886237957?
+x^3 - 3*x + 1 -2.236067977499790? Number Field in c with defining polynomial x^3 - 3*x + 1 with c = -1.879385241571817?
+x^3 - 3*x + 1 -1.879385241571817? Number Field in c with defining polynomial x^3 - 3*x + 1 with c = -1.879385241571817?
+x^3 - 3*x + 1 1.532088886237957? Number Field in c with defining polynomial x^3 - 3*x + 1 with c = 1.532088886237957?
+x^4 + 1 None Number Field in c with defining polynomial x^4 + 1
+x^4 + 1 1.20000000000000 ValueError
+x^4 + 1 -1.20000000000000 ValueError
+x^4 + 1 0 ValueError
+x^4 + 1 1.00000000000000*I Number Field in c with defining polynomial x^4 + 1 with c = -0.7071067811865475? + 0.7071067811865475?*I
+x^4 + 1 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^4 + 1 with c = -0.7071067811865475? - 0.7071067811865475?*I
+x^4 + 1 -2.00000000000000*I Number Field in c with defining polynomial x^4 + 1 with c = -0.7071067811865475? - 0.7071067811865475?*I
+x^4 + 1 100.000000000000 ValueError
+x^4 + 1 -1 ValueError
+x^4 + 1 2.236067977499790? ValueError
+x^4 + 1 -2.236067977499790? ValueError
+x^4 + 1 -0.7071067811865475? - 0.7071067811865475?*I Number Field in c with defining polynomial x^4 + 1 with c = -0.7071067811865475? - 0.7071067811865475?*I
+x^4 + 1 0.7071067811865475? + 0.7071067811865475?*I Number Field in c with defining polynomial x^4 + 1 with c = 0.7071067811865475? + 0.7071067811865475?*I
+2*x^2 - 3 None Number Field in c with defining polynomial 2*x^2 - 3
+2*x^2 - 3 1.20000000000000 Number Field in c with defining polynomial 2*x^2 - 3 with c = 1.224744871391589?
+2*x^2 - 3 -1.20000000000000 Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 0 Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 1.00000000000000*I Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 -2.00000000000000*I Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 100.000000000000 Number Field in c with defining polynomial 2*x^2 - 3 with c = 1.224744871391589?
+2*x^2 - 3 -1 Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 2.236067977499790? Number Field in c with defining polynomial 2*x^2 - 3 with c = 1.224744871391589?
+2*x^2 - 3 -2.236067977499790? Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 -1.224744871391589? Number Field in c with defining polynomial 2*x^2 - 3 with c = -1.224744871391589?
+2*x^2 - 3 1.224744871391589? Number Field in c with defining polynomial 2*x^2 - 3 with c = 1.224744871391589?
+x^2 - 1/2 None Number Field in c with defining polynomial x^2 - 1/2
+x^2 - 1/2 1.20000000000000 Number Field in c with defining polynomial x^2 - 1/2 with c = 0.7071067811865475?
+x^2 - 1/2 -1.20000000000000 Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 0 Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 1.00000000000000*I Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 -2.00000000000000*I Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 100.000000000000 Number Field in c with defining polynomial x^2 - 1/2 with c = 0.7071067811865475?
+x^2 - 1/2 -1 Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 2.236067977499790? Number Field in c with defining polynomial x^2 - 1/2 with c = 0.7071067811865475?
+x^2 - 1/2 -2.236067977499790? Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 -0.7071067811865475? Number Field in c with defining polynomial x^2 - 1/2 with c = -0.7071067811865475?
+x^2 - 1/2 0.7071067811865475? Number Field in c with defining polynomial x^2 - 1/2 with c = 0.7071067811865475?
+x^4 - 10*x^2 + 1 None Number Field in c with defining polynomial x^4 - 10*x^2 + 1
+x^4 - 10*x^2 + 1 1.20000000000000 Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = 0.3178372451957823?
+x^4 - 10*x^2 + 1 -1.20000000000000 Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -0.3178372451957823?
+x^4 - 10*x^2 + 1 0 Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -0.3178372451957823?
+x^4 - 10*x^2 + 1 1.00000000000000*I Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -0.3178372451957823?
+x^4 - 10*x^2 + 1 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -0.3178372451957823?
+x^4 - 10*x^2 + 1 -2.00000000000000*I Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -0.3178372451957823?
+x^4 - 10*x^2 + 1 100.000000000000 Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = 3.146264369941973?
+x^4 - 10*x^2 + 1 -1 Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -0.3178372451957823?
+x^4 - 10*x^2 + 1 2.236067977499790? Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = 3.146264369941973?
+x^4 - 10*x^2 + 1 -2.236067977499790? Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -3.146264369941973?
+x^4 - 10*x^2 + 1 -3.146264369941973? Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -3.146264369941973?
+x^4 - 10*x^2 + 1 3.146264369941973? Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = 3.146264369941973?
+x^5 - x - 1 None Number Field in c with defining polynomial x^5 - x - 1
+x^5 - x - 1 1.20000000000000 Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 -1.20000000000000 Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 0 Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 1.00000000000000*I Number Field in c with defining polynomial x^5 - x - 1 with c = 0.1812324444698754? + 1.083954101317711?*I
+x^5 - x - 1 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial x^5 - x - 1 with c = -0.7648844336005847? - 0.3524715460317263?*I
+x^5 - x - 1 -2.00000000000000*I Number Field in c with defining polynomial x^5 - x - 1 with c = 0.1812324444698754? - 1.083954101317711?*I
+x^5 - x - 1 100.000000000000 Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 -1 Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 2.236067977499790? Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 -2.236067977499790? Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 1.167303978261419? Number Field in c with defining polynomial x^5 - x - 1 with c = 1.167303978261419?
+x^5 - x - 1 0.1812324444698754? + 1.083954101317711?*I Number Field in c with defining polynomial x^5 - x - 1 with c = 0.1812324444698754? + 1.083954101317711?*I
+4*x^3 - 3*x + 1/3 None Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3
+4*x^3 - 3*x + 1/3 1.20000000000000 Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.8039564414574161?
+4*x^3 - 3*x + 1/3 -1.20000000000000 Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = -0.9169932983520201?
+4*x^3 - 3*x + 1/3 0 Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.11303685689460400?
+4*x^3 - 3*x + 1/3 1.00000000000000*I Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.11303685689460400?
+4*x^3 - 3*x + 1/3 -1.00000000000000 - 1.00000000000000*I Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = -0.9169932983520201?
+4*x^3 - 3*x + 1/3 -2.00000000000000*I Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.11303685689460400?
+4*x^3 - 3*x + 1/3 100.000000000000 Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.8039564414574161?
+4*x^3 - 3*x + 1/3 -1 Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = -0.9169932983520201?
+4*x^3 - 3*x + 1/3 2.236067977499790? Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.8039564414574161?
+4*x^3 - 3*x + 1/3 -2.236067977499790? Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = -0.9169932983520201?
+4*x^3 - 3*x + 1/3 -0.9169932983520201? Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = -0.9169932983520201?
+4*x^3 - 3*x + 1/3 0.8039564414574161? Number Field in c with defining polynomial 4*x^3 - 3*x + 1/3 with c = 0.8039564414574161?
+False True True False
+True True 0 2*sqrt(5) -sqrt(5) == -sqrt(5) sqrt(5) == sqrt(5) False True -a -a - 1 -3 -2 -2
+-1 1 1 [-3, a, a + 1, 0] -sqrt(5) -1/2*sqrt(5) + 1/2 sqrt(5) + 1 == -sqrt(5) + 1 True
+g -0.618033988749895 55*g + 34 0.00813061875578335 True -g -1/2*sqrt(5) + 1/2 g -2*g + 1 -1/2*sqrt(5) + 1/2 == -1/2*sqrt(5) + 1/2
+g 1.61803398874989 55*g + 34 122.991869381244 False g 1/2*sqrt(5) + 1/2 -g + 1 2*g - 1 1/2*sqrt(5) + 1/2 == 1/2*sqrt(5) + 1/2
+True True True 3 4 3 [0, c^2, c, -c + 1] -c + 1 -c + 1 -1
+2^(1/3) 1/3*2^(2/3) + 1 2^(1/3) == 2^(1/3) sqrt(2) + 2^(1/3) 1.259921049894873? True True True 2.519842099789746?
+0 0.113036856894604 True
+Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+   RR | 2.23606797749979
+   CC | 2.23606797749979
+   RealField(100) | 2.2360679774997896964091736687
+   ComplexField(100) | 2.2360679774997896964091736687
+   RIF | 2.236067977499790?
+   b + RR(1) | 3.23606797749979
+   RR(1) - b | -1.23606797749979
+   b + 1.5 | 3.73606797749979
+   b + CC(1, 1) | 3.23606797749979 + 1.00000000000000*I
+   b/RDF(2) | 1.118033988749895
+   RR(2)/b | 0.894427190999916
+   RealField(100)(3)*b | 6.7082039324993690892275210062
+   b.n() | 2.23606797749979
+   b.n(100) | 2.2360679774997896964091736687
+   b.n(digits=30) | 2.23606797749978969640917366873
+   N(1/b, 80) | 0.44721359549995793928183
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [2.23606797749979 1.00000000000000]
+   matrix CC | [2.23606797749979 1.00000000000000]
+   vector | (2.23606797749979, 1.00000000000000)
+   polynomial | 2.23606797749979*t + 1.00000000000000
+   polynomial RR | 2.23606797749979*t + 1.00000000000000
+   AA | 2.236067977499790?
+   (b^2 + b + 1).n() | 8.23606797749979
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | 1.45136732208323
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^sqrt(5)
+   2.0^b | 4.71111313332144
+   exp(b.n()) | 9.35646901660115
+   RR(K(2)) | 2.00000000000000
+Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?
+   RR | -2.23606797749979
+   CC | -2.23606797749979
+   RealField(100) | -2.2360679774997896964091736687
+   ComplexField(100) | -2.2360679774997896964091736687
+   RIF | -2.236067977499790?
+   b + RR(1) | -1.23606797749979
+   RR(1) - b | 3.23606797749979
+   b + 1.5 | -0.736067977499790
+   b + CC(1, 1) | -1.23606797749979 + 1.00000000000000*I
+   b/RDF(2) | -1.118033988749895
+   RR(2)/b | -0.894427190999916
+   RealField(100)(3)*b | -6.7082039324993690892275210062
+   b.n() | -2.23606797749979
+   b.n(100) | -2.2360679774997896964091736687
+   b.n(digits=30) | -2.23606797749978969640917366873
+   N(1/b, 80) | -0.44721359549995793928183
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [-2.23606797749979  1.00000000000000]
+   matrix CC | [-2.23606797749979  1.00000000000000]
+   vector | (-2.23606797749979, 1.00000000000000)
+   polynomial | -2.23606797749979*t + 1.00000000000000
+   polynomial RR | -2.23606797749979*t + 1.00000000000000
+   AA | -2.236067977499790?
+   (b^2 + b + 1).n() | 3.76393202250021
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | -0.784700655416562
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(-sqrt(5))
+   2.0^b | 0.212264059830586
+   exp(b.n()) | 0.106877925660386
+   RR(K(2)) | 2.00000000000000
+Number Field in a with defining polynomial x^2 + 5 with a = 2.236067977499790?*I
+   RR | TypeError
+   CC | 2.23606797749979*I
+   RealField(100) | TypeError
+   ComplexField(100) | 2.2360679774997896964091736687*I
+   RIF | TypeError
+   b + RR(1) | 1.00000000000000 + 2.23606797749979*I
+   RR(1) - b | 1.00000000000000 - 2.23606797749979*I
+   b + 1.5 | 1.50000000000000 + 2.23606797749979*I
+   b + CC(1, 1) | 1.00000000000000 + 3.23606797749979*I
+   b/RDF(2) | 1.118033988749895*I
+   RR(2)/b | -0.894427190999916*I
+   RealField(100)(3)*b | 6.7082039324993690892275210062*I
+   b.n() | 2.23606797749979*I
+   b.n(100) | 2.2360679774997896964091736687*I
+   b.n(digits=30) | 2.23606797749978969640917366873*I
+   N(1/b, 80) | -0.44721359549995793928183*I
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | [2.23606797749979*I   1.00000000000000]
+   vector | (2.23606797749979*I, 1.00000000000000)
+   polynomial | 2.23606797749979*I*t + 1.00000000000000
+   polynomial RR | TypeError
+   AA | ValueError
+   (b^2 + b + 1).n() | -4.00000000000000 + 2.23606797749979*I
+   b in RR | False
+   b in CC | True
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(I*sqrt(5))
+   2.0^b | 0.0208705972113280 + 0.999782185364414*I
+   exp(b.n()) | -0.617272876457167 + 0.786749131547214*I
+   RR(K(2)) | 2.00000000000000
+Number Field in a with defining polynomial x^2 + 1 with a = -1*I
+   RR | TypeError
+   CC | -1.00000000000000*I
+   RealField(100) | TypeError
+   ComplexField(100) | -1.0000000000000000000000000000*I
+   RIF | TypeError
+   b + RR(1) | 1.00000000000000 - 1.00000000000000*I
+   RR(1) - b | 1.00000000000000 + 1.00000000000000*I
+   b + 1.5 | 1.50000000000000 - 1.00000000000000*I
+   b + CC(1, 1) | 1.00000000000000
+   b/RDF(2) | -0.5*I
+   RR(2)/b | 2.00000000000000*I
+   RealField(100)(3)*b | -3.0000000000000000000000000000*I
+   b.n() | -1.00000000000000*I
+   b.n(100) | -1.0000000000000000000000000000*I
+   b.n(digits=30) | -1.00000000000000000000000000000*I
+   N(1/b, 80) | 1.0000000000000000000000*I
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | [-1.00000000000000*I    1.00000000000000]
+   vector | (-1.00000000000000*I, 1.00000000000000)
+   polynomial | -I*t + 1.00000000000000
+   polynomial RR | TypeError
+   AA | ValueError
+   (b^2 + b + 1).n() | -1.00000000000000*I
+   b in RR | False
+   b in CC | True
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(-I)
+   2.0^b | 0.769238901363972 - 0.638961276313635*I
+   exp(b.n()) | 0.540302305868140 - 0.841470984807897*I
+   RR(K(2)) | 2.00000000000000
+Number Field in a with defining polynomial x^2 - 5
+   RR | TypeError
+   CC | TypeError
+   RealField(100) | TypeError
+   ComplexField(100) | TypeError
+   RIF | TypeError
+   b + RR(1) | TypeError
+   RR(1) - b | TypeError
+   b + 1.5 | TypeError
+   b + CC(1, 1) | TypeError
+   b/RDF(2) | TypeError
+   RR(2)/b | TypeError
+   RealField(100)(3)*b | TypeError
+   b.n() | TypeError
+   b.n(100) | TypeError
+   b.n(digits=30) | TypeError
+   N(1/b, 80) | TypeError
+   b == QQbar(b) | TypeError
+   b == RR(1) | False
+   b == b.n() | TypeError
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | TypeError
+   vector | TypeError
+   polynomial | TypeError
+   polynomial RR | TypeError
+   AA | TypeError
+   (b^2 + b + 1).n() | TypeError
+   b in RR | False
+   b in CC | False
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | TypeError
+   2.0^b | TypeError
+   exp(b.n()) | TypeError
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial x^2 - 5
+   RR | TypeError
+   CC | TypeError
+   RealField(100) | TypeError
+   ComplexField(100) | TypeError
+   RIF | TypeError
+   b + RR(1) | TypeError
+   RR(1) - b | TypeError
+   b + 1.5 | TypeError
+   b + CC(1, 1) | TypeError
+   b/RDF(2) | TypeError
+   RR(2)/b | TypeError
+   RealField(100)(3)*b | TypeError
+   b.n() | TypeError
+   b.n(100) | TypeError
+   b.n(digits=30) | TypeError
+   N(1/b, 80) | TypeError
+   b == QQbar(b) | TypeError
+   b == RR(1) | False
+   b == b.n() | TypeError
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | TypeError
+   vector | TypeError
+   polynomial | TypeError
+   polynomial RR | TypeError
+   AA | TypeError
+   (b^2 + b + 1).n() | TypeError
+   b in RR | False
+   b in CC | False
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | TypeError
+   2.0^b | TypeError
+   exp(b.n()) | TypeError
+   RR(K(2)) | 2.00000000000000
+Cyclotomic Field of order 5 and degree 4
+   RR | TypeError
+   CC | 0.309016994374947 + 0.951056516295154*I
+   RealField(100) | TypeError
+   ComplexField(100) | 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I
+   RIF | TypeError
+   b + RR(1) | 1.30901699437495 + 0.951056516295154*I
+   RR(1) - b | 0.690983005625053 - 0.951056516295154*I
+   b + 1.5 | 1.80901699437495 + 0.951056516295154*I
+   b + CC(1, 1) | 1.30901699437495 + 1.95105651629515*I
+   b/RDF(2) | 0.15450849718747373 + 0.47552825814757677*I
+   RR(2)/b | 0.618033988749895 - 1.90211303259031*I
+   RealField(100)(3)*b | 0.92705098312484227230688025155 + 2.8531695488854607163493180001*I
+   b.n() | 0.309016994374947 + 0.951056516295154*I
+   b.n(100) | 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I
+   b.n(digits=30) | 0.309016994374947424102293417183 + 0.951056516295153572116439333379*I
+   N(1/b, 80) | 0.30901699437494742410229 - 0.95105651629515357211644*I
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | [0.309016994374947 + 0.951056516295154*I                        1.00000000000000]
+   vector | (0.309016994374947 + 0.951056516295154*I, 1.00000000000000)
+   polynomial | (0.309016994374947 + 0.951056516295154*I)*t + 1.00000000000000
+   polynomial RR | TypeError
+   AA | ValueError
+   (b^2 + b + 1).n() | 0.500000000000000 + 1.53884176858763*I
+   b in RR | False
+   b in CC | True
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(1/4*I*sqrt(2*sqrt(5) + 10) + 1/4*sqrt(5) - 1/4)
+   2.0^b | 0.979282915035272 + 0.758806448408624*I
+   exp(b.n()) | 0.791131112078192 + 1.10877794085030*I
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial 2*x^2 - 3 with b = -1.224744871391589?
+   RR | -1.22474487139159
+   CC | -1.22474487139159
+   RealField(100) | -1.2247448713915890490986420374
+   ComplexField(100) | -1.2247448713915890490986420374
+   RIF | -1.224744871391589?
+   b + RR(1) | -0.224744871391589
+   RR(1) - b | 2.22474487139159
+   b + 1.5 | 0.275255128608411
+   b + CC(1, 1) | -0.224744871391589 + 1.00000000000000*I
+   b/RDF(2) | -0.6123724356957945
+   RR(2)/b | -1.63299316185545
+   RealField(100)(3)*b | -3.6742346141747671472959261121
+   b.n() | -1.22474487139159
+   b.n(100) | -1.2247448713915890490986420374
+   b.n(digits=30) | -1.22474487139158904909864203735
+   N(1/b, 80) | -0.81649658092772603273243
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [-1.22474487139159  1.00000000000000]
+   matrix CC | [-1.22474487139159  1.00000000000000]
+   vector | (-1.22474487139159, 1.00000000000000)
+   polynomial | -1.22474487139159*t + 1.00000000000000
+   polynomial RR | -1.22474487139159*t + 1.00000000000000
+   AA | -1.224744871391589?
+   (b^2 + b + 1).n() | 1.27525512860841
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | -0.279039102362461
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(-1/2*sqrt(6))
+   2.0^b | 0.427873171959935
+   exp(b.n()) | 0.293832655878073
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial -x^2 + 5 with b = -2.236067977499790?
+   RR | -2.23606797749979
+   CC | -2.23606797749979
+   RealField(100) | -2.2360679774997896964091736687
+   ComplexField(100) | -2.2360679774997896964091736687
+   RIF | -2.236067977499790?
+   b + RR(1) | -1.23606797749979
+   RR(1) - b | 3.23606797749979
+   b + 1.5 | -0.736067977499790
+   b + CC(1, 1) | -1.23606797749979 + 1.00000000000000*I
+   b/RDF(2) | -1.118033988749895
+   RR(2)/b | -0.894427190999916
+   RealField(100)(3)*b | -6.7082039324993690892275210062
+   b.n() | -2.23606797749979
+   b.n(100) | -2.2360679774997896964091736687
+   b.n(digits=30) | -2.23606797749978969640917366873
+   N(1/b, 80) | -0.44721359549995793928183
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [-2.23606797749979  1.00000000000000]
+   matrix CC | [-2.23606797749979  1.00000000000000]
+   vector | (-2.23606797749979, 1.00000000000000)
+   polynomial | -2.23606797749979*t + 1.00000000000000
+   polynomial RR | -2.23606797749979*t + 1.00000000000000
+   AA | -2.236067977499790?
+   (b^2 + b + 1).n() | 3.76393202250021
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | -0.784700655416562
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(-sqrt(5))
+   2.0^b | 0.212264059830586
+   exp(b.n()) | 0.106877925660386
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial x^2 + x + 1 with b = -0.50000000000000000? - 0.866025403784439?*I
+   RR | TypeError
+   CC | -0.500000000000000 - 0.866025403784439*I
+   RealField(100) | TypeError
+   ComplexField(100) | -0.50000000000000000000000000000 - 0.86602540378443864676372317075*I
+   RIF | TypeError
+   b + RR(1) | 0.500000000000000 - 0.866025403784439*I
+   RR(1) - b | 1.50000000000000 + 0.866025403784439*I
+   b + 1.5 | 1.00000000000000 - 0.866025403784439*I
+   b + CC(1, 1) | 0.500000000000000 + 0.133974596215561*I
+   b/RDF(2) | -0.25 - 0.4330127018922193*I
+   RR(2)/b | -1.00000000000000 + 1.73205080756888*I
+   RealField(100)(3)*b | -1.5000000000000000000000000000 - 2.5980762113533159402911695123*I
+   b.n() | -0.500000000000000 - 0.866025403784439*I
+   b.n(100) | -0.50000000000000000000000000000 - 0.86602540378443864676372317075*I
+   b.n(digits=30) | -0.500000000000000000000000000000 - 0.866025403784438646763723170753*I
+   N(1/b, 80) | -0.50000000000000000000000 + 0.86602540378443864676372*I
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | [-0.500000000000000 - 0.866025403784439*I                         1.00000000000000]
+   vector | (-0.500000000000000 - 0.866025403784439*I, 1.00000000000000)
+   polynomial | (-0.500000000000000 - 0.866025403784439*I)*t + 1.00000000000000
+   polynomial RR | TypeError
+   AA | ValueError
+   (b^2 + b + 1).n() | 0.000000000000000
+   b in RR | False
+   b in CC | True
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(-1/2*I*sqrt(3) - 1/2)
+   2.0^b | 0.583487368662946 - 0.399427703859900*I
+   exp(b.n()) | 0.392946555834355 - 0.462030784071105*I
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial x^4 - 10*x^2 + 1 with b = -3.146264369941973?
+   RR | -3.14626436994197
+   CC | -3.14626436994197
+   RealField(100) | -3.1462643699419723423291350657
+   ComplexField(100) | -3.1462643699419723423291350657
+   RIF | -3.146264369941973?
+   b + RR(1) | -2.14626436994197
+   RR(1) - b | 4.14626436994197
+   b + 1.5 | -1.64626436994197
+   b + CC(1, 1) | -2.14626436994197 + 1.00000000000000*I
+   b/RDF(2) | -1.5731321849709863
+   RR(2)/b | -0.635674490391564
+   RealField(100)(3)*b | -9.4387931098259170269874051971
+   b.n() | -3.14626436994197
+   b.n(100) | -3.1462643699419723423291350657
+   b.n(digits=30) | -3.14626436994197234232913506572
+   N(1/b, 80) | -0.31783724519578224472576
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [-3.14626436994197  1.00000000000000]
+   matrix CC | [-3.14626436994197  1.00000000000000]
+   vector | (-3.14626436994197, 1.00000000000000)
+   polynomial | -3.14626436994197*t + 1.00000000000000
+   polynomial RR | -3.14626436994197*t + 1.00000000000000
+   AA | -3.146264369941973?
+   (b^2 + b + 1).n() | 7.75271511562438
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | -1.23979885163765
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | NotImplementedError
+   2.0^b | 0.112948391461886
+   exp(b.n()) | 0.0430125059321367
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial x^3 - 2 with b = 1.259921049894873?
+   RR | 1.25992104989487
+   CC | 1.25992104989487
+   RealField(100) | 1.2599210498948731647672106073
+   ComplexField(100) | 1.2599210498948731647672106073
+   RIF | 1.259921049894873?
+   b + RR(1) | 2.25992104989487
+   RR(1) - b | -0.259921049894873
+   b + 1.5 | 2.75992104989487
+   b + CC(1, 1) | 2.25992104989487 + 1.00000000000000*I
+   b/RDF(2) | 0.6299605249474366
+   RR(2)/b | 1.58740105196820
+   RealField(100)(3)*b | 3.7797631496846194943016318218
+   b.n() | 1.25992104989487
+   b.n(100) | 1.2599210498948731647672106073
+   b.n(digits=30) | 1.25992104989487316476721060728
+   N(1/b, 80) | 0.79370052598409973737585
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [1.25992104989487 1.00000000000000]
+   matrix CC | [1.25992104989487 1.00000000000000]
+   vector | (1.25992104989487, 1.00000000000000)
+   polynomial | 1.25992104989487*t + 1.00000000000000
+   polynomial RR | 1.25992104989487*t + 1.00000000000000
+   AA | 1.259921049894873?
+   (b^2 + b + 1).n() | 3.84732210186307
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | 0.963293858280770
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(2^(1/3))
+   2.0^b | 2.39482635107220
+   exp(b.n()) | 3.52514316595524
+   RR(K(2)) | 2.00000000000000
+Number Field in b with defining polynomial x^3 - 2 with b = -0.6299605249474365? + 1.091123635971722?*I
+   RR | TypeError
+   CC | -0.629960524947437 + 1.09112363597172*I
+   RealField(100) | TypeError
+   ComplexField(100) | -0.62996052494743658238360530364 + 1.0911236359717214035600726142*I
+   RIF | TypeError
+   b + RR(1) | 0.370039475052563 + 1.09112363597172*I
+   RR(1) - b | 1.62996052494744 - 1.09112363597172*I
+   b + 1.5 | 0.870039475052563 + 1.09112363597172*I
+   b + CC(1, 1) | 0.370039475052563 + 2.09112363597172*I
+   b/RDF(2) | -0.3149802624737183 + 0.5455618179858607*I
+   RR(2)/b | -0.793700525984100 - 1.37472963699860*I
+   RealField(100)(3)*b | -1.8898815748423097471508159109 + 3.2733709079151642106802178426*I
+   b.n() | -0.629960524947437 + 1.09112363597172*I
+   b.n(100) | -0.62996052494743658238360530364 + 1.0911236359717214035600726142*I
+   b.n(digits=30) | -0.629960524947436582383605303639 + 1.09112363597172140356007261419*I
+   N(1/b, 80) | -0.39685026299204986868793 - 0.68736481849930131319174*I
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | TypeError
+   matrix CC | [-0.629960524947437 + 1.09112363597172*I                        1.00000000000000]
+   vector | (-0.629960524947437 + 1.09112363597172*I, 1.00000000000000)
+   polynomial | (-0.629960524947437 + 1.09112363597172*I)*t + 1.00000000000000
+   polynomial RR | TypeError
+   AA | ValueError
+   (b^2 + b + 1).n() | -0.423661050931536 - 0.283606001026881*I
+   b in RR | False
+   b in CC | True
+   RR(b/2 + 1/3) | TypeError
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | NotImplementedError
+   2.0^b | 0.470024584268720 + 0.443445261803458*I
+   exp(b.n()) | 0.245794869279723 + 0.472505348260519*I
+   RR(K(2)) | 2.00000000000000
+Number Field in sqrt2 with defining polynomial x^2 - 2 with sqrt2 = 1.414213562373095?
+   RR | 1.41421356237310
+   CC | 1.41421356237310
+   RealField(100) | 1.4142135623730950488016887242
+   ComplexField(100) | 1.4142135623730950488016887242
+   RIF | 1.414213562373095?
+   b + RR(1) | 2.41421356237309
+   RR(1) - b | -0.414213562373095
+   b + 1.5 | 2.91421356237309
+   b + CC(1, 1) | 2.41421356237309 + 1.00000000000000*I
+   b/RDF(2) | 0.7071067811865476
+   RR(2)/b | 1.41421356237309
+   RealField(100)(3)*b | 4.2426406871192851464050661726
+   b.n() | 1.41421356237310
+   b.n(100) | 1.4142135623730950488016887242
+   b.n(digits=30) | 1.41421356237309504880168872421
+   N(1/b, 80) | 0.70710678118654752440084
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [1.41421356237310 1.00000000000000]
+   matrix CC | [1.41421356237310 1.00000000000000]
+   vector | (1.41421356237310, 1.00000000000000)
+   polynomial | 1.41421356237310*t + 1.00000000000000
+   polynomial RR | 1.41421356237310*t + 1.00000000000000
+   AA | 1.414213562373095?
+   (b^2 + b + 1).n() | 4.41421356237309
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | 1.04044011451988
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^sqrt(2)
+   2.0^b | 2.66514414269023
+   exp(b.n()) | 4.11325037878293
+   RR(K(2)) | 2.00000000000000
+Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+   RR | -1.41421356237310
+   CC | -1.41421356237310
+   RealField(100) | -1.4142135623730950488016887242
+   ComplexField(100) | -1.4142135623730950488016887242
+   RIF | -1.414213562373095?
+   b + RR(1) | -0.414213562373095
+   RR(1) - b | 2.41421356237309
+   b + 1.5 | 0.0857864376269049
+   b + CC(1, 1) | -0.414213562373095 + 1.00000000000000*I
+   b/RDF(2) | -0.7071067811865476
+   RR(2)/b | -1.41421356237309
+   RealField(100)(3)*b | -4.2426406871192851464050661726
+   b.n() | -1.41421356237310
+   b.n(100) | -1.4142135623730950488016887242
+   b.n(digits=30) | -1.41421356237309504880168872421
+   N(1/b, 80) | -0.70710678118654752440084
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [-1.41421356237310  1.00000000000000]
+   matrix CC | [-1.41421356237310  1.00000000000000]
+   vector | (-1.41421356237310, 1.00000000000000)
+   polynomial | -1.41421356237310*t + 1.00000000000000
+   polynomial RR | -1.41421356237310*t + 1.00000000000000
+   AA | -1.414213562373095?
+   (b^2 + b + 1).n() | 1.58578643762690
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | -0.373773447853214
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(-sqrt(2))
+   2.0^b | 0.375214227246482
+   exp(b.n()) | 0.243116734434214
+   RR(K(2)) | 2.00000000000000
+Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+   RR | 1.25992104989487
+   CC | 1.25992104989487
+   RealField(100) | 1.2599210498948731647672106073
+   ComplexField(100) | 1.2599210498948731647672106073
+   RIF | 1.259921049894873?
+   b + RR(1) | 2.25992104989487
+   RR(1) - b | -0.259921049894873
+   b + 1.5 | 2.75992104989487
+   b + CC(1, 1) | 2.25992104989487 + 1.00000000000000*I
+   b/RDF(2) | 0.6299605249474366
+   RR(2)/b | 1.58740105196820
+   RealField(100)(3)*b | 3.7797631496846194943016318218
+   b.n() | 1.25992104989487
+   b.n(100) | 1.2599210498948731647672106073
+   b.n(digits=30) | 1.25992104989487316476721060728
+   N(1/b, 80) | 0.79370052598409973737585
+   b == QQbar(b) | True
+   b == RR(1) | False
+   b == b.n() | True
+   b != RR(1) | True
+   matrix | [1.25992104989487 1.00000000000000]
+   matrix CC | [1.25992104989487 1.00000000000000]
+   vector | (1.25992104989487, 1.00000000000000)
+   polynomial | 1.25992104989487*t + 1.00000000000000
+   polynomial RR | 1.25992104989487*t + 1.00000000000000
+   AA | 1.259921049894873?
+   (b^2 + b + 1).n() | 3.84732210186307
+   b in RR | True
+   b in CC | True
+   RR(b/2 + 1/3) | 0.963293858280770
+   int(b) | TypeError
+   QQ(b) | TypeError
+   2^b | 2^(2^(1/3))
+   2.0^b | 2.39482635107220
+   exp(b.n()) | 3.52514316595524
+   RR(K(2)) | 2.00000000000000
+2 2 True True True
+3 2 True True True
+5 2 True True True
+2 3 True True True
+7 3 True True True
+11 4 True True True
+a [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1]
+  ['2*a', '3*a', '0', '3/2*a', '2*a + 1/2', '2*a + 1', 'TypeError', 'TypeError', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1'] ['1', '2', '-1', '1/2', '1/4*g + 7/8', '1/2*a + 1', 'TypeError', 'TypeError', '1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3']
+  ['a', '1/2*b', '-a', '2*h', 'g - 1/2', 'a'] [1, 1, 1]
+b [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1]
+  ['3/2*b', '2*b', '1/2*b', '5/4*b', '3/2*b + 1/2', '3/2*b + 1', 'TypeError', 'TypeError', '-3*zeta24^5 + 3*zeta24^3 + 3*zeta24', 'zeta24^6 - 2*zeta24^5 + 2*zeta24^3 + 2*zeta24', '-2*zeta24^5 + zeta24^4 + 2*zeta24^3 + 2*zeta24 - 1'] ['1/2', '1', '-1/2', '1/4', '1/8*g + 7/16', '1/4*a + 1/2', 'TypeError', 'TypeError', '1/2', '1/4*zeta24^5 + 1/4*zeta24^3 - 1/4*zeta24', '1/4*zeta24^7 + 1/4*zeta24^5 - 1/4*zeta24^3']
+  ['2*a', 'b', '-2*a', '4*h', '2*g - 1', '2*a'] [1, 1, 1]
+a [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1]
+  ['0', '-a', '2*a', '1/2*a', '1/2', '1', 'TypeError', 'TypeError', '0', 'zeta24^6 + zeta24^5 - zeta24^3 - zeta24', 'zeta24^5 + zeta24^4 - zeta24^3 - zeta24 - 1'] ['-1', '-2', '1', '-1/2', '-1/4*g - 7/8', '-1/2*a - 1', 'TypeError', 'TypeError', '-1', '-1/2*zeta24^5 - 1/2*zeta24^3 + 1/2*zeta24', '-1/2*zeta24^7 - 1/2*zeta24^5 + 1/2*zeta24^3']
+  ['-a', '-1/2*b', 'a', '-2*h', '-g + 1/2', '-a'] [1, 1, 1]
+h [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1]
+  ['3*h', '5*h', '-h', '2*h', '3*h + 1/2', '3*h + 1', 'TypeError', 'TypeError', '-3/2*zeta24^5 + 3/2*zeta24^3 + 3/2*zeta24', 'zeta24^6 - 1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24', '-1/2*zeta24^5 + zeta24^4 + 1/2*zeta24^3 + 1/2*zeta24 - 1'] ['2', '4', '-2', '1', '1/2*g + 7/4', 'a + 2', 'TypeError', 'TypeError', '2', 'zeta24^5 + zeta24^3 - zeta24', 'zeta24^7 + zeta24^5 - zeta24^3']
+  ['1/2*a', '1/4*b', '-1/2*a', 'h', '1/2*g - 1/4', '1/2*a'] [1, 1, 1]
+g [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1]
+  ['2*g - 1/2', '3*g - 1', '1/2', '3/2*g - 1/4', '2*g', '2*g + 1/2', 'TypeError', 'TypeError', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1/2', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1/2', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1/2'] ['-2/7*a + 8/7', '-2/7*b + 16/7', '-2/7*a - 8/7', '-2/7*h + 4/7', '1', '2/7*a + 6/7', 'TypeError', 'TypeError', '2/7*zeta24^5 - 2/7*zeta24^3 - 2/7*zeta24 + 8/7', '-2/7*zeta24^6 + 4/7*zeta24^5 + 4/7*zeta24^3 - 4/7*zeta24', '4/7*zeta24^7 + 4/7*zeta24^5 - 2/7*zeta24^4 - 4/7*zeta24^3 + 2/7']
+  ['a + 1/2', '1/2*b + 1/2', '-a + 1/2', '2*h + 1/2', 'g', 'a + 1/2'] [1, 1, 1]
+a + 1 [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1]
+  ['2*a + 1', '3*a + 1', '1', '3/2*a + 1', '2*a + 3/2', '2*a + 2', 'TypeError', 'TypeError', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24'] ['-a + 2', '-b + 4', '-a - 2', '-h + 1', '-1/2*g + 7/4', '1', 'TypeError', 'TypeError', 'zeta24^5 - zeta24^3 - zeta24 + 2', '-zeta24^6 + zeta24^5 + zeta24^3 - zeta24', 'zeta24^7 + zeta24^5 - zeta24^4 - zeta24^3 + 1']
+  ['a + 1', '1/2*b + 1', '-a + 1', '2*h + 1', 'g + 1/2', 'a + 1'] [1, 1, 1]
+i [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '2*i', 'TypeError', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '1', 'TypeError', '-zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+w [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '2*w', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', 'zeta24^6 + zeta24^4 - 1', '2*zeta24^4 - 2'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '1', '-zeta24^7 - zeta24', '-zeta24^6 + zeta24^2', '1']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+-zeta24^5 + zeta24^3 + zeta24 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
+  ['-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', '-3*zeta24^5 + 3*zeta24^3 + 3*zeta24', '0', '-3/2*zeta24^5 + 3/2*zeta24^3 + 3/2*zeta24', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1/2', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1'] ['1', '2', '-1', '1/2', '-1/4*zeta24^5 + 1/4*zeta24^3 + 1/4*zeta24 + 1', '-1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24 + 1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3', '1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3']
+  ['a', '1/2*b', '-a', '2*h', 'g - 1/2', 'a'] [1, 1, 1]
+zeta24^6 [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
+  ['zeta24^6 - zeta24^5 + zeta24^3 + zeta24', 'zeta24^6 - 2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 + zeta24^5 - zeta24^3 - zeta24', 'zeta24^6 - 1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1/2', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1'] ['-zeta24^5 - zeta24^3 + zeta24', '-2*zeta24^5 - 2*zeta24^3 + 2*zeta24', 'zeta24^5 + zeta24^3 - zeta24', '-1/2*zeta24^5 - 1/2*zeta24^3 + 1/2*zeta24', '-1/2*zeta24^6 - zeta24^5 - zeta24^3 + zeta24', '-zeta24^6 - zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2', '-zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+zeta24^4 - 1 [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
+  ['-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', '-2*zeta24^5 + zeta24^4 + 2*zeta24^3 + 2*zeta24 - 1', 'zeta24^5 + zeta24^4 - zeta24^3 - zeta24 - 1', '-1/2*zeta24^5 + zeta24^4 + 1/2*zeta24^3 + 1/2*zeta24 - 1', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1/2', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24', 'zeta24^6 + zeta24^4 - 1', '2*zeta24^4 - 2', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', 'zeta24^6 + zeta24^4 - 1', '2*zeta24^4 - 2'] ['-zeta24^7 - zeta24', '-2*zeta24^7 - 2*zeta24', 'zeta24^7 + zeta24', '-1/2*zeta24^7 - 1/2*zeta24', '-zeta24^7 - 1/2*zeta24^4 - zeta24', '-zeta24^7 - zeta24^4 - zeta24', '-zeta24^6 + zeta24^2', '1', '-zeta24^7 - zeta24', '-zeta24^6 + zeta24^2', '1']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+q [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+q^2 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+r [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+r^2 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+n [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True] 1
+i 1 1.00000000000000 False 1.00000000000000*I
+i + 1 sqrt(2) 1.41421356237310 False 1.00000000000000 + 1.00000000000000*I
+2*i + 3 sqrt(13) 3.60555127546399 False 3.00000000000000 + 2.00000000000000*I
+w 1 1.00000000000000 False 0.500000000000000 - 0.866025403784439*I
+w + 1 1 1.00000000000000 False 0.500000000000000 + 0.866025403784439*I
+2*w + 3 sqrt7 2.64575131106459 False 2.00000000000000 + 1.73205080756888*I
+w - 1 sqrt3 1.73205080756888 False 1.50000000000000 - 0.866025403784439*I
+5*i 5 5.00000000000000 False 5.00000000000000*I
+zeta24 1.00000000000000 1.00000000000000 False 0.965925826289068 + 0.258819045102521*I
+zeta24 + 1 1.98288972274762 1.98288972274762 False 1.96592582628907 + 0.258819045102521*I
+q q q True 1.18920711500272
+r -r -r True 1.18920711500272
+r - 2 -r + 2 -r + 2 True 3.18920711500272

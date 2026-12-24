@@ -131,6 +131,16 @@ class PolynomialRing_nf_:
         """
         return self._base
 
+    def change_ring(self, R):
+        """The polynomial ring over R in the same variable.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['t'].change_ring(CC)
+            Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+        """
+        return _sa().PolynomialRing(R, self._name)
+
     base = base_ring
 
     def characteristic(self):
@@ -265,6 +275,9 @@ class PolynomialRing_nf_:
         import _sage_ff
         if _sage_ff._is_symbolic(x):
             return Polynomial_nf(self, [self._base(c) for c in x._coefficients_in(self)])
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _dict_coeffs, _mpoly_coeffs
+            return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
@@ -277,6 +290,9 @@ class PolynomialRing_nf_:
             sage: K.<a> = QuadraticField(2); R.<y> = K[]
             sage: a in R, 1/2 in R, y^2 in R, QQ['z'].gen() in R, "y" in R
             (True, True, True, False, False)
+            sage: K.<a> = NumberField(polygen(QQ, 'x')^2 - 5); R = K['x']
+            sage: QQ['x'].gen() in R, QQ['y'].gen() in R, a in R, QQ['x']['y'].gen() in R, 1/R.gen() in R, K['x,y'].gen() + a in R
+            (True, False, True, False, False, True)
         """
         return _member(self, x)
 
@@ -813,8 +829,9 @@ class Polynomial_nf:
         import _sage_nf
         if _sage_nf._is_container(b):
             return NotImplemented
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
-            return NotImplemented
+        from _sage_poly import Polynomial
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
+            return NotImplemented  # (y/(a*x), for y of QQ['y']: the conversion renames y)
         # (nor anything over another number field, a series over K say: its
         # rational coefficients would convert, as master never did)
         try:
@@ -851,8 +868,12 @@ class Polynomial_nf:
 
             sage: x = polygen(QQ, 'x')
             sage: K.<a> = NumberField(x^2 - 5)
-            sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
-            (11, y^2 + a)
+            sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2), (y + a)(QQ['t'].gen() + 1/2)
+            (11, y^2 + a, t + a + 1/2)
+            sage: (y^2 + 10)(GF(7)['t'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 5' and 'Univariate Polynomial Ring in t over Finite Field of size 7'
         """
         if args:
             # (a value given by position wins over a keyword, as Sage: f(2, x=None)
@@ -868,6 +889,11 @@ class Polynomial_nf:
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        B = self._ring._base
+        if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
+            # (x + 1/2 in QQ[x]: its x is not the generator of the field)
+            import _sage_mpoly
+            x = _sage_mpoly._value_over(B, x)[0]
         if len(self._c) <= 1:
             # (a constant: c0 x^0, in the common parent of the field and the
             # argument's ring, as Sage's: R(1)(x) is R's one, not a field
@@ -959,6 +985,9 @@ class Polynomial_nf:
             return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(_rational(c)) for c in self._c])
         if is_number_field(R):
             return PolynomialRing_nf(R, self._ring._name)(self._c)
+        if R is sa.AA or R is sa.QQbar or getattr(R, "_numeric", False):
+            # (by the field's embedding)
+            return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self.list()])
         # a polynomial ring
         return R(self._c)
 

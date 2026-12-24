@@ -40,7 +40,7 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
                 return x
             if x.parent() != self:
                 raise TypeError("no natural map between relative fields")
-        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ == "Polynomial_ff":
+        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")
         if isinstance(x, (list, tuple)):
             if len(x) != self.relative_degree():
@@ -106,12 +106,15 @@ def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
-        from _sage_nf import _is_container, _is_vector
+        from _sage_nf import _is_algebraic, _is_container, _is_vector
         # (a vector or matrix scales itself; its entries are not coordinates)
         if isinstance(other, (str, dict)) or _is_container(other) or _is_vector(other) or _is_expression(other):
             return NotImplemented
         if _inexact_number(other):
             raise TypeError("no embedding of this relative field into the inexact field")
+        if _is_algebraic(other):
+            # (the base field may be embedded; the extension is not)
+            raise TypeError("no embedding of this relative field into %s" % other.parent())
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
             return getattr(f, reflected)(self)

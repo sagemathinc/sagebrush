@@ -211,6 +211,10 @@ def polynomial_member(R, x, B=None):
     if _is_a(x, _TOWER):
         return _tower_in(x, R)
     several = hasattr(R, "ngens") and R.ngens() > 1
+    if several and _is_a(_one(B), _POLYNOMIALS + _FRACTIONS) and x in B:
+        return True  # (t is in QQ['t']['x,y'])
+    if _is_a(x, _SEVERAL) and _is_a(x, _POLYNOMIALS) and x.is_constant() and _is_a(c := x.constant_coefficient(), _POLYNOMIALS + _FRACTIONS):
+        return c in R
     if several and _inexact(B):
         # (Sage's RR['x,y'] has the zero of every ring, and no fraction or series that isn't constant)
         if not isinstance(parent_of(x), type) and not hasattr(x, "nrows") and x == 0:
@@ -338,7 +342,7 @@ def _tower_member(R, x, B):
         for e, c in x.dict().items():
             e = tuple(e)
             parts.setdefault(e[i], {})[e[:i] + e[i + 1:] if len(e) > 2 else e[1 - i]] = c
-        return _all_in([rest(d) for d in parts.values()], B)
+        return _all_in([_number(rest(d)) for d in parts.values()], B)
     if _is_a(x, _FRACTIONS):
         n, d = x.numerator(), x.denominator()
         if not _tower_member(R, n, B) or not d in B:
@@ -441,7 +445,10 @@ def _inexact(B):
     """Whether the numbers under B, a ring over rings, are inexact."""
     while hasattr(B, "_base") and hasattr(B, "_laurent"):
         B = B._base
-    return not getattr(B, "is_exact", lambda: True)()
+    try:
+        return not getattr(B, "is_exact", lambda: True)()
+    except NotImplementedError:
+        return False
 
 
 def _one(R):
@@ -485,6 +492,9 @@ def series_member(R, x):
     if _inexact(B):
         return polynomial_member(R, x)
     P = parent_of(x)
+    if _over_symbols(B) and (getattr(P, "_symbolic_ring", False) or not R._laurent and not (
+            _is_a(x, _POLYNOMIALS) and name in _names(P)) and not _is_a(x, _FRACTIONS) and x in B):
+        return x in B  # (a variable is a coefficient)
     if not R._laurent:
         if _is_a(x, _FRACTIONS):
             return False
@@ -502,6 +512,16 @@ def series_member(R, x):
         except (TypeError, ValueError, ArithmeticError):
             return False
     return polynomial_member(R, x) if _names_of(x) == {name} else _in_base(B, x)
+
+
+def _over_symbols(R):
+    """Whether R is SR or a ring over it."""
+    while not getattr(R, "_symbolic_ring", False):
+        B = R.base_ring() if hasattr(R, "base_ring") else R
+        if B is R:
+            return False
+        R = B
+    return True
 
 
 def _names_of(x):
