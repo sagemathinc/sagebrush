@@ -70,7 +70,10 @@ def _embedded_real(K):
     if n is not None:
         return n <= 2
     e = getattr(K, "_emb", None)
-    return None if not e else "I" not in str(e)
+    if not e:
+        return None
+    # (the text of the image can be another field's generator, named I or i)
+    return "I" not in str(e) if K._embedding_key is None else K._real_embedding()
 
 
 def _complexified(F):
@@ -112,12 +115,7 @@ def _quadratic(K):
     if _order(K):
         e = 1  # (exp(2 pi i/n))
     else:
-        t = str(K._emb).replace("?", "").replace(" ", "")
-        if D < 0:
-            e = -1 if "-" in t[1:] or "+" not in t and t[0] == "-" else 1
-        else:
-            e = 1 if (float(t) * 2 * a + b) > 0 else -1
-        e = e if a > 0 or D > 0 else -e
+        e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
     return a, b, D, e
 
 
@@ -134,7 +132,7 @@ def _generator_image(A, T):
         zeta = lambda k: (T.gen() if w == n else -T.gen() ** ((n + 1) // 2)) ** (w // k)
         if m:
             return zeta(m) if w % m == 0 else None
-    if not m and not n and A._uf == T._uf and str(A._emb) == str(T._emb):
+    if not m and not n and A._uf == T._uf and A._n > 2 and A._chosen_root() == T._chosen_root():
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
     if p is None or q is None and not n:
@@ -262,7 +260,9 @@ def common_ring(A, B, nested=False):
         return None
     if type(A).__name__ == type(B).__name__ == "IntegerModRing_":
         g = gcd(int(A.characteristic()), int(B.characteristic()))
-        return None if g == 1 else A if g == A.characteristic() else B if g == B.characteristic() else _s._sa().Zmod(g)
+        fits = [R for R in (A, B) if g == R.characteristic()]
+        # (GF(7) before Z/7, its equal as a ring)
+        return None if g == 1 else next((R for R in fits if R._is_gf), fits[0]) if fits else _s._sa().Zmod(g)
     for P, C in ((A, B), (B, A)):
         if type(P).__name__ == "FiniteField_ext" and type(C).__name__ == "IntegerModRing_":
             return P if int(C.characteristic()) % int(P.characteristic()) == 0 else None

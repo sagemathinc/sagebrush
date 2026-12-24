@@ -1,0 +1,2627 @@
+7x==7x | True | bool
+7x!=7x | False | bool
+7x+7x | 2*x | Power Series Ring in x over Finite Field of size 7
+7x==Zx | True | bool
+7x!=Zx | False | bool
+7x+Zx | 2*x | Power Series Ring in x over Finite Field of size 7
+7x==Qx | False | bool
+7x!=Qx | True | bool
+7x+Qx | TypeError
+7x==7t | False | bool
+7x!=7t | True | bool
+7x+7t | TypeError
+7x==Zt | False | bool
+7x!=Zt | True | bool
+7x+Zt | TypeError
+7x==Qt | False | bool
+7x!=Qt | True | bool
+7x+Qt | TypeError
+7x==6t | False | bool
+7x!=6t | True | bool
+7x+6t | TypeError
+7x==L7x | True | bool
+7x!=L7x | False | bool
+7x+L7x | 2*x | Laurent Series Ring in x over Finite Field of size 7
+7x==Lt | False | bool
+7x!=Lt | True | bool
+7x+Lt | TypeError
+7x==p7t | False | bool
+7x!=p7t | True | bool
+7x+p7t | TypeError
+7x==pZt | False | bool
+7x!=pZt | True | bool
+7x+pZt | TypeError
+7x==Z0 | False | bool
+7x!=Z0 | True | bool
+7x+Z0 | TypeError
+7x==7x0 | False | bool
+7x!=7x0 | True | bool
+7x+7x0 | x | Power Series Ring in x over Finite Field of size 7
+7x==7x1 | False | bool
+7x!=7x1 | True | bool
+7x+7x1 | 1 + x | Power Series Ring in x over Finite Field of size 7
+7x==8t | False | bool
+7x!=8t | True | bool
+7x+8t | TypeError
+Zx==7x | True | bool
+Zx!=7x | False | bool
+Zx+7x | 2*x | Power Series Ring in x over Finite Field of size 7
+Zx==Zx | True | bool
+Zx!=Zx | False | bool
+Zx+Zx | 2*x | Power Series Ring in x over Integer Ring
+Zx==Qx | True | bool
+Zx!=Qx | False | bool
+Zx+Qx | 2*x | Power Series Ring in x over Rational Field
+Zx==7t | False | bool
+Zx!=7t | True | bool
+Zx+7t | TypeError
+Zx==Zt | False | bool
+Zx!=Zt | True | bool
+Zx+Zt | TypeError
+Zx==Qt | False | bool
+Zx!=Qt | True | bool
+Zx+Qt | TypeError
+Zx==6t | False | bool
+Zx!=6t | True | bool
+Zx+6t | TypeError
+Zx==L7x | True | bool
+Zx!=L7x | False | bool
+Zx+L7x | 2*x | Laurent Series Ring in x over Finite Field of size 7
+Zx==Lt | False | bool
+Zx!=Lt | True | bool
+Zx+Lt | TypeError
+Zx==p7t | False | bool
+Zx!=p7t | True | bool
+Zx+p7t | TypeError
+Zx==pZt | False | bool
+Zx!=pZt | True | bool
+Zx+pZt | TypeError
+Zx==Z0 | False | bool
+Zx!=Z0 | True | bool
+Zx+Z0 | TypeError
+Zx==7x0 | False | bool
+Zx!=7x0 | True | bool
+Zx+7x0 | x | Power Series Ring in x over Finite Field of size 7
+Zx==7x1 | False | bool
+Zx!=7x1 | True | bool
+Zx+7x1 | 1 + x | Power Series Ring in x over Finite Field of size 7
+Zx==8t | False | bool
+Zx!=8t | True | bool
+Zx+8t | TypeError
+Qx==7x | False | bool
+Qx!=7x | True | bool
+Qx+7x | TypeError
+Qx==Zx | True | bool
+Qx!=Zx | False | bool
+Qx+Zx | 2*x | Power Series Ring in x over Rational Field
+Qx==Qx | True | bool
+Qx!=Qx | False | bool
+Qx+Qx | 2*x | Power Series Ring in x over Rational Field
+Qx==7t | False | bool
+Qx!=7t | True | bool
+Qx+7t | TypeError
+Qx==Zt | False | bool
+Qx!=Zt | True | bool
+Qx+Zt | TypeError
+Qx==Qt | False | bool
+Qx!=Qt | True | bool
+Qx+Qt | TypeError
+Qx==6t | False | bool
+Qx!=6t | True | bool
+Qx+6t | TypeError
+Qx==L7x | False | bool
+Qx!=L7x | True | bool
+Qx+L7x | TypeError
+Qx==Lt | False | bool
+Qx!=Lt | True | bool
+Qx+Lt | TypeError
+Qx==p7t | False | bool
+Qx!=p7t | True | bool
+Qx+p7t | TypeError
+Qx==pZt | False | bool
+Qx!=pZt | True | bool
+Qx+pZt | TypeError
+Qx==Z0 | False | bool
+Qx!=Z0 | True | bool
+Qx+Z0 | TypeError
+Qx==7x0 | False | bool
+Qx!=7x0 | True | bool
+Qx+7x0 | TypeError
+Qx==7x1 | False | bool
+Qx!=7x1 | True | bool
+Qx+7x1 | TypeError
+Qx==8t | False | bool
+Qx!=8t | True | bool
+Qx+8t | TypeError
+7t==7x | False | bool
+7t!=7x | True | bool
+7t+7x | TypeError
+7t==Zx | False | bool
+7t!=Zx | True | bool
+7t+Zx | TypeError
+7t==Qx | False | bool
+7t!=Qx | True | bool
+7t+Qx | TypeError
+7t==7t | True | bool
+7t!=7t | False | bool
+7t+7t | 2*t | Power Series Ring in t over Finite Field of size 7
+7t==Zt | True | bool
+7t!=Zt | False | bool
+7t+Zt | 2*t | Power Series Ring in t over Finite Field of size 7
+7t==Qt | False | bool
+7t!=Qt | True | bool
+7t+Qt | TypeError
+7t==6t | False | bool
+7t!=6t | True | bool
+7t+6t | TypeError
+7t==L7x | False | bool
+7t!=L7x | True | bool
+7t+L7x | TypeError
+7t==Lt | False | bool
+7t!=Lt | True | bool
+7t+Lt | TypeError
+7t==p7t | True | bool
+7t!=p7t | False | bool
+7t+p7t | 2*t | Power Series Ring in t over Finite Field of size 7
+7t==pZt | True | bool
+7t!=pZt | False | bool
+7t+pZt | 2*t | Power Series Ring in t over Finite Field of size 7
+7t==Z0 | False | bool
+7t!=Z0 | True | bool
+7t+Z0 | t | Power Series Ring in t over Finite Field of size 7
+7t==7x0 | False | bool
+7t!=7x0 | True | bool
+7t+7x0 | TypeError
+7t==7x1 | False | bool
+7t!=7x1 | True | bool
+7t+7x1 | TypeError
+7t==8t | True | bool
+7t!=8t | False | bool
+7t+8t | 2*t | Power Series Ring in t over Finite Field of size 7
+Zt==7x | False | bool
+Zt!=7x | True | bool
+Zt+7x | TypeError
+Zt==Zx | False | bool
+Zt!=Zx | True | bool
+Zt+Zx | TypeError
+Zt==Qx | False | bool
+Zt!=Qx | True | bool
+Zt+Qx | TypeError
+Zt==7t | True | bool
+Zt!=7t | False | bool
+Zt+7t | 2*t | Power Series Ring in t over Finite Field of size 7
+Zt==Zt | True | bool
+Zt!=Zt | False | bool
+Zt+Zt | 2*t | Power Series Ring in t over Integer Ring
+Zt==Qt | True | bool
+Zt!=Qt | False | bool
+Zt+Qt | 2*t | Power Series Ring in t over Rational Field
+Zt==6t | True | bool
+Zt!=6t | False | bool
+Zt+6t | 2*t | Power Series Ring in t over Ring of integers modulo 6
+Zt==L7x | False | bool
+Zt!=L7x | True | bool
+Zt+L7x | TypeError
+Zt==Lt | True | bool
+Zt!=Lt | False | bool
+Zt+Lt | 2*t | Laurent Series Ring in t over Rational Field
+Zt==p7t | True | bool
+Zt!=p7t | False | bool
+Zt+p7t | 2*t | Power Series Ring in t over Finite Field of size 7
+Zt==pZt | True | bool
+Zt!=pZt | False | bool
+Zt+pZt | 2*t | Power Series Ring in t over Integer Ring
+Zt==Z0 | False | bool
+Zt!=Z0 | True | bool
+Zt+Z0 | t | Power Series Ring in t over Integer Ring
+Zt==7x0 | False | bool
+Zt!=7x0 | True | bool
+Zt+7x0 | TypeError
+Zt==7x1 | False | bool
+Zt!=7x1 | True | bool
+Zt+7x1 | TypeError
+Zt==8t | False | bool
+Zt!=8t | True | bool
+Zt+8t | 9*t | Power Series Ring in t over Integer Ring
+Qt==7x | False | bool
+Qt!=7x | True | bool
+Qt+7x | TypeError
+Qt==Zx | False | bool
+Qt!=Zx | True | bool
+Qt+Zx | TypeError
+Qt==Qx | False | bool
+Qt!=Qx | True | bool
+Qt+Qx | TypeError
+Qt==7t | False | bool
+Qt!=7t | True | bool
+Qt+7t | TypeError
+Qt==Zt | True | bool
+Qt!=Zt | False | bool
+Qt+Zt | 2*t | Power Series Ring in t over Rational Field
+Qt==Qt | True | bool
+Qt!=Qt | False | bool
+Qt+Qt | 2*t | Power Series Ring in t over Rational Field
+Qt==6t | False | bool
+Qt!=6t | True | bool
+Qt+6t | TypeError
+Qt==L7x | False | bool
+Qt!=L7x | True | bool
+Qt+L7x | TypeError
+Qt==Lt | True | bool
+Qt!=Lt | False | bool
+Qt+Lt | 2*t | Laurent Series Ring in t over Rational Field
+Qt==p7t | False | bool
+Qt!=p7t | True | bool
+Qt+p7t | TypeError
+Qt==pZt | True | bool
+Qt!=pZt | False | bool
+Qt+pZt | 2*t | Power Series Ring in t over Rational Field
+Qt==Z0 | False | bool
+Qt!=Z0 | True | bool
+Qt+Z0 | t | Power Series Ring in t over Rational Field
+Qt==7x0 | False | bool
+Qt!=7x0 | True | bool
+Qt+7x0 | TypeError
+Qt==7x1 | False | bool
+Qt!=7x1 | True | bool
+Qt+7x1 | TypeError
+Qt==8t | False | bool
+Qt!=8t | True | bool
+Qt+8t | 9*t | Power Series Ring in t over Rational Field
+6t==7x | False | bool
+6t!=7x | True | bool
+6t+7x | TypeError
+6t==Zx | False | bool
+6t!=Zx | True | bool
+6t+Zx | TypeError
+6t==Qx | False | bool
+6t!=Qx | True | bool
+6t+Qx | TypeError
+6t==7t | False | bool
+6t!=7t | True | bool
+6t+7t | TypeError
+6t==Zt | True | bool
+6t!=Zt | False | bool
+6t+Zt | 2*t | Power Series Ring in t over Ring of integers modulo 6
+6t==Qt | False | bool
+6t!=Qt | True | bool
+6t+Qt | TypeError
+6t==6t | True | bool
+6t!=6t | False | bool
+6t+6t | 2*t | Power Series Ring in t over Ring of integers modulo 6
+6t==L7x | False | bool
+6t!=L7x | True | bool
+6t+L7x | TypeError
+6t==Lt | False | bool
+6t!=Lt | True | bool
+6t+Lt | TypeError
+6t==p7t | False | bool
+6t!=p7t | True | bool
+6t+p7t | TypeError
+6t==pZt | True | bool
+6t!=pZt | False | bool
+6t+pZt | 2*t | Power Series Ring in t over Ring of integers modulo 6
+6t==Z0 | False | bool
+6t!=Z0 | True | bool
+6t+Z0 | t | Power Series Ring in t over Ring of integers modulo 6
+6t==7x0 | False | bool
+6t!=7x0 | True | bool
+6t+7x0 | TypeError
+6t==7x1 | False | bool
+6t!=7x1 | True | bool
+6t+7x1 | TypeError
+6t==8t | False | bool
+6t!=8t | True | bool
+6t+8t | 3*t | Power Series Ring in t over Ring of integers modulo 6
+L7x==7x | True | bool
+L7x!=7x | False | bool
+L7x+7x | 2*x | Laurent Series Ring in x over Finite Field of size 7
+L7x==Zx | True | bool
+L7x!=Zx | False | bool
+L7x+Zx | 2*x | Laurent Series Ring in x over Finite Field of size 7
+L7x==Qx | False | bool
+L7x!=Qx | True | bool
+L7x+Qx | TypeError
+L7x==7t | False | bool
+L7x!=7t | True | bool
+L7x+7t | TypeError
+L7x==Zt | False | bool
+L7x!=Zt | True | bool
+L7x+Zt | TypeError
+L7x==Qt | False | bool
+L7x!=Qt | True | bool
+L7x+Qt | TypeError
+L7x==6t | False | bool
+L7x!=6t | True | bool
+L7x+6t | TypeError
+L7x==L7x | True | bool
+L7x!=L7x | False | bool
+L7x+L7x | 2*x | Laurent Series Ring in x over Finite Field of size 7
+L7x==Lt | False | bool
+L7x!=Lt | True | bool
+L7x+Lt | TypeError
+L7x==p7t | False | bool
+L7x!=p7t | True | bool
+L7x+p7t | TypeError
+L7x==pZt | False | bool
+L7x!=pZt | True | bool
+L7x+pZt | TypeError
+L7x==Z0 | False | bool
+L7x!=Z0 | True | bool
+L7x+Z0 | TypeError
+L7x==7x0 | False | bool
+L7x!=7x0 | True | bool
+L7x+7x0 | x | Laurent Series Ring in x over Finite Field of size 7
+L7x==7x1 | False | bool
+L7x!=7x1 | True | bool
+L7x+7x1 | 1 + x | Laurent Series Ring in x over Finite Field of size 7
+L7x==8t | False | bool
+L7x!=8t | True | bool
+L7x+8t | TypeError
+Lt==7x | False | bool
+Lt!=7x | True | bool
+Lt+7x | TypeError
+Lt==Zx | False | bool
+Lt!=Zx | True | bool
+Lt+Zx | TypeError
+Lt==Qx | False | bool
+Lt!=Qx | True | bool
+Lt+Qx | TypeError
+Lt==7t | False | bool
+Lt!=7t | True | bool
+Lt+7t | TypeError
+Lt==Zt | True | bool
+Lt!=Zt | False | bool
+Lt+Zt | 2*t | Laurent Series Ring in t over Rational Field
+Lt==Qt | True | bool
+Lt!=Qt | False | bool
+Lt+Qt | 2*t | Laurent Series Ring in t over Rational Field
+Lt==6t | False | bool
+Lt!=6t | True | bool
+Lt+6t | TypeError
+Lt==L7x | False | bool
+Lt!=L7x | True | bool
+Lt+L7x | TypeError
+Lt==Lt | True | bool
+Lt!=Lt | False | bool
+Lt+Lt | 2*t | Laurent Series Ring in t over Rational Field
+Lt==p7t | False | bool
+Lt!=p7t | True | bool
+Lt+p7t | TypeError
+Lt==pZt | True | bool
+Lt!=pZt | False | bool
+Lt+pZt | 2*t | Laurent Series Ring in t over Rational Field
+Lt==Z0 | False | bool
+Lt!=Z0 | True | bool
+Lt+Z0 | t | Laurent Series Ring in t over Rational Field
+Lt==7x0 | False | bool
+Lt!=7x0 | True | bool
+Lt+7x0 | TypeError
+Lt==7x1 | False | bool
+Lt!=7x1 | True | bool
+Lt+7x1 | TypeError
+Lt==8t | False | bool
+Lt!=8t | True | bool
+Lt+8t | 9*t | Laurent Series Ring in t over Rational Field
+p7t==7x | False | bool
+p7t!=7x | True | bool
+p7t+7x | TypeError
+p7t==Zx | False | bool
+p7t!=Zx | True | bool
+p7t+Zx | TypeError
+p7t==Qx | False | bool
+p7t!=Qx | True | bool
+p7t+Qx | TypeError
+p7t==7t | True | bool
+p7t!=7t | False | bool
+p7t+7t | 2*t | Power Series Ring in t over Finite Field of size 7
+p7t==Zt | True | bool
+p7t!=Zt | False | bool
+p7t+Zt | 2*t | Power Series Ring in t over Finite Field of size 7
+p7t==Qt | False | bool
+p7t!=Qt | True | bool
+p7t+Qt | TypeError
+p7t==6t | False | bool
+p7t!=6t | True | bool
+p7t+6t | TypeError
+p7t==L7x | False | bool
+p7t!=L7x | True | bool
+p7t+L7x | TypeError
+p7t==Lt | False | bool
+p7t!=Lt | True | bool
+p7t+Lt | TypeError
+p7t==p7t | True | bool
+p7t!=p7t | False | bool
+p7t+p7t | 2*t | Univariate Polynomial Ring in t over Finite Field of size 7
+p7t==pZt | True | bool
+p7t!=pZt | False | bool
+p7t+pZt | 2*t | Univariate Polynomial Ring in t over Finite Field of size 7
+p7t==Z0 | False | bool
+p7t!=Z0 | True | bool
+p7t+Z0 | t | Power Series Ring in t over Finite Field of size 7
+p7t==7x0 | False | bool
+p7t!=7x0 | True | bool
+p7t+7x0 | TypeError
+p7t==7x1 | False | bool
+p7t!=7x1 | True | bool
+p7t+7x1 | TypeError
+p7t==8t | True | bool
+p7t!=8t | False | bool
+p7t+8t | 2*t | Power Series Ring in t over Finite Field of size 7
+pZt==7x | False | bool
+pZt!=7x | True | bool
+pZt+7x | TypeError
+pZt==Zx | False | bool
+pZt!=Zx | True | bool
+pZt+Zx | TypeError
+pZt==Qx | False | bool
+pZt!=Qx | True | bool
+pZt+Qx | TypeError
+pZt==7t | True | bool
+pZt!=7t | False | bool
+pZt+7t | 2*t | Power Series Ring in t over Finite Field of size 7
+pZt==Zt | True | bool
+pZt!=Zt | False | bool
+pZt+Zt | 2*t | Power Series Ring in t over Integer Ring
+pZt==Qt | True | bool
+pZt!=Qt | False | bool
+pZt+Qt | 2*t | Power Series Ring in t over Rational Field
+pZt==6t | True | bool
+pZt!=6t | False | bool
+pZt+6t | 2*t | Power Series Ring in t over Ring of integers modulo 6
+pZt==L7x | False | bool
+pZt!=L7x | True | bool
+pZt+L7x | TypeError
+pZt==Lt | True | bool
+pZt!=Lt | False | bool
+pZt+Lt | 2*t | Laurent Series Ring in t over Rational Field
+pZt==p7t | True | bool
+pZt!=p7t | False | bool
+pZt+p7t | 2*t | Univariate Polynomial Ring in t over Finite Field of size 7
+pZt==pZt | True | bool
+pZt!=pZt | False | bool
+pZt+pZt | 2*t | Univariate Polynomial Ring in t over Integer Ring
+pZt==Z0 | False | bool
+pZt!=Z0 | True | bool
+pZt+Z0 | t | Power Series Ring in t over Integer Ring
+pZt==7x0 | False | bool
+pZt!=7x0 | True | bool
+pZt+7x0 | TypeError
+pZt==7x1 | False | bool
+pZt!=7x1 | True | bool
+pZt+7x1 | TypeError
+pZt==8t | False | bool
+pZt!=8t | True | bool
+pZt+8t | 9*t | Power Series Ring in t over Integer Ring
+Z0==7x | False | bool
+Z0!=7x | True | bool
+Z0+7x | TypeError
+Z0==Zx | False | bool
+Z0!=Zx | True | bool
+Z0+Zx | TypeError
+Z0==Qx | False | bool
+Z0!=Qx | True | bool
+Z0+Qx | TypeError
+Z0==7t | False | bool
+Z0!=7t | True | bool
+Z0+7t | t | Power Series Ring in t over Finite Field of size 7
+Z0==Zt | False | bool
+Z0!=Zt | True | bool
+Z0+Zt | t | Power Series Ring in t over Integer Ring
+Z0==Qt | False | bool
+Z0!=Qt | True | bool
+Z0+Qt | t | Power Series Ring in t over Rational Field
+Z0==6t | False | bool
+Z0!=6t | True | bool
+Z0+6t | t | Power Series Ring in t over Ring of integers modulo 6
+Z0==L7x | False | bool
+Z0!=L7x | True | bool
+Z0+L7x | TypeError
+Z0==Lt | False | bool
+Z0!=Lt | True | bool
+Z0+Lt | t | Laurent Series Ring in t over Rational Field
+Z0==p7t | False | bool
+Z0!=p7t | True | bool
+Z0+p7t | t | Power Series Ring in t over Finite Field of size 7
+Z0==pZt | False | bool
+Z0!=pZt | True | bool
+Z0+pZt | t | Power Series Ring in t over Integer Ring
+Z0==Z0 | True | bool
+Z0!=Z0 | False | bool
+Z0+Z0 | 0 | Power Series Ring in t over Integer Ring
+Z0==7x0 | False | bool
+Z0!=7x0 | True | bool
+Z0+7x0 | TypeError
+Z0==7x1 | False | bool
+Z0!=7x1 | True | bool
+Z0+7x1 | TypeError
+Z0==8t | False | bool
+Z0!=8t | True | bool
+Z0+8t | 8*t | Power Series Ring in t over Integer Ring
+7x0==7x | False | bool
+7x0!=7x | True | bool
+7x0+7x | x | Power Series Ring in x over Finite Field of size 7
+7x0==Zx | False | bool
+7x0!=Zx | True | bool
+7x0+Zx | x | Power Series Ring in x over Finite Field of size 7
+7x0==Qx | False | bool
+7x0!=Qx | True | bool
+7x0+Qx | TypeError
+7x0==7t | False | bool
+7x0!=7t | True | bool
+7x0+7t | TypeError
+7x0==Zt | False | bool
+7x0!=Zt | True | bool
+7x0+Zt | TypeError
+7x0==Qt | False | bool
+7x0!=Qt | True | bool
+7x0+Qt | TypeError
+7x0==6t | False | bool
+7x0!=6t | True | bool
+7x0+6t | TypeError
+7x0==L7x | False | bool
+7x0!=L7x | True | bool
+7x0+L7x | x | Laurent Series Ring in x over Finite Field of size 7
+7x0==Lt | False | bool
+7x0!=Lt | True | bool
+7x0+Lt | TypeError
+7x0==p7t | False | bool
+7x0!=p7t | True | bool
+7x0+p7t | TypeError
+7x0==pZt | False | bool
+7x0!=pZt | True | bool
+7x0+pZt | TypeError
+7x0==Z0 | False | bool
+7x0!=Z0 | True | bool
+7x0+Z0 | TypeError
+7x0==7x0 | True | bool
+7x0!=7x0 | False | bool
+7x0+7x0 | 0 | Power Series Ring in x over Finite Field of size 7
+7x0==7x1 | False | bool
+7x0!=7x1 | True | bool
+7x0+7x1 | 1 | Power Series Ring in x over Finite Field of size 7
+7x0==8t | False | bool
+7x0!=8t | True | bool
+7x0+8t | TypeError
+7x1==7x | False | bool
+7x1!=7x | True | bool
+7x1+7x | 1 + x | Power Series Ring in x over Finite Field of size 7
+7x1==Zx | False | bool
+7x1!=Zx | True | bool
+7x1+Zx | 1 + x | Power Series Ring in x over Finite Field of size 7
+7x1==Qx | False | bool
+7x1!=Qx | True | bool
+7x1+Qx | TypeError
+7x1==7t | False | bool
+7x1!=7t | True | bool
+7x1+7t | TypeError
+7x1==Zt | False | bool
+7x1!=Zt | True | bool
+7x1+Zt | TypeError
+7x1==Qt | False | bool
+7x1!=Qt | True | bool
+7x1+Qt | TypeError
+7x1==6t | False | bool
+7x1!=6t | True | bool
+7x1+6t | TypeError
+7x1==L7x | False | bool
+7x1!=L7x | True | bool
+7x1+L7x | 1 + x | Laurent Series Ring in x over Finite Field of size 7
+7x1==Lt | False | bool
+7x1!=Lt | True | bool
+7x1+Lt | TypeError
+7x1==p7t | False | bool
+7x1!=p7t | True | bool
+7x1+p7t | TypeError
+7x1==pZt | False | bool
+7x1!=pZt | True | bool
+7x1+pZt | TypeError
+7x1==Z0 | False | bool
+7x1!=Z0 | True | bool
+7x1+Z0 | TypeError
+7x1==7x0 | False | bool
+7x1!=7x0 | True | bool
+7x1+7x0 | 1 | Power Series Ring in x over Finite Field of size 7
+7x1==7x1 | True | bool
+7x1!=7x1 | False | bool
+7x1+7x1 | 2 | Power Series Ring in x over Finite Field of size 7
+7x1==8t | False | bool
+7x1!=8t | True | bool
+7x1+8t | TypeError
+8t==7x | False | bool
+8t!=7x | True | bool
+8t+7x | TypeError
+8t==Zx | False | bool
+8t!=Zx | True | bool
+8t+Zx | TypeError
+8t==Qx | False | bool
+8t!=Qx | True | bool
+8t+Qx | TypeError
+8t==7t | True | bool
+8t!=7t | False | bool
+8t+7t | 2*t | Power Series Ring in t over Finite Field of size 7
+8t==Zt | False | bool
+8t!=Zt | True | bool
+8t+Zt | 9*t | Power Series Ring in t over Integer Ring
+8t==Qt | False | bool
+8t!=Qt | True | bool
+8t+Qt | 9*t | Power Series Ring in t over Rational Field
+8t==6t | False | bool
+8t!=6t | True | bool
+8t+6t | 3*t | Power Series Ring in t over Ring of integers modulo 6
+8t==L7x | False | bool
+8t!=L7x | True | bool
+8t+L7x | TypeError
+8t==Lt | False | bool
+8t!=Lt | True | bool
+8t+Lt | 9*t | Laurent Series Ring in t over Rational Field
+8t==p7t | True | bool
+8t!=p7t | False | bool
+8t+p7t | 2*t | Power Series Ring in t over Finite Field of size 7
+8t==pZt | False | bool
+8t!=pZt | True | bool
+8t+pZt | 9*t | Power Series Ring in t over Integer Ring
+8t==Z0 | False | bool
+8t!=Z0 | True | bool
+8t+Z0 | 8*t | Power Series Ring in t over Integer Ring
+8t==7x0 | False | bool
+8t!=7x0 | True | bool
+8t+7x0 | TypeError
+8t==7x1 | False | bool
+8t!=7x1 | True | bool
+8t+7x1 | TypeError
+8t==8t | True | bool
+8t!=8t | False | bool
+8t+8t | 16*t | Power Series Ring in t over Integer Ring
+fields 16w==16w | True | bool
+fields 16w+16w | 0 | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w*16w | w4*t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w(16w) | t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w==4w | True | bool
+fields 16w+4w | 0 | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w*4w | (w4^2 + w4)*t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w(4w) | t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w==16a | False | bool
+fields 16w+16a | TypeError
+fields 16w*16a | TypeError
+fields 16w(16a) | TypeError
+fields 16w==4a | False | bool
+fields 16w+4a | TypeError
+fields 16w*4a | TypeError
+fields 16w(4a) | TypeError
+fields 16w==2 | True | bool
+fields 16w+2 | 0 | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w*2 | t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w(2) | t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 16w==64w | True | bool
+fields 16w+64w | 0 | Power Series Ring in t over Finite Field in w12 of size 2^12
+fields 16w*64w | (w12^9 + w12^5 + w12^4 + w12^2 + w12)*t | Power Series Ring in t over Finite Field in w12 of size 2^12
+fields 16w(64w) | t | Power Series Ring in t over Finite Field in w12 of size 2^12
+fields 16w==49a | False | bool
+fields 16w+49a | TypeError
+fields 16w*49a | TypeError
+fields 16w(49a) | TypeError
+fields 4w==16w | True | bool
+fields 4w+16w | 0 | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 4w*16w | w4*t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 4w(16w) | t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 4w==4w | True | bool
+fields 4w+4w | 0 | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 4w*4w | w2*t | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 4w(4w) | t | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 4w==16a | False | bool
+fields 4w+16a | TypeError
+fields 4w*16a | TypeError
+fields 4w(16a) | TypeError
+fields 4w==4a | False | bool
+fields 4w+4a | TypeError
+fields 4w*4a | TypeError
+fields 4w(4a) | TypeError
+fields 4w==2 | True | bool
+fields 4w+2 | 0 | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 4w*2 | t | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 4w(2) | t | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 4w==64w | True | bool
+fields 4w+64w | 0 | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 4w*64w | w6*t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 4w(64w) | t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 4w==49a | False | bool
+fields 4w+49a | TypeError
+fields 4w*49a | TypeError
+fields 4w(49a) | TypeError
+fields 16a==16w | False | bool
+fields 16a+16w | TypeError
+fields 16a*16w | TypeError
+fields 16a(16w) | TypeError
+fields 16a==4w | False | bool
+fields 16a+4w | TypeError
+fields 16a*4w | TypeError
+fields 16a(4w) | TypeError
+fields 16a==16a | True | bool
+fields 16a+16a | 0 | Power Series Ring in t over Finite Field in a of size 2^4
+fields 16a*16a | a*t | Power Series Ring in t over Finite Field in a of size 2^4
+fields 16a(16a) | t | Power Series Ring in t over Finite Field in a of size 2^4
+fields 16a==4a | False | bool
+fields 16a+4a | TypeError
+fields 16a*4a | TypeError
+fields 16a(4a) | TypeError
+fields 16a==2 | True | bool
+fields 16a+2 | 0 | Power Series Ring in t over Finite Field in a of size 2^4
+fields 16a*2 | t | Power Series Ring in t over Finite Field in a of size 2^4
+fields 16a(2) | t | Power Series Ring in t over Finite Field in a of size 2^4
+fields 16a==64w | False | bool
+fields 16a+64w | TypeError
+fields 16a*64w | TypeError
+fields 16a(64w) | TypeError
+fields 16a==49a | False | bool
+fields 16a+49a | TypeError
+fields 16a*49a | TypeError
+fields 16a(49a) | TypeError
+fields 4a==16w | False | bool
+fields 4a+16w | TypeError
+fields 4a*16w | TypeError
+fields 4a(16w) | TypeError
+fields 4a==4w | False | bool
+fields 4a+4w | TypeError
+fields 4a*4w | TypeError
+fields 4a(4w) | TypeError
+fields 4a==16a | False | bool
+fields 4a+16a | TypeError
+fields 4a*16a | TypeError
+fields 4a(16a) | TypeError
+fields 4a==4a | True | bool
+fields 4a+4a | 0 | Power Series Ring in t over Finite Field in a of size 2^2
+fields 4a*4a | a*t | Power Series Ring in t over Finite Field in a of size 2^2
+fields 4a(4a) | t | Power Series Ring in t over Finite Field in a of size 2^2
+fields 4a==2 | True | bool
+fields 4a+2 | 0 | Power Series Ring in t over Finite Field in a of size 2^2
+fields 4a*2 | t | Power Series Ring in t over Finite Field in a of size 2^2
+fields 4a(2) | t | Power Series Ring in t over Finite Field in a of size 2^2
+fields 4a==64w | False | bool
+fields 4a+64w | TypeError
+fields 4a*64w | TypeError
+fields 4a(64w) | TypeError
+fields 4a==49a | False | bool
+fields 4a+49a | TypeError
+fields 4a*49a | TypeError
+fields 4a(49a) | TypeError
+fields 2==16w | True | bool
+fields 2+16w | 0 | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 2*16w | w4*t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 2(16w) | t | Power Series Ring in t over Finite Field in w4 of size 2^4
+fields 2==4w | True | bool
+fields 2+4w | 0 | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 2*4w | w2*t | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 2(4w) | t | Power Series Ring in t over Finite Field in w2 of size 2^2
+fields 2==16a | True | bool
+fields 2+16a | 0 | Power Series Ring in t over Finite Field in a of size 2^4
+fields 2*16a | a*t | Power Series Ring in t over Finite Field in a of size 2^4
+fields 2(16a) | t | Power Series Ring in t over Finite Field in a of size 2^4
+fields 2==4a | True | bool
+fields 2+4a | 0 | Power Series Ring in t over Finite Field in a of size 2^2
+fields 2*4a | a*t | Power Series Ring in t over Finite Field in a of size 2^2
+fields 2(4a) | t | Power Series Ring in t over Finite Field in a of size 2^2
+fields 2==2 | True | bool
+fields 2+2 | 0 | Power Series Ring in t over Finite Field of size 2
+fields 2*2 | t | Power Series Ring in t over Finite Field of size 2
+fields 2(2) | t | Power Series Ring in t over Finite Field of size 2
+fields 2==64w | True | bool
+fields 2+64w | 0 | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 2*64w | w6*t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 2(64w) | t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 2==49a | False | bool
+fields 2+49a | TypeError
+fields 2*49a | TypeError
+fields 2(49a) | TypeError
+fields 64w==16w | True | bool
+fields 64w+16w | 0 | Power Series Ring in t over Finite Field in w12 of size 2^12
+fields 64w*16w | (w12^10 + w12^9 + w12^8 + w12^4 + w12^3 + w12^2)*t | Power Series Ring in t over Finite Field in w12 of size 2^12
+fields 64w(16w) | t | Power Series Ring in t over Finite Field in w12 of size 2^12
+fields 64w==4w | True | bool
+fields 64w+4w | 0 | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w*4w | (w6^3 + w6^2 + w6)*t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w(4w) | t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w==16a | False | bool
+fields 64w+16a | TypeError
+fields 64w*16a | TypeError
+fields 64w(16a) | TypeError
+fields 64w==4a | False | bool
+fields 64w+4a | TypeError
+fields 64w*4a | TypeError
+fields 64w(4a) | TypeError
+fields 64w==2 | True | bool
+fields 64w+2 | 0 | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w*2 | t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w(2) | t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w==64w | True | bool
+fields 64w+64w | 0 | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w*64w | w6*t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w(64w) | t | Power Series Ring in t over Finite Field in w6 of size 2^6
+fields 64w==49a | False | bool
+fields 64w+49a | TypeError
+fields 64w*49a | TypeError
+fields 64w(49a) | TypeError
+fields 49a==16w | False | bool
+fields 49a+16w | TypeError
+fields 49a*16w | TypeError
+fields 49a(16w) | TypeError
+fields 49a==4w | False | bool
+fields 49a+4w | TypeError
+fields 49a*4w | TypeError
+fields 49a(4w) | TypeError
+fields 49a==16a | False | bool
+fields 49a+16a | TypeError
+fields 49a*16a | TypeError
+fields 49a(16a) | TypeError
+fields 49a==4a | False | bool
+fields 49a+4a | TypeError
+fields 49a*4a | TypeError
+fields 49a(4a) | TypeError
+fields 49a==2 | False | bool
+fields 49a+2 | TypeError
+fields 49a*2 | TypeError
+fields 49a(2) | TypeError
+fields 49a==64w | False | bool
+fields 49a+64w | TypeError
+fields 49a*64w | TypeError
+fields 49a(64w) | TypeError
+fields 49a==49a | True | bool
+fields 49a+49a | 2*t | Power Series Ring in t over Finite Field in a of size 7^2
+fields 49a*49a | a*t | Power Series Ring in t over Finite Field in a of size 7^2
+fields 49a(49a) | t | Power Series Ring in t over Finite Field in a of size 7^2
+h==Z1 | False | bool
+Z1==h | False | bool
+h!=Z1 | True | bool
+Z1!=h | True | bool
+h+Z1 | TypeError
+Z1+h | TypeError
+h-Z1 | TypeError
+Z1-h | TypeError
+h*Z1 | TypeError
+Z1*h | TypeError
+h/Z1 | TypeError
+Z1/h | TypeError
+h==Z6 | False | bool
+Z6==h | False | bool
+h!=Z6 | True | bool
+Z6!=h | True | bool
+h+Z6 | t | Power Series Ring in t over Ring of integers modulo 6
+Z6+h | t | Power Series Ring in t over Ring of integers modulo 6
+h-Z6 | t | Power Series Ring in t over Ring of integers modulo 6
+Z6-h | 5*t | Power Series Ring in t over Ring of integers modulo 6
+h*Z6 | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z6*h | 0 | Power Series Ring in t over Ring of integers modulo 6
+h/Z6 | ZeroDivisionError
+Z6/h | 0 | Power Series Ring in t over Ring of integers modulo 6
+h==7_0 | False | bool
+7_0==h | False | bool
+h!=7_0 | True | bool
+7_0!=h | True | bool
+h+7_0 | TypeError
+7_0+h | TypeError
+h-7_0 | TypeError
+7_0-h | TypeError
+h*7_0 | TypeError
+7_0*h | TypeError
+h/7_0 | TypeError
+7_0/h | TypeError
+h==7_3 | False | bool
+7_3==h | False | bool
+h!=7_3 | True | bool
+7_3!=h | True | bool
+h+7_3 | TypeError
+7_3+h | TypeError
+h-7_3 | TypeError
+7_3-h | TypeError
+h*7_3 | TypeError
+7_3*h | TypeError
+h/7_3 | TypeError
+7_3/h | TypeError
+h==Z3_1 | False | bool
+Z3_1==h | False | bool
+h!=Z3_1 | True | bool
+Z3_1!=h | True | bool
+h+Z3_1 | 1 + t | Power Series Ring in t over Finite Field of size 3
+Z3_1+h | 1 + t | Power Series Ring in t over Finite Field of size 3
+h-Z3_1 | 2 + t | Power Series Ring in t over Finite Field of size 3
+Z3_1-h | 1 + 2*t | Power Series Ring in t over Finite Field of size 3
+h*Z3_1 | t | Power Series Ring in t over Finite Field of size 3
+Z3_1*h | t | Power Series Ring in t over Finite Field of size 3
+h/Z3_1 | t | Power Series Ring in t over Finite Field of size 3
+Z3_1/h | t^-1 | Laurent Series Ring in t over Finite Field of size 3
+h==int0 | False | bool
+int0==h | False | bool
+h!=int0 | True | bool
+int0!=h | True | bool
+h+int0 | t | Power Series Ring in t over Ring of integers modulo 6
+int0+h | t | Power Series Ring in t over Ring of integers modulo 6
+h-int0 | t | Power Series Ring in t over Ring of integers modulo 6
+int0-h | 5*t | Power Series Ring in t over Ring of integers modulo 6
+h*int0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+int0*h | 0 | Power Series Ring in t over Ring of integers modulo 6
+h/int0 | ZeroDivisionError
+int0/h | 0 | Power Series Ring in t over Ring of integers modulo 6
+h==1/2 | False | bool
+1/2==h | False | bool
+h!=1/2 | True | bool
+1/2!=h | True | bool
+h+1/2 | TypeError
+1/2+h | TypeError
+h-1/2 | TypeError
+1/2-h | TypeError
+h*1/2 | TypeError
+1/2*h | TypeError
+h/1/2 | TypeError
+1/2/h | TypeError
+h==Z12 | False | bool
+Z12==h | False | bool
+h!=Z12 | True | bool
+Z12!=h | True | bool
+h+Z12 | 3 + t | Power Series Ring in t over Ring of integers modulo 6
+Z12+h | 3 + t | Power Series Ring in t over Ring of integers modulo 6
+h-Z12 | 3 + t | Power Series Ring in t over Ring of integers modulo 6
+Z12-h | 3 + 5*t | Power Series Ring in t over Ring of integers modulo 6
+h*Z12 | 3*t | Power Series Ring in t over Ring of integers modulo 6
+Z12*h | 3*t | Power Series Ring in t over Ring of integers modulo 6
+h/Z12 | ValueError
+Z12/h | 3*t^-1 | Laurent Series Ring in t over Ring of integers modulo 6
+h==49a | False | bool
+49a==h | False | bool
+h!=49a | True | bool
+49a!=h | True | bool
+h+49a | TypeError
+49a+h | TypeError
+h-49a | TypeError
+49a-h | TypeError
+h*49a | TypeError
+49a*h | TypeError
+h/49a | TypeError
+49a/h | TypeError
+h==None | False | bool
+None==h | False | bool
+h!=None | True | bool
+None!=h | True | bool
+h+None | TypeError
+None+h | TypeError
+h-None | TypeError
+None-h | TypeError
+h*None | TypeError
+None*h | TypeError
+h/None | TypeError
+None/h | TypeError
+h==str | False | bool
+str==h | False | bool
+h!=str | True | bool
+str!=h | True | bool
+h+str | TypeError
+str+h | TypeError
+h-str | TypeError
+str-h | TypeError
+h*str | TypeError
+str*h | TypeError
+h/str | TypeError
+str/h | TypeError
+h==list | False | bool
+list==h | False | bool
+h!=list | True | bool
+list!=h | True | bool
+h+list | TypeError
+list+h | TypeError
+h-list | TypeError
+list-h | TypeError
+h*list | TypeError
+list*h | TypeError
+h/list | TypeError
+list/h | TypeError
+h0==Z1 | False | bool
+Z1==h0 | False | bool
+h0!=Z1 | True | bool
+Z1!=h0 | True | bool
+h0+Z1 | TypeError
+Z1+h0 | TypeError
+h0-Z1 | TypeError
+Z1-h0 | TypeError
+h0*Z1 | TypeError
+Z1*h0 | TypeError
+h0/Z1 | TypeError
+Z1/h0 | TypeError
+h0==Z6 | True | bool
+Z6==h0 | True | bool
+h0!=Z6 | False | bool
+Z6!=h0 | False | bool
+h0+Z6 | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z6+h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0-Z6 | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z6-h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0*Z6 | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z6*h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0/Z6 | ZeroDivisionError
+Z6/h0 | ZeroDivisionError
+h0==7_0 | False | bool
+7_0==h0 | False | bool
+h0!=7_0 | True | bool
+7_0!=h0 | True | bool
+h0+7_0 | TypeError
+7_0+h0 | TypeError
+h0-7_0 | TypeError
+7_0-h0 | TypeError
+h0*7_0 | TypeError
+7_0*h0 | TypeError
+h0/7_0 | TypeError
+7_0/h0 | TypeError
+h0==7_3 | False | bool
+7_3==h0 | False | bool
+h0!=7_3 | True | bool
+7_3!=h0 | True | bool
+h0+7_3 | TypeError
+7_3+h0 | TypeError
+h0-7_3 | TypeError
+7_3-h0 | TypeError
+h0*7_3 | TypeError
+7_3*h0 | TypeError
+h0/7_3 | TypeError
+7_3/h0 | TypeError
+h0==Z3_1 | False | bool
+Z3_1==h0 | False | bool
+h0!=Z3_1 | True | bool
+Z3_1!=h0 | True | bool
+h0+Z3_1 | 1 | Power Series Ring in t over Finite Field of size 3
+Z3_1+h0 | 1 | Power Series Ring in t over Finite Field of size 3
+h0-Z3_1 | 2 | Power Series Ring in t over Finite Field of size 3
+Z3_1-h0 | 1 | Power Series Ring in t over Finite Field of size 3
+h0*Z3_1 | 0 | Power Series Ring in t over Finite Field of size 3
+Z3_1*h0 | 0 | Power Series Ring in t over Finite Field of size 3
+h0/Z3_1 | 0 | Power Series Ring in t over Finite Field of size 3
+Z3_1/h0 | ZeroDivisionError
+h0==int0 | True | bool
+int0==h0 | True | bool
+h0!=int0 | False | bool
+int0!=h0 | False | bool
+h0+int0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+int0+h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0-int0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+int0-h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0*int0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+int0*h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0/int0 | ZeroDivisionError
+int0/h0 | ZeroDivisionError
+h0==1/2 | False | bool
+1/2==h0 | False | bool
+h0!=1/2 | True | bool
+1/2!=h0 | True | bool
+h0+1/2 | TypeError
+1/2+h0 | TypeError
+h0-1/2 | TypeError
+1/2-h0 | TypeError
+h0*1/2 | TypeError
+1/2*h0 | TypeError
+h0/1/2 | TypeError
+1/2/h0 | TypeError
+h0==Z12 | False | bool
+Z12==h0 | False | bool
+h0!=Z12 | True | bool
+Z12!=h0 | True | bool
+h0+Z12 | 3 | Power Series Ring in t over Ring of integers modulo 6
+Z12+h0 | 3 | Power Series Ring in t over Ring of integers modulo 6
+h0-Z12 | 3 | Power Series Ring in t over Ring of integers modulo 6
+Z12-h0 | 3 | Power Series Ring in t over Ring of integers modulo 6
+h0*Z12 | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z12*h0 | 0 | Power Series Ring in t over Ring of integers modulo 6
+h0/Z12 | ValueError
+Z12/h0 | ZeroDivisionError
+h0==49a | False | bool
+49a==h0 | False | bool
+h0!=49a | True | bool
+49a!=h0 | True | bool
+h0+49a | TypeError
+49a+h0 | TypeError
+h0-49a | TypeError
+49a-h0 | TypeError
+h0*49a | TypeError
+49a*h0 | TypeError
+h0/49a | TypeError
+49a/h0 | TypeError
+h0==None | False | bool
+None==h0 | False | bool
+h0!=None | True | bool
+None!=h0 | True | bool
+h0+None | TypeError
+None+h0 | TypeError
+h0-None | TypeError
+None-h0 | TypeError
+h0*None | TypeError
+None*h0 | TypeError
+h0/None | TypeError
+None/h0 | TypeError
+h0==str | False | bool
+str==h0 | False | bool
+h0!=str | True | bool
+str!=h0 | True | bool
+h0+str | TypeError
+str+h0 | TypeError
+h0-str | TypeError
+str-h0 | TypeError
+h0*str | TypeError
+str*h0 | TypeError
+h0/str | TypeError
+str/h0 | TypeError
+h0==list | False | bool
+list==h0 | False | bool
+h0!=list | True | bool
+list!=h0 | True | bool
+h0+list | TypeError
+list+h0 | TypeError
+h0-list | TypeError
+list-h0 | TypeError
+h0*list | TypeError
+list*h0 | TypeError
+h0/list | TypeError
+list/h0 | TypeError
+s==Z1 | False | bool
+Z1==s | False | bool
+s!=Z1 | True | bool
+Z1!=s | True | bool
+s+Z1 | TypeError
+Z1+s | TypeError
+s-Z1 | TypeError
+Z1-s | TypeError
+s*Z1 | TypeError
+Z1*s | TypeError
+s/Z1 | TypeError
+Z1/s | TypeError
+s==Z6 | False | bool
+Z6==s | False | bool
+s!=Z6 | True | bool
+Z6!=s | True | bool
+s+Z6 | TypeError
+Z6+s | TypeError
+s-Z6 | TypeError
+Z6-s | TypeError
+s*Z6 | TypeError
+Z6*s | TypeError
+s/Z6 | TypeError
+Z6/s | TypeError
+s==7_0 | False | bool
+7_0==s | False | bool
+s!=7_0 | True | bool
+7_0!=s | True | bool
+s+7_0 | t | Power Series Ring in t over Finite Field of size 7
+7_0+s | t | Power Series Ring in t over Finite Field of size 7
+s-7_0 | t | Power Series Ring in t over Finite Field of size 7
+7_0-s | 6*t | Power Series Ring in t over Finite Field of size 7
+s*7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0*s | 0 | Power Series Ring in t over Finite Field of size 7
+s/7_0 | ZeroDivisionError
+7_0/s | 0 | Power Series Ring in t over Finite Field of size 7
+s==7_3 | False | bool
+7_3==s | False | bool
+s!=7_3 | True | bool
+7_3!=s | True | bool
+s+7_3 | 3 + t | Power Series Ring in t over Finite Field of size 7
+7_3+s | 3 + t | Power Series Ring in t over Finite Field of size 7
+s-7_3 | 4 + t | Power Series Ring in t over Finite Field of size 7
+7_3-s | 3 + 6*t | Power Series Ring in t over Finite Field of size 7
+s*7_3 | 3*t | Power Series Ring in t over Finite Field of size 7
+7_3*s | 3*t | Power Series Ring in t over Finite Field of size 7
+s/7_3 | 5*t | Power Series Ring in t over Finite Field of size 7
+7_3/s | 3*t^-1 | Laurent Series Ring in t over Finite Field of size 7
+s==Z3_1 | False | bool
+Z3_1==s | False | bool
+s!=Z3_1 | True | bool
+Z3_1!=s | True | bool
+s+Z3_1 | TypeError
+Z3_1+s | TypeError
+s-Z3_1 | TypeError
+Z3_1-s | TypeError
+s*Z3_1 | TypeError
+Z3_1*s | TypeError
+s/Z3_1 | TypeError
+Z3_1/s | TypeError
+s==int0 | False | bool
+int0==s | False | bool
+s!=int0 | True | bool
+int0!=s | True | bool
+s+int0 | t | Power Series Ring in t over Finite Field of size 7
+int0+s | t | Power Series Ring in t over Finite Field of size 7
+s-int0 | t | Power Series Ring in t over Finite Field of size 7
+int0-s | 6*t | Power Series Ring in t over Finite Field of size 7
+s*int0 | 0 | Power Series Ring in t over Finite Field of size 7
+int0*s | 0 | Power Series Ring in t over Finite Field of size 7
+s/int0 | ZeroDivisionError
+int0/s | 0 | Power Series Ring in t over Finite Field of size 7
+s==1/2 | False | bool
+1/2==s | False | bool
+s!=1/2 | True | bool
+1/2!=s | True | bool
+s+1/2 | TypeError
+1/2+s | TypeError
+s-1/2 | TypeError
+1/2-s | TypeError
+s*1/2 | TypeError
+1/2*s | TypeError
+s/1/2 | TypeError
+1/2/s | TypeError
+s==Z12 | False | bool
+Z12==s | False | bool
+s!=Z12 | True | bool
+Z12!=s | True | bool
+s+Z12 | TypeError
+Z12+s | TypeError
+s-Z12 | TypeError
+Z12-s | TypeError
+s*Z12 | TypeError
+Z12*s | TypeError
+s/Z12 | TypeError
+Z12/s | TypeError
+s==49a | False | bool
+49a==s | False | bool
+s!=49a | True | bool
+49a!=s | True | bool
+s+49a | a + t | Power Series Ring in t over Finite Field in a of size 7^2
+49a+s | a + t | Power Series Ring in t over Finite Field in a of size 7^2
+s-49a | 6*a + t | Power Series Ring in t over Finite Field in a of size 7^2
+49a-s | a + 6*t | Power Series Ring in t over Finite Field in a of size 7^2
+s*49a | a*t | Power Series Ring in t over Finite Field in a of size 7^2
+49a*s | a*t | Power Series Ring in t over Finite Field in a of size 7^2
+s/49a | (2*a + 5)*t | Power Series Ring in t over Finite Field in a of size 7^2
+49a/s | a*t^-1 | Laurent Series Ring in t over Finite Field in a of size 7^2
+s==None | False | bool
+None==s | False | bool
+s!=None | True | bool
+None!=s | True | bool
+s+None | TypeError
+None+s | TypeError
+s-None | TypeError
+None-s | TypeError
+s*None | TypeError
+None*s | TypeError
+s/None | TypeError
+None/s | TypeError
+s==str | False | bool
+str==s | False | bool
+s!=str | True | bool
+str!=s | True | bool
+s+str | TypeError
+str+s | TypeError
+s-str | TypeError
+str-s | TypeError
+s*str | TypeError
+str*s | TypeError
+s/str | TypeError
+str/s | TypeError
+s==list | False | bool
+list==s | False | bool
+s!=list | True | bool
+list!=s | True | bool
+s+list | TypeError
+list+s | TypeError
+s-list | TypeError
+list-s | TypeError
+s*list | TypeError
+list*s | TypeError
+s/list | TypeError
+list/s | TypeError
+s0==Z1 | False | bool
+Z1==s0 | False | bool
+s0!=Z1 | True | bool
+Z1!=s0 | True | bool
+s0+Z1 | TypeError
+Z1+s0 | TypeError
+s0-Z1 | TypeError
+Z1-s0 | TypeError
+s0*Z1 | TypeError
+Z1*s0 | TypeError
+s0/Z1 | TypeError
+Z1/s0 | TypeError
+s0==Z6 | False | bool
+Z6==s0 | False | bool
+s0!=Z6 | True | bool
+Z6!=s0 | True | bool
+s0+Z6 | TypeError
+Z6+s0 | TypeError
+s0-Z6 | TypeError
+Z6-s0 | TypeError
+s0*Z6 | TypeError
+Z6*s0 | TypeError
+s0/Z6 | TypeError
+Z6/s0 | TypeError
+s0==7_0 | True | bool
+7_0==s0 | True | bool
+s0!=7_0 | False | bool
+7_0!=s0 | False | bool
+s0+7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0+s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0-7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0-s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0*7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0*s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0/7_0 | ZeroDivisionError
+7_0/s0 | ZeroDivisionError
+s0==7_3 | False | bool
+7_3==s0 | False | bool
+s0!=7_3 | True | bool
+7_3!=s0 | True | bool
+s0+7_3 | 3 | Power Series Ring in t over Finite Field of size 7
+7_3+s0 | 3 | Power Series Ring in t over Finite Field of size 7
+s0-7_3 | 4 | Power Series Ring in t over Finite Field of size 7
+7_3-s0 | 3 | Power Series Ring in t over Finite Field of size 7
+s0*7_3 | 0 | Power Series Ring in t over Finite Field of size 7
+7_3*s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0/7_3 | 0 | Power Series Ring in t over Finite Field of size 7
+7_3/s0 | ZeroDivisionError
+s0==Z3_1 | False | bool
+Z3_1==s0 | False | bool
+s0!=Z3_1 | True | bool
+Z3_1!=s0 | True | bool
+s0+Z3_1 | TypeError
+Z3_1+s0 | TypeError
+s0-Z3_1 | TypeError
+Z3_1-s0 | TypeError
+s0*Z3_1 | TypeError
+Z3_1*s0 | TypeError
+s0/Z3_1 | TypeError
+Z3_1/s0 | TypeError
+s0==int0 | True | bool
+int0==s0 | True | bool
+s0!=int0 | False | bool
+int0!=s0 | False | bool
+s0+int0 | 0 | Power Series Ring in t over Finite Field of size 7
+int0+s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0-int0 | 0 | Power Series Ring in t over Finite Field of size 7
+int0-s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0*int0 | 0 | Power Series Ring in t over Finite Field of size 7
+int0*s0 | 0 | Power Series Ring in t over Finite Field of size 7
+s0/int0 | ZeroDivisionError
+int0/s0 | ZeroDivisionError
+s0==1/2 | False | bool
+1/2==s0 | False | bool
+s0!=1/2 | True | bool
+1/2!=s0 | True | bool
+s0+1/2 | TypeError
+1/2+s0 | TypeError
+s0-1/2 | TypeError
+1/2-s0 | TypeError
+s0*1/2 | TypeError
+1/2*s0 | TypeError
+s0/1/2 | TypeError
+1/2/s0 | TypeError
+s0==Z12 | False | bool
+Z12==s0 | False | bool
+s0!=Z12 | True | bool
+Z12!=s0 | True | bool
+s0+Z12 | TypeError
+Z12+s0 | TypeError
+s0-Z12 | TypeError
+Z12-s0 | TypeError
+s0*Z12 | TypeError
+Z12*s0 | TypeError
+s0/Z12 | TypeError
+Z12/s0 | TypeError
+s0==49a | False | bool
+49a==s0 | False | bool
+s0!=49a | True | bool
+49a!=s0 | True | bool
+s0+49a | a | Power Series Ring in t over Finite Field in a of size 7^2
+49a+s0 | a | Power Series Ring in t over Finite Field in a of size 7^2
+s0-49a | 6*a | Power Series Ring in t over Finite Field in a of size 7^2
+49a-s0 | a | Power Series Ring in t over Finite Field in a of size 7^2
+s0*49a | 0 | Power Series Ring in t over Finite Field in a of size 7^2
+49a*s0 | 0 | Power Series Ring in t over Finite Field in a of size 7^2
+s0/49a | 0 | Power Series Ring in t over Finite Field in a of size 7^2
+49a/s0 | ZeroDivisionError
+s0==None | False | bool
+None==s0 | False | bool
+s0!=None | True | bool
+None!=s0 | True | bool
+s0+None | TypeError
+None+s0 | TypeError
+s0-None | TypeError
+None-s0 | TypeError
+s0*None | TypeError
+None*s0 | TypeError
+s0/None | TypeError
+None/s0 | TypeError
+s0==str | False | bool
+str==s0 | False | bool
+s0!=str | True | bool
+str!=s0 | True | bool
+s0+str | TypeError
+str+s0 | TypeError
+s0-str | TypeError
+str-s0 | TypeError
+s0*str | TypeError
+str*s0 | TypeError
+s0/str | TypeError
+str/s0 | TypeError
+s0==list | False | bool
+list==s0 | False | bool
+s0!=list | True | bool
+list!=s0 | True | bool
+s0+list | TypeError
+list+s0 | TypeError
+s0-list | TypeError
+list-s0 | TypeError
+s0*list | TypeError
+list*s0 | TypeError
+s0/list | TypeError
+list/s0 | TypeError
+q==Z1 | False | bool
+Z1==q | False | bool
+q!=Z1 | True | bool
+Z1!=q | True | bool
+q+Z1 | TypeError
+Z1+q | TypeError
+q-Z1 | TypeError
+Z1-q | TypeError
+q*Z1 | TypeError
+Z1*q | TypeError
+q/Z1 | TypeError
+Z1/q | TypeError
+q==Z6 | False | bool
+Z6==q | False | bool
+q!=Z6 | True | bool
+Z6!=q | True | bool
+q+Z6 | TypeError
+Z6+q | TypeError
+q-Z6 | TypeError
+Z6-q | TypeError
+q*Z6 | TypeError
+Z6*q | TypeError
+q/Z6 | TypeError
+Z6/q | TypeError
+q==7_0 | False | bool
+7_0==q | False | bool
+q!=7_0 | True | bool
+7_0!=q | True | bool
+q+7_0 | TypeError
+7_0+q | TypeError
+q-7_0 | TypeError
+7_0-q | TypeError
+q*7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0*q | 0 | Power Series Ring in t over Finite Field of size 7
+q/7_0 | ZeroDivisionError
+7_0/q | TypeError
+q==7_3 | False | bool
+7_3==q | False | bool
+q!=7_3 | True | bool
+7_3!=q | True | bool
+q+7_3 | TypeError
+7_3+q | TypeError
+q-7_3 | TypeError
+7_3-q | TypeError
+q*7_3 | 3*t | Power Series Ring in t over Finite Field of size 7
+7_3*q | 3*t | Power Series Ring in t over Finite Field of size 7
+q/7_3 | 5*t | Power Series Ring in t over Finite Field of size 7
+7_3/q | TypeError
+q==Z3_1 | False | bool
+Z3_1==q | False | bool
+q!=Z3_1 | True | bool
+Z3_1!=q | True | bool
+q+Z3_1 | TypeError
+Z3_1+q | TypeError
+q-Z3_1 | TypeError
+Z3_1-q | TypeError
+q*Z3_1 | t | Power Series Ring in t over Finite Field of size 3
+Z3_1*q | t | Power Series Ring in t over Finite Field of size 3
+q/Z3_1 | t | Power Series Ring in t over Finite Field of size 3
+Z3_1/q | TypeError
+q==int0 | False | bool
+int0==q | False | bool
+q!=int0 | True | bool
+int0!=q | True | bool
+q+int0 | t | Power Series Ring in t over Rational Field
+int0+q | t | Power Series Ring in t over Rational Field
+q-int0 | t | Power Series Ring in t over Rational Field
+int0-q | -t | Power Series Ring in t over Rational Field
+q*int0 | 0 | Power Series Ring in t over Rational Field
+int0*q | 0 | Power Series Ring in t over Rational Field
+q/int0 | ZeroDivisionError
+int0/q | 0 | Power Series Ring in t over Rational Field
+q==1/2 | False | bool
+1/2==q | False | bool
+q!=1/2 | True | bool
+1/2!=q | True | bool
+q+1/2 | 1/2 + t | Power Series Ring in t over Rational Field
+1/2+q | 1/2 + t | Power Series Ring in t over Rational Field
+q-1/2 | -1/2 + t | Power Series Ring in t over Rational Field
+1/2-q | 1/2 - t | Power Series Ring in t over Rational Field
+q*1/2 | 1/2*t | Power Series Ring in t over Rational Field
+1/2*q | 1/2*t | Power Series Ring in t over Rational Field
+q/1/2 | 2*t | Power Series Ring in t over Rational Field
+1/2/q | 1/2*t^-1 | Laurent Series Ring in t over Rational Field
+q==Z12 | False | bool
+Z12==q | False | bool
+q!=Z12 | True | bool
+Z12!=q | True | bool
+q+Z12 | TypeError
+Z12+q | TypeError
+q-Z12 | TypeError
+Z12-q | TypeError
+q*Z12 | TypeError
+Z12*q | TypeError
+q/Z12 | TypeError
+Z12/q | TypeError
+q==49a | False | bool
+49a==q | False | bool
+q!=49a | True | bool
+49a!=q | True | bool
+q+49a | TypeError
+49a+q | TypeError
+q-49a | TypeError
+49a-q | TypeError
+q*49a | a*t | Power Series Ring in t over Finite Field in a of size 7^2
+49a*q | a*t | Power Series Ring in t over Finite Field in a of size 7^2
+q/49a | (2*a + 5)*t | Power Series Ring in t over Finite Field in a of size 7^2
+49a/q | TypeError
+q==None | False | bool
+None==q | False | bool
+q!=None | True | bool
+None!=q | True | bool
+q+None | TypeError
+None+q | TypeError
+q-None | TypeError
+None-q | TypeError
+q*None | TypeError
+None*q | TypeError
+q/None | TypeError
+None/q | TypeError
+q==str | False | bool
+str==q | False | bool
+q!=str | True | bool
+str!=q | True | bool
+q+str | TypeError
+str+q | TypeError
+q-str | TypeError
+str-q | TypeError
+q*str | TypeError
+str*q | TypeError
+q/str | TypeError
+str/q | TypeError
+q==list | False | bool
+list==q | False | bool
+q!=list | True | bool
+list!=q | True | bool
+q+list | TypeError
+list+q | TypeError
+q-list | TypeError
+list-q | TypeError
+q*list | TypeError
+list*q | TypeError
+q/list | TypeError
+list/q | TypeError
+q0==Z1 | False | bool
+Z1==q0 | False | bool
+q0!=Z1 | True | bool
+Z1!=q0 | True | bool
+q0+Z1 | TypeError
+Z1+q0 | TypeError
+q0-Z1 | TypeError
+Z1-q0 | TypeError
+q0*Z1 | TypeError
+Z1*q0 | TypeError
+q0/Z1 | TypeError
+Z1/q0 | TypeError
+q0==Z6 | False | bool
+Z6==q0 | False | bool
+q0!=Z6 | True | bool
+Z6!=q0 | True | bool
+q0+Z6 | TypeError
+Z6+q0 | TypeError
+q0-Z6 | TypeError
+Z6-q0 | TypeError
+q0*Z6 | TypeError
+Z6*q0 | TypeError
+q0/Z6 | TypeError
+Z6/q0 | TypeError
+q0==7_0 | False | bool
+7_0==q0 | False | bool
+q0!=7_0 | True | bool
+7_0!=q0 | True | bool
+q0+7_0 | TypeError
+7_0+q0 | TypeError
+q0-7_0 | TypeError
+7_0-q0 | TypeError
+q0*7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0*q0 | 0 | Power Series Ring in t over Finite Field of size 7
+q0/7_0 | ZeroDivisionError
+7_0/q0 | TypeError
+q0==7_3 | False | bool
+7_3==q0 | False | bool
+q0!=7_3 | True | bool
+7_3!=q0 | True | bool
+q0+7_3 | TypeError
+7_3+q0 | TypeError
+q0-7_3 | TypeError
+7_3-q0 | TypeError
+q0*7_3 | 0 | Power Series Ring in t over Finite Field of size 7
+7_3*q0 | 0 | Power Series Ring in t over Finite Field of size 7
+q0/7_3 | 0 | Power Series Ring in t over Finite Field of size 7
+7_3/q0 | TypeError
+q0==Z3_1 | False | bool
+Z3_1==q0 | False | bool
+q0!=Z3_1 | True | bool
+Z3_1!=q0 | True | bool
+q0+Z3_1 | TypeError
+Z3_1+q0 | TypeError
+q0-Z3_1 | TypeError
+Z3_1-q0 | TypeError
+q0*Z3_1 | 0 | Power Series Ring in t over Finite Field of size 3
+Z3_1*q0 | 0 | Power Series Ring in t over Finite Field of size 3
+q0/Z3_1 | 0 | Power Series Ring in t over Finite Field of size 3
+Z3_1/q0 | TypeError
+q0==int0 | True | bool
+int0==q0 | True | bool
+q0!=int0 | False | bool
+int0!=q0 | False | bool
+q0+int0 | 0 | Power Series Ring in t over Rational Field
+int0+q0 | 0 | Power Series Ring in t over Rational Field
+q0-int0 | 0 | Power Series Ring in t over Rational Field
+int0-q0 | 0 | Power Series Ring in t over Rational Field
+q0*int0 | 0 | Power Series Ring in t over Rational Field
+int0*q0 | 0 | Power Series Ring in t over Rational Field
+q0/int0 | ZeroDivisionError
+int0/q0 | ZeroDivisionError
+q0==1/2 | False | bool
+1/2==q0 | False | bool
+q0!=1/2 | True | bool
+1/2!=q0 | True | bool
+q0+1/2 | 1/2 | Power Series Ring in t over Rational Field
+1/2+q0 | 1/2 | Power Series Ring in t over Rational Field
+q0-1/2 | -1/2 | Power Series Ring in t over Rational Field
+1/2-q0 | 1/2 | Power Series Ring in t over Rational Field
+q0*1/2 | 0 | Power Series Ring in t over Rational Field
+1/2*q0 | 0 | Power Series Ring in t over Rational Field
+q0/1/2 | 0 | Power Series Ring in t over Rational Field
+1/2/q0 | ZeroDivisionError
+q0==Z12 | False | bool
+Z12==q0 | False | bool
+q0!=Z12 | True | bool
+Z12!=q0 | True | bool
+q0+Z12 | TypeError
+Z12+q0 | TypeError
+q0-Z12 | TypeError
+Z12-q0 | TypeError
+q0*Z12 | TypeError
+Z12*q0 | TypeError
+q0/Z12 | TypeError
+Z12/q0 | TypeError
+q0==49a | False | bool
+49a==q0 | False | bool
+q0!=49a | True | bool
+49a!=q0 | True | bool
+q0+49a | TypeError
+49a+q0 | TypeError
+q0-49a | TypeError
+49a-q0 | TypeError
+q0*49a | 0 | Power Series Ring in t over Finite Field in a of size 7^2
+49a*q0 | 0 | Power Series Ring in t over Finite Field in a of size 7^2
+q0/49a | 0 | Power Series Ring in t over Finite Field in a of size 7^2
+49a/q0 | TypeError
+q0==None | False | bool
+None==q0 | False | bool
+q0!=None | True | bool
+None!=q0 | True | bool
+q0+None | TypeError
+None+q0 | TypeError
+q0-None | TypeError
+None-q0 | TypeError
+q0*None | TypeError
+None*q0 | TypeError
+q0/None | TypeError
+None/q0 | TypeError
+q0==str | False | bool
+str==q0 | False | bool
+q0!=str | True | bool
+str!=q0 | True | bool
+q0+str | TypeError
+str+q0 | TypeError
+q0-str | TypeError
+str-q0 | TypeError
+q0*str | TypeError
+str*q0 | TypeError
+q0/str | TypeError
+str/q0 | TypeError
+q0==list | False | bool
+list==q0 | False | bool
+q0!=list | True | bool
+list!=q0 | True | bool
+q0+list | TypeError
+list+q0 | TypeError
+q0-list | TypeError
+list-q0 | TypeError
+q0*list | TypeError
+list*q0 | TypeError
+q0/list | TypeError
+list/q0 | TypeError
+r+3==Z1 | True | bool
+Z1==r+3 | True | bool
+r+3!=Z1 | False | bool
+Z1!=r+3 | False | bool
+r+3+Z1 | 0 | Power Series Ring in t over Ring of integers modulo 1
+Z1+r+3 | 0 | Power Series Ring in t over Ring of integers modulo 1
+r+3-Z1 | 0 | Power Series Ring in t over Ring of integers modulo 1
+Z1-r+3 | 0 | Power Series Ring in t over Ring of integers modulo 1
+r+3*Z1 | 0 | Power Series Ring in t over Ring of integers modulo 1
+Z1*r+3 | 0 | Power Series Ring in t over Ring of integers modulo 1
+r+3/Z1 | ZeroDivisionError
+Z1/r+3 | ZeroDivisionError
+r+3==Z6 | False | bool
+Z6==r+3 | False | bool
+r+3!=Z6 | True | bool
+Z6!=r+3 | True | bool
+r+3+Z6 | 3 + t | Power Series Ring in t over Ring of integers modulo 6
+Z6+r+3 | 3 + t | Power Series Ring in t over Ring of integers modulo 6
+r+3-Z6 | 3 + t | Power Series Ring in t over Ring of integers modulo 6
+Z6-r+3 | 3 + 5*t | Power Series Ring in t over Ring of integers modulo 6
+r+3*Z6 | 0 | Power Series Ring in t over Ring of integers modulo 6
+Z6*r+3 | 0 | Power Series Ring in t over Ring of integers modulo 6
+r+3/Z6 | ZeroDivisionError
+Z6/r+3 | ValueError
+r+3==7_0 | False | bool
+7_0==r+3 | False | bool
+r+3!=7_0 | True | bool
+7_0!=r+3 | True | bool
+r+3+7_0 | 3 + t | Power Series Ring in t over Finite Field of size 7
+7_0+r+3 | 3 + t | Power Series Ring in t over Finite Field of size 7
+r+3-7_0 | 3 + t | Power Series Ring in t over Finite Field of size 7
+7_0-r+3 | 4 + 6*t | Power Series Ring in t over Finite Field of size 7
+r+3*7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0*r+3 | 0 | Power Series Ring in t over Finite Field of size 7
+r+3/7_0 | ZeroDivisionError
+7_0/r+3 | 0 | Power Series Ring in t over Finite Field of size 7
+r+3==7_3 | False | bool
+7_3==r+3 | False | bool
+r+3!=7_3 | True | bool
+7_3!=r+3 | True | bool
+r+3+7_3 | 6 + t | Power Series Ring in t over Finite Field of size 7
+7_3+r+3 | 6 + t | Power Series Ring in t over Finite Field of size 7
+r+3-7_3 | t | Power Series Ring in t over Finite Field of size 7
+7_3-r+3 | 6*t | Power Series Ring in t over Finite Field of size 7
+r+3*7_3 | 2 + 3*t | Power Series Ring in t over Finite Field of size 7
+7_3*r+3 | 2 + 3*t | Power Series Ring in t over Finite Field of size 7
+r+3/7_3 | 1 + 5*t | Power Series Ring in t over Finite Field of size 7
+7_3/r+3 | 1 + 2*t + 4*t^2 + t^3 + 2*t^4 + 4*t^5 + t^6 + 2*t^7 + 4*t^8 + t^9 + 2*t^10 + 4*t^11 + t^12 + 2*t^13 + 4*t^14 + t^15 + 2*t^16 + 4*t^17 + t^18 + 2*t^19 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+r+3==Z3_1 | False | bool
+Z3_1==r+3 | False | bool
+r+3!=Z3_1 | True | bool
+Z3_1!=r+3 | True | bool
+r+3+Z3_1 | 1 + t | Power Series Ring in t over Finite Field of size 3
+Z3_1+r+3 | 1 + t | Power Series Ring in t over Finite Field of size 3
+r+3-Z3_1 | 2 + t | Power Series Ring in t over Finite Field of size 3
+Z3_1-r+3 | 1 + 2*t | Power Series Ring in t over Finite Field of size 3
+r+3*Z3_1 | t | Power Series Ring in t over Finite Field of size 3
+Z3_1*r+3 | t | Power Series Ring in t over Finite Field of size 3
+r+3/Z3_1 | t | Power Series Ring in t over Finite Field of size 3
+Z3_1/r+3 | t^-1 | Laurent Series Ring in t over Finite Field of size 3
+r+3==int0 | False | bool
+int0==r+3 | False | bool
+r+3!=int0 | True | bool
+int0!=r+3 | True | bool
+r+3+int0 | 3 + t | Power Series Ring in t over Integer Ring
+int0+r+3 | 3 + t | Power Series Ring in t over Integer Ring
+r+3-int0 | 3 + t | Power Series Ring in t over Integer Ring
+int0-r+3 | -3 - t | Power Series Ring in t over Integer Ring
+r+3*int0 | 0 | Power Series Ring in t over Integer Ring
+int0*r+3 | 0 | Power Series Ring in t over Integer Ring
+r+3/int0 | ZeroDivisionError
+int0/r+3 | ValueError
+r+3==1/2 | False | bool
+1/2==r+3 | False | bool
+r+3!=1/2 | True | bool
+1/2!=r+3 | True | bool
+r+3+1/2 | 7/2 + t | Power Series Ring in t over Rational Field
+1/2+r+3 | 7/2 + t | Power Series Ring in t over Rational Field
+r+3-1/2 | 5/2 + t | Power Series Ring in t over Rational Field
+1/2-r+3 | -5/2 - t | Power Series Ring in t over Rational Field
+r+3*1/2 | 3/2 + 1/2*t | Power Series Ring in t over Rational Field
+1/2*r+3 | 3/2 + 1/2*t | Power Series Ring in t over Rational Field
+r+3/1/2 | 6 + 2*t | Power Series Ring in t over Rational Field
+1/2/r+3 | 1/6 - 1/18*t + 1/54*t^2 - 1/162*t^3 + 1/486*t^4 - 1/1458*t^5 + 1/4374*t^6 - 1/13122*t^7 + 1/39366*t^8 - 1/118098*t^9 + 1/354294*t^10 - 1/1062882*t^11 + 1/3188646*t^12 - 1/9565938*t^13 + 1/28697814*t^14 - 1/86093442*t^15 + 1/258280326*t^16 - 1/774840978*t^17 + 1/2324522934*t^18 - 1/6973568802*t^19 + O(t^20) | Power Series Ring in t over Rational Field
+r+3==Z12 | False | bool
+Z12==r+3 | False | bool
+r+3!=Z12 | True | bool
+Z12!=r+3 | True | bool
+r+3+Z12 | 6 + t | Power Series Ring in t over Ring of integers modulo 12
+Z12+r+3 | 6 + t | Power Series Ring in t over Ring of integers modulo 12
+r+3-Z12 | t | Power Series Ring in t over Ring of integers modulo 12
+Z12-r+3 | 11*t | Power Series Ring in t over Ring of integers modulo 12
+r+3*Z12 | 9 + 3*t | Power Series Ring in t over Ring of integers modulo 12
+Z12*r+3 | 9 + 3*t | Power Series Ring in t over Ring of integers modulo 12
+r+3/Z12 | ValueError
+Z12/r+3 | ValueError
+r+3==49a | False | bool
+49a==r+3 | False | bool
+r+3!=49a | True | bool
+49a!=r+3 | True | bool
+r+3+49a | a + 3 + t | Power Series Ring in t over Finite Field in a of size 7^2
+49a+r+3 | a + 3 + t | Power Series Ring in t over Finite Field in a of size 7^2
+r+3-49a | 6*a + 3 + t | Power Series Ring in t over Finite Field in a of size 7^2
+49a-r+3 | a + 4 + 6*t | Power Series Ring in t over Finite Field in a of size 7^2
+r+3*49a | 3*a + a*t | Power Series Ring in t over Finite Field in a of size 7^2
+49a*r+3 | 3*a + a*t | Power Series Ring in t over Finite Field in a of size 7^2
+r+3/49a | 6*a + 1 + (2*a + 5)*t | Power Series Ring in t over Finite Field in a of size 7^2
+49a/r+3 | 5*a + 3*a*t + 6*a*t^2 + 5*a*t^3 + 3*a*t^4 + 6*a*t^5 + 5*a*t^6 + 3*a*t^7 + 6*a*t^8 + 5*a*t^9 + 3*a*t^10 + 6*a*t^11 + 5*a*t^12 + 3*a*t^13 + 6*a*t^14 + 5*a*t^15 + 3*a*t^16 + 6*a*t^17 + 5*a*t^18 + 3*a*t^19 + O(t^20) | Power Series Ring in t over Finite Field in a of size 7^2
+r+3==None | False | bool
+None==r+3 | False | bool
+r+3!=None | True | bool
+None!=r+3 | True | bool
+r+3+None | TypeError
+None+r+3 | TypeError
+r+3-None | TypeError
+None-r+3 | TypeError
+r+3*None | TypeError
+None*r+3 | TypeError
+r+3/None | TypeError
+None/r+3 | TypeError
+r+3==str | False | bool
+str==r+3 | False | bool
+r+3!=str | True | bool
+str!=r+3 | True | bool
+r+3+str | TypeError
+str+r+3 | TypeError
+r+3-str | TypeError
+str-r+3 | TypeError
+r+3*str | TypeError
+str*r+3 | TypeError
+r+3/str | TypeError
+str/r+3 | TypeError
+r+3==list | False | bool
+list==r+3 | False | bool
+r+3!=list | True | bool
+list!=r+3 | True | bool
+r+3+list | TypeError
+list+r+3 | TypeError
+r+3-list | TypeError
+list-r+3 | TypeError
+r+3*list | TypeError
+list*r+3 | TypeError
+r+3/list | TypeError
+list/r+3 | TypeError
+s0+3==Z1 | False | bool
+Z1==s0+3 | False | bool
+s0+3!=Z1 | True | bool
+Z1!=s0+3 | True | bool
+s0+3+Z1 | TypeError
+Z1+s0+3 | TypeError
+s0+3-Z1 | TypeError
+Z1-s0+3 | TypeError
+s0+3*Z1 | TypeError
+Z1*s0+3 | TypeError
+s0+3/Z1 | TypeError
+Z1/s0+3 | TypeError
+s0+3==Z6 | False | bool
+Z6==s0+3 | False | bool
+s0+3!=Z6 | True | bool
+Z6!=s0+3 | True | bool
+s0+3+Z6 | TypeError
+Z6+s0+3 | TypeError
+s0+3-Z6 | TypeError
+Z6-s0+3 | TypeError
+s0+3*Z6 | TypeError
+Z6*s0+3 | TypeError
+s0+3/Z6 | TypeError
+Z6/s0+3 | TypeError
+s0+3==7_0 | False | bool
+7_0==s0+3 | False | bool
+s0+3!=7_0 | True | bool
+7_0!=s0+3 | True | bool
+s0+3+7_0 | 3 | Power Series Ring in t over Finite Field of size 7
+7_0+s0+3 | 3 | Power Series Ring in t over Finite Field of size 7
+s0+3-7_0 | 3 | Power Series Ring in t over Finite Field of size 7
+7_0-s0+3 | 4 | Power Series Ring in t over Finite Field of size 7
+s0+3*7_0 | 0 | Power Series Ring in t over Finite Field of size 7
+7_0*s0+3 | 0 | Power Series Ring in t over Finite Field of size 7
+s0+3/7_0 | ZeroDivisionError
+7_0/s0+3 | 0 | Power Series Ring in t over Finite Field of size 7
+s0+3==7_3 | True | bool
+7_3==s0+3 | True | bool
+s0+3!=7_3 | False | bool
+7_3!=s0+3 | False | bool
+s0+3+7_3 | 6 | Power Series Ring in t over Finite Field of size 7
+7_3+s0+3 | 6 | Power Series Ring in t over Finite Field of size 7
+s0+3-7_3 | 0 | Power Series Ring in t over Finite Field of size 7
+7_3-s0+3 | 0 | Power Series Ring in t over Finite Field of size 7
+s0+3*7_3 | 2 | Power Series Ring in t over Finite Field of size 7
+7_3*s0+3 | 2 | Power Series Ring in t over Finite Field of size 7
+s0+3/7_3 | 1 | Power Series Ring in t over Finite Field of size 7
+7_3/s0+3 | 1 | Power Series Ring in t over Finite Field of size 7
+s0+3==Z3_1 | False | bool
+Z3_1==s0+3 | False | bool
+s0+3!=Z3_1 | True | bool
+Z3_1!=s0+3 | True | bool
+s0+3+Z3_1 | TypeError
+Z3_1+s0+3 | TypeError
+s0+3-Z3_1 | TypeError
+Z3_1-s0+3 | TypeError
+s0+3*Z3_1 | TypeError
+Z3_1*s0+3 | TypeError
+s0+3/Z3_1 | TypeError
+Z3_1/s0+3 | TypeError
+s0+3==int0 | False | bool
+int0==s0+3 | False | bool
+s0+3!=int0 | True | bool
+int0!=s0+3 | True | bool
+s0+3+int0 | 3 | Power Series Ring in t over Finite Field of size 7
+int0+s0+3 | 3 | Power Series Ring in t over Finite Field of size 7
+s0+3-int0 | 3 | Power Series Ring in t over Finite Field of size 7
+int0-s0+3 | 4 | Power Series Ring in t over Finite Field of size 7
+s0+3*int0 | 0 | Power Series Ring in t over Finite Field of size 7
+int0*s0+3 | 0 | Power Series Ring in t over Finite Field of size 7
+s0+3/int0 | ZeroDivisionError
+int0/s0+3 | 0 | Power Series Ring in t over Finite Field of size 7
+s0+3==1/2 | False | bool
+1/2==s0+3 | False | bool
+s0+3!=1/2 | True | bool
+1/2!=s0+3 | True | bool
+s0+3+1/2 | TypeError
+1/2+s0+3 | TypeError
+s0+3-1/2 | TypeError
+1/2-s0+3 | TypeError
+s0+3*1/2 | TypeError
+1/2*s0+3 | TypeError
+s0+3/1/2 | TypeError
+1/2/s0+3 | TypeError
+s0+3==Z12 | False | bool
+Z12==s0+3 | False | bool
+s0+3!=Z12 | True | bool
+Z12!=s0+3 | True | bool
+s0+3+Z12 | TypeError
+Z12+s0+3 | TypeError
+s0+3-Z12 | TypeError
+Z12-s0+3 | TypeError
+s0+3*Z12 | TypeError
+Z12*s0+3 | TypeError
+s0+3/Z12 | TypeError
+Z12/s0+3 | TypeError
+s0+3==49a | False | bool
+49a==s0+3 | False | bool
+s0+3!=49a | True | bool
+49a!=s0+3 | True | bool
+s0+3+49a | a + 3 | Power Series Ring in t over Finite Field in a of size 7^2
+49a+s0+3 | a + 3 | Power Series Ring in t over Finite Field in a of size 7^2
+s0+3-49a | 6*a + 3 | Power Series Ring in t over Finite Field in a of size 7^2
+49a-s0+3 | a + 4 | Power Series Ring in t over Finite Field in a of size 7^2
+s0+3*49a | 3*a | Power Series Ring in t over Finite Field in a of size 7^2
+49a*s0+3 | 3*a | Power Series Ring in t over Finite Field in a of size 7^2
+s0+3/49a | 6*a + 1 | Power Series Ring in t over Finite Field in a of size 7^2
+49a/s0+3 | 5*a | Power Series Ring in t over Finite Field in a of size 7^2
+s0+3==None | False | bool
+None==s0+3 | False | bool
+s0+3!=None | True | bool
+None!=s0+3 | True | bool
+s0+3+None | TypeError
+None+s0+3 | TypeError
+s0+3-None | TypeError
+None-s0+3 | TypeError
+s0+3*None | TypeError
+None*s0+3 | TypeError
+s0+3/None | TypeError
+None/s0+3 | TypeError
+s0+3==str | False | bool
+str==s0+3 | False | bool
+s0+3!=str | True | bool
+str!=s0+3 | True | bool
+s0+3+str | TypeError
+str+s0+3 | TypeError
+s0+3-str | TypeError
+str-s0+3 | TypeError
+s0+3*str | TypeError
+str*s0+3 | TypeError
+s0+3/str | TypeError
+str/s0+3 | TypeError
+s0+3==list | False | bool
+list==s0+3 | False | bool
+s0+3!=list | True | bool
+list!=s0+3 | True | bool
+s0+3+list | TypeError
+list+s0+3 | TypeError
+s0+3-list | TypeError
+list-s0+3 | TypeError
+s0+3*list | TypeError
+list*s0+3 | TypeError
+s0+3/list | TypeError
+list/s0+3 | TypeError
+7==0.000000000000000 | False | bool
+7==0.000000000000000 r | False | bool
+7!=0.000000000000000 | True | bool
+7!=0.000000000000000 r | True | bool
+7+0.000000000000000 | TypeError
+7+0.000000000000000 r | TypeError
+7-0.000000000000000 | TypeError
+7-0.000000000000000 r | TypeError
+7*0.000000000000000 | TypeError
+7*0.000000000000000 r | TypeError
+7/0.000000000000000 | TypeError
+7/0.000000000000000 r | TypeError
+6==0.000000000000000 | False | bool
+6==0.000000000000000 r | False | bool
+6!=0.000000000000000 | True | bool
+6!=0.000000000000000 r | True | bool
+6+0.000000000000000 | TypeError
+6+0.000000000000000 r | TypeError
+6-0.000000000000000 | TypeError
+6-0.000000000000000 r | TypeError
+6*0.000000000000000 | TypeError
+6*0.000000000000000 r | TypeError
+6/0.000000000000000 | TypeError
+6/0.000000000000000 r | TypeError
+7==1.50000000000000 | False | bool
+7==1.50000000000000 r | False | bool
+7!=1.50000000000000 | True | bool
+7!=1.50000000000000 r | True | bool
+7+1.50000000000000 | TypeError
+7+1.50000000000000 r | TypeError
+7-1.50000000000000 | TypeError
+7-1.50000000000000 r | TypeError
+7*1.50000000000000 | TypeError
+7*1.50000000000000 r | TypeError
+7/1.50000000000000 | TypeError
+7/1.50000000000000 r | TypeError
+6==1.50000000000000 | False | bool
+6==1.50000000000000 r | False | bool
+6!=1.50000000000000 | True | bool
+6!=1.50000000000000 r | True | bool
+6+1.50000000000000 | TypeError
+6+1.50000000000000 r | TypeError
+6-1.50000000000000 | TypeError
+6-1.50000000000000 r | TypeError
+6*1.50000000000000 | TypeError
+6*1.50000000000000 r | TypeError
+6/1.50000000000000 | TypeError
+6/1.50000000000000 r | TypeError
+7==2.0 | False | bool
+7==2.0 r | False | bool
+7!=2.0 | True | bool
+7!=2.0 r | True | bool
+7+2.0 | TypeError
+7+2.0 r | TypeError
+7-2.0 | TypeError
+7-2.0 r | TypeError
+7*2.0 | TypeError
+7*2.0 r | TypeError
+7/2.0 | TypeError
+7/2.0 r | TypeError
+6==2.0 | False | bool
+6==2.0 r | False | bool
+6!=2.0 | True | bool
+6!=2.0 r | True | bool
+6+2.0 | TypeError
+6+2.0 r | TypeError
+6-2.0 | TypeError
+6-2.0 r | TypeError
+6*2.0 | TypeError
+6*2.0 r | TypeError
+6/2.0 | TypeError
+6/2.0 r | TypeError
+7==u | False | bool
+7==u r | False | bool
+7!=u | True | bool
+7!=u r | True | bool
+7+u | TypeError
+7+u r | TypeError
+7-u | TypeError
+7-u r | TypeError
+7*u | TypeError
+7*u r | TypeError
+7/u | TypeError
+7/u r | TypeError
+6==u | False | bool
+6==u r | False | bool
+6!=u | True | bool
+6!=u r | True | bool
+6+u | TypeError
+6+u r | TypeError
+6-u | TypeError
+6-u r | TypeError
+6*u | TypeError
+6*u r | TypeError
+6/u | TypeError
+6/u r | TypeError
+(1+q)(0s) | TypeError
+(1+q)(r) | 1 + t | Power Series Ring in t over Rational Field
+(1+q)(s) | TypeError
+(1+q)(q) | 1 + t | Power Series Ring in t over Rational Field
+(1+q)(7_3) | TypeError
+(1+q)(z) | TypeError
+(1+q)(y) | t + 1 | Univariate Polynomial Ring in t over Rational Field
+(1+q)(y+1) | t + 2 | Univariate Polynomial Ring in t over Rational Field
+(1+q)(1+r+O(r^3)) | 2 + t + O(t^3) | Power Series Ring in t over Rational Field
+(1+q)(1+q+O(q^3)) | 2 + t + O(t^3) | Power Series Ring in t over Rational Field
+(1+q)(r+O(r^3)) | 1 + t + O(t^3) | Power Series Ring in t over Rational Field
+(1+q)(1/2) | 3/2 | Rational Field
+(1+q)(v) | 1 + t | Laurent Series Ring in t over Rational Field
+(1+q)(h) | TypeError
+(1+q)(2h) | TypeError
+(1+q)(Z6_2) | TypeError
+(1+q)(Qt) | t + 1 | Univariate Polynomial Ring in t over Rational Field
+(1+q)(49a) | TypeError
+(1+q)(49t) | TypeError
+(1+s)(0s) | 1 | Power Series Ring in t over Finite Field of size 7
+(1+s)(r) | 1 + t | Power Series Ring in t over Finite Field of size 7
+(1+s)(s) | 1 + t | Power Series Ring in t over Finite Field of size 7
+(1+s)(q) | TypeError
+(1+s)(7_3) | 4 | Finite Field of size 7
+(1+s)(z) | t + 1 | Univariate Polynomial Ring in t over Finite Field of size 7
+(1+s)(y) | t + 1 | Univariate Polynomial Ring in t over Finite Field of size 7
+(1+s)(y+1) | t + 2 | Univariate Polynomial Ring in t over Finite Field of size 7
+(1+s)(1+r+O(r^3)) | 2 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s)(1+q+O(q^3)) | TypeError
+(1+s)(r+O(r^3)) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s)(1/2) | TypeError
+(1+s)(v) | TypeError
+(1+s)(h) | TypeError
+(1+s)(2h) | TypeError
+(1+s)(Z6_2) | TypeError
+(1+s)(Qt) | TypeError
+(1+s)(49a) | a + 1 | Finite Field in a of size 7^2
+(1+s)(49t) | t + 1 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(1+s+O(s^3))(0s) | 1 | Finite Field of size 7
+(1+s+O(s^3))(r) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s+O(s^3))(s) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s+O(s^3))(q) | ValueError
+(1+s+O(s^3))(7_3) | ValueError
+(1+s+O(s^3))(z) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s+O(s^3))(y) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s+O(s^3))(y+1) | ValueError
+(1+s+O(s^3))(1+r+O(r^3)) | ValueError
+(1+s+O(s^3))(1+q+O(q^3)) | ValueError
+(1+s+O(s^3))(r+O(r^3)) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1+s+O(s^3))(1/2) | ValueError
+(1+s+O(s^3))(v) | ValueError
+(1+s+O(s^3))(h) | ValueError
+(1+s+O(s^3))(2h) | ValueError
+(1+s+O(s^3))(Z6_2) | ValueError
+(1+s+O(s^3))(Qt) | ValueError
+(1+s+O(s^3))(49a) | ValueError
+(1+s+O(s^3))(49t) | 1 + t + O(t^3) | Power Series Ring in t over Finite Field in a of size 7^2
+(1+r)(0s) | 1 | Power Series Ring in t over Finite Field of size 7
+(1+r)(r) | 1 + t | Power Series Ring in t over Integer Ring
+(1+r)(s) | 1 + t | Power Series Ring in t over Finite Field of size 7
+(1+r)(q) | 1 + t | Power Series Ring in t over Rational Field
+(1+r)(7_3) | 4 | Finite Field of size 7
+(1+r)(z) | t + 1 | Univariate Polynomial Ring in t over Finite Field of size 7
+(1+r)(y) | t + 1 | Univariate Polynomial Ring in t over Integer Ring
+(1+r)(y+1) | t + 2 | Univariate Polynomial Ring in t over Integer Ring
+(1+r)(1+r+O(r^3)) | 2 + t + O(t^3) | Power Series Ring in t over Integer Ring
+(1+r)(1+q+O(q^3)) | 2 + t + O(t^3) | Power Series Ring in t over Rational Field
+(1+r)(r+O(r^3)) | 1 + t + O(t^3) | Power Series Ring in t over Integer Ring
+(1+r)(1/2) | 3/2 | Rational Field
+(1+r)(v) | 1 + t | Laurent Series Ring in t over Rational Field
+(1+r)(h) | 1 + t | Power Series Ring in t over Ring of integers modulo 6
+(1+r)(2h) | 1 + 2*t | Power Series Ring in t over Ring of integers modulo 6
+(1+r)(Z6_2) | 3 | Ring of integers modulo 6
+(1+r)(Qt) | t + 1 | Univariate Polynomial Ring in t over Rational Field
+(1+r)(49a) | a + 1 | Finite Field in a of size 7^2
+(1+r)(49t) | t + 1 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(q/2)(0s) | TypeError
+(q/2)(r) | 1/2*t | Power Series Ring in t over Rational Field
+(q/2)(s) | TypeError
+(q/2)(q) | 1/2*t | Power Series Ring in t over Rational Field
+(q/2)(7_3) | TypeError
+(q/2)(z) | TypeError
+(q/2)(y) | 1/2*t | Univariate Polynomial Ring in t over Rational Field
+(q/2)(y+1) | 1/2*t + 1/2 | Univariate Polynomial Ring in t over Rational Field
+(q/2)(1+r+O(r^3)) | 1/2 + 1/2*t + O(t^3) | Power Series Ring in t over Rational Field
+(q/2)(1+q+O(q^3)) | 1/2 + 1/2*t + O(t^3) | Power Series Ring in t over Rational Field
+(q/2)(r+O(r^3)) | 1/2*t + O(t^3) | Power Series Ring in t over Rational Field
+(q/2)(1/2) | 1/4 | Rational Field
+(q/2)(v) | 1/2*t | Laurent Series Ring in t over Rational Field
+(q/2)(h) | TypeError
+(q/2)(2h) | TypeError
+(q/2)(Z6_2) | TypeError
+(q/2)(Qt) | 1/2*t | Univariate Polynomial Ring in t over Rational Field
+(q/2)(49a) | TypeError
+(q/2)(49t) | TypeError
+(v^-1/2)(0s) | TypeError
+(v^-1/2)(r) | 1/2*t^-1 | Laurent Series Ring in t over Rational Field
+(v^-1/2)(s) | TypeError
+(v^-1/2)(q) | 1/2*t^-1 | Laurent Series Ring in t over Rational Field
+(v^-1/2)(7_3) | TypeError
+(v^-1/2)(z) | TypeError
+(v^-1/2)(y) | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(v^-1/2)(y+1) | 1/2/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(v^-1/2)(1+r+O(r^3)) | 1/2 - 1/2*t + 1/2*t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(v^-1/2)(1+q+O(q^3)) | 1/2 - 1/2*t + 1/2*t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(v^-1/2)(r+O(r^3)) | 1/2*t^-1 + O(t) | Laurent Series Ring in t over Rational Field
+(v^-1/2)(1/2) | 1 | Rational Field
+(v^-1/2)(v) | 1/2*t^-1 | Laurent Series Ring in t over Rational Field
+(v^-1/2)(h) | TypeError
+(v^-1/2)(2h) | TypeError
+(v^-1/2)(Z6_2) | TypeError
+(v^-1/2)(Qt) | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(v^-1/2)(49a) | TypeError
+(v^-1/2)(49t) | TypeError
+(1+1/v)(0s) | TypeError
+(1+1/v)(r) | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+(1+1/v)(s) | TypeError
+(1+1/v)(q) | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+(1+1/v)(7_3) | TypeError
+(1+1/v)(z) | TypeError
+(1+1/v)(y) | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(1+1/v)(y+1) | (t + 2)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(1+1/v)(1+r+O(r^3)) | 2 - t + t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(1+1/v)(1+q+O(q^3)) | 2 - t + t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(1+1/v)(r+O(r^3)) | t^-1 + 1 + O(t) | Laurent Series Ring in t over Rational Field
+(1+1/v)(1/2) | 3 | Rational Field
+(1+1/v)(v) | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+(1+1/v)(h) | TypeError
+(1+1/v)(2h) | TypeError
+(1+1/v)(Z6_2) | TypeError
+(1+1/v)(Qt) | (t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+(1+1/v)(49a) | TypeError
+(1+1/v)(49t) | TypeError
+(1+h)(0s) | TypeError
+(1+h)(r) | 1 + t | Power Series Ring in t over Ring of integers modulo 6
+(1+h)(s) | TypeError
+(1+h)(q) | TypeError
+(1+h)(7_3) | TypeError
+(1+h)(z) | TypeError
+(1+h)(y) | t + 1 | Univariate Polynomial Ring in t over Ring of integers modulo 6
+(1+h)(y+1) | t + 2 | Univariate Polynomial Ring in t over Ring of integers modulo 6
+(1+h)(1+r+O(r^3)) | 2 + t + O(t^3) | Power Series Ring in t over Ring of integers modulo 6
+(1+h)(1+q+O(q^3)) | TypeError
+(1+h)(r+O(r^3)) | 1 + t + O(t^3) | Power Series Ring in t over Ring of integers modulo 6
+(1+h)(1/2) | TypeError
+(1+h)(v) | TypeError
+(1+h)(h) | 1 + t | Power Series Ring in t over Ring of integers modulo 6
+(1+h)(2h) | 1 + 2*t | Power Series Ring in t over Ring of integers modulo 6
+(1+h)(Z6_2) | 3 | Ring of integers modulo 6
+(1+h)(Qt) | TypeError
+(1+h)(49a) | TypeError
+(1+h)(49t) | TypeError
+(1/s)(0s) | ZeroDivisionError
+(1/s)(r) | t^-1 | Laurent Series Ring in t over Finite Field of size 7
+(1/s)(s) | t^-1 | Laurent Series Ring in t over Finite Field of size 7
+(1/s)(q) | TypeError
+(1/s)(7_3) | 5 | Finite Field of size 7
+(1/s)(z) | 1/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+(1/s)(y) | 1/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+(1/s)(y+1) | 1/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 7
+(1/s)(1+r+O(r^3)) | 1 + 6*t + t^2 + O(t^3) | Power Series Ring in t over Finite Field of size 7
+(1/s)(1+q+O(q^3)) | TypeError
+(1/s)(r+O(r^3)) | t^-1 + O(t) | Laurent Series Ring in t over Finite Field of size 7
+(1/s)(1/2) | TypeError
+(1/s)(v) | TypeError
+(1/s)(h) | TypeError
+(1/s)(2h) | TypeError
+(1/s)(Z6_2) | TypeError
+(1/s)(Qt) | TypeError
+(1/s)(49a) | 2*a + 5 | Finite Field in a of size 7^2
+(1/s)(49t) | 1/t | Fraction Field of Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(3)(0s) | 3 | Power Series Ring in t over Finite Field of size 7
+(3)(r) | 3 | Power Series Ring in t over Finite Field of size 7
+(3)(s) | 3 | Power Series Ring in t over Finite Field of size 7
+(3)(q) | TypeError
+(3)(7_3) | 3 | Finite Field of size 7
+(3)(z) | 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+(3)(y) | 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+(3)(y+1) | 3 | Univariate Polynomial Ring in t over Finite Field of size 7
+(3)(1+r+O(r^3)) | 3 | Power Series Ring in t over Finite Field of size 7
+(3)(1+q+O(q^3)) | TypeError
+(3)(r+O(r^3)) | 3 | Power Series Ring in t over Finite Field of size 7
+(3)(1/2) | TypeError
+(3)(v) | TypeError
+(3)(h) | TypeError
+(3)(2h) | TypeError
+(3)(Z6_2) | TypeError
+(3)(Qt) | TypeError
+(3)(49a) | 3 | Finite Field in a of size 7^2
+(3)(49t) | 3 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(0)(0s) | 0 | Power Series Ring in t over Finite Field of size 7
+(0)(r) | 0 | Power Series Ring in t over Finite Field of size 7
+(0)(s) | 0 | Power Series Ring in t over Finite Field of size 7
+(0)(q) | TypeError
+(0)(7_3) | 0 | Finite Field of size 7
+(0)(z) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+(0)(y) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+(0)(y+1) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+(0)(1+r+O(r^3)) | 0 | Power Series Ring in t over Finite Field of size 7
+(0)(1+q+O(q^3)) | TypeError
+(0)(r+O(r^3)) | 0 | Power Series Ring in t over Finite Field of size 7
+(0)(1/2) | TypeError
+(0)(v) | TypeError
+(0)(h) | TypeError
+(0)(2h) | TypeError
+(0)(Z6_2) | TypeError
+(0)(Qt) | TypeError
+(0)(49a) | 0 | Finite Field in a of size 7^2
+(0)(49t) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(v+v^2)(0s) | TypeError
+(v+v^2)(r) | t + t^2 | Power Series Ring in t over Rational Field
+(v+v^2)(s) | TypeError
+(v+v^2)(q) | t + t^2 | Power Series Ring in t over Rational Field
+(v+v^2)(7_3) | TypeError
+(v+v^2)(z) | TypeError
+(v+v^2)(y) | t^2 + t | Univariate Polynomial Ring in t over Rational Field
+(v+v^2)(y+1) | t^2 + 3*t + 2 | Univariate Polynomial Ring in t over Rational Field
+(v+v^2)(1+r+O(r^3)) | 2 + 3*t + t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(v+v^2)(1+q+O(q^3)) | 2 + 3*t + t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(v+v^2)(r+O(r^3)) | t + t^2 + O(t^3) | Power Series Ring in t over Rational Field
+(v+v^2)(1/2) | 3/4 | Rational Field
+(v+v^2)(v) | t + t^2 | Laurent Series Ring in t over Rational Field
+(v+v^2)(h) | TypeError
+(v+v^2)(2h) | TypeError
+(v+v^2)(Z6_2) | TypeError
+(v+v^2)(Qt) | t^2 + t | Univariate Polynomial Ring in t over Rational Field
+(v+v^2)(49a) | TypeError
+(v+v^2)(49t) | TypeError
+r/6t | TypeError
+(1+r)/6t | TypeError
+r*6t | t^2 | Power Series Ring in t over Ring of integers modulo 6
+r/6t+1 | TypeError
+(1+r)/6t+1 | TypeError
+r*6t+1 | t + t^2 | Power Series Ring in t over Ring of integers modulo 6
+r/8t | TypeError
+(1+r)/8t | TypeError
+r*8t | t^2 | Power Series Ring in t over Ring of integers modulo 8
+r/7t | 1 | Power Series Ring in t over Finite Field of size 7
+(1+r)/7t | t^-1 + 1 | Laurent Series Ring in t over Finite Field of size 7
+r*7t | t^2 | Power Series Ring in t over Finite Field of size 7
+r/7t+1 | t + 6*t^2 + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + 6*t^8 + t^9 + 6*t^10 + t^11 + 6*t^12 + t^13 + 6*t^14 + t^15 + 6*t^16 + t^17 + 6*t^18 + t^19 + 6*t^20 + O(t^21) | Power Series Ring in t over Finite Field of size 7
+(1+r)/7t+1 | 1 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+r*7t+1 | t + t^2 | Power Series Ring in t over Finite Field of size 7
+r/Zt | 1 | Power Series Ring in t over Integer Ring
+(1+r)/Zt | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+r*Zt | t^2 | Power Series Ring in t over Integer Ring
+r/Zt+1 | t - t^2 + t^3 - t^4 + t^5 - t^6 + t^7 - t^8 + t^9 - t^10 + t^11 - t^12 + t^13 - t^14 + t^15 - t^16 + t^17 - t^18 + t^19 - t^20 + O(t^21) | Power Series Ring in t over Integer Ring
+(1+r)/Zt+1 | 1 + O(t^20) | Power Series Ring in t over Integer Ring
+r*Zt+1 | t + t^2 | Power Series Ring in t over Integer Ring
+r/Qt | 1 | Power Series Ring in t over Rational Field
+(1+r)/Qt | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+r*Qt | t^2 | Power Series Ring in t over Rational Field
+s/6t | TypeError
+(1+s)/6t | TypeError
+s*6t | TypeError
+s/6t+1 | TypeError
+(1+s)/6t+1 | TypeError
+s*6t+1 | TypeError
+s/8t | TypeError
+(1+s)/8t | TypeError
+s*8t | TypeError
+s/7t | 1 | Power Series Ring in t over Finite Field of size 7
+(1+s)/7t | t^-1 + 1 | Laurent Series Ring in t over Finite Field of size 7
+s*7t | t^2 | Power Series Ring in t over Finite Field of size 7
+s/7t+1 | t + 6*t^2 + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + 6*t^8 + t^9 + 6*t^10 + t^11 + 6*t^12 + t^13 + 6*t^14 + t^15 + 6*t^16 + t^17 + 6*t^18 + t^19 + 6*t^20 + O(t^21) | Power Series Ring in t over Finite Field of size 7
+(1+s)/7t+1 | 1 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+s*7t+1 | t + t^2 | Power Series Ring in t over Finite Field of size 7
+s/Zt | 1 | Power Series Ring in t over Finite Field of size 7
+(1+s)/Zt | t^-1 + 1 | Laurent Series Ring in t over Finite Field of size 7
+s*Zt | t^2 | Power Series Ring in t over Finite Field of size 7
+s/Zt+1 | t + 6*t^2 + t^3 + 6*t^4 + t^5 + 6*t^6 + t^7 + 6*t^8 + t^9 + 6*t^10 + t^11 + 6*t^12 + t^13 + 6*t^14 + t^15 + 6*t^16 + t^17 + 6*t^18 + t^19 + 6*t^20 + O(t^21) | Power Series Ring in t over Finite Field of size 7
+(1+s)/Zt+1 | 1 + O(t^20) | Power Series Ring in t over Finite Field of size 7
+s*Zt+1 | t + t^2 | Power Series Ring in t over Finite Field of size 7
+s/Qt | TypeError
+(1+s)/Qt | TypeError
+s*Qt | TypeError
+q/6t | TypeError
+(1+q)/6t | TypeError
+q*6t | TypeError
+q/6t+1 | TypeError
+(1+q)/6t+1 | TypeError
+q*6t+1 | TypeError
+q/8t | TypeError
+(1+q)/8t | TypeError
+q*8t | TypeError
+q/7t | TypeError
+(1+q)/7t | TypeError
+q*7t | TypeError
+q/7t+1 | TypeError
+(1+q)/7t+1 | TypeError
+q*7t+1 | TypeError
+q/Zt | 1 | Power Series Ring in t over Rational Field
+(1+q)/Zt | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+q*Zt | t^2 | Power Series Ring in t over Rational Field
+q/Zt+1 | t - t^2 + t^3 - t^4 + t^5 - t^6 + t^7 - t^8 + t^9 - t^10 + t^11 - t^12 + t^13 - t^14 + t^15 - t^16 + t^17 - t^18 + t^19 - t^20 + O(t^21) | Power Series Ring in t over Rational Field
+(1+q)/Zt+1 | 1 + O(t^20) | Power Series Ring in t over Rational Field
+q*Zt+1 | t + t^2 | Power Series Ring in t over Rational Field
+q/Qt | 1 | Power Series Ring in t over Rational Field
+(1+q)/Qt | t^-1 + 1 | Laurent Series Ring in t over Rational Field
+q*Qt | t^2 | Power Series Ring in t over Rational Field
+h/6t | TypeError
+(1+h)/6t | TypeError
+h*6t | t^2 | Power Series Ring in t over Ring of integers modulo 6
+h/6t+1 | TypeError
+(1+h)/6t+1 | TypeError
+h*6t+1 | t + t^2 | Power Series Ring in t over Ring of integers modulo 6
+h/8t | TypeError
+(1+h)/8t | TypeError
+h*8t | t^2 | Power Series Ring in t over Ring of integers modulo 2
+h/7t | TypeError
+(1+h)/7t | TypeError
+h*7t | TypeError
+h/7t+1 | TypeError
+(1+h)/7t+1 | TypeError
+h*7t+1 | TypeError
+h/Zt | 1 | Power Series Ring in t over Ring of integers modulo 6
+(1+h)/Zt | t^-1 + 1 | Laurent Series Ring in t over Ring of integers modulo 6
+h*Zt | t^2 | Power Series Ring in t over Ring of integers modulo 6
+h/Zt+1 | t + 5*t^2 + t^3 + 5*t^4 + t^5 + 5*t^6 + t^7 + 5*t^8 + t^9 + 5*t^10 + t^11 + 5*t^12 + t^13 + 5*t^14 + t^15 + 5*t^16 + t^17 + 5*t^18 + t^19 + 5*t^20 + O(t^21) | Power Series Ring in t over Ring of integers modulo 6
+(1+h)/Zt+1 | 1 + O(t^20) | Power Series Ring in t over Ring of integers modulo 6
+h*Zt+1 | t + t^2 | Power Series Ring in t over Ring of integers modulo 6
+h/Qt | TypeError
+(1+h)/Qt | TypeError
+h*Qt | TypeError
+sparse Zs+7_3 | 3 + t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7_3*Zs | 3*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse Zs+1/2 | 1/2 + t | Sparse Power Series Ring in t over Rational Field
+sparse 1/2*Zs | 1/2*t | Sparse Power Series Ring in t over Rational Field
+sparse Zs+3 | 3 + t | Sparse Power Series Ring in t over Integer Ring
+sparse 3*Zs | 3*t | Sparse Power Series Ring in t over Integer Ring
+sparse Zs+r | 2*t | Sparse Power Series Ring in t over Integer Ring
+sparse r*Zs | t^2 | Power Series Ring in t over Integer Ring
+sparse Zs+s | 2*t | Power Series Ring in t over Finite Field of size 7
+sparse s*Zs | t^2 | Power Series Ring in t over Finite Field of size 7
+sparse Zs+q | 2*t | Power Series Ring in t over Rational Field
+sparse q*Zs | t^2 | Power Series Ring in t over Rational Field
+sparse Zs+v | 2*t | Laurent Series Ring in t over Rational Field
+sparse v*Zs | t^2 | Laurent Series Ring in t over Rational Field
+sparse Zs+z | 2*t | Power Series Ring in t over Finite Field of size 7
+sparse z*Zs | t^2 | Power Series Ring in t over Finite Field of size 7
+sparse Zs+y | 2*t | Sparse Power Series Ring in t over Integer Ring
+sparse y*Zs | t^2 | Sparse Power Series Ring in t over Integer Ring
+sparse Zs+Zs | 2*t | Sparse Power Series Ring in t over Integer Ring
+sparse Zs*Zs | t^2 | Sparse Power Series Ring in t over Integer Ring
+sparse Zs+7s | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s*Zs | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse Zs+49a | a + t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+sparse 49a*Zs | a*t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+sparse Qs+7_3 | TypeError
+sparse 7_3*Qs | 3*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse Qs+1/2 | 1/2 + t | Sparse Power Series Ring in t over Rational Field
+sparse 1/2*Qs | 1/2*t | Sparse Power Series Ring in t over Rational Field
+sparse Qs+3 | 3 + t | Sparse Power Series Ring in t over Rational Field
+sparse 3*Qs | 3*t | Sparse Power Series Ring in t over Rational Field
+sparse Qs+r | 2*t | Sparse Power Series Ring in t over Rational Field
+sparse r*Qs | t^2 | Sparse Power Series Ring in t over Rational Field
+sparse Qs+s | TypeError
+sparse s*Qs | TypeError
+sparse Qs+q | 2*t | Sparse Power Series Ring in t over Rational Field
+sparse q*Qs | t^2 | Power Series Ring in t over Rational Field
+sparse Qs+v | 2*t | Laurent Series Ring in t over Rational Field
+sparse v*Qs | t^2 | Laurent Series Ring in t over Rational Field
+sparse Qs+z | TypeError
+sparse z*Qs | TypeError
+sparse Qs+y | 2*t | Sparse Power Series Ring in t over Rational Field
+sparse y*Qs | t^2 | Sparse Power Series Ring in t over Rational Field
+sparse Qs+Zs | 2*t | Sparse Power Series Ring in t over Rational Field
+sparse Zs*Qs | t^2 | Sparse Power Series Ring in t over Rational Field
+sparse Qs+7s | TypeError
+sparse 7s*Qs | TypeError
+sparse Qs+49a | TypeError
+sparse 49a*Qs | a*t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+sparse 7s+7_3 | 3 + t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7_3*7s | 3*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+1/2 | TypeError
+sparse 1/2*7s | TypeError
+sparse 7s+3 | 3 + t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 3*7s | 3*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+r | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse r*7s | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+s | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse s*7s | t^2 | Power Series Ring in t over Finite Field of size 7
+sparse 7s+q | TypeError
+sparse q*7s | TypeError
+sparse 7s+v | TypeError
+sparse v*7s | TypeError
+sparse 7s+z | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse z*7s | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+y | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse y*7s | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+Zs | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse Zs*7s | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+7s | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s*7s | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s+49a | a + t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+sparse 49a*7s | a*t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+sparse LQs+7_3 | TypeError
+sparse 7_3*LQs | 3*t | Laurent Series Ring in t over Finite Field of size 7
+sparse LQs+1/2 | 1/2 + t | Sparse Laurent Series Ring in t over Rational Field
+sparse 1/2*LQs | 1/2*t | Sparse Laurent Series Ring in t over Rational Field
+sparse LQs+3 | 3 + t | Sparse Laurent Series Ring in t over Rational Field
+sparse 3*LQs | 3*t | Sparse Laurent Series Ring in t over Rational Field
+sparse LQs+r | 2*t | Sparse Laurent Series Ring in t over Rational Field
+sparse r*LQs | t^2 | Sparse Laurent Series Ring in t over Rational Field
+sparse LQs+s | TypeError
+sparse s*LQs | TypeError
+sparse LQs+q | 2*t | Sparse Laurent Series Ring in t over Rational Field
+sparse q*LQs | t^2 | Sparse Laurent Series Ring in t over Rational Field
+sparse LQs+v | 2*t | Sparse Laurent Series Ring in t over Rational Field
+sparse v*LQs | t^2 | Laurent Series Ring in t over Rational Field
+sparse LQs+z | TypeError
+sparse z*LQs | TypeError
+sparse LQs+y | 2*t | Sparse Laurent Series Ring in t over Rational Field
+sparse y*LQs | t^2 | Sparse Laurent Series Ring in t over Rational Field
+sparse LQs+Zs | 2*t | Sparse Laurent Series Ring in t over Rational Field
+sparse Zs*LQs | t^2 | Sparse Laurent Series Ring in t over Rational Field
+sparse LQs+7s | TypeError
+sparse 7s*LQs | TypeError
+sparse LQs+49a | TypeError
+sparse 49a*LQs | a*t | Laurent Series Ring in t over Finite Field in a of size 7^2
+sparse Z5s+7_3 | 3 + t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7_3*Z5s | 3*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse Z5s+1/2 | 1/2 + t | Sparse Power Series Ring in t over Rational Field
+sparse 1/2*Z5s | 1/2*t | Sparse Power Series Ring in t over Rational Field
+sparse Z5s+3 | 3 + t | Sparse Power Series Ring in t over Integer Ring
+sparse 3*Z5s | 3*t | Sparse Power Series Ring in t over Integer Ring
+sparse Z5s+r | 2*t | Sparse Power Series Ring in t over Integer Ring
+sparse r*Z5s | t^2 | Power Series Ring in t over Integer Ring
+sparse Z5s+s | 2*t | Power Series Ring in t over Finite Field of size 7
+sparse s*Z5s | t^2 | Power Series Ring in t over Finite Field of size 7
+sparse Z5s+q | 2*t | Power Series Ring in t over Rational Field
+sparse q*Z5s | t^2 | Power Series Ring in t over Rational Field
+sparse Z5s+v | 2*t | Laurent Series Ring in t over Rational Field
+sparse v*Z5s | t^2 | Laurent Series Ring in t over Rational Field
+sparse Z5s+z | 2*t | Power Series Ring in t over Finite Field of size 7
+sparse z*Z5s | t^2 | Power Series Ring in t over Finite Field of size 7
+sparse Z5s+y | 2*t | Sparse Power Series Ring in t over Integer Ring
+sparse y*Z5s | t^2 | Sparse Power Series Ring in t over Integer Ring
+sparse Z5s+Zs | 2*t | Sparse Power Series Ring in t over Integer Ring
+sparse Zs*Z5s | t^2 | Sparse Power Series Ring in t over Integer Ring
+sparse Z5s+7s | 2*t | Sparse Power Series Ring in t over Finite Field of size 7
+sparse 7s*Z5s | t^2 | Sparse Power Series Ring in t over Finite Field of size 7
+sparse Z5s+49a | a + t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+sparse 49a*Z5s | a*t | Sparse Power Series Ring in t over Finite Field in a of size 7^2
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+t.inverse_mod(1) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(1) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod([1, 1]) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod([1, 1]) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod([1]) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod([1]) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod((1, 1)) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod((1, 1)) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod([]) | ArithmeticError
+(t^2+a).inverse_mod([]) | ArithmeticError
+t.inverse_mod(None) | ArithmeticError
+(t^2+a).inverse_mod(None) | ArithmeticError
+t.inverse_mod([0, 1]) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod([0, 1]) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod([7]) | ArithmeticError
+(t^2+a).inverse_mod([7]) | ArithmeticError
+t.inverse_mod(x) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(x) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(x + 1) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(x + 1) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(7*x) | ArithmeticError
+(t^2+a).inverse_mod(7*x) | ArithmeticError
+t.inverse_mod(x^2) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(x^2) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(0) | ArithmeticError
+(t^2+a).inverse_mod(0) | ArithmeticError
+t.inverse_mod(7) | ArithmeticError
+(t^2+a).inverse_mod(7) | ArithmeticError
+t.inverse_mod(1/3) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(1/3) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(1/3*x) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(1/3*x) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(1/7*x) | ZeroDivisionError
+(t^2+a).inverse_mod(1/7*x) | ZeroDivisionError
+t.inverse_mod(x) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(x) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(1) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(1) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(1 + t) | 6 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(1 + t) | 4*a + 6 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(t + 1) | 6 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(t + 1) | 4*a + 6 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(1/3) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(1/3) | 0 | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+t.inverse_mod(t^2 + 1) | 6*t | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+(t^2+a).inverse_mod(t^2 + 1) | 2*a | Univariate Polynomial Ring in t over Finite Field in a of size 7^2
+GF(7) t.inverse_mod([1]) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+GF(7) t.inverse_mod([]) | ArithmeticError
+GF(7) t.inverse_mod(None) | ArithmeticError
+GF(7) t.inverse_mod(1) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+GF(7) t.inverse_mod(7) | ArithmeticError
+GF(7) t.inverse_mod(x) | TypeError
+GF(7) t.inverse_mod(1/3) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+GF(7) t.inverse_mod(1/7) | ZeroDivisionError
+GF(7) t.inverse_mod(1) | 0 | Univariate Polynomial Ring in t over Finite Field of size 7
+GF(7) t.inverse_mod(1 + t) | 6 | Univariate Polynomial Ring in t over Finite Field of size 7

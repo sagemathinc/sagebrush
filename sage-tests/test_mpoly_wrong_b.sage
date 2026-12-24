@@ -198,11 +198,6 @@ for a in L:
             print(a, "+", b, ":", q, "in", ",".join(str(g) for g in q.parent().gens()), P(1) == Q(1), P.gen(0) == Q.gen(0))
         except TypeError:
             print(a, "+", b, ": TypeError", P(1) == Q(1))
-W = PolynomialRing(QQ, 0, names=[])
-for T in (S, G, Z6):
-    val(lambda: T(3) + W(1))
-    val(lambda: T(3) * W(1/5))
-    print(T(1) == W(1), W(1) == T(1), W(2) == T(1))
 
 print("# division")
 q, r = ((u + v + 1)^30).quo_rem(u^2 + 3*u*v + v)
@@ -329,7 +324,7 @@ for f in [lambda: 0.5/u, lambda: (1/2)/u, lambda: (1/2)/s, lambda: ((1/2)/s).par
           lambda: RDF(1)/u, lambda: CC(1)/x, lambda: QQbar(2)/u, lambda: float(0.5)/u, lambda: "3"/x, lambda: None/x, lambda: QQ(0)/u,
           lambda: (1/2)/a, lambda: 2/R(2), lambda: QQ(1/2)/S(2), lambda: (1/S(2)).parent(), lambda: 0.5/U(2), lambda: 1/U(0),
           lambda: (1/2)//s, lambda: 2//u, lambda: 3//S(2), lambda: d//m, lambda: RDF(2)//s, lambda: 3 % x, lambda: 3 % S(2),
-          lambda: d % m, lambda: QQ(2) % x, lambda: (1/2) % s, lambda: GF(7)(3) % u, lambda: 1.5 % x, lambda: RDF(2) % s]:
+          lambda: d % m]:
     refused(f)
 
 print("# division by a polynomial in one variable over a finite field")

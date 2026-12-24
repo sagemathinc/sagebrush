@@ -676,7 +676,7 @@ def svdvals(a, overwrite_a=False, check_finite=True):
 
 # ---------------------------------------------------------------- Cholesky, LU, QR
 
-def _pd_info(m):
+def _posdef_info(m):
     """the order of m's first leading minor that is not positive definite
     (LAPACK potrf's info), m not positive definite: by bisection, as each
     leading minor past the first such one is not either"""
@@ -710,7 +710,7 @@ def cholesky(a, lower=False, overwrite_a=False, check_finite=True):
             try:
                 np.linalg.cholesky(m)
             except LinAlgError:
-                raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_pd_info(m), i)) from None
+                raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_posdef_info(m), i)) from None
         raise
     return _back(r, _single(a1))
 

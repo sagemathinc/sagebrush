@@ -116,3 +116,13 @@ print(seen, M in sys.modules)
     assert.equal(r.stdout, "[False, False] True\n", r.stderr);
   }
 });
+
+test("eig and eigvals of a float32 matrix are complex64, in either byte order", () => {
+  run(`
+import numpy as np
+for t in ("<f4", ">f4", "<f8", ">f8"):
+    a = np.array([[1, 2], [3, 4]], t)
+    w, v = np.linalg.eig(a)
+    print(w.dtype, v.dtype, np.linalg.eigvals(a).dtype, w.tobytes() == np.linalg.eigvals(a).tobytes())
+`, "complex64 complex64 complex64 True\n".repeat(2) + "complex128 complex128 complex128 True\n".repeat(2));
+});

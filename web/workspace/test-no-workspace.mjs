@@ -24,7 +24,7 @@ const port = await freePort();
 const server = spawn("python3", [join(here, "..", "serve.py"), String(port)], { stdio: "ignore" });
 const profile = mkdtempSync(join(tmpdir(), "sb-nows-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
-const cleanup = () => { try { chrome.kill(); } catch {} try { server.kill(); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+const cleanup = () => { try { chrome.kill(); } catch {} try { server.kill(); } catch {} try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} };
 setTimeout(() => { console.log("FAIL: the run did not finish in 3 min (a hang)"); cleanup(); process.exit(1); }, 180_000).unref();
 const cdp = await devtoolsPort(profile);
 const origin = `http://127.0.0.1:${port}`;

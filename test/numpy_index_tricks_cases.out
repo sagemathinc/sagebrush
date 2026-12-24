@@ -199,6 +199,7 @@ np.ravel_multi_index((1,1),Dims(4)) -> np.int64(4)
 np.empty(LateFailure(4)).shape -> (4,)
 np.ix_(memoryview(b'1234').cast('H')) -> (((2,), 'uint16', [12849, 13363]),)
 np.ix_(memoryview(b'123')[::-1])[0].strides -> (-1,)
+ix_buffer() -> ((-2,), [9, 7, 1], [0, 1, 2, 7, 4, 9])
 np.r_[0:np.complex64(2j)] -> ((0,), 'complex128', [])
 np.r_[0:1:np.array([])] -> ValueError 'The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.'
 np.c_[b.T,np.ones((3,2),order='F')].strides -> (8, 24)
