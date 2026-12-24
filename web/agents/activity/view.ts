@@ -8,7 +8,7 @@
 //   changes while it's being read folds, and has to be read again.
 // - Approve takes the person's own click or key, never one made by a script on the page.
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
-import { describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun } from "../../../host/src/sensors/schedule";
+import { describeSchedule, nextAllowed } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
 import type { Activity, Budget, Host, Item, Proposal, Spec } from "./data";
 import { ended } from "./data";
@@ -77,17 +77,21 @@ export function mountActivity(o: ViewOptions): View {
     if ("no" in r) { mine.no = r.no; mine.old = r.old; mine.runs = mine.approved = undefined; } else if (what === "runs") mine.runs = r.ok.runs; else mine.approved = r.ok;
     draw();
   }
-  /** What was approved, read again once the computer's list came anew: another version may be the approved one. */
-  function again(h: Host, id: string, x: Read) { if (h.on && x.of !== h.items) queueMicrotask(() => { if (x === read || x === was) void look(h.id, id, x.what, h.items); }); }
+  /** What was approved, read again once the computer's list came anew, even one that says the same: another version may be
+   *  the approved one. */
+  function again(x: Read | null) {
+    const h = x && x.what !== "runs" && activity.all().find((y) => x.key.startsWith(`${y.id}/`));
+    if (x && h && h.on && x.of !== h.items) queueMicrotask(() => { if (x === read || x === was) void look(h.id, x.key.slice(h.id.length + 1), x.what, h.items); });
+  }
   const titleOf = (host: string, conversation: string) => o.chat(host, conversation)?.title ?? "a chat that isn't in your list";
   const agentOf = (host: string, conversation: string) => o.chat(host, conversation)?.agent ?? "its agent";
 
   // ---- a proposal
   const words = (s: Proposal["spec"]) => { try { return describeSchedule(s.schedule); } catch { return "on a schedule this page can't read"; } };
-  /** When it runs, were it approved now: as the computer goes from one run to the next, never two closer than its kind may. */
+  /** When it runs, were it approved now: by the computer's own rule, from the last run of the one it replaces on. */
   function runsOf(p: Proposal): string {
-    const out: number[] = [], gap = (p.spec.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000;
-    try { for (let t = Date.now(); out.length < 3; ) { const n = nextRun(p.spec.schedule, t); if (n === null || !(n > t)) break; out.push(n); t = n + gap - 1; } } catch {}
+    const out: number[] = [];
+    try { for (let t = Date.now(), slot = p.slot; out.length < 3; ) { const n = nextAllowed(p.spec, slot, t); if (n === null || !(n > t)) break; out.push(n); t = slot = n; } } catch {}
     due = out[0] ?? Infinity;
     return `${words(p.spec)}${out.length ? `; next ${out.map(when).join(", ")}` : ""}`;
   }
@@ -131,7 +135,6 @@ export function mountActivity(o: ViewOptions): View {
       return card;
     }
     const held = p.replaces && was?.key === key ? was : null;
-    if (held) again(h, p.id, held);
     const facts = el("dl", ""), add = (k: string, v: string, props: Props = {}) => facts.append(el("dt", "", {}, k), el("dd", "", props, v));
     if (s.kind === "script" && s.purpose) add("What for", s.purpose);
     add("Runs", runsOf(p), { "data-runs": "" });
@@ -142,7 +145,7 @@ export function mountActivity(o: ViewOptions): View {
       el("p", "act-warn", {}, s.kind === "script"
         ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can wake ${agent}. What it starts in the background can go on after its time limit.`
         : `If you approve it, this prompt is sent to ${agent} on ${h.name} by itself. Each time starts a turn on your account.`),
-      ...(p.replaces ? [el("p", "act-note", {}, old ? `This is a new version of one you approved, which is paused: ${old}. If you approve this one, it runs; if you decline, the old one stays, paused.` : "This is a new version of one you approved. The old one stays as it is until you approve this one, and if you decline.")] : []),
+      ...(p.replaces ? [el("p", "act-note", {}, old ? `This is a new version of one you approved, which is paused: ${old}. Approving this one starts it again, on the schedule below; if you decline, the old one stays, paused.` : "This is a new version of one you approved. The old one stays as it is until you approve this one, and if you decline.")] : []),
       facts,
       ...(seen || hidden ? [el("p", "act-warn", {}, `${plural(Math.max(seen, hidden), "character")} in it ${Math.max(seen, hidden) === 1 ? "doesn't" : "don't"} show. ${seen >= hidden ? "They're written out below, like U+202E." : `${h.name} found them at ${p.invisible.marks.map((m) => `line ${m.line} (${m.code})`).join(", ")}.`}`)] : []),
       ...(held?.approved ? changes(held.approved, p) : held?.no ? [!held.old && el("p", "act-note", {}, `What changes can't be shown: ${held.no}`)] : []).filter((x): x is Node | string => !!x),
@@ -214,7 +217,6 @@ export function mountActivity(o: ViewOptions): View {
   function readOut(h: Host, i: Item): Kid[] {
     const r = read;
     if (!r || r.key !== `${h.id}/${i.id}`) return [];
-    if (r.what === "spec") again(h, i.id, r);
     if (r.no) return [el("p", "act-none", {}, r.no)];
     // (it ran again since: its runs read again)
     if (r.what === "runs" && h.on && r.of !== (i.last?.at ?? 0)) queueMicrotask(() => { if (read === r) void look(h.id, i.id, "runs", i.last?.at ?? 0); });
@@ -275,6 +277,7 @@ export function mountActivity(o: ViewOptions): View {
       const none = (x: Read | null) => !!x && !hosts.some((h) => x.key.startsWith(`${h.id}/`));
       if (none(read)) read = null;
       if (none(was)) was = null;
+      again(read); again(was);
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)

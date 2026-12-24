@@ -7,6 +7,8 @@
 // markup makes no element; a computer that stops is shown as it was, with nothing to press; one forgotten leaves nothing.
 // What it says is what the computer does: the budget with what was raised, the next runs, a paused version, a wake kept.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-activity.mjs
+import { nextAllowed } from "../../host/src/sensors/schedule.ts";
+import { when } from "./window/window.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,8 +43,8 @@ process.env.STUB_REQUESTS = join(home, "requests.jsonl");
 process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (what the test does before one of the page's calls is answered)
-const before = {}, gone = new Set(), call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); return call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); };
+const before = {}, after = {}, gone = new Set(), call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a) ?? a; };
 let H = startHost({ ...hostOpts, port: 0 });
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-acthome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
@@ -214,6 +216,9 @@ try {
   const four = (await verb(c1, "sensor.pending")).proposals.find((x) => x.id === ping).sha;
   await verb(c1, "sensor.approve", { id: ping, sha: four });
   ok("A-script-new", await has(pre, /^echo four\s*$/), "another version approved elsewhere: the script shown is that one", await text(D));
+  // (another version approved elsewhere before this page asked: nothing it lists has changed, as after it was away)
+  { const x = await propose(nightly, { ...OLD, script: "echo five" }, ping); await verb(c1, "sensor.approve", { id: x, sha: (await verb(c1, "sensor.pending")).proposals.find((y) => y.id === x).sha }); }
+  ok("A-script-quiet", await has(pre, /^echo five\s*$/, 8000), "…though nothing else about it changed: that one", await text(D));
   await propose(nightly, OLD, ping); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /What changes/); await press("yes");
   ok("A-script-again", await said(/Approved “Night report”/) && await has(pre, /touch/), "and approved here", await text(D));
   await propose(nightly, { ...OLD, script: "echo two" }, ping);
@@ -270,6 +275,15 @@ try {
   const runs = (await text(D + "[data-runs]")).split("next")[1] ?? "", RT = `document.querySelector("dialog.win [data-runs]")?.textContent`;
   ok("A-runs", (runs.match(/:59/g) ?? []).length === 3 && !/:00/.test(runs), "the next runs are those the computer makes: none within 5 minutes of the one before", runs);
   await press("no"); await said(/Declined/); await until(`!document.querySelector('dialog.win [data-proposal="${day}"]')`);
+  // (the one it replaces ran just now: the first run keeps its distance from that, as the computer will)
+  const slot = Date.now(), soon = { kind: "daily", times: [new Date(slot + 120_000).toISOString().slice(11, 16)], timezone: "UTC" };
+  after["sensor.pending"] = (a) => ({ ...a, result: { proposals: a.result.proposals.map((x) => ({ ...x, slot })) } });
+  const near = await propose(docs, { kind: "prompt", title: "Soon", prompt: "Look.", schedule: soon });
+  await press(`read ${ID}/${near}`); await has(D + "[data-runs]", /next/);
+  const want = nextAllowed({ kind: "prompt", schedule: soon }, slot, slot), plain = (s) => s.replace(/\s+/g, " ");
+  ok("A-runs-slot", want - slot > 80_000_000 && plain((await text(D + "[data-runs]")).split("; next ")[1] ?? "").startsWith(plain(when(want))), "a new version's next run is said by the computer's rule: not within 5 minutes of the last one", [await text(D + "[data-runs]"), when(want)]);
+  delete after["sensor.pending"];
+  await press("no"); await said(/Declined/); await until(`!document.querySelector('dialog.win [data-proposal="${near}"]')`);
   const often = await propose(docs, { kind: "script", title: "a".repeat(100), purpose: "", language: "sh", script: "exit 1", schedule: { kind: "interval", minutes: 1 } });
   await press(`read ${ID}/${often}`);
   if (!(await seen(`!!document.querySelector("dialog.win pre") && !!${RT}`, 5000))) throw new Error("the proposal isn't open");
@@ -283,7 +297,7 @@ try {
   ok("A-fails", /^paused: 10 failed/.test(await state()), "a script that fails ten times is paused", await state());
   await propose(docs, { kind: "script", title: "a".repeat(100), purpose: "", language: "sh", script: "exit 0" }, often);
   await press(`read ${ID}/${often}`);
-  ok("A-old-paused", await has(D + ".act-ask.open", /which is paused: 10 failed runs in a row\. If you approve this one, it runs/), "a new version of a paused one says the old one doesn't run", await body());
+  ok("A-old-paused", await has(D + ".act-ask.open", /which is paused: 10 failed runs in a row\. Approving this one starts it again/), "a new version of a paused one says the old one doesn't run", await body());
   await press("no");
   ok("A-old-stays", await said(/The version you approved before stays, paused/) && /^paused/.test(await state()), "nor after it's declined");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
