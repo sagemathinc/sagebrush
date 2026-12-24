@@ -29,6 +29,18 @@ def _sorted(vs):
         return sorted(vs, key=repr)
 
 
+def _weight(u, v, label):
+    """The weight of a weighted graph's edge: its label, an integer."""
+    if label is None:
+        raise ValueError("cannot find the weight of (%r, %r, None). Consider setting parameter 'default_weight'" % (u, v))
+    if isinstance(label, (str, bytes)):
+        raise TypeError("the weight of (%r, %r, %r) is not a number" % (u, v, label))
+    weight = int(label)
+    if weight != label:
+        raise NotImplementedError("a sandpile with a weight that is no integer is not supported in Sagebrush")
+    return weight
+
+
 # ------------------------------------------------------------------ the sandpile graph
 
 class Sandpile:
@@ -53,8 +65,13 @@ class Sandpile:
             self._name = (g.name() or "sandpile graph") if not hasattr(g, "_sandpile_name") else g._sandpile_name
             for v in g.vertices(sort=False):
                 w.setdefault(v, {})
+            # (a weighted graph's labels are the weights; else every edge
+            # counts once, and an undirected loop has two ends)
+            weighted = g.weighted()
+            if weighted and g._has_parallel_edges():
+                raise NotImplementedError("don't know how to represent weights for a multigraph")
             for u, v, l in g.edges(sort=False):
-                wt = 1 if (l is None or not isinstance(l, (int, _F)) and type(l).__name__ not in ("Integer", "Rational")) else int(l)
+                wt = _weight(u, v, l) if weighted else 1 if directed or u != v else 2
                 w[u][v] = w[u].get(v, 0) + wt
                 if not directed and u != v:
                     w[v][u] = w[v].get(u, 0) + wt
@@ -964,7 +981,6 @@ class Sandpile:
             sage: sandpiles.Cycle(3).tutte_polynomial()
             x^2 + x + y
         """
-        import _sage_graph as G
         if not self.is_undirected():
             raise NotImplementedError("tutte_polynomial: only for undirected sandpile graphs")
         # each undirected edge with its multiplicity (parallel edges count)
@@ -973,7 +989,8 @@ class Sandpile:
             for v, c in self._w[u].items():
                 if v == u or self._verts.index(v) > i:
                     edges.extend([(u, v)] * int(c))
-        return G._tutte(list(self._verts), edges)
+        from _sage_graph_more import _tutte
+        return _tutte(list(self._verts), edges)
 
     def reorder_vertices(self):
         """The same sandpile with vertices relabelled 0..n-1 by increasing

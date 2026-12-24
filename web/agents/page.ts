@@ -80,6 +80,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress } from "./page/location-file";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountBoardPlace } from "./page/board";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -274,6 +275,7 @@ if (uiNext()) mountSideAccount(mayLeaveThread);
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
+mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {

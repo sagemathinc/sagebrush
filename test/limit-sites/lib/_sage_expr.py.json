@@ -34,6 +34,11 @@
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
  },
+ "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "The name identifies a symbolic interface."
+ },
  "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage symbolic ring",
@@ -124,6 +129,21 @@
   "owner": "visualization/display",
   "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
  },
+ "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only the arcsinh logarithmic identity is supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
  "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -138,6 +158,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
  },
  "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
   "class": "coverage",
@@ -173,6 +198,26 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: _deeper :: \"\"\"Whether the expression with the wire form s is nested deeper than limit levels (each operand is in braces).\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: def _deeper(s, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: if depth > limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
+ },
+ "lib/_sage_expr.py :: _deeper :: if s.count(\"{\") <= limit: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
  },
  "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
@@ -239,6 +284,16 @@
   "owner": "Sage kernel",
   "reason": "an element of CC whose engine value was refused past the doubles goes to the 53-bit MP field; refuses nothing itself"
  },
+ "lib/_sage_expr.py :: _held_quadrature :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "an integrand with no complex value here: the error of the real quadrature is raised"
+ },
+ "lib/_sage_expr.py :: _held_quadrature.at :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a function the compiled evaluator lacks: the expression is evaluated at the point instead"
+ },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -259,6 +314,11 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _inexact_parts :: \"\"\"(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare.\"\"\" #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
+ },
  "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -268,6 +328,11 @@
   "class": "coverage",
   "owner": "Sage numerics",
   "reason": "No certified high-precision evaluator for these held special-function moments."
+ },
+ "lib/_sage_expr.py :: _integrand.sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
@@ -528,6 +593,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
  "lib/_sage_expr.py :: find_root :: NotImplementedError: Brent's method failed to find a zero for f on the interval #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -688,6 +758,11 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
+ "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The supported domains are disjoint open intervals."
+ },
  "lib/_sage_expr.py :: solve :: - algorithm='maxima': Sage's default answer, principal solutions (the #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -782,55 +857,5 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
- },
- "lib/_sage_expr.py :: _held_quadrature :: except (TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "an integrand with no complex value here: the error of the real quadrature is raised"
- },
- "lib/_sage_expr.py :: _held_quadrature.at :: except (TypeError, NotImplementedError, AttributeError): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "a function the compiled evaluator lacks: the expression is evaluated at the point instead"
- },
- "lib/_sage_expr.py :: _integrand.sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
- },
- "lib/_sage_expr.py :: _inexact_parts :: \"\"\"(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare.\"\"\" #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
- },
- "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
-  "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "The name identifies a symbolic interface."
- },
- "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "Only the arcsinh logarithmic identity is supported."
- },
- "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
- },
- "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
- },
- "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "Retry a separable equation after extracting a positive scale factor."
- },
- "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
-  "class": "coverage",
-  "owner": "Sage symbolic ring",
-  "reason": "The supported domains are disjoint open intervals."
  }
 }
