@@ -11583,8 +11583,8 @@ newBuiltinModule("_numpy", (m) => {
     M(`__${py}__`, (a: NDArray, o: any) => {
       const au = overrideOf(o, true);
       // (numpy.matrix, a subclass in NumPy, so that Python asks its __rmul__, the matrix product, first)
-    if (au !== undefined && py === "mul" && Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined) return NotImplemented;
-    if (au !== undefined) return au === null || au === DEFER || lone(a, o, au) ? NotImplemented : viaUfunc(op, [a, o]);
+      if (au !== undefined && py === "mul" && Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined) return NotImplemented;
+      if (au !== undefined) return au === null || au === DEFER || lone(a, o, au) ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
       const given = o;
       o = sageArray(o) ?? arithOperand(bufferArray(o));

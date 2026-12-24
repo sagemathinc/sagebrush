@@ -344,8 +344,7 @@ def _eig_uneven(a):
 _DOUBLE_SHIFT = 75
 
 
-def _eig_both(a, vectors=True):
-    import _nplinalg
+def _eig_both(a):
     single = _single(a)
     a1 = _work(a)
     if _uneven(a1) and np.isfinite(a1).all():
@@ -358,15 +357,6 @@ def _eig_both(a, vectors=True):
     v = np.asarray(v)
     if a.dtype.kind != "c" and v.dtype.kind == "c" and not w.imag.any():
         v = v.real.copy()
-    # Up to 75 rows LAPACK's dhseqr finds the eigenvalues by the double-shift
-    # QR iteration: take its order, and its vectors' signs. (Larger matrices
-    # go to another iteration there, whose order isn't followed.)
-    if a.dtype.kind != "c" and 2 < len(a) <= _DOUBLE_SHIFT:
-        scale = _lapack_scale(a1)
-        ix, flip = _nplinalg.eig_order(a1 / scale, w / scale, v.astype(np.complex128) if vectors else None)
-        w, v = w[ix], v[:, ix]
-        if flip.any():
-            v[:, flip] *= -1
     return _back(w, single), _back(v, single)
 
 
@@ -492,7 +482,7 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
                 m = _dense_solve(_work(b), m)
             except LinAlgError:
                 raise _unsupported("a nondiagonal pencil with singular b") from None
-        w, vr = _eig_both(m, right)
+        w, vr = _eig_both(m)
         alpha, beta = w, np.ones_like(w)
         if b is not None and homogeneous_eigvals:
             beta *= abs(b[0, 0])
