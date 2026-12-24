@@ -128,6 +128,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the figures and plots, the same way: matlab-plot)
+  if (top === "_matlab_plot") return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
   if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
@@ -171,7 +173,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
 // Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
-const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_nf_ideal"]);
+const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_graph_more", "_sage_graph_plot", "_sage_nf_ideal"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");
