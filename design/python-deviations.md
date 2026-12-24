@@ -172,12 +172,14 @@ with `NotImplementedError` rather than read from its str value, which would be a
 whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
 class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
 descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
-the value.
+the value.  `Match.expand` reads every template that way in CPython, with a backslash or without, so there any template of
+such a class is refused.
 
 | Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
 |---|---|---|
 | `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
 | `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+| `re.match('a', 'a').expand(T('lit'))` | what `T.__getitem__` returns, item by item | `NotImplementedError` |
 
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
@@ -202,6 +204,59 @@ or written.
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+## A NumPy array never pins its buffer's size
+
+NumPy's arrays over a bytearray or an `array.array` (`np.frombuffer(b)`, `np.asarray(b)`) hold a memoryview of it, so
+CPython refuses to re-size the buffer until the last of them is freed.  Counting them here would lock the buffer after
+`np.frombuffer(b, 'u1').sum()` until JavaScript happened to collect the temporary array, if ever, so a program that
+appends to its buffer between two such calls would fail.  They follow the memoryview rule above instead: a re-size is
+accepted, the array then reads and writes the buffer's current contents, and once the buffer is too short for the
+array, every use of its data raises `BufferError`, so nothing past the end is read or written.  (An array NumPy makes
+with `np.ndarray(shape, dtype, b)` pins nothing in NumPy either.)  The difference shows only in a program that re-sizes
+a buffer while an array of it is still in use: NumPy stops it at the re-size, Sagebrush at the array's next use, or, if
+the array still fits, not at all.
+
+| Input | NumPy | Sagebrush |
+|---|---|---|
+| `b = bytearray(2); np.frombuffer(b, 'u1').sum(); b.append(1)` | accepted | accepted |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); b.append(1)` | `BufferError` | accepted, `a` still the first two bytes |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); del b[1:]; a.sum()` | `BufferError` at the `del` | `BufferError` at `a.sum()` |
+| `c = array.array('i', [1, 2]); a = np.asarray(c); c.pop(0); a[0]` | `BufferError` at the `pop` | `BufferError` at `a[0]` |
+
+This applies the memoryview ruling above to arrays.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: an assignment between overlapping arrays reads its source first
+
+`a[...] = b` where `a` and `b` share memory gives what it would give if they did not.  NumPy 2.5.1 copies an overlapping
+source too, except for two 1-D arrays whose strides have the same sign: there it assigns in place, in one direction,
+which is right only for equal item sizes and strides.  For others it reads bytes it has already overwritten.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `b = bytearray([5, 6, 7, 8] + [0] * 12); np.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b); b.hex()` | `05000000000000000000000000000000` | `05000000060000000700000008000000` |
+| the same with the source copied first | `05000000060000000700000008000000` | `05000000060000000700000008000000` |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: a sort by swapped parts, and a write outside an empty array
+
+`np.lexsort` of byte-swapped complex keys (`>c8`, `>c16`) swaps each number's bytes as one unit in NumPy 2.5.1, which
+also exchanges its real and imaginary parts, so the keys are ordered by their imaginary parts first.  NumPy's own
+`argsort` of the same array, and its `lexsort` of the same numbers in native order, order them by the real parts first.
+Sagebrush gives that order for both.
+
+`a.flat[True] = x` stores at the iterator's cursor.  For an array with no elements NumPy stores anyway, outside the
+array.  Sagebrush converts `x` first, with NumPy's error if it cannot be converted, then raises `IndexError`.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '>c8'),))` | `[0, 2, 3, 1]` | `[0, 1, 3, 2]` |
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '<c8'),))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `np.argsort(np.array([0, 2j, 2, 1+1j], '>c8'))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `a = np.zeros(0); a.flat[True] = 1` | accepted | `IndexError` |
+
+Pinned by `test/python-deviations.test.ts`.
 
 ## A file not yet closed shows what it holds before its file is opened for reading
 
@@ -369,6 +424,7 @@ In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's 
 |---|---|---|---|
 | `np.complex64(2)**np.complex64(3+4j)`, imaginary part | `2.8854926` | `2.8854928` | `2.88549272551...`, and ours is the nearest float32 |
 | `(a*a)[0].real` with `a = np.array([0.1+0.1j])` | `-8.326672684688674e-19` | `0.0` | 0, as the two parts are equal |
+| `(b*b.conj())[0].imag` with `b = np.array([0.1+0.3j])` | `-1.6653345369377347e-18` | `0.0` | 0, as the two products cancel |
 
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
@@ -398,9 +454,27 @@ Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+| `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last row neither order is more right than
-the other; Sagebrush's doesn't depend on the CPU.
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## scipy.sparse: the dense answer where SciPy loses it
+
+With `s = scipy.sparse`, `R = s.csr_array` and `D = s.dok_array`. Ours is what NumPy gives for the same dense arrays.
+
+| Input | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `R(np.full((1, 49), 7)).mean()`, and with `dtype="int64"` | `6.999999999999999`, `6` | `7.0`, `7` | SciPy scales each entry by 1/49 and adds the rounded terms; the mean of equal numbers is that number |
+| `(D([[1, 2], [0, 3]])/2).toarray()`, also `lil_array` and the matrix classes, for integers and booleans | `[[0, 1], [0, 1]]` | `[[0.5, 1.0], [0.0, 1.5]]` | SciPy keeps the integer dtype; its CSR, CSC and COO arrays give our answer |
+| `R([[3., 4.]])/R([[1+1j, 2j]])` | `[[1.5, 0.0]]` | `[[1.5-1.5j, -2j]]` | SciPy drops the imaginary parts, with a warning |
+| `(D([1, 0, 2]) + 1).toarray()` | `[1, 1, 1]` | `[2, 1, 3]` | SciPy forgets the entries of a vector |
+| `R([[np.nan, 1]]) >= R([[1., 1]])`, and `<=` | `[[True, True]]` | `[[False, True]]` | A NaN compares false |
+| the sum of an int8 and a float64 `dia_array` | `UFuncTypeError` | the sum | SciPy adds its other formats |
+| the product of an empty `dia_array` and another | `RuntimeError` | zeros | SciPy multiplies its other formats |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts` and `test/scipy_sparse_right.py`.

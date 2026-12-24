@@ -400,6 +400,26 @@ async function serve(argv: string[]) {
     if (!g.poisoned) g.closeAll();
     return die(why);
   };
+  // (a stop is heard from here on, before the first write arms the record: a signal while the site is still starting, or
+  // just as it says that it serves, also leaves the record "clean".  Before this, in the comparison and the check above,
+  // it ends the process as it is, with the record as it was)
+  let site: Awaited<ReturnType<typeof import("./sync-server.ts").startSyncServer>> | undefined, ctl: { stop(closeActive?: boolean): unknown } | undefined;
+  const stop = () => {
+    // (after a disk error nothing is committed, closed or checkpointed: the process ends as it is)
+    if (g.poisoned) return g.kill(`a shutdown after a disk error: ${g.reason}`);
+    site?.daily?.stop();
+    ctl?.stop(true);
+    site?.server.stop(true);
+    site?.filesServer?.stop(true);
+    // (every pending group commit committed and every database closed, its errors seen; then the record is "clean".  With
+    // the site not up yet, nobody has been told of a commit: what is open is closed, as after a start that fails)
+    site?.runtime.closeAll();
+    g.closeAll();
+    lockDb.close();
+    process.exit(0);
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
   try {
     await serveSite();
   } catch (e) {
@@ -448,25 +468,11 @@ async function serve(argv: string[]) {
       trustedProxy: c.trusted_proxy ?? undefined,
       relay: c.relay,
     });
+    site = s;
     const { controlHandler } = await import("./auth/control.ts");
-    const ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay) });
+    ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay) });
     (await import("node:fs")).chmodSync(p.control, 0o600);
     console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
-    const stop = () => {
-      // (after a disk error nothing is committed, closed or checkpointed: the process ends as it is)
-      if (g.poisoned) return g.kill(`a shutdown after a disk error: ${g.reason}`);
-      s.daily?.stop();
-      ctl.stop(true);
-      s.server.stop(true);
-      s.filesServer?.stop(true);
-      // (every pending group commit committed and every database closed, its errors seen; then the record is "clean")
-      s.runtime.closeAll();
-      g.closeAll();
-      lockDb.close();
-      process.exit(0);
-    };
-    process.on("SIGTERM", stop);
-    process.on("SIGINT", stop);
   }
 }
 
