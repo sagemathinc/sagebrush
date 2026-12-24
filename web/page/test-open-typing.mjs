@@ -30,7 +30,8 @@
 //  6. a notebook opened while the switch holds the notebook is read-only, its title, language and settings too, until the
 //     switch lets go.
 // And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back;
-// 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read.
+// 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read;
+// 9: a refusal that lands after the notebook was told of another save doesn't stand until the next edit.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/page/test-open-typing.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
@@ -262,6 +263,17 @@ try {
         const langs = [await lang("sage", "python"), await lang("python", "r"), await lang("sage", "r"), await lang("r", "r")];
         say(J(langs) === J(["sage", "r", "sage", "r"]), "the language chosen here stays over another chosen elsewhere meanwhile; one chosen only there is taken", langs);
         await ev(`${NB}.setMode("python"), ${NB}.saved().then(() => 1, () => 0)`);
+      }
+      if (!on) {
+        // 9. a save refused slowly, and what another save of the notebook stored told to the page before that: the refused
+        // one is sent again by the next saved(), not said to be unsaved until the next edit
+        const d = await create();
+        await open(d);
+        const got = await ev(`(async () => { const nb = ${NB}, s = nb.store, save = s.save; let end; const begun = new Promise((go) => { s.save = function () { s.save = save; go(); return new Promise((r) => { end = () => r("not saved: the test's refusal"); }); }; });
+          nb.setMeta({ mark: 1 }); const first = nb.saved().then(() => "", (e) => e.message); await begun;
+          const rec = await s.loadRecord(); nb.applyRemote({ ...rec, ...nb.snapshot(), told: 1, rev: rec.rev + 1 }); await Promise.resolve(); end();
+          return [await first, await nb.saved().then(() => "", (e) => e.message), nb.leftOutstanding]; })()`);
+        say(J(got) === J(["the test's refusal", "", 0]), "a save refused after what it had was told as stored: said once, then sent again and saved", got);
       }
       if (!on) {
         // 8. a title typed, its save landing just after the notebook is opened again with the title before it, whose file

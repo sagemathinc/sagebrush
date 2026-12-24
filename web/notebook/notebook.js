@@ -3257,6 +3257,9 @@ export function createNotebook(root, opts = {}) {
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
     failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error, landed: landed.get(saveKey(st)) ?? 0, n: ++failures });
     outstanding.add(mine);
+    // (its latest save: due again, also if what is shown was taken as stored meanwhile (applyRemote), else it would be
+    // said not to be saved, and sent by nothing, until the next edit)
+    if (mine === shown && seq === mine.saveSeq) lastJson = null;
   }
   // (whether a save of `mine` has nothing but what its notebook had stored when it was last read or saved)
   const nothingNew = (mine, { cells: list, mode: m, name, metadata }) => !!mine.synced && !failed.has(mine) && JSON.stringify(baseOf(m, list)) === JSON.stringify(mine.synced.doc) && name === mine.synced.meta?.name && same(metadata, mine.synced.meta?.metadata);
