@@ -12,6 +12,9 @@ K.<i> = QuadraticField(-1)
 # echelon forms over a field of fractions
 show('ech t', lambda: matrix([[1/t, 2, t], [1, t+1, 1]]).echelon_form())
 show('ech z', lambda: matrix([[1/z, 2]]).echelon_form())
+for F in (K['u'], CyclotomicField(5)['u'], GF(5)['u']):
+    u = F.gen()
+    show('ech', lambda: [bool(a == b) for a, b in zip(matrix([[1/u, 2, u], [1, u + 1, 1]]).echelon_form().list(), [1, 0, -u^2 - 2*u, 0, 1, u + 1])])
 
 # block matrices: the ring where all blocks meet, or a TypeError
 entries = [('t', t), ('s', s), ('w', w), ('U', U), ('X', X), ('zx', zx), ('z', z), ('g', g), ('1/2', 1/2), ('m', Mod(1, 5)), ('p', SR.var('p'))]
@@ -42,4 +45,7 @@ for a, M in (('t', matrix([[t, 1], [2, t]])), ('n', matrix([[1, 2], [3, 4]])), (
             N = M.change_ring(R)
             return [P is R or P == R for P in (N.base_ring(), N[0, 0].parent(), N.parent().base_ring(), N.transpose().base_ring(), (N + N).base_ring(), (N*N).base_ring())], N.list(), N.charpoly('q') if R != Zmod(6)['t'] and (a == 'n' or R not in (K['t'], RR['t'])) else None
         show('change %s %s:' % (a, R), ring)
+q = GF(2)['x'].gen()
+show('constants', lambda: [matrix([[X - X, X - X + 2]]).change_ring(QQ), matrix([[q/q, (q + 1)/(q + 1)]]).change_ring(QQ), matrix([[X/X, 6*X/X]]).change_ring(ZZ), matrix([[z/z]]).change_ring(QQ['X,Y'])])
+show('spaces', lambda: [matrix([[1, 2], [3, 4]]).change_ring(R).parent() == MatrixSpace(R, 2, 2) for R in (QQ['t'], ZZ['z'], Frac(QQ['t']), K['t'], RR['t'])])
 print(matrix([[t, 1]]).base_ring(), '|', matrix([[1/t, 1/2]]).base_ring(), '|', matrix([[zx, 3]]).base_ring())

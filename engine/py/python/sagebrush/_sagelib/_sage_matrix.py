@@ -2202,14 +2202,20 @@ class Matrix:
             [0.3333333333333333               0.25]
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
-            # (a zero of any ring goes into R: 0/t into QQ[x, y])
-            return matrix(R, self.nrows(), self._nc, [0 if _is_polynomial(x) and not x else x for r in self._rows for x in r])
+            return matrix(R, self.nrows(), self._nc, [x for r in self._constants(R) for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         if _ffmat()._has_variables(R):
             from _sage_ffmat_poly import _over_polynomials
-            return _over_polynomials(R, self._rows, self._nc)
-        return Matrix(R, self._rows, self._nc)
+            return _over_polynomials(R, self._constants(R), self._nc)
+        return Matrix(R, self._constants(R), self._nc)
+
+    def _constants(self, R):
+        """The rows for a conversion into R, constant polynomials and fractions as numbers."""
+        if self._base is not _sa().SR:
+            return self._rows
+        from _sage_ffmat_poly import _constants
+        return _constants(self._rows, R)
 
     # ---- arithmetic
     def _same(self, other):
@@ -3138,6 +3144,8 @@ class Matrix:
                 return X
             if any(_is_polynomial(x) for r in self._rows for x in r):
                 # (over ZZ[x] x is no unit: [[x]] is its own form, where SR's is [[1]])
+                if type(_ring_of_entries(self, True)).__name__ == "_FractionField":
+                    return self.rref()  # (over a field)
                 if _is_reduced(self._rows):
                     return self.__copy__()
                 raise NotImplementedError("the echelon form over a polynomial ring other than GF(p)[x] and QQ[x, y, ...] is not available in sagebrush yet")
@@ -6019,8 +6027,14 @@ def _ring_of_entries(M, fractions=False):
         for x in r:
             if _is_polynomial(x) or fractions and _ffmat()._has_variables(getattr(x, "parent", int)()):
                 Q = x.parent()
-                if type(Q).__name__ == "_FractionField" and not fractions or P is not None and Q is not P and Q != P:
+                fraction = type(Q).__name__ == "_FractionField"
+                if fraction and not fractions:
                     return None
+                if P is not None and Q is not P and Q != P:
+                    if type(P).__name__ == "_FractionField" and P.ring() == Q:
+                        continue  # (a polynomial among fractions)
+                    if not fraction or Q.ring() != P:
+                        return None
                 P = Q
             elif isinstance(x, _F):
                 rational = rational or x.denominator != 1

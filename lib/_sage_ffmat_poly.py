@@ -917,6 +917,39 @@ def _held(P, rows, n, sparse=False):
     return Matrix(_sa().SR, rows, n)
 
 
+def _constants(rows, R):
+    """The rows with their constant polynomials and fractions as elements of the coefficient ring, those over
+    GF(p) and Z/n as integers for a ring R of characteristic 0 that takes them (QQ, ZZ and polynomials), as Sage
+    converts them; other entries as they are.
+
+    EXAMPLES::
+
+        sage: X, Y = QQ['x,y'].gens(); matrix([[X - X, X/X + 1]]).change_ring(QQ)
+        [0 2]
+        sage: t = GF(2)['t'].gen(); matrix([[t/t, 0/t]]).change_ring(QQ)
+        [1 0]
+    """
+    lifts = R in (_sa().ZZ, _sa().QQ) or _has_variables(R) and not _characteristic(R)
+
+    def constant(x):
+        P = getattr(x, "parent", int)()
+        if not _has_variables(P):
+            return x
+        if type(P).__name__ == "_FractionField":
+            if x.denominator() != 1:
+                return x
+            x = x.numerator()
+        if isinstance(x, (int, _F)) or x and x.degree() > 0:
+            return x
+        c = x.constant_coefficient() if x else x.parent().base_ring()(0)
+        if _characteristic(P):
+            return c.lift() if lifts and hasattr(c, "lift") else c
+        if R in (_sa().ZZ, _sa().QQ) and type(c).__name__ == "NumberFieldElement" and c._is_rational():
+            c = c._rational_()
+        return int(c) if isinstance(c, _F) and c.denominator == 1 else c
+    return [[constant(x) for x in r] for r in rows]
+
+
 def _over_polynomials(R, rows, n):
     """The matrix of rows converted into R, a ring of polynomials or fractions that isn't a base of FFMatrix; a
     polynomial over GF(p) by the representatives in [0, p) of its coefficients, as Sage."""
@@ -924,9 +957,6 @@ def _over_polynomials(R, rows, n):
     Q = R.ring() if type(R).__name__ == "_FractionField" else R
 
     def into(x):
-        if type(x).__name__ in ("FractionFieldElement", "MFraction") and x.denominator() == 1:
-            x = x.numerator()
-        x = x or 0  # (0/t into QQ[X, Y])
         if _prime_poly(getattr(x, "_ring", None)):
             x = Q([c.lift() for c in x.list()])
         return R(x)

@@ -4127,20 +4127,24 @@ class FFMatrix:
             ([y 3], [1 3])
         """
         if _has_variables(R) and not _poly_base(R):
-            from _sage_ffmat_poly import _over_polynomials
-            return _over_polynomials(R, self._rows, self._ncols)
+            from _sage_ffmat_poly import _constants, _over_polynomials
+            return _over_polynomials(R, _constants(self._rows, R), self._ncols)
+        rows = self._rows
+        if _has_variables(self._base) and R != self._base and R is not _sa().SR:
+            from _sage_ffmat_poly import _constants
+            rows = _constants(rows, R)
         if _prime_poly(self._base) and not _poly_base(R) and R is not _sa().SR and _characteristic(R) == 0:
             from _sage_matrix import _ring_entry
             return _sa().matrix(R, self.nrows(), self._ncols, [_ring_entry(x, R) for r in self._rows for x in r])
         if self.is_sparse() and _poly_base(R):
-            return FFMatrix(R, self._rows, self._ncols, sparse=True)
+            return FFMatrix(R, rows, self._ncols, sparse=True)
         if not self._rows:
             return _sa().zero_matrix(R, 0, self._ncols)
         if R is _sa().SR:
             return _sa().matrix(R, self._rows)
         if _matrix_base(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
-        return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
+        return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in rows])
 
     def lift(self):
         """The matrix over ZZ of the representatives in [0, p).

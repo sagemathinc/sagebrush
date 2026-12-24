@@ -1,6 +1,9 @@
 ech t [         1          0 -t^2 - 2*t]
 [         0          1      t + 1]
 ech z [  1 2*z]
+ech [True, True, True, True, True, True]
+ech [True, True, True, True, True, True]
+ech [True, True, True, True, True, True]
 blocks t t [6*t, 6*t]
 diagonal t t [t, 0, 0, t]
 scalars t t [t, t, 1, t]
@@ -444,4 +447,6 @@ change zero Multivariate Polynomial Ring in X, Y over Integer Ring: ([True, True
 change zero Univariate Polynomial Ring in t over Ring of integers modulo 6: ([True, True, True, True, True, True], [0, 0, 0, 0], None)
 change zero Univariate Polynomial Ring in t over Number Field in i with defining polynomial x^2 + 1 with i = 1*I: ([True, True, True, True, True, True], [0, 0, 0, 0], None)
 change zero Univariate Polynomial Ring in t over Real Field with 53 bits of precision: ([True, True, True, True, True, True], [0, 0, 0, 0], None)
+constants [[0 2], [1 1], [1 6], [1]]
+spaces [True, True, True, True, True]
 Univariate Polynomial Ring in t over Rational Field | Fraction Field of Univariate Polynomial Ring in t over Rational Field | Multivariate Polynomial Ring in X, Y over Integer Ring
