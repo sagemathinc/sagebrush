@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=33 runner=bun chrome
+// ci: web-runner-sync.1 order=32 runner=bun chrome
 // Delegate briefs on the Agents page (PLAN-delegate-brief r2, the page's half), in headless Chromium: the built page
 // (SAGEBRUSH_AGENTS=1), served by web/serve.py, paired with the stand-in Delegate host (test-delegate-host.mjs). What it
 // shows: an agent that doesn't list chat.brief gets the sheet as before (nothing asked); one that does, in a chat where
