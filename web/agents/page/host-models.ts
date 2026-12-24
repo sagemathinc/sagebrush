@@ -4,7 +4,8 @@
 // - A model's key goes to the computer once, over its encrypted connection, as the model is added. It's kept there, not
 //   here, and never comes back: its last four characters are what is shown.
 // - A model reaches its chat's folder there and no more. Each thing beyond that is the person's own switch, pressed by
-//   them and not a script, with what the computer says of it while it's on.
+//   them and not a script, with what the computer says of it while it's on. It's for every chat there with that model,
+//   which is said, and nothing of it is changed until the settings' Save.
 import { pickForHost } from "./open-models";
 
 export type HostModel = {
@@ -41,13 +42,31 @@ function keyWords(m: HostModel, host: string): string {
   return [`key ${m.key === "set" ? "kept" : m.key} on ${host}`, i && i.limit !== null && i.remaining !== null ? `${usd(i.remaining)} left of ${usd(i.limit)}` : i && i.limit === null ? "no credit limit" : "", i?.expires ? `expires ${new Date(i.expires).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(", ");
 }
 type Switch = "web" | "run" | "readChats" | "ghReads";
+/** What the person ticked or cleared of the model shown, and hasn't saved. */
+export type May = Partial<Record<Switch, boolean>>;
+const MAY: Record<Switch, (host: string) => string> = {
+  web: () => "search the web",
+  run: (host) => `run commands as you, which can read your keys on ${host}`,
+  readChats: (host) => `read the other chats on ${host}, but for private ones`,
+  ghReads: (host) => `read GitHub as ${host} is signed in there`,
+};
+/** What of `may` is another choice than the computer has: what Save changes there. */
+const changed = (m: HostModel, may: May) => Object.fromEntries(Object.entries(may).filter(([k, v]) => m[k as Switch] !== v)) as May;
+/** The switches' changes saved, all of them or none: null, or why not. */
+export async function saveMay(o: { call: Call; host: string; open: OpenModels | null | undefined; id: string; may: May }): Promise<{ model?: HostModel; no?: string }> {
+  const m = o.open?.models.find((x) => x.id === o.id), set = m ? changed(m, o.may) : o.may;
+  if (!Object.keys(set).length) return {};
+  const r = await o.call("models.set", { id: o.id, ...set }), model = (r.result as { model?: HostModel } | undefined)?.model;
+  return model ? { model } : { no: `Not saved: ${why(r, o.host)}` };
+}
 /** What came of something changed there: the model as the computer says it is now, one gone, or why not. */
 export type Done = { at?: string; model?: HostModel; gone?: string; no?: string };
-/** The part of a chat's settings that is of its open model. `done`: something of it was changed there, or not;
- *  `at`, the button pressed. */
-export function modelPart(o: { call: Call; host: string; on: boolean; open: OpenModels; id: string | undefined; done: (d: Done) => void; add: () => void }): Node[] {
+/** The part of a chat's settings that is of its open model. `may`: what was ticked and
+ *  isn't saved yet, `tick`: one more of it (`at`, the box). `done`: the model was removed there, or not; `at`, the button
+ *  pressed. */
+export function modelPart(o: { call: Call; host: string; on: boolean; open: OpenModels; id: string | undefined; may: May; tick: (k: Switch, on: boolean, at: string) => void; done: (d: Done) => void; add: () => void }): Node[] {
   const { host, open } = o, m = open.models.find((x) => x.id === o.id);
-  const act = async (b: HTMLInputElement | HTMLButtonElement, method: string, params: { id: string; [k: string]: unknown }) => {
+  const act = async (b: HTMLButtonElement, method: string, params: { id: string; [k: string]: unknown }) => {
     const at = document.activeElement === b ? b.dataset.k : undefined;
     b.disabled = true;
     const r = await o.call(method, params), v = r.result as { model?: HostModel; removed?: boolean } | undefined;
@@ -55,10 +74,10 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
   };
   const sw = (k: Switch, title: string, words: string) => {
     // (a computer that allows no open model any of it: off, whatever was chosen for this one before)
-    const off = k !== "web" && open.strict, box = el("input", { type: "checkbox", checked: m![k] && !off, disabled: !o.on || off });
+    const off = k !== "web" && open.strict, box = el("input", { type: "checkbox", checked: (o.may[k] ?? m![k]) && !off, disabled: !o.on || off });
     box.dataset.k = k;
     box.onclick = (e) => { if (!e.isTrusted) e.preventDefault(); };
-    box.onchange = (e) => { if (e.isTrusted) void act(box, "models.set", { id: m!.id, [k]: box.checked }); };
+    box.onchange = (e) => { if (e.isTrusted) o.tick(k, box.checked, k); };
     return el("label", { className: "hcs-may" }, box, el("span", {}, title, el("small", { className: "muted", textContent: words })));
   };
   const add = el("button", { type: "button", textContent: open.models.length ? "Add another…" : "Add an open model…", onclick: o.add, disabled: !o.on });
@@ -67,13 +86,19 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
   const drop = el("button", { type: "button", textContent: "Remove…", disabled: !o.on });
   drop.dataset.k = "drop";
   drop.onclick = () => { if (confirm(`Remove ${m.name} from ${host}, with its key? Chats that use it need another model before they go on.`)) void act(drop, "models.remove", { id: m.id }); };
+  // (ticked or cleared and not saved: what Save would do, before it does)
+  const set = Object.entries(changed(m, o.may)) as [Switch, boolean][], list = (on: boolean) => set.filter(([, v]) => v === on).map(([k]) => MAY[k](host)).join("; ");
+  const every = `every chat on ${host} that uses this model`;
   return [
     el("p", { className: "muted small", textContent: `${m.model} at ${m.where}; ${keyWords(m, host)}${m.allowCollection ? "; its providers may train on what it's sent" : ""}.` }),
+    el("p", { className: "small hcs-every", textContent: `What it may do, in ${every}:` }),
     ...(m.provider === "openrouter" ? [sw("web", "Search the web", "through OpenRouter, on the same key")] : []),
     sw("run", "Run commands", `as you, on ${host}: they can read what you can there`),
     sw("readChats", `Read the other chats on ${host}`, "but for private ones"),
     sw("ghReads", "Read GitHub", `as ${host} is signed in there, private repositories too`),
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
+    ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),
+    ...(list(false) ? [el("p", { className: "small hcs-new", textContent: `Not saved yet. With Save, it may no longer ${list(false)}: in ${every}.` })] : []),
     el("div", { className: "row hcs-acts" }, add, drop),
   ];
 }

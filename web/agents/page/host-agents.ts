@@ -21,7 +21,7 @@ import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
-import { addModel, type Call, type Done, modelPart, readModels, type OpenModels } from "./host-models";
+import { addModel, type Call, type Done, type May, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
@@ -604,9 +604,9 @@ function dialog(cls: string, title: string) {
   return d;
 }
 
-/** A chat's agent, model and thinking level: before its first message, or at its next turn. `no`: what went wrong just
- *  before, said in it. */
-function settings(chat: string, begun?: Choice, no = "") {
+/** A chat's agent, model and thinking level: before its first message, or at its next turn; and what its open model may do
+ *  there. Nothing is changed before Save. `no`: what went wrong just before, said in it; `may`: ticked before it. */
+function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   const id = nowId(chat);
   const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
@@ -615,7 +615,7 @@ function settings(chat: string, begun?: Choice, no = "") {
   const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void) => {
     const sel = el("select", {}, ...opts.map((o) => el("option", { value: o.v, textContent: o.t, selected: o.v === v })));
     // (another one chosen: what was said of the last choice is past, and what's left on an open model's key is asked again)
-    sel.onchange = () => { f(sel.value); no = ""; draw(); if (c.agent === "open") void look(); };
+    sel.onchange = () => { f(sel.value); no = ""; may = {}; draw(); if (c.agent === "open") void look(); };
     return el("label", { className: "hcs-row" }, el("span", { textContent: label }), sel);
   };
   const draw = (pressed?: string) => {
@@ -629,7 +629,7 @@ function settings(chat: string, begun?: Choice, no = "") {
       pick("Agent", agents.map((a) => ({ v: a, t: AGENT_NAMES[a] })), c.agent, (v) => { c.agent = v as AgentKind; c.model = v === "open" ? l.open?.models[0]?.id : undefined; c.effort = undefined; }),
       ...(offered.length ? [pick("Model", [...((c.agent === "claude" && models.length) || (open && c.model) ? [] : [{ v: "", t: open ? "Choose one" : "Default" }]), ...offered.map((m) => ({ v: m.slug, t: m.name }))], c.model ?? defaultModel(l, c.agent), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : []),
       ...(eff.length ? [pick("Thinking", [{ v: "", t: "Default" }, ...eff.map((e) => ({ v: e, t: e }))], c.effort ?? "", (v) => { c.effort = v || undefined; })] : []),
-      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, done, add: () => void add() }) : []),
+      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: () => void add() }) : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
       el("p", { className: "muted small", textContent: l.link.client ? `It works on ${l.record.name}, with ${open ? "the key kept" : "your own sign-in"} there, with or without this page open.${dr ? "" : " A change takes effect at its next turn."}` : `${l.record.name} isn't connected: what it offers shows when it is.` }),
@@ -655,7 +655,7 @@ function settings(chat: string, begun?: Choice, no = "") {
     if (l.open && r.gone) {
       l.open = { ...l.open, models: l.open.models.filter((x) => x.id !== r.gone) };
       // (removed here by the person: the chat's own is shown again, or none, never one they didn't choose)
-      if (c.model === r.gone) c.model = now.agent === "open" && now.model !== r.gone ? now.model : undefined;
+      if (c.model === r.gone) may = {}, c.model = now.agent === "open" && now.model !== r.gone ? now.model : undefined;
     }
     redraw();
     if (d.isConnected) draw(r.at);
@@ -668,14 +668,23 @@ function settings(chat: string, begun?: Choice, no = "") {
     if (l.forgotten.signal.aborted) return;
     const added = got && "id" in got ? got.id : undefined;
     if (added) await openOn(l);
-    settings(id, added ? { agent: "open", model: added } : c, got && "no" in got ? got.no : "");
+    settings(id, added ? { agent: "open", model: added } : c, got && "no" in got ? got.no : "", added ? {} : may);
   };
   draw();
   if (!l.link.client || !l.models) void ensure(l).then(async () => { if (d.isConnected) draw(); await l.asking; if (d.isConnected) draw(); });
   void look();
-  const ok = el("button", { type: "button", className: "primary", textContent: "Done" });
+  const ok = el("button", { type: "button", className: "primary", textContent: "Save" });
   ok.onclick = async () => {
     if (c.agent === "open" && !c.model) { say("Choose an open model first, or add one."); return; }
+    // (what its model may do, first: refused, nothing at all is changed)
+    if (c.agent === "open" && Object.keys(may).length) {
+      ok.disabled = true;
+      const r = await saveMay({ call: l.call, host: l.record.name, open: l.open, id: c.model!, may });
+      ok.disabled = false;
+      if (!r.no) may = {};
+      if (r.model || r.no) done(r);
+      if (r.no || !d.isConnected) return;
+    }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); const all = readJson<Record<string, Choice>>(LAST, {}); all[dr.host] = c; writeJson(LAST, all); d.close(); redraw(); return; }
     const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
     if (Object.keys(change).length) { ok.disabled = true; const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = false; if (e) say(e); return; } }

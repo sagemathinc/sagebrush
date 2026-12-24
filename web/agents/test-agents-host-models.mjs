@@ -170,8 +170,8 @@ try {
   ok("O-offered", await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`) , "an open model is among the agents", await row("Agent"));
   await row("Agent", "open");
   ok("O-none", await has(S, /lab box has no open model yet/) && !(await row("Model")), "none yet: it says what one can be", await text(S));
-  await button("Done"); await sleep(200);
-  ok("O-needs-one", await ev(`!!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "claude", "Done without one changes nothing");
+  await button("Save"); await sleep(200);
+  ok("O-needs-one", await ev(`!!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "claude", "Save without one changes nothing");
   const told = await seen(`/Choose an open model first/.test(document.querySelector(".hcs-no")?.innerText ?? "")`); await row("Agent", "claude");
   ok("O-needs-past", told && await ev(`!document.querySelector(".hcs-no")`), "it says to choose one, until another choice is made"); await row("Agent", "open");
   await pick(box("add"));
@@ -186,7 +186,7 @@ try {
   ok("O-key", await has(S, /key …c3d4 on lab box, \$1\.50 left of \$2/, 8000), "its key's last four characters, and what is left on it once that is known", await text(S));
   ok("O-key-let-go", await ev(`window.keyBox.value === "" && !window.keyBox.isConnected`), "the picker closed: no key left in its field");
   await shot("models-settings"); await wide();
-  await button("Done");
+  await button("Save");
   ok("O-set", await seen(`!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "open" && H.chats.get(chat).meta.model === om && await has("#who", /Open model[^]*(Tiny|Agent 1B)/), "the chat is on it", [H.chats.get(chat).meta, await text("#who")]);
   await c1.call("chat.send", { conversation: chat, id: "m-open-0001", text: "What is 6 times 7?" });
   ok("O-answers", await has("#log", /Forty-two, says the model\./, 15000) && asked.at(-1)?.auth === `Bearer ${KEY}`, "it answers there, asked with that key", await text("#log"));
@@ -197,20 +197,32 @@ try {
   await settings();
   await ev(`document.querySelector(${JSON.stringify(box("run"))}).click()`); await sleep(300);
   ok("O-person", models()[0].run === false && await ev(`!document.querySelector(${JSON.stringify(box("run"))}).checked`), "a script's click on a switch does nothing");
-  await pick(box("run"));
-  ok("O-run", await has(S, /this model's commands run as you and can read this host's keys/) && models()[0].run === true && await ev(`document.activeElement?.dataset.k === "run" && document.activeElement.checked`), "the person's lets it run commands, with the computer's own warning, and the caret stays", await text(S));
+  // (ticked: nothing there is changed, and it's said what Save would do; Cancel leaves it all as it was)
+  const checked = (k) => ev(`document.querySelector(${JSON.stringify(box(k))})?.checked`), save = async () => { await button("Save"); return seen(`!document.querySelector("dialog.host-chat-dlg")`); };
+  const again0 = async () => { await settings(); await seen(`!!document.querySelector(${JSON.stringify(box("run"))})`); };
+  ok("O-every", await has(S, /What it may do, in every chat on lab box that uses this model:/), "it's said that the switches are for every chat there with that model", await text(S));
+  await pick(box("run")); await sleep(400);
+  ok("O-run-waits", await has(S, /Not saved yet\. With Save, it may run commands as you, which can read your keys on lab box: in every chat on lab box that uses this model, not only this one\./) && models()[0].run === false && await ev(`document.activeElement?.dataset.k === "run" && document.activeElement.checked`), "a switch ticked: said what Save would do and for which chats, nothing changed there", [await text(S), models()[0]]);
   await shot("models-may"); await shot("models-phone", 390, 780, true); await wide();
+  await button("Cancel"); await sleep(400); const cancelled = models()[0].run; await again0();
+  ok("O-run-cancel", cancelled === false && models()[0].run === false && await checked("run") === false, "Cancel: as it was, there and in the settings", models()[0]);
+  await pick(box("run")); await pick(box("run"));
+  ok("O-run-back", await seen(`!document.querySelector("dialog.host-chat-dlg .hcs-new")`), "ticked and cleared again: nothing to save");
+  await pick(box("run")); const closed = await save(); await again0();
+  ok("O-run", closed && models()[0].run === true && await checked("run") && await has(S, /this model's commands run as you and can read this host's keys/), "saved: it may run commands, with the computer's warning", await text(S));
   await pick(box("run"));
-  ok("O-run-off", await seen(`document.querySelector(${JSON.stringify(box("run"))})?.checked === false && !document.querySelector("dialog.host-chat-dlg .hcs-warn")`) && models()[0].run === false, "and off again");
-  await pick(box("readChats")); await seen(`document.querySelector(${JSON.stringify(box("readChats"))})?.checked`); await pick(box("web"));
-  ok("O-each", await seen(`document.querySelector(${JSON.stringify(box("web"))})?.checked === false`) && models()[0].readChats && !models()[0].web && !models()[0].ghReads, "each on its own", models()[0]);
+  ok("O-run-off-waits", await has(S, /With Save, it may no longer run commands/) && models()[0].run === true, "cleared: said, and still so until Save", await text(S));
+  await save(); await again0();
+  ok("O-run-off", models()[0].run === false && await checked("run") === false && await ev(`!document.querySelector("dialog.host-chat-dlg .hcs-warn")`), "and off again");
+  await pick(box("readChats")); await pick(box("web")); await save(); await again0();
+  ok("O-each", await checked("web") === false && models()[0].readChats && !models()[0].web && !models()[0].ghReads, "several at once, each on its own", models()[0]);
 
-  // (changed, and then the list doesn't come: the switch is as the computer said it is)
-  await sleep(1500); // (the lists asked for by the press before are in)
+  // (saved, and then the list doesn't come: the switch is as the computer said it is)
+  await sleep(1500); // (the lists asked for before are in)
   before["models.list"] = () => ({ error: { code: -32000, message: "too busy" } });
-  await pick(box("run")); await has(S, /this model's commands run as you/); await sleep(300);
-  ok("O-set-shown", await ev(`document.querySelector(${JSON.stringify(box("run"))}).checked && !!document.querySelector("dialog.host-chat-dlg .hcs-warn")`) && models()[0].run, "a switch pressed is shown on, with its warning, though the list couldn't be read after", await text(S));
-  delete before["models.list"]; await pick(box("run")); await seen(`!document.querySelector(${JSON.stringify(box("run"))}).checked`);
+  await pick(box("run")); await save(); await again0(); await sleep(300);
+  ok("O-set-shown", await checked("run") && await ev(`!!document.querySelector("dialog.host-chat-dlg .hcs-warn")`) && models()[0].run, "a switch saved is shown on, with its warning, though the list couldn't be read after", await text(S));
+  delete before["models.list"]; await pick(box("run")); await save(); await again0();
   // (a turn cost something: what's left is asked for as the settings open)
   left = 1; await button("Cancel"); await settings();
   ok("O-credit", await has(S, /\$1 left of \$2/), "what's left on the key is as it is now", await text(S));
@@ -255,16 +267,17 @@ try {
   before["models.set"] = () => ({ error: { code: -32602, message: "the disk is full" } });
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
   await pick(box("ghReads"));
+  await button("Save");
   const inView = `(() => { const e = document.querySelector("dialog.host-chat-dlg .hcs-no"); if (!e) return false; const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.x + 20, r.y + r.height / 2); return e.contains(x) && /the disk is full/.test(e.innerText); })()`;
-  ok("O-refused", await seen(`${inView} && document.querySelector(${JSON.stringify(box("ghReads"))})?.checked === false && !document.querySelector(${JSON.stringify(box("ghReads"))}).disabled`), "a change it refuses: said where it can be read, on a phone too, and the switch is as it is there", await text(S)); await shot("models-refused", 390, 780, true); await wide(); delete before["models.set"];
+  ok("O-refused", await seen(`${inView} && document.querySelector(${JSON.stringify(box("ghReads"))})?.checked && !!document.querySelector("dialog.host-chat-dlg .hcs-new")`) && models().find((m) => m.id === om).ghReads === false, "a change it refuses: said where it can be read, on a phone too, and the tick stays, not saved", await text(S)); await shot("models-refused", 390, 780, true); await wide(); delete before["models.set"];
   await button("Cancel");
 
-  // (the chat's own model removed elsewhere: Done changes nothing, and another is never put in its place)
+  // (the chat's own model removed elsewhere: Save changes nothing, and another is never put in its place)
   const other = H.models.add({ provider: "endpoint", base: OR0, model: "other-7b" }).id;
   H.models.remove(om); await settings();
   ok("O-gone", await has(S, /lab box doesn't have this model any more/) && (await row("Model")).value === om, "the chat's model isn't there any more: said, and still the one shown", await text(S));
-  await button("Done"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
-  ok("O-gone-stays", H.chats.get(chat).meta.model === om, "Done without a choice puts no other in its place", [H.chats.get(chat).meta.model, other]);
+  await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
+  ok("O-gone-stays", H.chats.get(chat).meta.model === om, "Save without a choice puts no other in its place", [H.chats.get(chat).meta.model, other]);
   H.models.remove(other);
 
   // ---- an endpoint, on a computer started strict; an older one
