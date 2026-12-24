@@ -8,7 +8,7 @@ argument gives NA if any argument is NA, else NaN; and a NaN computed from argum
 The numerics, on Python's math module (each function says its formulas and errors): the normal density by its formula,
 with z and its square in two doubles; the exponential functions by theirs, with rate x in two doubles; the normal tail
 by exp(-x^2/2) times the Taylor series or, far out, the asymptotic series of the rest (DLMF 7.12.1); the normal
-quantile by Wichura's AS 241 (PPND16), refined in the tails for a log probability, and by Newton's steps beyond its range; the binomial and Poisson probabilities
+quantile by Wichura's AS 241 (PPND16), with one more step for a log probability, and by Newton's steps beyond its range; the binomial and Poisson probabilities
 by Loader's saddle-point formulas, in doubles where a bound of a few ulps holds and otherwise in integers (their
 section says how).  The runtime's special functions (lib/_special.py) import NumPy at load, so they are not used here.
 """
@@ -369,10 +369,12 @@ def pnorm(x, mu, sigma, lower, log_p):
         return NAN
     if sigma < 0:
         return NAN
-    # (x - mean infinite is certain either way, sd = Inf too, where the quotient would be Inf / Inf: test_7.R, d7-pnorm-*)
-    if sigma == 0 or math.isinf(x - mu):
+    # (an infinite x or mean is certain either way, sd = Inf too, where the quotient would be Inf / Inf: test_7.R, d7-pnorm-*)
+    if sigma == 0 or math.isinf(x) or math.isinf(mu):
         return _certain(x >= mu, lower, log_p)
-    z = (x - mu) / sigma
+    d = x - mu
+    # (past the doubles: halves, as in dnorm: test_40.R, d40-pnorm-wide)
+    z = (x / 2 - mu / 2) / sigma * 2 if math.isinf(d) else d / sigma
     if abs(z) >= Z_CERTAIN:
         return _certain(z > 0, lower, log_p)
     return _pnorm_std(z, lower, log_p)
@@ -411,6 +413,14 @@ def _as241(q, r):
     return num / den
 
 
+def _qnorm_step(z, lp):
+    """Newton's step from z towards the root of log P(Z > z) = lp; the slope is -k / T(z)."""
+    p, e = _half_square(z)
+    t = _scaled_tail(z)
+    # (-lp - p is a difference of close numbers, exact next to the root far out)
+    return z - ((-lp - p) + (math.log(t) - e)) * (-t / SQRT_2PI_INV)
+
+
 def _qnorm_far(lp):
     """The z > 0 with log P(Z > z) = lp, for lp < -729.
 
@@ -423,10 +433,7 @@ def _qnorm_far(lp):
     if lp < -2.0**64:
         return z
     for _ in range(3):
-        p, e = _half_square(z)
-        t = _scaled_tail(z)
-        # (-lp - p is a difference of close numbers, exact after the first step)
-        z -= ((-lp - p) + (math.log(t) - e)) * (-t / SQRT_2PI_INV)
+        z = _qnorm_step(z, lp)
     return z
 
 
@@ -437,24 +444,46 @@ def _qnorm_tail(ltail):
     return _as241(None, r) if r <= 27.0 else _qnorm_far(ltail)
 
 
+# (log(2) - LN2 and sqrt(2 pi) - SQRT_2PI as doubles, checked with mpmath)
+_LN2_REST = 2.3190468138462996e-17
+SQRT_2PI = 2.5066282746310005024157652848
+_SQRT_2PI_REST = -1.8328579980459167e-16
+# (-1)^n / (2^n n! (2n + 1)) for n = 16 to 1: at z = 1 the next term is below 2^-70)
+_CENTRE = [(-1) ** n / (2 ** n * math.factorial(n) * (2 * n + 1)) for n in range(16, 0, -1)]
+
+
 def _qnorm_log(p, lower):
     """The standard normal quantile of a probability given by its natural log, -Inf < p < 0: z with log P(Z <= z) = p, or
-    log P(Z > z) = p when not lower."""
-    # P = exp(p), and q = P - 1/2, from expm1 or exp, whichever is below 1/2 in size: an ulp of it is at most 2^-54, and that is
-    # what p's last place moves P by near z = 0.  AS 241's centre is |q| <= 0.425
-    q = math.expm1(p) + 0.5 if p > -LN2 else math.exp(p) - 0.5
-    if abs(q) <= 0.425:
-        z = abs(_as241(q, None))
+    log P(Z > z) = p when not lower.  The largest error found against mpmath is 2.4 units in the last place, just below
+    z = 1; no proven bound."""
+    # q = e^p - 1/2 = (e^(p + log 2) - 1) / 2 is near 0 where z is, and must be good relative to its own size: s + e = p + log 2,
+    # s rounded and e what that took (as in _half_z_squared), and expm1(s + e) = expm1(s) + e exp(s).  Next to -log 2 the sum s
+    # is exact (Goldberg 1991, Theorem 11) and e is the rest of log 2: test_3.R, quant-13 and quant-14
+    s = p + LN2
+    e = ((p - s) + LN2 if p < -LN2 else (LN2 - s) + p) + _LN2_REST
+    m = math.expm1(s)
+    q, r = 0.5 * m, 0.5 * (e + e * m)
+    below = q + r < 0
+    if below:
+        q, r = -q, -r
+    z = _as241(q + r, None) if q <= 0.425 else INF
+    if z < 1.0:
+        # AS 241's rounding alone is up to 5 units.  With q sqrt(2 pi) = the integral of exp(-t^2 / 2) from 0 to z = z (1 + w)
+        # (DLMF 7.6.1 at z / sqrt(2)), one step of Newton's rule; h - z is exact, as -0.15 < w <= 0, so only w's rounding is left
+        h, l = _product(q, SQRT_2PI)
+        l += q * _SQRT_2PI_REST + r * SQRT_2PI
+        y, w = z * z, 0.0
+        for c in _CENTRE:
+            w = (w + c) * y
+        z += ((h - z) + l - z * w) * math.exp(0.5 * y)
     else:
-        ltail = p if q < 0 else _log1mexp(p)
-        z = _qnorm_tail(ltail)
-        if z >= 2.8284271247461903 and ltail >= -729.0:
-            # (_qnorm_tail is AS 241 alone to -ltail = 27^2.  From z = sqrt(8) on, one step of ltail = log(_scaled_tail(z)) - z^2 / 2,
-            # solved for the z of the square, divides AS 241's error by z^2 >= 8.  Against mpmath the
-            # largest errors seen, no proven bounds, were 2.3 units in the last place with the step (6.2 without it, at 1,500 points),
-            # in the centre about 5 (4.97 at p = -0.17629555126559904), and in the tail below sqrt(8) 4.3.  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
-            z = math.sqrt(2.0) * math.sqrt(math.log(_scaled_tail(z)) - ltail)
-    return -z if (q < 0) == lower else z
+        ltail = p if below else _log1mexp(p)
+        if z == INF:
+            z = _qnorm_tail(ltail)
+        if ltail >= -729.0:
+            # (_qnorm_tail is AS 241 alone to -ltail = 27^2, up to 6 units off: one of the steps _qnorm_far takes)
+            z = _qnorm_step(z, ltail)
+    return -z if below == lower else z
 
 
 def _qnorm_std(p, lower, log_p):
@@ -486,7 +515,13 @@ def qnorm(p, mu, sigma, lower, log_p):
     # (For sd > 0, P(X <= q) = P(Z <= (q - mean) / sd), so q is the quantile when (q - mean) / sd = z, Z's quantile: solved for
     # q, mean + sd z.  That is two roundings, u |sd z| + u |q| at most to first order, u = 2^-53.  sd (mean / sd + z), the same
     # number, has a third, of mean / sd, which can also leave the doubles for a small sd: test_8.R, d8-qnorm-scale, fails with it)
-    return mu + sigma * _qnorm_std(p, lower, log_p)
+    z = _qnorm_std(p, lower, log_p)
+    d = sigma * z
+    if math.isinf(d) and sigma != INF:
+        # (|sd z| < 2^1025 wherever the sum is a double, as |mean| < 2^1024: a quarter of each is a double, exact at this size, and
+        # the two roundings stay the same: test_40.R, d40-qnorm-far-mean)
+        return 4.0 * (mu / 4 + sigma / 4 * z)
+    return mu + d
 
 
 # ---------------------------------------------------------------- uniform
@@ -496,6 +531,11 @@ def dunif(x, a, b, log_):
         return NAN
     if not a <= x <= b:
         return -INF if log_ else 0.0
+    w = b - a
+    if w == INF and not math.isinf(a) and not math.isinf(b):
+        # (a range past the doubles: its half isn't: test_40.R, d40-unif-wide)
+        w = b / 2 - a / 2
+        return -(math.log(w) + LN2) if log_ else 0.5 / w
     # (the log as -log(b - a): 1 / (b - a) overflows for a range below the smallest normal double)
     return -math.log(b - a) if log_ else 1.0 / (b - a)
 
@@ -503,6 +543,9 @@ def dunif(x, a, b, log_):
 def punif(x, a, b, lower, log_p):
     if b < a or math.isinf(a) or math.isinf(b):
         return NAN
+    if b - a == INF:
+        # (halves of all three have the same quotient: test_40.R, d40-unif-wide)
+        x, a, b = x / 2, a / 2, b / 2
     if x >= b:
         p = 1.0
     elif x <= a:
@@ -547,6 +590,9 @@ def qunif(p, a, b, lower, log_p):
     elif p > 0.5:
         lower = not lower
         p = 1.0 - p
+    if p == 0.5:
+        # (the same point from either end: taken from the lower one, so that both tails round alike: test_40.R, d40-qunif-half)
+        lower = True
     return a + p * w if lower else b - p * w
 
 
@@ -628,6 +674,11 @@ def pexp(x, rate, lower, log_p):
     if y == -INF:
         # (rate = -Inf: the formulas' values, 1 - Inf and Inf: test_2.R, dist2-39 and dist2-42)
         return INF if not lower else NAN if log_p else -INF
+    if log_p and lower and y < 2.0 ** -1022 and rate:
+        # (rate x is subnormal or 0, though its log isn't out of reach.  log(1 - exp(-y)) = log(y) - y / 2 + ... (DLMF 4.6.1), and
+        # y = m 2^e with m from the two significands, rounded once: test_40.R, d40-pexp-tiny)
+        (m, e), (m1, e1) = math.frexp(rate), math.frexp(x)
+        return math.log(m * m1) + (e + e1) * LN2
     if log_p:
         # (-0 for a lower tail that rounds to 1: test_6.R, d6-zero-punif-pexp)
         # (expm1 up to y = log(2), then log1p, as in _log1mexp, but with the exact product in the exponent)
@@ -1070,9 +1121,13 @@ def _target(p, lower, log_p, binom):
     limit is (n, d, counts): with P the tail p is given for, or its log when log_p, R's double for P is p or more, after the
     allowance, when P > n / d, and at n / d itself when counts.  _reached compares with it.  binom: for qbinom, not qpois."""
     from ._distmath import _div, _exp, _log_complement, _log_ratio
+    scale = 1
     if log_p:
-        # (one step short of the largest double: the next line needs its neighbour)
-        p = max(p * (1 + Q_FUZZ_LOG if lower else 1 - Q_FUZZ_LOG), -1.7976931348623155e308)
+        if p < -(2.0 ** 1000):
+            # (the allowance and the neighbour can pass the largest double: 2^-64 p has the same last places, and the limit below is
+            # an integer ratio: quant/test_3.R, quant-21 and quant-22)
+            p, scale = p * 2.0 ** -64, 1 << 64
+        p *= 1 + Q_FUZZ_LOG if lower else 1 - Q_FUZZ_LOG
     elif lower:
         p *= 1 - Q_FUZZ
     elif 1 - p > Q_FUZZ_TOP:
@@ -1089,7 +1144,7 @@ def _target(p, lower, log_p, binom):
     # up, 25 and 43 down.  So no one rule gives them all, and the exact tail rounded once stands: d13-subnormal-*.
     n, d = p.as_integer_ratio()
     n1, d1 = math.nextafter(p, -INF).as_integer_ratio()
-    n, d = n * d1 + n1 * d, 2 * d * d1
+    n, d = (n * d1 + n1 * d) * scale, 2 * d * d1
     counts = even = p / math.ulp(p) % 2 == 0
     if binom and not log_p and p > 0.75:
         # For qbinom the value is 1 - T, T the other tail, and R 4.5.3's decisions are those of a 1 - T rounded twice, as
@@ -1125,19 +1180,25 @@ def _target(p, lower, log_p, binom):
 
 
 # A tail's log is compared with the limit's as it is, unless the two are closer than _CLOSE (2^-60; the tails' logs were within
-# 2^-70 of longer sums at 5,000 random points, standard deviations to 4e4).  Then the tail is summed again with more bits, so a
-# tail beside a limit is told from one that is exactly on it:
+# 2^-70 of longer sums at 5,000 random points, standard deviations to 4e4).  Then both are computed again with more bits, until they
+# differ by more than 2^16 times their error.  How many that takes:
 # - A binomial tail is a multiple of 2^-(n e), p = a / 2^e, and a limit one of 2^-1075 or of a larger power of 2.  So two that
 #   differ do so by 2^-max(n e, 1075) at least, and their logs too: with a few bits more than that, "too close" is a tie.
 # - No other pair is ever equal (Lindemann and Weierstrass: exp of a rational number but 0 is no rational number, nor are two such
-#   dependent): a Poisson tail isn't rational, and the log of a tail is rational only for P(X = 0) = exp(-lam), where it is a
-#   double and no limit is one.  A Poisson tail lam^k / k! (1 - ...) can come within about lam of a limit, with lam down to 2^-538
-#   (k = 2, a tail of 2^-1075): 1,100 bits leave plenty.
+#   dependent): a Poisson tail isn't rational, the log of a tail is rational only for P(X = 0) = exp(-lam), where it is a
+#   double and no limit is one, and a limit given as a log t is exp(t).  So more bits always tell them apart.
+# - They can be close because the leading term of a tail equals the limit: P(X > 0) = 3 p - 3 p^2 + p^3 for three trials, t = -3 p.  Then
+#   the next term decides, which is smaller by a factor of the size of p, n p or lam.  Where P(X <= 0) = (1 - p)^n and n p >= 1,
+#   its log n p + n p^2 / 2 + ... differs from n p by p / 2 or more.  p and lam are 2^-1074 or more, and so is n p: 1,144 bits
+#   leave 37 beyond the margin of 2^32 below (quant/test_3.R, quant-18 to quant-20).
 _CLOSE = 1 << (_FP - 60)
 _MORE_BITS = 256
+_LEADING_BITS = 1144
 _MOST_BITS = 1 << 14
 # (n! is taken as it is up to here, and by Stirling's series beyond, to 2^-_MORE_BITS)
 _FACTORIAL_MOST = 4096
+# (a binomial coefficient is taken as it is up to about this many bits: any with n <= 4096, and few successes or failures of any n)
+_COEFFICIENT_BITS = 1 << 15
 # (measured at 256 bits: enough for standard deviations to about 5,000, and at most 0.7 s for a sum given up here, at sizes and means
 # up to 1.7e308; a longer sum isn't done, and the first comparison stands)
 _MORE_TERMS = 1 << 17
@@ -1169,7 +1230,7 @@ def _more_exact(k, params, upper, bits):
         if not upper:
             k, a, b = n - k - 1, b, a
         x = k + 1
-        if n <= _FACTORIAL_MOST:
+        if min(x, n - x) * n.bit_length() <= _COEFFICIENT_BITS:
             mass = _ln_ratio(math.comb(n, x), 1, work)
         else:
             mass = _ln_factorial(n, work) - _ln_factorial(x, work) - _ln_factorial(n - x, work)
@@ -1192,7 +1253,8 @@ def _more_exact(k, params, upper, bits):
 
 def _more_complement(n, d, bits):
     """log(1 - exp(n / d)), n / d < 0, with this many fraction bits."""
-    work = bits + 64
+    # (1 - exp(-t) is about t for a small t, so an error in it counts 1 / t times: as many bits more: quant/test_3.R, quant-18)
+    work = bits + 64 + max(d.bit_length() - (-n).bit_length(), 0)
     k, r = divmod((n << work) // d, _ln2(work))
     term = total = 1 << work
     j = 1
@@ -1209,12 +1271,20 @@ def _reached(k, value, upper, target, params, lower, log_p):
     goal, goal_upper, rest, (n, d, counts) = target
     gap = value - (goal if upper == goal_upper else rest)
     if abs(gap) < _CLOSE:
-        need = 1080 if len(params) == 2 else max(1080, params[0] * (params[1] + params[2]).bit_length())
-        for bits in (_MORE_BITS, min(need + 64, _MOST_BITS)):
-            if bits > _MORE_BITS and max(k, params[0] if len(params) == 3 else 0) > _FACTORIAL_MOST:
+        if len(params) == 3:
+            size, a, b = params
+            past = (k + 1) * (a + b) > size * a
+            x = k + 1 if past else k
+            exact = min(x, size - x) * size.bit_length() <= _COEFFICIENT_BITS
+            need = max(1080, size * (a + b).bit_length()) + 64
+        else:
+            past = (k + 1) * params[1] > params[0]
+            exact = k < _FACTORIAL_MOST
+            need = _LEADING_BITS
+        # (a log is never a tie, so for one the last step is only there in case)
+        for bits in sorted({_MORE_BITS, _LEADING_BITS, _MOST_BITS if log_p else min(need, _MOST_BITS)}):
+            if bits > _MORE_BITS and not exact:
                 break
-            past = (len(params) == 3 and (k + 1) * (params[1] + params[2]) > params[0] * params[1]
-                    or len(params) == 2 and (k + 1) * params[1] > params[0])
             fine = _more_exact(k, params, past, bits)
             if fine is None:
                 return gap < 0 if upper else gap > 0

@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "carry-units-widens",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 99999.50\" \"    20.62\"\n"
+  },
+  {
+   "id": "carry-below-half-does-not",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99999.40\" \"   20.62\"\n"
+  },
+  {
+   "id": "carry-three-decimals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 999.60\" \"   0.08\"\n[1] \"999.40\" \"  0.08\"\n"
+  },
+  {
+   "id": "carry-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" -99999.50\" \"     20.62\"\n[1] \"-99999.40\" \"    20.62\"\n"
+  },
+  {
+   "id": "carry-vector-and-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  99999.50     20.62\n        a         b \n 99999.50     20.62 \n"
+  },
+  {
+   "id": "carry-matrix-and-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1] [,2]\n[1,]  99999.50    3\n[2,]     20.62    4\n          a\n1  99999.50\n2     20.62\n"
+  },
+  {
+   "id": "carry-makes-it-scientific",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+02\" \"8e-02\"\n[1] \"99.40\" \" 0.08\"\n"
+  },
+  {
+   "id": "carry-in-a-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n-1.00e+05 -2.50e+04 -3.35e+00 -2.50e+04  1.72e+01  6.00e+01 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n\"-99.5\" \"-49.7\" \"  0.1\" \"  0.1\" \" 49.9\" \" 99.7\" \n"
+  },
+  {
+   "id": "no-carry-at-the-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"999999998999999960261328896.00\" \"                         20.62\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_32.R",
+ "format": "rill-out",
+ "v": 1
+}

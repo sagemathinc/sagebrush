@@ -266,6 +266,16 @@ try {
     })()`);
     ok(race === "ok", "L-5: the prev and adds are read when sealing starts: changing the caller's buffer and array afterwards changes nothing sealed", race);
   }
+
+  // ---- in Node, where an envelope may be a Buffer, whose slice() shares its memory
+  {
+    const k = await globalThis.keys(), at = { device: DEV, dseq: 4 }, C = { prev: null, adds: [], releases: [] };
+    const env = Buffer.from(await e2eModule.sealIndexOp(k, at, OP, C)), was = hx(env);
+    const first = await e2eModule.openIndexOp(k, at, env, C), kept = hx(env) === was;
+    const doing = e2eModule.openIndexOp(k, at, env, C); env.fill(0);
+    const second = await doing.catch((e) => String(e?.code ?? e));
+    ok(J(first) === J(OP) && kept && J(second) === J(OP), "an envelope given as a Buffer opens, is left as it was, and opens when its caller clears it early", { first, kept, second });
+  }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 }

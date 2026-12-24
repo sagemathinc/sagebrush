@@ -381,7 +381,7 @@ def _sorted_numbers(vals):
 
 
 def _middle_two(a, b):
-    """The mean of two doubles a <= b, neither NaN, rounded once to nearest even; either may be infinite (-Inf and Inf: NaN).
+    """The mean of two doubles, neither NaN, rounded once to nearest even; either may be infinite (-Inf and Inf: NaN).
 
     The sum of two doubles is a multiple of 2^-1074.  Below 2^-1021 in size it is a double, so exact, and only the halving
     rounds.  From there on the sum rounds once (Goldberg, "What every computer scientist should know about floating-point
@@ -457,8 +457,7 @@ def _median_other(sess, x, na_rm):
         if n % 2:
             return RVector("complex", [xs[n // 2]])
         a, b = xs[n // 2 - 1], xs[n // 2]
-        return RVector("complex", [cplx_of(_middle_two(min(a.real, b.real), max(a.real, b.real)),
-                                           _middle_two(min(a.imag, b.imag), max(a.imag, b.imag)))])
+        return RVector("complex", [cplx_of(_middle_two(a.real, b.real), _middle_two(a.imag, b.imag))])
 
 
 # ---------------------------------------------------------------- the numbers of var, sd, cov and cor
@@ -1664,14 +1663,17 @@ def format_summary(sess, call, args):
     elif digits is not MISSING:
         places, shown = _summary_digits(digits)
         d = shown.data[0]
+    if _missing(places):
+        if not all(math.isfinite(v) for v in vals if v is not None) or None in vals or not any(vals):
+            # (an infinite or missing value stays as it is, and of zeros only some go missing, R 4.5.3)
+            raise NotSupported("format(digits =) of a summary, this value")
+        places, vals = d, [places] * len(vals)
     count = len(vals) > 0 and names is not NULL and names.data[-1] == "NA's"
     top = max((abs(v) for v in vals if not _missing(v) and v not in (math.inf, -math.inf)), default=0)
-    if places != int(places):
-        # (digits with a fraction are rounded with the largest value's logarithm: R 4.5.3, digits = 2.4 keeps 3.6e-03
-        # beside 681.5, and 0.00 for 1e-7 beside 1; stats-sum-digits in rill-tests/stats/test_6.R)
-        scale = math.log10(top) if top > 0 else 0
-        places = math.floor(places - scale + 0.5) + round(scale)
-    zapped = zapsmall(vals, places + 4) if d is not None and 1 <= d <= 22 else vals
+    if top == 0 and digits is not MISSING and digits is not NULL and \
+            len(digits.data) > sum(not _missing(v) and math.isfinite(v) for v in vals) > 0:
+        raise NotSupported("format(digits =) of a summary of zeros, more numbers than zeros (R warns)")
+    zapped = _zapped(vals, places) if d is not None and 1 <= d <= 22 else vals
     # (10^k is no double for k > 22 decimals, so that a value rounded there is right but for its last bits: where the
     # digits asked for would show them, no answer; stats-sum-many-digits-refused in rill-tests/stats/test_6.R)
     decimals = places + 4 - round(math.log10(top)) if top > 0 else 0
@@ -1679,7 +1681,7 @@ def format_summary(sess, call, args):
         from . import fmt
         # (a value with no more bits than the decimals keep is left as it is by round_digits, and is exact; 4 units:
         # 10^decimals and the division each add at most about one unit in the last place, here and in R)
-        texts = [fmt.format_real([z if _missing(z) or z == 0 or math.ulp(z) * 6 > 10.0 ** -decimals else z + k * math.ulp(z)
+        texts = [fmt.format_real([z if _missing(z) or z == 0 or math.log10(math.ulp(z) * 6) > -decimals else z + k * math.ulp(z)
                                   for z in zapped], d, sess.options["scipen"]) for k in (-4, 0, 4)]
         if not texts[0] == texts[1] == texts[2]:
             raise NotSupported("format() of a summary with this many digits")
@@ -1704,14 +1706,81 @@ def _summary_digits(v):
         raise RError("non-numeric argument to binary operator", PLAIN)
     if v.type == "complex":
         raise RError("invalid 'type' (complex) of argument", PLAIN)
-    if v.attrs or len(v.data) > 1 or v.type not in ("logical", "integer", "double"):
+    if v.attrs and "class" in v.attrs or v.type not in ("logical", "integer", "double"):
         raise NotSupported("format(digits =) of a summary, this value")
     if not v.data:
         raise RError("invalid 'digits'", PLAIN)
+    # (its names and dim don't count; of several the first formats and the largest zaps, and a missing one makes every
+    # value missing: stats-sum-digits-several in rill-tests/stats/test_6.R)
     e = v.data[0]
+    if v.attrs or len(v.data) > 1:
+        # (R warns of a number that is no integer, or whose sum with the four digits zapping keeps is none)
+        if not _missing(e) and not abs(e) < 2 ** 31 or \
+                v.type != "double" and max((k for k in v.data if k is not None), default=0) > 2 ** 31 - 5:
+            raise NotSupported("format(digits =) of a summary, this value")
     if _missing(e) or not abs(e) < 2 ** 31:
         return 0, RVector("integer", [None])
-    return e, RVector("integer", [int(e)])
+    lost = {k is None for k in v.data if _missing(k)}
+    most = max(v.data) if not lost else None if lost == {True} else math.nan
+    if len(lost) > 1 or not lost and not abs(most) < 2 ** 31:
+        raise NotSupported("format(digits =) of a summary, this value")
+    return most, RVector("integer", [int(e)])
+
+
+def _zapped(vals, places):
+    """A summary's values as format() and print() zap them for digits = places, which may have a fraction."""
+    if not places < 10 ** 6:
+        # (the largest value takes at most 309 places off: what is left is far below the smallest double)
+        return list(vals)
+    if places != int(places):
+        # (digits with a fraction are rounded with the largest value's logarithm: R 4.5.3, digits = 2.4 keeps 3.6e-03
+        # beside 681.5, and 0.00 for 1e-7 beside 1; stats-sum-digits in rill-tests/stats/test_6.R)
+        top = max((abs(v) for v in vals if not _missing(v) and math.isfinite(v)), default=0)
+        scale = math.log10(top) if top > 0 else 0
+        places = math.floor(places - scale + 0.5) + round(scale)
+    return zapsmall(vals, int(places) + 4)
+
+
+def digits_read(sess, vals, count, v):
+    """Refuses the digits = v of a printed summary of the numbers vals, the last one an NA count if count, where R shows
+    them otherwise than at v's first number cut to a whole one, which is all Rill's printing reads."""
+    finite = [e for e in vals if not _missing(e) and math.isfinite(e)]
+    if not finite and isinstance(v, RVector) and v.type == "complex" and v.data and v.data[0] is not None \
+            and 1 <= v.data[0].real < 23:
+        return
+    if isinstance(v, RVector) and not _is_factor(v) and v.type in ("logical", "integer", "double") and v.data \
+            and not _missing(v.data[0]) and 1 <= v.data[0] < 23:
+        first = int(v.data[0])
+        if len(v.data) == 1 and first == v.data[0] or not finite:
+            return
+        if any(_missing(e) for e in v.data):
+            # (a missing number makes every finite value missing; of zeros, those at its place:
+            # stats-sum-print-digits-missing* in rill-tests/stats/test_6.R)
+            if not any(finite) and not any(_missing(e) for e in v.data[:len(finite)]):
+                return
+        else:
+            from . import fmt
+            shown = []
+            for k in (max(v.data), first):
+                z = _zapped(vals, k)
+                n = len(z) - 1 if count else len(z)
+                shown.append([fmt.format_real(part, d, sess.options["scipen"]) for part, d in ((z[:n], first), (z[n:], 15))])
+            if shown[0] == shown[1]:
+                return
+    raise NotSupported("digits = of a summary, this value")
+
+
+def print_digits(sess, x, v):
+    """print(<summary x>, digits = v), before digits is read: only a numeric summary's numbers depend on more than the
+    first one, and only where the program has no print method of its own for it."""
+    if x.type != "double" or list(x.attrs["class"].data) != ["summaryDefault", "table"] or "units" in x.attrs:
+        return
+    from .dispatch import refuse_own_method
+    refuse_own_method(sess, "print", ["summaryDefault"])
+    if v is NULL:
+        raise RError("invalid 'digits'", PLAIN)
+    names, vals = _count_last(x)
+    digits_read(sess, vals, names is not NULL and names.data[-1:] == ["NA's"], v)
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1719,9 +1788,9 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
     to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
     NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
     from . import fmt
-    from .dispatch import refuse_own_method
-    # (R 4.5.3 formats each column's cells as a "table")
-    refuse_own_method(sess, "format", ["table"], True)
+    if digits is not MISSING:
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "format", ["table"], True)
     if digits is MISSING:
         d = max(3, sess.options["digits"] - 3)
     elif digits is NULL:
@@ -1740,7 +1809,7 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
     # reserved again, measured, when printed)
     longest = max([len(c.data) for c in df.data if isinstance(c, RVector)] + [0])
     with mem.reserve(0, "character", (longest, "double"), (9 * len(df.data), "character")):
-        return _summary_df_cells(sess, df, d, m, qtype, call, cols, heads)
+        return _summary_df_cells(sess, df, d, m, qtype, call, cols, heads, digits)
 
 
 def _signif12(x):
@@ -1779,10 +1848,18 @@ def _label_width(s):
     return fmt.width(s) - sum(1 for c in s if ord(c) < 32 or ord(c) == 127)
 
 
-def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
+def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads, digits):
     from . import fmt
     lengths = []
+    from .dispatch import refuse_own_method
     for col, name in zip(df.data, df.attrs["names"].data):
+        if not _is_factor(col) and not has_class(col, "Date"):
+            # (R 4.5.3 formats these columns' cells as a "table", a factor's and a Date's not:
+            # stats-sum-own-table-factor in rill-tests/stats/test_6.R)
+            refuse_own_method(sess, "format", ["table"], True)
+        if digits is not MISSING and digits is not NULL and not 1 <= d <= 22 and not has_class(col, "Date"):
+            # (R's error; a Date column is shown whatever the one number is: stats-sum-frame-digits-* in rill-tests/stats/test_6.R)
+            raise NotSupported("summary(digits =) outside 1 to 22")
         if _is_factor(col):
             names, counts = _factor_counts(col, m if isinstance(m, (int, float)) else _number(m, "summary(maxsum =)"))
             names = ["NA" if nm is None else nm for nm in names]
@@ -1818,6 +1895,8 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             # (each value kept to 12 significant digits whatever the digits, R 4.5.3: at options(digits = 17)
             # 1.234567890123457 shows as 1.2345678901199999)
             six = [e if e is None else _signif12(e) for e in (q[0], q[1], q[2], mean, q[3], q[4])]
+            if digits is not MISSING and digits is not NULL:
+                digits_read(sess, six + [float(nas)] * (nas > 0), nas > 0, digits)
             vals = _numeric_strings(six, nas, d, sess.options["scipen"])
         else:
             names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]

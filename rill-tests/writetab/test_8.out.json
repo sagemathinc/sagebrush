@@ -1,0 +1,397 @@
+{
+ "cases": [
+  {
+   "id": "writetab-wide-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\" \"V3\"\n"
+  },
+  {
+   "id": "writetab-table-one-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"Freq\",\"Freq.1\"\n\"1\",\"a\",1\n\"\",\"a.b\",\"Freq\"\n\"1\",\"a\",1\n\"2\",\"b\",2\n\"Freq\" \"Freq.1\"\n\"1\" \"a\" 1\n\"2\" \"b\" 1\n\"\",\"Freq\"\n\"\",\"u\",\"v\"\n\"a\",1,0\n\"b\",0,1\n"
+  },
+  {
+   "id": "writetab-ignored-append",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.csv(1, append = 1) : attempt to set 'append' ignored\nWarning messages:\n1: In write.csv2(1.5, sep = \",\", dec = \".\", col.names = FALSE, qmethod = \"escape\") :\n  attempt to set 'col.names' ignored\n2: In write.csv2(1.5, sep = \",\", dec = \".\", col.names = FALSE, qmethod = \"escape\") :\n  attempt to set 'sep' ignored\n3: In write.csv2(1.5, sep = \",\", dec = \".\", col.names = FALSE, qmethod = \"escape\") :\n  attempt to set 'dec' ignored\n4: In write.csv2(1.5, sep = \",\", dec = \".\", col.names = FALSE, qmethod = \"escape\") :\n  attempt to set 'qmethod' ignored\n",
+   "stdout": "\"\",\"x\"\n\"1\",1\n\"\";\"x\"\n\"1\";1,5\n"
+  },
+  {
+   "id": "writetab-unread-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 1\n"
+  },
+  {
+   "id": "writetab-argument-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid numbers in 'quote' \nE: 'length = 2' in coercion to 'logical(1)' \nE: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \nE: 'length = 2' in coercion to 'logical(1)' \nE: missing value where TRUE/FALSE needed \nE: 'col.names = NA' makes no sense when 'row.names = FALSE' \nE: argument is of length zero \nE: the condition has length > 1 \nE: 'file' must be a character string or connection \nE: 'arg' must be NULL or a character vector \nE: invalid 'quote' specification \n"
+  },
+  {
+   "id": "writetab-append-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.table(2, p, append = TRUE) : appending column names to file\n",
+   "stdout": "[1] \"\\\"x\\\"\"   \"\\\"1\\\" 1\" \"\\\"x\\\"\"   \"\\\"1\\\" 2\"\n"
+  },
+  {
+   "id": "writetab-uncaught-1",
+   "status": 1,
+   "stderr": "Error in write.table(1, col.names = c(\"a\", \"b\")) : \n  invalid 'col.names' specification\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "writetab-uncaught-5",
+   "status": 1,
+   "stderr": "Error in write.table(1, col.names = NA, row.names = FALSE) : \n  'col.names = NA' makes no sense when 'row.names = FALSE'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "writetab-uncaught-19",
+   "status": 1,
+   "stderr": "Error in write.table(1, zz = 1) : unused argument (zz = 1)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "writetab-mixed-101-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "!"
+  },
+  {
+   "id": "writetab-mixed-101-7",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.csv(matrix(1:4, 2), file = con, append = \"T\", fileEncoding = s(\"fileEncoding\",  :\n  attempt to set 'append' ignored\n",
+   "stdout": "E: invalid connection \n\"\",\"V1\",\"V2\"|\"1\",1,3|\"2\",2,4"
+  },
+  {
+   "id": "writetab-mixed-101-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"V1\";\"V2\";\"V3\""
+  },
+  {
+   "id": "writetab-mixed-101-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \"x\""
+  },
+  {
+   "id": "writetab-mixed-101-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"|\"1\" 1|\"2\" NA"
+  },
+  {
+   "id": "writetab-mixed-101-25",
+   "status": 0,
+   "stderr": "Warning message:\nconnection is already open \n",
+   "stdout": "E: cannot write to this connection \nE: invalid connection \nold"
+  },
+  {
+   "id": "writetab-mixed-101-29",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In write.csv(sep = \",\", file = con, dec = c(\",\", \"x\"), data.frame(a = c(1.5,  :\n  attempt to set 'col.names' ignored\n2: In write.csv(sep = \",\", file = con, dec = c(\",\", \"x\"), data.frame(a = c(1.5,  :\n  attempt to set 'sep' ignored\n3: In write.csv(sep = \",\", file = con, dec = c(\",\", \"x\"), data.frame(a = c(1.5,  :\n  attempt to set 'dec' ignored\n",
+   "stdout": "old|\"\",\"a\",\"d\",\"f\"|\"1\",1.5,2020-01-01,\"u\"|\"2\",NA,NA,\"v\""
+  },
+  {
+   "id": "writetab-mixed-101-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x fileEncoding \"Freq\""
+  },
+  {
+   "id": "writetab-mixed-101-37",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In write.csv2(factor(c(\"u\", NA, \"v\")), file = con, col.names = s(\"col.names\",  :\n  attempt to set 'col.names' ignored\n2: connection is already open \n",
+   "stdout": "E: cannot write to this connection \nE: invalid connection \nold"
+  },
+  {
+   "id": "writetab-mixed-101-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: missing value where TRUE/FALSE needed \nold"
+  },
+  {
+   "id": "writetab-mixed-101-46",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In write.csv(c(1.5, NA, 1e-20), file = p, row.names = FALSE, sep = s(\"sep\",  :\n  attempt to set 'sep' ignored\n2: In write.csv(c(1.5, NA, 1e-20), file = p, row.names = FALSE, sep = s(\"sep\",  :\n  attempt to set 'qmethod' ignored\n",
+   "stdout": "\"x\"NA1.5NANANA1e-20NA"
+  },
+  {
+   "id": "writetab-mixed-101-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x eol \"x\"!\n\"1\" 0.3!\nold"
+  },
+  {
+   "id": "writetab-mixed-101-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'arg' should be one of “escape”, “double” \nold"
+  },
+  {
+   "id": "writetab-mixed-101-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"\n\"1\" 1.5\nold"
+  },
+  {
+   "id": "writetab-mixed-102-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \"V1\" \"V2\"|\"1\" 1 3|\"2\" 2 4"
+  },
+  {
+   "id": "writetab-mixed-102-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "append E: invalid 'open' argument \nold"
+  },
+  {
+   "id": "writetab-mixed-102-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "old"
+  },
+  {
+   "id": "writetab-mixed-102-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"p\" \"q\"|\"r\" 1 2"
+  },
+  {
+   "id": "writetab-mixed-102-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \"a\" \"d\" \"f\"\n1.5 2020-01-01 \"u\"\nNA NA \"v\"\nold"
+  },
+  {
+   "id": "writetab-mixed-102-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "col.names E: missing value where TRUE/FALSE needed \nold"
+  },
+  {
+   "id": "writetab-mixed-102-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "row.names E: invalid 'row.names' specification \nold"
+  },
+  {
+   "id": "writetab-mixed-102-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \"p\" \"q\"|\"r\" 1 2"
+  },
+  {
+   "id": "writetab-mixed-102-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"|\"1\" 1e+05"
+  },
+  {
+   "id": "writetab-mixed-102-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eol na dec E: 'dec' must be a single character \n\"u\"\"v\"!"
+  },
+  {
+   "id": "writetab-mixed-102-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"V1\" \"V2\" \"V3\""
+  },
+  {
+   "id": "writetab-mixed-102-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "quote E: invalid 'quote' specification \nold"
+  },
+  {
+   "id": "writetab-mixed-102-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument 4 matches multiple formal arguments \nold"
+  },
+  {
+   "id": "writetab-mixed-102-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"|\"1\" 1|\"2\" NA"
+  },
+  {
+   "id": "writetab-mixed-103-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "writetab-mixed-103-6",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.csv(qmethod = \"d\", s(\"x\", 0.1 + 0.2), file = con) :\n  attempt to set 'qmethod' ignored\n",
+   "stdout": "x \"\",\"x\"|\"1\",0.3"
+  },
+  {
+   "id": "writetab-mixed-103-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "qmethod E: 'dec' must be a single character \n\"x\""
+  },
+  {
+   "id": "writetab-mixed-103-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\",\"x\"NA\"1\",1.5NA\"2\",NANA\"3\",1e-20NA"
+  },
+  {
+   "id": "writetab-mixed-103-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"x\"|\"1\" \"u\"|\"2\" -|\"3\" \"v\""
+  },
+  {
+   "id": "writetab-mixed-103-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"\";\"u\";\"v\"|\"a\";1;0|\"b\";0;1"
+  },
+  {
+   "id": "writetab-mixed-103-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sep \"Var1\",\"Freq\"\n\"1\",\"a\",2\n\"2\",\"b\",1\nold"
+  },
+  {
+   "id": "writetab-mixed-103-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "row.names E: 'quote' must be 'TRUE', 'FALSE' or numeric \nold"
+  },
+  {
+   "id": "writetab-mixed-103-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid 'quote' specification \nold"
+  },
+  {
+   "id": "writetab-mixed-103-39",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.csv(s(\"x\", factor(c(\"u\", NA, \"v\"))), \"\", dec = \",\", eo = \"!\\n\") :\n  attempt to set 'dec' ignored\n",
+   "stdout": "x \"\",\"x\"!\n\"1\",\"u\"!\n\"2\",NA!\n\"3\",\"v\"!\nold"
+  },
+  {
+   "id": "writetab-mixed-103-43",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.table(na = NA_character_, dec = s(\"dec\", NA_character_),  :\n  appending column names to file\n",
+   "stdout": "dec E: 'dec' must be a single character \nold|\"x\""
+  },
+  {
+   "id": "writetab-mixed-103-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x E: missing value where TRUE/FALSE needed \nold"
+  },
+  {
+   "id": "writetab-mixed-103-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid 'collapse' argument \n"
+  },
+  {
+   "id": "writetab-mixed-103-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x fileEncoding \"\";\"x\"!|\"1\";1,5!|\"2\";NA!|\"3\";1e-20!"
+  },
+  {
+   "id": "writetab-mixed-104-0",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument is of length zero \nold"
+  },
+  {
+   "id": "writetab-mixed-104-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \"x\"\n\"1\" 1\n\"2\" 2\nold"
+  },
+  {
+   "id": "writetab-mixed-104-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "qmethod x \"x\"\n\"1\" 1\n\"2\" 2\nold"
+  },
+  {
+   "id": "writetab-mixed-104-14",
+   "status": 0,
+   "stderr": "Warning message:\nconnection is already open \n",
+   "stdout": "E: invalid 'collapse' argument \nE: invalid connection \nold"
+  },
+  {
+   "id": "writetab-mixed-104-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\"Freq\" \"Freq.1\"|\"1\" \"a\" 1|\"2\" \"b\" 1"
+  },
+  {
+   "id": "writetab-mixed-104-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: unused argument (col = s(\"col.names\", NULL)) \nold"
+  },
+  {
+   "id": "writetab-mixed-104-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'arg' should be one of “escape”, “double” \nold"
+  },
+  {
+   "id": "writetab-mixed-104-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "old|\"x\"|\"1\" 2020-01-01|\"2\" NA"
+  },
+  {
+   "id": "writetab-mixed-104-34",
+   "status": 0,
+   "stderr": "Warning message:\nconnection is already open \n",
+   "stdout": "E: cannot write to this connection \nE: invalid connection \nold"
+  },
+  {
+   "id": "writetab-mixed-104-39",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.csv2(s(\"x\", I(1.5)), file = p, quote = TRUE, append = s(\"append\",  :\n  attempt to set 'append' ignored\n",
+   "stdout": "x \"\";\"x\"|\"1\";1.5"
+  },
+  {
+   "id": "writetab-mixed-104-43",
+   "status": 0,
+   "stderr": "Warning message:\nconnection is already open \n",
+   "stdout": "x E: cannot write to this connection \nE: invalid connection \nold"
+  },
+  {
+   "id": "writetab-mixed-104-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x col.names \"\" \"x\"\nE: invalid 'na' argument \nold"
+  },
+  {
+   "id": "writetab-mixed-104-52",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In write.csv(100000L, p, fileEncoding = s(\"fileEncoding\", \"\"), dec = c(\",\",  :\n  attempt to set 'col.names' ignored\n2: In write.csv(100000L, p, fileEncoding = s(\"fileEncoding\", \"\"), dec = c(\",\",  :\n  attempt to set 'dec' ignored\n",
+   "stdout": "quote fileEncoding ,x|1,100000"
+  },
+  {
+   "id": "writetab-mixed-104-57",
+   "status": 0,
+   "stderr": "Warning message:\nIn write.csv2(s(\"x\", table(Freq = c(\"a\", \"b\"))), file = con, col.names = s(\"col.names\",  :\n  attempt to set 'col.names' ignored\n",
+   "stdout": "x E: invalid connection \n\"\";\"Freq\";\"Freq.1\"|\"1\";\"a\";1|\"2\";\"b\";1"
+  }
+ ],
+ "file": "rill-tests/writetab/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}
