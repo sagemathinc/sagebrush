@@ -1156,6 +1156,10 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         if print_method(sess, v):
             return
     attrs = getattr(v, "attrs", None)
+    if attrs and "class" in attrs and list(attrs["class"].data) == ["histogram"]:
+        # (hist()'s value, which a print.histogram of the program's prints in R: refusals.txt)
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "print", ["histogram"])
     if attrs and "row.vars" in attrs and isinstance(v, RVector):
         from .ftables import print_ftable
         print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
@@ -1867,26 +1871,6 @@ PREFLIGHT["write.csv2"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 
 
-def _preflight_drawn(call, plan, sess=None):
-    # (without its first argument R 4.5.3 runs the program's own default method, hist.default(), before any error of a
-    # missing argument: refused, as with the argument (graphics.py's _refuse_own); plot() and boxplot() do it themselves)
-    if sess is not None and FORMALS[call.fn.name].required[0] not in plan:
-        from .dispatch import refuse_own_method
-        refuse_own_method(sess, call.fn.name, ["default"])
-        if call.fn.name == "barplot" and call.args and call.args[0][0] == "formula":
-            # (R 4.5.3 draws barplot(formula = y ~ g, data = d), the formula standing first; with another value there
-            # height is missing: graphics/test_16 barplot-formula-not-one)
-            from .formula import is_formula
-            if is_formula(sess.evaluate(call.args[0][1])):
-                raise NotSupported("barplot() of a formula")
-
-
-_preflight_drawn.with_session = True
-PREFLIGHT["barplot"] = _preflight_drawn
-PREFLIGHT["hist"] = _preflight_drawn
-PREFLIGHT["text"] = _preflight_drawn
-PREFLIGHT["points"] = _preflight_drawn
-PREFLIGHT["lines"] = _preflight_drawn
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
@@ -2484,8 +2468,10 @@ FORMALS = {
     # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
     # (x's absence is plot()'s to report: plot(formula = y ~ x) has none)
     "plot": Closure("x", DOTS),
-    "points": Closure("x", "y", "type", DOTS, required=("x",)),
-    "lines": Closure("x", "y", "type", DOTS, required=("x",)),
+    # (nor is it an error here for points(), lines(), text(), hist() and barplot(): R evaluates the first argument the call
+    # has before it is, graphics.py's _without_first)
+    "points": Closure("x", "y", "type", DOTS),
+    "lines": Closure("x", "y", "type", DOTS),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     # (Q7: the graphics functions' formals, as their help pages give them)
     "layout": Closure("mat", "widths", "heights", "respect", required=("mat",)),
@@ -2501,28 +2487,27 @@ FORMALS = {
     "par": Closure(DOTS, "no.readonly"),
     "dev.off": Closure("which"),
     "graphics.off": Closure(),
-    "text": Closure("x", "y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font", DOTS, required=("x",)),
+    "text": Closure("x", "y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font", DOTS),
     "mtext": Closure("text", "side", "line", "outer", "at", "adj", "padj", "cex", "col", "font", DOTS, required=("text",)),
     "title": Closure("main", "sub", "xlab", "ylab", "line", "outer", DOTS),
     "axis": Closure("side", "at", "labels", "tick", "line", "pos", "outer", "font", "lty", "lwd", "lwd.ticks", "col",
-                    "col.ticks", "hadj", "padj", "gap.axis", DOTS, required=("side",)),
+                    "col.ticks", "hadj", "padj", "gap.axis", DOTS),
     "box": Closure("which", "lty", DOTS),
     "segments": Closure("x0", "y0", "x1", "y1", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
     "arrows": Closure("x0", "y0", "x1", "y1", "length", "angle", "code", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
     "rect": Closure("xleft", "ybottom", "xright", "ytop", "density", "angle", "col", "border", "lty", "lwd", DOTS,
                     required=("xleft", "ybottom", "xright", "ytop")),
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
-    "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
-                     required=("expr",)),
+    "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS),
     # (hist.default's, barplot.default's and boxplot.default's formals, ?hist, ?barplot, ?boxplot; boxplot's data
     # is its formula method's)
     "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
                     "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
-                    "warn.unused", DOTS, required=("x",)),
+                    "warn.unused", DOTS),
     "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density", "angle",
                        "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
                        "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
-                       "args.legend", DOTS, required=("height",)),
+                       "args.legend", DOTS),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
                        "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "ppoints": Closure("n", "a", required=("n",)),

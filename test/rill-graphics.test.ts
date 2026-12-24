@@ -128,7 +128,7 @@ for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yax
             'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
             'boxplot(1:3, las = 1)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
-            'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
+            'barplot(1:3, width = NULL)',
             'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))',
             'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(1:200 / 7, plot = FALSE))',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
@@ -1366,4 +1366,168 @@ print(json.dumps([formula, spaces, own, factors]))
   assert.deepEqual(got[2], ["text", "text", "text", "hist", "hist", "barplot", "barplot"].map((name) => refusal(`calling ${name}.default as the program defines it`)));
   // (an error in R 4.5.3 when the levels differ)
   assert.equal(got[3], refusal("hist() with freq = and probability = of these kinds"));
+});
+
+const DRAWN = SHOW + `
+import html, re
+texts = lambda svg: [html.unescape(re.sub("<[^>]*>", "", w)) for w in re.findall(r"<text[^>]*>(.*?)</text>", svg)]
+paths = lambda svg: len(re.findall("<path", svg))
+symbols = lambda svg: len(re.findall("<circle", svg))
+unplaced = lambda svg: len(re.findall('="[^"]*(?<![A-Za-z])(?:inf|nan)(?![A-Za-z])', svg))
+def drawn(src):
+    shown.clear()
+    failed = _rill.run_cell(src) != 0
+    svg = shown[-1]["image/svg+xml"] if shown else ""
+    return [[w for w in texts(svg) if w], paths(svg), symbols(svg), unplaced(svg), _rill.cell_error()[0] if failed else ""]
+`;
+
+test("R graphics: labels made of values, lines without a colour, several main titles, and labels that would meet, as R draws them", () => {
+  const got = run(DRAWN + String.raw`
+words = lambda src: drawn(src)[0]
+values = [words(s)[-2:] for s in (
+    "x <- c(1, NA, 4); y <- 1:3; plot(y ~ x, xlab = NULL)",
+    'x <- c(1, 2, 3); names(x) <- c("a", NA, "c d"); y <- 1:3; plot(y ~ x, xlab = NULL)',
+    'x <- c(1, 2, 4); names(x) <- c("a", "b c", "d"); do.call(plot, list(x))',
+    "d <- data.frame(x = 3:1, y = 1:3); L <- c(0, 4); plot(y ~ x, d, subset = NULL, xlab = NULL, ylab = NULL, xlim = L, ylim = L)")]
+values.append(words("do.call(matplot, list(matrix(1:4, 2)))")[-1:])
+lines = [drawn('plot(1:3, type = "n")' + s)[1] for s in ("", "; abline(h = 2, col = NULL)", "; abline(v = 2, col = NA)",
+    "; abline(1, 1, col = character(0))", "; abline(h = 2, lwd = NULL)")]
+ticks = [[w for w in words(s)[:-2] if re.fullmatch(p, w)] for s, p in (
+    ("plot(c(1.68e308, .Machine$double.xmax))", ".*e.*"), ("plot(c(1.68e10, 1.79e10))", ".*e.*"), ("plot(c(1e8, 1e8 + 100))", "1.{8}"),
+    ("plot(c(1000000, 1000060))", "1.{6}"), ("plot(c(1e8, 1e8 + 100), c(1, 2))", "1.{8}"),
+    ("par(mfrow = c(2, 2)); plot(c(10000, 60000), 1:2)", ".0000"))]
+_rill.run_cell("par(mfrow = c(1, 1))")
+mains = [words(s) for s in ('plot(1:3, main = c("a", "b", "c"))', 'plot(1:3, main = c("a", NA, "c"))', 'barplot(1:3, main = paste(par("usr")))',
+    'hist(1:3, main = paste(par("usr")))', 'barplot(1:3, names.arg = array(c("p", NA, "r")))')]
+def heights(src):
+    _rill.run_cell(src)
+    return [float(y) for y, w in re.findall(r'<text[^>]* y="([^"]*)"[^>]*>([abcT])</text>', shown[-1]["image/svg+xml"])]
+shown.clear()
+apart = [heights(s) for s in ('plot(1:3, main = c("a", "b", "c"))', 'plot(1:3, main = c("a", NA, "c"))')]
+print(json.dumps([values, lines, ticks, mains, [[round(q - p, 1) for p, q in zip(h, h[1:])] for h in apart]]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE) has these texts)
+  assert.deepEqual(got[0], [["c(1, NA, 4)", "y"], ['structure(c(1, 2, 3), names = c("a", NA, "c d"))', "y"], ["Index", 'c(a = 1, "b c" = 2, d = 4)'],
+    ["integer(0)", "integer(0)"], ["structure(1:4, dim = c(2L, 2L))"]]);
+  // (no line for a colour that is NULL, NA or of length 0; one for lwd = NULL)
+  assert.deepEqual(got[1].map((n: number) => n - got[1][0]), [0, 0, 0, 0, 1]);
+  const steps = (from: number, to: number, by: number) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => String(from + i * by));
+  assert.deepEqual(got[2], [["1.68e+308", "1.72e+308", "1.76e+308"], ["1.68e+10", "1.70e+10", "1.72e+10", "1.74e+10", "1.76e+10", "1.78e+10"],
+    steps(1e8, 1e8 + 80, 40), steps(1000000, 1000060, 10), steps(1e8, 1e8 + 100, 20), ["10000", "30000", "50000"]]);
+  assert.deepEqual(got[3].map((w: string[]) => w.filter((x) => !/^\d\.\d$/.test(x))), [["a", "b", "c", "Index", "1:3"], ["a", "c", "Index", "1:3"],
+    ["0.064", "3.736", "-0.03", "3"], ["0.92", "3.08", "-0.04", "1.04", "0", "1", "Frequency", "1:3"], ["p", "r"]]);
+  // (one margin line, 14.4 points, apart; an NA keeps its place)
+  assert.deepEqual(got[4], [[14.4, 14.4], [28.8]]);
+});
+
+test("R graphics: what an error in an argument leaves drawn, and nothing at a place or size that isn't a number", () => {
+  const got = run(DRAWN + String.raw`
+b, h = "b <- c(a = 1, b = 2); ", "h <- c(1, 2, 2, 5); "
+left = [drawn(s) for s in (b + 'barplot(b, border = stop("m"))', b + 'barplot(b, main = stop("m"))', h + 'hist(h, main = stop("m"))',
+    h + 'hist(h, col = stop("m"))', 'plot(1:3, main = { dev.off(); "outer" })')]
+beside = drawn("barplot(1:3, ylim = c(4, 0)); axis(4)")[0]
+far = [drawn(s)[1:4] for s in ("plot(1:3)", 'plot(1:3); text(1e308, 2, "a")', "plot(1:3); abline(v = 1e308)", "plot(1:3); arrows(1, 1, 2, 2, length = 1e308)",
+    "matplot(1:3, cex = 1e308)")]
+said = drawn('plot(1:3, main = "inf and nan", xlab = "d=\\"M inf\\"")')[0][-3:]
+print(json.dumps([[[r[0], r[2], r[4]] for r in left], beside, far, said]))
+`);
+  const numbers = ["1.0", "1.5", "2.0", "2.5", "3.0"];
+  // (R 4.5.3's pdf(): a blank page; the bars' names without titles and axis; a blank page; titles and axes without bars;
+  // a page without titles once the device is closed)
+  assert.deepEqual(got[0], [[[], 0, "m"], [["a", "b"], 0, "m"], [[], 0, "m"],
+    [["1", "2", "3", "4", "5", "0", "1", "2", "3", "Frequency", "h", "Histogram of h"], 0, "m"], [[...numbers, ...numbers], 3, "plot.new has not been called yet"]]);
+  assert.deepEqual(got[1], ["0", "1", "2", "3", "4", "0", "1", "2", "3", "4"]);
+  // (paths, symbols, attributes with inf or nan; the third keeps an empty path, the arrow its shaft)
+  assert.deepEqual(got[2].map((r: number[]) => r.slice(1)), [[3, 0], [3, 0], [3, 0], [3, 0], [0, 0]]);
+  assert.deepEqual([got[2][1][0], got[2][3][0]], [got[2][0][0], got[2][0][0] + 1]);
+  // (the program's own words stay as they are)
+  assert.deepEqual([...got[3]].sort(), ['1:3', 'd="M inf"', "inf and nan"]);
+});
+
+test("R graphics: a styled title in a high top margin is as far above the plot as R's", () => {
+  const got = run(SHOW + String.raw`
+import re
+def above(lines):
+    svg = figures('par(mar = c(5, 4, %d, 2)); plot(1:3, main = "T", cex.main = 1)' % lines)[-1][0]
+    y = float(re.search(r'<text[^>]* y="([^"]*)"[^>]*>T</text>', svg)[1])
+    top = min(float(v) for v in re.findall(r'<rect[^>]* y="([^"]*)"[^>]*fill="none"', svg))
+    return round(top - y, 1)
+print(json.dumps([above(16), above(28)]))
+`);
+  // (R 4.5.3's pdf(): 110.89 and 197.29 points)
+  assert.deepEqual(got, [110.9, 197.3]);
+});
+
+test("R graphics: what plot(), axis(), hist(), barplot(), matplot() and legend() refuse in words, where R draws it or gives an error that shows its own code", () => {
+  const rows: [string, string][] = [
+    ["plot(1:9, log = \"x\"); par(usr = c(0, 1, 1, 9)); axis(1)", "axis() without at on a logarithmic axis after par(usr =)"],
+    ["plot(1:9, log = \"x\"); par(usr = c(0, 2, 1, 9)); axis(3)", "axis() without at on a logarithmic axis after par(usr =)"],
+    ["plot(1:3); axis(3, at = factor(c(\"a\", \"b\")))", "axis(at =) of this kind of value"],
+    ["plot(1:3); axis(3, at = 1:3, labels = as.Date(\"2024-01-01\") + 0:2)", "axis(labels =) of this kind of value"],
+    ["barplot.zz <- function(...) cat(\"method\"); barplot(formula = structure(1:3, class = \"zz\"))", "calling barplot.zz as the program defines it"],
+    ["barplot.function <- function(...) cat(\"mine\"); barplot(sin)", "calling barplot.function as the program defines it"],
+    ["barplot.NULL <- function(...) cat(\"mine\"); barplot(NULL)", "calling barplot.NULL as the program defines it"],
+    ["hist.function <- function(...) cat(\"mine\"); hist(sin)", "calling hist.function as the program defines it"],
+    ["hist.NULL <- function(...) cat(\"mine\"); hist(NULL)", "calling hist.NULL as the program defines it"],
+    ["plot.integer <- function(...) cat(\"mine\"); plot(y = 1:3)", "calling plot.integer as the program defines it"],
+    ["hist.default <- function(...) cat(\"mine\"); hist(col = 2)", "calling hist.default as the program defines it"],
+    ["barplot(formula = c(1, 2) ~ c(3, 4))", "barplot() of a formula"],
+    ["plot(1:3, xlim = c(FALSE, TRUE))", "plot(xlim =) of logical values"],
+    ["hist(1:3, ylim = c(NA, NA))", "hist(ylim =) of logical values"],
+    ["barplot(1:2, plot = NA, axisnames = \"TRUE\")", "barplot(axisnames =) other than TRUE or FALSE"],
+    ["barplot(matrix(1:4, 2), beside = \"TRUE\", space = 0.2)", "barplot(beside =) other than TRUE or FALSE"],
+    ["barplot(matrix(1:4, 2), beside = \"TRUE\")", "barplot(beside =) other than TRUE or FALSE"],
+    ["plot(table(c(1, 1, 2)), log = sin)", "plot(log =) other than one string"],
+    ["plot(table(c(1, 1, 2)), log = quote(a + b))", "plot(log =) other than one string"],
+    ["plot(table(c(1, 1, 2)), log = globalenv())", "plot(log =) other than one string"],
+    ["plot(table(c(1, 1, 2)), log = \"y\")", "plot() of a table on a logarithmic axis"],
+    ["hist(1:3, axes = FALSE)", "hist(axes = FALSE)"],
+    ["hist(1:3, labels = TRUE)", "hist(labels =) other than FALSE"],
+    ["hist(1:3, density = 20)", "hist(density =)"],
+    ["hist(1:3, nclass = 5)", "hist(nclass =)"],
+    ["hist(1:3, fuzz = 0)", "hist(fuzz =)"],
+    ["hist(1:3, sub = \"s\", col.main = 2)", "hist(col.main =)"],
+    ["hist(1:3, breaks = c(0, NA, 3))", "hist(breaks =) with a missing value"],
+    ["barplot(1:3); barplot(1:3, add = TRUE)", "barplot(add = TRUE)"],
+    ["barplot(1:3, names.arg = 1:3, cex.names = 2)", "barplot(cex.names =)"],
+    ["barplot(1:3, axisnames = \"a\")", "barplot(axisnames =) other than TRUE or FALSE"],
+    ["matplot(1:3, lend = 1)", "matplot(lend =)"],
+    ["matplot(1:3, verbose = TRUE)", "matplot(verbose =) other than FALSE"],
+    ["matplot(\"a\")", "matplot() of this kind of value"],
+    ["plot(1:3); legend(\"top\", \"a\", density = 20)", "legend(density =)"],
+    ["plot(1:3); legend(\"top\", \"a\", trace = TRUE)", "legend(trace =) other than FALSE"],
+    ["plot(1:3); legend(\"top\", \"a\", text.font = 2)", "legend(text.font =)"],
+    ["plot(1:3); legend(\"top\", \"a\", box.lty = 2, bg = 2)", "legend(box.lty =)"],
+    ["print.histogram <- function(x, ...) cat(\"own\\n\"); print(hist(1:3, plot = FALSE))", "calling print.histogram as the program defines it"],
+    ["hist(1:3, ann = FALSE)", "hist(ann = FALSE)"],
+    ["plot(1:3); hist(1:3, add = TRUE)", "hist(add = TRUE)"],
+  ];
+  const got = run(SHOW + String.raw`
+rows = json.loads(${JSON.stringify(JSON.stringify(rows.map(([p]) => p)))})
+print(json.dumps([[c["status"], c["stderr"]] for c in _rill.run_cases([[str(i), p + "\n"] for i, p in enumerate(rows)])]))
+`);
+  assert.deepEqual(got.map(([status, err]: [number, string], i: number) => [rows[i][0], status, err]),
+    rows.map(([p, words]) => [p, 1, `Error: Sagebrush's R doesn't support ${words} yet\n`]));
+});
+
+test("R graphics: barplot() without its titles, axis or names, a date axis, empty fill boxes and a histogram of a million cells", () => {
+  const got = run(DRAWN + String.raw`
+bars = 'barplot(1:3, names.arg = c("p", "q", "r"), main = "M", xlab = "X"%s)'
+parts = [sorted(w for w in drawn(bars % s)[0] if not w[0].isdigit()) + [len([w for w in drawn(bars % s)[0] if w[0].isdigit()])]
+         for s in ("", ", ann = FALSE", ", axes = FALSE", ", axisnames = FALSE")]
+dates = 'd <- as.Date("2024-01-01") + 0:4; plot(19723:19727, 1:5, xlab = "", ylab = "")'
+above = [drawn(dates + "; axis(3, at = d" + s)[0] for s in (', labels = c("a", "b", "c", "d", "e"))', ', labels = format(d, "%d"))', ")")]
+plain = drawn(dates)[0]
+for words in above:
+    for w in plain:
+        words.remove(w)
+boxes = [drawn('plot(1:3); legend("top", c("a", "b")%s)' % s)[1] for s in ("", ", density = NULL", ", fill = NULL")]
+many = drawn("hist(c(1, 2), breaks = 1e6)")
+print(json.dumps([parts, above, boxes, len(shown[-1]["image/svg+xml"]) < 100000, many[4]]))
+`);
+  // (R 4.5.3's pdf(): the numbers are 0.0 to 3.0 in steps of 0.5)
+  assert.deepEqual(got[0], [["M", "X", "p", "q", "r", 7], ["p", "q", "r", 7], ["M", "X", "p", "q", "r", 0], ["M", "X", 7]]);
+  assert.deepEqual(got[1], [["a", "b", "c", "d", "e"], ["01", "02", "03", "04", "05"], ["19723", "19724", "19725", "19726", "19727"]]);
+  assert.equal(got[2][1], got[2][2]);
+  assert.deepEqual(got.slice(3), [true, ""]);
 });

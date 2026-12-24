@@ -682,26 +682,6 @@
    "decision": "refused",
    "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's options (jupyter.* and repr.*, except jupyter.pager_classes) are refused before any argument is evaluated; jupyter.pager_classes naming any class is refused before any option is set"
   },
-  "preflight:barplot": {
-   "decision": "internal",
-   "why": "only looks whether the program defines barplot.default when the call has no first argument, and refuses the call then; it evaluates no argument and has no effect"
-  },
-  "preflight:hist": {
-   "decision": "internal",
-   "why": "only looks whether the program defines hist.default when the call has no first argument, and refuses the call then; it evaluates no argument and has no effect"
-  },
-  "preflight:text": {
-   "decision": "internal",
-   "why": "only looks whether the program defines text.default when the call has no first argument, and refuses the call then; it evaluates no argument and has no effect"
-  },
-  "preflight:points": {
-   "decision": "internal",
-   "why": "only looks whether the program defines points.default when the call has no first argument, and refuses the call then; it evaluates no argument and has no effect"
-  },
-  "preflight:lines": {
-   "decision": "internal",
-   "why": "only looks whether the program defines lines.default when the call has no first argument, and refuses the call then; it evaluates no argument and has no effect"
-  },
   "preflight:plot": {
    "decision": "internal",
    "why": "matches plot()'s generic formals (x, y, ...) before any argument is evaluated, so R's matching errors come first; no effect"

@@ -127,7 +127,7 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
 # (the drawing functions with a method for formulas, ?plot.formula, that Rill hasn't: refused as soon as the formula is
 # seen, before an argument that would be looked up in its data)
 FORMULA_DRAWN = {"points", "lines", "text"}
-DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
+DRAW_ARGS = {"axis", "legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 DOTS_SYM = sym("...")
 EMPTY_DOT = object()

@@ -9,13 +9,14 @@ from . import fmt, mem
 from .eval import MISSING, NotSupported, PLAIN, RError, plain_error
 from .values import Lang, NULL, RList, RVector, Sym, has_class, sym
 from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED, _TEXT_PX, _TITLE_STYLE, _add, _arg,
-                       _bars_page, _border, _boxplot, _check_dots, _check_limits, _colour, _cv, _dbl, _deparsed, _dv,
+                       _blank_page, _border, _boxplot, _check_dots, _check_limits, _colour, _cv, _dbl, _deparsed, _dv,
                        _error, _fills, _flag, _formals, _formula_rows, _formula_var, _geometry, _grouped_boxes, _is_flat,
-                       _iv, _label, _limits, _log_axes, _logged, _lv, _marking, _matrix_size, _method_call, _named_list,
-                       _names_in_figure, _new_page, _number1, _numbers, _only, _open, _page, _pch, _plot_default,
+                       _iv, _label, _limits, _LOGS, _log_axes, _logged, _lv, _marking, _matrix_size, _method_call, _named_list,
+                       _names_in_figure, _number1, _numbers, _only, _open, _page, _pch, _plot_default,
                        _plot_sig, _plot_titles, _plot_window, _ratio, _read, _read_given, _refuse, _refuse_own,
-                       _refuse_own_inside, _shown_names, _started, _string1, _strings, _title_checks, _type, _under,
-                       _warn_empty, _window, _windowed, _xy, _yes, abline, axis, box)
+                       _refuse_own_inside, _set_main, _shown_names, _started, _still_current,
+                       _still_on, _string1, _strings, _title_checks, _type, _under,
+                       _warn_empty, _whole_or_none, _window, _windowed, _without_first, _xy, abline, axis, box)
 
 
 # ---------------------------------------------------------------- legend(), matplot(), matlines() and matpoints()
@@ -94,15 +95,16 @@ def _series_style(args, i, fn, cex):
             "pch": marker, "cex": size, "bg": bg}
 
 
-def _mat_add(v):
-    """matplot()'s add: true or false, or R 4.5.3's error for each kind of value (graphics/test_14 matplot-add-kinds)."""
+def _add_flag(v, fn):
+    """add = of matplot() and barplot(): true or false, or R 4.5.3's error for each kind of value (graphics/test_14
+    matplot-add-kinds, test_18 barplot-flags)."""
     if v is MISSING:
         return False
     if v is not NULL and not (isinstance(v, RList) or isinstance(v, RVector) and v.type in
                               ("logical", "integer", "double", "complex", "raw", "character")):
-        raise NotSupported("matplot(add =) of this kind")
+        raise NotSupported(fn + "(add =) of this kind")
     if v is not NULL and v.attrs and "class" in v.attrs:
-        raise NotSupported("matplot(add =) of a classed value")
+        raise NotSupported(fn + "(add =) of a classed value")
     kind = v is NULL or isinstance(v, RList) or v.type == "character"
     if v is not NULL and not v.data:
         raise _error("argument is of length zero")
@@ -116,22 +118,78 @@ def _mat_add(v):
     return bool(one)
 
 
+class _Reader:
+    """The arguments of one call, read one after the other where the function comes to them, and what stands in the way of
+    drawing it. R's errors come in the order of the reading and of the checks between, so an argument that isn't
+    implemented is read in its turn too, and refused only when nothing is left that could be R's error: finish()."""
+
+    def __init__(self, sess, args, fn):
+        self.sess, self.args, self.fn, self.refused = sess, list(args), fn, None
+
+    def __call__(self, *names):
+        """Reads the arguments in names, those the call has; the value of the first."""
+        _read(self.sess, self.args, *names)
+        return _arg(self.args, names[0])
+
+    def given(self, name):
+        return _arg(self.args, name) is not MISSING
+
+    def rest(self, known):
+        """Reads the arguments of ..., in the call's order: those not among the names in known."""
+        _read(self.sess, self.args, *[n for n, _ in self.args if n not in known])
+
+    def only(self, name, *defaults):
+        """Reads an argument that is implemented for these values only (Python's; None is NULL, [None] NA). Another plain number, text
+        or logical value is refused at the end; one that could be an error of its own in R, at once."""
+        v = self(name)
+        if v is MISSING:
+            return
+        for want in defaults:
+            if v is NULL if want is None else (
+                    isinstance(v, RVector) and not v.attrs and v.data == (want if isinstance(want, list) else [want])
+                    and (v.type == "character") == isinstance(want, str)
+                    and (want == [None] or (v.type == "logical") == isinstance(want, bool))):
+                return
+        why = "%s(%s =)" % (self.fn, name)
+        if defaults and isinstance(defaults[0], bool):
+            why += " other than TRUE or FALSE" if len(defaults) == 2 else " other than " + str(defaults[0]).upper()
+        if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and v.data
+                and all(e is not None and math.isfinite(e) and e >= 0 for e in v.data)):
+            raise NotSupported(why)
+        self.refuse(why)
+
+    def refuse(self, why):
+        self.refused = self.refused or why
+
+    def finish(self):
+        if self.refused:
+            raise NotSupported(self.refused)
+
+
+_MATPLOT_ARGS = ("x", "y", "type", "col", "lty", "lwd", "pch", "cex", "bg", "xlim", "ylim", "log", "add", "xlab", "ylab",
+                 "main", "sub", "lend", "verbose") + _TITLE_STYLE
+
+
 def _matplot(sess, call, args, fn):
+    """matplot(), matlines() and matpoints(). What is read and checked when, in R 4.5.3 (graphics/test_18 matplot-order,
+    matplot-first-error): x, y; the rows' number; type, pch, verbose, log, xlab, ylab, xlim, ylim, lty, lend; the device is
+    opened; lwd, col, bg, cex, add; add is looked at; without it the new page, the titles' styles as the call has them,
+    limits, log and the styles, the window; the first column's type and colours; main and sub; the other columns."""
     from . import mem
-    _only(args, ("x", "y", "type", "col", "lty", "lwd", "pch", "cex", "bg", "xlim", "ylim", "log", "add",
-                 "xlab", "ylab", "main", "sub") + _TITLE_STYLE, fn)
+    _only(args, _MATPLOT_ARGS, fn)
     if fn != "matplot" and _arg(args, "add") is not MISSING:
         # (they always add, ?matplot, and R 4.5.3 has an error for a second add =)
         raise NotSupported("%s(add =)" % fn)
     _refuse(args, fn)
-    # (evaluated in this order, whatever the call's; the titles' colours and sizes, main and sub once the window is made,
-    # and not when adding: graphics/test_14 matplot-order, matplot-order-stops)
-    args = _force_each(sess, args, ("x", "y", "type", "pch", "log", "xlab", "ylab", "xlim", "ylim", "lty", "lwd", "col",
-                                    "bg", "cex", "add"))
-    _refuse(args, fn, ("col", "lty", "type", "bg"))
-    x, y = _arg(args, "x"), _arg(args, "y")
+    # (x or y that the caller of a function around this one left out is as not given: matplot-not-given)
+    read = _Reader(sess, _without_unpassed(sess, args, "x", "y"), fn)
+    x, y = read("x", "y"), read("y")
     source = "y"
     if y is MISSING:
+        if x is MISSING:
+            # (graphics/test_18 matplot-not-given)
+            msg = "must specify at least one of 'x' and 'y'"
+            raise RError(msg, call) if fn == "matplot" else _error(msg)
         x, y, source = MISSING, x, "x"
     n, ny = _matrix_size(y, fn)
     m, nx = (n, 1) if x is MISSING else _matrix_size(x, fn)
@@ -142,12 +200,34 @@ def _matplot(sess, call, args, fn):
         raise RError(msg, call)
     if not n or not nx or not ny:
         raise NotSupported(fn + "() of an empty matrix")
-    # (add is looked at after the rows, on an open device: matplot-add-kinds)
+    for v in (x, y):
+        if isinstance(v, RVector) and v.type not in ("logical", "integer", "double"):
+            raise NotSupported(fn + "() of this kind of value")  # (R 4.5.3 warns of text here: "NAs introduced by coercion")
+    read("type", "pch")
+    read.only("verbose", False)
+    read("log", "xlab", "ylab", "xlim", "ylim", "lty")
+    read.only("lend", 0, "round")  # (?par, lend: "0" and "round" are its default)
     _open(sess)
-    add = fn != "matplot" or _mat_add(_arg(args, "add"))
+    read("lwd", "col", "bg", "cex", "add")
+    args = read.args
+    # (add is looked at after the rows, on an open device: matplot-add-kinds)
+    add = fn != "matplot" or _add_flag(_arg(args, "add"), fn)
+    _refuse(args, fn, ("col", "lty", "type", "bg"))
     args = _without(args, *(("main", "sub") + _TITLE_STYLE)) if add else args
+    default = "l" if fn == "matlines" else "p"
+    types = _arg(args, "type")
+    if isinstance(types, RVector) and types.type == "character" and types.data and len(types.data[0] or "") > 1:
+        # (a first string of several letters gives the columns' types in turn, and the other strings aren't used, R 4.5.3:
+        # "lp" and c("lp", "b") draw lines, points, lines)
+        types = RVector("character", list(types.data[0]))
+
+    def type_of(i):
+        return _type([("type", _element(types, i, fn + "(type =)"))], default, fn, None, None)
+
     if add:
+        type_of(0)  # (its error before the one for no plot, its colours' errors after it: matplot-add-type)
         _started(sess)
+    read.finish()
     count = max(nx, ny)
     # (the first column of a new plot by plot(), the others by lines(), points too: R 4.5.3 calls a lines.numeric of the
     # program's for them)
@@ -158,18 +238,26 @@ def _matplot(sess, call, args, fn):
         ys = _numbers(y, fn)
         page = _page(sess)
         log = page.log if add else _log_axes(args, fn)
-        if log and any(v is not None and v <= 0 for axis, vs in (("x", xs), ("y", ys)) if axis in log for v in vs):
+        good = log if log in _LOGS else ""
+        if good and any(v is not None and v <= 0 for axis, vs in (("x", xs), ("y", ys)) if axis in good for v in vs):
             raise NotSupported(fn + "() with nonpositive logarithmic coordinates")
-        xs, ys = _logged(xs, "x", log), _logged(ys, "y", log)
+        xs, ys = _logged(xs, "x", good), _logged(ys, "y", good)
         if not add:
+            logged = [""]
+
             def window():
                 _read_given(sess, args, _TITLE_STYLE)
                 _check_limits(args)
+                _still_current(sess, page)
+                logged[0] = good  # (graphics/test_17 failed-log-window-matplot)
+                if log not in _LOGS:
+                    raise _error('invalid "log=%s" specification' % log)
                 # (after limits that aren't two, before ones that aren't finite: matplot-order-stops)
                 _title_checks(sess, args, fn, None)
                 return _plot_window(sess, args, xs, ys, log, fn)
 
-            usr = _under([fn], ["plot"], lambda: _windowed(sess, window))
+            page = _blank_page(sess)
+            _under([fn], ["plot"], lambda: _windowed(sess, window, log=logged, page=page))
             xl = _string1(_arg(args, "xlab"), "matplot(xlab =)")
             yl = _string1(_arg(args, "ylab"), "matplot(ylab =)")
             if xl is None:
@@ -177,21 +265,13 @@ def _matplot(sess, call, args, fn):
                 xl = _label(call, "x", _formals(fn)) if x is not MISSING else "" if source == "x" else "x[, 1L]"
             if yl is None:
                 yl = _label(call, source, _formals(fn))
-            page = Page(usr, xl, yl, None)
-            page.log = log
-        default = "l" if fn == "matlines" else "p"
-        types = _arg(args, "type")
-        if isinstance(types, RVector) and types.type == "character" and types.data and len(types.data[0] or "") > 1:
-            # (a first string of several letters gives the columns' types in turn, and the other strings aren't used, R 4.5.3:
-            # "lp" and c("lp", "b") draw lines, points, lines)
-            types = RVector("character", list(types.data[0]))
         lty = _arg(args, "lty")
         if isinstance(lty, RVector) and None in lty.data:
             raise NotSupported(fn + "(lty =) with NA")
         drawn, failed = [], None
         for i in range(count):
             try:
-                t = _type([("type", _element(types, i, fn + "(type =)"))], default, fn, None, None)
+                t = type_of(i)
                 # (checked for every column, type "n" too, first col, then bg; colours past the last column aren't:
                 # matplot-bad-colour)
                 _series_colour(_arg(args, "col"), i, fn)
@@ -208,20 +288,15 @@ def _matplot(sess, call, args, fn):
             # of the new window, one in main or sub that column with axes and no titles, one in a later column the
             # columns before it: R 4.5.3's pdf())
             if failed is not None and i == 0:
-                page.bare = True
-                _new_page(sess, page)
                 raise failed
-            try:
-                _read(sess, args, "main", "sub")
-            except RError:
-                page.xlab = page.ylab = ""
-                _new_page(sess, page)
-                if drawn and _type([("type", _element(types, 0, fn))], default, fn, None, None) != "n":
-                    _add(sess, page, drawn[0])
-                raise
-            page.main = _string1(_arg(args, "main"), "matplot(main =)")
+            page.bare = False
+            if drawn and type_of(0) != "n":
+                _add(sess, page, drawn.pop(0))
+            _read(sess, args, "main", "sub")  # (in the new window: graphics/test_17 plot-usr-in-arguments)
+            _still_on(sess, page, False)
+            page.xlab, page.ylab = xl, yl
+            _set_main(page, args, "matplot")
             _plot_titles(page, args, fn)
-            _new_page(sess, page)
         for item in drawn:
             _add(sess, page, item)
         if failed is not None:
@@ -231,7 +306,8 @@ def _matplot(sess, call, args, fn):
 
 
 def matplot(sess, call, args):
-    return _matplot(sess, call, args, "matplot")
+    with _whole_or_none(sess):
+        return _matplot(sess, call, args, "matplot")
 
 
 def matlines(sess, call, args):
@@ -272,11 +348,6 @@ def _text_width(s, scale):
 
 
 _POSITIONS = ("bottomright", "bottom", "bottomleft", "left", "topleft", "top", "topright", "right", "center")
-
-
-_LEGEND_ARGS = ("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "bty", "bg", "box.col", "cex", "pt.cex",
-                "pt.bg", "xjust", "yjust", "x.intersp", "y.intersp", "text.width", "text.col", "merge", "plot", "ncol",
-                "horiz", "title", "inset", "title.col", "seg.len")
 
 
 # (sizes in characters, par("cin") times cex, measured in R 4.5.3 in a window whose units are characters: the returned
@@ -432,7 +503,7 @@ def _legend_inks(v, n):
 
 def _legend_fills(v, n):
     """The fill boxes' colours, recycled; None, only the border, for NA and for fill = NULL (R 4.5.3's pdf())."""
-    if v is NULL or isinstance(v, RVector) and not v.data:
+    if v in (MISSING, NULL) or isinstance(v, RVector) and not v.data:
         return [None] * n
     out = []
     for i in range(n):
@@ -448,18 +519,24 @@ def _legend_add(sess, page, item, numbers):
 
 
 def legend(sess, call, args):
-    """legend(x, y, legend, ...). Arguments are read in the order R 4.5.3 reads them (graphics/test_9
-    legend-reading-order, and the same probe for every mix of fill, lty, lwd, pch and title, for a keyword, a point and
-    two corners, with plot TRUE and FALSE)."""
-    _only(args, _LEGEND_ARGS, "legend")
-    # (a parameter its own call didn't give is, for these four, the same as not giving the argument: legend-not-passed)
+    """legend(x, y, legend, ...). What is read and checked when, in R 4.5.3 (graphics/test_18 legend-order,
+    legend-first-error; test_9 legend-reading-order): y, when legend isn't given; xpd, text.font, title, legend; x, and y
+    unless x is a keyword; cex, x.intersp, seg.len, trace, horiz (an NA is an error), ncol, text.width (a number below 0
+    is one); the plot is looked for; y.intersp (no columns are an error now), title.cex, title.font, lty, pch, merge; inset for
+    a keyword, xjust and yjust for one point; plot. Without drawing then lwd with lty, lwd or pch, and pt.bg, pt.cex and
+    pt.lwd with pch. Drawing: bty (after which plot's NA is an error), and unless it is "n" bg, box.col, box.lty, box.lwd,
+    the box's colours; fill, density (then angle), border, the fill boxes' colours; with lty, lwd or pch col and lwd; with
+    pch pt.bg, pt.cex, pt.lwd; the keys' colours; with a title title.adj and title.col (without it text.col); adj, text.col."""
+    from .base import FORMALS
+    _only(args, FORMALS["legend"].formals, "legend")
+    # (a parameter its own call didn't give is, for these, the same as not giving the argument; density only without fill,
+    # with which it is read: legend-not-passed, test_18 legend-not-given)
     args = [(n, v) for n, v in args if v is not MISSING
-            and not (n in ("fill", "lty", "lwd", "pch") and _not_passed(sess, v))]
-
-    def read(*names):
-        # (in place: the list is shared with the functions below)
-        args[:] = _force_each(sess, args, names)
-        return _arg(args, names[0])
+            and not (n in ("fill", "lty", "lwd", "pch", "xpd") and _not_passed(sess, v))]
+    if _arg(args, "fill") is MISSING and _not_passed(sess, _arg(args, "density")):
+        args = _without(args, "density")
+    read = _Reader(sess, args, "legend")
+    args = read.args  # (read in place: shared with the functions below)
 
     # (?legend: "If legend is missing and y is not numeric, it is assumed that the second argument is intended to be
     # legend". R 4.5.3 does so for strings only: TRUE, NULL, a list and a factor leave legend missing; legend-missing)
@@ -470,6 +547,8 @@ def legend(sess, call, args):
             args[:] = _without(args, "legend", "y") + [("legend", y)]
         elif not isinstance(y, (RVector, RList)) and y is not NULL:
             raise NotSupported("legend() with labels of this kind")
+    read.only("xpd")
+    read.only("text.font", None)
     heading = read("title")
     if heading is not MISSING and heading is not NULL:
         if not isinstance(heading, RVector) or not heading.data:
@@ -510,6 +589,7 @@ def _legend(sess, call, args, read, heading, labels):
             # (?legend: one point or two; none, or three, is this error in R 4.5.3)
             raise RError("invalid coordinate lengths", call)
     read("cex", "x.intersp", "seg.len")
+    read.only("trace", False)
     # (horiz is checked where it is read, ncol after it is read even when horiz = TRUE overrides it, ?legend)
     across = _flag(read("horiz"), call_text="legend(horiz =)") if _arg(args, "horiz") is not MISSING else False
     ncol = read("ncol")
@@ -518,13 +598,15 @@ def _legend(sess, call, args, read, heading, labels):
         # legend-horiz-warned-before-errors)
         sess.warn("horizontal specification overrides: Number of columns := %d" % n, call)
     given = _legend_text_width(read("text.width"), call)
-    read("y.intersp")
     page = _started(sess, call, ["legend"])
+    read("y.intersp")
     cex = _legend_number(args, "cex", 1.0)
     if cex <= 0:
         raise NotSupported("legend(cex =) other than a positive number")
     x_gap, seg_len = _legend_number(args, "x.intersp", 1.0), _legend_number(args, "seg.len", 2.0)
     ncol = n if across else _legend_number(args, "ncol", 1.0) if ncol is not MISSING else 1
+    if ncol == 0:
+        raise _error("invalid 'times' argument", None, ["legend"])  # (legend-no-columns)
     if ncol < 1 or ncol != int(ncol):
         raise NotSupported("legend(ncol =) other than a positive whole number")
     if ncol > n + 1000:
@@ -536,6 +618,8 @@ def _legend(sess, call, args, read, heading, labels):
     if not y_gap or any(e is None or not math.isfinite(e) for e in y_gap):
         raise NotSupported("legend(y.intersp =) other than finite numbers")
 
+    read.only("title.cex")
+    read.only("title.font")
     read("lty")
     pch = read("pch")
     symbols = isinstance(pch, RVector) and bool(pch.data)
@@ -558,7 +642,8 @@ def _legend(sess, call, args, read, heading, labels):
 
     # Sizes, counted in characters. The keys: a fill box takes 0.8, a line seg.len, 0.7 less when merged (also with
     # merge = TRUE and no symbols); symbols take nothing (legend-sizes-plain, legend-sizes-seg-len).
-    has_fill = _arg(args, "fill") is not MISSING
+    # (density makes room for them too, also NULL: legend-density-null)
+    has_fill = _arg(args, "fill") is not MISSING or _arg(args, "density") is not MISSING
     char_w, char_h, across_in, up_in = _legend_window(sess, page)
     char_w, char_h = char_w * cex, char_h * cex
     # (the page's own size, 0.83 or 0.66 in a layout: ?par on mfrow; the box and the labels' widths go with it, and with
@@ -625,6 +710,9 @@ def _legend(sess, call, args, read, heading, labels):
     text_y = [top - downs[i % rows] * char_h for i in range(n)]
     # (R 4.5.3's rules and errors for plot = are barplot()'s, for 13 values: graphics/test_15 legend-plot-values)
     shown = _legend_colour(_bar_plotted, read("plot"), "legend")
+    if shown is None:
+        read("bty")
+        raise _error(_NOT_KNOWN, None, ["legend"])
     if shown and math.isinf(12 * scale):
         raise NotSupported("legend(cex =) this large, drawn")
     if shown:
@@ -639,7 +727,9 @@ def _legend(sess, call, args, read, heading, labels):
         read("lwd")
         if symbols:
             read("pt.bg", "pt.cex")
+            read.only("pt.lwd")
             _legend_not_null(read, "pt.bg", "pt.cex")
+        read.finish()
     sess.visible = False
     return _named_list([
         ("rect", _named_list([("w", _dbl([w])), ("h", _dbl([h])), ("left", _dbl([left])), ("top", _dbl([top]))])),
@@ -699,7 +789,11 @@ def _legend_draw(sess, call, read, page, g):
         raise NotSupported('legend(bty =) other than "o" or "n"')
     if bty != "n":
         # (bg and box.col aren't read without a box: unread-legend-more)
-        # (every colour given is looked at, the first is drawn: R 4.5.3, bg = c(1, 1e10) is an error)
+        read("bg", "box.col")
+        read.only("box.lty")
+        read.only("box.lwd")
+        # (every colour given is looked at, the first is drawn: R 4.5.3, bg = c(1, 1e10) is an error; all four are read
+        # before: legend-first-error)
         for name in ("bg", "box.col"):
             v = read(name)
             for i in range(len(v.data) if isinstance(v, RVector) else 0):
@@ -710,26 +804,41 @@ def _legend_draw(sess, call, read, page, g):
         _legend_add(sess, page, ("rect", [box], ground, edge), box)
     fills = edges = None
     if g["has_fill"]:
+        read("fill")
+        read.only("density", None)
+        if read("density") not in (MISSING, NULL):
+            read.only("angle")
+        read("border")
         fills = _legend_fills(read("fill"), n)
         edges = _legend_edges([("border", read("border"))], "border", call, n)
     styles = [None] * n
     if g["has_lines"] or g["symbols"]:
         read("col", "lwd")
         _legend_not_null(read, "col")
+        if g["has_lines"]:
+            for i in range(n):
+                # (the lines are drawn, with their colours' errors, before the symbols' arguments are read:
+                # legend-line-colours)
+                if _legend_line(read, i, g)[2]:
+                    _legend_colour(_series_colour, read("col"), i, "legend")
         if g["symbols"]:
             read("pt.bg", "pt.cex")
+            read.only("pt.lwd")
             _legend_not_null(read, "pt.bg", "pt.cex")
         styles = [_legend_style(read, i, g, page.cex) for i in range(n)]
     heading = None
     if g["heading"] is not None:
         # (?legend: title.col defaults to text.col[1])
+        read.only("title.adj", 0.5)
         ink = read("title.col")
         ink = read("text.col") if ink is MISSING else ink
         heading = _legend_inks(MISSING if isinstance(ink, RVector) and not ink.data else ink, 1)[0]
+    read.only("adj", [0, 0.5])
     inks = read("text.col")
     if isinstance(inks, RVector) and not inks.data:
         inks = NULL
     inks = _legend_inks(inks, n)
+    read.finish()
 
     if g["heading"] is not None and g["heading"][0]:
         # (centred in the box, its baseline one line of the legend's size below the top, whatever y.intersp: 14.4, 28.8, 57.6 and
@@ -763,9 +872,9 @@ def _legend_draw(sess, call, read, page, g):
             _legend_add(sess, page, ("text", [(x, y, label)], 0, drawn, inks[i]), (x, y))
 
 
-def _legend_style(read, i, g, page_cex):
-    """Key i's style and whether its line is drawn; None for a key with neither line nor symbol. ?legend: lty 0 or lwd NA
-    suppresses the line; the symbol's outline is 1 wide then (R 4.5.3's pdf())."""
+def _legend_line(read, i, g):
+    """Key i's lty and lwd, and whether its line is drawn. ?legend: lty 0 or lwd NA suppresses the line; the symbol's
+    outline is 1 wide then (R 4.5.3's pdf())."""
     lty, lwd = read("lty"), read("lwd")
     if lty is NULL or isinstance(lty, RVector) and not lty.data or not g["has_lines"]:
         lty = MISSING
@@ -776,10 +885,15 @@ def _legend_style(read, i, g, page_cex):
         else:
             lwd = _element(lwd, i, "legend(lwd =)")
             thin = lwd.data[0] is None or lwd.data[0] != lwd.data[0]
-    keys = [("lty", lty), ("lwd", MISSING if thin else lwd)]
+    return lty, MISSING if thin else lwd, g["has_lines"] and not thin and _line_type(lty, i, "legend") != 0
+
+
+def _legend_style(read, i, g, page_cex):
+    """Key i's style and whether its line is drawn; None for a key with neither line nor symbol."""
+    lty, lwd, line = _legend_line(read, i, g)
+    keys = [("lty", lty), ("lwd", lwd)]
     if g["symbols"]:
         keys += [(name, read(name)) for name in ("pch", "pt.bg", "pt.cex")]
-    line = g["has_lines"] and not thin and _line_type(lty, i, "legend") != 0
     if not line and _legend_colour(_series_style, keys, i, "legend", g["cex"])["pch"] is None:
         # (nothing drawn: its colour isn't looked at, so a wrong one is no error, R 4.5.3)
         return None
@@ -879,6 +993,15 @@ def _factor_boxes(sess, call, x, y, args, xname, yname, formula=False):
     return _boxplot(sess, call, rest, groups)
 
 
+def _rows_of(v, rows):
+    """v's values at rows, with their names; None is a row of missing values."""
+    names = (v.attrs or {}).get("names")
+    if names is not None and None in rows:
+        raise NotSupported("plot() of a formula with named values and an NA in subset")
+    return RVector(v.type, [None if i is None else v.data[i] for i in rows],
+                   {"names": RVector("character", [names.data[i] for i in rows])} if names is not None else None)
+
+
 def _plot_formula(sess, call, args):
     """Resolve y ~ x in data first, preserving the individual axes' missing values (R 4.5.3)."""
     from .factors import is_factor
@@ -913,7 +1036,8 @@ def _plot_formula(sess, call, args):
                 # (subset = NULL keeps no row, R 4.5.3)
                 rows = [] if subset is NULL else _formula_rows(len(x.data), args)
                 # (None: a row of missing values, which counts in plot(y ~ y)'s index: plot-subset-missing-rows)
-                x, y = (RVector(v.type, [None if i is None else v.data[i] for i in rows]) for v in (x, y))
+                # (names go with their values, and into a label made of them: drawings.txt value-labels)
+                x, y = (_rows_of(v, rows) for v in (x, y))
             alone = predictor.name == lhs.name
             # (y ~ y is one variable: drawn against its index, R 4.5.3)
             if alone:
@@ -938,7 +1062,7 @@ def _plot_table(sess, call, args):
     # (the rest by _plot_default, in this order: graphics/test_14 plot-table-order)
     args = _read(sess, list(args), "xlab", "ylab", "log")
     _refuse(args, "plot", ("xlab", "ylab", "type"))
-    if _arg(args, "log") not in (MISSING, NULL) and _arg(args, "log").data != [""]:
+    if _log_axes(args, "plot"):
         raise NotSupported("plot() of a table on a logarithmic axis")
     if "dim" not in x.attrs or len(x.attrs["dim"].data) != 1:
         raise NotSupported("plot() of a multi-way table (mosaic plot)")
@@ -995,14 +1119,24 @@ def ppoints(sess, call, args):
         if not math.isfinite(size) or not size.is_integer() or (v.attrs and "class" in v.attrs):
             raise NotSupported("ppoints(n =) other than a finite integer")
         n = max(0, int(size))
+    # (shown also where n = or a = is an assignment or invisible(): graphics/test_17 ppoints-shown)
+    sess.visible = True
     if not n:
         return _dbl([])  # (a isn't read, R 4.5.3)
     args = _force(sess, args)
+    sess.visible = True
     if _arg(args, "a") is NULL:
         return _dbl([])
     a = _number1(_arg(args, "a"), "ppoints(a =)", None)
-    # (one position keeps the name of a count given with one: ppoints(c(n = 1)))
-    names = v.attrs.get("names") if n == 1 and len(v.data) == 1 and v.attrs else None
+    names = None
+    if n == 1:
+        # (one position has the name of a, else that of a count given with one; two or more have none:
+        # graphics/test_17 ppoints-named-offset)
+        for part in (_arg(args, "a"), v if len(v.data) == 1 else MISSING):
+            attrs = getattr(part, "attrs", None) or {}
+            if set(attrs) - {"names"}:
+                raise NotSupported("ppoints() of one position with attributes other than names")
+            names = names or attrs.get("names")
     with mem.reserve(n, "double"):
         return _dbl(_ppoints(n, a), {"names": names} if names is not None else None)
 
@@ -1032,7 +1166,8 @@ def qqnorm(sess, call, args):
     """Assign qnorm(ppoints(n)) in stable rank order, leaving missing positions in the original sample."""
     from .dist import qnorm
     _refuse(args, "qqnorm")
-    args = _force(sess, args, ("y",))
+    # (ylim that the caller of a function around this one left out is as not given: graphics/test_18 matplot-not-given)
+    args = _force(sess, _without_unpassed(sess, args, "ylim"), ("y",))
     y = _sample(_arg(args, "y"), "qqnorm")
     size = len(y.data)
     with mem.reserve(size, "double", (size, "integer"), (4 * size, "double")):
@@ -1045,7 +1180,9 @@ def qqnorm(sess, call, args):
         args = _force_each(sess, args, ("plot.it", "datax"))
         draw, swap = _qq_flag(args, "plot.it", "qqnorm"), _qq_flag(args, "datax", "qqnorm")
         if draw:
-            args = _force(sess, _force_each(sess, args, ("ylab", "xlab", "ylim") if swap else ("xlab", "ylab", "ylim")))
+            # (log first, the label and limits of x before those of y: graphics/test_17 qqnorm-order. The others are read by
+            # _plot_default, main and col in the new plot's window: plot-usr-in-arguments)
+            args = _force_each(sess, args, ("log", "ylab", "xlab", "ylim") if swap else ("log", "xlab", "ylab", "xlim", "ylim"))
             _refuse(args, "qqnorm", ("xlab", "ylab"))
         order.sort(key=lambda i: y.data[i])
         scores = [None] * size
@@ -1203,32 +1340,27 @@ def _value_window(lim, values):
     return lo, hi
 
 
-# (the arguments of ?barplot that are drawn; the others are refused by name)
-_BARPLOT_ARGS = ("height", "width", "space", "names.arg", "beside", "horiz", "col", "border", "main", "xlab", "ylab",
-                 "xlim", "ylim", "plot")
-
-
-# (those that R 4.5.3 doesn't read with plot = FALSE, whatever they are: graphics/test_15 unused-barplot)
-_BARPLOT_UNREAD = ("names.arg", "density", "angle", "border", "main", "sub", "xlab", "ylab", "xpd", "axes", "axisnames",
-                   "cex.axis", "cex.names", "axis.lty", "add", "ann", "args.legend", "inside")
-
-
-def _bar_plotted(v, fn="barplot"):
-    """barplot(plot =), or legend()'s, as TRUE or FALSE, or R's error for it."""
+def _bar_plotted(v, fn="barplot", what="plot"):
+    """barplot(plot =), or legend()'s, as TRUE or FALSE, None for an NA, whose error (_NOT_KNOWN) comes later than the
+    others: where the plot would be drawn."""
     # (R 4.5.3's messages, which aren't _flag()'s: NULL, strings (also "TRUE") and lists have the first, whatever their
     # length, two values the second, an NA, a NaN and logical(0) the third; other numbers are TRUE unless 0.
     # graphics/test_3 barplot-plot-na, test_6 condition-length-barplot)
     if v is MISSING:
         return True
     if v is NULL or isinstance(v, RList) or isinstance(v, RVector) and v.type == "character":
+        if what != "plot":
+            # (R 4.5.3's message for beside and axisnames shows an expression that isn't the program's: refusals.txt)
+            raise NotSupported("%s(%s =) other than TRUE or FALSE" % (fn, what))
         raise _error("invalid 'x' type in 'x && y'")
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "complex"):
-        raise NotSupported(fn + "(plot =) of this kind of value")
+        raise NotSupported("%s(%s =) of this kind of value" % (fn, what))
     if len(v.data) > 1:
         raise _error("'length = %d' in coercion to 'logical(1)'" % len(v.data))
-    if not v.data or v.data[0] is None or v.data[0] != v.data[0]:
-        raise _error("missing value where TRUE/FALSE needed")
-    return v.data[0] != 0
+    return None if not v.data or v.data[0] is None or v.data[0] != v.data[0] else v.data[0] != 0
+
+
+_NOT_KNOWN = "missing value where TRUE/FALSE needed"
 
 
 def _barplot_error(call, message):
@@ -1376,7 +1508,10 @@ def _bar_positions(sess, args, n, shape, beside):
     held = space.attrs["dim"].data if isinstance(space, RVector) and space.attrs and "dim" in space.attrs else ()
     if held and len(spaces) == count and 1 < count < n:
         # (?Arithmetic: a table or array isn't recycled to a longer vector, one of a single element is. R 4.5.3's words, for
-        # space only, whatever width is: graphics/test_16 barplot-space-table)
+        # space only, whatever width is: graphics/test_16 barplot-space-table; its warning first: test_18
+        # barplot-space-table-warned)
+        if n % count:
+            sess.warn("longer object length is not a multiple of shorter object length", PLAIN)
         raise plain_error("dims [product %d] do not match the length of object [%d]" % (count, n))
     if n % len(spaces):
         # (recycled with R's warning, given twice: graphics/test_3 barplot-space-recycled-warning)
@@ -1456,6 +1591,9 @@ def _bar_names(args, own, places, mids, shape, beside, call):
         placed = [x for x in at if x is not None]
         shown = dict(zip(placed, _shown_names(names, placed, "barplot(names.arg =)"))) if names.data[0] else {}
         return at, [shown.get(x) for x in at]
+    if set(names.attrs or ()) <= {"names", "dim", "dimnames"}:
+        # (an array or matrix gives its values in order, its dimnames don't count: drawings.txt names-of-an-array)
+        names = RVector(names.type, names.data)
     if names.type in ("integer", "double", "complex") and set(names.attrs or ()) <= {"names"}:
         # (as.character()'s text, up to 15 digits: (1:5) / 7 has 0.142857142857143, 1e15 1e+15, 2^53 9007199254740992, NaN
         # NaN, 100000L 100000, and NA no name; R 4.5.3's pdf(), the same as under boxes, _box_names)
@@ -1467,67 +1605,105 @@ def _bar_names(args, own, places, mids, shape, beside, call):
 def barplot(sess, call, args):
     """barplot() as a program calls it. (plot() of a factor goes to _barplot: R 4.5.3 calls no barplot.default of the
     program's there.)"""
-    _refuse_own(sess, "barplot", _arg(args, "height"), call)
     from .formula import is_formula
-    if is_formula(_arg(args, "height")):
+    args = list(args)
+    height = _arg(args, "height")
+    if height is MISSING:
+        absent = _without_first(sess, call, args, "barplot", "height")
+        # (graphics/test_18 first-argument-missing)
+        read = _Reader(sess, _without_unpassed(sess, args, "inside"), "barplot")
+        _warn_inside(sess, call, read)
+        # (without space its default asks for height at once)
+        if read.given("space"):
+            read("space", "width")
+            if _bar_plotted(read("plot")) is not False:
+                read("axisnames", "names.arg")
+        raise absent
+    _refuse_own(sess, "barplot", height, call)
+    if is_formula(height):
         raise NotSupported("barplot() of a formula")
     return _barplot(sess, call, args)
 
 
+def _warn_inside(sess, call, read):
+    if read.given("inside"):
+        sess.warn("argument 'inside' is not used (yet)", _method_call("barplot.default", call))
+
+
 def _barplot(sess, call, args):
     """barplot(height): bars for a vector, stacked or (beside = TRUE) side by side for a matrix's columns. Its value is
-    the bars' midpoints, invisible when they are drawn (?barplot, Value; graphics/test_3)."""
+    the bars' midpoints, invisible when they are drawn (?barplot, Value; graphics/test_3).
+
+    What is read and checked when, in R 4.5.3 (graphics/test_18 barplot-order, barplot-first-error, barplot-flags; test_15
+    unused-barplot, test_16 barplot-height-error-first): inside isn't read, only warned of; beside, for a matrix without
+    space; space, width, plot (an NA's error only without names.arg, else after ylim); unless plot is FALSE axisnames, and
+    unless that is FALSE names.arg; height's kind; col, legend.text, log; beside for a matrix with space; offset; the
+    places, with space's errors; horiz, xlim, ylim. The rest only for drawing: the device is opened; xpd, add; the new
+    page, the arguments of ... as the call has them, limits, titles' styles, the window; density (then angle), border; the
+    colours; the bars; axisnames' NA, the names' number; with names cex.names, axis.lty; ann, and unless that is FALSE
+    main, sub, xlab, ylab; axes, and unless that is FALSE cex.axis. args.legend isn't read."""
     height = _arg(args, "height")
     # (these of the caller's own arguments may be passed on without having been given: graphics/test_16
     # not-given-passed-on)
-    args = _without_unpassed(sess, args, "angle", "inside", "args.legend")
-    if not (isinstance(height, RVector) and height.attrs and "dim" in height.attrs and len(height.attrs["dim"].data) == 2):
-        # (R 4.5.3 reads it for a matrix only, not for a vector, test_15 unused-barplot, a table or array of one extent, or
-        # an array of three, whose error comes below)
-        args = _without(args, "beside")
-    elif _arg(args, "space") is MISSING:
-        # (space's default depends on it; with space given it is read after col, below)
-        args = _force_each(sess, args, ("beside",))
-    # (plot is checked before height: barplot(NULL, plot = NA) has plot's error, R 4.5.3)
-    args = _force_each(sess, args, ("space", "width", "plot"))
-    drawn = _bar_plotted(_arg(args, "plot"))
-    # (in the order R 4.5.3 reads them; without drawing col, horiz, xlim and ylim are read and the others not:
-    # graphics/test_15 unused-barplot)
-    if drawn:
-        args = _force_each(sess, args, ("axisnames", "names.arg"))
+    read = _Reader(sess, _without_unpassed(sess, args, "angle", "inside", "args.legend"), "barplot")
+    _refuse(read.args, "barplot")
+    _warn_inside(sess, call, read)
+    # (R 4.5.3 reads beside for a matrix only, not for a vector, test_15 unused-barplot, a table or array of one extent, or
+    # an array of three, whose error comes below)
+    is_matrix = isinstance(height, RVector) and height.attrs and "dim" in height.attrs and len(height.attrs["dim"].data) == 2
+    beside = False
+
+    def grouped():
+        # (what is no TRUE or FALSE is an error where beside is read, in words that differ with space = and without:
+        # graphics/test_18 barplot-beside-kinds)
+        if not read.given("beside"):
+            return False
+        v = read("beside")
+        if not read.given("space"):
+            v = _bar_plotted(v, what="beside")
+            if v is None:
+                raise _error(_NOT_KNOWN)
+            return v
+        v = _flag(v, call_text="barplot(beside =)")
+        if _arg(read.args, "beside").type == "character":
+            raise NotSupported("barplot(beside =) other than TRUE or FALSE")  # (R 4.5.3 stops later on)
+        return v
+
+    if not is_matrix:
+        read.args = _without(read.args, "beside")
+    elif not read.given("space"):
+        beside = grouped()
+    read("space", "width")
+    drawn = _bar_plotted(read("plot"))
+    labelled = True
+    if drawn is not False:
+        labelled = _bar_named(read("axisnames"))
+        if None in (drawn, labelled) and not read.given("names.arg"):
+            raise _error(_NOT_KNOWN)
+        if labelled is not False:
+            read("names.arg")
     _bar_height_kind(height, call)  # (before the colours and all that follows: test_16 barplot-height-error-first)
-    # (also those that aren't implemented, refused below: an argument that stops, or that the caller's own call left out,
-    # is R's error first: graphics/test_16 barplot-stops-first)
-    args = _force_each(sess, args, ("col", "legend.text", "log"), () if drawn else _BARPLOT_UNREAD)
-    if isinstance(height, RVector) and height.type != "character":
-        args = _force_each(sess, args, ("beside",))
-    args = _force_each(sess, args, ("offset",))
-    if isinstance(height, RList) or height.type == "character":
+    read("col")
+    read.only("legend.text", None)
+    read.only("log", "")
+    if is_matrix and read.given("space"):
+        beside = grouped()
+    read.only("offset", 0)
+    if isinstance(height, RList) or height.type not in ("logical", "integer", "double") or not height.data:
         _bar_heights(height, call)  # (refused; R 4.5.3's error for them comes here)
-    args = _force_each(sess, args, ("horiz", "xlim", "ylim"))
-    if not height.data or height.type not in ("logical", "integer", "double"):
-        _bar_heights(height, call)  # (refused; R's error for these comes here)
-    if drawn:
-        from .base import FORMALS
-        dots = [n for n, _ in args if n not in FORMALS["barplot"].formals]
-        # (these two are read only when there are names to draw: graphics/test_16 barplot-stops-first)
-        own = height.attrs or {}
-        own = own["dimnames"].data[-1] if isinstance(own.get("dimnames"), RList) else own.get("names", NULL)
-        of_names = ("cex.names", "axis.lty")
-        if _arg(args, "names.arg") in (MISSING, NULL) and own is NULL:
-            args, of_names = _without_unpassed(sess, args, *of_names), ()
-        args = _force_each(sess, args, ("xpd", "add", *dots, "density", "border", *of_names, "ann", "main", "sub", "xlab", "ylab",
-                                        "axes", "cex.axis"))
-    _only(args, _BARPLOT_ARGS, "barplot")
-    _refuse(args, "barplot", ("width",))
-    beside, horiz = _yes(args, "beside", "barplot", False), _yes(args, "horiz", "barplot", False)
-    main, xlab, ylab = (_string1(_arg(args, k), "barplot(%s =)" % k) for k in ("main", "xlab", "ylab"))
-    n = len(height.data) if isinstance(height, RVector) else 0
+    if read("width") is NULL:
+        raise NotSupported("barplot(width = NULL)")
+    n = len(height.data)
     # (the midpoints; the heights, the bars' places, ends and rectangles, and their fills)
     with mem.reserve(n, "double", (16 * n, "double"), (n, "character")):
         values, shape, own = _bar_heights(height, call)
         stacked = shape is not None and not beside
-        places = _bar_positions(sess, args, shape[1] if stacked else n, shape, beside)
+        places = _bar_positions(sess, read.args, shape[1] if stacked else n, shape, beside)
+        horiz = read("horiz")
+        horiz = horiz is not MISSING and _flag(horiz, call_text="barplot(horiz =)")
+        read("xlim", "ylim")
+        if drawn is None:
+            raise _error(_NOT_KNOWN)
         mids = _dbl([m for _, m, _ in places])
         if not stacked:
             # (a column for a vector, also with beside = TRUE; a column for each group, with matrix()'s warning where one
@@ -1535,88 +1711,174 @@ def _barplot(sess, call, args):
             from .mat import matrix
             mids = matrix(sess, PLAIN, [("data", mids), ("ncol", _iv(1 if shape is None else shape[1]))])
         else:
-            mids = _named_by_space(mids, _arg(args, "space"))
+            mids = _named_by_space(mids, _arg(read.args, "space"))
         ends = _bar_ends(values, shape, beside)
         # (the range of a stacked bar's ends has its base, 0, in it: a matrix of NA draws an empty plot, a vector of NA
         # has these warnings, without plotting too, and then the window's error. graphics/test_8 barplot-nothing)
         reach = [e for _, e in ends if e is not None] + ([0.0] if stacked else [])
-        if not reach and _arg(args, "xlim" if horiz else "ylim") in (MISSING, NULL):
+        if not reach and _arg(read.args, "xlim" if horiz else "ylim") in (MISSING, NULL):
             _warn_empty(sess)
-        if not drawn:
+        if drawn:
+            _bar_draw(sess, call, read, dict(places=places, mids=mids, ends=ends, reach=reach, own=own, shape=shape,
+                                             beside=beside, stacked=stacked, horiz=horiz, labelled=labelled))
+        else:
+            read.finish()
             sess.visible = True
             return mids
+    sess.visible = False
+    return mids
 
-        for name in ("xlim", "ylim"):
-            # (_lim's refusal, before it copies them)
-            lim = _arg(args, name)
-            if isinstance(lim, RVector) and len(lim.data) > 2:
-                raise NotSupported("barplot(%s =) other than two numbers" % name)
 
-        def window():
-            # (x's limits are checked before y's, whichever has the values: R 4.5.3 with NA in both)
-            usr = ()
-            for axis in ("x", "y"):
-                lim = _limits(args, "barplot", ((axis + "lim", axis),))[0]
-                on_values = (axis == "x") == horiz
-                along = reach if on_values else [e for p in places for e in (p[0], p[2])]
-                if lim is None and (not along or any(e is None or not math.isfinite(e) for e in along)):
-                    # (graphics/test_3 barplot-infinite-height and its horizontal one, test_8 barplot-nothing)
-                    raise _error("need finite '%slim' values" % axis)
-                if on_values:
-                    usr += _value_window(lim, reach)
-                    continue
-                # (from the first bar's left to the last one's right, 4% more at each end: graphics/test_3 barplot-usr;
-                # the least left and the greatest right with a negative width or space, R 4.5.3)
-                lo, hi = lim or (min(p[0] for p in places), max(p[2] for p in places))
-                # (reversed limits: the same window the other way round, graphics/test_15 barplot-reversed)
-                usr += _window((lo, hi), (), axis) if lo <= hi else _window((hi, lo), (), axis)[::-1]
-            return usr
+def _bar_named(v):
+    """barplot(axisnames =): TRUE, FALSE, or None for NA, whose error comes where the names are drawn."""
+    if v is MISSING:
+        return True
+    if not isinstance(v, RVector) or v.type != "logical" or len(v.data) != 1:
+        raise NotSupported("barplot(axisnames =) other than TRUE or FALSE")
+    return v.data[0]
 
-        # (colours and names are read before the page is started, so that a refused one leaves no half-drawn page; their
-        # R errors come where R has them, below)
-        fills = border = colour_error = names = names_error = None
-        try:
-            fills, border = _bar_fills(args, call, shape), _bar_border(args, call)
-        except RError as e:
-            colour_error = e
-        try:
-            names = _bar_names(args, own, places, mids, shape, beside, call)
-        except RError as e:
-            names_error = e
-        # (the window left by an error: 0 to 1 along the values, with 4% more along the bars. graphics/test_8
-        # failed-window)
-        usr = _windowed(sess, window, (0.0, 1.0, -0.04, 1.04) if horiz else (-0.04, 1.04, 0.0, 1.0))
-        page = _bars_page(sess, args, usr, xlab or "", ylab or "", main, "barplot")
-        # (R draws no box around the bars, and no numbers along them: the names are an item of their own, below)
-        page.frame = False
-        page.xaxis, page.yaxis = (None, ([], [])) if horiz else (([], []), None)
-        # (the page is started by now: an invalid colour's error leaves its window, R 4.5.3)
+
+def _bar_window(args, g):
+    """The window barplot() draws in, or R's error for its limits."""
+    # (x's limits are checked before y's, whichever has the values: R 4.5.3 with NA in both)
+    usr = ()
+    for axis in ("x", "y"):
+        lim = _limits(args, "barplot", ((axis + "lim", axis),))[0]
+        on_values = (axis == "x") == g["horiz"]
+        along = g["reach"] if on_values else [e for p in g["places"] for e in (p[0], p[2])]
+        if lim is None and (not along or any(e is None or not math.isfinite(e) for e in along)):
+            # (graphics/test_3 barplot-infinite-height and its horizontal one, test_8 barplot-nothing)
+            raise _error("need finite '%slim' values" % axis)
+        if on_values:
+            usr += _value_window(lim, g["reach"])
+            continue
+        # (from the first bar's left to the last one's right, 4% more at each end: graphics/test_3 barplot-usr;
+        # the least left and the greatest right with a negative width or space, R 4.5.3)
+        lo, hi = lim or (min(p[0] for p in g["places"]), max(p[2] for p in g["places"]))
+        # (reversed limits: the same window the other way round, graphics/test_15 barplot-reversed)
+        usr += _window((lo, hi), (), axis) if lo <= hi else _window((hi, lo), (), axis)[::-1]
+    return usr
+
+
+def _bar_draw(sess, call, read, g):
+    """The bars drawn: the end of the order that _barplot() describes. g: what it worked out."""
+    from .base import FORMALS
+    horiz, places = g["horiz"], g["places"]
+    known = FORMALS["barplot"].formals
+    _open(sess)
+    read.only("xpd", True)
+    add = _add_flag(read("add"), "barplot")
+    # (the bars' fills and names are worked out before the page is started; their R errors come where R has them, below)
+    fills = colour_error = names = names_error = None
+    try:
+        fills = _bar_fills(read.args, call, g["shape"])
+    except RError as e:
+        colour_error = e
+
+    def dots():
+        # (without add = on the new page before it has its window; with it where they are first used, by the names' axis,
+        # the titles or the values' axis: graphics/test_18 barplot-add-order)
+        read.rest(known)
+        for n, _ in read.args:
+            if n not in known:
+                read.refuse("barplot(%s =)" % n)
+
+    def drawn_names():
+        """The names' positions and words, or R's error for their number; None without names."""
+        if g["labelled"] is None:
+            raise _error(_NOT_KNOWN)
+        if not g["labelled"]:
+            return None
+        at, words = _bar_names(read.args, g["own"], places, g["mids"], g["shape"], g["beside"], call)
+        return (at, words) if at else None
+
+    if add:
+        read.refuse("barplot(add = TRUE)")
+        read("density", "border")
+        _started(sess)
         if colour_error is not None:
             raise _error(colour_error.message)
-        rows = shape[0] if stacked else 1
+        _bar_border(read.args, call)
+        checks = lambda: (dots(), _title_checks(sess, read.args, "barplot", None))
+        if drawn_names() is not None:
+            read("cex.names")
+            dots()
+            read("axis.lty")
+            checks()
+        if read.given("ann") and _flag(read("ann"), call_text="barplot(ann =)"):
+            read("main", "sub", "xlab", "ylab")
+            checks()
+        if _flag(read("axes"), call_text="barplot(axes =)") if read.given("axes") else True:
+            read("cex.axis")
+            checks()
+        read.finish()
+    try:
+        names = drawn_names()
+    except RError as e:
+        names_error = e
+    # (the window left by an error: 0 to 1 along the values, with 4% more along the bars. graphics/test_8
+    # failed-window)
+    page = _blank_page(sess, (0.0, 1.0, -0.04, 1.04) if horiz else (-0.04, 1.04, 0.0, 1.0))
+    with _whole_or_none(sess, page):
+        # (each argument sees the window it has in R 4.5.3: graphics/test_17 barplot-usr-in-arguments. An error leaves what
+        # was drawn by then: barplot-stops-window, R's pdf())
+        dots()
+        _still_current(sess, page)
+        _check_limits(read.args)
+        _title_checks(sess, read.args, "barplot", None)
+        page.usr = page.usr0 = usr = _bar_window(read.args, g)
+        read.only("density", None)
+        if read("density") not in (MISSING, NULL):
+            read.only("angle")
+        read("border")
+        _still_on(sess, page)
+        if colour_error is not None:
+            raise _error(colour_error.message)
+        border = _bar_border(read.args, call)
+        # (R draws no box around the bars, and no numbers along them: the names are an item of their own, below; the
+        # values' axis comes last)
+        page.bare, page.frame = False, False
+        page.xaxis = page.yaxis = [], []
+        rows = g["shape"][0] if g["stacked"] else 1
         fig = tuple(_geometry(sess, "fig").data)
-        for i, (base, end) in enumerate(ends):
+        for i, (base, end) in enumerate(g["ends"]):
             if base is None or end is None or not (math.isfinite(base) and math.isfinite(end)):
                 continue  # (not drawn: c(Inf, 1) with ylim = c(0, 5) has its second bar only, R 4.5.3)
-            left, _, right = places[i // rows if stacked else i % len(places)]
+            left, _, right = places[i // rows if g["stacked"] else i % len(places)]
             if left is None or not (math.isfinite(left) and math.isfinite(right)):
                 continue  # (no place, after an NA or infinite width or space, with limits given: R 4.5.3 draws the others)
             # (a stacked bar's colours start again at each column's foot; side by side they go on over all bars, R 4.5.3
             # and test/rill-graphics)
-            fill = fills[(i % rows if stacked else i) % len(fills)]
+            fill = fills[(i % rows if g["stacked"] else i) % len(fills)]
             box = (base, left, end, right) if horiz else (left, base, right, end)
             _add(sess, page, ("rect", [box], fill, border, fig))
         # (the bars are there when the names' number is wrong: graphics/test_8 failed-window)
         if names_error is not None:
             raise names_error
-        names = [x if x is not None and math.isfinite(x) else None for x in names[0]], names[1]
-        if names[0] and all(x is None for x in names[0]):
-            # (R 4.5.3 with width = NA and xlim = c(0, 3): also when every name is empty or NA)
-            raise _error("no locations are finite")
-        names = _names_in_figure(sess, usr, *names, horiz)
-        _add(sess, page, ("names", 2 if horiz else 1, *names))
-    sess.visible = False
-    return mids
+        if names is not None:
+            read.only("cex.names", 1)
+            read.only("axis.lty", 0)
+            _still_on(sess, page)
+            names = [x if x is not None and math.isfinite(x) else None for x in names[0]], names[1]
+            if all(x is None for x in names[0]):
+                # (R 4.5.3 with width = NA and xlim = c(0, 3): also when every name is empty or NA)
+                raise _error("no locations are finite")
+            names = _names_in_figure(sess, usr, *names, horiz)
+            _add(sess, page, ("names", 2 if horiz else 1, *names))
+        # (?barplot, ann: "logical specifying if the default annotation (main, sub, xlab, ylab) should appear on the plot")
+        if not read.given("ann") or _flag(read("ann"), call_text="barplot(ann =)"):
+            read("main", "sub", "xlab", "ylab")
+            _still_on(sess, page)
+            if read.given("sub"):
+                read.refuse("barplot(sub =)")
+            page.xlab, page.ylab = (_string1(_arg(read.args, k), "barplot(%s =)" % k) or "" for k in ("xlab", "ylab"))
+            _set_main(page, read.args, "barplot")
+        # (axes before cex.axis: graphics/test_17 barplot-axes-order. ?barplot, axes: "if TRUE, a vertical (or horizontal,
+        # if horiz is true) axis is drawn")
+        if not read.given("axes") or _flag(read("axes"), call_text="barplot(axes =)"):
+            read.only("cex.axis", 1)
+            page.xaxis, page.yaxis = (None, ([], [])) if horiz else (([], []), None)
+        read.finish()
 
 
 def _bar_border(args, call):

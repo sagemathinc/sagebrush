@@ -4,7 +4,7 @@ dispatch does for these generics.  Base R's own classes stay in Rill's own code;
 up here, so a session that loads no package never reaches past the first test.
 """
 
-from .values import Lang, RList, sym
+from .values import Lang, NULL, RBuiltin, RClosure, RList, sym
 
 
 def method_for(sess, generic, value):
@@ -86,7 +86,9 @@ def refuse_own_default(sess, generic, x, outside=False):
         classes = list(attrs["class"].data)
     else:
         n = len(attrs["dim"].data) if "dim" in attrs else 0
-        kind = getattr(x, "type", None) or ("list" if isinstance(x, RList) else "")
+        # (refusals.txt: hist(NULL) is hist.NULL's, barplot(sin) barplot.function's)
+        kind = "NULL" if x is NULL else "function" if isinstance(x, (RClosure, RBuiltin)) else (
+            getattr(x, "type", None) or ("list" if isinstance(x, RList) else ""))
         classes = (["matrix"] if n == 2 else []) + (["array"] if n else []) + [kind] + (
             ["numeric"] if kind in ("integer", "double") else [])
     refuse_own_method(sess, generic, classes + ([] if outside else ["default"]), outside)

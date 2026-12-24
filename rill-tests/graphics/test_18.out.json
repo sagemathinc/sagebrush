@@ -1,0 +1,265 @@
+{
+ "cases": [
+  {
+   "id": "plot-order-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y log xlab ylab xlim ylim font.main col.main type pch col cex lwd main sub | done |  | -0.24 6.24 -0.24 6.24 FALSE FALSE \nadd ylab xlim n xlab ylim font.main col.main type col lwd main sub | done |  | -0.24 6.24 -0.24 6.24 FALSE FALSE \n"
+  },
+  {
+   "id": "plot-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| need finite 'xlim' values |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| 'x' and 'y' lengths differ |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid \"log=q\" specification |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid 'ylim' value |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid plot type 'z' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid color name 'bad' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| need finite 'ylim' values |  | 0 0 -0.04 1.04 TRUE FALSE \n| invalid color name 'bad' |  | 0 0 0 0 TRUE TRUE \n| invalid color name 'bad' |  | -0.04 1.04 -0.03365884 0.8751298 FALSE FALSE \n| invalid value specified for graphical parameter \"cex.main\" |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| ylab |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n"
+  },
+  {
+   "id": "limits-integer-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| NAs not allowed in 'xlim' |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| NAs not allowed in 'xlim' |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| NAs not allowed in 'ylim' |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| need finite 'xlim' values |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| need finite 'xlim' values |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| NAs not allowed in 'xlim' |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| NAs not allowed in 'ylim' |  | -0.04 1.04 0 1 FALSE FALSE \n| NAs not allowed in 'ylim' |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n"
+  },
+  {
+   "id": "failed-device",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid \"log=q\" specification | invalid graphics state \ninvalid value specified for graphical parameter \"cex.main\" | invalid graphics state \ngraphical parameter \"cex.main\" has the wrong length | invalid graphics state \ninvalid value specified for graphical parameter \"font.main\" | invalid graphics state \nNAs not allowed in 'xlim' | invalid graphics state \ninvalid plot type 'z' | figure margins too large \n'x' and 'y' lengths differ | figure margins too large \n| figure margins too large \ngraphical parameter \"cex.main\" has the wrong length | invalid graphics state \ninvalid value specified for graphical parameter \"cex.main\" | invalid graphics state \ninvalid \"log=q\" specification | invalid graphics state \ninvalid value specified for graphical parameter \"bty\" | invalid graphics state \n"
+  },
+  {
+   "id": "own-method-classed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "first-argument-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| first |  | 0 1 0 1 FALSE FALSE \nbreaks | argument \"x\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \n| argument \"x\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \nwidth space plot axisnames names.arg | argument \"height\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \ncol | argument \"height\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \ninside | argument \"height\" is missing, with no default | argument 'inside' is not used (yet) | 0 1 0 1 FALSE FALSE \n| plot |  | 0 1 0 1 FALSE FALSE \nmain | y |  | 0 1 0 1 FALSE FALSE \nmain | argument \"x\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \n| col |  | 0 1 0 1 FALSE FALSE \ncol type y | argument \"x\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \ncol | invalid plot type 'z' |  | 0 1 0 1 FALSE FALSE \nlabels y | argument \"x\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \n| argument \"sexpr\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \n"
+  },
+  {
+   "id": "curve-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE 0 1.5 3 \nFALSE 0 0.5 1 \nFALSE 1 5.5 10 \nFALSE -5.5511151231257827e-17 4.5 9 \nFALSE 0 15.500000000000002 31.000000000000004 \nFALSE 0.99999999999999956 50.5 100 \nFALSE -7 -4.5 -2 \nFALSE 1.5 5.375 9.25 \nFALSE 0.10000000000000001 0.40000000000000002 0.69999999999999996 \nTRUE 1990 2005 2020 \nFALSE 0 2.5 5 \nInf \nInf \n[1] 0 1 2 3\n[1] TRUE\n"
+  },
+  {
+   "id": "curve-add-reads",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xlim type pch col cex lwd main cex.main sub ylim | done |  | 0.92 3.08 0.92 3.08 FALSE FALSE \npch cex | invalid value specified for graphical parameter \"cex.main\" |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid plot type 'z' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| sub |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "curve-through-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 4\n[1] 0.0000000 0.8414710 0.9092974\n[1]  0  5 10\n[1] 0 1 4\n[1] 0 1 4\n'expr' must be a function, or a call or an expression containing 'x' \nargument \"sexpr\" is missing, with no default \n"
+  },
+  {
+   "id": "curve-through-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'x' not found \n[1] 0.0000000 0.8414710 0.9092974\n"
+  },
+  {
+   "id": "marks-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "pch lty col bg cex lwd | plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \npch lty col bg cex lwd | plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \nbg | plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \n| bg |  | 0 1 0 1 FALSE FALSE \n| bg |  | 0 1 0 1 FALSE FALSE \n"
+  },
+  {
+   "id": "matplot-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y type pch verbose log xlab ylab xlim ylim lty lend lwd col bg cex add cex.main main sub | done |  | -0.24 6.24 -0.24 6.24 FALSE FALSE \nadd | 1 \ncol | 1 \nlwd | 1 \ncex | 1 \nlty | no device \ntype | no device \nylim | no device \n"
+  },
+  {
+   "id": "matplot-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| 'x' and 'y' must have same number of rows |  | 0 1 0 1 FALSE FALSE \n| 'x' and 'y' must have same number of rows |  | 0 1 0 1 FALSE FALSE \n| 'x' and 'y' must have same number of rows |  | 0 1 0 1 FALSE FALSE \n| 'x' and 'y' must have same number of rows |  | 0 1 0 1 FALSE FALSE \n| 'x' and 'y' must have same number of rows |  | 0 1 0 1 FALSE FALSE \n| invalid \"log=q\" specification |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid \"log=q\" specification |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid plot type 'z' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid plot type 'z' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid color name 'bad' |  | 0 0 0 0 TRUE TRUE \n"
+  },
+  {
+   "id": "matplot-add-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| invalid plot type 'z' |  | 0 1 0 1 FALSE FALSE \n| plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \n| plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \n| invalid argument type |  | 0 1 0 1 FALSE FALSE \n| invalid plot type 'z' |  | 0 1 0 1 FALSE FALSE \n| plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \n| invalid plot type 'z' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid color name 'bad' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x breaks include.lowest freq probability fuzz right plot ylim xlim main xlab ylab axes density col border labels | done | 'nclass' not used when 'breaks' is specified | -0.24 6.24 -0.24 6.24 FALSE FALSE \nbreaks freq probability fuzz right include.lowest | done |  | -0.2 5.2 -0.08 2.08 FALSE FALSE \nnclass include.lowest freq | done |  | 0.84 5.16 -0.12 3.12 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| 'length = 3' in coercion to 'logical(1)' |  | 0 1 0 1 FALSE FALSE \n| 'probability' is an alias for '!freq', however they differ. |  | 0 1 0 1 FALSE FALSE \n| invalid number of 'breaks' |  | 0 1 0 1 FALSE FALSE \n| some 'x' not counted; maybe 'breaks' do not span range of 'x' |  | 0 1 0 1 FALSE FALSE \n| some 'x' not counted; maybe 'breaks' do not span range of 'x' |  | 0 1 0 1 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0 1 0 1 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0 1 0 1 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0 1 0 1 FALSE FALSE \n| the condition has length > 1 |  | 0 1 0 1 FALSE FALSE \n| invalid number of 'breaks' |  | 0 1 0 1 FALSE FALSE \n| invalid value specified for graphical parameter \"font.main\" |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid color name 'bad' |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| main |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| invalid color name 'bad' |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| argument is of length zero |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-freq-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| dims [product 2] do not match the length of object [3] | longer object length is not a multiple of shorter object length | 0 1 0 1 FALSE FALSE \n| non-conformable arrays |  | 0 1 0 1 FALSE FALSE \n| done | longer object length is not a multiple of shorter object length arguments ‘freq’, ‘probability’ are not made use of | 0 1 0 1 FALSE FALSE \n| 'probability' is an alias for '!freq', however they differ. | longer object length is not a multiple of shorter object length | 0 1 0 1 FALSE FALSE \n| dims [product 1] do not match the length of object [3] |  | 0 1 0 1 FALSE FALSE \n| dims [product 2] do not match the length of object [4] |  | 0 1 0 1 FALSE FALSE \n| done | longer object length is not a multiple of shorter object length arguments ‘freq’, ‘probability’ are not made use of | 0 1 0 1 FALSE FALSE \n| 'probability' is an alias for '!freq', however they differ. |  | 0 1 0 1 FALSE FALSE \n| done | arguments ‘freq’, ‘probability’ are not made use of | 0 1 0 1 FALSE FALSE \n| done | arguments ‘freq’, ‘probability’ are not made use of | 0 1 0 1 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-unused-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "warn.unused | done | arguments ‘density’, ‘angle’, ‘ylim’, ‘axes’, ‘labels’, ‘warn.unused’, ‘sub’, ‘cex.main’ are not made use of | 0 1 0 1 FALSE FALSE \n| done |  | 0 1 0 1 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0 1 0 1 FALSE FALSE \nbreaks | done | 'nclass' not used when 'breaks' is specified | 0 1 0 1 FALSE FALSE \n| freq |  | 0 1 0 1 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-many-breaks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2 1 1000000 1000001 0.96 2.04 -0.04 1.04 \n5 1 5000 5001 10000 10001 0.96 2.04 -0.08 2.08 \n"
+  },
+  {
+   "id": "barplot-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "height space width plot axisnames names.arg col legend.text log offset horiz xlim ylim xpd add density border cex.names axis.lty ann main xlab ylab axes cex.axis | done | argument 'inside' is not used (yet) | -0.24 6.24 0 6 FALSE FALSE \nspace width col legend.text log offset horiz xlim ylim | done | argument 'inside' is not used (yet) | -0.24 6.24 0 6 FALSE FALSE \nspace col beside offset | done |  | 0.8 6.2 -0.04 4 FALSE FALSE \nbeside width col | done |  | 0.8 6.2 -0.04 4 FALSE FALSE \n"
+  },
+  {
+   "id": "barplot-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| incorrect number of names |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| axes |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| main |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| density |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| dims [product 2] do not match the length of object [3] | longer object length is not a multiple of shorter object length | 0.064 3.736 -0.03 3 FALSE FALSE \n| invalid color name 'bad' |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| numerical color values must be >= 0, found -1 |  | 0.112 2.488 -0.02 2 FALSE FALSE \n| invalid value specified for graphical parameter \"cex.main\" |  | -0.04 1.04 0 1 FALSE FALSE \n| invalid color name 'bad' |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| missing value where TRUE/FALSE needed | argument 'inside' is not used (yet) | 0.064 3.736 -0.03 3 FALSE FALSE \nnames.arg | 'height' must be a vector or a matrix |  | 0.064 3.736 -0.03 3 FALSE FALSE \nnames.arg | ylim |  | 0.064 3.736 -0.03 3 FALSE FALSE \nnames.arg ylim | missing value where TRUE/FALSE needed |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| offset |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| xpd |  | 0.064 3.736 -0.03 3 FALSE FALSE \n"
+  },
+  {
+   "id": "barplot-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| done |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| done |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| done |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| done |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.064 3.736 -0.03 3 FALSE FALSE \naxes | done |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| argument is of length zero |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| the condition has length > 1 |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| argument is not interpretable as logical |  | 0.064 3.736 -0.03 3 FALSE FALSE \nxpd | invalid argument type |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.064 3.736 -0.03 3 FALSE FALSE \nnames.arg horiz border | missing value where TRUE/FALSE needed |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| done | argument 'inside' is not used (yet) | 0.064 3.736 -0.03 3 FALSE FALSE \n| col | argument 'inside' is not used (yet) | 0.064 3.736 -0.03 3 FALSE FALSE \n"
+  },
+  {
+   "id": "barplot-beside-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| missing value where TRUE/FALSE needed |  | 0 1 0 1 FALSE FALSE \naxisnames | missing value where TRUE/FALSE needed |  | 0 1 0 1 FALSE FALSE \n| the condition has length > 1 |  | 0 1 0 1 FALSE FALSE \n| 'length = 2' in coercion to 'logical(1)' |  | 0 1 0 1 FALSE FALSE \n| argument is of length zero |  | 0 1 0 1 FALSE FALSE \n| argument is not interpretable as logical |  | 0 1 0 1 FALSE FALSE \n| done |  | 0.064 3.736 -0.03 3 FALSE FALSE \n"
+  },
+  {
+   "id": "barplot-space-table-warned",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| dims [product 2] do not match the length of object [3] | longer object length is not a multiple of shorter object length | 0 1 0 1 FALSE FALSE \n| dims [product 2] do not match the length of object [4] |  | 0 1 0 1 FALSE FALSE \n| dims [product 2] do not match the length of object [3] | longer object length is not a multiple of shorter object length | 0 1 0 1 FALSE FALSE \n"
+  },
+  {
+   "id": "barplot-add-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| incorrect number of names |  | 0.68 9.32 0.68 9.32 FALSE FALSE \ncex.names cex.main col.main axis.lty | invalid color name 'bad' |  | 0.68 9.32 0.68 9.32 FALSE FALSE \nann main cex.main col.main | invalid color name 'bad' |  | 0.68 9.32 0.68 9.32 FALSE FALSE \naxes | invalid value specified for graphical parameter \"cex.main\" |  | 0.68 9.32 0.68 9.32 FALSE FALSE \n"
+  },
+  {
+   "id": "legend-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "text.width | plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \ntext.font title legend x cex x.intersp seg.len trace horiz ncol text.width y.intersp lty pch merge inset plot bty bg box.col fill density border col lwd pt.bg pt.cex title.adj title.col adj text.col | done |  | 0.68 9.32 0.68 9.32 FALSE FALSE \nxjust yjust bty | done |  | 0.68 9.32 0.68 9.32 FALSE FALSE \n"
+  },
+  {
+   "id": "legend-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| box |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| box.lwd |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| edge |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid color name 'bad' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| done |  | 0.92 3.08 0.92 3.08 FALSE FALSE \nbty | missing value where TRUE/FALSE needed |  | 0.92 3.08 0.92 3.08 FALSE FALSE \nbty | missing value where TRUE/FALSE needed |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| 'text.width' must be numeric, >= 0, or a scalar NA |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| xpd |  | 0.92 3.08 0.92 3.08 FALSE FALSE \nxpd | 'legend' is of length 0 |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "legend-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| invalid 'times' argument |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| y.intersp |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid 'times' argument |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| done | horizontal specification overrides: Number of columns := 1 | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "legend-line-colours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "pch pt.bg | invalid color name 'bad' |  | 0.68 9.32 0.68 9.32 FALSE FALSE \npch | invalid color name 'bad' |  | 0.68 9.32 0.68 9.32 FALSE FALSE \npch pt.bg | invalid color name 'bad' |  | 0.68 9.32 0.68 9.32 FALSE FALSE \n"
+  },
+  {
+   "id": "legend-density-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.7015 0.8815 0.8815 0.8815 0.7015 0.8815 \ninvalid color name 'bad' \n"
+  },
+  {
+   "id": "axis-value-classed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Date\"\n[1] \"2024-01-01\" \"2024-01-02\" \"2024-01-03\" \"2024-01-04\" \"2024-01-05\"\n[1] \"2024-01-01\" \"2024-01-02\" \"2024-01-03\" \"2024-01-04\" \"2024-01-05\"\n[1] \"2024-01-01\" \"2024-01-02\" \"2024-01-03\" \"2024-01-04\" \"2024-01-05\"\n[1] \"summaryDefault\" \"table\"         \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n[1] \"AsIs\"\n1 3 NA \nTime differences in days\n[1] 1 2\n"
+  },
+  {
+   "id": "do-call-colours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid color name 'nocolour' \ninvalid color name '' \nnumerical color values must be >= 0, found -2147483648 \nnumerical color values must be >= 0, found -2147483648 \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \ninvalid color name 'bad' \n[1] \"try-error\"\n"
+  },
+  {
+   "id": "axis-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "side at labels | plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \ncol side at labels tick line pos outer font lty lwd lwd.ticks col.ticks hadj padj gap.axis | done |  | 0.92 3.08 0.92 3.08 FALSE FALSE \ncol side hadj | invalid axis number 7 |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "axis-first-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| argument \"side\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \n| side |  | 0 1 0 1 FALSE FALSE \n| side |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| col |  | 0.92 3.08 0.92 3.08 FALSE FALSE \ncol | argument \"side\" is missing, with no default |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| las |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| at |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid color name 'bad' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid axis number 7 |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| padj |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| 'at' and 'labels' lengths differ, 3 != 2 |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| no locations are finite |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "legend-not-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n| argument \"density\" is missing, with no default |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "matplot-not-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| done |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| done |  | 0.96 2.04 0.84 5.16 FALSE FALSE \n| must specify at least one of 'x' and 'y' |  | 0.96 2.04 0.84 5.16 FALSE FALSE \n| done |  | 0.8 6.2 3.8 9.2 FALSE FALSE \n| done |  | 0.88 4.12 0.88 4.12 FALSE FALSE \n| done |  | 0.88 4.12 0.88 4.12 FALSE FALSE \n| done |  | 0.88 4.12 0.88 4.12 FALSE FALSE \n| must specify at least one of 'x' and 'y' |  | 0.88 4.12 0.88 4.12 FALSE FALSE \n| done |  | -0.9389777 0.9389777 0.88 4.12 FALSE FALSE \n| done |  | -0.9389777 0.9389777 0.88 4.12 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-not-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| argument \"k\" is missing, with no default |  | 0 1 0 1 FALSE FALSE \n| argument \"k\" is missing, with no default |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| argument \"k\" is missing, with no default |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| labels |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-add-ann-lty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "add ylim xlim ann main xlab ylab axes density col border lty labels | done |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| add |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| col |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| invalid 'xlim' value |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| ann |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| lty |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| invalid argument type |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| missing value where TRUE/FALSE needed |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n| argument is not interpretable as logical |  | 0.92 3.08 -0.04 1.04 FALSE FALSE \n"
+  },
+  {
+   "id": "hist-name-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"{\\n    a <- c(1, 2, 4)\\n    a\\n}\"\n{\n    a <- c(1, 2, 4)\n    a\n} \n{\n    1:3\n} \n"
+  },
+  {
+   "id": "legend-styles-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| xpd |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| title.cex |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| title.font |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| box.lty |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| angle |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| border |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "bars-limits-colours-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| invalid 'xlim' value |  | -0.04 1.04 -0.04 1.04 FALSE FALSE \n| invalid 'ylim' value |  | -0.04 1.04 0 1 FALSE FALSE \n| invalid color name 'bad' |  | 0.064 3.736 -0.03 3 FALSE FALSE \n| density |  | 0 1 0 1 FALSE FALSE \n| border |  | 0 1 0 1 FALSE FALSE \n| plot.new has not been called yet |  | 0 1 0 1 FALSE FALSE \n| done |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  },
+  {
+   "id": "axis-value-tables",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 2 \n1 2 \n[1] 1 2\n[1] 1 2\nattr(,\"foo\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "curve-add-marks-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| invalid color name 'bad' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid color name 'bad' |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n| invalid value specified for graphical parameter \"font.main\" |  | 0.92 3.08 0.92 3.08 FALSE FALSE \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_18.R",
+ "format": "rill-out",
+ "v": 1
+}
