@@ -1425,31 +1425,6 @@
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
-  "rill-tests/df/test_89.R#repeated-names-warning-one": {
-   "class": "not-implemented",
-   "reason": "tryCatch() with a warning handler (B)",
-   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
-  },
-  "rill-tests/df/test_89.R#repeated-names-warning-two": {
-   "class": "not-implemented",
-   "reason": "tryCatch() with a warning handler (B)",
-   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
-  },
-  "rill-tests/df/test_89.R#repeated-names-warning-one-name-three-times": {
-   "class": "not-implemented",
-   "reason": "tryCatch() with a warning handler (B)",
-   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
-  },
-  "rill-tests/df/test_89.R#repeated-names-warning-mixed": {
-   "class": "not-implemented",
-   "reason": "tryCatch() with a warning handler (B)",
-   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
-  },
-  "rill-tests/df/test_89.R#repeated-names-warning-not-without-keys": {
-   "class": "not-implemented",
-   "reason": "tryCatch() with a warning handler (B)",
-   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
-  },
   "rill-tests/mat/test_21.R#eigen-called-by-builtin": {
    "class": "not-implemented",
    "reason": "match.fun() (A3: apply family): a handler no longer catches the error for a function Rill lacks; the lines after it are in conditions/test_3.R",
