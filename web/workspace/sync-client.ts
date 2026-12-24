@@ -409,6 +409,8 @@ export class SyncClient {
     // (closed by another page's upgrade: that status is the last; work still in flight then (a retry's write, a
     // namespace request) ends without saying anything over it)
     if (this.closedHere) return;
+    // (stopped for good: what was still under way says nothing over "off")
+    if (this.stopped && s.state !== "off") return;
     // (the answers always this client's own, never a `ready` carried in from an earlier status)
     const { ready: _was, ...base } = s;
     this.status = this.answered.length ? { ...base, ready: this.answered.slice() } : base;
@@ -1685,10 +1687,10 @@ export class SyncClient {
     this.showWaiting(c, (await c.ob.status()).count);
   }
 
-  /** Whether the log is still to be read up to the head the welcome named: what other devices did isn't all here, and a
-   * page may not fit (#22928). */
+  /** Whether the log is still to be read up to the head the welcome named, or a page of it is being kept just now: what
+   * other devices did isn't all here, and a page may not fit (#22928). */
   private unread(c: Conn) {
-    return !!this.opts.onIndex && this.cursor < (c.unread ?? 0);
+    return !!this.opts.onIndex && (!!c.reading || this.cursor < (c.unread ?? 0));
   }
 
   private showWaiting(c: Conn, count: number, resumesAt?: number) {
@@ -2431,7 +2433,9 @@ export class SyncClient {
     c.rebuilding = false;
     c.halted = "reset-unsupported";
     this.stats.resetUnsupported++;
-    this.say({ state: "paused", ns: c.ns, waiting: (await c.ob.status()).count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
+    const { count } = await c.ob.status();
+    if (this.conn !== c) return;
+    this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
   }
 
   // ---- large moves (D11): driven in the connection's message chain, as the pages that wait for them are
