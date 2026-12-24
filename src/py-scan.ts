@@ -4,15 +4,17 @@
 // lib/sagebrush/preparse.py has the same scanner in Python.
 //
 // It reads strings as CPython 3.12 and later do (PEP 701, and PEP 750's t-strings): a replacement field is code, with
-// its own strings, comments, line breaks and f-strings, whatever quotes these use; {{ and }} are text, but not in a
-// format spec, where a { always opens a field.  It keeps the open strings and fields on a stack of its own (no
+// its own strings, comments, line breaks and f-strings, whatever quotes these use; {{ and }} are text, but in a
+// format spec a { opens a field, up to the first field in it: after that {{ is text there too, as CPython has it.  It keeps the open strings and fields on a stack of its own (no
 // recursion), takes each character once, and never fails: a string left open ends where CPython reports it.
 
 export type PyFrame =
   | { k: "code"; depth: number }                          // the source itself; depth: its open brackets
   | { k: "str"; q: string; raw: boolean; f: boolean }     // a string: its quote, and whether it has fields
-  | { k: "field"; depth: number; past: boolean }          // a replacement field; past: after its !, in the conversion
-  | { k: "spec" };                                        // the format spec of the field below it
+  // a replacement field; past: after its !, in the conversion; str: where on the stack its string is
+  | { k: "field"; depth: number; past: boolean; str: number }
+  // the format spec of the field below it, in the same string; had: after a field in it
+  | { k: "spec"; str: number; had: boolean };
 
 /** What a step took:
  *  code     code without strings, comments and brackets (a field's conversion too)
@@ -57,7 +59,16 @@ export class PyScanner {
   /** Take the token at s[i] (i < s.length) and return its end. */
   step(s: string, i: number): number {
     const top = this.top;
-    return top.k === "str" || top.k === "spec" ? this.text(s, i, top.k === "spec") : this.code(s, i, top);
+    return top.k === "str" || top.k === "spec" ? this.text(s, i, top) : this.code(s, i, top);
+  }
+
+  /** The } at i ends the field on top. */
+  private endField(i: number): number {
+    this.stack.pop();
+    const top = this.top;
+    if (top.k === "spec") top.had = true;
+    this.token = "end";
+    return i + 1;
   }
 
   private code(s: string, i: number, top: PyFrame & { depth: number }): number {
@@ -69,11 +80,11 @@ export class PyScanner {
       this.token = "open";
       return i + q.length;
     }
-    if (c === "}" && field) { this.stack.pop(); this.token = "end"; return i + 1; }
+    if (c === "}" && field) return this.endField(i);
     if ("([{".includes(c)) { top.depth++; this.token = "bracket"; return i + 1; }
     if (")]}".includes(c)) { if (top.depth) top.depth--; this.token = "bracket"; return i + 1; }
     // (a : outside brackets always starts the spec, f'{x:=>8}': a walrus or a lambda in a field is parenthesised)
-    if (c === ":" && field) { this.stack.push({ k: "spec" }); this.token = "spec"; return i + 1; }
+    if (c === ":" && field) { this.stack.push({ k: "spec", str: field.str, had: false }); this.token = "spec"; return i + 1; }
     if (c === "!" && s[i + 1] !== "=" && field && !field.past) { field.past = true; this.token = "conv"; return i + 1; }
     this.token = "code";
     if (c === "\\") return end(CONTINUED, s, i);
@@ -81,10 +92,8 @@ export class PyScanner {
     return Math.max(end(CODE, s, i), i + 1);
   }
 
-  private text(s: string, i: number, spec: boolean): number {
-    // (the string: below a spec is its field, and below that the string or a spec of the same string)
-    let at = this.stack.length - 1;
-    while (this.stack[at].k !== "str") at--;
+  private text(s: string, i: number, top: PyFrame & { k: "str" | "spec" }): number {
+    const spec = top.k === "spec", at = spec ? top.str : this.stack.length - 1;
     const { q, raw, f } = this.stack[at] as PyFrame & { k: "str" };
     const c = s[i];
     this.token = "text";
@@ -96,16 +105,15 @@ export class PyScanner {
     if (s.startsWith(q, i)) { this.stack.length = at; this.token = "close"; return i + q.length; }
     if ((c === "\n" || c === "\r") && q.length === 1) { this.stack.length = at; this.token = "broken"; return i; }
     if (f && c === "{") {
-      if (!spec && s[i + 1] === "{") return i + 2;
-      this.stack.push({ k: "field", depth: 0, past: false });
+      if (!(spec && !top.had) && s[i + 1] === "{") return i + 2;
+      this.stack.push({ k: "field", depth: 0, past: false, str: at });
       this.token = "field";
       return i + 1;
     }
     if (f && c === "}") {
       if (!spec) return s[i + 1] === "}" ? i + 2 : i + 1;
-      this.stack.length -= 2; // (the spec and its field)
-      this.token = "end";
-      return i + 1;
+      this.stack.pop();
+      return this.endField(i);
     }
     return Math.max(end(TEXT, s, i), i + 1);
   }

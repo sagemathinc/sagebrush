@@ -346,7 +346,8 @@ export function preparse(source: string): string {
     const { text, lits, quotes, nested } = all[k];
     let L = expression(text);
     if (nested) L = requote(L, quotes);
-    if (k === 0) L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
+    // (a line ends where Python's does, at a carriage return too; the ends are every second piece)
+    if (k === 0) L = L.split(/(\r\n|[\r\n])/).map((line, i) => (i % 2 ? line : calculus(generators(line, lits), lits))).join("");
     done.set(all[k], L.replace(/\0(\d+)\0/g, (_, n: string) => {
       const lit = lits[+n];
       return typeof lit === "string" ? lit : lit.parts.map((p) => (typeof p === "string" ? p : done.get(p)!)).join("");

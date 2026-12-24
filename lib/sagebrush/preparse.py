@@ -75,12 +75,12 @@ def _read(source):
 
     One pass, with the open strings and fields on a stack, reading them as CPython 3.12 and later do (src/py-scan.ts
     is the same scanner): a field is code, with its own strings, comments, line breaks and f-strings, whatever quotes
-    these use (PEP 701); {{ and }} are text, but not in a format spec, where a { always opens a field.  A string left
-    open ends at its line's end, or the source's, and no text is lost."""
+    these use (PEP 701); {{ and }} are text, but in a format spec a { opens a field, up to the first field in it.  A
+    string left open ends at its line's end, or the source's, and no text is lost."""
     root = _Code()
     codes = [root]
-    # (the open strings and fields: [the _Code or _String, open brackets, whether a field is past its ! or a string
-    #  is in a format spec])
+    # (the open strings and fields: [the _Code or _String, open brackets (in a spec: the fields it had), whether a
+    #  field is past its ! or a string is in a format spec])
     stack = [[root, 0, False]]
     i, n = 0, len(source)
     while i < n:
@@ -111,6 +111,7 @@ def _read(source):
                 item.end = item.end or c
                 item.around.parts.append(c)
                 stack.pop()
+                stack[-1][1] += 1
             elif c in _OPEN:
                 j = i + 1
                 top[1] += 1
@@ -151,7 +152,7 @@ def _read(source):
                     stack.pop()
                 stack.pop()
             elif item.fields and c == "{":
-                if not spec and source[i + 1:i + 2] == "{":
+                if not (spec and not top[1]) and source[i + 1:i + 2] == "{":
                     j = i + 2
                     put("{{")
                 else:
@@ -164,6 +165,7 @@ def _read(source):
                 j = i + 1
                 if spec:
                     del stack[-2:]
+                    stack[-1][1] += 1
                 elif source[i + 1:i + 2] == "}":
                     j = i + 2
                 put(source[i:j])
@@ -439,5 +441,8 @@ def preparse(source):
         code.done = _field(code)
     root = codes[0]
     text = _expression("".join(root.text))
-    text = "\n".join(_calculus(_generators(line, root.lits), root.lits) for line in text.split("\n"))
+    # (a line ends where Python's does, at a carriage return too; the ends are every second piece)
+    lines = re.split(r"(\r\n|[\r\n])", text)
+    lines[::2] = [_calculus(_generators(line, root.lits), root.lits) for line in lines[::2]]
+    text = "".join(lines)
     return _literals(text, root)

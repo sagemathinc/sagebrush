@@ -209,6 +209,43 @@ test("preparse: linear on 1 MB of f-strings, open ones and deep ones too", () =>
   }
 });
 
+test("a {{ after a field in a format spec is text, as in CPython", () => {
+  const rows: [string, string][] = [
+    ['t"{x:{"a"}{{1.5}}}"', 't"{x:{"a"}{{1.5}}}"'],
+    ['f"{x:{1r}{{1.5 {2.5}}}}"', `f"{x:{1}{{1.5 {RealNumber('2.5')}}}}"`],
+    // (before the first field it opens one)
+    ['f"{x:{{2.5}.pop()}}"', `f"{x:{{RealNumber('2.5')}.pop()}}"`],
+    // (each spec has its own first field)
+    ['f"{x:{y:{1r}{{1.5}{{2.5}.pop()}}"', `f"{x:{y:{1}{{1.5}{{2.5}.pop()}}"`],
+  ];
+  const [, py] = python(rows.map(([s]) => s), "s");
+  rows.forEach(([s, want], i) => {
+    assert.equal(preparse(s), want);
+    assert.equal(py[i], want, s);
+  });
+});
+
+test("a carriage return ends a line, in both preparsers", () => {
+  const def = "__tmp__=var(\"t\"); f = symbolic_expression(t).function(t)";
+  for (const nl of ["\r", "\n", "\r\n"]) {
+    const src = `f(t)=t # c${nl}f(t)=t${nl}P.<x> = QQ[] # d${nl}print(x)`;
+    const want = `${def}  # c${nl}${def}${nl}P = QQ[('x',)]; (x,) = P._first_ngens(1) # d${nl}print(x)`;
+    assert.equal(preparse(src).replace(/ *#/g, " #"), want.replace(/ *#/g, " #"));
+    const [, [py]] = python([src], "s");
+    assert.equal(py.replace(/ *#/g, " #"), want.replace(/ *#/g, " #"));
+  }
+});
+
+test("magics and help lines: linear on 1 MB of unfinished fields and format specs", () => {
+  const LIMIT = 10_000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
+  for (const s of ["{x:", "{", "{x:{y}", "{x!r:"]) {
+    const src = 'f"' + s.repeat(Math.ceil((1 << 20) / s.length)) + "?%", t = performance.now();
+    assert.equal(helpSyntax(src), src);
+    assert.equal(magicSyntax(src), src);
+    assert.ok(performance.now() - t < LIMIT, s);
+  }
+});
+
 test("magics, help lines and the renamer read the same strings", () => {
   // (the line after a field that reuses its string's quotes starts a statement; one in a field does not)
   assert.equal(magicSyntax('x = f"{d["("]}"\n%foo a'), 'x = f"{d["("]}"\n__pyjs_magic__("foo", "a")');
