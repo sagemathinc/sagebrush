@@ -8,8 +8,8 @@
 //   it's shown as Markdown, and as it's written too where that says more than what is seen.
 // - What is confirmed, approved or changed is the version that is read here: one that changed since is said, not done.
 // - Words being typed stay till they're kept or thrown away: through a change of the list, a save under way, the window
-//   closed (the note's line says that they wait) and the page loaded again: they're in the tab's storage, which has only
-//   what the person typed, never what a note says. A note changed elsewhere meanwhile: what they didn't touch is as it is now, and of what they did they see both.
+//   closed (the note's line says that they wait) and the page loaded again: they're in the tab's storage, which has of a
+//   note only the fields the person changed, whole as they'd be saved. A note changed elsewhere meanwhile: what they didn't touch is as it is now, and of what they did they see both.
 import { cut, el, type Kid, makeWindow, type Props, when, ago, whole, written } from "../window/window";
 import type { Answer } from "../window/computers";
 import { approvedNow, current, type Entry, type Host, type Memory, type Note, replaced, waits } from "./data";
@@ -48,8 +48,8 @@ function saysMore(text: string, e: HTMLElement): boolean {
 }
 /** The first line of what was begun, to know it by. */
 const firstLine = (d: Words) => cut(written((d.description.trim() || d.body.trim()).split("\n")[0]).map((x) => x.text).join("") || "nothing yet", 60);
-/** What's kept of one note's words, and of all of them, measured as stored (a note has 16,000 characters at most). */
-const DRAFT_MAX = 64 * 1024, DRAFTS_MAX = 256 * 1024;
+/** What's kept of one note's words, and of all of them: bytes, as stored (a note has 16,000 characters at most). */
+const DRAFT_MAX = 64 * 1024, DRAFTS_MAX = 256 * 1024, bytes = (s: string) => new TextEncoder().encode(s).length;
 
 export function mountMemory(o: ViewOptions): View {
   const { memory } = o;
@@ -69,14 +69,18 @@ export function mountMemory(o: ViewOptions): View {
   function keep(key: string) {
     if (!memory.get(hostIn(key))) return;
     const d = drafts.get(key), all = stored();
-    // (of a note's change only the words that aren't the note's own)
-    const mine = !d ? null : key.startsWith("new ") ? (d.description.trim() || d.body.trim() ? { description: d.description, body: d.body, kind: d.kind, scope: d.scope, replaces: d.replaces } : null) : FIELDS.some((f) => d[f] !== d.base![f]) ? { ...Object.fromEntries(FIELDS.filter((f) => d[f] !== d.base![f]).map((f) => [f, d[f]])), v: d.v } : null;
+    // (of a note's change only the fields that aren't the note's own, or, while a save is under way, won't be once it's done)
+    const typed = (f: (typeof FIELDS)[number]) => d![f] !== d!.base![f] || (!!d!.sent && d![f] !== d!.sent[f]);
+    const mine = !d ? null : key.startsWith("new ") ? (d.description.trim() || d.body.trim() ? { description: d.description, body: d.body, kind: d.kind, scope: d.scope, replaces: d.replaces } : null) : FIELDS.some(typed) ? { ...Object.fromEntries(FIELDS.filter(typed).map((f) => [f, d[f]])), v: d.v } : null;
     if (mine) all[key] = mine; else delete all[key];
     const text = JSON.stringify(all);
-    let there = !mine || (JSON.stringify(mine).length <= DRAFT_MAX && text.length <= DRAFTS_MAX);
+    let there = !mine || (bytes(JSON.stringify(mine)) <= DRAFT_MAX && bytes(text) <= DRAFTS_MAX);
     if (there) try { sessionStorage.setItem(o.drafts, text); } catch { there = !mine; }
     if (there) unkept.delete(key); else unkept.add(key);
     guard();
+    // (the note's line says so as it's typed, or put back)
+    const h = memory.get(hostIn(key)), n = h?.notes.get(key.slice(key.indexOf("/") + 1)), says = h && n && !key.startsWith("new ") ? win.find(`[data-key="note ${CSS.escape(key)}"] .mem-when`) : null;
+    if (says) says.textContent = facts(h!, n!, !!d && differs(d, n!));
   }
   /** What was typed for a computer before the page was loaded again. */
   function back(host: string) {
@@ -159,7 +163,7 @@ export function mountMemory(o: ViewOptions): View {
   function beside(key: string, d: Draft, n: Note) {
     // (back after the page was loaded again; the note changed since: whether in those words isn't known, so both are shown)
     if (!d.base) for (const f of FIELDS) if (d[f] === undefined) d[f] = n[f]; else if (d.v !== undefined && d.v !== n.version && kept(f, d[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
-    const base = (d.base ??= { description: n.description, body: n.body });
+    const base = (d.base ??= { description: n.description, body: n.body }), was = { ...base };
     for (const f of FIELDS) {
       if (n[f] === base[f]) continue;
       // (put back to the older words while a save is under way: typed, all the same)
@@ -170,12 +174,17 @@ export function mountMemory(o: ViewOptions): View {
     }
     // (the version stays the older one while both are shown: loaded again, the page shows both again)
     if (d.v !== n.version && !d.sent && !FIELDS.some((f) => d.theirs?.[f] !== undefined)) { d.v = n.version; keep(key); }
+    // (a field that's the note's own again isn't kept as typed)
+    else if (FIELDS.some((f) => base[f] !== was[f])) keep(key);
   }
+  const differs = (d: Draft, n: Note) => FIELDS.some((f) => kept(f, d[f]) !== n[f]);
+  /** What a note's line says beside its words. */
+  const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && (TOP.has(n.kind) ? "at the top" : "always given"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
   /** Whether a change of the person's to a note waits to be saved. */
   function yours(key: string, n: Note): boolean {
     const d = drafts.get(key);
     if (d) beside(key, d, n);
-    return !!d && FIELDS.some((f) => kept(f, d[f]) !== n[f]);
+    return !!d && differs(d, n);
   }
   /** Those words saved as this note: gone, but for what was typed since they were sent. */
   function saved(d: Draft, n: Note): boolean {
@@ -188,7 +197,7 @@ export function mountMemory(o: ViewOptions): View {
   function row(h: Host, n: Note): HTMLElement {
     const key = `${h.id}/${n.id}`, open = opened === key, wait = waits(h, n), mine = yours(key, n);
     const head = button("", `note ${key}`, () => { opened = open ? "" : key; edits = ""; said = ""; draw(); }, "mem-row", { "aria-expanded": String(open) });
-    head.append(el("span", "mem-kind", {}, kindOf(n.kind)), el("span", "mem-t", {}, ...whole([["", n.description]])), el("span", "mem-when", {}, [mine && "your change isn't saved", n.pinned && (TOP.has(n.kind) ? "at the top" : "always given"), replaced(h, n) ? "replaced" : n.archived && "hidden from agents", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ")));
+    head.append(el("span", "mem-kind", {}, kindOf(n.kind)), el("span", "mem-t", {}, ...whole([["", n.description]])), el("span", "mem-when", {}, facts(h, n, mine)));
     if (!open) return head;
     const d = edits === "note" ? drafts.get(key) : undefined;
     const box = el("div", "mem-more");
@@ -206,13 +215,13 @@ export function mountMemory(o: ViewOptions): View {
             keep(key);
             if (all) { if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
             return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`;
-          }, n.version).finally(() => { d.sent = undefined; });
+          }, n.version).finally(() => { d.sent = undefined; if (drafts.get(key) === d) keep(key); });
         }, "btn primary", { disabled: !h.on || busy.has(`save ${key}`) }),
         button("Cancel", `cancel ${key}`, () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
       return el("div", "mem-open", {}, head, box);
     }
     const before = n.replaces ? h.notes.get(n.replaces) : undefined, hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" "))].filter((x) => x.hidden).length;
-    const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that host" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
+    const about = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that host" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
     const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return done; }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
     const now = current(h, n);
     box.append(
@@ -220,7 +229,7 @@ export function mountMemory(o: ViewOptions): View {
       wait === "confirm" ? el("p", "", {}, ...(before && !before.superseded_by ? ["An agent wants this to replace “", cut(before.description, 100), "”. That one holds until you confirm this."] : ["An agent says you said this. Confirm it, and agents there follow it as your word."]).flatMap((x) => whole([["", x]]))) : wait === "approve" ? el("p", "", {}, n.approved ? "Its words changed since you approved it: agents aren't given it until you approve it as it is now." : "Agents aren't given this brief until you approve it as it is.") : "",
       hidden ? el("p", "", {}, "Characters in it that don't show are written out here, like U+202E.") : "",
       ...(n.body ? noteText(key, n) : []),
-      el("div", "mem-facts", {}, ...whole([["", facts]])),
+      el("div", "mem-facts", {}, ...whole([["", about]])),
       el("div", "mem-acts", {},
         wait === "confirm" && change("Confirm", { confirm: true }, "Confirmed: agents there follow it as your word.", "btn primary", true),
         wait === "approve" && change("Approve", { approve: true }, "Approved.", "btn primary", true),
@@ -267,7 +276,7 @@ export function mountMemory(o: ViewOptions): View {
     const pick = (k: string, value: string, opts: [string, string][], set: (v: string) => void) => { const s = el("select", "", { "data-key": k, disabled: saving }, ...opts.map(([v, l]) => el("option", "", { value: v }, l))); s.value = value; s.onchange = () => { set(s.value); keep(key); draw(); }; return s; };
     const mine = [...h.notes.values()].filter((n) => current(h, n) && n.kind === d.kind && n.scope === d.scope).sort((a, b) => b.updated - a.updated);
     // (its notes not read yet, as after the page was loaded again: what was chosen stays)
-    if (h.has && d.replaces && !mine.some((n) => n.id === d.replaces)) d.replaces = "";
+    if (h.has && d.replaces && !mine.some((n) => n.id === d.replaces)) { d.replaces = ""; keep(key); }
     // (a group none is in any more: still what was chosen, and said)
     const groupsThere = tags.get(h.id) ?? [], was = d.scope!.startsWith("group:") && !groupsThere.includes(d.scope!.slice(6)) ? d.scope!.slice(6) : "";
     const save = () => {
@@ -292,10 +301,10 @@ export function mountMemory(o: ViewOptions): View {
     };
     return el("section", "mem-new", {}, ...words("new", d),
       el("div", "mem-picks", {},
-        field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; })),
+        field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; d.replaces = ""; })),
         (hosts.length > 1 || old) && field("Host", pick("host new", h.id, hosts.map((x) => [x.id, x.has === false ? `${x.name} (needs an update)` : x.name]), moveTo)),
-        field("For", pick("scope new", d.scope!, [["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { d.scope = v; })),
-        mine.length > 0 && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
+        field("For", pick("scope new", d.scope!, [["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { d.scope = v; d.replaces = ""; })),
+        (mine.length > 0 || !!d.replaces) && field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...(d.replaces && !mine.some((n) => n.id === d.replaces) ? [[d.replaces, "The note you chose (its words aren't here yet)"] as [string, string]] : []), ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
       el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary", { disabled: old || saving }), button("Cancel", "drop new", () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: saving })));
   }
 
