@@ -218,10 +218,32 @@ def _sr_rational(x):
     return x
 
 
-def _polynomial_entry(x):
-    """Whether x is a polynomial, over any ring, or a fraction of polynomials."""
-    t = type(x).__name__
-    return t.startswith("Polynomial") or t in ("MPolynomial", "_TowerPolynomial", "FractionFieldElement", "MFraction")
+def _ring_rows(rows):
+    """Whether rows are over a ring that a Matrix has no name for (polynomials, series, elements of a quotient): an entry
+    that is no number, and none that is symbolic."""
+    found = False
+    for x in (x for r in rows for x in r):
+        t = type(x).__name__
+        if t == "Expression":
+            return False
+        found = found or not (x is None or isinstance(x, (int, _F, float, complex, str)) or t in ("AlgebraicNumber", "AlgebraicReal")
+                              or _inexact_parent(x) is not None)
+    return found
+
+
+def _python_scale(rows, c, n, side):
+    """A Python float or complex c as it multiplies rows from the side, rows over a ring that a Matrix has no name for:
+    in RDF or CDF, as Sage takes it, or n, c in SR, where such an entry has no product with those."""
+    x = next(x for r in rows for x in r if not isinstance(x, (int, _F)) and _inexact_parent(x) is None)
+    d = _sa().RDF(c) if type(c) is float else _sa().CDF(c)
+    # (a constant fraction keeps its decimals in SR only)
+    for t in (n, d) if type(x).__name__ in ("FractionFieldElement", "MFraction") else (d, n):
+        try:
+            x * t if side == "right" else t * x
+        except (TypeError, NotImplementedError):
+            continue
+        return t
+    return n
 
 
 def _is_sr_scalar(x):
@@ -1765,7 +1787,7 @@ class Matrix:
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
             rows = [[_exact_entry(base, x) for x in r] for r in rows]
-        elif base is _sa().SR:
+        elif base is _sa().SR and not _ring_rows(rows):
             rows = [[_sr_inexact(x) for x in r] for r in rows]
         self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
@@ -2440,7 +2462,7 @@ class Matrix:
             return None
         return Matrix(self._base, rows, self._nc)
 
-    def _sr_number(self, other):
+    def _sr_number(self, other, scale=None):
         """other, an inexact number made symbolic when self is over SR
         (as Sage keeps it in SR: 1.5*M is 1.5*x, not the exact 3/2); a matrix
         over a number field as a plain one beside a matrix of polynomials."""
@@ -2452,10 +2474,23 @@ class Matrix:
         n = _sr_inexact(other)
         if n is other or _ffmat()._nf()._nf_view(self) is not self:
             return other  # (over a number field: _scalar_lift)
-        if any(_polynomial_entry(x) for r in self._rows for x in r):
-            # (over polynomials or their fractions, which have no name here: the entries' own product)
-            return _sa().SR(other) if type(other) is float or type(other) is complex else other
+        if _ring_rows(self._rows):
+            # (over polynomials, series and the like, whose ring has no name here: the entries' own product)
+            if type(other) is not float and type(other) is not complex:
+                return other
+            return _python_scale(self._rows, other, n, scale) if scale else n
         return n
+
+    def _in_entry_ring(self, other):
+        """The rows to multiply by other: beside an inexact number, a matrix over polynomials, series and the like has its
+        integers and rationals in the ring of the other entries, so that the product's entries are in one ring too."""
+        if self._base is not _sa().SR or _inexact_parent(other) is None or not _ring_rows(self._rows):
+            return self._rows
+        try:
+            P = _ffmat()._entry_ring(self)
+            return [[P(a) if isinstance(a, (int, _F)) else a for a in r] for r in self._rows]
+        except (TypeError, ValueError, NotImplementedError, AttributeError):
+            return self._rows
 
     def __truediv__(self, other):
         """Each entry over a number: an integer or a rational over QQ, a symbolic
@@ -2485,7 +2520,7 @@ class Matrix:
             return NotImplemented
         if self._base is _sa().SR and _inexact_parent(other) is not None:
             # (over SR: the symbolic entries times its inverse)
-            return self * _sr_inexact(1 / other)
+            return self * (1 / other)
         if type(other) is float or type(other) is complex:
             return NotImplemented
         QQ = _sa().QQ
@@ -2648,7 +2683,7 @@ class Matrix:
         return Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols())
 
     def __mul__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "right")
         L, other = self._scalar_lift(other)
         if L is not None:
             return L * other
@@ -2701,17 +2736,17 @@ class Matrix:
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
-        return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
+        return Matrix(base, [[a * other for a in r] for r in self._in_entry_ring(other)], self.ncols())
 
     def __rmul__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "left")
         L, other = self._scalar_lift(other)
         if L is not None:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
-        return Matrix(base, [[other * a for a in r] for r in self._rows], self.ncols())
+        return Matrix(base, [[other * a for a in r] for r in self._in_entry_ring(other)], self.ncols())
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the

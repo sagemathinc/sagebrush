@@ -557,5 +557,15 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "An algebraic number that SR doesn't take stays an entry as it is."
+ },
+ "lib/_sage_matrix.py :: Matrix._in_entry_ring :: except (TypeError, ValueError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the entries have no ring in common, or one that takes no number: they are multiplied as they are; no resource"
+ },
+ "lib/_sage_matrix.py :: _python_scale :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the entries have no product with a number of this field: the other one is tried; no resource"
  }
 }
