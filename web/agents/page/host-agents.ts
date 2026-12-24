@@ -660,6 +660,8 @@ function settings(chat: string, begun?: Choice, no = "") {
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
       el("p", { className: "muted small", textContent: l.link.client ? `It works on ${l.record.name}, with ${open ? "the key kept" : "your own sign-in"} there, with or without this page open.${dr ? "" : " A change takes effect at its next turn."}` : `${l.record.name} isn't connected: what it offers shows when it is.` }),
+      // (which subscription runs it, signing one in or out, and adding another, are that computer's page's)
+      ...(open ? [] : [el("button", { type: "button", className: "hcs-signins", textContent: `Sign-ins on ${l.record.name}…`, title: "Sign in or out of Claude Code and Codex there, or add another subscription", onclick: () => { d.close(); hostAgents.panel(l.record.id); } })]),
     );
     if (at) (body.querySelector<HTMLElement>(`[data-k="${at}"]`) ?? body.querySelector("select"))?.focus();
     const says = body.querySelector<HTMLElement>(".hcs-no");

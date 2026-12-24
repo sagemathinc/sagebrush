@@ -251,7 +251,7 @@ try {
     ok("HT-size-kept", size() === "101x31", "…nor does its window's size become the shell's", size());
     await key("Enter", "Enter", 13);
     await sleep(500);
-    ok("HT-size-used", size() !== "101x31" && size() !== mine, "typed in here, it has this page's size", size());
+    ok("HT-size-used", size() === mine, "typed in here, it has this page's size", { now: size(), mine });
     await line("printf '\\033[6n'; echo ask''ed2");
     await has(/^asked2/m);
     await sleep(500);
