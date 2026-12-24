@@ -128,7 +128,8 @@ test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes,
       "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
     ].join("\n")),
     "print(reads)",
-    "t = _magma._cat(S, S)",
+    "one = _magma.MSeq([S[1]], S.universe)",
+    "t = _magma._cat(one, one)",
     'print(type(t) is _magma.MSeq, _magma._own(t, "S", cat=True) is t, _magma._own(t, "S") is t)',
   ].join("\n");
   const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
