@@ -3,7 +3,7 @@ import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-ch
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
-import { fileMode, leaveFiles } from "./home";
+import { fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
@@ -124,6 +124,7 @@ export function setNewHere(f: () => void) { newHere = f; }
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
+  for (const f of hooks.sideRender) f();
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
@@ -147,9 +148,9 @@ export function renderSidebar() {
   else {
     const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
     const shut = folded(), sections = [
-      ...hosts.map((h) => ({ key: `host:${h.id}`, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+      ...hosts.map((h) => ({ key: `host:${h.id}`, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
         body: () => { h.chats.forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
-      { key: "browser", name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
+      { key: "browser", name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
     ];
     const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
     sections.sort((a, b) => at(a.key) - at(b.key));
@@ -166,7 +167,10 @@ export function renderSidebar() {
       const add = Object.assign(document.createElement("button"), { type: "button", className: "tnew-host", textContent: "+", title: `New chat ${s.key === "browser" ? "in" : "on"} ${s.name2}` });
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
-      head.append(caret, name, ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
+      // (an update of the host's own is there: a small word, till it's installed)
+      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click for this host's page.`, onclick: s.open }) : null;
+      upd?.setAttribute("aria-label", upd.title);
+      head.append(caret, name, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       head.ondragover = (e) => { if (e.dataTransfer?.types.includes("text/sb-section")) { e.preventDefault(); head.classList.add("dropto"); } };
@@ -217,22 +221,9 @@ export function renderSidebar() {
     // (before its name: a long one would push it out of sight)
     if (on?.waiting) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
-    a.onclick = async () => {
+    a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
-      // (a task's view shown: back to the chats, this one)
-      if (delegateUi.showing() !== null) delegateUi.close();
-      if (t.id === state.current && !fileMode) return;
-      // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
-      if (!(await leaveFiles())) return;
-      if (t.id === state.current) { renderAll(); scrollToEnd(true); document.body.classList.remove("nav-open"); return; }
-      if (!(await mayLeaveThread())) return;
-      state.current = t.id;
-      // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
-      setOpenArtifact(lastOpen(t));
-      save();
-      renderAll();
-      scrollToEnd(true);
-      document.body.classList.remove("nav-open");
+      void showChat(t.id);
     };
     const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
     more.setAttribute("aria-label", `More for ${t.title}`);
