@@ -13,6 +13,7 @@ import { openKernels, sagebrushCommand, startedAt } from "../src/kernels/kernels
 import { Place } from "../src/files/place.ts";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -144,6 +145,7 @@ ok(!!(await until(() => H.kernels.count() === 3 && !alive(mp), 3000)), "the rest
 // the host stops; a host that was killed
 const bp = JSON.parse(await run(B, "b0", 1, "where")).pid;
 const state = join(dir, "kernels.json");
+ok(ownEntries(dir).own.includes(state), "the list of running kernels is one of the host's own files, for uninstall", ownEntries(dir).other);
 ok(JSON.parse(readFileSync(state, "utf8")).data.servers.length === 3 && (statSync(state).mode & 0o777) === 0o600, "the servers running are on disk, for this user only");
 H.stop();
 ok(!!(await until(() => !alive(bp), 3000)) && JSON.parse(readFileSync(state, "utf8")).data.servers.length === 0, "the host stops: its kernels end");
