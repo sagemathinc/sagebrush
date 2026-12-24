@@ -234,7 +234,7 @@ export class Emitter {
   loadRes(r: Resolution, id: string, nameLoad = false, alt = id): string {
     switch (r.kind) {
       case "local":
-        return this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
+        return this.fn.assigned.has(id) && !this.fn.scope.deleted.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
       case "free":
         if (id === "__class__") this.useClass(r.scope);
         // (the fake-globals run's: a name of the __annotate__ function's own closure (not one a lambda in an
@@ -295,12 +295,13 @@ export class Emitter {
     return r;
   }
   innerNonlocalsOf = new Map<Scope, Set<string>>();
-  // A statement storing `value` into a name.
-  storeName(id: string, value: string): string {
+  // A statement storing `value` into a name, which is bound from there on, unless the store may not run (certain
+  // false). A name the function deletes somewhere is never taken as bound (loadRes): a loop or a try can come back.
+  storeName(id: string, value: string, certain = true): string {
     const r = resolve(this.fn.scope, id);
     switch (r.kind) {
       case "local":
-        this.fn.assigned.add(id);
+        if (certain) this.fn.assigned.add(id);
         return `${js(id)} = ${value};`;
       case "free":
         if (id === "__class__") this.useClass(r.scope);
@@ -496,9 +497,8 @@ export class Emitter {
         return e.args === null ? `R.$i.${e.name}` : `R.$i.${e.name}(${e.args.map((a) => this.ex(a)).join(", ")})`;
       case "NamedExpr": {
         const t = this.temp();
-        let s: Scope = this.fn.scope;
-        const target = this.storeName(e.target, t);
-        void s;
+        // (`x and (u := 1)` may not run it, and its own value is computed before)
+        const target = this.storeName(e.target, t, false);
         return `(${t} = ${this.ex(e.value)}, ${target.slice(0, -1)}, ${t})`;
       }
     }
@@ -1386,7 +1386,6 @@ export class Emitter {
         }
         // (the cell itself checked, not the class namespace a nonlocal read looks in first: del x twice is NameError)
         this.w(`${this.load(t.id, true)}; ${js(t.id)} = undefined;`);
-        this.fn.assigned.delete(t.id);
         return;
       }
       case "Attribute":
@@ -1431,6 +1430,8 @@ export class Emitter {
     this.fn.assigned = before;
     this.fn.loops.pop();
     if (label !== null) {
+      // (a break goes past the else)
+      this.fn.assigned = new Set(before);
       for (const s of orelse) this.stmt(s);
       this.fn.assigned = before;
       this.indent--;
@@ -1625,12 +1626,13 @@ export class Emitter {
       this.indent++;
     }
     const ok = st.orelse.length ? this.temp() : null;
+    let after = before; // what the whole body binds, for the else
     if (st.handlers.length) {
       if (ok !== null) this.w(`${ok} = false;`);
       this.w("try {");
       this.block(st.body);
       if (ok !== null) this.w(`${PAD}${ok} = true;`);
-      this.fn.assigned = new Set(before);
+      after = this.fn.assigned;
       const e = this.temp();
       this.w(`} catch (${e}_) {`);
       this.indent++;
@@ -1645,6 +1647,7 @@ export class Emitter {
       this.indent++;
       st.handlers.forEach((h, i) => {
         this.line = h.line;
+        this.fn.assigned = new Set(before);
         if (h.type === null && i !== st.handlers.length - 1) this.fail("default 'except:' must be last", h.line);
         const cond = h.type === null ? "true" : `excMatch(${e}, ${this.ex(h.type)})`;
         this.w(`${i === 0 ? "" : "} else "}if (${cond}) {`);
@@ -1661,7 +1664,6 @@ export class Emitter {
         // handled when the clause ends or jumps out, before when it raises)
         const clear = h.name === null ? "" : ` finally { if (${x} === undefined) { excLeave(${e}); ${left} = true; } ${this.clearName(h.name)} }`;
         this.w(`} catch (${x}_) { ${x} = toPyExc(${x}_); if (${x} !== ${e} && ${x}.__context__ === undefined) ${x}.__context__ = ${e}; throw ${x}; }${clear}`);
-        if (h.name !== null) this.fn.assigned.delete(h.name);
         this.indent--;
       });
       this.w(`} else throw ${e};`);
@@ -1675,6 +1677,7 @@ export class Emitter {
       this.w("}");
     }
     if (ok !== null) {
+      this.fn.assigned = after;
       this.w(`if (${ok}) {`);
       this.block(st.orelse);
       this.w("}");
@@ -1701,6 +1704,7 @@ export class Emitter {
     const item = st.items[i];
     const m = this.temp(), exit = this.temp(), v = this.temp(), ok = this.temp(), e = this.temp();
     this.w(`${m} = ${this.ex(item.context)}; ${exit} = withExit(${m}); ${v} = withEnter(${m}); ${ok} = true;`);
+    const before = new Set(this.fn.assigned);
     this.w("try {");
     this.indent++;
     if (item.target !== null) this.w(this.assignCode(item.target, v));
@@ -1710,6 +1714,7 @@ export class Emitter {
       this.withStmt(st, i + 1);
       this.indent--;
     } else this.block(st.body);
+    this.fn.assigned = before; // (__exit__ can end the body's exception)
     // (the body's exception is the one being handled while __exit__ runs)
     const x = this.temp();
     this.w(`} catch (${e}_) { ${ok} = false; ${e} = toPyExc(${e}_); excEnter(${e}); try { if (!truth(${exit}(typeOf(${e}), ${e}, null))) throw ${e}; } catch (${x}_) { ${x} = toPyExc(${x}_); if (${x} !== ${e} && ${x}.__context__ === undefined) ${x}.__context__ = ${e}; throw ${x}; } finally { excLeave(${e}); } } finally { if (${ok}) ${exit}(null, null, null); }`);
