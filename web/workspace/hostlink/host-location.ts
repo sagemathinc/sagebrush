@@ -173,6 +173,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     place: { name: o.place },
     caps: { restore: true },
     trashDir: HOST_TRASH_DIR,
+    // ("trash:/<id>/where/it/was")
+    trashedFrom: (p) => { const at = trashId(p); return at === null ? "" : p.slice(HOST_TRASH_DIR.length + 1 + at.length).replace(/\/[^/]*$/, "") || "/"; },
     writable: () => conn.online(),
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
     onChange(cb) { listeners.add(cb); return () => void listeners.delete(cb); },
