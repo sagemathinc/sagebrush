@@ -259,17 +259,17 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && tj.cells.length === 3 && tj.cells[0].source.join("") === "Write a cell like this:\n```{code-cell} python\nx = 1\n```\n+++\nDONE" && tj.cells[1].source.join("") === "<!-- sagebrush-output (read only):\nnot really an output\n-->\nstill mine" && tj.cells[2].source.join("") === "keep_me = 1" && tj.cells[2].outputs?.length === 1, "(i) the {code-cell} example stays in its Markdown cell, and (ii) the comment-like line and the code cell after it are kept, outputs too", { q: q.text, cells: tj.cells.map((c) => [c.cell_type, c.source.join("")]) });
   // (a Markdown cell with a fence left open: the plain form would read the code cell after it into it; refused, never
   //  cells lost)
-  const BC = stand("m2", { name: "lite2" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
+  const BC = stand("m2", { name: "second" }, { "/c.ipynb": NB2([{ cell_type: "markdown", id: "m1", metadata: {}, source: ["An open fence:\n", "```python\n", "x = 1"] }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [], execution_count: null }]) });
   const TC = fileTools({ ...AS, locations: () => [BC], writeHosts: () => true });
-  q = await TC.call("read", { path: "lite2:/c.ipynb" });
+  q = await TC.call("read", { path: "second:/c.ipynb" });
   ok(q.isError && /can't be shown in the plain form/.test(q.text), "a notebook the plain form can't give back exactly: read refuses it, saying why", q.text);
-  q = await TC.call("edit", { path: "lite2:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
+  q = await TC.call("edit", { path: "second:/c.ipynb", old_string: "y = 2", new_string: "y = 3", expected_revision: "sha256:" + (await sha(enc.encode(BC.now("/c.ipynb")))).slice(0, 16) });
   ok(q.isError && /can't be shown in the plain form/.test(q.text) && JSON.parse(BC.now("/c.ipynb")).cells.length === 2, "…and it's never changed through it", q.text);
   // (a code cell holding the read-only comment's start: escaped in a code cell too, so it's given back exactly)
-  const BK = stand("m3", { name: "lite3" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
+  const BK = stand("m3", { name: "third" }, { "/k.ipynb": NB2([{ cell_type: "code", id: "c1", metadata: {}, source: ["s = '''\n", "<!-- sagebrush-output\n", "-->\n", "'''"], outputs: [], execution_count: null }, { cell_type: "code", id: "c2", metadata: {}, source: ["y = 2"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 1 }]) });
   const TK = fileTools({ ...AS, locations: () => [BK], writeHosts: () => true });
-  q = await TK.call("read", { path: "lite3:/k.ipynb" });
-  q = await TK.call("edit", { path: "lite3:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
+  q = await TK.call("read", { path: "third:/k.ipynb" });
+  q = await TK.call("edit", { path: "third:/k.ipynb", old_string: "s = ", new_string: "t = ", expected_revision: revOf(q.text) });
   const kj = JSON.parse(BK.now("/k.ipynb"));
   ok(!q.isError && kj.cells.length === 2 && kj.cells[0].source.join("") === "t = '''\n<!-- sagebrush-output\n-->\n'''" && kj.cells[1].outputs.length === 1, "a code cell's line starting the read-only comment is escaped too: the cell and the one after it kept", { q: q.text, cells: kj.cells.map((c) => c.source.join("")) });
 }
