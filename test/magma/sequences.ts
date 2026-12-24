@@ -104,18 +104,35 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
-test("finite field cat:= overwriting a saved copy 24 times at 96 MiB completes", () => {
+test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
-  const src = [
-    "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
-    "S := S cat S;\n".repeat(5),
-    "for i in [1..24] do S cat:= [F!i]; T := S; end for;",
-    "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
-    '"continued";',
-  ].join("\n") + "\n";
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  // Sized for margin. At 96 MiB the CLI alone fills about three quarters of the heap, where a heap reading also counts
+  // garbage (src/runtime/modules.ts), so this ran out at 95 MiB, and a smaller sequence gained nothing. The program
+  // completes with 6 readings at every size tried from 96 to 128 MiB. A cat:= that keeps its copies runs out of memory
+  // here. One charged for all its slots again, or for every saved copy, only reads the heap more often: 10 readings
+  // or more. So the readings are counted.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
+      "S := S cat S;\n".repeat(5),
+      "for i in [1..40] do S cat:= [F!i]; T := S; end for;",
+      "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
+    ].join("\n")),
+    "print(reads)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout.trim().replace(/\s+/g, " "), "480024 480024 1 0 continued");
+  const [result, count] = r.stdout.trim().split("\n");
+  assert.equal(result, "480040 480040 1 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 7, r.stdout);
 });
 
 test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
