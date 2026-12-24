@@ -117,7 +117,7 @@ function take(r: Left, to = keyOf(r.place, r.path)): Kept {
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
  *  with it; "": none. Each by its name, two of one name by their paths. */
 export function leftSaid(id: string): string {
-  const paths = [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path))], last = (p: string) => p.split("/").pop()!;
+  const paths = [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path))].sort(), last = (p: string) => p.split("/").pop()!;
   if (!paths.length) return "";
   const names = paths.map((p) => (paths.some((q) => q !== p && last(q) === last(p)) ? p : last(p)));
   // (a tab that has one open still shows it, to copy)
