@@ -71,6 +71,8 @@ function hide(say = true) {
   drawRow();
   if (say) syncPlaceUrl();
 }
+/** (a chat opened from elsewhere than the sidebar) */
+export const leaveBoard = () => hide(false);
 let under: string | null = null;
 boardPlace.pop = (q) => {
   if (!q.has("board")) { hide(false); return false; }
