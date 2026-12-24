@@ -172,4 +172,6 @@ for n, B in (('QQ', QQ), ('ZZ', ZZ)):
         show(f'{n}: vector(L, [{c}, 1]) == over fractions', lambda: (u == vector(F, [c, 1]), vector(F, [c, 1]) == u))
     u = vector(L, [t, 1])
     show(f'{n}: == from the generator', lambda: (u == vector(L, [L.gen(), 1]), u != vector(L, [L.gen(), 1])))
+    show(f'{n}: == over SR', lambda: (u == vector([t, 1]), vector([t, 1]) == u, u == vector([t, 2])))
+    show(f'{n}: == unequal ones', lambda: (u == vector(F, [t, 2]), u == vector(F, [t + 1, 1]), u == vector(L, [L.gen(), 2])))
     show(f'{n}: its ring and sum', lambda: (u.base_ring(), u + u, 3*u, u*u, u[0].parent() == L))
