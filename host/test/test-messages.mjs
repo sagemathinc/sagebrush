@@ -178,12 +178,12 @@ try {
 
   // 5, 8: held duplicates
   const c5 = mkChats();
-  let M5 = pair("cx5", c5);
+  let M5 = pair("part5", c5);
   M5.setPaused(true);
   M5.send(A1, "beta", "same thing");
   t += 121_000;
   ok(/already held/.test(M5.send(A1, "beta", "same thing")), "5: the same message sent again 121 s later while held: held once");
-  M5.stop(); M5 = openMessages({ dir: join(home, "cx5"), chats: c5, now, retryMs: 3_600_000 });
+  M5.stop(); M5 = openMessages({ dir: join(home, "part5"), chats: c5, now, retryMs: 3_600_000 });
   ok(/already held/.test(M5.send(A1, "beta", "same thing")), "…and after a restart");
   ok(M5.setPaused(false).delivered === 1 && c5.sent.length === 1, "…delivered once on resume");
   M5.setPaused(true);
@@ -196,7 +196,7 @@ try {
 
   // 6: dropped from the queue
   const c6 = mkChats({ queue: true });
-  const M6 = pair("cx6", c6);
+  const M6 = pair("part6", c6);
   ok(/^Delivered/.test(M6.send(A1, "beta", "please rebuild")), "6: sent to a busy recipient (queued)…");
   ok(/already waits/.test(M6.send(A1, "beta", "please rebuild")), "…the same again while it waits: once");
   c6.queued.clear(); // (Stop dropped it)
@@ -205,7 +205,7 @@ try {
 
   // 7: deadlines as each is reached
   const c7 = mkChats({ onSend: () => { t += 250; } });
-  const M7 = pair("cx7", c7);
+  const M7 = pair("part7", c7);
   M7.setPaused(true);
   M7.send(A1, "beta", "first, no deadline");
   M7.send(A1, "beta", "second, almost due", 0.002);
@@ -214,28 +214,28 @@ try {
   M7.stop();
 
   // 9: deadlines out of range
-  const M9 = pair("cx9", mkChats());
+  const M9 = pair("part9", mkChats());
   ok(/within_minutes/.test(M9.send(A1, "beta", "x", 14_400)) && /within_minutes/.test(M9.send(A1, "beta", "y", 0)) && /within_minutes/.test(M9.send(A1, "beta", "z", -5)), "9: a deadline past 7 days, 0 or negative: refused, never silently changed");
   M9.stop();
 
   // 10, 11, 12: limits and notices
   const alerts = [];
   const c10 = mkChats();
-  let M10 = pair("cx10", c10, { alert: (c, text) => alerts.push(text) });
+  let M10 = pair("part10", c10, { alert: (c, text) => alerts.push(text) });
   let r10;
   for (let i = 0; i < 251; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
   ok(/more than 250 messages to @beta in a day/.test(r10) && alerts.some((x) => /250 messages/.test(x)), "10: the 251st message to the same agent in a day: refused, and the person told", r10);
-  M10.stop(); M10 = openMessages({ dir: join(home, "cx10"), chats: c10, now, retryMs: 3_600_000 });
+  M10.stop(); M10 = openMessages({ dir: join(home, "part10"), chats: c10, now, retryMs: 3_600_000 });
   ok(/more than 250 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
   M10.stop();
   const al12 = [];
-  const M12 = pair("cx12", mkChats(), { alert: (c, text) => al12.push(text) });
+  const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
   M12.send(A1, "beta", "status 1"); M12.send(A1, "beta", "status 2");
   ok(/3 times in a row/.test(M12.send(A1, "beta", "status 3")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
   M12.stop();
 
   // 13, 14: retired handles, a removal while down
-  const d13 = join(home, "cx13");
+  const d13 = join(home, "part13");
   mkdirSync(d13, { recursive: true });
   const retired = Array.from({ length: 10_000 }, (_, i) => `old-${i}`);
   writeFileSync(join(d13, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [B1]: { handle: "the-10001st", tags: [] } }, paused: false, held: [], retired } }));
@@ -243,7 +243,7 @@ try {
   M13.forget(B1);
   ok(!M13.setAgent(A1, { handle: "old-0", tags: [] }).ok && !M13.setAgent(A1, { handle: "the-10001st", tags: [] }).ok, "13: a removal that retires the 10,001st handle: the oldest is still never given again");
   M13.stop();
-  const d14 = join(home, "cx14");
+  const d14 = join(home, "part14");
   mkdirSync(d14, { recursive: true });
   writeFileSync(join(d14, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [A1]: { handle: "alpha", tags: ["t"] }, [B1]: { handle: "beta", tags: ["t"] } }, paused: true, held: [{ id: "am-1", from: "alpha", to: "beta", text: "from a removed sender", at: t, fromConversation: A1, toConversation: B1 }], retired: [] } }));
   const c14 = mkChats({ gone: [A1] });
@@ -521,7 +521,7 @@ try {
   const flag = join(home, "agent-broken"), wrap = join(home, "claude-wrap");
   writeFileSync(wrap, `#!/bin/sh\nif [ "$1" != "--version" ] && [ -f "${flag}" ]; then echo "the agent's program is broken" >&2; exit 1; fi\nexec "${join(STUBS, "claude")}" "$@"\n`);
   ch(wrap, 0o755);
-  const H2 = startHost({ dir: join(home, "state2"), name: "lite2", work: join(home, "work2"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: wrap, codex: join(STUBS, "codex") }, log: () => {} });
+  const H2 = startHost({ dir: join(home, "state2"), name: "second", work: join(home, "work2"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: wrap, codex: join(STUBS, "codex") }, log: () => {} });
   try {
     const p2 = H2.pairingLink();
     const { client: cl } = await pairedClient({ url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p2.code });
