@@ -435,7 +435,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const claim = t.claim && t.state === "claimed" ? el("div", "claim", {}, el("span", "", {}, `${nameOf(t.claim.by)} claimed this, ${when(t.claim.at)}`)) : null;
     let said = !claim;
     for (const x of p.all) {
-      if (!said && x.at > t.claim!.at) { out.push(claim!); said = true; }
+      // (a post in the claim's own millisecond: its agent's own came after it, as it posts once it has the thread, but
+      //  for the one that began the thread; anyone else's came before)
+      const own = !("person" in x.by) && x.by.conversation === (t.claim?.by as { conversation?: string } | undefined)?.conversation, began = !p.more && x === p.all[0];
+      if (!said && (x.at > t.claim!.at || (x.at === t.claim!.at && own && !began))) { out.push(claim!); said = true; }
       // (one the person is changing stays as it is under their hands; any other is drawn again only when it changed)
       const key = JSON.stringify([x, nameHere(p), Math.floor(Date.now() / 60_000), busy(p, x)]), was = cards.get(x.id);
       const c = was && (p.editing.has(x.id) || was.key === key) ? was : { key, el: card(p, x) };
