@@ -20,6 +20,7 @@ import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
+import { signIns } from "./host-accounts";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { lastOpen, mayLeaveThread } from "./pane";
@@ -650,6 +651,7 @@ function panel(id: string) {
   if (!l) return;
   const r = l.record, d = dialog("host-page-dlg", r.name);
   const dl = el("dl", { className: "host-dl" }), acts = el("div", { className: "row" });
+  const si = signIns({ record: r, client: () => l.link.client });
   let info: Record<string, unknown> | null = null, devices: string[] | null = null;
   let on: boolean | null = null;
   const draw = () => {
@@ -680,6 +682,7 @@ function panel(id: string) {
   };
   const ask = async () => {
     draw();
+    si.refresh();
     const c = l.link.client;
     if (!c) return;
     const [s, v] = await Promise.all([c.call("host.status", {}), c.call("device.list", {})]);
@@ -689,11 +692,11 @@ function panel(id: string) {
     draw();
   };
   const onState = () => draw();
-  l.link.state.add(onState); l.link.tried.add(onState);
+  l.link.state.add(onState); l.link.state.add(si.refresh); l.link.tried.add(onState); l.link.notify.add(si.told);
   // (and its chats as they start, end, come and go)
   panels.add(draw);
-  d.addEventListener("close", () => { l.link.state.delete(onState); l.link.tried.delete(onState); panels.delete(draw); });
-  d.append(el("p", { className: "muted", textContent: "A computer of yours where Claude Code or Codex works for you, with or without this page open." }), dl, acts);
+  d.addEventListener("close", () => { l.link.state.delete(onState); l.link.state.delete(si.refresh); l.link.tried.delete(onState); l.link.notify.delete(si.told); panels.delete(draw); });
+  d.append(el("p", { className: "muted", textContent: "A computer of yours where Claude Code or Codex works for you, with or without this page open." }), dl, si.el, acts);
   draw();
   d.showModal();
   if (l.link.client) void ask(); else { void openLink(r, l.link).then(ask); draw(); }
