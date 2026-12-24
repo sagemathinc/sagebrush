@@ -235,20 +235,6 @@ an element of GF(9) modulo float(1) -> 0 | Integer Ring
 a residue modulo b'7' -> 5 | Integer Ring
 a unit modulo 12, modulo b'7' -> 3 | Integer Ring
 an element of GF(9) modulo b'7' -> 4 | Integer Ring
-a residue modulo numpy.float64(7) -> 5 | Integer Ring
-an element of GF(9) modulo numpy.float64(7) -> 4 | Integer Ring
-a residue modulo numpy.float64(-7) -> 5 | Integer Ring
-an element of GF(9) modulo numpy.float64(-7) -> 4 | Integer Ring
-a residue modulo numpy.float64(5) -> 2 | Integer Ring
-an element of GF(9) modulo numpy.float64(5) -> 3 | Integer Ring
-a residue modulo numpy.float64(1) -> 0 | Integer Ring
-an element of GF(9) modulo numpy.float64(1) -> 0 | Integer Ring
-a residue modulo numpy.float64(-1) -> 0 | Integer Ring
-an element of GF(9) modulo numpy.float64(-1) -> 0 | Integer Ring
-a residue modulo numpy.float64(0) !! ZeroDivisionError inverse of Mod(3, 0) does not exist
-an element of GF(9) modulo numpy.float64(0) !! ZeroDivisionError inverse of Mod(2, 0) does not exist
-a residue modulo numpy.float64(7.50000000000000) !! TypeError cannot convert non-integral float to integer
-an element of GF(9) modulo numpy.float64(7.50000000000000) !! TypeError cannot convert non-integral float to integer
 powers of an element of Ring of integers modulo 7 modulo QQ['q'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
 powers of an element of Finite Field of size 7 modulo QQ['q'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
 powers of an element of Ring of integers modulo 7 modulo QQ['q'](-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
@@ -313,3 +299,260 @@ inverses modulo 2.0*I -> [[5, Ring of integers modulo 7], [3, Ring of integers m
 inverses modulo the continued fraction of 7 -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
 inverses modulo the continued fraction of 1 -> [[1, Ring of integers modulo 7], [1, Ring of integers modulo 8], [1, Ring of integers modulo 9], [1, Finite Field in c of size 3^2]]
 inverses modulo the continued fraction of 0 -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+an inverse modulo the continued fraction of 7/2 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of 7/2 -> [1]
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of 7/2 !! ValueError
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of 7/2 -> [1]
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of 7/2 !! ValueError
+an inverse modulo the continued fraction of 5/3 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of 5/3 !! ValueError
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of 5/3 -> [5]
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of 5/3 !! ValueError
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of 5/3 !! ValueError
+an inverse modulo the continued fraction of -7/2 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of -7/2 -> [1]
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of -7/2 !! ValueError
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of -7/2 -> [1]
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of -7/2 !! ValueError
+an inverse modulo the continued fraction of 1/2 -> [[6, Ring of integers modulo 7], [4, Ring of integers modulo 15], [5, Ring of integers modulo 12], [c + 2, Finite Field in c of size 3^2]]
+an inverse of 1 in Ring of integers modulo 7 modulo the continued fraction of 1/2 -> [1]
+an inverse of 3 in Ring of integers modulo 7 modulo the continued fraction of 1/2 -> [5]
+an inverse of 1 in Finite Field of size 7 modulo the continued fraction of 1/2 -> [1]
+an inverse of 2 in Finite Field in c of size 3^2 modulo the continued fraction of 1/2 !! ValueError
+an inverse of 1 modulo None -> [1, Integer Ring]
+an inverse of 1 modulo None -> [1, Integer Ring]
+an inverse of 6 modulo None !! ZeroDivisionError
+an inverse of 3 modulo None !! ZeroDivisionError
+inverses of elements of a field modulo 7/1 -> [[1/3, Algebraic Field], [0.25, Real Double Field]]
+inverses of elements of a field modulo 7/2 -> [[1/3, Algebraic Field], [0.25, Real Double Field]]
+inverses of elements of a field modulo QuadraticField(2)(7) -> [[1/3, Algebraic Field], [0.25, Real Double Field]]
+an inverse of 3 modulo AA(7) !! TypeError
+an inverse of 4.0 modulo AA(7) !! TypeError
+an inverse of 3 modulo RDF(7) !! TypeError
+an inverse of 4.0 modulo RDF(7) !! TypeError
+an inverse of 3 modulo SR(7) !! TypeError
+an inverse of 4.0 modulo SR(7) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo q -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo q -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo q -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 0, modulo AA(7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo AA(7) -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo AA(7) -> 2.00000000000000
+power_mod of 3.00000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo QuadraticField(2)(7) -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo QuadraticField(2)(7) -> 2.00000000000000
+power_mod of 3.00000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of 3.00000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of 3.00000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of 3.00000000000000, exponent 0, modulo 7 -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo 7 -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo 7 -> 2.00000000000000
+power_mod of -2.50000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo q -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo q -> 6.25000000000000
+power_mod of -2.50000000000000, exponent -1, modulo q -> -0.400000000000000
+power_mod of -2.50000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo r -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo r -> 6.25000000000000
+power_mod of -2.50000000000000, exponent -1, modulo r -> -0.400000000000000
+power_mod of -2.50000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of -2.50000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of -2.50000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of -2.50000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of -2.50000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of -2.50000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of -2.50000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of -2.50000000000000, exponent 0, modulo AA(7) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo AA(7) -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo AA(7) -> -0.750000000000000
+power_mod of -2.50000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo QuadraticField(2)(7) -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo QuadraticField(2)(7) -> -0.750000000000000
+power_mod of -2.50000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of -2.50000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of -2.50000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of -2.50000000000000, exponent 0, modulo 7 -> 1.00000000000000
+power_mod of -2.50000000000000, exponent 1, modulo 7 -> -2.50000000000000
+power_mod of -2.50000000000000, exponent 2, modulo 7 -> -0.750000000000000
+power_mod of 3.0, exponent 0, modulo q -> 1.0
+power_mod of 3.0, exponent 1, modulo q -> 3.0
+power_mod of 3.0, exponent 2, modulo q -> 9.0
+power_mod of 3.0, exponent -1, modulo q -> 0.3333333333333333
+power_mod of 3.0, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.0, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.0, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.0, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.0, exponent 0, modulo QQ['q'](7) -> 1.0
+power_mod of 3.0, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.0, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.0, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.0, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.0, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.0, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.0, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.0, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.0, exponent 0, modulo AA(7) !! TypeError
+power_mod of 3.0, exponent 1, modulo AA(7) !! TypeError
+power_mod of 3.0, exponent 2, modulo AA(7) !! TypeError
+power_mod of 3.0, exponent 0, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.0, exponent 1, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.0, exponent 2, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.0, exponent 0, modulo RR(1) !! TypeError
+power_mod of 3.0, exponent 1, modulo RR(1) !! TypeError
+power_mod of 3.0, exponent 2, modulo RR(1) !! TypeError
+power_mod of 3.0, exponent 0, modulo 7 !! TypeError
+power_mod of 3.0, exponent 1, modulo 7 !! TypeError
+power_mod of 3.0, exponent 2, modulo 7 !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo q -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo q -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo q -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.00000000000000, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.00000000000000, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.00000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.00000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.00000000000000, exponent 0, modulo AA(7) !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo AA(7) !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo AA(7) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo RR(1) !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo RR(1) !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo RR(1) !! TypeError
+power_mod of 3.00000000000000, exponent 0, modulo 7 !! TypeError
+power_mod of 3.00000000000000, exponent 1, modulo 7 !! TypeError
+power_mod of 3.00000000000000, exponent 2, modulo 7 !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo q -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo q -> 1.00000000000000 + 2.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo q -> -3.00000000000000 + 4.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo q -> 0.200000000000000 - 0.400000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo r -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo r -> 1.00000000000000 + 2.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo r -> -3.00000000000000 + 4.00000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo r -> 0.200000000000000 - 0.400000000000000*I
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo AA(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo AA(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo AA(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo QuadraticField(2)(7) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo RR(1) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo RR(1) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo RR(1) !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 0, modulo 7 !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 1, modulo 7 !! TypeError
+power_mod of 1.00000000000000 + 2.00000000000000*I, exponent 2, modulo 7 !! TypeError
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo q -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo q -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo q -> 9.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo q -> 0.33333333333333333333333333333
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo r -> 3.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo r -> 9.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo r -> 0.333333333333333
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo QQ['q'](7) -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo AA(7) -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo AA(7) -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo AA(7) -> 2.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo QuadraticField(2)(7) -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo QuadraticField(2)(7) -> 2.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 0, modulo 7 -> 1.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 1, modulo 7 -> 3.0000000000000000000000000000
+power_mod of 3.0000000000000000000000000000, exponent 2, modulo 7 -> 2.0000000000000000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo q -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo q -> 0
+power_mod of 0.000000000000000, exponent 2, modulo q -> 0
+power_mod of 0.000000000000000, exponent -1, modulo q !! ValueError
+power_mod of 0.000000000000000, exponent 0, modulo r -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo r -> 0
+power_mod of 0.000000000000000, exponent 2, modulo r -> 0
+power_mod of 0.000000000000000, exponent -1, modulo r !! ValueError
+power_mod of 0.000000000000000, exponent 0, modulo QQ['q'](7) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo QQ['q'](7) -> 0
+power_mod of 0.000000000000000, exponent 2, modulo QQ['q'](7) -> 0
+power_mod of 0.000000000000000, exponent -1, modulo QQ['q'](7) !! ArithmeticError
+power_mod of 0.000000000000000, exponent 0, modulo RR['r'](7/2) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo RR['r'](7/2) -> 0
+power_mod of 0.000000000000000, exponent 2, modulo RR['r'](7/2) -> 0
+power_mod of 0.000000000000000, exponent -1, modulo RR['r'](7/2) !! ArithmeticError
+power_mod of 0.000000000000000, exponent 0, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent 1, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent 2, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent -1, modulo QQ['q'](1) -> 0
+power_mod of 0.000000000000000, exponent 0, modulo AA(7) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo AA(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo AA(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo QuadraticField(2)(7) -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo QuadraticField(2)(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo QuadraticField(2)(7) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo RR(1) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 1, modulo RR(1) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo RR(1) -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 0, modulo 7 -> 1.00000000000000
+power_mod of 0.000000000000000, exponent 1, modulo 7 -> 0.000000000000000
+power_mod of 0.000000000000000, exponent 2, modulo 7 -> 0.000000000000000

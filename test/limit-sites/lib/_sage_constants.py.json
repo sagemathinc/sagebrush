@@ -9,7 +9,7 @@
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
- "lib/_sage_constants.py ::  :: _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, LookupError, AttributeError, RecursionError) #0": {
+ "lib/_sage_constants.py ::  :: _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, LookupError, AttributeError, RecursionError, ImportError) #0": {
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
@@ -23,6 +23,11 @@
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _STEPS = frozenset(\"fun:\" + t for t in (\"floor\", \"ceil\", \"sgn\", \"sign\", \"heaviside\", \"abs\", \"max\", \"min\", \"conjugate\", \"real_part\", \"imag_part\")) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "names of functions; not a limit"
  },
  "lib/_sage_constants.py :: _Reader.__init__ :: self.limit = _WORK #0": {
   "class": "none",
@@ -85,6 +90,16 @@
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
  "lib/_sage_constants.py :: _Reader.spend :: if self.work > self.limit: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _check_ends :: raise ArithmeticError(\"the argument's error is too large\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _check_ends :: raise ArithmeticError(\"the argument's error is too large\") #1": {
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"

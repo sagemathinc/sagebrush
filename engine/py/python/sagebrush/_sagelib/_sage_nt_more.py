@@ -185,6 +185,9 @@ def CRT_list(values, moduli=None):
     a, m = pairs[0]
     return Mod(a, m) if residue_result else a
 
+_COMPLEX = ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement")
+
+
 def _is_poly(f):
     # A univariate polynomial over ZZ or QQ, a finite ring or a number field.
     from _sage_ff import Polynomial_ff
@@ -251,7 +254,7 @@ def _refused_modulus(m):
         # (1.0*I is a number of CC in Sage)
         return m._op()[0] not in ("rational", "complex") and not (m._op()[0] == "float" and complex(m).imag)
     if type(m).__name__ == "_ContinuedFraction":
-        return len(m) != 1
+        return False
     if isinstance(m, (IntegerMod, list, tuple, set, frozenset, dict, range)) or type(m) is complex:
         return True
     return _real_kind(m) is not None or __import__("_sage_real")._is_algebraic(m) or type(m).__name__.endswith("Infinity")
@@ -286,7 +289,12 @@ def _inverse_mod_general(a, m):
                 raise ValueError("an element of a proper ideal does not have an inverse modulo that ideal")
             return ~a
         if m is None:
+            if a == 1:
+                return Integer(1)
             raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
+        if type(m).__name__ == "_ContinuedFraction" and a in list(m):
+            # (Sage looks for a among the partial quotients, as among the elements of an ideal)
+            raise ValueError("an element of a proper ideal does not have an inverse modulo that ideal")
         if _refused_modulus(m):
             raise TypeError("inverse_mod: unsupported modulus %s for an element of %s" % (m, a.parent()))
         # (Sage has a unit modulo the ideal of m, in the ring of constants, for
@@ -296,6 +304,13 @@ def _inverse_mod_general(a, m):
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
+    if ((__import__("_sage_real")._is_algebraic(a) or type(a).__name__ == "RealDoubleElement") and m is not None
+            and (not isinstance(m, (int, float, str, bytes)) or type(m).__name__ == "RealDoubleElement")):
+        # A unit of its own field modulo a fraction or an element of a number
+        # field; no other type of modulus is reduced to an integer.
+        if a and m and (isinstance(m, _Fraction) or type(m).__name__ == "NumberFieldElement"):
+            return a.parent()(1) / a
+        raise TypeError("inverse_mod: unsupported modulus %s for %s" % (m, a))
     a, m = Integer(a), _proved_integer(m)
     if m != 0:
         return inverse_mod(a, m)
@@ -375,10 +390,36 @@ def power_mod(a, k, m):
         return Integer(pow(int(a), int(k), m))
     if isinstance(a, FiniteFieldElement) and a.parent().degree() == 1:
         m = _constant_modulus(m)
+    if isinstance(a, int) and type(m) is float:
+        raise TypeError("power_mod: an integer modulo a float")
+    if _real_kind(a) in ("rr", "rdf") or type(a).__name__ in _COMPLEX:
+        # An inexact number: a unit of a polynomial ring over its field, or 0.
+        if not isinstance(m, Polynomial_ff) and type(m).__name__.startswith("Polynomial") or isinstance(m, _Polynomial):
+            one = parent(a)(1) * m.parent()(1)
+            if m == 1:
+                return one * 0
+            if m.degree() > 0:
+                if k < 0 and not a:
+                    raise ValueError("the base is not invertible")
+                return one * a ** k
+            if k < 0:
+                raise ArithmeticError("the base is not invertible modulo a constant polynomial")
+            return one if k == 0 else one * 0
+        if type(m).__name__ == "MPolynomial" and m.degree() > 0 and not a and k >= 0:
+            return m.parent()(1) * a ** k
+        if _real_kind(a) == "rdf":
+            _no_parent(a, m)
+        if _real_kind(a) == "rr" and (__import__("_sage_real")._is_algebraic(m) or type(m).__name__ == "NumberFieldElement"):
+            if m != 1 and (k == 0 or not a and k > 0):
+                return a ** k
+            try:
+                m = parent(a)(m)
+            except TypeError:
+                m = RR(m)
     # (before the modulus is reduced into the base's ring)
     trivial = m == 1
     if trivial and _real_kind(a) is not None:
-        return parent(a)(0)
+        return parent(a)(0) * m if _real_kind(m) == "rr" else parent(a)(0)
     if _is_poly(m):
         if isinstance(a, FiniteFieldElement):
             # (the modulus read over the base's field)

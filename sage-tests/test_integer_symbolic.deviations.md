@@ -252,6 +252,15 @@ factors do not decide it, `Integer` refuses (an error that underflows counts as
 | `Integer(ceil(u+1/10^400))`, `Integer(ceil(max_symbolic(u,-u)))` | 1 | TypeError |
 | `ZZ(ceil(u))` (`ZZ` takes no double) | 1 | TypeError |
 
+The sign of `(gamma(SR(68)/11)-gamma(SR(89)/9))*zeta(SR(30)/4)+28422277127197437/10^11`,
+about 2.17*10^-12: `Integer(sgn(...))` is -1 in Sage, a rounding error, and a
+TypeError here; `int(sgn(...))` is -1 in Sage and 1 here.
+
+A function whose argument has an error above 1/2, or an error that can reach a
+pole, a zero of a logarithm or a branch cut, has no bound here, and `Integer`
+refuses: `Integer(floor(10*cos(10^23*polylog(3,SR(1/3)))))` is 9 in Sage, and
+`Integer(sgn(sin(2^56*Ei(SR(2)))))` is -1 in Sage, where the sine is 0.937.
+
 Quotients of logarithms of numbers next to 1, with d = `1/10^400`:
 
 | input | Sage 10.10 | Sagebrush | proof |

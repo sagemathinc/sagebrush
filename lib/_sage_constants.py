@@ -22,6 +22,7 @@ independence of radicals), so a refusal there needs no further work.
 """
 
 from fractions import Fraction
+import cmath
 import math
 
 from _sage_expr import Expression, _call, _expr, _has_float, _log_form, _py_number, _rat_s
@@ -36,7 +37,8 @@ _NOT_NUMBERS = ("c+", "c-", "cu", "c?")
 _TINY = Fraction(1, 1 << 20)
 _FAR = Fraction(1, 1 << 320)
 _VALUED = frozenset(("zeta", "psi", "beta", "gamma", "log_gamma", "erf", "erfc"))
-_ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, LookupError, AttributeError, RecursionError)
+# (ImportError: a function whose evaluation needs mpmath, under a Python without it: not decided)
+_ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, LookupError, AttributeError, RecursionError, ImportError)
 
 
 class _Stop(Exception):
@@ -1540,6 +1542,8 @@ def _with_error(e, memo):
         for i, (z, da, db) in enumerate(parts):
             steps = [t for t in (max(da, 2 * math.ulp(z.real)) if da else 0, 1j * max(db, 2 * math.ulp(z.imag)) if db else 0) if t]
             ends = [value(zs[:i] + [z + t] + zs[i + 1:]) - v for s in steps for t in (s, -s)]
+            if steps and tag not in _STEPS:
+                _check_ends(tag, zs, i, da + db, v, ends)
             a += 2 * max((abs(t.real) for t in ends), default=0.0)
             b += 2 * max((abs(t.imag) for t in ends), default=0.0)
         if tag not in ("fun:floor", "fun:ceil", "fun:sgn", "fun:sign", "fun:heaviside"):
@@ -1554,6 +1558,39 @@ def _with_error(e, memo):
 
 
 _BASIC = frozenset(("log", "exp", "sqrt", "abs", "max", "min", "conjugate", "real_part", "imag_part", "arg", "arctan2"))
+
+
+# (monotone or without a slope above 1: the ends bound the change, over any error)
+_STEPS = frozenset("fun:" + t for t in ("floor", "ceil", "sgn", "sign", "heaviside", "abs", "max", "min", "conjugate", "real_part", "imag_part"))
+# (no period and no pole for a positive argument)
+_GROWING = frozenset("fun:" + t for t in ("log_gamma", "psi"))
+
+
+def _check_ends(tag, zs, i, d, v, ends):
+    """Refuse (ArithmeticError) where the values of a function at the ends of
+    the error d of its operand zs[i] don't bound its change between them: a
+    period or a pole can lie there.  sin(10^20*Ei(2)) can be any number, and
+    its double at both ends near its double in the middle."""
+    z = zs[i]
+    if tag == "pow":
+        # (z^w = e^(w*log(z)): the error of the phase)
+        b, w = zs
+        turns = b.imag != 0 or w.imag != 0 or b.real <= 0
+        phase = d * (abs(w / b) if i == 0 else abs(cmath.log(b))) if turns else 0.0
+        if b.imag == w.imag == 0 and i == 0 and w.real == math.floor(w.real) and abs(w.real) < 2.0 ** 53:
+            phase = 0.0
+    elif tag == "fun:exp":
+        phase = d if z.imag else 0.0
+    elif tag[4:] in _INVERSE or tag in ("fun:log", "fun:sqrt", "fun:erf", "fun:erfc", "fun:arg", "fun:arctan2") or tag in _GROWING and z.real > 0:
+        phase = 0.0
+    else:
+        phase = d
+    if not phase <= 0.5:
+        raise ArithmeticError("the argument's error is too large")
+    # (close to linear between the ends: not so around a pole, a logarithm's 0 or a branch cut)
+    for a, b in zip(ends[::2], ends[1::2]):
+        if not abs(a + b) <= max(abs(a - b) / 4, 2.0 ** -20 * abs(v)):
+            raise ArithmeticError("the argument's error is too large")
 
 
 def _times_with_error(x, y):

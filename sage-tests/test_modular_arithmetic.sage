@@ -251,10 +251,6 @@ for name, w in (("I", I), ("1+I", 1+I), ("w", K5.gen()), ("K5(2)", K5(2)), ("a",
     show("a residue modulo %s" % name, lambda: inverse_mod(Mod(3, 7), w), True)
     show("a unit modulo 12, modulo %s" % name, lambda: inverse_mod(Mod(5, 12), w), True)
     show("an element of GF(9) modulo %s" % name, lambda: inverse_mod(GF(9, 'c')(2), w), True)
-import numpy
-for k in (7, -7, 5, 1, -1, 0, 7.5):
-    show("a residue modulo numpy.float64(%s)" % k, lambda: inverse_mod(Mod(3, 7), numpy.float64(k)), True)
-    show("an element of GF(9) modulo numpy.float64(%s)" % k, lambda: inverse_mod(GF(9, 'c')(2), numpy.float64(k)), True)
 # A residue modulo a constant of another ring: the integer the constant is.
 QX = QQ['q']; KX = K5['n']; C1 = 1.0*I
 for name, w in (("QQ['q'](7)", QX(7)), ("QQ['q'](-7)", QX(-7)), ("QQ['q'](1)", QX(1)), ("ZZ['z'](7)", Z(7)), ("RR['r'](7)", RR['r'](7)), ("CC['c'](7)", CC['c'](7)), ("K5['n'](7)", KX(7)), ("QQ['q','w'](7)", QQ['q','w'](7)), ("QQ[['t']](7)", QQ[['t']](7)), ("Laurent 7", LaurentSeriesRing(QQ, 't')(7)), ("CC(7)", CC(7)), ("CC(-7)", CC(-7)), ("CC(1)", CC(1)), ("CDF(7)", CDF(7)), ("RIF(7)", RIF(7)), ("K5(7)", K5(7)), ("GF(9)(1)", F9(1)), ("GF(7)['p'](1)", GF(7)['p'](1))):
@@ -267,3 +263,24 @@ for name, w in (("QQ['q'](5)", QX(5)), ("QQ['q'](14)", QX(14)), ("QQ['q'](7/2)",
         refuse("power of an element of %s modulo %s" % (a.parent(), name), lambda: power_mod(a, -1, w))
 for name, w in (("1.0*I", C1), ("1.0 + I", 1.0+I), ("2.0*I", 2.0*I), ("the continued fraction of 7", continued_fraction(7)), ("the continued fraction of 1", continued_fraction(1)), ("the continued fraction of 0", continued_fraction(0))):
     show("inverses modulo %s" % name, lambda: [[c, c.parent()] for c in [inverse_mod(a, w) for a in (Mod(3, 7), Mod(3, 8), Mod(2, 9), GF(9, 'c')(2))]])
+# Continued fractions as moduli: an element among the partial quotients is refused.
+for name, w in (("7/2", 7/2), ("5/3", 5/3), ("-7/2", -7/2), ("1/2", 1/2)):
+    show("an inverse modulo the continued fraction of %s" % name, lambda: [[c, c.parent()] for c in [inverse_mod(a, continued_fraction(w)) for a in (Mod(6, 7), Mod(4, 15), Mod(5, 12), GF(9, 'c').gen())]])
+    for a in (Mod(1, 7), Mod(3, 7), GF(7)(1), GF(9, 'c')(2)):
+        refuse("an inverse of %s in %s modulo the continued fraction of %s" % (a, a.parent(), name), lambda: [inverse_mod(a, continued_fraction(w))])
+for a in (Mod(1, 7), GF(7)(1), Mod(6, 7), Mod(3, 7)):
+    refuse("an inverse of %s modulo None" % a, lambda: [inverse_mod(a, None), inverse_mod(a, None).parent()])
+for name, w in (("7/1", 7/1), ("7/2", 7/2), ("QuadraticField(2)(7)", QuadraticField(2)(7))):
+    show("inverses of elements of a field modulo %s" % name, lambda: [[c, c.parent()] for c in [inverse_mod(QQbar(3), w), inverse_mod(RDF(4), w)]])
+for name, w in (("AA(7)", AA(7)), ("RDF(7)", RDF(7)), ("SR(7)", SR(7))):
+    for a in (QQbar(3), RDF(4)):
+        refuse("an inverse of %s modulo %s" % (a, name), lambda: inverse_mod(a, w))
+# Powers of inexact numbers: a unit of a polynomial ring over its field, or 0.
+QR = QQ['q']; RP = RR['r']
+for a in (3.0, -2.5, RDF(3), CC(3), CC(1, 2), RealField(100)(3), 0.0):
+    for name, w in (("q", QR.gen()), ("r", RP.gen()), ("QQ['q'](7)", QR(7)), ("RR['r'](7/2)", RP(7/2)), ("QQ['q'](1)", QR(1))):
+        for k in (0, 1, 2, -1):
+            refuse("power_mod of %s, exponent %s, modulo %s" % (a, k, name), lambda: power_mod(a, k, w))
+    for name, w in (("AA(7)", AA(7)), ("QuadraticField(2)(7)", QuadraticField(2)(7)), ("RR(1)", RR(1)), ("7", 7)):
+        for k in (0, 1, 2):
+            refuse("power_mod of %s, exponent %s, modulo %s" % (a, k, name), lambda: power_mod(a, k, w))

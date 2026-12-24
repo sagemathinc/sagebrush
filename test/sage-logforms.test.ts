@@ -80,6 +80,38 @@ print(Integer(log((1+2*d)^2)/log(1+2*d)), round(log(1+3*d)/log(1+2*d)), floor(lo
   assert.deepEqual(output.trim().split("\n"), ["[1, -1, 1]", "2 1 -2"]);
 });
 
+test("a sign the double's rounding error can change is not an integer by that double", () => {
+  // a is about 8.3e-20 and b about 2.2e-12; their doubles are negative, and Sage 10.10 gives -1 for the second sign.
+  const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+a = log_gamma(SR(12)/7) - SR(-927477919239894954)/SR(10)^19
+b = (gamma(SR(68)/11)-gamma(SR(89)/9))*zeta(SR(30)/4) - SR(-28422277127197437)/SR(10)^11
+for w, s in [(a, 1), (-a, -1), (b, 1), (-b, -1)]:
+    for f, v in [(lambda: Integer(sgn(w)), s), (lambda: ZZ(3+2*sgn(w)), 3+2*s)]:
+        try: print("ok" if f() == v else "wrong")
+        except TypeError: print("ok")
+    print([int(sgn(w)) == s, Integer(floor(w)) == min(s, 0), Integer(ceil(w)) == max(s, 0)])
+`], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(output.trim().split("\n"), Array(4).fill(["ok", "ok", "[True, True, True]"]).flat());
+});
+
+test("a function sampled at the ends of a large error decides no integer", () => {
+  // Values at 700 digits (mpmath). Of the first six, Sage 10.10 has 9 and 1 for the fourth and fifth, the wrong -1
+  // for the third, and refuses the others.
+  // The last rows: a logarithm, an exponential integral and psi next to a pole that a double cannot place.
+  const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+h = Ei(SR(2)); P = polylog(3, SR(1/3))
+d = P - 348827861154840084214251935386992855366245374526549909880307/10^60
+for f, v in [(lambda: sgn(cos(10^20*h)), -1), (lambda: sgn(sin(h^23)), 1), (lambda: sgn(sin(2^56*h)), 1),
+             (lambda: floor(10*cos(10^23*P)), 9), (lambda: ceil(tan(9497726916278963818730*P)), 1),
+             (lambda: 5+sgn(cos(1847007092574568*h)), 6), (lambda: sgn(real_part(exp(I*10^20*h))), -1),
+             (lambda: sgn(log(d)), -1), (lambda: floor(1/2+Ei(d)/500), 0), (lambda: floor(psi(-10^16*P)), 29)]:
+    try: print("ok" if Integer(f()) == v else "wrong")
+    except TypeError: print("ok")
+print([Integer(floor(10*sin(100*h))), Integer(ceil(tan(1000*P))), Integer(floor(log(10^15*h))), Integer(floor(h^10))])
+`], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(output.trim().split("\n"), [...Array(10).fill("ok"), "[-9, 1, 36, 8907698]"]);
+});
+
 test("nested constants are decided part by part, and refused within a work budget", () => {
   // Values Sage 10.10 refuses (test_integer_symbolic.deviations.md), then constants near an integer. The second list
   // ran past 240 s and 3 GB when the engine's simplification expanded e^60.

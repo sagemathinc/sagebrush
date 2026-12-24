@@ -47,6 +47,11 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_nt_more.py :: _inverse_mod_general :: raise TypeError(\"inverse_mod: unsupported modulus %s for %s\" % (m, a)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a type of modulus not supported for an algebraic or RDF number; not a limit"
+ },
  "lib/_sage_nt_more.py :: _inverse_mod_general :: raise TypeError(\"inverse_mod: unsupported modulus %s for a rational\" % (m,)) #0": {
   "class": "none",
   "owner": "sage",
