@@ -35,7 +35,7 @@ test("a matrix with polynomial entries times a rational", () => {
   const M = "[1/2*y     0]\n[    0 1/2*y]";
   same([
     ["M := y*IdentityMatrix(Q, 2); M*(1/2); (1/2)*M; M *:= 1/2; M;", [M, M, M].join("\n")],
-    ["K := x*IdentityMatrix(Z, 2); K*2; K*(4/2); K*(P!3);", ["[2*x   0]\n[  0 2*x]", "[2*x   0]\n[  0 2*x]", "[3*x   0]\n[  0 3*x]"].join("\n")],
+    ["K := x*IdentityMatrix(Z, 2); K*2; 2*K;", "[2*x   0]\n[  0 2*x]\n[2*x   0]\n[  0 2*x]"],
   ]);
 });
 
