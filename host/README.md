@@ -88,6 +88,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another |
+| `src/drive/`, `src/verbs/drive.ts` | the host's folder saved to the person's cloud, encrypted, off until they turn it on ([docs/drive.md](docs/drive.md)) |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 

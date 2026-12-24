@@ -141,6 +141,14 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(o.other.join() === join(d, "sensors/state") && !o.own.includes(join(d, "sensors")), "…a file of the person's among its sensors': not its own", o);
   const home = join(t, "home"), priv = join(home, ".sagebrush-host-private");
   mkdirSync(priv, { recursive: true }); mkdirSync(join(home, "sagebrush-open-models"));
+  // (its folder saved in the person's cloud: src/drive)
+  const without = svc.leftText(d, home), sealed = "b".repeat(64);
+  mkdirSync(join(d, "drive", "cache"), { recursive: true });
+  for (const f of ["drive.json", "saved.sqlite", "saved.sqlite-wal", "saved.sqlite-shm", "start.json", `cache/${sealed}`, `cache/${sealed}.part`]) writeFileSync(join(d, "drive", f), "");
+  o = ownEntries(d);
+  ok(o.other.length === 0 && o.own.includes(join(d, "drive")) && /drive\/drive\.json/.test(svc.leftText(d, home)) && !/saved in Cloud/.test(without), "a folder saved in the cloud: what the host keeps for it is its own, and uninstall says the copy's key is there", o);
+  writeFileSync(join(d, "drive", "cache", "notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, "drive", "cache", "notes.txt"));
+  ok(o.other.join() === join(d, "drive", "cache") && !o.own.includes(join(d, "drive")), "…a file of the person's among it: not its own", o);
   const all = svc.leftText(d, home);
   ok(all.includes(`\n  rm -rf ${d} ${priv}`) && !/rm -rf.*open-models/.test(all) && all.includes("open-models: files open models worked on") && !badCommands(all).length, "uninstall: the host's folder and the private one, in one command; the open models' folder only named", all);
   writeFileSync(join(d, "thesis.tex"), "mine"); writeFileSync(join(d, "bin", "myscript"), ""); mkdirSync(join(d, "chats", "holiday"));
