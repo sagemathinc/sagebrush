@@ -4,7 +4,9 @@
 //       id "main": the shell, started or joined. Any other id is this browser's own: with cwd, a shell in that folder; with
 //       signIn {agent, id}, that sign-in of the host's, whose program the host works out. Its kept output follows.
 //   term.attach {id, have, run?} → the same   (after a reconnect: the output after byte `have` of that run follows)
-//   term.input {id, data (base64)} → {}       (64 KiB a call; refused as "busy" when the program doesn't read)
+//   term.input {id, data (base64), src?, from?} → {typed?}   (64 KiB a call; refused as "busy" when the program doesn't
+//       read. src: this page's own name for its typing, from: the byte of it this starts at: sent again after a lost
+//       answer, it's typed once; typed: how much of it has been taken)
 //   term.ack {id, at} → {}                    (this page has taken the output up to byte `at`: more may come)
 //   term.resize {id, cols, rows} → {}
 //   term.close {id} → {}                      (this page is done with it: the shell goes on, one of its own ends)
@@ -55,12 +57,13 @@ export function registerTermVerbs(verbs: VerbTable, terms: Terms) {
     return { id: id(p), size: size(p), from: { ...(p.cwd !== undefined ? { cwd: folder(p.cwd) } : {}), ...(p.signIn !== undefined ? { signIn: signIn(p.signIn) } : {}) } };
   }, (p, v) => terms.open(v, p.id, p.size, p.from));
   reg("term.attach", ["id", "have", "run"], (p) => ({ id: id(p), have: int(p, "have"), run: p.run === undefined ? undefined : str(p, "run", { max: 40 }) }), (p, v) => terms.attach(v, p.id, p.have, p.run));
-  reg("term.input", ["id", "data"], (p) => {
+  reg("term.input", ["id", "data", "src", "from"], (p) => {
     const data = str(p, "data", { max: Math.ceil(INPUT_MAX / 3) * 4 }), b = Buffer.from(data, "base64");
     // (canonical base64 only: what's typed is exactly what was sent)
     if (b.toString("base64") !== data || b.length > INPUT_MAX) throw bad(`data: the bytes, base64 with its padding (at most ${INPUT_MAX >> 10} KiB)`);
-    return { id: id(p), data: b };
-  }, (p, v) => terms.input(v, p.id, p.data));
+    if ((p.src === undefined) !== (p.from === undefined)) throw bad("src and from go together");
+    return { id: id(p), data: b, src: p.src === undefined ? undefined : str(p, "src", { max: 40 }), from: int(p, "from", { def: 0 }) };
+  }, (p, v) => terms.input(v, p.id, p.data, p.src, p.from));
   reg("term.ack", ["id", "at"], (p) => ({ id: id(p), at: int(p, "at") }), (p, v) => terms.ack(v, p.id, p.at));
   reg("term.resize", ["id", "cols", "rows"], (p) => ({ id: id(p), size: size(p) }), (p, v) => terms.resize(v, p.id, p.size));
   reg("term.close", ["id"], (p) => ({ id: id(p) }), (p, v) => terms.close(v, p.id));

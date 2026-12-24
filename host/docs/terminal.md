@@ -35,6 +35,8 @@ device from the host, ends them at once. The shell isn't ended when a device is 
 - A program that writes faster than the connection carries isn't slowed: the page misses the middle of such a flood, sees
   that it did, and has the last of it whole.
 - Calls on a connection are taken in the order they come, so a page may send the next keys before the last answer.
+- A page may say where in its own typing a call starts (`src`, `from`). One sent again after a lost answer is then typed once,
+  and nothing is typed ahead of a part that was refused.
 - When a program doesn't read, at most 1 MiB of typing waits; more is refused, and nothing of that call is typed.
 
 ## What is logged

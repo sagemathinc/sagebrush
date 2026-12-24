@@ -22,6 +22,8 @@ import { fingerprint } from "../sessions.ts";
 
 export const MAIN = "main";
 export const KEEP = 1 << 20, WINDOW = 384 << 10, PIECE = 48 << 10, INPUT_WAITING = 1 << 20, OWN_MAX = 4, ALL_MAX = 16;
+/** pages whose typing a terminal keeps count of (the ones that typed last) */
+const PAGES_KNOWN = 32;
 /** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
 const FLUSH_MS = 5;
 
@@ -51,6 +53,8 @@ type Term = {
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
   pty: { write(b: Uint8Array): number; resize(c: number, r: number): void; close(): void } | null;
   ring: Buffer; total: number; subs: Map<string, Sub>; waiting: number;
+  /** how much of each page's typing it has taken: a page that isn't sure a call arrived sends it again */
+  typed: Map<string, number>;
   flush?: ReturnType<typeof setTimeout>; detached?: ReturnType<typeof setTimeout>;
   /** set once it's over: how it ended */
   over?: { code: number; why?: string };
@@ -115,11 +119,23 @@ export class Terms {
     return this.join(v, t, run === t.run ? have : null);
   }
 
-  input(v: Viewer, id: string, data: Uint8Array) {
-    const { t } = this.mine(v, id);
+  /** Type `data`. `src` and `from`: a page's own name for its typing, and the place of this in it: what was taken already
+   *  isn't typed again, and nothing is typed ahead of a part that was refused. The answer: how much has been taken. */
+  input(v: Viewer, id: string, data: Uint8Array, src?: string, from = 0): { typed?: number } {
+    const { t } = this.mine(v, id), key = src === undefined ? undefined : `${v.key}/${src}`;
+    if (key !== undefined) {
+      const had = t.typed.get(key) ?? from;
+      t.typed.delete(key); t.typed.set(key, had);
+      if (t.typed.size > PAGES_KNOWN) t.typed.delete(t.typed.keys().next().value!);
+      if (from > had) throw new TermError("what was typed before this hasn't been taken yet", "busy");
+      data = data.subarray(Math.min(data.length, had - from));
+    }
     if (t.waiting + data.length > INPUT_WAITING) throw new TermError("the program isn't reading what's typed: nothing of this was sent to it", "busy");
-    t.waiting += data.length;
-    t.pty!.write(data);
+    if (data.length) { t.waiting += data.length; t.pty!.write(data); }
+    if (key === undefined) return {};
+    const typed = t.typed.get(key)! + data.length;
+    t.typed.set(key, typed);
+    return { typed };
   }
   ack(v: Viewer, id: string, at: number) {
     // (an acknowledgement for a terminal that has just ended is no error)
@@ -171,7 +187,7 @@ export class Terms {
   }
 
   private start(id: string, kind: Kind, dev: string, size: Size, argv: string[], extra: Record<string, string>, cwd: string, signIn?: SignIn): Term {
-    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), waiting: 0 };
+    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), waiting: 0, typed: new Map() };
     let eof!: () => void;
     const read = new Promise<void>((r) => { eof = r; });
     const p = Bun.spawn(argv, {
