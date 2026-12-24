@@ -245,6 +245,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.500   2.000   2.333   3.000   4.000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n\"1.000\" \"1.500\" \"2.000\" \"2.333\" \"3.000\" \"4.000\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n       a        \n Min.   :1.500  \n 1st Qu.:1.875  \n Median :2.250  \n Mean   :4.250  \n 3rd Qu.:5.625  \n Max.   :9.000  \n"
+  },
+  {
+   "id": "r11-own-finite-print-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.     own \n   1.00    1.25    1.50    1.50    1.75    2.00         \n"
+  },
+  {
+   "id": "r11-own-finite-format-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.     own \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\"  \"  NA\" \n"
+  },
+  {
+   "id": "r11-own-assign-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] own\n"
+  },
+  {
+   "id": "r11-own-abs-refused",
+   "status": 1,
+   "stderr": "Error: non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r11-own-length-difftime-refused",
+   "status": 1,
+   "stderr": "Error: argument is not interpretable as logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r11-own-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.500   1.625   1.750   1.750   1.875   2.000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n\"1.500\" \"1.625\" \"1.750\" \"1.750\" \"1.875\" \"2.000\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n"
+  },
+  {
+   "id": "r11-own-frame-assign-refused",
+   "status": 1,
+   "stderr": "Error: called\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/stats/test_921.R",

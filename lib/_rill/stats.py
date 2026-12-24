@@ -1521,7 +1521,8 @@ def _own_more(x, column):
             return names
         if column:
             names += each("is.na", _SUMMARY[:2]) + each("[", _SUMMARY[::2])
-            names += each("round abs max Math Summary", _SUMMARY[1:2]) + each("is.finite", _SUMMARY) if x.data else []
+            names += each("is.finite [<-", _SUMMARY)
+            names += each("round abs max Math Summary", _SUMMARY[1:2]) if x.data else []
             names += each("as.vector", _SUMMARY[:2]) + ["as.character.table"] if nas else []
     return names + (each("dim is.numeric", _SUMMARY) if column else [])
 
@@ -1532,11 +1533,13 @@ def refuse_own_shown(sess, v, what):
     every, few = _SUMMARY, _SUMMARY[:2]
     if has_class(v, "Date") or has_class(v, "difftime"):
         ask = {"is.numeric": every[2:], "names": every if what == "format" else ()}
+        if has_class(v, "difftime"):
+            ask["length"] = ("default", "difftime")
     else:
         ask = {"is.numeric": every, "names": every if what == "format" else few}
         if v.type == "double":
-            ask.update({"dim": every, "is.na": few, "[": every[::2], **dict.fromkeys(("round", "max", "Math", "Summary"),
-                                                                                    every[1:2])})
+            ask.update({"dim": every, "is.na": few, "[": every[::2], "[<-": every, "is.finite": every,
+                        **dict.fromkeys(("abs", "round", "max", "Math", "Summary"), every[1:2])})
             if "NA's" in (v.attrs["names"].data if "names" in v.attrs else ()):
                 ask.update({"as.vector": few, "as.character": every[1:2]})
         elif what == "print":

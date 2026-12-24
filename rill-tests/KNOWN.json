@@ -700,6 +700,36 @@
    "reason": "a method of the program's own that R calls for a summary: refused (A3)",
    "sha256": "5c1e47b5c3782ddb36a22a03675b26adc64091aa22f37736eb012015eeeb5e94"
   },
+  "rill-tests/stats/test_921.R#r11-own-finite-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "cc2ba4cb26aae73b2ea8898e629dc0a88a668b4b19a2189d8d13b7eb5376a154"
+  },
+  "rill-tests/stats/test_921.R#r11-own-finite-format-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "7fc308a55902e419e6b15e2120f72226c1dce8b21df1d2e1cccf2a404e5886ed"
+  },
+  "rill-tests/stats/test_921.R#r11-own-assign-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "646e98dd2090ed89f16d877db3f924042d8605d0f204e464553977c2957f66bd"
+  },
+  "rill-tests/stats/test_921.R#r11-own-abs-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "ce7c2713d985f95c1107d8225a8f4b50d3bc60e7688f615286ffe4cd29181d7f"
+  },
+  "rill-tests/stats/test_921.R#r11-own-length-difftime-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "3b38b0550c6ac77622efcbe489700731990d2a9b4eb26546735f0a9ec63dc85c"
+  },
+  "rill-tests/stats/test_921.R#r11-own-frame-assign-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls in summary(): refused (A3)",
+   "sha256": "beec37950673d37991865dccd25a83545a0308e90d8e685aa351410a73bea655"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

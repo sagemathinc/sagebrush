@@ -113,3 +113,18 @@ rev.summaryDefault <- function(x, ...) "mine"; print(rev(summary(c(1, 2, 4))))
 #-- r10-own-passed-over
 s <- summary(c(1, 2, 4)); d <- summary(as.Date(c("2020-01-01", "2020-01-04"))); max.numeric <- is.na.summaryDefault <- dim.numeric <- names.numeric <- function(x, ...) stop("called")
 print(s); print(format(s)); print(d); print(format(d)); max.default <- function(..., na.rm = FALSE) stop("called"); print(summary(data.frame(a = c(1.5, 2.25, 9))))
+#-- r11-own-finite-print-refused
+is.finite.summaryDefault <- function(x) "own"; print(summary(c(1, 2)))
+#-- r11-own-finite-format-refused
+is.finite.default <- function(x) "own"; print(format(summary(c(1, 2))))
+#-- r11-own-assign-refused
+`[<-.table` <- function(x, i, value) "own"; print(summary(c(1.5, 2)))
+#-- r11-own-abs-refused
+abs.table <- function(x) "own"; print(summary(c(1.5, 2)))
+#-- r11-own-length-difftime-refused
+s <- summary(as.difftime(c(1, 2), units = "mins")); length.difftime <- function(x) "own"; print(format(s))
+#-- r11-own-passed-over
+s <- summary(c(1.5, 2)); d <- summary(as.Date(c("2020-01-01", "2020-01-04"))); abs.summaryDefault <- is.nan.table <- is.infinite.default <- `[<-.numeric` <- function(...) stop("called"); print(s); print(format(s))
+length.default <- is.finite.default <- `[<-.default` <- function(...) stop("called"); print(d); print(format(d))
+#-- r11-own-frame-assign-refused
+v <- data.frame(a = c(1.5, 2, 9)); `[<-.summaryDefault` <- function(x, i, value) stop("called"); summary(v)
