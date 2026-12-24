@@ -87,6 +87,17 @@ export function rollback(c: Ctx): void {
 /** The log's bound, in entries; past it each logged array is copied whole (`snaps`). */
 export const LOG_LIMIT = 65536;
 
+/**
+ * Calls a function of the runtime that can warn. A warning is the interpreter's to give: it would be given again if the
+ * call were undone later.
+ */
+export function asked<T>(f: () => T): T {
+  const w = R.importModule("warnings"), warn = w.warn;
+  w.warn = STOP;
+  try { return f(); } finally { w.warn = warn; }
+}
+const STOP = Obj.builtin(() => bail("a warning"), "warn");
+
 // ------------------------------------------------------------------ boxing
 
 /**

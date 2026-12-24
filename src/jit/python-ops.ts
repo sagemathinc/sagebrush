@@ -9,7 +9,7 @@ import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from 
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
-import { type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
+import { asked, type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
 
 type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
@@ -138,7 +138,8 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
   return { ty, imm: (c: Ctx, a: NDArray) => {
     const n = a.size, d = a.data, wide = a.ndim === 2 ? a.shape[1] : n, step = a.strides[a.ndim - 1], down = a.ndim === 2 ? a.strides[0] : 0;
     if (!n) return truth ? fn === "all" : fn === "prod" ? 1 : bail("a reduction of an empty array");
-    let best = d[a.offset], at = 0, size = 0;
+    if (fn === "prod" || fn === "std" || fn === "var") return asked(() => ask(a));
+    let best = d[a.offset], at = 0;
     for (let k = 0, row = 0; k < n; row++) {
       if (INTR[0] & 17) H.intr(c);
       let p = a.offset + row * down;
@@ -147,14 +148,11 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
         if (truth) { if ((v !== 0) === (fn === "any")) return fn === "any"; }
         else if (v !== v) return bail("a NaN in a reduction");
         else if (least ? v < best : v > best) { best = v; at = k; }
-        if (v > size || -v > size) size = Math.abs(v);
       }
     }
     if (truth) return fn === "all";
     if (place) return at;
-    if (fn === "max" || fn === "min") return best === 0 ? ask(a) : t.el.rep === "i64" ? H.safe(best) : best;
-    // (no overflow, so no warning before a rollback)
-    return size < (fn === "prod" ? 1e300 ** (1 / n) : 1e150) ? ask(a) : bail("large values in a reduction");
+    return best === 0 ? ask(a) : t.el.rep === "i64" ? H.safe(best) : best;
   } };
 }
 

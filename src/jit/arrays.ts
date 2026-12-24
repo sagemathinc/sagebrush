@@ -9,7 +9,7 @@ import { glibcPow } from "../runtime/libm";
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, arr, rpo, successors, tyKey } from "./ir";
 import { NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
-import { type Ctx, H, INTR, bail, typeOf, unbox } from "./rt";
+import { type Ctx, H, INTR, asked, bail, typeOf, unbox } from "./rt";
 
 type Rep = "f64" | "i64" | "bool";
 /** One elementwise operation: its result's element and its operands', "i64" for a Python int too. */
@@ -374,6 +374,11 @@ export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "c
   if (a.k !== "arr") return refuse(`it assigns to an item of ${plain(a)}`);
   if (slices.length > a.rank) return refuse(`${plain(a)} is indexed by ${slices.length} indices`);
   const masked = keys.length === 1 && keys[0].k === "arr";
+  if (!masked) {
+    let j = 0;
+    for (const s of slices) for (let k = 0; k < (s ? 3 : 1); k++, j++)
+      if (!(s && keys[j].k === "none") && !["int:py", "i64:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
+  }
   if (!masked && slices.length === a.rank && !slices.includes(true)) return { ty: { k: "none" }, op: "store" };
   const from = repOf(v), to = a.el.rep as Rep;
   if (from !== to && !(to === "f64" || (to === "i64" && from === "bool"))) return refuse(`it stores ${plain(v)} into an array of ${to === "bool" ? "bools" : "integers"}`);
@@ -381,10 +386,6 @@ export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "c
   if (masked) {
     const m = keys[0] as Ty & { k: "arr" };
     if (m.el.rep !== "bool" || m.rank !== a.rank) return refuse("an array as an index of an assignment is supported only as a mask of the same shape");
-  } else {
-    let j = 0;
-    for (const s of slices) for (let k = 0; k < (s ? 3 : 1); k++, j++)
-      if (!(s && keys[j].k === "none") && !["int:py", "i64:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
   }
   return { ty: { k: "none" }, op: "callRuntime", imm: new SliceStore(slices, masked, to) };
 }
@@ -417,7 +418,7 @@ export function arrayFunction(kind: string, value: any, ts: Ty[]): { ty: Ty; imm
   const [t] = ts, fn = kind.slice(3);
   if (ts.length !== 1 || t.k !== "arr" || t.el.rep !== "f64") return refuse(`${kind} of ${ts.map(plain).join(" and ")} is supported only for floats`);
   const test = ["isnan", "isinf", "isfinite"].includes(fn), ty = test ? arr(NP_BOOL, t.rank) : t, check = same(ty);
-  return { ty, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+  return { ty, imm: single((_: Ctx, a: NDArray) => asked(() => check(Obj.callObj(value, [a])))) };
 }
 /** Takes a result of the runtime as a value of type `ty`, or rolls back. */
 function same(ty: Ty): (r: any) => any {
@@ -439,13 +440,13 @@ export function product(ts: Ty[], value: any, method = false): { ty: Ty; imm: Fu
   if (ts.length !== 2 || x.k !== "arr" || y.k !== "arr" || x.el.rep !== "f64" || y.el.rep !== "f64") return refuse(`a matrix product of ${ts.map(plain).join(" and ")} is supported only for floats`);
   const rank = x.rank + y.rank - 2, ty = rank ? arr(NP_FLOAT, rank as 1 | 2) : NP_FLOAT, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray, b: NDArray) =>
-    check(value ? Obj.callObj(value, [a, b]) : method ? Obj.callObj(Obj.getattr(a, "dot"), [b]) : O.matmul(a, b))) };
+    asked(() => check(value ? Obj.callObj(value, [a, b]) : method ? Obj.callObj(Obj.getattr(a, "dot"), [b]) : O.matmul(a, b)))) };
 }
 export function norm(value: any, ts: Ty[]): { ty: Ty; imm: Function } {
   const [t] = ts;
   if (ts.length !== 1 || t.k !== "arr" || t.el.rep !== "f64") return refuse("np.linalg.norm is supported only for one array of floats");
   const check = same(NP_FLOAT);
-  return { ty: NP_FLOAT, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+  return { ty: NP_FLOAT, imm: single((_: Ctx, a: NDArray) => asked(() => check(Obj.callObj(value, [a])))) };
 }
 /** np.maximum and np.minimum of two numbers. */
 export function extreme(op: string, ts: Ty[]): { ty: Ty; imm: Function } | ReturnType<typeof elementwise> {
@@ -468,6 +469,6 @@ export function alongAxis(fn: string, value: any, ts: Ty[], axis: number): { ty:
   const el = fn === "mean" ? NP_FLOAT : t.el, ty = t.rank === 2 ? arr(el, 1) : el, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray) => {
     if (!a.size) return bail("a reduction of an empty array");
-    return check(Obj.callKw(value ?? Obj.getattr(a, fn), value ? [a] : [], ["axis"], [axis]));
+    return asked(() => check(Obj.callKw(value ?? Obj.getattr(a, fn), value ? [a] : [], ["axis"], [axis])));
   }) };
 }
