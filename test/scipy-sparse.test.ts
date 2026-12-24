@@ -139,3 +139,18 @@ def row(name, run, *args):
     assert.notEqual(line, expected[i], "survived " + name);
   });
 });
+
+test("scipy.sparse.csgraph loads at its first use: by attribute, import and star import, and dir() lists it", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", [
+    "import sys, scipy.sparse as s",
+    "name = 'scipy.sparse.csgraph'",
+    "a = s.csr_array([[0, 1], [0, 0]]); a @ a",
+    "print(name in sys.modules, 'csgraph' in dir(s), 'csgraph' in s.__all__, 'linalg' in s.__all__)",
+    "print(s.csgraph.connected_components(a)[0], name in sys.modules, s.csgraph is sys.modules[name])",
+    "from scipy.sparse import *",
+    "print(csgraph is s.csgraph, csr_array is s.csr_array)",
+    "try: s.nothing",
+    "except AttributeError as e: print(str(e)[:48])",
+  ].join("\n")], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), ["False True True True", "1 True True", "True True", "Module 'scipy.sparse' has no attribute 'nothing'"]);
+});
