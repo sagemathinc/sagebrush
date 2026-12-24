@@ -7631,6 +7631,8 @@ def _inline1(v, in_tuple):
 def _range_str(v):
     if len(v) == 0:
         return "[]"
+    if v.a == v.b:
+        return "[ %d ]" % v.a  # (one element: no range, as Magma prints it)
     return "[ %d .. %d%s ]" % (v.a, v.b, "" if v.c == 1 else " by %d" % v.c)
 
 
@@ -7745,6 +7747,8 @@ def _str1(v, indent, col, tail):
                 out += "\n" + pad + _str(x, indent + 4, None, comma)
                 struct = after = True
         return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
+    if isinstance(v, MRange) and len(v) == 1:
+        v = MSeq([v.a], _ZZ)  # (laid out as that sequence)
     if isinstance(v, MRange):
         return _range_str(v), False
     if getattr(v, "_classes_table", False):
