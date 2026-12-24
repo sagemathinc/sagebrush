@@ -101,8 +101,6 @@ def _set_embedding(K, embedding):
             raise ValueError("the image must be a root of the defining polynomial")
         # (an exact number that is no root, in AA, QQbar or QQ(I), whose I is symbolic here: the nearest root, as Sage)
         exact, complex_target = target, not isinstance(embedding, q.AlgebraicReal)
-    elif type(embedding).__name__ == "NumberFieldElement":
-        exact, complex_target = q.QQbar(embedding), not embedding.parent()._real_embedding()
     else:
         exact = None
         complex_target = isinstance(embedding, complex) or type(embedding).__name__ in q._INEXACT_COMPLEX
