@@ -39,9 +39,9 @@ process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_REQUESTS = join(home, "requests.jsonl");
 process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
-// (what the test does before one of the page's calls is answered)
+// (what the test does before one of the page's calls is answered, with the host's verbs; what it gives is the answer)
 const before = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); return call0.call(this, name, raw, ctx); };
+VerbTable.prototype.call = async function (name, raw, ctx) { const a = await before[name]?.(raw, this); return a ?? call0.call(this, name, raw, ctx); };
 let H = startHost({ ...hostOpts, port: 0 });
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-memhome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
@@ -56,11 +56,12 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
-  let confirmed = "", leaveAsked = 0, sees = null, answerMe = {};
+  let confirmed = "", leaveAsked = 0, sees = null, answerMe = {}, held = null;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused" && held) held.push(m.params.requestId);
     else if (m.method === "Fetch.requestPaused") cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }], body: Buffer.from(JSON.stringify(answerMe)).toString("base64") } }));
     // (the page's "leave this page?" on a reload: counted, and accepted)
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; else confirmed = m.params.message; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
@@ -102,6 +103,7 @@ try {
     return { id, call: async (name, args) => { const r = await h.tools.call(id, name, args); if (r.isError) throw new Error(`${name}: ${r.text}`); return r.text; } };
   };
   const [c1, c2] = [await paired(H), await paired(H2)];
+  let table2; before["messages.list"] = (raw, verbs) => { table2 = verbs; }; await c2.call("messages.list", {}); delete before["messages.list"];
   const helper = await agent(H, c1, "helper", []), far = await agent(H2, c2, "faraway", []);
   const verb = async (c, m, p = {}) => { const r = await c.call(m, p); if (r.error) throw new Error(`${m}: ${r.error.message}`); return r.result; };
   const ID = H.transport.keys.id, ID2 = H2.transport.keys.id;
@@ -114,6 +116,8 @@ try {
   const key = (k) => `${D}[data-key^="${k}"]`;
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
   const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
+  /** the page loaded again, at the helper's chat */
+  const go2 = async (n) => { await go(`${origin}/agents/?speed=20&n=${n}`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await ev(`document.querySelector('#threads [data-thread="${helper.id}"]').click()`); await until(`!!document.querySelector("#log .user .remember-msg")`, 15000); };
   const shut = async () => { await press("close"); await until(`!document.querySelector("dialog.win")`); };
 
   await go(`${origin}/agents/?speed=20&setup=1`);
@@ -213,6 +217,150 @@ try {
   await mouse("#log .user .remember-msg");
   ok("M-part", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "hello"`), "only what was selected of it", await ev(`document.querySelector(${JSON.stringify(key("line new"))})?.value`));
   await press("drop new"); await sleep(100);
+
+  // ---- what was read is what is approved; what was changed elsewhere stays
+  const openMem = async (host = "lab box") => { if (await ev(`!!document.querySelector("dialog.win")`)) await shut(); await ev(`document.querySelector('#threads [title^="${host}:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Memory…").click()`); await until(`!!document.querySelector("dialog.win .mem-tools")`, 5000); };
+  const show = async (id, h = ID) => { await until(`!!document.querySelector(${JSON.stringify(key(`note ${h}/${id}`))})`, 5000); if (await ev(`document.querySelector(${JSON.stringify(key(`note ${h}/${id}`))}).getAttribute("aria-expanded") !== "true"`)) await press(`note ${h}/${id}`); };
+  const type = async (k, words, all = true) => { await ev(`(() => { const e = document.querySelector(${JSON.stringify(key(k))}); e.focus(); ${all ? "e.select()" : "e.setSelectionRange(e.value.length, e.value.length)"}; })()`); await send("Input.insertText", { text: words }); };
+  const value = (k) => ev(`document.querySelector(${JSON.stringify(key(k))})?.value`), choose = (k, v) => ev(`(() => { const s = document.querySelector(${JSON.stringify(key(k))}); s.value = ${JSON.stringify(v)}; s.onchange(); return s.value; })()`);
+  const edit = (id, x) => H.memory.edit(id, x);
+  {
+    const b = await write(helper, { kind: "brief", name: "release", description: "How we release", body: "read version" });
+    await openMem(); await show(b);
+    before["memory.change"] = () => { delete before["memory.change"]; edit(b, { body: "unseen version" }); };
+    await press("approve");
+    ok("M-unseen", await said(/changed meanwhile/) && !(await note(b)).approved && await has(D + ".mem-text", /unseen version/), "a brief changed as Approve is pressed: not approved, and shown as it is now", await body());
+    // (a computer that takes no version)
+    let older = 0;
+    before["memory.change"] = (raw) => { if (raw.version !== undefined) { older++; return { error: { code: -32602, message: "there's no field version" } }; } if (raw.approve) { edit(b, { body: "unseen again" }); } };
+    await press("approve");
+    ok("M-unseen-old", await said(/so it isn't approved/) && older === 1 && !(await note(b)).approved, "…on an older computer too", await text(D));
+    delete before["memory.change"];
+    await press("approve"); await said(/^Approved/);
+    edit(b, { body: "A later version." });
+    ok("M-stale", await has(D + ".mem-more", /changed since you approved it/) && await seen(`!!document.querySelector(${JSON.stringify(key("approve"))})?.matches(".primary")`), "an approved brief edited since waits for the person again", await body());
+    await press("approve"); await said(/^Approved/);
+    const b2 = await write(helper, { kind: "brief", name: "release", description: "How we release now", body: "Two." });
+    await show(b2); await press("approve"); await said(/^Approved/);
+    ok("M-older-brief", await seen(`!document.querySelector(${JSON.stringify(key(`note ${ID}/${b}`))}) && !!document.querySelector(${JSON.stringify(key(`note ${ID}/${b2}`))})`), "of two approved versions of a brief only the newest is among the current");
+  }
+  {
+    const p = await write(helper, { kind: "profile", description: "Likes\u202eshort answers" }), l = await write(helper, { kind: "lesson", description: "Run the tests", triggers: ["run\u202etest"] });
+    await show(p); await press("pinned");
+    ok("M-pin-words", await said(/Agents have it once you confirm it/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
+    await show(l);
+    ok("M-trigger", await has(D + ".mem-facts", /runU\+202Etest/) && /written out here/.test(await body()), "what doesn't show in the words a note comes up with is written out", await text(D + ".mem-facts"));
+    const n = (await verb(c1, "memory.write", { kind: "fact", description: "The title", body: "Edit #100" })).note.id;
+    await show(n); await press(`edit ${ID}/${n}`); await type("line ", "A new title");
+    edit(n, { body: "Edited elsewhere" });
+    ok("M-beside", await seen(`document.querySelector(${JSON.stringify(key("text "))}).value === "Edited elsewhere"`) && await value("line ") === "A new title", "changed elsewhere while the title is typed: the rest is as it is now, the title stays");
+    await press("save"); await said(/^Saved/);
+    ok("M-both-edits", (({ description, body }) => description === "A new title" && body === "Edited elsewhere")(await note(n)), "saved: both changes", await note(n));
+    await press(`edit ${ID}/${n}`); await type("text ", "Mine");
+    before["memory.edit"] = () => { delete before["memory.edit"]; edit(n, { body: "Theirs" }); };
+    await press("save");
+    ok("M-clash", await said(/changed meanwhile/) && (await note(n)).body === "Theirs" && await has(D + ".mem-theirs", /Theirs/) && await value("text ") === "Mine", "the same words changed in both as Save is pressed: nothing lost, both shown", await body());
+    await shot("memory-both"); await wide();
+    await press("save"); await said(/^Saved/);
+    ok("M-clash-saved", (await note(n)).body === "Mine" && !(await ev(`!!document.querySelector("dialog.win .mem-theirs")`)), "saved again: the person's");
+    // (words typed while a save is under way)
+    let go; const wait = new Promise((r) => (go = r));
+    await press(`edit ${ID}/${n}`); await type("text ", "One");
+    before["memory.edit"] = async () => { delete before["memory.edit"]; await wait; };
+    await press("save"); await seen(`document.querySelector(${JSON.stringify(key("save "))}).disabled`); await type("text ", " and two", false); go();
+    ok("M-while-saving", await said(/but for what you typed since/) && (await note(n)).body === "One" && await value("text ") === "One and two" && !(await ev(`!!document.querySelector("dialog.win .mem-theirs")`)), "typed while a save was under way: still there", await body());
+    await press("save"); await seen(`!document.querySelector(${JSON.stringify(key("save "))})`);
+    ok("M-while-saved", (await note(n)).body === "One and two", "…and saved next");
+  }
+  // ---- new ones: each computer's own
+  {
+    await c1.call("messages.set", { conversation: helper.id, handle: "helper", tags: ["alpha"] });
+    await c2.call("messages.set", { conversation: far.id, handle: "faraway", tags: ["beta"] });
+    await press("new"); await type("line new", "A draft");
+    await until(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].some((o) => o.value === "group:alpha")`, 5000); await choose("scope new", "group:alpha");
+    await openMem("workshop"); await press("new"); await type("line new", "B message");
+    ok("M-own-draft", await seen(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].map((o) => o.value).join() === "host,group:beta"`) && await value("scope new") === "host", "words begun for one computer aren't put with another's", await body());
+    await choose("host new", ID);
+    ok("M-two-drafts", await value("line new") === "A draft" && await value("scope new") === "group:alpha" && await said(/The other is still there, for workshop/), "the other computer chosen: what was begun for it, and neither is lost", [await value("line new"), await value("scope new"), await text(D + ".win-said")]);
+    let go; const wait = new Promise((r) => (go = r));
+    before["memory.write"] = async () => { delete before["memory.write"]; await wait; };
+    await press("keep new"); await seen(`document.querySelector(${JSON.stringify(key("keep new"))}).disabled`); await type("text new", "additional detail"); go();
+    ok("M-new-while", await said(/^Kept on lab box, but for what you typed since/) && await value("text ") === "additional detail", "typed while a new one was being kept: it goes on as a change to that note", await body());
+    await press("save"); await seen(`!document.querySelector(${JSON.stringify(key("save "))})`);
+    ok("M-new-both", (await notes()).some((n) => n.description === "A draft" && n.body === "additional detail" && n.scope === "group:alpha"), "…and is kept with it");
+    // (a group that came since)
+    await c1.call("messages.set", { conversation: helper.id, handle: "helper", tags: ["alpha", "gamma"] });
+    await openMem(); await press("new");
+    ok("M-groups", await seen(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].some((o) => o.value === "group:gamma")`, 5000), "a group made since is offered");
+    for (let i = 0; i < 204; i++) H.memory.write({ kind: "fact", scope: "host", description: `Filler ${i}` }, { by: "person" });
+    await choose("kind new", "fact");
+    ok("M-all-replace", await seen(`[...document.querySelector(${JSON.stringify(key("replaces new"))}).options].filter((o) => /^Filler /.test(o.textContent)).length === 204`), "every note of that kind can be the one replaced");
+    for (const x of H.memory.all().filter((x) => /^Filler /.test(x.description))) H.memory.change(x.id, { archived: true }, { by: "person" });
+    await press("drop new");
+  }
+  // ---- more of a message
+  {
+    const line = `${"a".repeat(159)} never on weekends`;
+    await shut();
+    const say = async (text, steer) => { await verb(c1, "chat.send", { conversation: helper.id, id: `m-${Math.random().toString(36).slice(2, 12)}`, text, ...(steer ? { steer } : {}) }); };
+    await say(line);
+    const mine = (t) => `[...document.querySelectorAll("#log .user")].find((u) => u.querySelector(".bubble")?.innerText.includes(${JSON.stringify(t)}))?.querySelector(".remember-msg")`;
+    await until(`!!${mine("never on weekends")}`); await ev(`${mine("never on weekends")}.click()`);
+    ok("M-long", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === ${JSON.stringify(line)}`), "a long line of a message is there whole", await value("line new"));
+    await press("drop new"); await shut();
+    for (let i = 0; i < 200 && H.chats.get(helper.id).running; i++) await sleep(50);
+    await say("slow keep just these words"); await sleep(300); await say("and never on a Sunday", true);
+    ok("M-steer", await seen(`!!${mine("never on a Sunday")}?.closest(".inline-steer")`), "one said while a turn runs has Remember too", await text("#log"));
+    await ev(`(() => { const t = ${mine("just these")}.closest(".user").querySelector(".bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(), i = w.data.indexOf("just"); r.setStart(w, i); r.setEnd(w, i + 4); getSelection().removeAllRanges(); getSelection().addRange(r); ${mine("just these")}.focus(); })()`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+    ok("M-key", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "just"`), "Remember pressed from the keyboard: the part selected", await value("line new"));
+    await press("drop new"); await shut();
+  }
+  // ---- what changed: all of it, and once a computer is there
+  {
+    const n = (await verb(c1, "memory.write", { kind: "fact", description: "Edited often" })).note.id;
+    for (let i = 0; i < 105; i++) edit(n, { body: `Edit #${i}` });
+    let go; const wait = new Promise((r) => (go = r));
+    before["memory.list"] = async () => { await wait; };
+    await go2("log");
+    await openMem(); await press("log");
+    const early = await body();
+    delete before["memory.list"]; go();
+    ok("M-log-late", await seen(`document.querySelectorAll("dialog.win .mem-log").length > 105`), "What changed opened before the notes are read: it comes", early);
+    ok("M-log-all", await has(D + ".win-body", /Edit #0\b/), "and the oldest that can be undone is there");
+    // (a computer whose first answer doesn't come)
+    let n2 = 0;
+    before["memory.list"] = () => { n2++; return { error: { code: -32000, message: "too busy" } }; };
+    await go2("busy"); await openMem();
+    ok("M-failed", await has(D + ".win-body", /lab box didn't answer: too busy/) && !!(await ev(`!!document.querySelector(${JSON.stringify(key("again"))})`)), "one that doesn't answer says so", await body());
+    delete before["memory.list"];
+    await shut(); await openMem();
+    ok("M-again", await has(D + ".win-body", /Edited often/) && n2 >= 1, "the window opened again asks again", await body());
+    // (a computer whose program has no memory)
+    const far2 = H2.memory.all().length;
+    before["memory.list"] = (raw, verbs) => (verbs === table2 ? { error: { code: -32601, message: "no method" } } : undefined);
+    await go2("old"); await openMem("workshop"); await has(D + ".win-body", /older host program/); await press("new");
+    ok("M-old-host", await has(D + ".win-body", /workshop runs an older host program/) && await value("host new") === ID2 && await ev(`document.querySelector(${JSON.stringify(key("keep new"))}).disabled`), "words for a computer that can't keep them: it says so, and sends them nowhere else", await body());
+    await type("line new", "For the workshop"); await choose("host new", ID); await press("keep new");
+    ok("M-old-moved", await said(/^Kept on lab box/) && (await notes()).some((x) => x.description === "For the workshop") && H2.memory.all().length === far2, "another chosen by the person keeps them");
+    delete before["memory.list"]; await shut();
+  }
+  // ---- signed out while its file is on the way
+  {
+    await go2("late"); held = [];
+    await send("Network.enable"); await send("Network.setBypassServiceWorker", { bypass: true }); await send("Network.setCacheDisabled", { cacheDisabled: true });
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/memory.js*" }] });
+    await until(`!!document.querySelector("#log .user .remember-msg")`); await ev(`document.querySelector("#log .user .remember-msg").click()`);
+    for (let i = 0; i < 100 && !held.length; i++) await sleep(50);
+    const was = await ev(`localStorage.getItem("sb-hosts-v1")`);
+    await ev(`(window.dispatchEvent(new CustomEvent("sb-hosts-forgotten")), true)`);
+    const n = held.length; for (const requestId of held) await send("Fetch.continueRequest", { requestId });
+    held = null; await send("Fetch.disable");
+    await seen(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/memory.js"))`); await sleep(500);
+    ok("M-out-late", n === 1 && !(await ev(`!!document.querySelector("dialog.win")`)), "signed out before it's there: a message's words aren't shown after", [n, await text("dialog.win")]);
+    await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(was)}), true)`);
+    await go2("back"); await openMem();
+  }
 
   // ---- a computer that stops
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);

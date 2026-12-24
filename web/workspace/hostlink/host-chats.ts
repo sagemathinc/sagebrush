@@ -290,7 +290,10 @@ export class HostChats {
     const user = (id: unknown) => t.entries.find((x): x is UserEntry => x.kind === "user" && x.id === id);
     switch (e.method) {
       case "chat.message": {
-        if (p.author !== "person" || typeof p.id !== "string" || typeof p.text !== "string") break;
+        if (typeof p.id !== "string" || typeof p.text !== "string") break;
+        // (the host's own, a wake: a line across the chat, never a message of the person's)
+        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text), mode: "note", time: e.t, marker: "woken" });
+        if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
         // (one this browser showed as it was sent: now in its place)
@@ -312,7 +315,7 @@ export class HostChats {
       }
       case "chat.receipt": {
         const u = user(p.id);
-        if (!u) break;
+        if (!u || u.marker) break;
         if (p.state === "delivered") {
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
@@ -362,6 +365,21 @@ export class HostChats {
   }
 }
 
+/** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
+ *  indented, or in quotes on the same line). */
+export function wokenBy(text: string): string {
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [];
+  for (const l of text.split("\n")) {
+    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
+    if (s) {
+      let title = "a sensor";
+      try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
+      said.push(s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
+    } else if (w) said.push(cut(w[1], 160));
+    else if (l.startsWith("[the message board] ")) said.push("your post on the board");
+  }
+  return !said.length ? "Woken by its computer" : `Woken by ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
+}
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
 function dropped(u: UserEntry) {
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }

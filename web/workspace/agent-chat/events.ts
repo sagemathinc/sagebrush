@@ -91,7 +91,8 @@ export interface UserEntry {
   pos?: number;
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
-  marker?: "context-cleared" | "agent-switched";
+  //  ("woken": a message of its host's own, which a watch, a sensor or a schedule there made: what started the turn after it)
+  marker?: "context-cleared" | "agent-switched" | "woken";
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
   answers?: string;
 }
