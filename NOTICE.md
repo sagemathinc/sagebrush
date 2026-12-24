@@ -457,6 +457,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The linear algebra tutorial and docstring examples in
+`test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
+2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
+
 The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
 and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
 1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
@@ -1897,6 +1901,10 @@ its first version, so it is not covered: it is not ported unless she also
 gives permission. Nothing else in PSAGE is covered.
 
 ### LAPACK 3.12 (modified BSD)
+
+`src/runtime/scipy_qr.ts` implements single and double precision real and
+complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
+including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference

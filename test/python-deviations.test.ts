@@ -113,6 +113,24 @@ test("drawing an infinite hist bar adds no 'invalid value encountered in dot' wa
   assert.equal(run(prog(", histtype='step'")), "['overflow encountered in divide']");
 });
 
+test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix (SciPy 1.18.1's is not)", () => {
+  // (SciPy 1.18.1 prints 56.0: its product is [[20, 3], [63, 32.95]])
+  assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
+});
+
+test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
+  const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
+  assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])
+  for (const e of ["np.nanmedian(m)", "np.percentile(m, 50)", "np.quantile(m, 0.5)"]) assert.equal(of(e), "2.5"); // (NumPy 2.5.1: as median's)
+  assert.equal(of("np.linalg.vector_norm(m).round(9)"), "5.477225575"); // (NumPy 2.5.1: [1.0, 2.0, 3.0, 4.0])
+  assert.equal(of("np.vdot(m, m)"), "30"); // (NumPy 2.5.1: [[1]])
+  assert.equal(of("np.roll(m, 1)"), "[[4, 1], [2, 3]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
+  assert.equal(of("np.ediff1d(m)"), "[[1, 1, 1]]"); // (NumPy 2.5.1: [])
+  assert.equal(of("np.apply_along_axis(sum, 0, m)"), "[[4, 6]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
+  assert.equal(of("np.append(m, m)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
+  assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
+});
+
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
   const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
   // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
