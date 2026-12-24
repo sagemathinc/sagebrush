@@ -4600,9 +4600,10 @@ class PolynomialRing_ff_(_ParentMethods):
 
     def _gcd_is_monic(self):
         """Whether gcd and xgcd with a zero operand are monic: not in the
-        default dense rings, except over a prime field past a machine word."""
+        default dense rings over a finite field or Z/n, except over a prime
+        field past a machine word."""
         B = self._base
-        return (self._sparse or self._implementation is not None
+        return (self._sparse or self._implementation is not None or not isinstance(B, (IntegerModRing_, FiniteField_ext))
                 or isinstance(B, IntegerModRing_) and B._n >> 64 != 0 and B.is_field())
 
     def is_sparse(self):
@@ -5947,6 +5948,8 @@ class Polynomial_ff:
         if r1._ring is not R:
             R = r0._common_ring(r1)
             return R(r0).xgcd(R(r1))
+        if not r0 and not r1 and (R._sparse or not isinstance(B, (IntegerModRing_, FiniteField_ext))):
+            return R(0), R(0), R(0)
         if not R._gcd_is_monic():
             if not r0:
                 return r1, R(0), R(1)
