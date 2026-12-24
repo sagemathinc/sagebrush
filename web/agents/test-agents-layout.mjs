@@ -141,6 +141,25 @@ try {
     ok(`S-heads-${width}-same-gap`, near(seen.af.gap, seen.aF.gap), `at ${width} px with Agents folded, the gap between Agents and Files is the same with Files open or folded`, { open: seen.aF.gap, folded: seen.af.gap });
   }
 
+  // ---- the chat list over a narrow window: closed, nothing in it takes the keyboard or is read out (a touch screen's
+  //  always shown ⋯ neither); opened, all of it does; closed with the keyboard in it, that's on the button that opens it
+  for (const [ui, width] of [["next&chat", 390], ["next&chat", 640], ["classic", 390]]) {
+    await fresh(width, { query: `&ui=${ui}` });
+    // (each button and field in the list that takes the focus)
+    const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
+    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    await ev(`(document.activeElement?.blur(), true)`);
+    const shut = await takes(), shutRead = await read();
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
+    await sleep(400);
+    const open = await takes(), openRead = await read(), x = await ev(`document.querySelector("nav.side").getBoundingClientRect().x`);
+    await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`);
+    await sleep(400);
+    const on = await ev(`document.activeElement.id`), again = await takes();
+    ok(`S-shut-${ui.slice(0, 7)}-${width}`, shut.length === 0 && shutRead === 0 && again.length === 0, `at ${width} px the closed chat list takes no keyboard and isn't read out`, { shut, shutRead, again });
+    ok(`S-open-${ui.slice(0, 7)}-${width}`, open.length > 4 && openRead >= 2 && x === 0 && on === "menu", "…opened, all of it is there; closed again from in it, the focus is on the button that opens it", { open, openRead, x, on });
+  }
+
   // ---- the chat's scrollbar beside an open pane is the chat's, not the divider's (William, Dec 20: "if you click to drag
   //  the scrollbar you also switch to the move the divider mode"): the separator lies over the pane's side of the
   //  border, so a press on the chat's right edge reaches the chat's scroller, and a drag there scrolls it

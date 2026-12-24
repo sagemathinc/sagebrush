@@ -173,6 +173,13 @@ export function mountSideToggle() {
   try { if (localStorage.getItem(SIDE_KEY) === "1") document.body.classList.add("side-hidden"); } catch {}
   $("#sidetoggle").onclick = () => { if (document.body.classList.contains("nav-open")) document.body.classList.remove("nav-open"); else set(true); };
   $("#menu").onclick = () => { if (hidden()) set(false); else document.body.classList.toggle("nav-open"); };
+  // (closed over a narrow window, by whatever closes it, with the keyboard in it: on the button that opens it again, as
+  //  what's in it is hidden)
+  const nav = $("nav.side");
+  new MutationObserver(() => {
+    if (document.body.classList.contains("nav-open") || !nav.contains(document.activeElement) || getComputedStyle(nav).position !== "fixed") return;
+    [...document.querySelectorAll<HTMLElement>(".sb-side-toggle")].find((b) => !nav.contains(b) && b.getClientRects().length)?.focus();
+  }).observe(document.body, { attributeFilter: ["class"] });
   addEventListener("keydown", (ev) => {
     if (ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "b") return;
     if ((ev.target as HTMLElement | null)?.closest?.("[contenteditable=''],[contenteditable='true']")) return;
