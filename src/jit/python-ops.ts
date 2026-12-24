@@ -383,7 +383,7 @@ export function median(c: Ctx, a: NDArray, inplace: boolean): number {
   if (n % 2) return hi;
   let lo = buf[0];
   for (let i = 1; i < h; i++) lo = Math.max(lo, buf[i]);
-  return lo === 0 ? bail("zero median element") : (hi + lo) / 2;
+  return lo === 0 ? bail("zero median element") : (hi + lo) - (hi + lo) === 0 ? (hi + lo) / 2 : bail("a median that is not finite");
 }
 function select(ctx: Ctx, buf: Float64Array, lo: number, hi: number, k: number): void {
   while (hi > lo) {

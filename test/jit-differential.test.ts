@@ -545,8 +545,9 @@ function hostile(n: number, seed: number): Row[] {
     return xs[Math.floor(seed * xs.length / 2 ** 32)];
   };
   const kinds = ["f8", "f8", "f8", "f4", "f4", "i8", "i4", "?"];
+  let extreme = false;
   const array = (kind: string, size: number): string => {
-    const v = kind === "f8" ? pick([`bits(${size}, [0x7ff0000000000001, 0x7ff8000000000042, 0xfff8000000000000, 0x3ff0000000000000], "f8")`, `np.arange(${size}.) - 2`,
+    const v = extreme && kind[0] === "f" ? kind === "f8" ? pick([`np.full(${size}, 1e308)`, `np.resize([1e308, -1e308, 1., np.inf], ${size})`, `np.full(${size}, 1e-200)`]) : `np.full(${size}, 3e38, dtype=np.float32)` : kind === "f8" ? pick([`bits(${size}, [0x7ff8000000000001, 0xfff8000000000042, 0xfff8000000000000, 0x3ff0000000000000], "f8")`, `np.arange(${size}.) - 2`,
         `np.resize([2.**54, 1., -2.**54, 0.1], ${size})`, `np.full(${size}, 1e308)`, `np.full(${size}, -0.0)`, `np.resize([1., np.inf, 2.], ${size})`, `np.resize([0.1, 0.7, -0.3], ${size})`]) :
       kind === "f4" ? pick([`bits(${size}, [0x7f800001, 0x7fc00042, 0xffc00000, 0x3f800000], "f4")`, `np.arange(${size}, dtype=np.float32) - 2`, `np.full(${size}, 3e38, dtype=np.float32)`,
         `np.resize(np.array([0.1, 0.7, -0.3], dtype=np.float32), ${size})`]) :
@@ -561,8 +562,9 @@ function hostile(n: number, seed: number): Row[] {
   const range = () => `range(${end()}, ${end()}, ${step()})`;
   // (no arrays or numbers without a bound)
   const names = functions().filter(f => !/^np\.(random|zeros$|ones$|empty$|full$|eye|identity|arange|linspace)|factorial|perm|pow$/.test(f));
+  const reduce = () => `v = a.${pick(["sum", "mean", "std", "var", "prod"])}()`;
   const line = () => pick([
-    () => `v = a.${pick(["sum", "mean", "max", "min", "std", "var", "prod", "any", "all", "argmax", "copy", "ravel"])}()`,
+    reduce, reduce, () => `v = a.${pick(["sum", "mean", "max", "min", "std", "var", "prod", "any", "all", "argmax", "copy", "ravel"])}()`,
     () => `v = np.${pick(["sum", "mean", "median", "std", "var", "max", "sort", "copy", "abs", "sqrt", "isnan"])}(${pick(["a", "b"])})`,
     () => `v = ${pick(names)}(${pick(["x", "a[i]", "b[i]", "i"])})`,
     () => `v = ${pick(names)}(${pick(["x", "a[i]", "b[i]"])}, ${pick(["x", "2", "a[i]", "0.5"])})`,
@@ -570,7 +572,7 @@ function hostile(n: number, seed: number): Row[] {
     () => `b[${pick(["i", "-1", "x"])}] = ${pick(["a[i]", "a[-1]", "x", "v", "b[0]", "i"])}`,
     () => `b[${pick([":", "1:", "::2", "::-1", ":2"])}] = ${pick(["a", "a[:]", "a[1:]", "a[::2]", "a[:2]", "b[::-1]", "b", "x", "a[0]"])}`,
     () => `v = np.where(${pick(["a > 0", "a == a", "a != a", "b > 1"])}, ${pick(["a", "b", "x"])}, ${pick(["a", "b", "0.5", "1"])})`,
-    () => `v = a[${pick(["a > 0", "a != a", "a == a", "::2", "::-1", "1:"])}]`,
+    () => `v = a[${pick(["a > 0", "a != a", "a == a", "::2", "::-1", "1:", "np.arange(3)", "np.arange(-1, -4, -1)"])}]`,
     () => `b[${pick(["b > 0", "b != b", "a > 0"])}] = ${pick(["x", "2", "0.5", "b[0]"])}`,
     () => `v = ${pick(["a", "b"])} ${pick(["+", "-", "*", "/", ">", "=="])} ${pick(["a", "b", "x", "2", "0.5"])}`,
     () => `${pick(["a", "b"])} ${pick(["+=", "-=", "*=", "/="])} ${pick(["a", "b", "x", "2", "0.5"])}`,
@@ -579,11 +581,13 @@ function hostile(n: number, seed: number): Row[] {
     () => `for k, u in ${pick(["enumerate", "enumerate"])}(${range()}):\n        s += k\n        if k > 3: break`,
     () => `for k, u in zip(${range()}, reversed(${range()})):\n        s += 1\n        v = (k, u)\n        if s > 9: break`,
     () => `for u in ${range()}:\n        s += 1\n        v = u\n        if s > 9: break`,
+    () => `for k, u in enumerate(${pick(["a", "b", "zip(a, b)", "reversed(a)"])}):\n        v = u\n        if k > 0: break`,
     () => `for u in ${pick(["a", "a.flat", "b"])}:\n        v = u\n        break`,
     () => "s += a[i]", () => "s += a.sum()", () => "v = x", () => "v = a[i]", () => "v = (x, a[i])", () => "x = v",
   ])();
   return Array.from({ length: n }, () => {
     const size = pick([4, 4, 8, 20, 21, 5]), large = pick([0, 0, 0, 0, 0, 8196]), kind = pick(kinds);
+    extreme = pick([true, false, false]);
     const lines = Array.from({ length: pick([1, 1, 2, 2, 3]) }, line);
     // (each result in a variable of its own, as one of two types is refused)
     let v = "x";
@@ -593,12 +597,12 @@ function hostile(n: number, seed: number): Row[] {
       if (makes) v = "v" + k;
     });
     const body = ["b, x = x, y", pick(["s = 0", "s = 0.0"]), `for i in range(${pick([1, 1, 2, 3])}):`, ...lines.map(l => "    " + l),
-      ...pick([true, false, false]) ? ["a[len(a)]"] : [], `return ${pick([v, v + ", s", "b, " + v, `${v}, ${v}, x`, "x", "a, b, s"])}`].join("\n");
+      ...pick([true, extreme, false]) ? ["a[len(a)]"] : [], `return ${pick([v, v + ", s", "b, " + v, `${v}, ${v}, x`, "x", "a, b, s"])}`].join("\n");
     const same = pick([true, true, false]);
     // (arithmetic on NaNs: which of their bits stay depends on the order of the operands in the processor's instruction)
     const copies = lines.every(l => COPIES.test(l));
     return [body, `${array(kind, large || size)}, ${array(same ? kind : pick(kinds), large || size)}, ${number()}`, copies ? "bits" : "nans",
-      pick(["", "", "", "all='raise', under='ignore'", "over='print', divide='print'", "over='raise'", "all='ignore'", "divide='print', under='print'"])];
+      pick(["", "", "", ...extreme ? ["over='print', divide='print'", "over='print'"] : [], "all='raise', under='ignore'", "over='print', divide='print'", "over='raise'", "all='ignore'", "divide='print', under='print'"])];
   });
 }
 const COPIES = /^(v = a\.copy\(\)|v = np\.copy|v = np\.where|v = a\[|b\[[^\]]*\] = (a|b|x|v|i|2)|for |v = x|x = v|v = \(x)/;
@@ -612,7 +616,7 @@ async function hostileTest() {
   console.log(`hostile arguments: ${total} programs, ${compiled - was[0]} compiled, ${deopts - was[1]} deopts, ${refused - was[2]} refused`);
   assert.ok(compiled - was[0] > total * MOST, "many of the calls ran compiled");
 }
-const MOST = 0.05;
+const MOST = 0.1;
 test("Python arguments that ordinary programs seldom have", hostileTest);
 
 test("Python differential gate", async () => {

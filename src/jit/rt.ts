@@ -103,6 +103,7 @@ export const LOG_LIMIT = 65536;
  * call were undone later.
  */
 export function asked<T>(f: () => T): T {
+  if (NS.prints()) return bail("np.errstate that prints");
   const w = R.importModule("warnings"), warn = w.warn;
   w.warn = STOP;
   try { return f(); } finally { w.warn = warn; }
