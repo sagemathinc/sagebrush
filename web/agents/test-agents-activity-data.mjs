@@ -76,11 +76,17 @@ ok(written("// a\u2028b\u2029").filter((x) => x.hidden).length === 2 && written(
   const most = (a, b) => { const memo = new Map(), go = (i, j) => { if (i === a.length || j === b.length) return 0; const k = i * 99 + j; if (!memo.has(k)) memo.set(k, a[i] === b[j] ? 1 + go(i + 1, j + 1) : Math.max(go(i + 1, j), go(i, j + 1))); return memo.get(k); }; return go(0, 0); };
   let wrong = null;
   for (let i = 0; i < 3000 && !wrong; i++) {
-    const a = few(9), b = few(9), d = lineDiff(a, b), big = lineDiff(a, b, 0);
-    if (side(d, "-") !== a || side(d, "+") !== b || side(big, "-") !== a || side(big, "+") !== b || d.filter((x) => x.op === " ").length !== most(a.split("\n"), b.split("\n"))) wrong = [a, b, d];
+    const a = few(9), b = few(9), d = lineDiff(a, b), big = lineDiff(a, b, 0), parts = lineDiff(a, b, 0, { maxD: 0, budget: 1e6 });
+    if (side(d, "-") !== a || side(d, "+") !== b || side(big, "-") !== a || side(big, "+") !== b || side(parts, "-") !== a || side(parts, "+") !== b || big.filter((x) => x.op === " ").length !== d.filter((x) => x.op === " ").length || d.filter((x) => x.op === " ").length !== most(a.split("\n"), b.split("\n"))) wrong = [a, b, d];
     if (folded(d).reduce((n, x) => n + ("same" in x ? x.same : 1), 0) !== d.length) wrong = [a, b, folded(d)];
   }
   ok(!wrong, "both texts can be read out of what changes, with the fewest lines changed", wrong);
+  // (long ones: what stays is counted, not said to change)
+  const count = (d) => [" ", "-", "+"].map((op) => d.filter((x) => x.op === op).length).join();
+  const far = (n) => `echo ${n}\n${"#x\n".repeat(2000)}echo ${n}`;
+  ok(count(lineDiff(far(1), far(2))) === "2000,2,2", "a line changed at each end of a long script: those between stay", count(lineDiff(far(1), far(2))));
+  const every = (w) => Array.from({ length: 5000 }, (_, i) => (i % 2 ? `stays ${i}` : `${w} ${i % 7}`)).join("\n"), t0 = Date.now(), many = lineDiff(every("old"), every("new")), took = Date.now() - t0;
+  ok(count(many) === "2500,2500,2500" && took < 5000, "every other line of a long one changed: the others stay", [count(many), took]);
   const long = Array.from({ length: 40 }, (_, i) => `l${i}`), f = folded(lineDiff(long.join("\n"), long.with(20, "new").join("\n")));
   ok(JSON.stringify(f.map((x) => x.same ?? x.op)) === JSON.stringify([17, " ", " ", " ", "-", "+", " ", " ", " ", 16]), "the lines that stay are counted, but for three around a change", f);
 }

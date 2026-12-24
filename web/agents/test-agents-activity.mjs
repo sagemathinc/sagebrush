@@ -189,8 +189,34 @@ try {
   await press(`read ${ID}/${ping}`);
   ok("A-changes", await has(D + ".act-ask.open", /What changes, against the version you approved[^]*What for\s+Says how the night went\. → nothing[^]*The whole script, 1 line/) && await ev(`document.querySelectorAll("dialog.win .act-diff del").length === 2 && document.querySelector("dialog.win .act-diff ins")?.textContent === "+ echo two\\n"`), "what it changes, its fields and its lines, over the whole of it", await body());
   await shot("changes");
+  // (its line opened under it: what was approved, beside what changes; and once the new one is approved, that one)
+  const pre = D + ".act-more pre", sums = `document.querySelectorAll("dialog.win .act-ask.open .act-diff del").length`;
+  if (!(await ev(`!!document.querySelector(${JSON.stringify(D + ".act-more")})`))) await press(`row ${ID}/${ping}`);
+  ok("A-changes-stay", await ev(`${sums} === 2`), "a line opened: the review keeps its comparison", await body());
+  await press(`spec ${ID}/${ping}`); await has(pre, /touch/);
+  ok("A-changes-both", await ev(`${sums} === 2`) && /touch/.test(await text(pre)), "the script shown too: both", await body());
   gone.add("sensor.approved"); await press("shut"); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /The whole script, 1 line/); await sleep(300);
   ok("A-changes-older", await ev(`![...document.querySelector("dialog.win .act-ask.open").childNodes].some((x) => x.nodeType === 3) && !/What changes/.test(document.querySelector("dialog.win .act-ask.open").innerText)`), "a computer that can't say what was approved: the proposal alone", await body()); gone.clear();
+  // (what one that's paused, or a prompt, changes: in words only, never an empty part)
+  const loose = `[...document.querySelector("dialog.win .act-ask.open").childNodes].some((x) => x.nodeType === 3)`, OLD = { kind: "script", title: "Night report", purpose: "Says how the night went.", language: "sh", script: "touch \"$HOME/../changed\"\necho '{\"wake\": true, \"summary\": \"fine\"}'" };
+  const review = async (x, re) => { await propose(nightly, x, ping); await said(/Review it again/, 3000); await press(`read ${ID}/${ping}`); return (await has(D + ".act-ask.open", re)) && !(await ev(loose)); };
+  await press("shut");
+  ok("A-only-script", await review({ ...OLD, script: "echo three" }, /What changes, against/) && await ev(`!document.querySelector("dialog.win .act-ask.open .act-cap + dl")`), "only its lines change: only they are said to", await body());
+  await press("shut");
+  ok("A-only-title", await review({ ...OLD, title: "Night words" }, /What changes, against[^]*Title\s+Night report → Night words/) && await ev(`!document.querySelector("dialog.win .act-ask.open .act-diff")`), "only its title", await body());
+  await press("shut");
+  ok("A-nothing", await review(OLD, /It's the same as the version you approved\./), "nothing", await body());
+  await press("shut");
+  ok("A-kind", await review({ kind: "prompt", title: "Night report", prompt: OLD.script }, /Kind\s+script → prompt\s+What for\s+Says how the night went\. → nothing\s+Language\s+sh → nothing\s+Time limit\s+\d+ s → nothing/), "a script that becomes a prompt: what goes with it is said", await body());
+  // (approved on another device while the approved one is being read)
+  await press("shut"); await review({ ...OLD, script: "echo four" }, /What changes/);
+  if (!/touch/.test(await text(pre))) await press(`spec ${ID}/${ping}`);
+  const four = (await verb(c1, "sensor.pending")).proposals.find((x) => x.id === ping).sha;
+  await verb(c1, "sensor.approve", { id: ping, sha: four });
+  ok("A-script-new", await has(pre, /^echo four\s*$/), "another version approved elsewhere: the script shown is that one", await text(D));
+  await propose(nightly, OLD, ping); await press(`read ${ID}/${ping}`); await has(D + ".act-ask.open", /What changes/); await press("yes");
+  ok("A-script-again", await said(/Approved “Night report”/) && await has(pre, /touch/), "and approved here", await text(D));
+  await propose(nightly, { ...OLD, script: "echo two" }, ping);
   await press("no");
   ok("A-declined", await said(/The version you approved before stays\./) && (await verb(c1, "sensor.list")).items.some((i) => i.id === ping && i.state === "active"), "declined: the approved one runs on", await text(D));
   await press(`ask ${ID}/${ping}`);
