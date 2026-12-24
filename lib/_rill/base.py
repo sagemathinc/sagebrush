@@ -1726,8 +1726,6 @@ def cat(sess, call, args):
             from .conns import _option
             _option("cat", name, v)
             append = v.data[0]
-    # (max() then writes a number under the options as they are, after cat() of nothing too: vec/test_84 text-after-cat)
-    sess.printed_options = {(sess.options["digits"], sess.options["scipen"])}
     with _cat_reservation(args, sep, sess.options["scipen"]):
         out = _cat(sess, args, sep)
         if target is MISSING:
@@ -1735,6 +1733,9 @@ def cat(sess, call, args):
         else:
             from .conns import output
             output(sess, call, target, out, append)
+    # (max() then writes a number under the options as they are, after cat() of nothing too, not after one whose file
+    # couldn't be opened: vec/test_84 text-after-cat)
+    sess.printed_options = {(sess.options["digits"], sess.options["scipen"])}
     sess.visible = False
     return NULL
 

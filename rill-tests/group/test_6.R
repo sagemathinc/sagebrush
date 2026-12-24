@@ -386,3 +386,23 @@ f <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessa
 a <- data.frame(y = 1:4, y = 5:8, g = c(1, 1, 2, 2), check.names = FALSE); f(aggregate(y ~ ., a, sum))
 f(aggregate(y ~ ., cbind(a, h = c(1, 2, 1, 2)), sum)); f(aggregate(y ~ ., a[c(3, 1, 2)], sum)); f(aggregate(y ~ ., a[c(1, 3, 2)], sum))
 b <- a[c(1, 2, 3, 3)]; names(b) <- c("y", "y", "g", "g"); f(aggregate(y ~ ., b, sum)); f(aggregate(log(y) ~ ., b, sum)); f(aggregate(g ~ ., a, sum))
+#-- fun-with-a-missing-argument
+f <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+a <- function(...) f(aggregate(c(5, 6), list(c(1, 2)), ...)$x); r <- function(v) { cat("run\n"); v }
+a(dbinom, r(2)); a(pbinom, r(2)); a(qbinom, r(2)); a(df, r(2)); a(pf, r("a")); a(qf, r(2)); a(substr, r(1)); a(append, k = r(2))
+#-- fun-with-an-argument-too-many
+f <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+a <- function(...) f(aggregate(c(5, 6), list(c(1, 2)), ...)$x); r <- function(v) { cat("run\n"); v }
+a(isTRUE, r(2)); a(which.max, k = r("a")); a(is.data.frame, r(2)); a(cos, r(2)); a(unlist, k = r("a"))
+#-- fun-gsub-with-another-argument
+aggregate(c(5, 6), list(c(1, 2)), gsub, "a")
+#-- fun-vapply-with-another-argument
+aggregate(c(5, 6), list(c(1, 2)), vapply, "a")
+#-- fun-evalq-with-another-argument
+aggregate(c(5, 6), list(c(1, 2)), evalq, 2)
+#-- fun-attr-with-another-argument
+aggregate(c(5, 6), list(c(1, 2)), attr, a = 1)
+#-- fun-cbind-with-another-argument
+aggregate(c(5, 6), list(c(1, 2)), cbind, 1, 2)
+#-- fun-with-two-arguments-too-many
+aggregate(c(5, 6), list(c(1, 2)), is.element, 1, 2)

@@ -5689,6 +5689,32 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
 });
 
 // FUNs that read their arguments as written, or need more than a group's values: refused, never a wrong value
+// every function's name as FUN, alone and with other arguments: R's own error, a value or a refusal, never one of
+// Python's
+test("aggregate() with each function's name as FUN ends in no error of Python's", () => {
+  // (in a folder of its own: some of them draw, into Rplots.pdf)
+  const dir = mkdtempSync(join(tmpdir(), "rill-funs-"));
+  const got = py(`
+import json
+import _rill
+from _rill.eval import Session
+names = sorted(Session(lambda t: None, lambda t: None).builtins)
+out = []
+for name in names:
+    if name in ("q", "quit", "Sys.sleep"):
+        continue
+    for extra in ["", ", 1", ", a = 1", ', "a", TRUE', ", x = 1", ', c("a", "b"), 1, 1']:
+        src = "aggregate(c(5, 6), list(c(1, 2)), %s%s)" % (json.dumps(name), extra)
+        try:
+            _rill.run_cases([["x", src]])
+        except Exception as err:
+            out.append([src, repr(err)[:200]])
+print(json.dumps(out))
+`, dir);
+  rmSync(dir, { recursive: true });
+  assert.deepEqual(got, []);
+});
+
 test("aggregate() refuses the functions its lists name", () => {
   const got = py(`
 import json

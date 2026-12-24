@@ -80,3 +80,7 @@ options(digits = 3); writeLines("a"); writeLines(max(character(0), pi))
 #-- text-that-does-not-matter
 options(digits = 3); max("a", 1.2345); min("0", 1.2345); max("1.3", 1.2345)
 str(1.5); max(c("a", "b"), 1.2345)
+#-- text-after-a-cat-that-failed
+o <- function() { options(digits = 7, scipen = 0); print(1); options(digits = 3) }
+w <- function() writeLines(max(character(0), pi))
+o(); r <- tryCatch(suppressWarnings(cat("a\n", file = "/nosuchdir/f")), error = function(e) "failed"); w(); cat(r, "\n"); w()

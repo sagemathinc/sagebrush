@@ -1629,6 +1629,41 @@
    "class": "not-implemented",
    "reason": "a FUN that evaluates its argument as written (B)",
    "sha256": "5856c721f39eab5dd92ec3bb1e1de0320e0c207ddd4a0f6a28a2113e9db9bf8d"
+  },
+  "rill-tests/group/test_6.R#fun-gsub-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate() with a FUN that lacks an argument besides those given (B)",
+   "sha256": "05e6466cb7c9d29dddf8852789643f50f17baa1ec9129d71802639c92e0905bc"
+  },
+  "rill-tests/group/test_6.R#fun-vapply-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate() with a FUN that lacks an argument besides those given (B)",
+   "sha256": "312e27400b1a8307d5d879e4eabf035ac660d02402a95f91cb58350786c04125"
+  },
+  "rill-tests/group/test_6.R#fun-evalq-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = evalq) with other arguments (B)",
+   "sha256": "157c5258ab227dd103b152ade658c311833d1dfa8be4c62999ff9d1fa3aa722a"
+  },
+  "rill-tests/group/test_6.R#fun-attr-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = attr) with other arguments (B)",
+   "sha256": "384a975af942151c7b7860ace40323d1467b5e90674b1eefdae2be6fc90b09ef"
+  },
+  "rill-tests/group/test_6.R#fun-cbind-with-another-argument": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN gives several values (B)",
+   "sha256": "1bb089003215f7bb4d28802dec710e2323b9e423a52a654443e6de464a2fb7e5"
+  },
+  "rill-tests/group/test_6.R#fun-with-two-arguments-too-many": {
+   "class": "not-implemented",
+   "reason": "aggregate() with several arguments of which FUN has no place for one (B)",
+   "sha256": "96fc1cbefe1b5299045acaf58740dfc6a96733060e77446c5f20b4484fc54090"
+  },
+  "rill-tests/vec/test_84.R#text-after-a-cat-that-failed": {
+   "class": "not-implemented",
+   "reason": "max() of a string and a number after options() without a print (B)",
+   "sha256": "17c4d20f533f171ea1bd159dba741ed070e854b0db9d088294de5b348ab5fd1c"
   }
  },
  "format": 1

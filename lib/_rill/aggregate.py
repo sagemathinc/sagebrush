@@ -43,6 +43,11 @@ _LANGUAGE = set("""rm bquote with outer %o% aggregate Exec callCC conditionCall 
     suppressPackageStartupMessages suppressWarnings warningCondition""".split())
 # builtins that need a second argument: refused without extra ones
 _TWO_ARGUMENTS = set("Reduce apply attr do.call eapply lapply sapply sweep vapply".split())
+# builtins that look at their arguments as written, or bind columns: refused with extra ones
+_ALONE = {"attr", "cbind", "cbind.data.frame", "data.frame", "delayedAssign", "evalq", "rbind", "rbind.data.frame"}
+# FUNs that R evaluates every argument given for before the error that another is missing: refused then for any other,
+# whose order is its own (gsub() evaluates none, vapply()'s error is about FUN; fun-with-a-missing-argument)
+_RUNS_GIVEN = set("append dbinom df pbinom pf qbinom qf substr".split())
 # operators R calls with the group's values alone, where each needs another operand (R: an argument error): refused
 _OPERANDS = {"!=", "$", "$<-", "%%", "%*%", "%/%", "%in%", "&", "*", "/", ":", "<", "<=", "==", ">", ">=", "[<-",
              "[[", "[[<-", "^", "names<-", "dim<-", "dimnames<-", "|"}
@@ -416,11 +421,23 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
         return []
     if name in _TWO_ARGUMENTS and not extra:
         raise NotSupported("aggregate(FUN = %s) without its other arguments" % name)
+    if name in _ALONE and extra:
+        raise NotSupported("aggregate(FUN = %s) with other arguments" % name)
     f = sess.function(name, None)
     sig = sess.formals.get(name)
     xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
     fun_call = Lang(sym("FUN"), [(None, xi), (None, sym("..."))])
     as_call = MadeCall(sym(name), fun_call.args)
+    if sig is not None and extra:
+        # (before the error that some have no place R evaluates those alone: fun-with-an-argument-too-many)
+        try:
+            given = match(Lang(sym(name), [(None, xi)] + extra), sig, name)
+        except RError:
+            if len(extra) > 1:
+                raise NotSupported("aggregate(FUN = %s) with these arguments" % name)
+            given = getattr(sig, "required", ())
+        if name not in _RUNS_GIVEN and any(r not in given for r in getattr(sig, "required", ())):
+            raise NotSupported("aggregate(FUN = %s) without all its arguments" % name)
     if name != "warning":
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
