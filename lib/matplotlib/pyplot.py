@@ -10223,10 +10223,10 @@ def _activate(f, num=None):
     _aside[0] = False
 
 
-def figure(num=None, figsize=None, dpi=None, facecolor=None, **kw):
+def figure(num=None, figsize=None, dpi=None, facecolor=None, *, clear=False, **kw):
     """A new figure, or with num= the one of that number or label, made current (as matplotlib's); clear=True empties
     it."""
-    clear, label, given_num = kw.pop("clear", False), "", num
+    label, given_num = "", num
     if num is not None:
         from matplotlib._figures import find
         num, label, f = find(num, any(v is not None for v in (figsize, dpi, facecolor, kw.get("edgecolor")))
