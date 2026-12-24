@@ -133,10 +133,10 @@ self.onmessage = async (e: MessageEvent) => {
     // (a table the text didn't declare, in an \input or made by a macro: its chunk first, and the inputs settled again with
     //  its cells read, as a \cite in one adds its entry to the .bbl and an overlay command asks for beamer)
     if (r.needTables && await loadTables().then(() => true, () => false)) r = settle(false);
-    const cited = hasBib ? JSON.stringify(r.cites?.keys) : "";
+    const cited = hasBib ? JSON.stringify(r.cites) : "";
     // (beamer's, PythonTeX's, exam's, the figures' and the math fix-ups' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
-    r = await withChunks(r, {
+    const chunks = (x: any) => withChunks(x, {
       beamer: loadBeamer,
       frontmatter: loadFrontmatter,
       pythontex: loadPythontex,
@@ -153,8 +153,10 @@ self.onmessage = async (e: MessageEvent) => {
       sageshow: loadSageShow,
       refnames: loadRefNames,
     }, () => eng.update(text, opts));
-    // (a \cite a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it)
-    if (hasBib && JSON.stringify(r.cites?.keys) !== cited) r = settle(false);
+    r = await chunks(r);
+    // (a \cite or \nocite{*} a chunk's render brought, in a table or a text a PythonTeX result makes, or natbib's style: the .bbl made again with it, then the
+    //  chunks its new entry needs (a journal's name, a formula's fix-ups); this render has no notice of a chunk that failed: said again here)
+    if (hasBib && JSON.stringify(r.cites) !== cited) r = await chunks(settle(false));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
