@@ -14,6 +14,7 @@ import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { icon } from "../../workspace/icons";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -257,7 +258,7 @@ export function renderSidebar() {
       a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
       longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     }
-    if (t.pinned) wrap.append(Object.assign(document.createElement("span"), { className: "tpin", textContent: "📌", title: "Pinned" }));
+    if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); wrap.append(pin); }
     wrap.prepend(a);
     wrap.append(more);
     list.append(wrap);

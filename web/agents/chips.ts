@@ -7,6 +7,7 @@
 // of markup from the message.
 import { BROWSER_PLACE, format, type Address } from "../workspace/address";
 import { CLOUD, findAddresses, parseKnown } from "../workspace/address-text";
+import { fileIcon, icon } from "../workspace/icons";
 
 export type ChipPlaces = {
   known(place: string): boolean;
@@ -44,7 +45,9 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
   c.setAttribute("role", "link");
   c.tabIndex = 0;
   const name = a.path.split("/").pop() || "/";
-  c.append(el("span", "chip-ic", a.place === CLOUD ? "☁" : /\.ipynb$/i.test(name) ? "📓" : "📄"), el("b", "chip-name", name));
+  const ic = el("span", "chip-ic");
+  ic.append(icon(a.place === CLOUD ? "cloud" : fileIcon(name)));
+  c.append(ic, el("b", "chip-name", name));
   if (a.lines) c.append(el("span", "chip-lines", `:${a.lines[0]}${a.lines[1] !== a.lines[0] ? `-${a.lines[1]}` : ""}`));
   c.append(el("span", "chip-place", p.label(a.place)), el("span", "chip-dir", folderText(a, p)));
   if (!unbadged(a.place)) c.append(el("span", "chip-badge"));
