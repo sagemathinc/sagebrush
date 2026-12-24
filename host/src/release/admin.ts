@@ -116,7 +116,7 @@ export function startAdmin(o: AdminOptions) {
     if (to === o.version && !r.install) return { ok: false, error: `${to} is the version running` };
     const what = to === o.version ? `restarting ${to}` : `${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to}`;
     // (messages are refused only from here on: not while it waits for notebooks, which may be long)
-    let paused = false;
+    let paused = false, hurry = when === "now";
     const pause = () => {
       if (paused) return;
       paused = true;
@@ -124,22 +124,32 @@ export function startAdmin(o: AdminOptions) {
       log(`[upgrade] ${what}: no new messages; ${o.chats.busy()} turn(s) running`);
       changed();
     };
+    // (a notebook given something to run while the last turns end is waited for as the others are: messages are taken
+    //  again meanwhile. Not once "now" is asked for)
     const until = Date.now() + (o.notebooksMs ?? NOTEBOOKS_MS);
+    const held = () => (!hurry && Date.now() < until ? notebooks() : 0);
     const busy = () => {
-      if (!paused && notebooks() && Date.now() < until) return notebooks();
-      pause();
-      return o.chats.busy();
+      const n = held();
+      if (!n) { pause(); return o.chats.busy(); }
+      if (paused) { paused = false; o.chats.paused = null; log(`[upgrade] ${what}: a notebook has variables again: waiting for it, and messages are taken`); changed(); }
+      return n;
     };
     log(`[upgrade] ${what} (${when})${when === "idle" && notebooks() ? `: waiting for ${notebooks()} notebook(s) that hold variables, at most a day` : ""}`);
     if (when === "now") pause();
     const drain = new Drain({ busy, when, interrupt: () => o.chats.interruptAll() });
-    upgrading = { drain, to, rollback: !!r.rollback, pause };
+    upgrading = { drain, to, rollback: !!r.rollback, pause: () => { hurry = true; pause(); } };
     // (the target kept while the turns drain: a newer download meanwhile doesn't prune it)
     o.updater?.hold?.(to);
     const over = () => { o.updater?.unhold?.(to); upgrading = null; o.chats.paused = null; changed(); };
     changed();
     // (a moment first, even when there's nothing to wait for: the caller gets its answer before the host exits)
-    void drain.wait().then((res) => new Promise<typeof res>((ok) => setTimeout(() => ok(res), 250))).then((res) => {
+    // (and looked at again after it: what follows, to the exit, leaves no gap for a notebook's run)
+    const drained = async () => {
+      let res = await drain.wait();
+      do { await new Promise((ok) => setTimeout(ok, 250)); if (drain.isCancelled) res = "cancelled"; } while (res !== "cancelled" && !hurry && busy());
+      return res;
+    };
+    void drained().then((res) => {
       if (res === "cancelled" || upgrading?.drain !== drain) { o.updater?.unhold?.(to); return; }
       // (checked once more just before the switch: its signer still accepted, its manifest still valid)
       // (an installed one was checked by install.sh, or is the person's own choice)

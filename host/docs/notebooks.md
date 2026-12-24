@@ -43,8 +43,9 @@ A notebook is saved with `fs.write` and its etag, like any file.
   latest 8 MiB of its messages. Past that the oldest output goes first, and where each run began and ended is kept.
 - At most 4 run from one page and 12 on a host. At 12, the oldest one with no page open ends to make room, and its
   device is told so when it comes back.
-- It ends at once, with what it started, when the notebook is closed and when the host stops. A host that was killed
-  ends what it left at its next start.
+- It ends at once, with what it started, when the notebook is closed and when the host stops, and also when its server
+  doesn't take a message, so no run is lost without a word. A host that was killed ends what it left at its next start,
+  and never another running host's.
 - An upgrade "when idle" waits up to a day for notebooks that were given something to run, and messages are still taken
-  meanwhile. `host.status` says how many there are (`notebooks`), so the person can choose to restart now and lose their
+  meanwhile. One given something to run while the last turns end is waited for too. `host.status` says how many there are (`notebooks`), so the person can choose to restart now and lose their
   variables.
