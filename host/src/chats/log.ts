@@ -27,6 +27,8 @@ export type ChatMeta = {
   /** what its agent last asked the person, as a host before questions had ids kept it (questions.ts works them out from
    *  the log instead): read, never written */
   asking?: string;
+  /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
+  key?: string;
 };
 
 export const LOG_FORMAT = 1;
