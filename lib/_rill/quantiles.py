@@ -37,8 +37,7 @@ PICKING_TYPES = (1, 3)
 ROUNDING_GUARD = 4 * sys.float_info.epsilon  # [6]
 OUTSIDE_ALLOWED = 2.2e-14                    # [15]
 SMALLEST_NAMED = 1e-10                       # [33]
-MOST_DIGITS = 15                             # [35]
-UNSETTLED_SPACINGS = 4                       # [51]
+MOST_DIGITS = 50                             # [64]
 
 
 # Ranks and weights
@@ -47,46 +46,84 @@ def _guard_for(type):
     return 0.0 if type == 7 else ROUNDING_GUARD  # [6]
 
 
-def _whole_rank(position, fuzz):
-    """The whole number that `position` stands for, or None. [5]"""
-    as_double = Fraction(float(position))
-    whole = round(as_double)
-    return whole if abs(as_double - whole) <= Fraction(fuzz) else None
+def _at_whole(rank, type):
+    """The page's rule where the position is the whole number `rank`."""
+    if type == 2:
+        return [(rank, HALF), (rank + 1, HALF)]  # [8]
+    if type == 3:
+        return [(rank + rank % 2, Fraction(1))]  # [9]
+    return [(rank, Fraction(1))]  # [7] [10]
 
 
-def _refuse_beside_jump(position, product, fuzz):
-    """Types 1 to 3: no answer where rounding alone could decide. [51]"""
-    as_double = Fraction(float(position))
-    whole = round(as_double)
-    distance = abs(as_double - whole)
-    spacing = Fraction(math.ulp(max(float(product), float(whole))))
-    if distance and (distance == fuzz
-                     or fuzz < distance <= UNSETTLED_SPACINGS * spacing):
-        raise NotSupported("a quantile of type 1, 2 or 3 for a probability "
-                           "within rounding error of a jump")
-
-
-def _ranks(n, p, type, fuzz):
-    """The quantile as [(rank, weight), ...]; weights are exact, sum 1. [2]"""
-    a, b = KNOTS[type]
-    position = a + (n + b) * Fraction(p)  # [3]
+def _between(position, type):
+    """The page's rule where the position isn't whole."""
+    below = math.floor(position)
     if type <= 3:
-        _refuse_beside_jump(position, n * Fraction(p), fuzz)
-    whole = _whole_rank(position, fuzz)
-    if whole is None:
-        below = math.floor(position)
-        if type <= 3:
-            shares = [(below + 1, Fraction(1))]  # [7] [8] [9]
-        else:
-            part = position - below  # [10]
-            shares = [(below, 1 - part), (below + 1, part)]
-    elif type == 2:
-        shares = [(whole, HALF), (whole + 1, HALF)]  # [8]
-    elif type == 3:
-        shares = [(whole + whole % 2, Fraction(1))]  # [9]
+        return [(below + 1, Fraction(1))]  # [7] [8] [9]
+    part = position - below
+    return [(below, 1 - part), (below + 1, part)]  # [10]
+
+
+def _readings(whole, position, type):
+    """What the page can mean just beside the whole number `whole`. [71] [76]"""
+    if type <= 3:
+        otherwise = [(whole + 1, Fraction(1))]
     else:
-        shares = [(whole, Fraction(1))]  # [7] [10]
-    return [(min(max(rank, 1), n), weight) for rank, weight in shares]  # [11]
+        part = position - whole  # below 0
+        otherwise = [(whole, 1 - part), (whole + 1, part)]
+    return [_between(position, type), _at_whole(whole, type), otherwise]
+
+
+def _computed_position(product, position, type):
+    """np + m as doubles hold it, a Fraction. [59] [68]"""
+    if type <= 3:
+        return Fraction(float(product) + float(KNOTS[type][0]))
+    return Fraction(float(position))
+
+
+def _within(shares, n):
+    """Ranks moved into 1 to n; two on the same observation become one. [11] [63]"""
+    weights = {}
+    for rank, weight in shares:
+        inside = min(max(rank, 1), n)
+        weights[inside] = weights.get(inside, 0) + weight
+    return list(weights.items())
+
+
+def _unsettled(n, p, type, place):
+    return NotSupported(f"quantile type {type} at probability {float(p)!r}: for {n} "
+                        f"observations {place}; what it gives isn't settled")  # [70] [75]
+
+
+def _ranks(ordered, p, type, fuzz):
+    """The quantile as [(rank, weight), ...]; weights are exact, sum 1. [2]"""
+    n = len(ordered)
+    a, b = KNOTS[type]
+    product = n * Fraction(p)
+    position = a + b * Fraction(p) + product  # [3]
+    computed = _computed_position(product, position, type)
+    zone = Fraction(fuzz) * max(n, computed)
+    if zone >= HALF:
+        raise _unsettled(n, p, type, "this 'fuzz' reaches past the next "
+                                     "whole position")  # [74]
+
+    whole = round(computed)
+    missing = whole - computed  # above 0 just below a whole number
+    if missing == 0:
+        return _within(_at_whole(whole, type), n)  # [59]
+    if abs(missing) > zone or (missing < 0 and type > 3):
+        return _within(_between(position, type), n)  # [60] [71] [76]
+
+    readings = [_within(shares, n) for shares in _readings(whole, position, type)]
+    if type <= 3 or fuzz > ROUNDING_GUARD:
+        agreed = all(shares == readings[0] for shares in readings)  # [69] [71] [76]
+    else:
+        used = {ordered[rank - 1] for shares in readings for rank, _ in shares}
+        agreed = len(used) == 1 or not any(map(math.isinf, used))  # [72] [73]
+    if not agreed:
+        side = "below" if missing > 0 else "above"
+        raise _unsettled(n, p, type, f"it lies just {side} a whole position")
+    return readings[0]
 
 
 def _mean_at(ordered, shares):
@@ -116,7 +153,7 @@ def _values(values, probs, type, fuzz):
     if not values:
         return [math.nan] * len(probs)
     ordered = sorted(values)
-    return [_quantile_at(ordered, _ranks(len(ordered), p, type, fuzz))
+    return [_quantile_at(ordered, _ranks(ordered, p, type, fuzz))
             for p in probs]
 
 
@@ -142,8 +179,6 @@ def _percent_name(p, digits, call):
     if digits is None or not digits >= 1:
         raise RError("'digits' must be a number of at least 1 to write the "
                      "percentages", call)  # [35]
-    if digits > MOST_DIGITS:
-        raise NotSupported("quantile() names with more than 15 digits")  # [35]
     if 0 < p < SMALLEST_NAMED:
         raise NotSupported("quantile() names for probabilities below 1e-10")  # [33]
     readings = (decimal.Decimal(100 * p), decimal.Decimal(repr(p)).scaleb(2))  # [32]
@@ -169,11 +204,8 @@ def _single(value, what, call):
 
 
 def _number(value, what, call):
-    """The one number in an argument; a logical value is refused. [53]"""
-    number = _single(value, what, call)
-    if value.type == "logical":
-        raise NotSupported(f"a logical value as '{what}'")
-    return number
+    """The one number in an argument, and whether it was a logical value."""
+    return _single(value, what, call), value.type == "logical"
 
 
 def _switch(given, what, default, call):
@@ -181,9 +213,9 @@ def _switch(given, what, default, call):
 
 
 def quantile_type(value, call):
-    """The type a user gave, an R value, as an int from 1 to 9. [38] [53] [58]"""
-    number = _number(value, "type", call)
-    if number not in KNOTS:
+    """The type a user gave, an R value, as an int from 1 to 9. [38] [58] [66]"""
+    number, was_logical = _number(value, "type", call)
+    if was_logical or number not in KNOTS:
         raise RError("'type' must be a whole number from 1 to 9", call)
     return int(number)
 
@@ -195,7 +227,9 @@ def _type_or_default(given, call):
 def _fuzz_number(given, type, call):
     if "fuzz" not in given:
         return _guard_for(type)
-    number = _number(given["fuzz"], "fuzz", call)
+    number, was_logical = _number(given["fuzz"], "fuzz", call)
+    if was_logical:
+        raise NotSupported("a logical value as 'fuzz'")  # [53]
     if not 0 <= number < 0.5:  # [39]
         raise RError("'fuzz' must be a small number, 0 or above", call)
     return float(number)
@@ -268,6 +302,10 @@ def quantile(sess, call, args):
     result = _of_vector(_plain(x), probs, type, fuzz, drop_missing, call)
     if with_names and probs:  # [28]
         digits = _digits_number(given)
+        if digits is not None and digits > MOST_DIGITS and not all(map(_missing, probs)):
+            sess.warn(f"'digits' is larger than {MOST_DIGITS}; the percentages are "
+                      f"written with {MOST_DIGITS}", call)
+            digits = MOST_DIGITS  # [64]
         names = ["" if _missing(p) else _percent_name(p, digits, call)
                  for p in probs]  # [27]
         result.attrs = {**(result.attrs or {}), "names": chr_(names)}
@@ -285,7 +323,7 @@ def _plain(x):
 def _of_vector(x, probs, type, fuzz, drop_missing, call):
     kept_attrs = _sortable_class(x, type, call)
     if kept_attrs is None and x.type == "character" and type not in PICKING_TYPES:
-        raise NotSupported("quantile() of strings with a type other than 1 and 3")  # [24]
+        _cannot_calculate(x, "strings", call)
     if x.type == "logical" and type in PICKING_TYPES:
         raise NotSupported("quantile() of logical values with type 1 or 3")  # [20]
     observations = _present(x, drop_missing, call)
@@ -307,6 +345,8 @@ def _sortable_class(x, type, call):
     if not _class_of(x):
         return None  # [21]
     if has_class(x, "factor") and not has_class(x, "ordered"):
+        if type not in PICKING_TYPES:
+            _cannot_calculate(x, "a factor", call)
         raise NotSupported("quantile() of a factor that isn't ordered")  # [26]
     if not (has_class(x, "ordered") or has_class(x, "Date")):
         raise NotSupported("quantile() of an object of class "
@@ -315,6 +355,14 @@ def _sortable_class(x, type, call):
         raise RError("dates and ordered factors can only be sorted: "
                      "use type 1 or 3", call)  # [23]
     return {key: x.attrs[key] for key in ("levels", "class") if key in x.attrs}
+
+
+def _cannot_calculate(x, what, call):
+    """Types 2 and 4 to 9 on something without arithmetic. [65]"""
+    if not x.data:
+        raise NotSupported(f"quantile() of {what} without observations")
+    raise RError(f"the quantile type asked for calculates with the observations, "
+                 f"which {what} can't take part in", call)
 
 
 def _picked(kind, observations, probs, type, fuzz, attrs):
@@ -328,7 +376,7 @@ def _picked(kind, observations, probs, type, fuzz, attrs):
             return "NaN" if kind == "character" else p  # [13] [14]
         if not ordered:
             return None  # [17]
-        (rank, _), = _ranks(len(ordered), p, type, fuzz)
+        (rank, _), = _ranks(ordered, p, type, fuzz)
         return ordered[rank - 1]
 
     data = [pick(p) for p in probs]
@@ -348,10 +396,10 @@ def _of_complex(observations, probs, type, fuzz):  # [25]
            for z, w in zip(ordered, ordered[1:])):
         raise NotSupported("quantile() of complex numbers with equal real parts")
     real, imaginary = [z.real for z in ordered], [z.imag for z in ordered]
-    shares = [_ranks(len(ordered), p, type, fuzz) for p in probs]
-    return RVector("complex", [complex(_quantile_at(real, s),
-                                       _quantile_at(imaginary, s))
-                               for s in shares], None)
+    return RVector("complex", [
+        complex(_quantile_at(real, _ranks(real, p, type, fuzz)),
+                _quantile_at(imaginary, _ranks(imaginary, p, type, fuzz)))
+        for p in probs], None)
 
 
 # IQR()
@@ -362,6 +410,8 @@ def iqr(sess, call, args):
         raise RError("IQR() needs observations in 'x'", call)
     x = given["x"]
     x = dbl([]) if x is NULL else x
+    if isinstance(x, RVector) and x.type == "character" and x.data and not _class_of(x):
+        raise RError("IQR() needs numbers; strings have no difference", call)  # [67]
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
         raise NotSupported("IQR() of something other than numbers")  # [44]
     if _class_of(x) and not has_class(x, "factor"):
@@ -371,7 +421,7 @@ def iqr(sess, call, args):
                      _present(x, _switch(given, "na.rm", False, call), call))  # [42]
     if not ordered:
         return dbl([None])  # [43]
-    upper, lower = (_mean_at(ordered, _ranks(len(ordered), p, type, _guard_for(type)))
+    upper, lower = (_mean_at(ordered, _ranks(ordered, p, type, _guard_for(type)))
                     for p in (0.75, 0.25))
     try:
         return dbl([float(upper - lower)])  # [41]
