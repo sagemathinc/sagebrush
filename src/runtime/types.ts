@@ -2238,12 +2238,12 @@ method(int, "bit_length", (x: any) => {
   return (h.length - 1) * 4 + (32 - Math.clz32(parseInt(h[0], 16)));
 });
 method(int, "bit_count", (x: any) => [...absBig(x).toString(2)].filter((c) => c === "1").length);
-method(int, "conjugate", (x: any) => (typeof x === "bigint" ? x : +x));
 // (an exact int, for a bool or an int subclass instance too, as CPython's)
 const exactInt = (x: any) => {
   const v = unbox(x);
   return typeof v === "boolean" ? +v : v;
 };
+method(int, "conjugate", exactInt);
 method(int, "__index__", exactInt);
 method(int, "__trunc__", exactInt);
 method(int, "__floor__", exactInt);

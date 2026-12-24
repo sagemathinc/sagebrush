@@ -646,7 +646,12 @@ function overrides(x: any, name: string): boolean {
   const base = x.$t ? T.tuple : T.list;
   return lookupType(typeOf(x), name) !== lookupType(base, name);
 }
+// A bool beside a plain number is the int 0 or 1 (counting: n += x > 0).
+function bools(a: any, b: any): boolean {
+  return (typeof a === "boolean" && (typeof b === "number" || typeof b === "boolean")) || (typeof b === "boolean" && typeof a === "number");
+}
 function addSlow(a: any, b: any): any {
+  if (bools(a, b)) return add(+a, +b);
   const p = f64Pair(a, b);
   if (p !== undefined) {
     const r = p[0] + p[1];
@@ -686,6 +691,7 @@ export function sub(a: any, b: any): any {
   return subSlow(a, b);
 }
 function subSlow(a: any, b: any): any {
+  if (bools(a, b)) return sub(+a, +b);
   const p = f64Pair(a, b);
   if (p !== undefined) {
     const r = p[0] - p[1];
@@ -723,6 +729,7 @@ function repeatCount(n: any): Count | undefined {
   return exactCount(typeof n === "boolean" ? +n : n);
 }
 function mulSlow(a: any, b: any): any {
+  if (bools(a, b)) return mul(+a, +b);
   const p = f64Pair(a, b);
   if (p !== undefined) {
     const r = p[0] * p[1];
@@ -1517,24 +1524,28 @@ export function dictEquals(a: PyDict, b: PyDict): boolean {
 
 export function lt(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a < b;
+  if (bools(a, b)) return +a < +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] < p[1] ? f64True : f64False;
   return richCompare(a, b, "__lt__");
 }
 export function le(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a <= b;
+  if (bools(a, b)) return +a <= +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] <= p[1] ? f64True : f64False;
   return richCompare(a, b, "__le__");
 }
 export function gt(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a > b;
+  if (bools(a, b)) return +a > +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] > p[1] ? f64True : f64False;
   return richCompare(a, b, "__gt__");
 }
 export function ge(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a >= b;
+  if (bools(a, b)) return +a >= +b;
   const p = f64Pair(a, b);
   if (p !== undefined) return p[0] >= p[1] ? f64True : f64False;
   return richCompare(a, b, "__ge__");
@@ -1544,6 +1555,7 @@ export function eq(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return a === b;
   if (a === null && b === null) return true;
   if (identityEq(a, b)) return a === b;
+  if (bools(a, b)) return +a === +b;
   return richCompare(a, b, "__eq__");
 }
 export function ne(a: any, b: any): any {
@@ -1551,6 +1563,7 @@ export function ne(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return a !== b;
   if (a === null && b === null) return false;
   if (identityEq(a, b)) return a !== b;
+  if (bools(a, b)) return +a !== +b;
   return richCompare(a, b, "__ne__");
 }
 

@@ -244,7 +244,7 @@ try {
 } finally {
   cleanup();
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failures ? `${failures} of ${count} failed` : `ok: a kept copy's stalled read, ${count} checks`);
