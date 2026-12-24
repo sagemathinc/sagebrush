@@ -5,6 +5,7 @@ import { RUNNER, connBar, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
+import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
 import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
@@ -38,6 +39,7 @@ export function renderHeader() {
   const on = hostAgents?.label(current().id);
   if (on) {
     whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : on.state === "wait" ? `on ${on.host}: connecting…` : `on ${on.host}: not connected`);
+    sayPlace(current().id, on.state, on.host);
   } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {

@@ -175,6 +175,7 @@ try {
   ok("HQ-return", await seen(`${drawer}`, 5000), "back in the first: they're beside it again");
   await click("#ask-drawer .ask-x");
   ok("HQ-hide", (await seen(`!${drawer}`, 2000)) && /asks: What should the new page be called\?/.test(await ev(text("#host-ask"))), "hidden: a bar over the message box says it asks", await ev(text("#host-ask")));
+  ok("HQ-told", /asks: What should the new page be called\?/.test(await ev(`document.querySelector("#said[role=status]")?.textContent ?? ""`)), "…and a screen reader was told so", await ev(`document.querySelector("#said")?.textContent`));
   await sleep(500);
   await reload(`${origin}/agents/?speed=20&chat=${A}`);
   await until(`/alpha chat/.test(${log}) && !!document.querySelector("#host-ask button")`, 10000);

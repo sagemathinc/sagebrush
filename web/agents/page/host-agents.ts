@@ -33,6 +33,7 @@ import { renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
+import { say } from "./say";
 import { uiNext } from "./ui-flag";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 
@@ -873,10 +874,11 @@ function askBar(t: Thread) {
   const of = bar(t.id), text = of?.text ?? (asking ? `${hostAgents.label(t.id)!.agent} asks: ${asking}` : problem ?? "");
   let b = document.getElementById("host-ask");
   if (!text) { b?.remove(); return; }
-  if (!b) { b = el("div", { id: "host-ask" }); b.setAttribute("role", "status"); document.querySelector(".composer-wrap")?.prepend(b); }
+  if (!b) { b = el("div", { id: "host-ask" }); document.querySelector(".composer-wrap")?.prepend(b); }
   const key = `${of?.button ?? ""}\n${text}`;
   if (b.dataset.text === key) return;
   b.dataset.text = key;
+  say(text);
   b.classList.toggle("asks", !!of);
   if (of) { b.replaceChildren(el("span", { textContent: text }), el("button", { type: "button", className: "primary", textContent: of.button, onclick: () => showQuestions(state.current) })); return; }
   b.replaceChildren(el("b", { textContent: text }), ...(asking ? [el("small", { className: "muted", textContent: "Your next message answers it." })] : []));
