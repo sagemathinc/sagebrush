@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "C5-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"1\" \"2\"\n[1] \"a\" \"b\"\nNULL\n[1] 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"2\"\nNULL\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "C5-class-by-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"1e+05\"\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1e+05\"\nNULL\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"100000\"\nNULL\nNULL\n[1] 1\n[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\nNULL\nNULL\n[1] NA\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1e+05\"\nNULL\nNULL\n[1] NA\n"
+  },
+  {
+   "id": "C5-malformed-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\ncharacter(0)\nNULL\nNULL\n[1] NA\n"
+  },
+  {
+   "id": "C5-nmax-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: hash table is full\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1\" \"5\" \"7\" \"8\"\nNULL\nNULL\n[1] 2 1 3 4\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1\" \"5\" \"7\" \"8\"\nNULL\nNULL\n[1] 2 1 3 4\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1\" \"5\" \"7\" \"8\"\nNULL\nNULL\n[1] 2 1 3 4\n"
+  },
+  {
+   "id": "C5-collate-alike",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"a\\001b\" \"ab\"     \"aB\"    \nNULL\nNULL\n[1] 1 2 3 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"ab\"     \"a\\001b\"\nNULL\nNULL\n[1] 1 2\n"
+  },
+  {
+   "id": "C5-list-equal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: unimplemented type 'list' in 'orderVector1'\n\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1\"\nNULL\nNULL\n[1] 1 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"1:2\"\nNULL\nNULL\n[1] 1 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"NaN\"\nNULL\nNULL\n[1] 1 1\n"
+  },
+  {
+   "id": "C5-index-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid subscript type 'language'\nerror: invalid subscript type 'language'\n[1] \"integer\"\n[1] \"factor\"\n[1] \"a\"\n[1] \"q\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "C5-nan-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"NaN+1i\" \"1+NaNi\"\nNULL\nNULL\n[1] 1 2 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"0+1i\" \"0+2i\"\nNULL\nNULL\n[1] NA  2 NA  1\n"
+  },
+  {
+   "id": "C5-labels-count-texts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"factor\"\n[1] \"x\" \"y\"\nNULL\nNULL\n[1] 1 1 2\nerror: invalid 'labels'; length 3 should be 1 or 2\n[1] \"integer\"\n[1] \"factor\"\n[1] \"L1\" \"L2\"\nNULL\nNULL\n[1] 2 1 1\n[1] \"integer\"\n[1] \"factor\"\n[1] \"NA\"\nNULL\nNULL\n[1] NA NA\n"
+  },
+  {
+   "id": "C5-errors-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'match' requires vector arguments\nerror: invalid 'labels'; length 9 should be 1 or 2\nerror: factor level [2] is duplicated\nerror: only 0's may be mixed with negative subscripts\n"
+  },
+  {
+   "id": "gl-n-wrong-k-missing",
+   "status": 0,
+   "stderr": "Warning message:\nfirst element used of 'length.out' argument \n",
+   "stdout": "argument must be coercible to non-negative integer \nargument must be coercible to non-negative integer \nargument must be coercible to non-negative integer \nargument \"k\" is missing, with no default \n"
+  },
+  {
+   "id": "gl-n-wrong-k-missing-several",
+   "status": 0,
+   "stderr": "Warning message:\nfirst element used of 'length.out' argument \nWarning message:\nIn gl(\"a\") : NAs introduced by coercion\n",
+   "stdout": "argument \"k\" is missing, with no default \nargument must be coercible to non-negative integer \n"
+  },
+  {
+   "id": "gl-codes-wrap",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1 1 2 2 3 3 1 1 2 2 3 3 1 1\n [1] 1 1 1 2 2 2 1 1 1 2 2 2 1\n[1] 1 2 3\n"
+  },
+  {
+   "id": "gl-length-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\ninvalid 'length.out' value \ninvalid 'length.out' value \n[1] 4\n[1] 3\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_904.R",
+ "format": "rill-out",
+ "v": 1
+}

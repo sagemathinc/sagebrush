@@ -24,8 +24,12 @@ from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, 
 _PARTS = 100000
 
 
-class _Keep(Exception):
-    """The builtin's own refusal stands."""
+class _Keep(NotSupported):
+    """The builtin's own refusal stands; where nothing was refused before (factor(), gl(), setNames() call text_of()
+    themselves), a refusal in words of its own."""
+
+    def __init__(self, what="a list holding this kind of element"):
+        NotSupported.__init__(self, what)
 
 
 def _plain(x):
@@ -43,13 +47,80 @@ def _names(x):
 
 # ---------------------------------------------------------------- elements as text
 
-def _deparsed(v, budget):
+def _deparsed(v, budget, measure=False):
     """v as deparsed inside a list element's text: an integer range as a:b, integers without L, NA of every type as NA,
     a string quoted, attributes but names ignored.  A line of more than 500 bytes ends before the next element, or
     before a vector's ")"; a list's elements then go on one level deeper, 4 spaces each up to the fourth level, then 2,
-    a vector's at the level it is in (R 4.5.3).  By an explicit stack: a list may be nested thousands deep."""
+    a vector's at the level it is in (R 4.5.3).  By an explicit stack: a list may be nested thousands deep.
+    measure: nothing is kept, and the value is (the text's bytes, those of its parts and the stack until they are
+    joined); an indent is counted without being made, as many of them are most of a deep list's text."""
     from . import fmt
-    out, width, level = [], 0, 0
+    if measure:
+        with mem.Held() as held:
+            return _walk(v, budget, fmt, _Measure(held))
+    return _walk(v, budget, fmt, _Parts())
+
+
+# (a string's header and its place in a list that grows: 49 to 76 and 9 bytes on CPython 3.14, rounded up; a stack's
+# entry: a list of three, a number and its place)
+_PART_BYTES = 96
+_LEVEL_BYTES = 160
+
+
+class _Parts(list):
+    """The parts of a text."""
+    __slots__ = ()
+
+    def indent(self, width):
+        self.append("\n" + " " * width)
+
+    def deep(self, depth):
+        pass
+
+    def done(self):
+        return "".join(self)
+
+
+class _Measure:
+    """Takes a text's parts as _Parts does and keeps their sizes only."""
+    __slots__ = ("held", "chars", "count", "parts", "wide", "depth", "room")
+
+    def __init__(self, held):
+        self.held, self.chars, self.count, self.parts, self.wide, self.depth, self.room = held, 0, 0, 0, 1, 0, 1024
+
+    def append(self, s):
+        n = len(s)
+        if not s.isascii():
+            from .base import _char_bytes
+            b = _char_bytes(s)
+            self.wide = max(self.wide, b)
+            self.parts += b * n
+        else:
+            self.parts += n
+        self.chars += n
+        self.count += 1
+
+    def indent(self, width):
+        self.chars += 1 + width
+        self.parts += 1 + width
+        self.count += 1
+
+    def deep(self, depth):
+        if depth > self.depth:
+            self.depth = depth
+            if depth > self.room:
+                # (the stack of this first walk, before it doubles)
+                self.held.add(mem.reserve(0, "list", extra_bytes=_LEVEL_BYTES * self.room))
+                self.room *= 2
+
+    def done(self):
+        return (_PART_BYTES + self.wide * self.chars,
+                self.parts + _PART_BYTES * self.count + _LEVEL_BYTES * self.depth)
+
+
+def _walk(v, budget, fmt, out):
+    """v's text put into out part by part (_deparsed)."""
+    width, level = 0, 0
 
     def put(s):
         nonlocal width
@@ -59,11 +130,12 @@ def _deparsed(v, budget):
     def newline():
         nonlocal width
         width = 4 * min(level, 4) + 2 * max(level - 4, 0)
-        out.append("\n" + " " * width)
+        out.indent(width)
 
     # (each entry: a value, or [list, its next element, whether a line ended in it])
     stack = [v]
     while stack:
+        out.deep(len(stack))
         v = stack.pop()
         if isinstance(v, list):
             x, i, broken = v
@@ -85,7 +157,8 @@ def _deparsed(v, budget):
             put("NULL")
         elif isinstance(v, Sym):
             put(fmt.deparse_symbol(v.name))
-        elif type(v) is RList and _plain(v):
+        elif type(v) is RList:
+            # (a data frame is its columns: fr2-frame-in-list, fr2-classed-list-in-list)
             budget[0] -= len(v.data) + 1
             if budget[0] < 0:
                 raise _Keep
@@ -104,7 +177,7 @@ def _deparsed(v, budget):
                 if step in (1, -1) and all(b - a == step for a, b in zip(v.data, v.data[1:])):
                     put("%d:%d" % (v.data[0], v.data[-1]))
                     continue
-            if n == 1 and _names(v) is None:
+            if n == 1 and _tags(v) is None:
                 put(_quoted(v.data[0], v.type))
                 continue
             put("c(")
@@ -119,20 +192,28 @@ def _deparsed(v, budget):
             put(")")
         else:
             raise _Keep
-    return "".join(out)
+    return out.done()
 
 
 _LINE = 500
 
 
+def _tags(v):
+    """The names an element's text shows: with one dimension its dimnames (fr2-one-dimension-in-list)."""
+    if not v.attrs:
+        return None
+    from .access import names_or_1d
+    return names_or_1d(v)
+
+
 def _tag(v, i, fmt):
-    names = _names(v)
+    names = _tags(v)
     if names is None:
         return ""
     nm = names.data[i]
     if nm is None:
         raise _Keep
-    return fmt.deparse_symbol(nm) + " = " if nm else ""
+    return fmt.raw_name(nm) + " = " if nm else ""
 
 
 def _quoted(e, t):
@@ -140,11 +221,19 @@ def _quoted(e, t):
     if e is None:
         return "NA"
     if t == "character":
-        return '"' + fmt.escape_string(e) + '"'
+        if fmt.plain_text(e):
+            return '"%s"' % e
+        with mem.hold(fmt.escape_bytes(e)):
+            return '"' + fmt.escape_string(e) + '"'
     return _single(e, t)
 
 
 def _single(e, t):
+    if t == "complex" and e is not None and (e != e or e.imag - e.imag != 0):
+        # (a part missing or NaN, or an infinite imaginary one: complex(real=1, imaginary=NaN), fr2-complex-nan-text,
+        # fr2-complex-na-part, fr3-complex-odd-parts)
+        from .fmt import _element
+        return _element(RVector(t, [e]), e)
     from .base import coerce_elt
     s = coerce_elt(e, t, "character")
     return "NA" if s is None else s
@@ -154,7 +243,7 @@ def element_text(v, budget):
     """The text of one list element: a single value's own (NA_character_ stays NA; a string's with a name too, R 4.5.3:
     as.character(list(c(a = "x"), c(a = 1))) is "x" "c(a = 1)"), a class or dim ignored."""
     from . import fmt
-    if isinstance(v, RVector) and len(v.data) == 1 and (v.type == "character" or _names(v) is None):
+    if isinstance(v, RVector) and len(v.data) == 1 and (v.type == "character" or _tags(v) is None):
         e = v.data[0]
         return e if v.type == "character" else "NA" if e is None else _single(e, v.type)
     if isinstance(v, Sym):
@@ -168,15 +257,57 @@ def element_text(v, budget):
     return _deparsed(v, budget)
 
 
+def text_room(x):
+    """What as.character() of the list, expression vector or call x takes beside an allowance for each element's
+    string, as (the bytes of the longer texts, those of the most parts one of them is joined from). Found by a first
+    walk through x, which keeps nothing: a list of one element may hold many (fr3-one-column-frames), and a deep one's
+    text is far longer than its values."""
+    call = isinstance(x, Lang)
+    data = [x.fn] + [a for _, a in x.args] if call else x.data
+    n = len(data)
+    long = any(mem.long_text_possible(v) for v in data if isinstance(v, RVector))
+    budget, nodes = [_PARTS + n], [_CALL_PARTS if call else _PARTS + 10 * n]
+    texts = parts = 0
+    for v in data:
+        if isinstance(v, RVector) and len(v.data) == 1 and (
+                call or v.type == "character" or not v.attrs or _tags(v) is None):
+            # (a string is the element's own)
+            texts += mem.text_extra(v) if long else 0
+        elif isinstance(v, Sym):
+            texts += mem.text_bytes(v.name)
+        elif v is MISSING:
+            pass
+        elif call or isinstance(v, (Lang, RExpr, RPairlist)):
+            texts += _room(v, True, nodes)
+        else:
+            text, made = _deparsed(v, budget, True)
+            texts += text
+            parts = max(parts, made)
+    return texts, parts
+
+
+# (the most values a call's parts are counted to: a list shared many times over would never end)
+_CALL_PARTS = 10 ** 7
+
+
 def text_of(x, names=False):
     """List x as a character vector, as as.character() gives it (with names, x's names kept)."""
     n = len(x.data)
-    with mem.reserve(n, "character", extra_bytes=_room(x, True) if any(len(getattr(v, "data", "")) != 1 for v in x.data) else 0):
+    with mem.reserve(n, "character", extra_bytes=sum(text_room(x))):
         budget = [_PARTS + n]
         out = RVector("character", [element_text(v, budget) for v in x.data])
         if names and _names(x) is not None:
             out.attrs = {"names": x.attrs["names"]}
         return out
+
+
+def strings_of(v):
+    """as.character() of a list, an expression vector or a call as a list of strings, for functions that take one of
+    these as text; what has no text here is refused in words (_Keep)."""
+    if not isinstance(v, Lang):
+        return text_of(v).data
+    from .language import as_character
+    return as_character(v)
 
 
 # ---------------------------------------------------------------- elements as numbers
@@ -573,21 +704,6 @@ def _order(sess, name, f, e, args):
     raise _error("unimplemented type 'list' in '%s'\n" % ("greater" if name == "rank" else "orderVector1"), e, name)
 
 
-def _factor(sess, name, f, e, args):
-    """factor() of a list by its elements' text; without levels =, it sorts the distinct ones, which R 4.5.3 does for
-    one of them alone: factor(list(1, 1)) has the level "1", factor(list(1, 2)) is an error."""
-    given = dict(args)
-    x = given.get("x")
-    if not isinstance(x, RList) or any(isinstance(v, RList) for k, v in args if k != "x") or "exclude" in given:
-        raise _Keep
-    text = text_of(x, True)
-    if "levels" not in given:
-        if len(_distinct(x).data) > 1:
-            raise _own("unimplemented type 'list' in 'orderVector1'\n")
-        args = args + [("levels", RVector("character", [t for t in text.data[:1] if t is not None]))]
-    return f(sess, e, [(k, text if v is x else v) for k, v in args])
-
-
 def _diff(sess, name, f, e, args):
     x = args[0][1]
     if len(args) != 1:
@@ -697,11 +813,11 @@ def _nodes(v, budget):
         if v is None:
             stack.pop()
             continue
-        budget[0] -= 1 + (len(v.data) if isinstance(v, (RVector, RList)) else 0)
+        budget[0] -= 1 + (len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 0)
         if budget[0] < 0:
             raise _Keep
         yield v
-        if isinstance(v, RList):
+        if isinstance(v, (RList, RExpr)):
             stack.append(iter(v.data))
         elif isinstance(v, Lang):
             stack.append(a for _, a in v.args)
@@ -715,11 +831,14 @@ def _attrs(v):
     return sorted(k for k in v.attrs or () if k != "automatic")
 
 
-def _room(x, text=False):
+def _room(x, text=False, budget=None):
     """Bytes for the values in list x, one by one, and (text) their strings quoted and joined."""
     room = 0
-    for v in _nodes(x, [_PARTS + 10 * len(x.data)]):
+    for v in _nodes(x, budget or [_PARTS + 10 * len(x.data)]):
         room += 256
+        if text and isinstance(v, (Sym, Lang)):
+            names = [v.name] if isinstance(v, Sym) else [nm for nm, _ in v.args if nm]
+            room += sum(8 * len(s) for s in names)
         if isinstance(v, RVector):
             room += len(v.data) * mem.ELEMENT_BYTES["character"]
             if text and v.type == "character":
@@ -823,10 +942,10 @@ def _column_text(v):
     if names is not None and not any(names.data):
         raise _Keep
     budget = [_PARTS]
-    if not data or t in ("double", "character", "logical") and (None not in data or t == "logical"):
-        s = _deparsed(RVector(t, data, {"names": names} if names is not None else None), budget)
+    if names is None and (not data or t in ("double", "character", "logical") and (None not in data or t == "logical")):
+        s = _deparsed(RVector(t, data), budget)
     else:
-        whole = {"integer": "NA_integer_", "double": "NA_real_", "character": "NA_character_"}[t]
+        whole = {"integer": "NA_integer_", "double": "NA_real_", "character": "NA_character_"}.get(t, "NA")
         if len(data) > 60 and (t != "integer" or None in data):
             raise _Keep
         s = _deparsed(RVector(t, data), budget) if t == "integer" and len(data) > 1 else ""
@@ -836,7 +955,8 @@ def _column_text(v):
             if names is not None:
                 if None in names.data:
                     raise _Keep
-                each = ["%s = %s" % (fmt.deparse_symbol(nm), x) if nm else x for nm, x in zip(names.data, each)]
+                # (in double quotes, as deparse() has them: r4-raw-names-frame)
+                each = ["%s = %s" % (fmt.raw_name(nm, '"'), x) if nm else x for nm, x in zip(names.data, each)]
             s = each[0] if len(each) == 1 and names is None else "c(%s)" % ", ".join(each)
     more = {k: a for k, a in (v.attrs or {}).items() if k != "names"}
     if more:
@@ -954,7 +1074,7 @@ _HANDLERS = {
     "nchar": _text_first("x", True), "sum": _summary, "prod": _summary, "min": _summary, "max": _summary,
     "any": _any_all, "all": _any_all, "mean": _mean, "which.max": _which_extreme,
     "which.min": _which_extreme, "which": _which, "sort": _atomic_only, "median": _atomic_only, "quantile": _atomic_only,
-    "sd": _spread, "var": _spread, "order": _order, "rank": _order, "factor": _factor, "ordered": _factor, "diff": _diff,
+    "sd": _spread, "var": _spread, "order": _order, "rank": _order, "diff": _diff,
     "is.na": _is_na_of, "is.nan": _no_default, "is.finite": _no_default, "is.infinite": _no_default,
     "rev": _pick("x"), "rep": _pick("x"), "head": _pick("x"), "tail": _pick("x"), "rep_len": _pick("x", False),
     "c": _c, "unique": _unique, "duplicated": _duplicated, "match": _match, "%in%": _match, "seq_along": _seq, "seq": _seq, "data.frame": _data_frame,

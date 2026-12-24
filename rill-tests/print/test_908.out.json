@@ -1,0 +1,157 @@
+{
+ "cases": [
+  {
+   "id": "g5-mode-three-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "g5-mode-two-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "warning: longer object length is not a multiple of shorter object length\nerror: the condition has length > 1\nwarning: longer object length is not a multiple of shorter object length\nerror: missing value where TRUE/FALSE needed\nwarning: longer object length is not a multiple of shorter object length\nerror: the condition has length > 1\nwarning: longer object length is not a multiple of shorter object length\nerror: missing value where TRUE/FALSE needed\nwarning: longer object length is not a multiple of shorter object length\nerror: missing value where TRUE/FALSE needed\nwarning: longer object length is not a multiple of shorter object length\nerror: the condition has length > 1\nwarning: longer object length is not a multiple of shorter object length\nwarning: longer object length is not a multiple of shorter object length\nerror: the condition has length > 1\nwarning: longer object length is not a multiple of shorter object length\nwarning: longer object length is not a multiple of shorter object length\nerror: the condition has length > 1\n"
+  },
+  {
+   "id": "g5-mode-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'value' must be non-null character string\n[1] \"1\"\n[1] \"1\"\n"
+  },
+  {
+   "id": "g5-mode-data-frame-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "g5-mode-data-frame-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1\nerror: the condition has length > 1\nerror: 'length = 2' in coercion to 'logical(1)'\n"
+  },
+  {
+   "id": "g5-mode-data-frame-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1\n"
+  },
+  {
+   "id": "g5-digits-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"   1.25\"\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "g5-digits-data-frame-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.25      \"\n[1] \"7         \"\n"
+  },
+  {
+   "id": "g5-digits-data-frame-five",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.25           \"\n[1] \"1.250000 \"\n"
+  },
+  {
+   "id": "g5-digits-data-frame-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "warning: ‘<’ not meaningful for factors\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "g5-width-list-of-texts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "warning: NAs introduced by coercion\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\n"
+  },
+  {
+   "id": "g5-zero-print-no-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"    \"\n[1] \"   1e-234\" \"         \"\n[1] \"            \"\n[1] \"     \"\n[1] \"    \"\n[1] \"9e-322\"\n"
+  },
+  {
+   "id": "f5-list-warnings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "warning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion to integer range\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nerror: the condition has length > 1\nwarning: NAs introduced by coercion to integer range\nerror: the condition has length > 1\nwarning: imaginary parts discarded in coercion\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion to integer range\nerror: the condition has length > 1\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nwarning: NAs introduced by coercion to integer range\nwarning: imaginary parts discarded in coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\n"
+  },
+  {
+   "id": "f5-list-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "warning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nwarning: NAs introduced by coercion\nerror: the condition has length > 1\nerror: 'list' object cannot be coerced to type 'integer'\nerror: 'list' object cannot be coerced to type 'integer'\nerror: 'list' object cannot be coerced to type 'integer'\nerror: 'list' object cannot be coerced to type 'integer'\nerror: 'list' object cannot be coerced to type 'integer'\nerror: missing value where TRUE/FALSE needed\nwarning: NAs introduced by coercion\nerror: missing value where TRUE/FALSE needed\nerror: 'list' object cannot be coerced to type 'integer'\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "f5-digits-list-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\n[1] \"    1.5\"\nerror: non-numeric argument to binary operator\nwarning: 'digits' reduced to 50\n[1] \"                                                1.5\"\nwarning: NAs introduced by coercion to integer range\nerror: missing value where TRUE/FALSE needed\nwarning: NAs introduced by coercion to integer range\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nwarning: NAs introduced by coercion\nerror: missing value where TRUE/FALSE needed\nerror: non-numeric argument to binary operator\n[1] \"    1.5\"\nerror: non-numeric argument to binary operator\nwarning: imaginary parts discarded in coercion\nwarning: imaginary parts discarded in coercion\nwarning: 'digits' reduced to 50\n[1] \"                                                1.5\"\nwarning: imaginary parts discarded in coercion\n[1] \"    1.5\"\nerror: missing value where TRUE/FALSE needed\nerror: non-numeric argument to binary operator\nwarning: 'digits' reduced to 324\n[1] \"1.500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"\nwarning: 'digits' reduced to 324\n[1] \"1.500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"\nwarning: imaginary parts discarded in coercion\nwarning: imaginary parts discarded in coercion\nerror: non-numeric argument to binary operator\n"
+  },
+  {
+   "id": "f5-digits-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"    1.5\"\nwarning: 'digits' reduced to 50\n[1] \"                                                1.5\"\nerror: missing value where TRUE/FALSE needed\nwarning: 'digits' reduced to 50\n[1] \"                                                1.5\"\n[1] \"    1.5\"\nerror: non-numeric argument to binary operator\n[1] \"    1.5\"\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "f5-frame-cells",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1\nwarning: ‘<’ not meaningful for factors\nwarning: ‘<’ not meaningful for factors\nerror: the condition has length > 1\nwarning: ‘<’ not meaningful for factors\nerror: the condition has length > 1\nerror: argument is of length zero\nerror: argument is of length zero\nerror: argument is of length zero\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\nerror: argument is of length zero\nwarning: ‘<’ not meaningful for factors\nerror: the condition has length > 1\nwarning: ‘<’ not meaningful for factors\nerror: the condition has length > 1\nwarning: ‘<’ not meaningful for factors\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "f5-width-frame-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid 'width' argument\nerror: invalid argument to unary operator\nerror: invalid 'width' argument\nwarning: ‘<’ not meaningful for factors\nerror: missing value where TRUE/FALSE needed\nwarning: '-' is not meaningful for ordered factors\nerror: invalid 'width' argument\nerror: invalid 'width' argument\nerror: invalid 'width' argument\n"
+  },
+  {
+   "id": "f5-mode-frame-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\n"
+  },
+  {
+   "id": "f5-mode-frame-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: character string is not in a standard unambiguous format\nerror: character string is not in a standard unambiguous format\nerror: subscript out of bounds\nerror: subscript out of bounds\nerror: subscript out of bounds\nerror: argument is of length zero\nerror: missing value where TRUE/FALSE needed\nerror: 'mode' must be \"double\" (\"real\"), \"integer\" or \"character\"\n"
+  },
+  {
+   "id": "f5-format-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'length = 2' in coercion to 'logical(1)'\nerror: 'length = 4' in coercion to 'logical(1)'\nerror: missing value where TRUE/FALSE needed\nerror: 'format' must be one of {\"f\",\"e\",\"E\",\"g\",\"G\", \"fg\", \"s\"}\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: character string is not in a standard unambiguous format\nerror: character string is not in a standard unambiguous format\n"
+  },
+  {
+   "id": "f5-mode-factor-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nwarning: longer object length is not a multiple of shorter object length\nwarning: longer object length is not a multiple of shorter object length\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "f5-refused-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5              \"\nwarning: 'digits' reduced to 50\n[1] \"                                                1.5\"\n[1] \"1.5           \"\n[1] \"1.5           \"\n"
+  },
+  {
+   "id": "f5-zero-without-0",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"      \"\n[1] \"a     \"\n[1] \"ab    \"\n[1] \"abcd  \"\n[1] \"abcde \"\n[1] \"abcdef\"\n[1] \"abcdef\"\n[1] \"abcdef\"\n[1] \"ab         \" \"     abcd\"   \"   5eabcd\"   \"       12\"  \n[1] \"ab         \" \"abcd     \"   \"5e-67abcd  \" \"12       \"  \n[1] \"abcd\"\n[1] \"中     \"\n"
+  },
+  {
+   "id": "f5-zero-without-0-marks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1E-234\" \"wx    \" \"9E-322\"\n[1] \"wx     \" \"wx     \" \"wx     \"\n[1] \"1e--234\" \"5e--678\" \"9e--322\"\n[1] \"wx    \"  \"5ewxyz\"  \"5wxyz  \"\n[1] \"wx    \" \"3e-324\"\n[1] \"1.255555055e+0550\"    \"1.555wxyz        \"    \"2.555wxyz           \"\n[1] \"1.295909E+090\"   \"1.590909E-191\"   \"2.59wxyz       \"\n[1] \"1.25990e+00\"    \"1.50990e-11\"    \"2.5wxyz       \"\n[1] \"wx    \" \"5e-67\" \n"
+  }
+ ],
+ "file": "rill-tests/print/test_908.R",
+ "format": "rill-out",
+ "v": 1
+}

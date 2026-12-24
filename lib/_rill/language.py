@@ -970,16 +970,24 @@ def as_character(v):
             return text_of(v).data
         except _Keep:
             raise NotSupported("as.character() of an expression holding this kind of part")
+    from .listops import _single, text_room
+    parts = items(v).data
+    with mem.reserve(len(parts), "character", extra_bytes=sum(text_room(v))):
+        return _call_texts(v, parts, _single)
+
+
+def _call_texts(v, parts, _single):
     out = []
-    for k, e in enumerate(items(v).data):
+    for k, e in enumerate(parts):
         if e is MISSING:
             out.append("")
         elif isinstance(e, Sym):
             # (a call's function bare, its other symbols as deparsed: quote(`a b`(`+`)) is "a b" "`+`", R 4.5.3)
             out.append(e.name if k == 0 and isinstance(v, Lang) else fmt.deparse_symbol(e.name))
         elif isinstance(e, RVector) and len(e.data) == 1:
-            # (its names and other attributes don't matter)
-            out.append((None if e.type == "character" else "NA") if e.data[0] is None else element_text(e.type, e.data[0]))
+            # (its names and other attributes don't matter; a number as in a list: fr3-complex-in-call)
+            out.append((None if e.type == "character" else "NA") if e.data[0] is None else
+                       e.data[0] if e.type == "character" else _single(e.data[0], e.type))
         else:
             out.append(part_text(e, "call"))
     return out

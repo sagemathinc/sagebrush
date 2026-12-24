@@ -14,8 +14,8 @@ import math
 import re
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched, user_marked
+from .eval import PLAIN, NotSupported, RError, plain_error
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched, user_marked
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -246,74 +246,86 @@ def _at_hand(v):
 
 
 def _index_factor(sess, call, args):
-    from .eval import _condition
-    from .factors import make, used_levels
-    from .values import Lang, sym
+    """f[i, drop = FALSE] of a factor f without dim: the map from positions to levels at the chosen positions, every
+    level kept, or with drop = TRUE only those that occur (?Extract.factor; the names in parentheses are cases of
+    rill-tests/fac/test_903.R)."""
     x = args[0][1]
-    rest = args[1:]
-    if any(name == "x" for name, _ in rest):
-        raise NotSupported("`[` of a factor with an argument named x")
-    drops = [v for name, v in rest if name == "drop"]
-    if len(drops) > 1:
-        raise _factor_drop_twice(call)
-    subs = [v for name, v in rest if name != "drop"]
-    if len(subs) == 1 and subs[0] is MISSING:
-        subs = []
-    default_call = Lang(sym("[.default"), call.args)
-    if len(subs) > 1:
-        err = RError("incorrect number of dimensions", default_call)
-        err.frames = ["[", "[.factor", "NextMethod"]
-        raise err
-    i = subs[0] if subs else MISSING
-    # (drop's condition is read now, so its reservation can be taken first, but its error raised in R's order)
-    drop, drop_err = False, None
-    if drops and drops[0] is not MISSING:
-        try:
-            drop = _condition(drops[0], PLAIN)
-        except RError as e:
-            drop_err = e
-    levels = x.attrs["levels"].data
-    names = {"names": x.attrs["names"]} if "names" in x.attrs else None
-    n = len(x.data)
-    # (drop = TRUE: the whole peak, before any new work: the new codes, as long as the elements picked (at most
-    # max(n, length(i)), as `[` itself bounds them), and the used codes' set, their sorted list, their remap and the
-    # new levels, at most one each per level)
-    bound = n if i is MISSING else max(n, len(i.data)) if isinstance(i, RVector) else n
-    k = min(bound, len(levels)) if drop else 0
-    with mem.reserve(bound if drop else 0, "integer", (3 * k, "integer"), (k, "character")):
-        if i is MISSING:
-            picked = RVector("integer", x.data, names)
+    drop, dropped, subs = MISSING, False, []
+    for name, v in args[1:]:
+        if name == "x":
+            # (R takes that value for the factor: S6-x-named)
+            raise NotSupported("`[` of a factor with a subscript named x")
+        if name != "drop":
+            subs.append(v)
+        elif not dropped:
+            # (an empty one is given too: fr2-empty-drop-twice)
+            drop, dropped = v, True
         else:
-            try:
-                picked = index(sess, call, [(None, RVector("integer", x.data, names)), (None, i)])
-            except RError as err:
-                if err.call is call:
-                    err.call = default_call
-                    err.frames = ["[", "[.factor", "NextMethod"]
-                raise
-        if x.type != "integer":
-            err = RError('adding class "factor" to an invalid object', PLAIN)
-            err.frames = ["[", "[.factor"]
+            # (the help page's method, with the arguments `[` got: drop-factor-error-duplicate)
+            err = RError('formal argument "drop" matched by multiple actual arguments',
+                         Lang(sym("[.factor"), call.args) if isinstance(call, Lang) else call)
+            err.frames = ["["]
             raise err
-        if drop_err is not None:
-            drop_err.frames = ["[", "[.factor"]
-            raise drop_err
-        ordered = "ordered" in x.attrs["class"].data
-        picked_names = picked.attrs.get("names") if picked.attrs else None
-        if not drop:
-            if i is MISSING:
-                return x
-            return make(picked.data, list(levels), ordered, picked_names)
-        codes = picked.data
-        if any(c is not None and not 1 <= c <= len(levels) for c in codes):
-            err = RError("malformed factor", PLAIN)
-            err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
-            raise err
-        # (only the levels the elements use)
-        used, na = used_levels(codes, levels)
-        remap = {c: j + 1 for j, c in enumerate(used)}
-        return make([remap.get(na if c is None else c) for c in codes], [levels[c - 1] for c in used], ordered,
-                    picked_names)
+    if len(subs) > 1:
+        raise _default_error(RError("incorrect number of dimensions", call), call)
+    out = _factor_elements(sess, call, x, subs[0] if subs else MISSING)
+    if drop is MISSING:
+        return out
+    from .mkfactor import factor, flag
+    # (drop is looked at after the subscripts, whatever they select: S7-stop)
+    if not flag(drop):
+        return out
+    lev = x.attrs.get("levels")
+    # (factor() of what is selected; a level NA stays if it is used: S10-same-as-factor, S4-na-level)
+    keep_na = isinstance(lev, RVector) and None in lev.data
+    # (what is selected is held meanwhile: its codes and its names)
+    with mem.reserve(0 if out.data is x.data else len(out.data), "list", (len(out.data), "list")):
+        return factor(sess, call, [("x", out), *([("exclude", NULL)] if keep_na else [])])
+
+
+def _default_error(err, call):
+    """A subscript's error with the call R's header and "Calls:" name, the default method's
+    (access/test_5.R drop-factor-error-extra-subscript, drop-factor-error-negative-first)."""
+    from .eval import method_call
+    if err.call is call and call is not None:
+        err.call, err.frames = method_call(call, "[.default"), ["[", "[.factor", "NextMethod"]
+    return err
+
+
+def _factor_elements(sess, call, x, sub):
+    """The factor x at the subscript sub, with all of its levels."""
+    if sub is MISSING:
+        _integer_codes(x)
+        # (f[] keeps every attribute, the class last: S3-attribute-order)
+        attrs = dict(x.attrs)
+        attrs["class"] = attrs.pop("class")
+        return RVector(x.type, x.data, attrs)
+    # (subscripts of no use: S1-other-types, C5-index-types)
+    kinds = ((RList, "list"), (Sym, "symbol"), (Lang, "language"), (RClosure, "closure"), (REnv, "environment"),
+             (RBuiltin, "builtin"), (RExpr, "expression"))
+    kind = next((word for cls, word in kinds if isinstance(sub, cls)), None)
+    if isinstance(sub, RVector) and sub.type == "complex":
+        kind = "complex"
+    if kind is not None:
+        raise _default_error(RError("invalid subscript type '%s'" % kind, call), call)
+    # (the codes are chosen as an integer vector's elements, with its names; a subscript counts by its bare elements, a
+    # factor by its codes: S1-other-types)
+    names = _names(x)
+    codes = RVector(x.type, x.data, {"names": names} if names is not None else None)
+    try:
+        got = index(sess, call, [(None, codes), (None, RVector(sub.type, sub.data) if isinstance(sub, RVector) else sub)])
+    except RError as err:
+        raise _default_error(err, call)
+    _integer_codes(x)   # (after the subscript's own errors: r4-factor-of-doubles)
+    attrs = dict(got.attrs or {})
+    attrs.update((k, x.attrs[k]) for k in ("contrasts", "levels", "class") if k in x.attrs)  # (S3-attribute-order)
+    return RVector(got.type, got.data, attrs)
+
+
+def _integer_codes(x):
+    if x.type != "integer":
+        # (a factor divided by an ordered one: drop-float-backed-factor)
+        raise plain_error('adding class "factor" to an invalid object')
 
 
 def _matrix_index(x, subscripts, call):

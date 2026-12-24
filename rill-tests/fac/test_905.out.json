@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "gl-ordered-factor-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'length.out' value \ninvalid 'length.out' value \ninvalid 'length.out' value \ninvalid 'length.out' value \n"
+  }
+ ],
+ "file": "rill-tests/fac/test_905.R",
+ "format": "rill-out",
+ "v": 1
+}
