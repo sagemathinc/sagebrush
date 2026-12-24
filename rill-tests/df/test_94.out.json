@@ -1,0 +1,109 @@
+{
+ "cases": [
+  {
+   "id": "dates-first-and-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g       when\n1 a 2024-01-05\n2 b 2024-02-01\n  g       when\n1 a 2023-12-31\n2 b 2024-02-01\n[1] \"Date\"\n[1] \"2024-01-04\" \"2024-01-31\"\n'data.frame':\t2 obs. of  2 variables:\n $ g   : chr  \"a\" \"b\"\n $ when: Date, format: \"2024-01-05\" \"2024-02-01\"\n"
+  },
+  {
+   "id": "dates-by-r-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g       when\n1 a 2024-01-02\n2 b 2024-02-01\n  g       when\n1 a 2024-01-02\n2 b 2024-02-01\n  g when\n1 a    2\n2 b    1\n  g when.1 when.2\n1 a  19722  19727\n2 b  19754  19754\n  g         when\n1 a 19727, 19722\n2 b        19754\n  g     when\n1 a 3.535534\n2 b       NA\n  g when\n1 a 12.5\n2 b   NA\n  g when.Min. when.1st Qu. when.Median when.Mean when.3rd Qu. when.Max.\n1 a  19722.00     19723.25    19724.50  19724.50     19725.75  19727.00\n2 b  19754.00     19754.00    19754.00  19754.00     19754.00  19754.00\n  g         when\n1 a 19722, 19727\n2 b        19754\n  g         when\n1 a 19722, 19727\n2 b        19754\n  g                   when\n1 a 2024-01-05, 2023-12-31\n2 b             2024-02-01\n  g                   when\n1 a 2024-01-05, 2023-12-31\n2 b             2024-02-01\n  g         when\n1 a 19727, 19722\n2 b        19754\n  g              when\n1 a January, December\n2 b          February\n  g           when\n1 a Friday, Sunday\n2 b       Thursday\n  g when\n1 a Date\n2 b Date\n  g         when\n1 a FALSE, FALSE\n2 b        FALSE\n  g  when\n1 a FALSE\n2 b FALSE\n  g when\n1 a   -5\n2 b     \n  g         when\n1 a 19727, 19722\n2 b        19754\n  g         when\n1 a 19727, 19722\n2 b        19754\n  g         when\n1 a 19727, 19722\n2 b        19754\n  g       when\n1 a 2024-01-05\n2 b 2024-02-01\n  g       when\n1 a 2023-12-31\n2 b 2024-02-01\n  g                              when\n1 a 05 January 2024, 31 December 2023\n2 b                  01 February 2024\n  g                  when\n1 a 2024-01-05/2023-12-31\n2 b            2024-02-01\n  g  when\n1 a 19727\n2 b 19754\n"
+  },
+  {
+   "id": "dates-of-a-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          x\n1 a 2024-01-05\n2 b       <NA>\n  g          x\n1 a 2024-01-05\n2 b 2024-02-01\n[1] \"2023-12-31\" \"2024-02-01\"\n  g       when\n1 a 2023-12-31\n2 b 2024-02-01\n  g       when v\n1 a 2024-01-05 3\n2 b       <NA> 4\n  g       when\n1 a 2024-01-05\n2 b       <NA>\n"
+  },
+  {
+   "id": "dates-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1          x\n1       1 2024-01-05\n2       2 2024-02-01\n"
+  },
+  {
+   "id": "dates-in-a-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  when v\n1 a 19727 3\n2 b 19754 2\n  g v  when l\n1 a 3 19727 3\n2 b 2 19754 2\n  g v l\n1 a 4 4\n2 b 6 6\n"
+  },
+  {
+   "id": "dates-as-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        when v\n1 2023-12-31 3\n2 2024-01-05 1\n3 2024-02-01 2\n         day x\n1 2023-12-31 3\n2 2024-01-05 1\n3 2024-02-01 2\n'data.frame':\t3 obs. of  3 variables:\n $ day: Date, format: \"2023-12-31\" \"2024-01-05\" ...\n $ g  : chr  \"a\" \"a\" \"b\"\n $ x  : int  3 1 2\n        when v\n1 2024-01-05 1\n2 2024-02-01 2\n        l v\n1 1 hours 1\n2 2 hours 2\n3 3 hours 3\n4 4 hours 4\n'data.frame':\t4 obs. of  2 variables:\n $ l: 'difftime' num  1 2 3 4\n  ..- attr(*, \"units\")= chr \"hours\"\n $ x: int  1 2 3 4\n  format(when, \"%Y-%m\") v\n1               2023-12 3\n2               2024-01 1\n3               2024-02 2\n"
+  },
+  {
+   "id": "days-that-print-alike",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         day x\n1 2022-01-07 4\n2 2022-01-08 3\n3 2022-01-09 3\n[1] 18999.9 19000.7 19001.0\n     Group.1 x\n1 1970-01-02 2\n2 1970-01-06 4\n"
+  },
+  {
+   "id": "day-without-end-as-a-group-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Group.1 x\n1 1970-01-02 2\n2        Inf 1\n"
+  },
+  {
+   "id": "time-differences",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g       l\n1 a 3 hours\n2 b 4 hours\n  g       l\n1 a 1 hours\n2 b 2 hours\n  g       l\n1 a 4 hours\n2 b 6 hours\n  g       l\n1 a 2 hours\n2 b 3 hours\n  g       l\n1 a 2 hours\n2 b 3 hours\n  g l.1 l.2\n1 a   1   3\n2 b   2   4\n  g l\n1 a 2\n2 b 2\n  g l.1 l.2\n1 a   1   3\n2 b   2   4\n  g     l.1     l.2\n1 a 1 hours 3 hours\n2 b 2 hours 4 hours\n  g l.1 l.2\n1 a   1   3\n2 b   2   4\n  g        l\n1 a 1.414214\n2 b 1.414214\n  g       l\n1 a 2 hours\n2 b 2 hours\n'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ l: 'difftime' num  3 4\n  ..- attr(*, \"units\")= chr \"hours\"\n  Group.1       x\n1       a 4 hours\n2       b 6 hours\n"
+  },
+  {
+   "id": "dates-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sum not defined for \"Date\" objects \narguments must have same length \nno rows to aggregate \nobject 'nosuch' not found \nno \n"
+  },
+  {
+   "id": "dates-by-another-function-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g when\n1 a    1\n2 b    1\n"
+  },
+  {
+   "id": "no-date-left-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIn max.default(NA_real_, na.rm = TRUE) :\n  no non-missing arguments to max; returning -Inf\n",
+   "stdout": "  Group.1    x\n1       1 -Inf\n"
+  },
+  {
+   "id": "a-list-as-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      mpg        hp\n1   4 26.66364  82.63636\n2   6 19.74286 122.28571\n3   8 15.10000 209.21429\n  g v       when\n1 a 3 2024-01-05\n2 b 4       <NA>\n  g my.v\n1 a    4\n2 b    6\n  g v.1 v.2 v.1.1 v.1.2\n1 a   1   3     2     6\n2 b   2   4     4     8\n  g v k\n1 a 4 2\n2 b 6 2\n  g  v\n1 a xz\n2 b yx\n  Group.1 v\n1       1 1\n2       2 2\n"
+  },
+  {
+   "id": "a-list-as-x-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must be a list \narguments must have same length \nargument \"FUN\" is missing, with no default \nargument \"FUN\" is missing, with no default \ninvalid 'type' (character) of argument \n"
+  },
+  {
+   "id": "a-list-as-x-without-names-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 X1.4\n1       1    3\n2       2    7\n"
+  },
+  {
+   "id": "a-list-as-x-of-uneven-vectors-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\n"
+  },
+  {
+   "id": "cbind-of-uneven-variables-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      mpg V2\n1   4 26.66364  1\n2   6 19.74286  1\n3   8 15.10000  1\n"
+  }
+ ],
+ "file": "rill-tests/df/test_94.R",
+ "format": "rill-out",
+ "v": 1
+}

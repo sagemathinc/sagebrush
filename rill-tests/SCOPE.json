@@ -425,6 +425,7 @@
   "rill-tests/df/test_89.R",
   "rill-tests/df/test_90.R",
   "rill-tests/df/test_91.R",
+  "rill-tests/df/test_94.R",
   "rill-tests/df/test_92.R",
   "rill-tests/apply/test_42.R",
   "rill-tests/apply/test_43.R",

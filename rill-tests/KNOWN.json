@@ -4094,6 +4094,36 @@
    "class": "not-implemented",
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
+  },
+  "rill-tests/df/test_94.R#day-without-end-as-a-group-refused": {
+   "class": "not-implemented",
+   "reason": "an infinite date as a group is refused (B)",
+   "sha256": "6eef7c88d13b17e522aa11c50329ad4b4c94e05d125c7a583ddecb165a5f4967"
+  },
+  "rill-tests/df/test_94.R#dates-by-another-function-refused": {
+   "class": "not-implemented",
+   "reason": "only the functions of _TIME_FUNS take a date column (B)",
+   "sha256": "88a1b96bb611c7a772a46586405eb092c1f24fe4f85ae89b90ce42c4ae688628"
+  },
+  "rill-tests/df/test_94.R#no-date-left-refused": {
+   "class": "not-implemented",
+   "reason": "the warning names the call of max.default() (B)",
+   "sha256": "a6e3e336b91d93f87e3192797248d82b239a5906d1816154859d4d1d609b51d7"
+  },
+  "rill-tests/df/test_94.R#a-list-as-x-without-names-refused": {
+   "class": "not-implemented",
+   "reason": "the names R makes from the vectors text (B)",
+   "sha256": "d658a7bf3dbe4d947c8f60ec47d6808d64a520ca9f4e73afd0702a38034290a1"
+  },
+  "rill-tests/df/test_94.R#a-list-as-x-of-uneven-vectors-refused": {
+   "class": "not-implemented",
+   "reason": "the error names the call of data.frame() (B)",
+   "sha256": "e77e3f61d2692157bf7cac1fa363ec27d374fb5a88886a9402c0e0c5b55266fc"
+  },
+  "rill-tests/df/test_94.R#cbind-of-uneven-variables-refused": {
+   "class": "not-implemented",
+   "reason": "cbind() repeats the shorter variable; not modelled (B)",
+   "sha256": "0dae58159e3a2b9375e9beea53e39b86f52b764d7f27292efcde300c72087f9f"
   }
  },
  "format": 1
