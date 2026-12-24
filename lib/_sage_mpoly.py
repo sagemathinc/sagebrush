@@ -895,10 +895,6 @@ class MPolynomialRing_(_ParentMethods):
                 return t[1]
         if isinstance(x, MPolynomial):
             return _map_vars(x, self, convert=True)
-        if type(x).__name__ == "Polynomial_nf":
-            from _sage_nfpoly import _PolynomialRingOverRing
-            if isinstance(x.parent(), _PolynomialRingOverRing) and x.parent()._coefficient_names():
-                return x.parent()._flatten(x, self)
         if isinstance(x, dict):
             from _sage_poly import _dict_coefficient, _dict_int
             from _sage_rpoly import is_inexact_field
@@ -1587,9 +1583,6 @@ def _operands(f, o, strict=False):
         from _sage_frac import _tower
         if _tower(o):
             return None  # (its own arithmetic, in the outer ring)
-        if type(o).__name__ == "Polynomial_nf" and hasattr(o.parent(), "_coefficient_names"):
-            # (over a ring of polynomials with coefficients in Z/6)
-            return (f, R(o)) if R.has_coerce_map_from(o.parent()) else None
         S = _univariate_ring(o)
     if _is_fraction(o):
         if isinstance(o, MFraction):
@@ -4109,7 +4102,8 @@ def _is_matrix(x):
 
 def _with_matrices(f, vals):
     """The values, some of them matrices, over one ring of coefficients: a
-    matrix has polynomial entries if a variable or a polynomial remains."""
+    matrix has polynomial entries if a variable or a polynomial remains, in
+    the ring where all the polynomials meet, those in the matrices too."""
     from _sage_ffmat import FFMatrix
     B = f._ring._base
     used = [i for i in range(len(vals)) if any(e[i] for e in f._d)]
@@ -4117,9 +4111,16 @@ def _with_matrices(f, vals):
         # (matrices and numbers: their own arithmetic, but 1/2 is 3 modulo 5)
         reduces = lambda v: _is_matrix(v) and v.base_ring() is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field()
         return [v.change_ring(B) if i in used and reduces(v) else v for i, v in enumerate(vals)]
+    S = None
     for i in used:
         v = vals[i]
-        P = v.base_ring() if _is_matrix(v) or isinstance(v, MPolynomial) or _univariate_ring(v) is not None else _sa().parent(v)
+        Q = _polynomial_ring_of(v)
+        if Q is not None:
+            T = Q if S is None or S is Q else _common_ring(S, Q) if isinstance(S, MPolynomialRing_) else _common_ring(Q, S)
+            if T is None:
+                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (S, _parent_text(v)))
+            S = T
+        P = Q.base_ring() if Q is not None else v.base_ring() if _is_matrix(v) else _sa().parent(v)
         if P is B or type(v) is int:
             continue
         if _is_matrix(v) and P is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field():
@@ -4134,22 +4135,29 @@ def _with_matrices(f, vals):
         if C is None:
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (B, _parent_text(v)))
         B = C
+    S = S if S.base_ring() is B else S.change_ring(B)
     vals = list(vals)
-    S = None
-    for i in used:
-        v = vals[i]
-        if isinstance(v, MPolynomial):
-            S = v._ring if v._ring._base is B else v._ring.change_ring(B)
-            vals[i] = S(v)
     for i in used:
         v = vals[i]
         if _is_matrix(v):
-            v = v if v.base_ring() is B else v.change_ring(B)
-            if S is not None:
-                _admit_conversion(v.nrows() * v.ncols(), S)
-                v = FFMatrix(S, v.rows(), v.ncols())
-            vals[i] = v
+            _admit_conversion(v.nrows() * v.ncols(), S)
+            if _polynomial_ring_of(v) is None:
+                v = v if v.base_ring() is B else v.change_ring(B)
+            vals[i] = FFMatrix(S, [[_into(S, a) if _univariate_ring(a) is not None or isinstance(a, MPolynomial) else S(a) for a in r] for r in v.rows()], v.ncols())
+        elif isinstance(v, MPolynomial) or _polynomial_ring_of(v) is not None:
+            vals[i] = _into(S, v)
     return vals
+
+
+def _polynomial_ring_of(v):
+    """The ring of the polynomial v, or of the entries of a matrix of polynomials; None for anything else."""
+    if _is_matrix(v):
+        if not any(isinstance(a, MPolynomial) or _univariate_ring(a) is not None for r in v.rows() for a in r):
+            return None
+        from _sage_ffmat import _entry_ring
+        P = _entry_ring(v)
+        return P if isinstance(P, MPolynomialRing_) or callable(getattr(P, "variable_name", None)) else None
+    return v._ring if isinstance(v, MPolynomial) else None if _is_fraction(v) else _univariate_ring(v)
 
 
 def _evaluate(f, vals):

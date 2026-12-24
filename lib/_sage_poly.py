@@ -1420,6 +1420,10 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
+        sage: Zmod(6)['t']['x']  # and ZZ['t']['x']['y']: use Zmod(6)['t,x']
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: polynomial rings over Univariate Polynomial Ring in t over Ring of integers modulo 6 are not available in sagebrush yet
     """
     internal = kwds.pop("_internal", False)
     if "name" in kwds and "names" in kwds:
@@ -1500,9 +1504,6 @@ def PolynomialRing(base, *args, **kwds):
         import _sage_tower
         if _sage_tower.supports(base):
             return _sage_tower.ring(base, names)
-        # (_over_ring: over Z/n[x], n composite; SR[x] is refused below, its coefficients would take z for a symbol)
-        if not getattr(base, "_symbolic", False):
-            return _sage_nfpoly._over_ring(base, names)
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
         return _sage_padic_ext.PolynomialRing_padic(base, names)

@@ -79,6 +79,11 @@
   "owner": "Sage kernel",
   "reason": "the coercion refusal (TypeError) for an operand that is no polynomial; refuses nothing for size"
  },
+ "lib/_sage_poly.py :: PolynomialRing :: NotImplementedError: polynomial rings over Univariate Polynomial Ring in t over Ring of integers modulo 6 are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "polynomials",
+  "reason": "a doctest: polynomials over polynomials with a composite modulus aren't implemented; refuses nothing for size"
+ },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
   "class": "2",
   "explained": true,

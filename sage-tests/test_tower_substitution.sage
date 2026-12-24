@@ -1,13 +1,12 @@
 # f(...) and f.subs(...) for f over a ring of polynomials: keywords and further arguments reach the inner variables.
-# Over Z/6 the keywords were ignored
 def go(n, f):
     try: r = f(); print(n, r, "|", r.parent())
     except Exception as e: print(n, type(e).__name__)
-for n in (6,4):
-    A=Zmod(n)['z']; z=A.gen(); B=A['t']; t=B.gen(); f=4*z*t^3+5; C=Zmod(n)['z,x']; Z,X=C.gens(); D=C['y']; y=D.gen(); h=X*y^2+Z*y+1
+for n in (7,3):
+    A=GF(n)['z']; z=A.gen(); B=A['t']; t=B.gen(); f=4*z*t^3+5; C=GF(n)['z,x']; Z,X=C.gens(); D=C['y']; y=D.gen(); h=X*y^2+Z*y+1
     go((n,1),lambda:f.subs(z=2)); go((n,2),lambda:f(z=2)); go((n,3),lambda:h.subs(x=2)); go((n,4),lambda:h(x=2)); go((n,5),lambda:f.subs(t=2)); go((n,6),lambda:f(t=2)); go((n,7),lambda:f(t=2,z=1)); go((n,8),lambda:f.subs(t=2,z=1)); go((n,9),lambda:h.subs(y=2)); go((n,10),lambda:h(x=1,z=2)); go((n,11),lambda:f.subs(w=2)); go((n,12),lambda:f(w=2)); go((n,13),lambda:f.subs({t:2})); go((n,14),lambda:f.subs({z:2})); go((n,15),lambda:f(1,z=2)); go((n,16),lambda:f(1)); go((n,17),lambda:f(1,2)); go((n,18),lambda:h(1,2)); go((n,20),lambda:h.subs({Z:1})); go((n,21),lambda:h.subs(2)); go((n,22),lambda:h.subs(z=z)); go((n,23),lambda:f.subs(z=t)); go((n,24),lambda:h(y=1,x=2,z=3)); go((n,25),lambda:f(z=t))
-for n in (0,6):
-    A=Zmod(6)['z'] if n else QQ['z']; z=A.gen(); B=A['t']; t=B.gen(); f=4*z*t^3+5*z+1; C=A.fraction_field() if not n else A
+for n in (0,7):
+    A=GF(7)['z'] if n else QQ['z']; z=A.gen(); B=A['t']; t=B.gen(); f=4*z*t^3+5*z+1; C=A.fraction_field() if not n else A
     go((n,30),lambda:f(1,t=2)); go((n,31),lambda:f.subs(1,t=2)); go((n,32),lambda:f.subs({t:2},z=1)); go((n,33),lambda:B(0)(z=2)); go((n,34),lambda:B(z)(z=2)); go((n,35),lambda:B(z)(5,z=2)); go((n,36),lambda:f(None)); go((n,37),lambda:f(t)); go((n,38),lambda:f(z=0)); go((n,39),lambda:f(z=0,t=0)); go((n,40),lambda:f.subs()); go((n,41),lambda:f()); go((n,42),lambda:f.substitute(z=3)); go((n,43),lambda:f(t+1,z=z+1)); go((n,44),lambda:f.subs(z=z+1)); go((n,45),lambda:B(0)(2)); go((n,46),lambda:B(3)(z=1))
 R.<x>=Zmod(6)[]; go(50,lambda:(x^2+1)(y=2)); go(51,lambda:(x^2+1)(x=2,y=3)); go(52,lambda:(x^2+1).subs(y=2)); go(53,lambda:(x+1)(2,y=3)); go(56,lambda:(QQ['x'].gen()+1).subs(y=2)); go(57,lambda:(QQ['x'].gen()+1).subs(3,y=2))
 
@@ -36,3 +35,13 @@ for g in [lambda: f.subs(s=1, u=2), lambda: f.subs(s=1, X=2), lambda: f(s=1, u=2
 F = Frac(SR['t']); Z = PolynomialRing(F, 'Z').gen(); h = Z^2 + F(s) + Z*F.gen()
 for g in [lambda: h.subs(s=3), lambda: h.subs(Z=2, s=3), lambda: h.subs(t=5), lambda: h(t=5, s=1), lambda: h.subs(s=u), lambda: h.subs(q=1)]:
     show("Frac(SR['t'])", g)
+
+# matrices beside polynomials of several rings: all in the one ring where they meet, those in the matrices too
+x, y, z = QQ['x,y,z'].gens(); u, v = QQ['u,v'].gens(); v2, w = QQ['v,w'].gens(); t = QQ['t'].gen(); g = GF(5)['v,w'].gen(1)
+M = matrix(ZZ, 2, [1, 2, 3, 4]); N = matrix([[u, v], [1, 0]]); L = matrix([[w, 1], [0, v2]]); H = matrix(QQ, 2, [1/2, 1, 0, 3])
+def ring(f):
+    try: r = f(); print(str(r.list()), "|", (r[0,0]*r[0,1]).parent())
+    except Exception as e: print("ERR", type(e).__name__)
+for f in [x*y*z, x*y + z, z*x - y]:
+    for a in [(u, M, w), (u, w, M), (w, u, M), (M, u, w), (u, N, w), (N, M, w), (u, 1/2, L), (N, u, L), (w, H, v), (u, M, t), (g, M, w), (M, N, 2*u)]:
+        ring(lambda: f(*a)); ring(lambda: f.subs(x=a[0], y=a[1], z=a[2]))

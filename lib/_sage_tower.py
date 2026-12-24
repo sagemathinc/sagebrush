@@ -435,9 +435,9 @@ class _TowerPolynomial:
         if args == (None,) or not self and not args and self.variable_name() not in kwds:
             return self
         symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
+        if args and self.variable_name() in kwds:
+            raise TypeError("unsupported mix of keyword and positional arguments")
         if symbolic and kwds:
-            if args and self.variable_name() in kwds:
-                raise TypeError("unsupported mix of keyword and positional arguments")
             # (SR would take the variables of the polynomial for symbols)
             if any(isinstance(v, _TowerPolynomial) and len(v._c) > 1 for k, v in kwds.items() if k != self.variable_name()):
                 raise TypeError("a polynomial cannot replace a symbol of the coefficients")

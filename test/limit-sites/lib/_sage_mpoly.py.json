@@ -441,6 +441,11 @@
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
+ "lib/_sage_mpoly.py :: _with_matrices :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (S, _parent_text(v))) #0": {
+  "class": "none",
+  "owner": "polynomials",
+  "reason": "coercion: values whose polynomial rings have no common ring, a TypeError as in Sage; refuses nothing for size"
+ },
  "lib/_sage_mpoly.py :: ideal :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
