@@ -856,7 +856,7 @@ six: 0 compiled calls, 1 call as ordinary Python, 0 undone
 seven: 1 compiled call, 1 call as ordinary Python, 0 undone
   (int): runs as ordinary Python. It has no loop, so it would not be faster compiled
 eight: 0 compiled calls, 1 call as ordinary Python, 0 undone
-  (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. It would not be faster compiled: it has no loop, and does one array operation at a time`);
+  (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. It would not be faster compiled: it only does array operations, one at a time`);
 });
 
 test("a function that always rolls back stops being tried, and is tried again now and then", () => {
