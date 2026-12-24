@@ -91,3 +91,6 @@ show("27 of one", lambda: (GF(_sage_const_13 )(_sage_const_1 ).nth_root(_sage_co
 show("27 prime power degree", lambda: (GF(_sage_const_17 )(_sage_const_16 ).nth_root(_sage_const_8 ), GF(_sage_const_17 )(_sage_const_16 ).nth_root(_sage_const_8 , all=True)))
 show("27 extension field", lambda: [(u.nth_root(_sage_const_6 ), u.nth_root(_sage_const_6 , all=True)) for u in GF(_sage_const_25 ) if u**_sage_const_4  == _sage_const_1 ])
 show("27 polynomial over an extension", lambda: ((b*y + _sage_const_1 )**_sage_const_2 , ((b*y + _sage_const_1 )**_sage_const_2 *y**_sage_const_2 ).nth_root(_sage_const_2 ), ((y + b)**_sage_const_4 *b**_sage_const_4 ).nth_root(_sage_const_4 )))
+show("28 residues in a quadratic extension", lambda: [_sage_const_5 *r + _sage_const_7  for r in (Zmod(_sage_const_8 )(_sage_const_3 ).sqrt(), Zmod(_sage_const_12 )(_sage_const_5 ).sqrt(), Zmod(_sage_const_16 )(_sage_const_3 ).sqrt())])
+show("28 negative and lift", lambda: (-Zmod(_sage_const_8 )(_sage_const_3 ).sqrt(), (_sage_const_5 *Zmod(_sage_const_8 )(_sage_const_3 ).sqrt() + _sage_const_7 ).lift(), Zmod(_sage_const_8 )(_sage_const_5 ).sqrt()**_sage_const_2 ))
+show("28 several variables keep signs", lambda: PolynomialRing(Zmod(_sage_const_8 ), 'x,y').gen(_sage_const_0 )**_sage_const_2  - _sage_const_3 )

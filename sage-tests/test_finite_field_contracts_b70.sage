@@ -89,3 +89,6 @@ show("27 of one", lambda: (GF(13)(1).nth_root(4), GF(13)(1).nth_root(4, all=True
 show("27 prime power degree", lambda: (GF(17)(16).nth_root(8), GF(17)(16).nth_root(8, all=True)))
 show("27 extension field", lambda: [(u.nth_root(6), u.nth_root(6, all=True)) for u in GF(25) if u**4 == 1])
 show("27 polynomial over an extension", lambda: ((b*y + 1)^2, ((b*y + 1)^2*y^2).nth_root(2), ((y + b)^4*b^4).nth_root(4)))
+show("28 residues in a quadratic extension", lambda: [5*r + 7 for r in (Zmod(8)(3).sqrt(), Zmod(12)(5).sqrt(), Zmod(16)(3).sqrt())])
+show("28 negative and lift", lambda: (-Zmod(8)(3).sqrt(), (5*Zmod(8)(3).sqrt() + 7).lift(), Zmod(8)(5).sqrt()**2))
+show("28 several variables keep signs", lambda: PolynomialRing(Zmod(8), 'x,y').gen(0)^2 - 3)

@@ -8471,7 +8471,11 @@ def _quadratic_quotient_root(base, value, name):
     # also when coefficients lie in a composite residue ring.
     I._gb = I.gens()
     I._gb_proven = True
-    return _QuadraticQuotient(R, I, (name,)).gen()
+    Q = _QuadraticQuotient(R, I, (name,))
+    # Sage builds this ring on a univariate one, whose text has nonnegative
+    # residues (5*sqrt3 + 7 modulo 8, not -3*sqrt3 - 1).
+    R._dom.half = Q._show._dom.half = None
+    return Q.gen()
 
 
 class QuotientRingElement:
