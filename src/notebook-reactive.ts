@@ -87,6 +87,11 @@ export interface ReactiveHost {
   forget(names: string[], cells?: string[]): Promise<void>;
   /** a cell's state changed */
   status(id: string, s: CellState): void;
+  /**
+   * Whether a text version was written by another program, not by the person here (optional; a notebook whose code has
+   * a computer's files): one that came after a Run was pressed isn't run by it (Seen).
+   */
+  elsewhere?(version: object): boolean;
   /** true where nothing can run in the notebook's language here: an action registers its cells, and what it would run is stale */
   refused?(): boolean;
   /**
@@ -236,6 +241,9 @@ function spellings(code: string, name: string): number {
   const re = new RegExp(`(?<![\\p{L}\\p{N}_\u02b9])${name}(\u02b9\\d+)?(?![\\p{L}\\p{N}_\u02b9])`, "gu");
   return new Set([...code.matchAll(re)].map((m) => m[0])).size;
 }
+
+/** The cells' texts and their versions when a Run was pressed, by id. */
+export type Seen = ReadonlyMap<string, { code: string; version?: object }>;
 
 export interface RunReport {
   /** the cells that ran, in order */
@@ -468,8 +476,25 @@ export class Reactive {
    * budget.  `budget` overrides the notebook's for this action (an agent
    * wanting everything up to date: Infinity).
    */
-  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[] } = {}): Promise<RunReport> {
-    return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? []));
+  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen } = {}): Promise<RunReport> {
+    const seen = opts.seen ?? this.seenNow();
+    return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], { seen }));
+  }
+
+  /** What the person sees as they press Run, which waits its turn: for `run`'s `seen` (taken at the call, without it). */
+  seenNow(): Seen | undefined {
+    return this.host.elsewhere ? new Map(this.host.cells().map((c) => [c.id, { code: c.code, version: c.version }])) : undefined;
+  }
+
+  // Of the cells a Run covers (`ids`), those not to run: each whose text another program wrote since the Run was
+  // pressed, and what needs one, by the texts as they were then or as they are now.
+  private async unseen(ids: string[], cells: CellInfo[], seen: Seen): Promise<{ changed: Set<string>; blocked: Set<string> }> {
+    const covered = new Set(ids);
+    const changed = new Set(cells.filter((c) => covered.has(c.id) && c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version).map((c) => c.id));
+    if (!changed.size) return { changed, blocked: changed };
+    const then = cells.map((c) => ({ ...c, code: seen.get(c.id)?.code ?? c.code }));
+    const blocked = new Set([...(await this.graphNow(ids, then)).closure(changed), ...(await this.graphNow(ids, cells)).closure(changed)]);
+    return { changed, blocked: new Set(ids.filter((id) => blocked.has(id))) };
   }
 
   /**
@@ -597,10 +622,11 @@ export class Reactive {
   /** Run every cell, in graph order, whatever the budget.  `stopAtFailure`: a person's Run all, which stops below an
    *  opaque (R) cell that raises, as Jupyter's does (execute); verify() recomputes every cell, so it doesn't. */
   runAll(opts: { consent?: unknown; stopAtFailure?: boolean } = {}): Promise<RunReport> {
+    const seen = this.seenNow();
     return this.serial(async () => {
       this.stopAtFailure = !!opts.stopAtFailure;
       try {
-        return await this.mutateAndRun(this.host.cells().map((c) => c.id), [], Infinity, true, opts.consent);
+        return await this.mutateAndRun(this.host.cells().map((c) => c.id), [], Infinity, true, opts.consent, [], { seen });
       } finally {
         this.stopAtFailure = false;
       }
@@ -616,7 +642,7 @@ export class Reactive {
    * computer's files), nothing runs: they are stale, till a person's Run.
    */
   reordered(opts: { hold?: boolean } = {}): Promise<RunReport> {
-    return this.serial(() => this.mutateAndRun([], [], this.budget, false, undefined, [], !!opts.hold));
+    return this.serial(() => this.mutateAndRun([], [], this.budget, false, undefined, [], { hold: opts.hold }));
   }
 
   /** Files changed outside the cells (an upload): the cells that read them rerun, within the budget. */
@@ -866,7 +892,7 @@ export class Reactive {
     return !!this.asNow && !this.asNow.parents(id).has(p) && !this.outcome.has(p);
   }
 
-  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], hold = false): Promise<RunReport> {
+  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], { hold = false, seen }: { hold?: boolean; seen?: Seen } = {}): Promise<RunReport> {
     if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
@@ -876,8 +902,23 @@ export class Reactive {
     ids = ids.filter((id) => present.has(id));
     // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
     // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
-    const waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
+    let waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
     pending = [...pending, ...waiting];
+    const notRun: string[] = [];
+    if (seen && ids.length) {
+      const { changed: theirs, blocked } = await this.unseen([...new Set([...ids, ...pending])].filter((id) => present.has(id)), cells, seen);
+      for (const id of blocked) {
+        // (one never submitted has no registration to be stale: only said)
+        const note = theirs.has(id) ? "not run: changed in the file after you pressed Run" : "not run: a cell it needs changed in the file after you pressed Run";
+        if (this.registered.has(id) && !this.errors.has(id)) this.markStale(id, "changed", note);
+        else this.host.status(id, { state: "stale", why: "changed", note });
+        notRun.push(id);
+      }
+      ids = ids.filter((id) => !blocked.has(id));
+      pending = pending.filter((id) => !blocked.has(id));
+      waiting = waiting.filter((id) => !blocked.has(id));
+      if (notRun.length && !ids.length) return this.report([], notRun, [], []);
+    }
     this.asNow = waiting.length && ids.length ? await this.graphNow([...ids, ...pending], cells) : null;
     if (this.asNow) {
       const above = this.asNow.closure(ids, { children: false, inclusive: false });
@@ -1036,7 +1077,8 @@ export class Reactive {
       for (const id of optional) this.markStale(id, "changed");
       return this.report([], optional, [], []);
     }
-    return this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null);
+    const report = await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null);
+    return notRun.length ? { ...report, stale: [...new Set([...report.stale, ...notRun])] } : report;
   }
 
   // `initialForget` (a host that sends waves only): the names to delete before anything runs, deferred to here so

@@ -1492,9 +1492,10 @@ export function createNotebook(root, opts = {}) {
       const scheduler = engine(), session = scheduler.session;
       if (scheduler.busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
       // Planning itself waits behind earlier actions. A restart while waiting cancels this Run too.
-      const pending = [...pendingCells(cell), ...editedCells(cell)];
+      // (and it runs the texts the person sees now: `seen`)
+      const pending = [...pendingCells(cell), ...editedCells(cell)], seen = scheduler.seenNow();
       return upstreamFirst(cell, pending, !too).then((need) => need === null || scheduler !== kernel?.reactive || scheduler.session !== session ? undefined
-        : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending })
+        : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending, seen })
           .then((report) => {
             // (its own action left it stale (held while it waited): said now)
             if (cell.waitingRun && report?.stale?.includes(cell.id)) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
@@ -1847,6 +1848,9 @@ export function createNotebook(root, opts = {}) {
   // (the language of the action in flight on the shown interpreter, if any: a Run waits behind one begun in another
   // language, before a switch, marked queued; run())
   let shownActionMode = null;
+  // (the texts another program wrote (applyRemote, where opts.holdRemote says so), by their versions: a Run pressed before
+  // one came doesn't run it)
+  const fromElsewhere = new WeakSet();
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
   // The scheduler of the interpreter's state: one per interpreter (kept on it).
@@ -1868,6 +1872,7 @@ export function createNotebook(root, opts = {}) {
         endAction() { actionMode = null; if (shown()) shownActionMode = null; },
         // (a cell's code is its text version's text: what a consent captured is what is registered)
         cells: () => (shown() ? (lastCells = cells().filter((c) => c.type === "code").map((c) => ({ id: c.id, code: c.version.text, version: c.version, manual: !!c.metadata?.sagebrush?.manual }))) : lastCells),
+        ...(opts.holdRemote ? { elsewhere: (v) => fromElsewhere.has(v) } : {}),
         analyze(code) {
           const key = mode + "\0" + code;
           if (!analyses.has(key)) {
@@ -2042,12 +2047,12 @@ export function createNotebook(root, opts = {}) {
       cell.drawnOver = null;
       if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
-      const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
+      const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: st.note ?? "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
       cls.add("stale");
       cell.staleWhy = st.why;
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
-      cell.time.textContent = "stale" + (st.why === "budget" || st.why === "manual" ? ": " + why : "") + est;
+      cell.time.textContent = st.why === "changed" && st.note ? why : "stale" + (st.why === "budget" || st.why === "manual" ? ": " + why : "") + est;
       cell.time.title = `Stale: ${why}. Run the cell to update it.`;
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
@@ -4162,6 +4167,7 @@ export function createNotebook(root, opts = {}) {
         if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
+        if (opts.holdRemote?.()) fromElsewhere.add(c.version);
         prev = c.el;
         continue;
       }
@@ -4227,6 +4233,7 @@ export function createNotebook(root, opts = {}) {
       if (textChanged) {
         const dir = c.ta.selectionDirection;
         setInput(c, text);
+        if (opts.holdRemote?.()) fromElsewhere.add(c.version);
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
       if (c.type === "markdown" || c.type === "raw") {

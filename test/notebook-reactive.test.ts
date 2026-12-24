@@ -346,6 +346,61 @@ test("a change from elsewhere, held: nothing runs, what it affects is stale till
   assert.deepEqual((await v.r.run(["c2"])).ran, ["c0", "c2"]);
 });
 
+test("a Run that waited doesn't run a text another program wrote meanwhile, nor what needs it", async () => {
+  const make = async (codes: string[]) => {
+    const nb = notebook(codes), theirs = new WeakSet<object>();
+    nb.r.budget = Infinity;
+    nb.r.host.elsewhere = (v) => theirs.has(v);
+    const write = (i: number, code: string, other = true) => { const v = { text: code }; if (other) theirs.add(v); nb.r.host.cells()[i] = { ...nb.r.host.cells()[i], code, version: v }; };
+    codes.forEach((c, i) => write(i, c, false));
+    await nb.r.load();
+    const note = (id: string) => { const s = nb.states.get(id); return s?.state === "stale" ? s.note : undefined; };
+    return { ...nb, write, note };
+  };
+  // the cell itself: pressed, then changed there
+  const nb = await make(["a = 1", "b = a", "c = 1"]);
+  await nb.r.run(["c0"]);
+  let p = nb.r.run(["c1"]);
+  nb.write(1, "b = a + 666");
+  let rep = await p;
+  assert.deepEqual([rep.ran, rep.stale], [[], ["c1"]]);
+  assert.match(nb.note("c1")!, /changed in the file after you pressed Run/);
+  assert.equal(nb.r.submitted("c1"), "b = a");
+  // (pressed again, with that text shown: it runs; and so does what the person types while a Run waits)
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 666");
+  p = nb.r.run(["c1"]);
+  nb.write(1, "b = a + 2", false);
+  assert.deepEqual((await p).ran, ["c1"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 2");
+  // (a cell the Run doesn't cover: no matter)
+  p = nb.r.run(["c1"]);
+  nb.write(2, "c = 666");
+  assert.deepEqual((await p).ran, ["c1"]);
+  assert.equal(nb.r.submitted("c2"), "c = 1");
+  // a cell the Run brings along: neither runs, also when the new text no longer defines what's needed
+  for (const text of ["a = 666", "z = 666"]) {
+    const two = await make(["a = 0", "b = a"]);
+    two.write(0, "a = 1", false); // (edited, not run)
+    p = two.r.run(["c1"], { pending: ["c0"] });
+    two.write(0, text);
+    rep = await p;
+    assert.deepEqual([rep.ran, rep.stale.sort()], [[], ["c0", "c1"]], text);
+    assert.match(two.note("c1")!, /a cell it needs changed/);
+    assert.equal(two.r.submitted("c0"), "a = 0");
+  }
+  // Run all: the others run; `seen`: taken before the call
+  const all = await make(["a = 1", "b = a", "c = 1"]);
+  p = all.r.runAll();
+  all.write(0, "a = 666");
+  rep = await p;
+  assert.deepEqual([rep.ran, rep.stale.sort()], [["c2"], ["c0", "c1"]]);
+  const seen = all.r.seenNow();
+  all.write(2, "c = 666");
+  assert.deepEqual((await all.r.run(["c2"], { seen })).ran, []);
+  assert.deepEqual((await all.r.run(["c2"])).ran, ["c2"]);
+});
+
 test("cycles and syntax errors", async () => {
   const nb = notebook(["a = b", "b = a", "x = (", "c = 1"]);
   nb.r.budget = Infinity;
