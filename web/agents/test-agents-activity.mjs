@@ -158,10 +158,32 @@ try {
   await propose(nightly, { kind: "script", title: "Night report", purpose: "Says how the night went.", language: "sh", script: "touch \"$HOME/../changed\"\necho '{\"wake\": true, \"summary\": \"fine\"}'" }, ping);
   ok("A-changed", await said(/has changed\. Review it again/) && await ev(`!document.querySelector(${JSON.stringify(key("yes"))})`), "it changed while it was read: folded, to be read again", await body());
   await press("read"); await has(D + ".act-ask.open", /The whole script, 2 lines/);
+  // (read, and taken back by its agent)
+  const back = await propose(nightly, { kind: "script", title: "Second try", purpose: "", language: "sh", script: "echo 1\necho 2\n", schedule: { kind: "daily", times: ["09:00", "17:30"], timezone: "Asia/Kathmandu" } });
+  await press(`read ${ID}/${back}`); await has(D + ".act-ask.open", /Second try/);
+  ok("A-lines", /The whole script, 2 lines/.test(await body()), "a line's end at the end of a script isn't one more line", await body());
+  const times = await text(D + "[data-runs]");
+  ok("A-zone", /^daily at 09:00, 17:30 \(Asia\/Kathmandu\); next, in your time: [^;]*\b\d\d:\d\d; [^;]*\d\d:\d\d; [^;]*\d\d:\d\d$/.test(times) && !/[AP]M/.test(times), "a schedule in another time zone: its next runs are said to be in the person's own, on the same clock", times);
+  await nightly.call("sensor_delete", { id: back });
+  ok("A-back", await said(/“Second try” doesn't wait any more: its agent took it back[^]*Nothing was approved here/), "taken back while it's read: said", await text(D));
+  await press("read"); await has(D + ".act-ask.open", /The whole script, 2 lines/);
   await press("yes");
   ok("A-approved", await said(/Approved “Night report”/) && (await verb(c1, "sensor.pending")).proposals.length === 0, "Approve approves what was shown", await text(D));
   ok("A-gone", await seen(`document.querySelector("#activity-btn .bcount").hidden && document.querySelector("#activity-strip").hidden`), "nothing waits any more: the count and the line go");
   ok("A-list", await has(D + ".win-body", /Night report", every hour/), "it's in the chat's list", await body());
+
+  await press(`row ${ID}/${ping}`); await has(D + ".act-more", /Next/);
+  ok("A-own-zone", !/your time/.test(await body()), "an hourly one has no zone to speak of", await body());
+  // (one paused by the person, and a file that isn't there yet)
+  const watching = await nightly.call("watch", { kind: "file", path: "~/work/app.log", regex: "ERROR.*" });
+  await verb(c1, "sensor.suspend", { id: ping });
+  ok("A-by-you", await has(D + ".act-more", /State\s+paused by you/), "paused by the person: said to them", await text(D + ".act-more"));
+  ok("A-awaits", await has(D + ".win-body", /app\.log[^]*waiting for the file/, 30000) && !/failing/.test(await body()), "a watched file that isn't there yet is waited for, not failing", [watching, await body()]);
+  await press("all");
+  const line = `${D}[data-key="chat ${ID}/${nightly.id}"] .act-when`;
+  ok("A-can", await has(line, /1 paused · 1 can wake it/) && !(await ev(`!!document.querySelector(${JSON.stringify(line + " .bad")})`)) && await ev(`document.querySelector("#chat-activity span").textContent === "1" && /: 1, 1 paused$/.test(document.querySelector("#chat-activity").title)`), "the paused one isn't counted as able to wake it", [await text(line), await ev(`document.querySelector("#chat-activity").title`)]);
+  await verb(c1, "sensor.resume", { id: ping }); await press(`chat ${ID}/${nightly.id}`);
+  for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.source === "watch" && i.conversation === nightly.id)) await verb(c1, "sensor.end", { id: i.id });
 
   // ---- one of the list
   await press(`row ${ID}/${ping}`);

@@ -74,7 +74,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (window.lag: so many ms for each message from a computer to come in, in their order)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); (window.socks ??= []).push(this); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -147,8 +147,13 @@ try {
   ok("M-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/memory.js"))`)), "its file isn't fetched before it's opened");
   // (from a computer's own page)
   const openPanel = async () => { await ev(`document.querySelector('#threads [title^="lab box:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); };
+  // (what waits is said on the way there: 1 decision, 1 brief)
+  const waits = `document.querySelector("#threads .twaits")`;
+  ok("M-count", await seen(`${waits}?.textContent === "2" && document.querySelectorAll("#threads .twaits").length === 1`) && /^Memory… 2 wait for you on lab box$/.test(await ev(`${waits}.title`)), "beside the computer's name: how many notes of agents wait for the person", await text("#threads"));
+  await shot("memory-count"); await wide();
   await openPanel();
-  await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Memory…").click()`);
+  ok("M-count-page", await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].some((b) => b.textContent === "Memory… 2 wait for you")`), "and on its page's button", await text("dialog.host-page-dlg"));
+  await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent.startsWith("Memory…")).click()`);
   ok("M-open", await has(D + ".win-body", /Waiting for you[^]*Never push on Fridays[^]*Kept[^]*Use tabs/, 10000) && !/far disk/.test(await body()), "a computer's page opens its memory, what waits first", await body());
   ok("M-inert", (await body()).includes("<b>Builds</b> take nine minutes") && !(await ev(`!!window.pwned || !!document.querySelector("dialog.win .mem-t b, dialog.win img")`)), "an agent's markup is text");
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);
@@ -163,6 +168,7 @@ try {
   await shot("memory-open");
   await press("confirm");
   ok("M-confirm", await said(/^Confirmed/) && (await note(says)).provenance === "confirmed" && await seen(`!document.querySelector(${JSON.stringify(key("confirm"))})`), "the person's click does", await text(D));
+  ok("M-count-less", await seen(`${waits}?.textContent === "1"`), "one confirmed: one fewer waits");
   const tabs2 = await write(helper, { kind: "decision", description: "Use spaces", body: "Two.", replaces: mine });
   ok("M-version", await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${tabs2}`))})`) && await press(`note ${ID}/${tabs2}`) && await has(D + ".mem-more", /replace “Use tabs”\. That one holds until you confirm this/), "a new version an agent wrote of the person's note says so", await body());
   await press("confirm"); await said(/^Confirmed/);
@@ -181,7 +187,7 @@ try {
   await write(helper, { kind: "fact", description: "Another one", body: "" });
   ok("M-typing", await ev(`(() => { const e = document.activeElement; return e.dataset.key?.startsWith("text ") && e.value.startsWith("Words of mine. ") && e.selectionStart === 15; })()`), "a note written meanwhile: the words typed and the caret stay", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
   await press("close"); await until(`!document.querySelector("dialog.win")`);
-  await openPanel(); await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Memory…").click()`);
+  await openPanel(); await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent.startsWith("Memory…")).click()`);
   await until(`!!document.querySelector("dialog.win")`); if (!(await ev(`!!document.querySelector(${JSON.stringify(key(`edit ${ID}/${fact}`))})`))) await press(`note ${ID}/${fact}`);
   await press(`edit ${ID}/${fact}`);
   ok("M-kept", await seen(`document.querySelector(${JSON.stringify(key("text"))})?.value.startsWith("Words of mine. ")`), "the window closed and opened: they're still there", await body());
@@ -219,7 +225,7 @@ try {
   await press("drop new"); await sleep(100);
 
   // ---- what was read is what is approved; what was changed elsewhere stays
-  const openMem = async (host = "lab box") => { if (await ev(`!!document.querySelector("dialog.win")`)) await shut(); await ev(`document.querySelector('#threads [title^="${host}:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Memory…").click()`); await until(`!!document.querySelector("dialog.win .mem-tools")`, 5000); };
+  const openMem = async (host = "lab box") => { if (await ev(`!!document.querySelector("dialog.win")`)) await shut(); await ev(`document.querySelector('#threads [title^="${host}:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent.startsWith("Memory…")).click()`); await until(`!!document.querySelector("dialog.win .mem-tools")`, 5000); };
   const show = async (id, h = ID) => { await until(`!!document.querySelector(${JSON.stringify(key(`note ${h}/${id}`))})`, 5000); if (await ev(`document.querySelector(${JSON.stringify(key(`note ${h}/${id}`))}).getAttribute("aria-expanded") !== "true"`)) await press(`note ${h}/${id}`); };
   const type = async (k, words, all = true) => { await ev(`(() => { const e = document.querySelector(${JSON.stringify(key(k))}); e.focus(); ${all ? "e.select()" : "e.setSelectionRange(e.value.length, e.value.length)"}; })()`); await send("Input.insertText", { text: words }); };
   const value = (k) => ev(`document.querySelector(${JSON.stringify(key(k))})?.value`), choose = (k, v) => ev(`(() => { const s = document.querySelector(${JSON.stringify(key(k))}); s.value = ${JSON.stringify(v)}; s.onchange(); return s.value; })()`);
@@ -375,10 +381,30 @@ try {
     await go2("back"); await openMem();
   }
 
+  // ---- a computer that was away, the window closed: only its new notes are asked for, all of them once it opens
+  {
+    await shut();
+    const n0 = Number(await ev(`${waits}?.textContent ?? "0"`)), asked = [], spare = H.memory.all().find((n) => n.kind === "fact" && !n.archived && !n.superseded_by);
+    // (its links closed, and what's written before they're back)
+    before["memory.list"] = (raw) => { asked.push(raw.after ?? ""); };
+    await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`);
+    await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
+    await write(helper, { kind: "decision", description: "Said while away", body: "Yes." });
+    edit(spare.id, { body: "Changed while away." });
+    await ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
+    ok("M-away-count", await seen(`${waits}?.textContent === "${n0 + 1}"`, 20000) && asked.length === 1 && asked[0] !== "", "a note written while the computer was away is counted once it's back, by asking only for the new ones", [n0, asked, await ev(`${waits}?.textContent`)]);
+    await openMem(); await show(spare.id);
+    ok("M-away-all", await has(D + ".mem-more", /Changed while away\./) && asked.at(-1) === "", "the window opened: every note as it is now", [asked, await body()]);
+    delete before["memory.list"];
+  }
+
   // ---- a computer that stops
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);
+  // (its link closed with a number and no words)
+  await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H2.transport.loopbackPort}/")) w.close(); return true; })()`);
   await H2.stop();
   ok("M-off", await has(D + ".win-body", /workshop isn't connected[^]*as they last were[^]*far disk/, 15000), "one that stopped is shown as it last was", await body());
+  ok("M-off-words", !/closed \(\d+\)/.test(await body()), "without the number of its close", await body());
   await press("new"); await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("line new"))}); e.focus(); })()`); await send("Input.insertText", { text: "Unsaved secret plan" });
   ok("M-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten")), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);

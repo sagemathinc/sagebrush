@@ -1,6 +1,6 @@
-// The memory of the person's computers (host/src/memory/store.ts), as the Agents page's window has it (view.ts): each
-// computer's notes, read in pages once the window is first opened, and kept as they change (memory.note) while the page is
-// open. Nothing of it is kept in this browser.
+// The memory of the person's computers (host/src/memory/store.ts), as the Agents page has it: each computer's notes, read
+// in pages a moment after the page starts, for the count of those that wait for the person (page/memory.ts), and kept as
+// they change (memory.note) while the page is open; its window (view.ts) shows them. Nothing of it is kept in this browser.
 import { asker, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
 
@@ -46,16 +46,22 @@ export function waits(h: Host, n: Note): "confirm" | "approve" | null {
   return ((n.kind === "decision" || n.kind === "profile") && n.provenance !== "confirmed") || (old && !old.superseded_by) ? "confirm" : null;
 }
 
-export function openMemory(o: Computers & { changed: () => void }) {
-  type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note> };
+/** How many of a computer's notes wait for the person. */
+export const waiting = (h: Host) => [...h.notes.values()].filter((n) => waits(h, n)).length;
+
+/** shown: whether the window is open. While it isn't, a computer that's back is asked only for the notes written since
+ *  (their ids are in the order they were made), and for all of them once it opens (sync). */
+export function openMemory(o: Computers & { changed: () => void; shown: () => boolean }) {
+  type Mine = { h: Host; link: HostLink; gen: number; off: () => void; asking?: Promise<void>; late: Map<string, Note>; /** the last reading came to its end; it was of the new ones only */ read?: boolean; part?: boolean };
   const all = new Map<string, Mine>(), call = asker(o);
-  function load(id: string): Promise<void> {
+  function load(id: string, since = false): Promise<void> {
     const m = all.get(id), c = m?.link.client;
     if (!m || !c) return Promise.resolve();
     return (m.asking ??= (async () => {
       m.late.clear();
-      const notes = new Map<string, Note>();
-      for (let after: string | undefined; ; ) {
+      m.part = since && !!m.read; m.read = false;
+      const notes = new Map<string, Note>(m.part ? m.h.notes : []);
+      for (let after = m.part ? [...notes.keys()].sort().at(-1) : undefined; ; ) {
         const a = await c.call("memory.list", { archived: true, max: PAGE, ...(after ? { after } : {}) });
         if (all.get(id) !== m) return;
         if (a.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined }); return; }
@@ -69,6 +75,7 @@ export function openMemory(o: Computers & { changed: () => void }) {
       await Promise.all([...notes.values()].map(check));
       if (all.get(id) !== m) return;
       for (const [k, n] of m.late) if ((notes.get(k)?.version ?? 0) < n.version) notes.set(k, n);
+      m.read = true;
       Object.assign(m.h, { has: true, failed: undefined, notes });
     })().finally(() => { m.asking = undefined; if (all.get(id) === m) o.changed(); }));
   }
@@ -85,15 +92,16 @@ export function openMemory(o: Computers & { changed: () => void }) {
     if ("ok" in a) Object.assign(m.h, { log: a.ok.entries.reverse(), older: !!a.ok.more, logFailed: undefined }); else m.h.logFailed = a.no;
     o.changed();
   }
-  function sync() {
+  /** The computers there are now. `whole`: the window opens, which shows every note as it is. */
+  function sync(whole = false) {
     const l = o.hosts() ?? [];
     for (const [id, m] of all) if (!l.some((r) => r.id === id && o.link(r) === m.link)) { all.delete(id); m.off(); }
     for (const r of l) {
       const was = all.get(r.id), link = o.link(r);
-      // (one whose notes couldn't be read is asked again)
-      if (was) { was.h.name = r.name; if (was.h.failed && link.client) void load(r.id); continue; }
+      // (one whose notes couldn't be read, or only the new ones, is asked again)
+      if (was) { was.h.name = r.name; if (link.client && whole && was.part) void (was.asking ?? Promise.resolve()).then(() => load(r.id)); else if (link.client && was.h.failed) void load(r.id); continue; }
       const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, notes: new Map() }, link, gen: -1, off: () => {}, late: new Map() };
-      const state = () => { m.h.on = !!link.client; if (!m.h.on) m.h.failed = link.down; else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; void load(r.id); if (m.h.log) void log(r.id); } o.changed(); };
+      const state = () => { m.h.on = !!link.client; if (!m.h.on) m.h.failed = link.down; else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; void load(r.id, !o.shown()); if (m.h.log) void log(r.id); } o.changed(); };
       const notify = async (method: string, p: any) => {
         if (method !== "memory.note" || typeof p?.note?.id !== "string") return;
         await check(p.note);

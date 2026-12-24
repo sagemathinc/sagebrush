@@ -30,6 +30,10 @@ export type Host = {
 };
 /** A watch that ended is listed for a day: it can wake no one. */
 export const ended = (i: Item) => i.state.startsWith("ended");
+/** Paused itself (with the computer's wake-ups all are, which is said once): it wakes no one until it's resumed. */
+export const resting = (h: Host, i: Item) => i.state.startsWith("paused") && (!h.paused || i.state !== "paused");
+/** A watched file that isn't there (yet): the watch works, and waits for it. */
+export const awaits = (i: Item) => i.source === "watch" && /^the file isn't there/.test(i.checked?.error ?? "");
 
 export function openActivity(o: Computers & { changed: () => void }) {
   type Mine = { h: Host; link: HostLink; gen: number; off: () => void; soon?: ReturnType<typeof setTimeout>; retry?: ReturnType<typeof setTimeout>; tries: number; asking?: Promise<void>; again: boolean };
