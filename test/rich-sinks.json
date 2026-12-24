@@ -1064,6 +1064,10 @@
   "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
+   "kind": "none",
+   "owner": "host"
   }
  }
 }

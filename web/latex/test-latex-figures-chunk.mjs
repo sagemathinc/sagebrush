@@ -5,7 +5,8 @@
 // case runs a fresh copy of the bundled worker in a folder of its own, its message handler called as the page calls
 // it; a chunk can be replaced by one whose import fails, as a 404 does:
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
-//   text KaTeX can't typeset (render.mjs's error, thrown from the main bundle into the chunk's drawing);
+//   text KaTeX can't typeset (KaTeX's own error, from the main bundle, met in the chunk's drawing; it asks for the
+//   math fix-ups' chunk, bundled here too, and one that still fails with them is said once, not asked for again: #18158);
 // - a picture a PythonTeX result makes is drawn by the first response (the figures' chunk after PythonTeX's pass);
 // - a chunk that failed keeps its notice and problem when another chunk's load renders again: beamer's under the
 //   figures', the figures' under PythonTeX's.
@@ -36,6 +37,9 @@ try {
   // (the site's shared KaTeX, sagebrush-math.js, as the worker imports it: renderToString and the layout tree)
   const katexPath = join(here, "..", "..", "node_modules", "katex", "dist", "katex.mjs");
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
+  // (the math fix-ups' chunk, which imports nothing: a label KaTeX can't typeset asks for it, #18158)
+  const mathfix = await Bun.build({ entrypoints: [join(here, "engine/mathfix.mjs")], outdir: built, naming: "sagebrush-latex-math.js", target: "browser", format: "esm", minify: true, define });
+  if (!mathfix.success) throw new Error("bundling engine/mathfix.mjs: " + mathfix.logs.join("; "));
   const FAILS = 'throw new Error("HTTP 404");\n';
 
   // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
@@ -48,6 +52,7 @@ try {
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
     }
+    copyFileSync(join(built, "sagebrush-latex-math.js"), join(dir, "sagebrush-latex-math.js"));
     log.length = 0; globalThis.sbLog = log;
     const seen = (d) => Object.defineProperty(d, "cold", { get() { log.push("render"); return false; } });
     const out = [];
@@ -101,8 +106,12 @@ try {
     for (const [name, body, why] of cases) {
       const rep = await ask({ text: doc("A " + body + " B", B) });
       const h = html(rep), ps = probs(rep).filter((p) => p.kind === "not-rendered" && /^tikzpicture/.test(p.name));
-      check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors/.test(h) && !rep.stats?.renderErrors, { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
+      check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors|could not be loaded/.test(h) && !rep.stats?.renderErrors && !probs(rep).some((p) => p.kind === "mathfix"), { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
     }
+    // (#18158: a node's text only the math fix-ups repair, \mbox{abc}, and nothing in the text that fetches them early: the
+    //  label asks for their chunk, the worker loads it, and the picture is drawn, nothing said)
+    const fx = await ask({ text: doc("A " + pic("\\node at (0,0) {$\\mbox{abc}$};") + " B", B) });
+    check("bundled-label-math-fixups", fx?.ok && /class="tikz"/.test(html(fx)) && !/class="placeholder"/.test(html(fx)) && /abc/.test(html(fx)) && !probs(fx).length, { problems: probs(fx), h: html(fx).slice(0, 300) });
     const ok = await ask({ text: doc(pic("\\draw (0,0) -- (1,1);"), B) });
     check("bundled-drawn", ok?.ok && /class="tikz"/.test(html(ok)) && !probs(ok).some((p) => /tikz|figures/.test(p.kind + p.name)), probs(ok));
   }
