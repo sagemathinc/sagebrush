@@ -1,0 +1,48 @@
+01 mixed-weight path :: [0, 1, 2]
+01 rational-weight path :: [0, 1, 2]
+02 directed Laplacian :: ([0, -1, 0, 1], [1, -1, 0, 0])
+03 weighted Laplacian and trees :: ([2, -2, -2, 2], 2, [1, -1, -1, 1])
+03 rational Laplacian :: [1/2, -1/2, -1/2, 1/2]
+03 missing Laplacian weight :: ValueError cannot find the weight of (0, 1, None). Consider setting parameter 'default_weight'
+03 default Laplacian weight :: [3, -3, -3, 3]
+03 RDF weights :: (Real Double Field, [0.5, -0.5, -0.5, 0.5])
+04 signless :: [1, 1, 1, 1]
+04 normalized :: (1, 1, True, 0)
+04 normalized signless :: (1, 1, True, 0)
+04 signless loop contribution :: [3, 1, 1, 1]
+04 normalized zero indegree :: [0, -1, 0, 1]
+04 normalized symbolic weight :: (Symbolic Ring, [1, -1, -1, 1])
+04 normalized finite field :: (True, [1, 4, 4, 1])
+06 numeric isomorphism :: True
+06 dict isomorphism :: True
+06 parallel labeled isomorphism :: True
+06 differing labels :: False
+07 graph equality :: (True, True, False, False, False)
+07 parallel weighted equality :: True
+08 graph to digraph :: [(0, 1, 'a'), (1, 0, 'a'), (1, 1, 'b')]
+08 parallel reverse arcs :: [(0, 1, 'a'), (0, 1, 'b'), (1, 0, 'a'), (1, 0, 'b'), (1, 1, 'c'), (1, 1, 'c')]
+08 reject parallel conversion :: ValueError no multiple edges but input digraph has multiple edges
+09 rectangular adjacency :: ([0, 1], [(0, 1, None)])
+09 wide weighted adjacency :: ([0, 1], [(0, 1, 1)])
+09 wide adjacency counts :: ([0, 1, 2], 5)
+09 narrow adjacency :: IndexError matrix index out of range
+13 edge filter :: ([], [(1, 2, None)])
+13 edge sort key :: [(1, 2), (0, 1)]
+13 edge key stable order :: [(1, 2, 'b'), (1, 2, 'a')]
+13 edge endpoint order :: [(1, 0, None), (2, 1, None)]
+13 directed edge filter :: ([], [(0, 1, None)])
+14 vertex degree and predicate :: ([], [])
+14 combined vertex filters :: [3]
+14 vertex sort key :: [2, 1, 0]
+14 reject unsorted key :: ValueError sort keyword is False, yet a key function is given
+15 relabel collision :: NotImplementedError Non injective relabeling
+15 partial relabel collision :: NotImplementedError Non injective relabeling
+15 partial relabel copy :: ([1, 2], [(1, 2, 2)], {2: (1, 2), 1: (2, 3)}, [0, 1])
+15 relabel function :: ([2, 3], [(2, 3, 2)], {2: (1, 2), 3: (2, 3)}, [2, 3])
+15 relabel parallel copy :: ([(0, 1, 'a'), (0, 1, 'b')], [(2, 1, 'b')], 1)
+16 GNP repeatability :: True
+16 GNC repeatability :: True
+17 multi-digit alphabet :: (121, 1331, [('0,10', '10,0', '0'), ('0,10', '10,1', '1'), ('0,10', '10,10', '10')])
+17 integer vertices :: ([0, 1, 2, 3], [(0, 0, None), (0, 1, None), (1, 2, None), (1, 3, None), (2, 0, None), (2, 1, None), (3, 2, None), (3, 3, None)])
+17 empty word loops :: [('', '', '0'), ('', '', '1')]
+18 small wheels :: [(0, 0), (1, 0), (2, 1), (3, 3), (4, 6)]
