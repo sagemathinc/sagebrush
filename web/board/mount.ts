@@ -532,6 +532,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   if (host.codeGate?.ref) globalThis.addEventListener?.("pagehide", onPageHide);
   /** the digest of the code shown, as last decided (Run approves it) */
   let shownDigest: string | null = null;
+  /** the board's language when its code was last decided on */
+  let shownMode: string | null = null;
   // (N1: a board whose last run the person stopped, or left running, opens paused until they run it)
   let stoppedHere = !!host.codeGate?.ref && wasStopped(host.codeGate.ref);
   let fallbacksHere = false, usesFallback = false;
@@ -570,6 +572,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const any = order.length > 0 || !empty;
       const sameBoard = codeEpoch === board.epoch;
       codeEpoch = board.epoch;
+      const recoloured = shownMode !== null && shownMode !== mode;
+      shownMode = mode;
       if (stoppedHere || (!confinedNow() && !mayRun(digest))) {
         // On a write to this board, keep the last outputs and the cells to
         // diff against on approval. Never sync held code. Retire a language
@@ -577,8 +581,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         if (code) {
           code.hold(sameBoard && !stoppedHere ? order : [], d.seed);
           // (states and outputs only: the items built again here, at every layout, changed their outputs' sizes, which
-          // laid the board out again, about 15 times a second while an item was being written)
-          board.codeStates();
+          // laid the board out again, about 15 times a second while an item was being written. Built again once when the
+          // board's language has changed: their code is coloured by it, the one being written too)
+          if (recoloured) board.setCode(board.code);
+          else board.codeStates();
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);
       }

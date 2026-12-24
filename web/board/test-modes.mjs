@@ -228,17 +228,38 @@ try {
   // both in another language, waiting for approval: neither shows the old interpreter's output
   await approved(2);
   // (first, two items waiting while one is written: the board is still, its items not built again and again)
+  await ev("window.__other = document.querySelector('.board-item[data-code=\"b\"]'), 1");
   await ev(`${B}.edit((d) => { d.seed = "1".repeat(64); }).then(() => 1)`);
   check(await waits(), "(another seed: the board of two items waits for approval)");
   await sleep(1000);
   const built = await ev("new Promise((r) => { let n = 0; const o = new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.nodeType === 1 && x.matches('.board-item')) n++; }); o.observe(document.querySelector('.board-world'), { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); r(n); }, 1500); })");
   check(built === 0, "written in place, the board waiting: no item built again in 1.5 s: " + built);
+  // (and none before the count began: the other item is the same element as before the wait)
+  check(await ev("!!window.__other && window.__other.isConnected && window.__other === document.querySelector('.board-item[data-code=\"b\"]')"), "...and the other item is the same element as before the board waited");
   [ok, got] = await same("a", { ...stays, code: "print(6)", out: ["6"], stale: true, dim: ["0.55"], others: ["0.55"] });
   check(ok, "...and both outputs greyed: " + got);
   await ev(`${B}.edit((d) => { delete d.seed; for (const n of d.nodes) n.mode = "sage"; }).then(() => 1)`);
   check(await waits(), "(both in Sage: the board waits for approval)");
   [ok, got] = await same("a", { ...stays, code: "print(6)", out: [], others: [], badge: ["Sage"], says: "Sage" });
   check(ok, "written in place, both items changed to Sage and waiting: the old Python output is gone: " + got);
+  await ev(`${B}.editing(false), 1`);
+
+  // the board's own language changed, waiting: % starts a comment in MATLAB and is an operator in Python, in the item being
+  // written and in the other
+  await send("Page.navigate", { url: `${base}board/?runner=0&fresh=${Math.random()}` });
+  await until(`${B}?.snapshot().items.length > 0`, 60000);
+  await ev(`${B}.load(${JSON.stringify({ title: "Coloured", mode: "matlab", nodes: [{ id: "a", title: "A", code: "x = 6 % 2", x: 0, y: 0, w: 300 }, { id: "b", title: "B", code: "y = 7 % 3", x: 0, y: 200, w: 300 }] })}).then(() => 1)`);
+  await until("!!document.querySelector('[data-sbb=runpaused]:not([hidden])') || " + `${B}.outputs().then((os) => os.every((o) => o.output.trim()))`, 5000);
+  await ev("(document.querySelector('[data-sbb=runpaused]:not([hidden])')?.click(), 1)");
+  await until(`${B}.outputs().then((os) => os.every((o) => o.output.trim() && o.state === ''))`, 90000);
+  await write("a", "2, 4");
+  // (the words shown as a comment, in the field's coloured copy and in the other item)
+  const comments = () => ev(`JSON.stringify(["a", "b"].map((id) => { const el = document.querySelector('.board-item[data-code="' + id + '"], .board-editing[data-code="' + id + '"]'); return [...el.querySelectorAll("pre .hc")].map((x) => x.textContent); }))`);
+  check((await comments()) === '[["% 2"],["% 3"]]', "(a MATLAB board: % starts a comment in both items: " + (await comments()) + ")");
+  await ev(`${B}.edit((d) => { d.mode = "python"; }).then(() => 1)`);
+  check(await waits(), "(in Python: the board waits for approval)");
+  await sleep(1000);
+  check((await comments()) === "[[],[]]", "...in Python and waiting: % is an operator, no comment left in the item written or in the other: " + (await comments()));
   await ev(`${B}.editing(false), 1`);
 
   // a note given its first code while it is written (it has no head yet), run, then changed to Sage, waiting
