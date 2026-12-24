@@ -282,12 +282,24 @@ def _pair(a, b, op, reverse=False):
     return t
 
 
-def _exact_meet(B, P):
+def _exact_meet(B, P, fields=None):
     """The common ring of the base rings B and P (None: there is none);
     NotImplementedError for an inexact one, over which there are no
-    fractions or quotients here."""
+    quotients here.  For fractions, which there are over a real or complex
+    field too, fields says what comes from P: a "fraction", or a "number" or
+    a polynomial, which meet a fraction alike."""
     from _sage_mpoly import _common_base
     C = _common_base(B, P)
+    if fields and C is not None:
+        from _sage_rpoly import _info, _meet_rings, _meet_scalar, is_inexact_field
+        if is_inexact_field(C):
+            if is_inexact_field(B) and is_inexact_field(P):
+                # (where the polynomials meet: RealField(100)[x] and an element of RDF over RR)
+                C = _meet_rings(B, P) if fields == "fraction" else _meet_scalar(B, _info(P))
+                for F in (B, P) if fields == "fraction" else (B,):
+                    if _info(F) == _info(C):
+                        return F  # (with its rounding)
+            return C
     if C is not None and C is not B and (C is _sa().SR or not getattr(C, "is_exact", C.base_ring().is_exact)()):
         raise NotImplementedError("fractions and quotients over %s are not available in sagebrush yet" % (C,))
     return C
@@ -317,6 +329,13 @@ def _meet_fraction(a, b):
         TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7'
         sage: 1/x == 1/y
         False
+
+    With a real or complex number it is over that number's field::
+
+        sage: (1/x)/RR(3), RR(3) - 1/z, 0.1*(1/x), (1/x)*CDF(0, 1)
+        (0.333333333333333/x, (3.00000000000000*x - 1.00000000000000)/x, 0.100000000000000/x, I/x)
+        sage: ((1/x)*RealField(100)(3)).parent()
+        Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
     """
     from _sage_poly import PolynomialRing
     from _sage_mpoly import MFraction, MPolynomial, QuotientRingElement, _number_parent, _univariate_ring
@@ -328,7 +347,7 @@ def _meet_fraction(a, b):
         return False
     S = b._num.parent() if isinstance(b, FractionFieldElement) else _univariate_ring(b)
     if S is not None:
-        C = _exact_meet(B, S.base_ring())
+        C = _exact_meet(B, S.base_ring(), "fraction" if isinstance(b, FractionFieldElement) else "number")
         if C is None or not C.is_integral_domain() or str(S.variable_name()) != str(R.variable_name()):
             return False
         n, d = (b._num, b._den) if isinstance(b, FractionFieldElement) else (b, None)
@@ -341,7 +360,7 @@ def _meet_fraction(a, b):
             # not 0 there: F(x) + 1/2 is (2*x + 1)/2 over ZZ, x + 4 over GF(7)
             b = _F(b)
             return a, FractionFieldElement(R(b.numerator), R(b.denominator))
-        C = _exact_meet(B, P)
+        C = _exact_meet(B, P, "number")
         if C is None or not C.is_integral_domain() or C is not B and C != B and _foreign_nf_operand(b, R):
             return False
         n, d = b, None
@@ -519,6 +538,23 @@ class FractionFieldElement:
         self._num, self._den = num, den
 
     @staticmethod
+    def _made(num, den, reduce=True):
+        """num/den as the result of an operation: over a real or complex field with a monic denominator (the common
+        factors stay), as Sage's.
+
+        EXAMPLES::
+
+            sage: w = RR['w'].gen(); f = 1/(4*w); f, f*1, -f, 1/f, f^2, f + w, f*f - f
+            (1.00000000000000/(4.00000000000000*w), 0.250000000000000/w, -0.250000000000000/w, 4.00000000000000*w, 0.0625000000000000/w^2, (w^2 + 0.250000000000000)/w, (-0.250000000000000*w^2 + 0.0625000000000000*w)/w^3)
+        """
+        if type(den).__name__ == "PolynomialInexact" and den:
+            lc = den.leading_coefficient()
+            if lc != 1:
+                inv = 1 / lc
+                num, den = num * inv, den * inv
+        return FractionFieldElement(num, den, reduce)
+
+    @staticmethod
     def _monic_pair(num, den):
         g = num.gcd(den)
         if g.degree() > 0:
@@ -626,14 +662,16 @@ class FractionFieldElement:
         self, o = _pair(self, o, "+")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._den + o._num * self._den, self._den * o._den)
+        if type(self._num).__name__ == "PolynomialInexact" and not (self._num and o._num):
+            return o if o._num else self  # (as it is, 1/(3*x) + 0 too)
+        return FractionFieldElement._made(self._num * o._den + o._num * self._den, self._den * o._den)
 
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
         return self.__add__(o)
 
     def __neg__(self):
-        return FractionFieldElement(-self._num, self._den, False)
+        return FractionFieldElement._made(-self._num, self._den, False)
 
     def __sub__(self, o):
         self, o = _pair(self, o, "-")
@@ -649,7 +687,9 @@ class FractionFieldElement:
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
-        return FractionFieldElement(self._num * o._num, self._den * o._den)
+        if type(self._num).__name__ == "PolynomialInexact" and not (self._num and o._num):
+            return FractionFieldElement(self._num * o._num, self._den.parent()(1))
+        return FractionFieldElement._made(self._num * o._num, self._den * o._den)
 
     def __rmul__(self, o):
         self, o = _pair(self, o, "*", True)
@@ -659,6 +699,8 @@ class FractionFieldElement:
         self, o = _pair(self, o, "/")
         if o is None:
             return NotImplemented
+        if type(o._num).__name__ == "PolynomialInexact":
+            return self * FractionFieldElement._made(o._den, o._num)  # (as Sage: its last bits)
         return FractionFieldElement(self._num * o._den, self._den * o._num)
 
     def __rtruediv__(self, o):
@@ -668,8 +710,8 @@ class FractionFieldElement:
     def __pow__(self, n):
         n = int(n)
         if n < 0:
-            return FractionFieldElement(self._den ** (-n), self._num ** (-n))
-        return FractionFieldElement(self._num ** n, self._den ** n, False)
+            return FractionFieldElement._made(self._den ** (-n), self._num ** (-n))
+        return FractionFieldElement._made(self._num ** n, self._den ** n, False)
 
     def _flat_fraction(self):
         """Canonical comparison with the multivariate representation."""

@@ -1102,6 +1102,8 @@ class ComplexDoubleElement:
             return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
+        if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
+            return o == self._z  # (in the coarser field)
         v = self._c(o)
         return v is not None and v == self._z
 
