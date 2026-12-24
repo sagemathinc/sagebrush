@@ -223,6 +223,19 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
       ["open", ["conference", R`\IEEEoverridecommandlockouts`, R`T\footnote{fa}`, R`Al\thanks{tb}\IEEEmembership{M}`, R`x\footnote{c}`], "T Al M x 1 tb 1 c"],
       ["late", ["conference", "", "T", R`Alice, \IEEEmembership{Member}\thanks{First}`, R`\IEEEoverridecommandlockouts Body.`], "T Alice, Body."],
       ["text", ["conference", "", "T", "Alice", R`Alice, \IEEEmembership{Member}.`], "T Alice Alice, ."],
+      // (a one-column title's \footnotes are printed, before the \thanks'; an author's not where the authors are a table)
+      ...[["technote", "fa fb tb"], ["peerreview", "fa fb tb"], ["journal,onecolumn", "fa fb tb"], ["conference,technote", "fa fb tb"], ["technote,transmag", "fa fb tb"], ["peerreviewca", "fa tb"], ["peerreview,transmag", "fa tb"], ["transmag,onecolumn", "fa tb"], ["conference,onecolumn", "fa"], ["journal,draftcls", "tb"], ["transmag", "tb"]]
+        .map(([o, w]) => ["one-" + o, [o, "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnote{fb}`, R`x\footnote{c}`], "T Al Bo x 1 " + w + " 1 c"]),
+      // (a membership in a note or a title; both column options: two; the date's notes and one inside another are lost)
+      ["member-note", ["conference,onecolumn", "", R`T\footnote{f\IEEEmembership{M}g}`, "Al", R`x\footnote{c}`], "T Al x 1 fg 1 c"],
+      ["member-note-open", ["conference,onecolumn", R`\IEEEoverridecommandlockouts`, R`T\footnote{f\IEEEmembership{M}g}`, "Al", R`x\footnote{c}`], "T Al x 1 f M g 1 c"],
+      ["member-title", ["conference", "", R`T\IEEEmembership{M}u`, "Al", R`x\footnote{c}`], "Tu Al x 1 1 c"],
+      ["member-title-open", ["conference", R`\IEEEoverridecommandlockouts`, R`T\IEEEmembership{M}u`, "Al", R`x\footnote{c}`], "T M u Al x 1 1 c"],
+      ["member-thanks-open", ["conference", R`\IEEEoverridecommandlockouts`, "T", R`Al\thanks{f\IEEEmembership{M}g}`, R`x\footnote{c}`], "T Al x 1 f M g 1 c"],
+      ["both-columns", ["onecolumn,twocolumn", "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnote{fb}`, R`x\footnote{c}`], "T Al Bo x 1 tb 1 c"],
+      ["technote-two", ["technote,twocolumn", "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnote{fb}`, R`x\footnote{c}`], "T Al Bo x 1 fa fb tb 1 c"],
+      ["date", ["technote", R`\date{Da\footnote{fd}\thanks{td}}`, R`T\footnote{fa}`, R`Al\thanks{tb}`, R`x\footnote{c}`], "T Al x 1 fa tb 1 c"],
+      ["nested", ["technote", "", R`T\footnote{fa\footnote{inner} rest}`, "Al", R`x\footnote{c}`], "T Al x 1 fa rest 1 c"],
     ]) { const got = D(...a); check("ieee-notes-" + n, got === want, [got, want]); }
   }
 }

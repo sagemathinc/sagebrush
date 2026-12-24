@@ -322,16 +322,27 @@ function installIeee(proto, CMDS) {
     this.meta.authN = 1; return j;
   };
   const { sec, titleHtml, titleNotes } = proto;
+  // (an \IEEEmembership in a conference's title, author or note: its text, or nothing where the class leaves it out)
+  const member = (R, s) => (s ? s.replace(/\u0001MB([^]*?)\u0001ME/g, locked(R) ? "" : "$1") : s);
   Object.assign(proto, {
-    // (in a title's field a \thanks has no mark, and a \footnote isn't printed)
+    // (in a title's field neither a \thanks nor a \footnote has a mark; a \footnote's text is kept behind \u0001F, for titleNotes; one inside
+    //  another note is lost)
     sec(n, ctx, flow) {
       if (!this.ieee || !this.inTF || (n.cmd !== "thanks" && n.cmd !== "footnote")) return sec.call(this, n, ctx, flow);
-      const [h, ks] = this.captured(() => this.inline(n.kids, ctx)), k = this.meta.thanks.push(n.cmd === "thanks" ? h : "") - 1; this.metaSage.thanks[k] = ks;
+      const within = this.ieeeNote; this.ieeeNote = true; let r; try { r = this.captured(() => this.inline(n.kids, ctx)); } finally { this.ieeeNote = within; }
+      const k = this.meta.thanks.push(n.cmd === "thanks" ? r[0] : within ? "" : "\u0001F" + r[0]) - 1; this.metaSage.thanks[k] = r[1];
     },
-    titleHtml(m) { return titleHtml.call(this, this.ieee && m.author ? { ...m, author: m.author.replace(/\u0001MB([^]*?)\u0001ME/g, locked(this) ? "" : "$1") } : m); },
+    titleHtml(m) { return titleHtml.call(this, this.ieee ? { ...m, title: member(this, m.title), author: member(this, m.author) } : m); },
     titleNotes(m) {
       if (!this.ieee) return titleNotes.call(this, m);
-      const hs = locked(this) ? [] : this.thanksOrder(m).map(([k]) => m.thanks[k]).filter(Boolean);
+      // (a \footnote is lost in a two-column title's box, and in the table some modes set the authors in; else its text comes
+      //  before the \thanks', with the class's commands locked too; the date and its notes aren't printed)
+      const one = ["technote", "peerreview", "peerreviewca"].some((o) => opt(this, o)) || (opt(this, "onecolumn") && !opt(this, "twocolumn")), au = new Set(m.tf.author);
+      const table = conf(this) || opt(this, "peerreviewca") || (opt(this, "transmag") && !opt(this, "technote"));
+      const fs = [], ts = []; for (const [k] of this.thanksOrder(m)) {
+        const h = member(this, m.thanks[k]); if (m.tf.date?.includes(k)) continue; if (h.startsWith("\u0001F")) { if (one && !(table && au.has(k))) fs.push(h.slice(2)); } else if (h && !locked(this)) ts.push(h);
+      }
+      const hs = [...fs, ...ts];
       return hs.length ? '<div class="thanks"><div>' + hs.join("</div><div>") + "</div></div>" : "";
     },
   });
