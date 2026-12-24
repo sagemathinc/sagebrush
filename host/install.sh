@@ -99,10 +99,10 @@ host() {
   name=$(printf '%s' "$entry" | sed -n 's/.*"name":"\([A-Za-z0-9._-]*\)".*/\1/p')
   want=$(printf '%s' "$entry" | sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p')
   size=$(printf '%s' "$entry" | sed -n 's/.*"size":\([0-9]*\).*/\1/p')
-  # (a published release names its executables by version, so an earlier one's stay beside them; a folder of your own may not)
-  v=$(printf '%s' "$m" | sed -n 's/.*"version":"\([0-9.]*\)".*/\1/p')
-  case $name in "$E") ;; "sagebrush-host-$v-$P") E=$name ;; *) name= ;; esac
-  [ -n "$name" ] && [ -n "$want" ] && [ -n "$size" ] || die "the manifest's entry for $P isn't $E (or sagebrush-host-$v-$P) with a sha256 and a size"
+  # (a published release's name has its version in it, so an earlier one's executables stay beside it; a folder of your
+  #  own may leave it out. Which bytes it is, the entry's sha256 and size say, not the name)
+  printf '%s\n' "$name" | grep -qxE "sagebrush-host-([0-9]+\.[0-9]+\.[0-9]+-)?$P" && [ -n "$want" ] && [ -n "$size" ] || die "the manifest's entry for $P isn't $E (or sagebrush-host-VERSION-$P) with a sha256 and a size"
+  E=$name
   get "$E" "$E" || die "couldn't download $B/$E"
   [ "$(sum "$E")" = "$want" ] && [ "$(wc -c <"$E" | tr -d ' ')" = "$size" ] || die "$E isn't the one the manifest names for $P (sha256 or size): refusing it"
   echo "$E: sha256 OK"

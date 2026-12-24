@@ -67,16 +67,18 @@ ok(r.code !== 0 && /no executable for/.test(r.out) && r.args === null, "no entry
 publish({ files: { [plat]: { name: "sagebrush-host-other", sha256: sha(stub), size: stub.length } } });
 r = await run([B, "--no-start"]);
 ok(r.code !== 0 && /isn't sagebrush-host/.test(r.out), "this platform's entry naming another file: refused");
-// (a published release names its executables by version; only by its own)
+// (a published release names its executables by version)
 const VE = `sagebrush-host-0.1.4-${plat}`;
 publish({ files: { [plat]: { name: VE, sha256: sha(stub), size: stub.length } } });
 delete release[E]; release[VE] = stub;
 r = await run([B, "--no-start"]);
-ok(r.code === 0 && r.out.includes(`${VE}: sha256 OK`) && r.args?.startsWith("install"), "an executable named by the manifest's version: installed", r.out);
-publish({ files: { [plat]: { name: `sagebrush-host-0.1.3-${plat}`, sha256: sha(stub), size: stub.length } } });
-release[`sagebrush-host-0.1.3-${plat}`] = stub;
-r = await run([B, "--no-start"]);
-ok(r.code !== 0 && /isn't sagebrush-host/.test(r.out) && r.args === null, "one named by another version: refused", r.out);
+ok(r.code === 0 && r.out.includes(`${VE}: sha256 OK`) && r.args?.startsWith("install"), "an executable named by version: installed", r.out);
+for (const name of [`sagebrush-host--${plat}`, `sagebrush-host-0.1-${plat}`, `sagebrush-host-0.1.4-${plat}x`, `xsagebrush-host-0.1.4-${plat}`, "sagebrush-host-0.1.4-aaa-x64"]) {
+  publish({ files: { [plat]: { name, sha256: sha(stub), size: stub.length } } });
+  release[name] = stub;
+  r = await run([B, "--no-start"]);
+  ok(r.code !== 0 && /isn't sagebrush-host/.test(r.out) && r.args === null, `${name}: not an executable's name for this platform, refused`, r.out);
+}
 publish({ files: { [plat]: { name: E, sha256: sha(stub), size: stub.length + 1 } } });
 r = await run([B, "--no-start"]);
 ok(r.code !== 0 && /sha256 or size/.test(r.out), "the right sha256 but another size: refused");

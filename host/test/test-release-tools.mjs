@@ -227,6 +227,12 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   await refused("a signed install.sh with other keys in it", release("0.1.1", { ks: { active: A.raw, recovery: K2.raw } }), /install\.sh isn't this commit's/);
   await refused("an install.sh.sig that isn't its signature", changed((d) => writeFileSync(join(d, "install.sh.sig"), readFileSync(join(d, "manifest.sig")))), /install\.sh's signature/);
   await refused("an install.sh.sha256 that isn't its", changed((d) => writeFileSync(join(d, "install.sh.sha256"), `${"0".repeat(64)}  install.sh\n`)), /install\.sh\.sha256/);
+  {
+    const d = release("0.1.1"), f = join(d, "manifest.json"), m = JSON.parse(readFileSync(f, "utf8"));
+    writeFileSync(f, JSON.stringify({ ...m, tools: { "sb-cloud": { "linux-x64": m.files["linux-x64"] } } }));
+    sign(["manifest", d]);
+    await refused("a manifest that lists tools, whose files wouldn't be published", d, /lists tools/);
+  }
   await refused("a pre-release version", one, /not a release version/, "0.1.1-dev");
   await refused("a channel that isn't one", one, /not a channel/, "0.1.1", { channel: "beta" });
 
@@ -255,7 +261,7 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   await go(one, s, "0.1.1", { statement: S2 });
   const order = s.puts.map((p) => p.name);
   ok(order.indexOf("keys.sig") < order.indexOf("keys.json") && order.indexOf("keys.json") < order.indexOf("manifest.sig") && verifyKeyStatement(s.objects[at("keys.json")], s.objects[at("keys.sig")].toString(), R.raw).ok, "a statement given: published before the manifest", order);
-  await refused("a release by a key the given statement revokes", one, /signature doesn't match/, "0.1.1", { statement: S3 });
+  await unwritten("a release by a key the given statement revokes", one, "0.1.1", {}, /signature doesn't match/, { statement: S3 });
   await unwritten("a release by a key the published statement revoked", two, "0.1.2", withKeys(S3), /signature doesn't match/);
   await go(release("0.1.2", { key: k2File }), s, "0.1.2", { statement: S3 });
   ok(hostTakes(s.objects, "0.1.1", K2.raw) && s.objects[at("keys.json")].equals(S3.json), "a rollover: the newer statement replaces the published one, with a release by its new key");
@@ -264,6 +270,41 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   s = bucket({ ...withKeys(S2), [at("keys.sig")]: S3.sig });
   await go(release("0.1.1", { key: k2File }), s, "0.1.1", { statement: S3 });
   ok(s.objects[at("keys.json")].equals(S3.json), "…but one a stopped run left half-written is finished");
+  s = bucket({ ...withKeys(S2), [at("keys.sig")]: S3.sig });
+  const S4 = statement(4, [K2.raw], [A.raw]);
+  await go(release("0.1.1", { key: k2File }), s, "0.1.1", { statement: S4 });
+  ok(s.objects[at("keys.json")].equals(S4.json) && s.objects[at("keys.sig")].equals(S4.sig), "…or replaced by a newer one");
+  await unwritten("a given statement older than a half-written one", one, "0.1.1", { [at("keys.json")]: S4.json, [at("keys.sig")]: S2.sig }, /can't be used/, { statement: S2 });
+  // (an older statement given, naming a key since replaced: the published one decides)
+  const B = { active: K2.raw, recovery: R.raw }, byB = (v) => release(v, { key: k2File, ks: B });
+  s = bucket(withKeys(S3));
+  await go(byB("0.1.1"), s, "0.1.1", { keys: B, statement: S2 });
+  ok(hostTakes(s.objects, "0.1.0", K2.raw) && s.objects[at("keys.json")].equals(S3.json), "an older statement given that doesn't accept this release's key: the published one, which does, decides");
+  // (a new built-in key: hosts out there have the old one, so it needs a statement by the recovery key they have)
+  const old = bucket();
+  await go(one, old, "0.1.1");
+  await unwritten("a new active key without a key statement", byB("0.1.2"), "0.1.2", old.objects, /needs a key statement/, { keys: B });
+  const R2 = keyOf(), r2File = join(dir, "r2.pem");
+  writeFileSync(r2File, R2.pem, { mode: 0o600 });
+  const C2 = { active: K2.raw, recovery: R2.raw };
+  await unwritten("…or with one signed by a recovery key those hosts don't have", release("0.1.2", { key: k2File, ks: C2 }), "0.1.2", old.objects, /needs a key statement/, { keys: C2, statement: statement(3, [K2.raw], [], r2File) });
+  await go(byB("0.1.2"), old, "0.1.2", { keys: B, statement: S3 });
+  ok(hostTakes(old.objects, "0.1.1", K2.raw) && old.objects[at("keys.json")].equals(S3.json), "…with the recovery key's statement: published");
+  await go(byB("0.1.3"), old, "0.1.3", { keys: B });
+  ok(hostTakes(old.objects, "0.1.2", K2.raw), "…and the releases after it need none given");
+  await refused("a statement that both accepts and revokes a key", one, /both accepts and revokes/, "0.1.1", { statement: statement(4, [A.raw], [A.raw]) });
+  // (a first release that stopped before its last write, its files since expired: a newer version isn't blocked)
+  s = bucket();
+  await why(() => go(one, bucket(s.objects, { failOn: at("manifest.json") }), "0.1.1"));
+  const lone = at("manifest.sig") in s.objects && !(at("manifest.json") in s.objects);
+  await go(two, s, "0.1.2");
+  ok(lone && hostTakes(s.objects, "0.1.1"), "a first release stopped before manifest.json: a newer version is published over it");
+  {
+    // (the executable appears between this run's read and its put)
+    const race = async (bytes) => { const b = bucket(), get = b.get; let seen = false; b.get = async (k) => { const r = await get(k); if (k === at(exe) && !seen) { seen = true; b.objects[k] = bytes; } return r; }; return [b, await why(() => go(one, b, "0.1.1"))]; };
+    const [b1, e1] = await race(readFileSync(join(one, exe))), [b2, e2] = await race(Buffer.from("other"));
+    ok(e1 === "" && at("manifest.json") in b1.objects && /didn't read back/.test(e2) && b2.objects[at(exe)].toString() === "other" && !(at("manifest.json") in b2.objects), "an executable put there meanwhile: kept if it's the same bytes, else the run stops, and it's never replaced", [e1, e2]);
+  }
   const half = join(dir, "half"); mkdirSync(half); writeFileSync(join(half, "keys.json"), S2.json);
   ok(/go together/.test(throws(() => givenStatement(half))) && givenStatement(join(dir, "nothing-here")) === null, "keys.json without keys.sig: refused; neither: none given");
 

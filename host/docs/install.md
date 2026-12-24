@@ -273,9 +273,10 @@ A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `sta
 
 So a published manifest always has its files. `manifest.json` and `manifest.sig` are two objects: between those two
 writes the pair doesn't match, which a host refuses, and asks again at its next check. If publish stops halfway, re-run
-that job alone: it goes on with the same signed files (kept 30 days). Building the same version again gives other bytes,
+that job alone: it goes on with the same signed files (kept 30 days), or release a newer version instead. Building the same version again gives other bytes,
 which publish refuses once an executable of that version is there: use the next version.
 
 Key statements are signed offline with the recovery key (`sign.sh keys keys.json`), never in CI. To publish one, put
 `keys.json` and `keys.sig` in `host/release/keys/`: the next release carries them, if the statement is newer than the one
-published. Otherwise the published one is left as it is.
+published. Otherwise the published one is left as it is. A release signed by a new active key needs one: publish refuses a
+release that the hosts installed from that folder wouldn't accept.

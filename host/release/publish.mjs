@@ -7,7 +7,8 @@
 //   (upgrade.ts: signature, channel, validity) and is VERSION's; each executable's sha256 and size are the manifest's;
 //   install.sh is this commit's, with its signature and sha256.
 // - Checked before any write: the version published there is older (or this very release: a run being finished); no
-//   object of this version's executables is there with other bytes.
+//   object of this version's executables is there with other bytes; and the hosts installed from there accept this
+//   release's key (the published install.sh says which keys they have: a new active key needs a key statement).
 // - Executables are named by version (sagebrush-host-<version>-<platform>), written only where nothing is, and never
 //   replaced or deleted: an earlier manifest's stay, and a reader holding that manifest still gets its bytes.
 // - The order: executables, a key statement if one is given, install.sh and what checks it, then manifest.sig and
@@ -15,7 +16,8 @@
 //   writes, the old manifest is beside the new signature: a host refuses that pair and asks again an hour later.)
 // - The key statement (keys.json, keys.sig) is signed offline by the recovery key, never here: one is given by putting
 //   both files in host/release/keys/. Without them, and whenever the published one is as new, that one is left alone.
-// - A run that stopped halfway is finished by running the publish job again, on the same signed files.
+// - A run that stopped halfway is finished by running the publish job again, on the same signed files, or superseded by
+//   a newer version.
 // Prints names, versions and counts, never a credential.
 import { createHash, verify } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
@@ -35,7 +37,16 @@ const typeOf = (name) => (name.startsWith("sagebrush-host-") ? "application/octe
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const same = (a, b) => !!a && !!b && Buffer.compare(a, b) === 0;
 
-/** The release in `dir`, checked: its files' bytes by name. `accepted`: the active keys hosts accept now. */
+/** The manifest and install.sh are signed by one of `accepted`, and the manifest is one a host takes; returns it. */
+function checkSigned(files, { channel, accepted, now }) {
+  const v = verifyManifest(files.get("manifest.json"), files.get("manifest.sig").toString("utf8"), accepted, "0.0.0", { channel, now });
+  if (!v.ok) throw new Error(`the manifest: ${v.why}`);
+  const sig = Buffer.from(files.get("install.sh.sig").toString("utf8").trim(), "base64");
+  if (!accepted.some((k) => verify(null, files.get("install.sh"), publicKeyOf(k), sig))) throw new Error("install.sh's signature doesn't match an accepted release key");
+  return v.manifest;
+}
+
+/** The release in `dir`, checked: its files' bytes by name. `accepted`: the active keys it may be signed by. */
 export function readRelease(dir, { channel, version, accepted, keys = PRODUCTION, now = Date.now() }) {
   if (!CHANNELS.includes(channel)) throw new Error(`not a channel: ${channel}`);
   if (!VERSION_RE.test(version) || version.includes("-")) throw new Error(`not a release version: ${version}`);
@@ -46,23 +57,19 @@ export function readRelease(dir, { channel, version, accepted, keys = PRODUCTION
     if (!lstatSync(join(dir, n)).isFile()) throw new Error(`${n} isn't a regular file`);
     files.set(n, readFileSync(join(dir, n)));
   }
-  const bytes = files.get("manifest.json"), v = verifyManifest(bytes, files.get("manifest.sig").toString("utf8"), accepted, "0.0.0", { channel, now });
-  if (!v.ok) throw new Error(`the manifest: ${v.why}`);
-  const m = v.manifest;
+  const script = files.get("install.sh");
+  if (!same(script, Buffer.from(installScript(keys)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
+  if (files.get("install.sh.sha256").toString("utf8") !== `${sha(script)}  install.sh\n`) throw new Error("install.sh.sha256 isn't install.sh's");
+  const m = checkSigned(files, { channel, accepted, now });
   if (m.version !== version) throw new Error(`the manifest is ${m.version}'s, not ${version}'s`);
   // (nothing here would publish a `tools` entry's files)
-  if (JSON.parse(bytes.toString("utf8")).tools !== undefined) throw new Error("the manifest lists tools, which this doesn't publish");
+  if (JSON.parse(files.get("manifest.json").toString("utf8")).tools !== undefined) throw new Error("the manifest lists tools, which this doesn't publish");
   if (JSON.stringify(Object.keys(m.files).sort()) !== JSON.stringify(PLATFORMS)) throw new Error(`the manifest's platforms aren't ${PLATFORMS.join(", ")}`);
   for (const p of PLATFORMS) {
     const e = m.files[p], b = files.get(exeName(version, p));
     if (e.name !== exeName(version, p)) throw new Error(`the manifest's ${p} is ${e.name}, not ${exeName(version, p)}`);
     if (b.length !== e.size || sha(b) !== e.sha256) throw new Error(`${e.name} isn't the one the manifest names (sha256 or size)`);
   }
-  const script = files.get("install.sh");
-  if (!same(script, Buffer.from(installScript(keys)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
-  const sig = Buffer.from(files.get("install.sh.sig").toString("utf8").trim(), "base64");
-  if (!accepted.some((k) => verify(null, script, publicKeyOf(k), sig))) throw new Error("install.sh's signature doesn't match an accepted release key");
-  if (files.get("install.sh.sha256").toString("utf8") !== `${sha(script)}  install.sh\n`) throw new Error("install.sh.sha256 isn't install.sh's");
   return files;
 }
 
@@ -74,20 +81,25 @@ export function givenStatement(dir) {
   return { json: readFileSync(f[0]), sig: readFileSync(f[1]) };
 }
 
-const activeOf = (st) => st.active.filter((k) => !st.revoked.includes(k));
+/** The keys built into the hosts a published install.sh installs. */
+function keysIn(script) {
+  const of = (name) => new RegExp(`^${name}="([A-Za-z0-9+/]{43}=)"$`, "m").exec(script.toString("utf8"))?.[1];
+  const k = { active: of("ACTIVE_KEY"), recovery: of("RECOVERY_KEY") };
+  if (!k.active || !k.recovery) throw new Error("the published install.sh doesn't say which keys its hosts have");
+  return k;
+}
 
 export async function publish({ dir, channel, version, s3, statement = null, keys = PRODUCTION, now = Date.now(), log = console.log }) {
   const key = (n) => `host/${channel}/${n}`;
-  // the local checks: the release by the keys its hosts will accept (the given statement's, else either the built-in key
-  // or, once it's been read, the published statement's: checked again below)
-  const statementOf = (s, what) => {
-    const v = verifyKeyStatement(s.json, s.sig.toString("utf8"), keys.recovery);
-    if (!v.ok) throw new Error(`${what}: ${v.why}`);
-    return v.statement;
-  };
-  const given = statement && statementOf(statement, "the key statement given");
-  let accepted = given ? activeOf(given) : [keys.active];
-  const files = readRelease(dir, { channel, version, accepted, keys, now });
+  let given = null;
+  if (statement) {
+    const v = verifyKeyStatement(statement.json, statement.sig.toString("utf8"), keys.recovery);
+    if (!v.ok) throw new Error(`the key statement given: ${v.why}`);
+    given = v.statement;
+  }
+  // (signed by the built-in key or one the given statement names; which of them hosts accept is decided below, once it's
+  //  known which statement they'll see)
+  const files = readRelease(dir, { channel, version, accepted: [keys.active, ...(given?.active ?? [])], keys, now });
 
   // the bucket, read before any write
   const read = async (n) => {
@@ -98,8 +110,8 @@ export async function publish({ dir, channel, version, s3, statement = null, key
   };
   const there = new Map();
   for (const n of ["keys.json", "keys.sig", ...SMALL, ...PLATFORMS.map((p) => exeName(version, p))]) there.set(n, await read(n));
-  // (the published statement: hosts accept what it says, so this release must be signed by a key it accepts)
-  let putKeys = !!given;
+  // (the statement hosts will see: the given one, unless the published one is as new)
+  let effective = given && { ...statement, active: given.active }, putKeys = !!given;
   const pub = { json: there.get("keys.json"), sig: there.get("keys.sig") };
   if (pub.json || pub.sig) {
     const v = pub.json && pub.sig ? verifyKeyStatement(pub.json, pub.sig.toString("utf8"), keys.recovery) : { ok: false, why: "one of its two files is missing" };
@@ -108,14 +120,17 @@ export async function publish({ dir, channel, version, s3, statement = null, key
       if (given && given.seq === st.seq && !same(statement.json, pub.json)) throw new Error(`the key statement given has the published one's sequence number (${st.seq}) but says something else`);
       if (!given || given.seq <= st.seq) {
         putKeys = false;
-        accepted = activeOf(st);
-        readRelease(dir, { channel, version, accepted, keys, now });
+        effective = { ...pub, active: st.active };
       }
-    } else if (!given || !(same(pub.sig, statement.sig) || same(pub.json, statement.json))) {
-      // (one of its files already the given one's: a run that stopped between the two, finished here)
-      throw new Error(`the key statement published in ${key("")} can't be used: ${v.why}`);
+    } else {
+      // (a run stopped between the two files, say: hosts refuse the pair, so a given statement replaces it, unless what's
+      //  there says it's newer)
+      let seq = 0;
+      try { seq = JSON.parse(pub.json.toString("utf8")).seq; } catch {}
+      if (!given || seq > given.seq) throw new Error(`the key statement published in ${key("")} can't be used: ${v.why}`);
     }
   }
+  checkSigned(files, { channel, accepted: effective ? effective.active : [keys.active], now });
   if (there.get("manifest.json")) {
     let m = null;
     try { m = JSON.parse(there.get("manifest.json").toString("utf8")); } catch {}
@@ -123,7 +138,14 @@ export async function publish({ dir, channel, version, s3, statement = null, key
     const c = compareVersions(version, m.version);
     if (c < 0) throw new Error(`${version} is older than ${m.version}, published in ${key("")}`);
     if (c === 0 && !same(there.get("manifest.json"), files.get("manifest.json"))) throw new Error(`${version} is published already, with another manifest`);
-  } else if (there.get("manifest.sig") && !same(there.get("manifest.sig"), files.get("manifest.sig"))) throw new Error(`${key("manifest.sig")} is there with no manifest.json: refusing to replace it`);
+    // (the hosts installed from there: their own keys, and that statement if their recovery key signed it)
+    if (!there.get("install.sh")) throw new Error(`${key("")} has a manifest.json but no install.sh, which says which keys its hosts have`);
+    const theirs = keysIn(there.get("install.sh"));
+    const st = effective && verifyKeyStatement(effective.json, effective.sig.toString("utf8"), theirs.recovery);
+    try { checkSigned(files, { channel, accepted: st?.ok ? st.statement.active : [theirs.active], now }); }
+    catch (e) { throw new Error(`the hosts installed from ${key("")} wouldn't accept this release's key: a new active key needs a key statement, signed by the recovery key they have (${e.message})`); }
+  }
+  // (a manifest.sig with no manifest.json is a first release that stopped before its last write: nothing is published yet)
   for (const p of PLATFORMS) {
     const n = exeName(version, p);
     if (there.get(n) && !same(there.get(n), files.get(n))) throw new Error(`${key(n)} is in the bucket with OTHER bytes: refusing to write anything (release a new version)`);
