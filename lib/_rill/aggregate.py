@@ -46,7 +46,8 @@ _LANGUAGE = set("""rm bquote with outer %o% aggregate Exec callCC conditionCall 
 # builtins that need a second argument: refused without extra ones
 _TWO_ARGUMENTS = {"attr", "vapply"}
 # builtins that look at their arguments as written, or bind columns: refused with extra ones
-_ALONE = {"attr", "cbind", "cbind.data.frame", "data.frame", "delayedAssign", "evalq", "rbind", "rbind.data.frame"}
+_ALONE = {"attr", "cbind", "cbind.data.frame", "data.frame", "delayedAssign", "evalq", "rbind", "rbind.data.frame",
+          "write.csv", "write.csv2"}
 # (the arguments these miss first, in R's order: apply.py looks for them as it goes, where the signature names none)
 _REQUIRED = {"apply": ("FUN", "X", "MARGIN"), "lapply": ("X", "FUN"), "sapply": ("X", "FUN"),
              "vapply": ("X", "FUN", "FUN.VALUE"), "eapply": ("env", "FUN"), "Reduce": ("f", "x"), "Filter": ("f", "x"),
