@@ -24,7 +24,7 @@ import type { EpochKeys } from "./keys.ts";
 import { pinnedCodec } from "./codecs.ts";
 import { KINDS, TAG, openObject, sealObject } from "./chunks.ts";
 import type { ObjectHeader } from "./chunks.ts";
-import { concat, refuse, u64 } from "./bytes.ts";
+import { concat, copyOf, refuse, u64 } from "./bytes.ts";
 
 /** The envelope's version byte, and its largest size (the server's LIMITS.sealedOpBytes: test-e2e-index-op checks). */
 export const OP_ENV_VERSION = 1;
@@ -134,7 +134,7 @@ export async function openIndexOp(keys: EpochKeys, at: OpPlace, env: Uint8Array,
   const [object, version] = place(at);
   const want = { prev: prevOf(expect?.prev), adds: refs(expect?.adds, "adds"), releases: releasesOf(expect?.releases) };
   if (opEpoch(env) !== epoch.n) refuse("bad_form", "an envelope of another epoch than these keys'");
-  const bytes = env.slice(); // (a copy before any await)
+  const bytes = copyOf(env); // (a copy before any await)
   const sealId = bytes.slice(1 + 8, HEAD), chunk = bytes.slice(HEAD);
   const length = chunk.length - TAG;
   const limits = { maxPlaintext: OP_PLAINTEXT_MAX, maxCompressed: OP_PLAINTEXT_MAX, maxRatio: 1 };

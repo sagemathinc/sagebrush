@@ -442,7 +442,16 @@ def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
     axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
     from matplotlib.pyplot import _size_px, PT
-    p = position(ax)
+    # (the box the axes are drawn in, after a fixed aspect shrinks it; the aspect reads the limits, whose panel reads the
+    # tick space: inside that read, the box before the aspect, as _tick_bins does)
+    if ax.__dict__.get("_tick_box_busy"):
+        p = position(ax, original=True)
+    else:
+        ax._tick_box_busy = True
+        try:
+            p = position(ax)
+        finally:
+            ax._tick_box_busy = False
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
     size = _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10) / PT
