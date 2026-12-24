@@ -92,14 +92,15 @@ def _complexes(vals, scipen, digits=3):
 
 def _short(vals, digits=3):
     """Whether each of these numbers that isn't NA is 0, or between 1e-10 and 1e10 and the same at 3 significant
-    digits (R 4.5.3's str shows 10 of a vector whose first 10 are, else 5)."""
+    digits (R 4.5.3's str shows 10 of a vector whose first 10 are, else 5).  The same: up to 9e-16 of the number.  str()
+    took a difference of 8.998e-16 of the number, and not one of 9.001e-16 (rill-tests/str/test_21.R, near-*)."""
     for e in vals:
         if e is None or e != e:
             continue
         a = abs(e)
         if a == 0:
             continue
-        if not (1e-10 < a < 1e10) or abs(a - float("%.*g" % (digits, a))) > 1e-15 * a:
+        if not (1e-10 < a < 1e10) or abs(a - float("%.*g" % (digits, a))) > 9e-16 * a:
             return False
     return True
 

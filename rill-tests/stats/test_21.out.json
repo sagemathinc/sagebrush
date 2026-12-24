@@ -1,0 +1,223 @@
+{
+ "cases": [
+  {
+   "id": "use-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "e NA \nevery NA \na missing observations in cov/cor \nall. missing observations in cov/cor \nc 0.5903013 \ncomplete 0.5903013 \nn 0.5903013 \nna. 0.5903013 \np 0.5903013 \npairwise 0.5903013 \n invalid 'use' argument \nE invalid 'use' argument \no invalid 'use' argument \neverythingg invalid 'use' argument \nNA invalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \nargument is of length zero \nargument is of length zero \nthe condition has length > 1 \n"
+  },
+  {
+   "id": "use-invalid-cov",
+   "status": 1,
+   "stderr": "Error in cov(1:3, 1:3, use = \"foo\") : invalid 'use' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument is of length zero\"\n"
+  },
+  {
+   "id": "method-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0.610658 \n0.3333333 \n0.6 \n0.610658 \n0.610658 \n'arg' should be one of “pearson”, “kendall”, “spearman” \n'arg' should be one of “pearson”, “kendall”, “spearman” \n'arg' should be one of “pearson”, “kendall”, “spearman” \n'arg' must be NULL or a character vector \n'arg' must be NULL or a character vector \n'arg' must be of length 1 \n'arg' must be of length 1 \n"
+  },
+  {
+   "id": "use-before-method",
+   "status": 1,
+   "stderr": "Error in cor(\"a\", 1:2, use = \"foo\", method = \"foo\") : \n  invalid 'use' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "method-before-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'arg' should be one of “pearson”, “kendall”, “spearman”\"\n"
+  },
+  {
+   "id": "missing-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "everything pearson | NA | NA \neverything kendall | NA | NA \neverything spearman | NA | NA \nall.obs pearson | missing observations in cov/cor | missing observations in cov/cor \nall.obs kendall | missing observations in cov/cor | missing observations in cov/cor \nall.obs spearman | missing observations in cov/cor | missing observations in cov/cor \ncomplete.obs pearson | 0.09078413 | 1 \ncomplete.obs kendall | 0.3333333 | 2 \ncomplete.obs spearman | 0.5 | 0.5 \nna.or.complete pearson | 0.09078413 | 1 \nna.or.complete kendall | 0.3333333 | 2 \nna.or.complete spearman | 0.5 | 0.5 \npairwise.complete.obs pearson | 0.09078413 | 1 \npairwise.complete.obs kendall | 0.3333333 | cannot handle 'pairwise.complete.obs' \npairwise.complete.obs spearman | 0.5 | cannot handle 'pairwise.complete.obs' \n"
+  },
+  {
+   "id": "nothing-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "everything pearson | NA | NA \neverything kendall | NA | NA \nall.obs pearson | missing observations in cov/cor | missing observations in cov/cor \nall.obs kendall | missing observations in cov/cor | missing observations in cov/cor \ncomplete.obs pearson | no complete element pairs | no complete element pairs \ncomplete.obs kendall | no complete element pairs | no complete element pairs \nna.or.complete pearson | NA | NA \nna.or.complete kendall | NA | NA \npairwise.complete.obs pearson | NA | NA \npairwise.complete.obs kendall | NA | cannot handle 'pairwise.complete.obs' \neverything pearson | NA | NA \neverything kendall | NA | NA \nall.obs pearson | missing observations in cov/cor | missing observations in cov/cor \nall.obs kendall | missing observations in cov/cor | missing observations in cov/cor \ncomplete.obs pearson | NA | NA \ncomplete.obs kendall | NA | NA \nna.or.complete pearson | NA | NA \nna.or.complete kendall | NA | NA \npairwise.complete.obs pearson | NA | NA \npairwise.complete.obs kendall | NA | cannot handle 'pairwise.complete.obs' \neverything pearson | NA | NA \neverything kendall | NA | NA \nall.obs pearson | 'x' is empty | 'x' is empty \nall.obs kendall | 'x' is empty | 'x' is empty \ncomplete.obs pearson | no complete element pairs | no complete element pairs \ncomplete.obs kendall | no complete element pairs | no complete element pairs \nna.or.complete pearson | NA | NA \nna.or.complete kendall | NA | NA \npairwise.complete.obs pearson | 'x' is empty | 'x' is empty \npairwise.complete.obs kendall | both 'x' and 'y' must be non-empty | cannot handle 'pairwise.complete.obs' \neverything pearson | NA | NA \neverything kendall | NA | NA \nall.obs pearson | missing observations in cov/cor | missing observations in cov/cor \nall.obs kendall | missing observations in cov/cor | missing observations in cov/cor \ncomplete.obs pearson | no complete element pairs | no complete element pairs \ncomplete.obs kendall | no complete element pairs | no complete element pairs \nna.or.complete pearson | NA | NA \nna.or.complete kendall | NA | NA \npairwise.complete.obs pearson | NA | NA \npairwise.complete.obs kendall | NA | cannot handle 'pairwise.complete.obs' \neverything pearson | NA | NA \neverything kendall | NA | NA \nall.obs pearson | NA | NA \nall.obs kendall | NA | NA \ncomplete.obs pearson | NA | NA \ncomplete.obs kendall | NA | NA \nna.or.complete pearson | NA | NA \nna.or.complete kendall | NA | NA \npairwise.complete.obs pearson | NA | NA \npairwise.complete.obs kendall | NA | cannot handle 'pairwise.complete.obs' \n"
+  },
+  {
+   "id": "var-use",
+   "status": 0,
+   "stderr": "",
+   "stdout": "everything NA \nall.obs missing observations in cov/cor \ncomplete.obs 4.5 \nna.or.complete 4.5 \npairwise.complete.obs 4.5 \nna.rm 4.5 NA 4.5 \neverything NA \nall.obs missing observations in cov/cor \ncomplete.obs NA \nna.or.complete NA \npairwise.complete.obs NA \nna.rm NA NA NA \neverything NA \nall.obs missing observations in cov/cor \ncomplete.obs no complete element pairs \nna.or.complete NA \npairwise.complete.obs NA \nna.rm NA NA NA \neverything NA \nall.obs 'x' is empty \ncomplete.obs no complete element pairs \nna.or.complete NA \npairwise.complete.obs 'x' is empty \nna.rm NA NA NA \neverything NA \nall.obs NA \ncomplete.obs NA \nna.or.complete NA \npairwise.complete.obs NA \nna.rm NA NA NA \n"
+  },
+  {
+   "id": "na-rm-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "4.5 | 2.12132 | 4.5 \nNA | NA | 4.5 \n4.5 | 2.12132 | 4.5 \n4.5 | 2.12132 | 4.5 \nargument is not interpretable as logical | argument is not interpretable as logical | 4.5 \nmissing value where TRUE/FALSE needed | missing value where TRUE/FALSE needed | 4.5 \nargument is not interpretable as logical | argument is not interpretable as logical | 4.5 \nargument is of length zero | argument is of length zero | 4.5 \nargument is of length zero | argument is of length zero | 4.5 \nthe condition has length > 1 | the condition has length > 1 | 4.5 \nargument is not interpretable as logical | argument is not interpretable as logical | 4.5 \n"
+  },
+  {
+   "id": "na-rm-before-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "types-cor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be numeric | 'y' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE | is.numeric(y) || is.logical(y) is not TRUE \n'x' must be numeric | 'y' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE | is.numeric(y) || is.logical(y) is not TRUE \n'x' must be numeric | 'y' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE | is.numeric(y) || is.logical(y) is not TRUE \n'x' must be numeric | 'y' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE | is.numeric(y) || is.logical(y) is not TRUE \n'x' must be numeric | 'y' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE | is.numeric(y) || is.logical(y) is not TRUE \n'x' must be numeric | 'y' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE | is.numeric(y) || is.logical(y) is not TRUE \n'x' must be numeric | supply both 'x' and 'y' or a matrix-like 'x' \nis.numeric(x) || is.logical(x) is not TRUE | supply both 'x' and 'y' or a matrix-like 'x' \n"
+  },
+  {
+   "id": "types-cov-error",
+   "status": 1,
+   "stderr": "Error in cov(1:3, letters[1:3]) : \n  is.numeric(y) || is.logical(y) is not TRUE\nCalls: cov -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "types-cov-nested",
+   "status": 1,
+   "stderr": "Error in cov(v, 1:2) : is.numeric(x) || is.logical(x) is not TRUE\nCalls: f -> cov -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-list",
+   "status": 1,
+   "stderr": "Error in var(1:2, list(1, 2)) : is.atomic(y) is not TRUE\nCalls: var -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sd-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"is.atomic(x) is not TRUE\"\n"
+  },
+  {
+   "id": "var-both-warn",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "var-factor-y-after-warning",
+   "status": 1,
+   "stderr": "Error in var(c(\"a\", \"1\"), factor(1:2)) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nIn addition: Warning message:\nIn var(c(\"a\", \"1\"), factor(1:2)) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-length-after-warning",
+   "status": 1,
+   "stderr": "Error in var(1:3, c(\"a\", \"1\")) : incompatible dimensions\nIn addition: Warning message:\nIn var(1:3, c(\"a\", \"1\")) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-numbers-of",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.333333\n[1] 1.5\n[1] 2772.333\n"
+  },
+  {
+   "id": "lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "incompatible dimensions | incompatible dimensions \nincompatible dimensions | incompatible dimensions \nincompatible dimensions | incompatible dimensions \nincompatible dimensions | incompatible dimensions \nnot all arguments have the same length \nboth 'x' and 'y' must be non-empty \n"
+  },
+  {
+   "id": "lengths-ranks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1\n[1] -0.5\n"
+  },
+  {
+   "id": "lengths-ranks-kept",
+   "status": 1,
+   "stderr": "Error in cor(c(1, 2), c(3, NA, NA, 1), use = \"complete.obs\", method = \"kendall\") : \n  incompatible dimensions\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lengths-ranks-warn",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incompatible dimensions\"\n"
+  },
+  {
+   "id": "lengths-matrices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"number of rows of matrices must match (see arg 2)\"\n"
+  },
+  {
+   "id": "ranks-constant",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(1, NA, 1), c(2, 3, 4), use = \"complete.obs\", method = \"spearman\") :\n  the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] -1\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "matrix-everything",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          a  b  c         d\na 1.0000000 NA NA 0.6546537\nb        NA  1 NA        NA\nc        NA NA  1        NA\nd 0.6546537 NA NA 1.0000000\n         a  b  c  d\na 2.333333 NA NA  4\nb       NA NA NA NA\nc       NA NA NA NA\nd 4.000000 NA NA 16\n         a  b  c  d\na 2.333333 NA NA  4\nb       NA NA NA NA\nc       NA NA NA NA\nd 4.000000 NA NA 16\n         a  b  c  d\na 2.333333 NA NA  4\nb       NA NA NA NA\nc       NA NA NA NA\nd 4.000000 NA NA 16\n   a  b  c  d\na NA NA NA NA\nb NA NA NA NA\nc NA NA NA NA\nd NA NA NA NA\n"
+  },
+  {
+   "id": "matrix-everything-constant",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(c(1, 1, 1), c(1, NA, 2), c(3, 1, 2))) :\n  the standard deviation is zero\n",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1   NA   NA\n[2,]   NA    1   NA\n[3,]   NA   NA    1\n"
+  },
+  {
+   "id": "matrix-constant-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+  },
+  {
+   "id": "matrix-constant-last",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(c(1, NA, 2), c(1, 1, 1))) : the standard deviation is zero\n",
+   "stdout": "     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+  },
+  {
+   "id": "matrix-one-row",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a  b\na NA NA\nb NA NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n"
+  },
+  {
+   "id": "matrix-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<0 x 0 matrix>\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n'x' is empty | 'x' is empty \nno complete element pairs | no complete element pairs \n'x' is empty | cannot handle 'pairwise.complete.obs' \n'x' is empty | 'x' is empty \nno complete element pairs | no complete element pairs \n'x' is empty | cannot handle 'pairwise.complete.obs' \n"
+  },
+  {
+   "id": "matrix-var",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a        b\na 1.0 1.500000\nb 1.5 4.333333\n          mpg       cyl\nmpg 36.324103 -9.172379\ncyl -9.172379  3.189516\n          a    b\na  2.333333 -0.5\nb -0.500000  1.0\n"
+  },
+  {
+   "id": "matrix-var-strings",
+   "status": 1,
+   "stderr": "Error in var(cbind(c(\"a\", \"1\"), c(\"1\", \"2\")), use = \"all.obs\") : \n  missing observations in cov/cor\nIn addition: Warning message:\nIn var(cbind(c(\"a\", \"1\"), c(\"1\", \"2\")), use = \"all.obs\") :\n  NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "matrix-and-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "incompatible dimensions \nincompatible dimensions \nincompatible dimensions \nmissing observations in cov/cor \nno complete element pairs \nis.numeric(y) || is.logical(y) is not TRUE \ncannot handle 'pairwise.complete.obs' \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_21.R",
+ "format": "rill-out",
+ "v": 1
+}

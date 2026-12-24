@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "id": "short-year",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2000-01-02\" \"2067-01-02\" \"2068-01-02\" \"1969-01-02\" \"1970-01-02\"\n[6] \"1999-01-02\"\n"
+  },
+  {
+   "id": "short-year-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1]  24837 -11322\n"
+  },
+  {
+   "id": "weeks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-08\" \"2020-01-15\" \"2020-01-05\" \"2019-12-25\"\n"
+  },
+  {
+   "id": "hours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-02\" \"2020-01-03\" \"2020-01-01\" \"2020-01-01\" \"2020-01-02\"\n[6] \"2020-01-01\"\n"
+  },
+  {
+   "id": "mins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2019-12-31\" \"2020-01-01\" \"2020-01-01\" \"2019-12-31\" \"2019-12-30\"\n"
+  },
+  {
+   "id": "secs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-02\" \"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-03\"\n"
+  },
+  {
+   "id": "weeks-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-03\" \"2020-01-03\"\n"
+  },
+  {
+   "id": "step-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "step-2",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "step-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "step-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "step-6",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "step-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "step-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n[1] \"2020\"       \"2147483647\"\n"
+  },
+  {
+   "id": "step-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "step-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "step-11",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion to integer range \n",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "step-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  }
+ ],
+ "file": "rill-tests/dates/test_92.R",
+ "format": "rill-out",
+ "v": 1
+}

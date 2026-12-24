@@ -53,7 +53,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
-                "lengths", "file.path"} | _T_F_DISTRIBUTIONS
+                "lengths", "file.path", "make.unique", "intToUtf8"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -88,6 +88,10 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
+# (cor, cov, var and sd: each value is checked before the next argument is evaluated, and var reads na.rm only without
+# use; R 4.5.3, rill-tests/stats/test_23.R; stats.next_arguments)
+SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
+                "sd": ("na.rm", "x")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq", "merge"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
@@ -110,8 +114,9 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
 # (the set functions and noquote read their second argument after the first, or never: onneed.py)
-PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "do.call", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
-                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote",
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "do.call", "combn", "row", "col", "upper.tri", "lower.tri",
+                 "modifyList", "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote",
+                 "casefold", "strtrim", "arrayInd", "kronecker", "%x%", "embed", "max.col", "rapply", "system.time",
                  "write.table", "write.csv", "write.csv2"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
@@ -120,7 +125,7 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "callCC", "substitute", "bquote", "expression", "alist",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "tryCatch", "identical",
-               "withCallingHandlers", "withRestarts", "invokeRestart",
+               "capture.output", "withCallingHandlers", "withRestarts", "invokeRestart",
                # (conditions.py: message first, whatever the call's order)
                "simpleCondition", "simpleError", "simpleWarning", "simpleMessage", "errorCondition", "warningCondition",
                "conditionMessage", "conditionCall", "signalCondition"} | HELP_FORMS
@@ -166,17 +171,16 @@ class _Frame:
 
 class EnvFrame:
     """An environment new.env(), local(), list2env() or as.environment() made (envs.py), in _Frame's shape: its
-    bindings and parent (a frame, None for the global environment, or a SpecialFrame).  size is R's hash table
-    size, None for an environment that isn't hashed; removed, whether rm() has taken a binding out (which the order
-    of a hashed one's names then depends on)."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
+    bindings and parent (a frame, None for the global environment, or a SpecialFrame).  hashed is new.env(hash =)'s
+    answer: it decides only the order of its names (envs.order)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "hashed")
     left = False
     # (whether it is an environment of a dplyr verb's columns: missing())
     masked = False
     # (home()'s answer past an attached object's environment, envs._PastFrame)
     past = None
 
-    def __init__(self, parent, size):
+    def __init__(self, parent, hashed):
         self.parent = parent
         self.bindings = {}
         self.missing = set()
@@ -185,8 +189,7 @@ class EnvFrame:
         self.closure = None
         self.call = None
         self.via_recall = False
-        self.size = size
-        self.removed = False
+        self.hashed = hashed
 
 
 class PipeFrame(EnvFrame):
@@ -285,6 +288,10 @@ class _DataPromise(_ScopedPromise):
 class _Entry:
     """A function to enter with its arguments given, in place of an expression: a method (methcall._Method)."""
     __slots__ = ()
+
+
+# (s3.SHOWN, which isn't loaded at the start)
+_SHOWN = frozenset(("print", "format", "summary"))
 
 
 class Piped(_Entry):
@@ -666,9 +673,14 @@ class Session:
         self.report = None
         self.last_warnings = []
         self.warnings = []      # (call or None, message), printed after the statement
+        self.on_warning = None  # called for each warning first (envs.py _force_quiet)
         self.write_out = write_out
         self.write_err = write_err
+        # (its own two, which top_level() gives back where Stop left another's, capture.output()'s)
+        self.writers = write_out, write_err
         self.visible = True
+        # (the error a builtin's steps are being closed for, when no handler of this evaluate() takes it: timing.py)
+        self.uncaught = None
         self.depth = 0
         self.data_columns = None
         self._eval_level = 0
@@ -696,14 +708,15 @@ class Session:
         there was, for put_back().  (No loop in either: the compiled engine looks for a Stop in each turn of one, so one
         that comes in the clean-up can't end them half-way.)"""
         was = (self.stacks, self.frame, self.depth, self._eval_level, self.scopes, self.data_columns, self.handlers,
-               self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, self.run)
-        self.put_back(([], None, 0, 0, [], None, None, None, None, {}, [], 0, [], object()))
+               self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, self.run,
+               self.write_out, self.write_err)
+        self.put_back(([], None, 0, 0, [], None, None, None, None, {}, [], 0, [], object(), *self.writers))
         return was
 
     def put_back(self, state):
         self.stacks, self.frame, self.depth, self._eval_level, self.scopes, self.data_columns, self.handlers, \
             self.restarts, self.applying, self.nested, self._bodies, self.suppress_startup, self.warnings, \
-            self.run = state
+            self.run, self.write_out, self.write_err = state
 
     def note_bindings(self, names):
         """Record that names were bound outside base (SYNTAX_CALLS)."""
@@ -712,6 +725,8 @@ class Session:
 
     def warn(self, message, call=None, *, caller=None):
         """caller is warning()'s call. flag, or None for a builtin's own diagnostic."""
+        if self.on_warning is not None:
+            self.on_warning()
         if self.handlers is not None and self.handlers[0].suppresses():
             return
         from .errors import warn
@@ -1070,7 +1085,8 @@ class Session:
                         done.append((e.args[order[i - 1]][0], val))
                         if i == 1 and type(val) is Lang and val.attrs and getattr(e.fn, "name", None) in FORMULA_DRAWN:
                             raise NotSupported("%s() of a formula" % e.fn.name)
-                        if i == 1 and getattr(val, "attrs", None) and user_marked(val):
+                        if i == 1 and (getattr(val, "attrs", None) and user_marked(val) or
+                                       e.fn.name in _SHOWN and self.has_shown(e.fn.name)):
                             # (a user's own method of [, mean, print, ... is called before the other arguments are
                             # evaluated, R 4.5.3: mean(f, stop("e")) with mean.foo <- function(x, ...) 1 is 1)
                             from .s3 import first_method
@@ -1085,6 +1101,8 @@ class Session:
                         if type(order) is _FileOrder:
                             if e.fn.name in ("regmatches", "regmatches<-"):
                                 from .textfns import next_arguments
+                            elif e.fn.name in SPREAD_ORDER:
+                                from .stats import next_arguments
                             else:
                                 from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
@@ -1483,6 +1501,16 @@ class Session:
                     expanded.append((tag, arg))
             return expanded
 
+    def _var_plan(self, args, plan):
+        """var's plan without a use = that only passes on an argument no call gave: it isn't evaluated, and na.rm is read
+        as without use (R 4.5.3: rill-tests/stats/test_27.R, use-forwarded-missing; a default counts as given,
+        use-forwarded-given)."""
+        from .conditions import _left_out
+        # (in with()'s data, use is looked up there first)
+        data = self.scopes or self.data_columns is not None
+        return [None if formal == "use" and not data and _left_out(self, arg) else formal
+                for (_, arg), formal in zip(args, plan)]
+
     def _is_missing(self, name, frame):
         return name in frame.missing or self._leads_to_missing(name, frame)
 
@@ -1581,7 +1609,12 @@ class Session:
                 if k[0] == "finally_exit" and k[3] is not None:
                     from .errors import abandoned
                     abandoned(k[3][0])
-                self._discard_one(k)
+                self.uncaught = signal if uncaught else None
+                try:
+                    self._discard_one(k)
+                finally:
+                    # (an error kept would keep its frames' variables)
+                    self.uncaught = None
                 continue
             expr = self._pop_exit(frame, frame, exits, signal)
             if expr is not MISSING:
@@ -1691,7 +1724,8 @@ class Session:
         return None
 
     def attached_function(self, name):
-        """The newest attached package's or object's function `name` (packages.py, searchpath.py), or None.  An
+        """The newest attached package's or object's function `name` (packages.py, searchpath.py), then base's own one
+        written in R (base.FORCE), or None.  An
         unforced promise on the way is the result: the caller forces it and asks again, as R's lookup of a function
         goes on past one of another value (R 4.5.3: delayedAssign("f", sqrt, assign.env = e); f(16) is 4)."""
         if self.attached:
@@ -1703,7 +1737,9 @@ class Session:
                     v = v.value
                 if isinstance(v, (RClosure, RBuiltin)):
                     return v
-        return None
+        # (then base's functions that Rill holds as functions written in R: force)
+        v = (self.values.maps[-1] if self.attached else self.values).get(name)
+        return v if type(v) is RClosure else None
 
     # ---------------------------------------------------------------- replacement
 
@@ -2054,6 +2090,10 @@ class Session:
                     check(e, plan)
             if sig is not None:
                 from .args import check_required
+                if not e.args and name in _SHOWN and self.has_shown(name):
+                    from .s3 import find_method
+                    if find_method(self, name + ".default", self.frame) is not None:
+                        raise NotSupported("%s() of nothing with the program's own %s.default()" % (name, name))
                 check_required(e, sig, plan)
         except (RError, NotSupported) as err:
             if args:
@@ -2085,7 +2125,7 @@ class Session:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
-        order = _argument_order(name, sig, plan, len(args))
+        order = _argument_order(name, sig, self._var_plan(args, plan) if name == "var" else plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
@@ -2247,6 +2287,15 @@ class Session:
             raise RError("empty alternative in numeric switch")
         return branch
 
+    def has_shown(self, generic):
+        """Whether the program has bound a name that a method of generic would have, print.numeric, where it is seen."""
+        prefix, frame = generic + ".", self.frame
+        while frame is not None:
+            if any(name.startswith(prefix) for name in frame.bindings):
+                return True
+            frame = frame.parent
+        return any(name.startswith(prefix) for scope in (self.globals, *(s for s, _ in self.scopes)) for name in scope)
+
     def _apply_now(self, f, e, done, konts):
         try:
             v = self._apply(f, e, done)
@@ -2276,6 +2325,14 @@ class Session:
                 return v
         # (plain: whether every argument is a vector without attributes, which none of the checks below is about)
         plain = True
+        if name in _SHOWN and type(e) is not _DefaultCall and self.has_shown(name):
+            # (a basic value or one of R's classes: a method of the program's for it, s3.shown_method)
+            from .s3 import builtin_method, once, position, refuse_basic
+            method = builtin_method(self, name, e, args) if args else None
+            if method is not None:
+                return Callback(once(method), preserve_visibility=True)
+            if name == "format" and args:
+                refuse_basic(self, name, args[position(name, e) if len(e.args) == len(args) else 0][1])
         for _, v in args:
             if type(v) is RVector and not v.attrs:
                 continue
@@ -2589,6 +2646,12 @@ def _argument_order(name, sig, plan, count):
                 if "n" in plan:
                     fs = ("na.strings", "n", "what") + tuple(f for f in fs[2:] if f != "what")
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
+        if name in SPREAD_ORDER:
+            fs = SPREAD_ORDER[name]
+            order = [j for j in order if plan[j] is not None and not (plan[j] == "na.rm" and "use" in plan) and not (
+                # (y isn't read when x, which var reads first, is missing)
+                name == "var" and "x" not in plan and plan[j] == "y")]
+            order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:

@@ -1,0 +1,271 @@
+{
+ "cases": [
+  {
+   "id": "force-c-p1a",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "force-c-p1b",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 1 3\n2 2 2\n3 3 1\n"
+  },
+  {
+   "id": "force-c-p1c",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 v\n1       1 1\n2       2 1\n3       3 1\n"
+  },
+  {
+   "id": "force-c-p1d",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n"
+  },
+  {
+   "id": "force-c-p1e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "force-c-p1f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 1 3\n2 2 2\n3 3 1\n"
+  },
+  {
+   "id": "force-c-p1g",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 v\n1       1 1\n2       2 1\n3       3 1\n"
+  },
+  {
+   "id": "force-c-p1h",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "force-c-p2a",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "force-c-p2b",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "force-c-p2c",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "force-c-p2d",
+   "status": 1,
+   "stderr": "Error in force(x = ) : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p2f",
+   "status": 1,
+   "stderr": "Error in force(1, 2) : unused argument (2)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p3c",
+   "status": 0,
+   "stderr": "Warning message:\nIn force(x) : boom\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "force-c-p4c",
+   "status": 1,
+   "stderr": "Error in force(x) : no loop for break/next, jumping to top level\nCalls: f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p4d",
+   "status": 1,
+   "stderr": "Error in force(x) : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nCalls: f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p4e",
+   "status": 1,
+   "stderr": "Error in force(..1) : the ... list contains fewer than 1 element\nCalls: f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p5a",
+   "status": 1,
+   "stderr": "Error in a() : argument \"x\" is missing, with no default\nCalls: f -> a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p5b",
+   "status": 1,
+   "stderr": "Error in f() : argument \"z\" is missing, with no default\nCalls: f -> a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-p5c",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[1] 1 2 3\n[1] 3\n[1] 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "force-c-q8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "force-c-q12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 5\n"
+  },
+  {
+   "id": "force-c-q18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "force-c-q25",
+   "status": 1,
+   "stderr": "Error in force(y = 3) : unused argument (y = 3)\nExecution halted\n",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "force-c-q27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"k\"\n\n1 2 \n2 1 \n"
+  },
+  {
+   "id": "force-c-q28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "force-c-q31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n[1] 1 2\n$`1`\n[1] 1 2\n\n$`2`\n[1] 3 4\n\n[1] TRUE\n[1] 1 2\n"
+  },
+  {
+   "id": "force-c-q36",
+   "status": 1,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\nWarning message:\nw \nError in force(stop(\"a\")) : a\nExecution halted\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "force-c-q41",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u5",
+   "status": 1,
+   "stderr": "Error in g(x) : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u6",
+   "status": 1,
+   "stderr": "Error in g(..1) : the ... list contains fewer than 1 element\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u11",
+   "status": 1,
+   "stderr": "Error in g(b) : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nCalls: f -> h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u12",
+   "status": 1,
+   "stderr": "Error in g(b) : the ... list contains fewer than 3 elements\nCalls: f -> h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u14",
+   "status": 1,
+   "stderr": "Error in g(x) : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u19",
+   "status": 1,
+   "stderr": "Error in identity(x) : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nCalls: f -> identity\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u20",
+   "status": 1,
+   "stderr": "Error in identity(..1) : the ... list contains fewer than 1 element\nCalls: f -> identity\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-c-u26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n[1] 3 2 1\n  Group.1 v\n1       1 3\n2       2 2\n3       3 1\n  g v\n1 1 3\n2 2 2\n3 3 1\n"
+  },
+  {
+   "id": "force-c-u27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "force-c-u28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 v\n1       1 3\n2       2 2\n3       3 1\n"
+  },
+  {
+   "id": "force-c-b2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1 2\n"
+  },
+  {
+   "id": "force-c-b3",
+   "status": 0,
+   "stderr": "The following object is masked from package:base:\n\n    force\n\n",
+   "stdout": "[1] 99\n[1] 99 99\n[1] 3 2 1\n"
+  },
+  {
+   "id": "identity-alias",
+   "status": 1,
+   "stderr": "Error in a() : argument \"x\" is missing, with no default\nCalls: f -> a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "identity-param",
+   "status": 1,
+   "stderr": "Error in g() : argument \"x\" is missing, with no default\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "identity-own-name",
+   "status": 1,
+   "stderr": "Error in identity() : argument \"x\" is missing, with no default\nCalls: f -> identity\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/closures/test_7803.R",
+ "format": "rill-out",
+ "v": 1
+}

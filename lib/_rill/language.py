@@ -856,6 +856,9 @@ def _fun(sess, call, args):
 
 def body(sess, call, args):
     d = _function(sess, _fun(sess, call, args), call)
+    from .base import FORCE
+    if d is not None and d[1] is FORCE.definition.args[1]:
+        raise NotSupported("body() of one of R's own functions")
     return NULL if d is None else d[1][1]
 
 

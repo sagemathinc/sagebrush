@@ -64,7 +64,7 @@ def run_cell(src):
     stops the rest of the input but not the session."""
     sess = session()
     _ERROR[0] = None
-    write_err = _keep_error if _HOST_SHOWS_ERRORS[0] else sess.write_err
+    write_err = _keep_error if _HOST_SHOWS_ERRORS[0] else sess.writers[1]
     sess.shows_figures = _HOST_SHOWS_FIGURES[0]
     # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
     sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]

@@ -262,6 +262,9 @@ def environment(sess, call, args):
             raise NotSupported("environment() among with()'s data")
         return _env(sess.frame)
     if isinstance(fun, RClosure):
+        from .base import BASE_CODE
+        if fun.enclosing is BASE_CODE:
+            raise NotSupported("environment() of one of R's own functions")
         return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)
     if isinstance(fun, Lang) and fun.attrs is not None:
         return fun.attrs.get(".Environment", NULL)

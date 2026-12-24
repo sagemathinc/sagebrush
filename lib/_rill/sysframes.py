@@ -6,7 +6,7 @@ frames of its own there, which Rill doesn't make: the ones counted below were ea
 what a function called through them answers; through any other, the number is refused, never guessed."""
 
 from .envs import _current, _frame
-from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _AliasCall, _InEnvironment, _Literal,
+from .eval import (SYNTAX_CALLS, Callback, LazyArg, NotSupported, RError, _AliasCall, _InEnvironment, _Literal, _aliased,
                    _missing_error, _Promise, _ReturnJump, UNFORCED)
 from .values import (HIDDEN, HIDDEN_CALL, MISSING, NULL, ExitFunction, Lang, RBuiltin, RClosure, REnv, RVector, Sym,
                      chr_, sym)
@@ -145,9 +145,11 @@ def identity(sess, call, args):
 def _identity(call, args):
     if not args:
         err = RError('argument "x" is missing, with no default', call)
-        err.frames = ["identity"]
+        err.frames = list(_aliased(call, ("identity",)))
         raise err
-    return (yield args[0][1].expr)
+    x = args[0][1]
+    # (aggregate(x, by, identity) calls it with a value)
+    return (yield x.expr) if isinstance(x, LazyArg) else x
 
 
 # ---------------------------------------------------------------- callCC
