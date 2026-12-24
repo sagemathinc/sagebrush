@@ -765,7 +765,10 @@ def _window(lo_hi, values, which):
     if lo > hi:
         raise NotSupported("plot() with a reversed %slim" % which)
     d = (hi - lo) * 0.04
-    lo, hi = lo - d, hi + d
+    # (a window ends at the largest double at the latest: plot(c(1.4e308, 1.79e308))'s is 1.3844e308 ..
+    # 1.7976931348623157e308, R 4.5.3, graphics/test_10 window-largest-double)
+    largest = math.nextafter(math.inf, 0)
+    lo, hi = max(lo - d, -largest), min(hi + d, largest)
     span = hi - lo
     if not math.isfinite(span):
         # (the renderer places x at (x - lo) / span of the page, which a span past the largest double doesn't
@@ -1573,18 +1576,15 @@ def _xy_prims(G, pairs, t, style, usr, pin, base):
         # height of a character, par("cin")[2] times par("cex") (?par), whatever the symbols: so at cex 0.5, 0.66, 0.83,
         # 1 and 2 and for text of 6, 12 and 24 points; one shorter than two gaps isn't drawn: none at 1 - 1e-9 times that length, one at
         # 1 + 1e-9 times. At exactly two gaps R draws some and leaves out others, as its rounding falls; here each is
-        # drawn, a stroke of no length (a dot, with round ends), our own choice. So a length short of two gaps by no
-        # more than rounding counts as two gaps: the ends' and the window's numbers are each off by up to 2^-53 of their
-        # size)
+        # drawn, a stroke of no length (a dot, with round ends), our own choice: so the limit is 1 - 1e-10 times two
+        # gaps, between the two measured lengths)
         gap = 0.5 * _PAR_FIXED["cin"].data[1] * base
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
                 continue
             length = math.hypot((x1 - x0) / sx * pin[0], (y1 - y0) / sy * pin[1])
-            rounded = 2.0 ** -53 * ((abs(x0) + abs(x1) + abs(usr[0]) + abs(usr[1])) / sx * pin[0]
-                                    + (abs(y0) + abs(y1) + abs(usr[2]) + abs(usr[3])) / sy * pin[1])
-            if length < 2 * gap - rounded:
+            if not length or length < 2 * gap * (1 - 1e-10):
                 continue
             f = gap / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
@@ -2325,12 +2325,9 @@ def _title_item(args, fn, name, label):
         if font not in (1, 2, 3, 4) or not math.isfinite(size) or size <= 0:
             raise NotSupported(fn + "() with this title font or size")
     # (cex.main 1.2 and font.main 2 are par()'s in R 4.5.3. Lines: in its pdf() the baselines of sub, xlab and ylab are
-    # those of mtext() on line 4, 3 and 3. main has the middle of its capitals halfway up the top margin, for margins of
-    # 2, 4.1 and 8 lines and sizes 0.5, 1.2 and 2 alike: 0.359 of its size below the middle. The margin drawn is 4.1
-    # lines. Of a title of several lines the block is in the middle, its baselines 1.2 times the size apart, and the
-    # last one is placed here)
-    middle = 4.1 / 2 - (_CAP_EM / 2 * 12 + 14.4 * label.count("\n") / 2) * size / _LINE_UNITS
-    side, line = {"main": (3, middle), "sub": (1, 4), "xlab": (1, 3), "ylab": (2, 3)}[name]
+    # those of mtext() on line 4, 3 and 3. main has the middle of its capitals halfway up the top margin (_main_line()),
+    # which is known where it is drawn: no line here)
+    side, line = {"main": (3, None), "sub": (1, 4), "xlab": (1, 3), "ylab": (2, 3)}[name]
     return ("mtext", [label], side, line, 0.5, col, size, font)
 
 
@@ -2447,7 +2444,9 @@ def axis(sess, call, args):
     extent = None
     if ticks and min(ticks) <= whi + fuzz and max(ticks) >= wlo - fuzz:
         extent = (max(min(ticks), wlo), min(max(ticks), whi))
-    kept = [(t, w) for t, w in zip(ticks, words) if wlo - fuzz <= t <= whi + fuzz]
+    # (a tick outside by exactly 2^-23 of the width is drawn without its label; at 1.19e-7 it has it, R 4.5.3's PDF output)
+    kept = [(t, w if wlo - fuzz < t < whi + fuzz or not fuzz else "") for t, w in zip(ticks, words)
+            if wlo - fuzz <= t <= whi + fuzz]
     _add(sess, page, ("axis", side, [t for t, _ in kept], [w for _, w in kept], extent))
     sess.visible = False
     return _dv(*value) if value else NULL
@@ -2503,6 +2502,14 @@ def segments(sess, call, args):
     return _drawn(sess, page, ("segments", quads, col, 0, _lwd(args, "segments"), 0.0, 0.0))
 
 
+def _way(log):
+    """The function that gives the way from a to b along an axis in par("usr")'s units; a and b on a logarithmic axis are
+    above 0, anything else there is refused as it is drawn."""
+    if not log:
+        return lambda a, b: b - a
+    return lambda a, b: math.log10(b) - math.log10(a) if a > 0 and b > 0 else math.inf
+
+
 def arrows(sess, call, args):
     """arrows(x0, y0, x1, y1): arrows from (x0, y0) to (x1, y1), heads as code says (0 none, 1 at the start, 2 at
     the end, 3 both)."""
@@ -2531,9 +2538,11 @@ def arrows(sess, call, args):
     if code:
         # (?arrows, Details: no heads, with a warning, on an arrow shorter than 1/1000 inch, whose direction rounding
         # can hide; its shaft is drawn, a dot. R 4.5.3 warns at 0.000999 inch and not at 0.001001, in one plot
-        # (graphics/test_10 arrows-shortest), in par(mfrow =)'s and with wide margins. Inches on the plot region)
+        # (graphics/test_10 arrows-shortest), in par(mfrow =)'s and with wide margins; of exactly 0.001 inch it keeps its
+        # head. Inches on the plot region, on a log axis between the logarithms: arrows-shortest-log)
         sx, sy = page.usr[1] - page.usr[0], page.usr[3] - page.usr[2]
-        long = [math.hypot((q[2] - q[0]) / sx * page.pin[0], (q[3] - q[1]) / sy * page.pin[1]) > 1e-3 for q in quads]
+        across, up = (_way(axis in page.log) for axis in "xy")
+        long = [math.hypot(across(q[0], q[2]) / sx * page.pin[0], up(q[1], q[3]) / sy * page.pin[1]) >= 1e-3 for q in quads]
         if not all(long):
             # (one warning for each, R 4.5.3)
             for _ in range(long.count(False)):
@@ -2794,6 +2803,16 @@ def _curve(sess, call, expr, args, fn_value, label=None):
 
 # ------------------------------------------------------------------ rendering the annotations
 
+def _main_line(page, label, size):
+    """The margin line of the main title's last baseline. The title has the middle of its capitals halfway up the top margin,
+    for margins of 1, 2, 4.1 and 8 lines and sizes 0.5, 1, 1.2 and 2 alike: 0.359 of its size below the middle; the
+    block of a title of several lines is in the middle, its baselines 1.2 times the size apart (R 4.5.3's pdf()). size:
+    in units of 12 points."""
+    below = (_CAP_EM / 2 + 1.2 * label.count("\n") / 2) * _TEXT_PX * size / _PX_PER_IN
+    top = min(page.margins[2], 0.4 * _SIZE / _PX_PER_IN)  # (the margin as drawn: _panel())
+    return (top / 2 - below) / page.line_in if page.line_in > 0 else 0.0
+
+
 def _annotation_prims(G, item, page):
     x0, x1, y0, y1 = page.usr0
     # (a line's height in pixels: par("csi") (0.2 inch at cex 1) times mex, when the plot started)
@@ -2814,7 +2833,7 @@ def _annotation_prims(G, item, page):
         # (a title's size is a multiple of par("cex"), mtext()'s isn't: ?mtext)
         size, font = (page.cex * item[6], item[7]) if len(item) > 6 else (1, 1)
         align = "left" if adj <= 0.25 else "right" if adj >= 0.75 else "center"
-        return [_MarginText(s, side, line, lh, adj=adj, color=col, fontsize=_TEXT_PX * size, font=font,
+        return [_MarginText(s, side, _main_line(page, s, size) if line is None else line, lh, adj=adj, color=col, fontsize=_TEXT_PX * size, font=font,
                             horizontal_alignment=align)
                 for s in words if s is not None]
     if kind == "axis":
