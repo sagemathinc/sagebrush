@@ -909,6 +909,37 @@ def _complexified(R):
     return R if k[0] else sa.ComplexField(k[2])
 
 
+def _never_meet(R, S):
+    """Whether no ring takes both R and S: 1 would have two characteristics without a common factor there, or a
+    prime of the one is invertible in the other.
+
+    EXAMPLES::
+
+        sage: vector([QQ[['s']].gen(), 1]) + vector(GF(7), [1, 2])
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Ambient free module of rank 2 over the principal ideal domain Power Series Ring in s over Rational Field' and 'Vector space of dimension 2 over Finite Field of size 7'
+    """
+    def characteristic(P):
+        # (a quotient of polynomials has no such method and is asked by its coefficients; nor has RIF: 0)
+        while not hasattr(P, "characteristic"):
+            C = getattr(P, "base_ring", lambda: P)()
+            if C is P:
+                return 0
+            P = C
+        return int(P.characteristic())
+
+    m, n = characteristic(R), characteristic(S)
+    if m and n:
+        return _gcd(m, n) == 1
+    if m or n:
+        C = R if n else S
+        while getattr(C, "base_ring", lambda: C)() is not C:
+            C = C.base_ring()
+        return C is not _sa().ZZ and getattr(C, "is_field", lambda: True)()
+    return False
+
+
 def _vector_pushout(R, S):
     """The ring in which vectors over R and over S meet (their sum, product
     and cross product lie over it), as Sage's coercion finds it; None when
@@ -950,6 +981,8 @@ def _vector_pushout(R, S):
         return P.fraction_field() if isinstance(R, _FractionField) or isinstance(S, _FractionField) else P
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
+        if _never_meet(R, S):
+            return None
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
     if a == "ZZ":
         return S
@@ -1231,6 +1264,9 @@ def _meet_ring(R, S):
     R, S = _order_field(R), _order_field(S)
     if R is S or R == S:
         return R
+    P = _beside_polynomials(R, S)
+    if P is not NotImplemented:
+        return P
     if _symbolic_several(R) and _symbolic_several(S) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(S)).__name__):
         return _meet_rings_over_sr(R, S)
     if _symbolic_several(R) != _symbolic_several(S):
@@ -1275,6 +1311,8 @@ def _meet_ring(R, S):
                 return (R.gen(0) * S.gen(0)).parent()
             except TypeError:
                 return None  # (GF(7) and QQ['g, h'])
+            except AttributeError:
+                pass  # (an interval field has no generator)
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
@@ -1584,6 +1622,183 @@ def _degrees_differ(R, S, x, y):
     return any(deg(u) != deg(v) for u, v in zip(x, y))
 
 
+def _beside_polynomials(R, S):
+    """Where a ring of residues of polynomials, of Laurent series or of intervals meets one of polynomials or their
+    fractions, as Sage: that ring, over larger coefficients where needed, None when they don't meet; NotImplemented
+    for any other two rings; a ring that sagebrush doesn't have is refused.
+
+    EXAMPLES::
+
+        sage: P.<x> = QQ[]; v = vector(P.quotient(x^2 - 1), [1, 0]); w = vector(ZZ['x'], [1, 0])
+        sage: v == w, w == v, v + w, v == vector(QQ['y'], [1, 0])
+        (True, True, (2, 0), False)
+        sage: vector(LaurentSeriesRing(QQ, 't'), [1, 0]) == vector(QQ['t'], [1, 0])
+        True
+    """
+    kinds = ("QuotientRing_", "SeriesRing_", "RealIntervalField_")
+    mine = [type(X).__name__ in kinds and getattr(X, "_laurent", True) for X in (R, S)]
+    if not any(mine):
+        return NotImplemented
+    X, S = (R, S) if mine[0] else (S, R)
+    kind = type(X).__name__
+    series = type(S).__name__ == "SeriesRing_" and kind != "SeriesRing_"
+    if kind == "QuotientRing_" and series:
+        return None
+    N, field = _numerators(S), type(S).__name__ == "_FractionField"
+    if type(S).__name__ not in _POLYNOMIAL_RINGS and not series:
+        return NotImplemented
+    missing = NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+    B = N.base_ring()
+    if kind == "RealIntervalField_":
+        # (Sage: polynomials over the intervals)
+        if B is _sa().SR:
+            return NotImplemented
+        if _characteristic(N) or _characteristic(B) or _ring_class(B) == "num":
+            return None
+        raise missing
+    A = X.base_ring()
+    if B is _sa().SR and (kind == "QuotientRing_" or type(N).__name__ == "_TowerRing" and N.variable_name() != X.variable_name()):
+        return None
+    if type(N).__name__ == "_TowerRing":
+        if _never_meet(A, B):
+            return None
+        raise missing
+    several = type(N).__name__ == "MPolynomialRing_"
+    names = set(map(str, N.gens())) if several else {N.variable_name()}
+    if kind == "SeriesRing_":
+        if several or names != {X.variable_name()}:
+            return None
+        D = _coefficients_meet(A, B)
+        if D is not None and field:
+            if _characteristic(N):
+                raise missing
+            D = _sa().QQ if D is _sa().ZZ else D
+        if D is None or D == A:
+            return None if D is None else X
+        if _ring_class(D) in ("ZZ", "QQ", "mod"):
+            return type(X)(D, X.variable_name(), X.default_prec(), True)
+        raise missing
+    C = X.cover_ring()
+    of = set(map(str, C.gens())) if type(C).__name__ == "MPolynomialRing_" else {C.variable_name()}
+    if not names & of:
+        return None
+    D = _coefficients_meet(A, B)
+    if D is None or field and len(of) == 1:
+        return None
+    if field or not names <= of:
+        raise missing
+    if D == A:
+        return X
+    if len(of) > 1 or not hasattr(P := D[C.variable_name()], "quotient"):
+        raise missing
+    return P.quotient(P(X.modulus()), X._name)
+
+
+def _beside_other(C, X):
+    """Where C, one of ZZ, QQ, GF(q) and Z/n, meets the ring X of Laurent
+    series, of residues of polynomials or of intervals: X, None when they
+    don't meet, NotImplemented when that is not modelled."""
+    B = X
+    while _ring_class(B) is None and callable(getattr(B, "base_ring", None)) and B.base_ring() is not B:
+        B = B.base_ring()
+    c, b = _ring_class(C), _ring_class(B)
+    if c == "ZZ":
+        return X
+    if type(X).__module__ == "_sage_mpoly":
+        # (residues of polynomials in several variables: Sage has vector([1]) over QQ unequal to them)
+        return NotImplemented
+    if C is B:
+        return X
+    if c == "QQ":
+        if b == "ZZ" and type(X).__name__ == "SeriesRing_" and X._base is B:
+            return type(X)(C, X.variable_name(), X.default_prec(), X._laurent)
+        # (QQ is in a ring over a field of characteristic 0, and meets none over GF(q) or Z/n)
+        return None if b == "mod" else X if b in ("QQ", "nf", "num", "AA", "QQbar") or b is None and getattr(B, "is_field", bool)() else NotImplemented
+    return None if b == "QQ" else NotImplemented
+
+
+def _terms_decide(R, S):
+    """Whether two vectors over R and S compare by the terms of their entries (_same_terms): R or S is a ring of
+    intervals, of series or of residues of polynomials in one variable, and sagebrush has no ring where the two
+    meet, as Sage has (polynomials over the intervals, Laurent series over CDF)."""
+    poly = lambda Y: type(Y).__name__ in _POLYNOMIAL_RINGS and type(Y).__name__ != "_TowerRing"
+    for X, Y in ((R, S), (S, R)):
+        kind = type(X).__name__
+        if kind == "QuotientRing_" and hasattr(X.cover_ring(), "variable_name") or kind in ("SeriesRing_", "RealIntervalField_"):
+            B = _numerators(Y).base_ring() if poly(Y) else getattr(Y, "_base", None) if type(Y).__name__ == "SeriesRing_" else Y
+            if kind != "RealIntervalField_" and _characteristic(X.base_ring()) or B is None or _characteristic(B):
+                continue
+            y = _ring_class(B)
+            several = poly(Y) and type(_numerators(Y)).__name__ == "MPolynomialRing_"
+            if kind == "RealIntervalField_":
+                if y in ("ZZ", "QQ", "nf", "rel") if B is not Y else y in ("nf", "rel"):
+                    return True
+            elif B is Y:
+                if y in ("num", "nf", "rel"):
+                    return True
+            elif kind == "QuotientRing_":
+                if several and y in ("ZZ", "QQ") and str(X.cover_ring().variable_name()) in _numerators(Y)._names:
+                    return True
+            elif poly(Y) and str(X.variable_name()) in (_numerators(Y)._names if several else (str(_numerators(Y).variable_name()),)):
+                if y == "num" and Y is _numerators(Y) and not several or several and not X._laurent and Y is not _numerators(Y):
+                    return True
+    return False
+
+
+def _terms(e):
+    """The nonzero terms of e, {(): e} for a number: {((variable, exponent), ...): coefficient}; None for a
+    fraction that is no polynomial."""
+    t = type(e).__name__
+    if t in ("NumberFieldElement", "_RelativeElement"):
+        try:
+            e = e._rational_()  # (an interval compares with the number itself, not with its enclosure)
+        except (TypeError, ValueError):
+            pass
+        return {(): e} if e else {}
+    if hasattr(e, "_num") and hasattr(e, "_den"):
+        n, d = _terms(e._num), _terms(e._den)
+        return {k: c / d[()] for k, c in n.items()} if set(d) == {()} else None
+    if t == "QuotientElement":
+        return _terms(e._p)
+    if t == "MPolynomial":
+        names = e._ring._names
+        return {tuple((n, int(i)) for n, i in zip(names, k) if i): c for k, c in e.dict().items()}
+    if t == "Series":
+        x = str(e._R.variable_name())
+        return {((x, i),) if i else (): c for i, c in enumerate(e._c, e._v) if c != 0}
+    if callable(getattr(e, "variable_name", None)) and callable(getattr(e, "list", None)):
+        x = str(e.variable_name())
+        return {((x, i),) if i else (): c for i, c in enumerate(e.list()) if c != 0}
+    return {} if (e._lo == e._hi == 0 if t == "RealIntervalElement" else e == 0) else {(): e}
+
+
+def _same_terms(u, v):
+    """Whether u and v have the same terms; a residue and a polynomial, the same residue.
+
+    EXAMPLES::
+
+        sage: vector(RIF, [1, 2]) == vector(QQ['x'], [1, 2]), vector(RIF, [1, 2]) == vector(QQ['x'], [1, x])
+        (True, False)
+        sage: Q = QQ['x'].quotient(x^2 + 1); P = QQ['x, y']
+        sage: vector(Q, [x, 1]) == vector(P, [P.gen(0), 1]), vector(Q, [x, 1]) == vector(P, [P.gen(1), 1])
+        (True, False)
+        sage: vector(LaurentSeriesRing(QQ, 'x'), [1, 2]) == vector(CDF, [1, 2])
+        True
+    """
+    a, b = _terms(u), _terms(v)
+    if a is None or b is None:
+        return False
+    for q, t in ((u, b), (v, a)):
+        if type(q).__name__ == "QuotientElement" and any(t) and type(u) is not type(v):
+            P = q._S.cover_ring()
+            x = str(P.variable_name())
+            if any(len(k) > 1 or k and k[0][0] != x for k in t):
+                return False
+            return bool(q == q._S(P([t.get(((x, i),) if i else (), 0) for i in range(1 + max(k[0][1] if k else 0 for k in t))])))
+    # (the interval first: it takes the other number)
+    return a.keys() == b.keys() and all(bool(b[k] == c if type(b[k]).__name__ == "RealIntervalElement" else c == b[k]) for k, c in a.items())
+
+
 def _compare_over(R, S):
     """(P, field): the ring P where elements of R and S are compared, None
     when they don't meet; with field true they are fractions of elements of
@@ -1598,6 +1813,11 @@ def _compare_over(R, S):
         False
     """
     if not {type(R).__name__, type(S).__name__} & _POLYNOMIAL_RINGS:
+        for C, X in ((R, S), (S, R)):
+            if _ring_class(X) is None and _ring_class(C) in ("ZZ", "QQ", "mod"):
+                P = _beside_other(C, X)
+                if P is not NotImplemented:
+                    return P, False
         return _vector_pushout(R, S), False
     if _sa().SR in (R, S):
         return _sa().SR, False
@@ -1672,18 +1892,26 @@ def _coerced_eq(x, y):
         return all(_symbolic_equal(u, v) if q is not None and isinstance(u, q.AlgebraicNumber) != isinstance(v, q.AlgebraicNumber)
                    and "Expression" in (type(u).__name__, type(v).__name__) else bool(u == v)
                    for u, v in zip(_entries(rows), _entries(b[2])))
+    if type(R).__name__ == "QuotientRing_" and _num_kind(getattr(_numerators(b[1]), "_base", None)) or (
+            type(b[1]).__name__ == "QuotientRing_" and _num_kind(getattr(_numerators(R), "_base", None))):
+        return False  # (residues of polynomials and polynomials over RR, RDF, CC or CDF don't meet)
+    if type(R).__name__ == "RealIntervalField_" and _num_kind(b[1]) or type(b[1]).__name__ == "RealIntervalField_" and _num_kind(R):
+        return False  # (nor do intervals and RR, RDF, CC or CDF)
+    if _terms_decide(R, b[1]):
+        return all(_same_terms(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _nf_ring(R) or _nf_ring(b[1]):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
             return r
-    if _symbolic_several(R) != _symbolic_several(b[1]):
+    if _symbolic_several(R) != _symbolic_several(b[1]) and _beside_polynomials(R, b[1]) is not None:
         return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _symbolic_several(R) and "_TowerRing" in (type(_numerators(R)).__name__, type(_numerators(b[1])).__name__):
         return _sage_matrix._mp()._equal_over_symbolic(R, b[1], zip(_entries(rows), _entries(b[2])))
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:
-        if _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
+        # (a residue or a Laurent series may equal a polynomial of another degree)
+        if not {type(R).__name__, type(b[1]).__name__} & {"QuotientRing_", "SeriesRing_"} and _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
             return False
         if None not in (_ring_class(R), _ring_class(b[1])) or {type(R).__name__, type(b[1]).__name__} & _POLYNOMIAL_RINGS:
             raise

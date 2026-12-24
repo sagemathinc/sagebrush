@@ -49,3 +49,21 @@ for K, g in [(L, 1/s), (Q, b)]:
     for w in [v + v, 2*v, v*2, v/2, v - v, g*v, v + vector(QQ, [1, 2])]:
         print(w, w.base_ring() is K)
     print(v == v, vector(K, [1, 0]) == vector(QQ, [1, 0]), v == vector([1, 2]), v == vector(list(v)))
+
+# == and != between vectors over two rings: where Sage has a ring that takes both
+Qx = QQ['x']; x = Qx.gen(); Pxy = QQ['x,y']
+rings = [('ZZ', ZZ), ('QQ', QQ), ('Qx', Qx), ('Zx', ZZ['x']), ('Qt', QQ['t']), ('Qxy', Pxy), ('FQx', Frac(Qx)), ('G5', GF(5)), ('G5x', GF(5)['x']),
+         ('K', QuadraticField(2, 'a')), ('CDF', CDF), ('QQbar', QQbar)]
+new = [('RIF', RIF), ('R100', RealIntervalField(100)), ('Lx', LaurentSeriesRing(QQ, 'x')), ('Ls', LaurentSeriesRing(QQ, 's')),
+       ('Q', Qx.quotient(x^2 + 1)), ('Q3', Qx.quotient(x^3 - 2, 'c')), ('Q5', GF(5)['x'].quotient(GF(5)['x'].gen()^2 + 2, 'b'))]
+for n, R in new:
+    for m, S in rings + new:
+        out = []
+        for a, b in [([1, 2], [1, 2]), ([1, 2], [1, 3]), ([0, 0], [0, 0]), ([1, 2], [0, 0])]:
+            v, w = vector(R, a), vector(S, b)
+            out += [v == w, v != w, w == v, w != v]
+        if n[0] in 'LQ' and m in ('Qx', 'Zx', 'Qxy', 'FQx', 'G5x', n):
+            v, w = vector(R, [R.gen(), 1]), vector(S, [S.gen(0), 1])
+            out += [v == w, w == v, v == vector(S, [S.gen(0)^2, 1]), v != w]
+        print(n, m, ''.join('T' if t else 'F' for t in out))
+print(vector(RIF, [RIF(0, 1), 1]) == vector(Qx, [0, 1]), vector(RIF, [1/3, 1]) == vector(Qx, [1/3, 1]), vector(RIF, [1, 2]) == vector(Qx, [1, x]))

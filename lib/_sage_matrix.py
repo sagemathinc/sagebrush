@@ -706,6 +706,10 @@ class Vector(_FixedLength):
         if r is NotImplemented:
             # (a vector _coerced_eq leaves alone, a SeriesVector: entry by
             # entry, as before; a list or tuple that is no vector: unequal)
+            if (isinstance(o, Vector) or _is_ffvector(o)) and _sage_ffmat._terms_decide(self.base_ring(), o.base_ring()):
+                # (a vector of power series and one over another ring)
+                return len(self) == len(o) and all(map(_sage_ffmat._same_terms, list.__iter__(self),
+                                                       list.__iter__(o) if isinstance(o, Vector) else o._e))
             if isinstance(o, Vector):
                 return list.__eq__(self, o)
             return False if isinstance(o, (list, tuple)) else NotImplemented

@@ -50,3 +50,21 @@ for K, g in [(L, _sage_const_1 /s), (Q, b)]:
     for w in [v + v, _sage_const_2 *v, v*_sage_const_2 , v/_sage_const_2 , v - v, g*v, v + vector(QQ, [_sage_const_1 , _sage_const_2 ])]:
         print(w, w.base_ring() is K)
     print(v == v, vector(K, [_sage_const_1 , _sage_const_0 ]) == vector(QQ, [_sage_const_1 , _sage_const_0 ]), v == vector([_sage_const_1 , _sage_const_2 ]), v == vector(list(v)))
+
+# == and != between vectors over two rings: where Sage has a ring that takes both
+Qx = QQ['x']; x = Qx.gen(); Pxy = QQ['x,y']
+rings = [('ZZ', ZZ), ('QQ', QQ), ('Qx', Qx), ('Zx', ZZ['x']), ('Qt', QQ['t']), ('Qxy', Pxy), ('FQx', Frac(Qx)), ('G5', GF(_sage_const_5 )), ('G5x', GF(_sage_const_5 )['x']),
+         ('K', QuadraticField(_sage_const_2 , 'a')), ('CDF', CDF), ('QQbar', QQbar)]
+new = [('RIF', RIF), ('R100', RealIntervalField(_sage_const_100 )), ('Lx', LaurentSeriesRing(QQ, 'x')), ('Ls', LaurentSeriesRing(QQ, 's')),
+       ('Q', Qx.quotient(x**_sage_const_2  + _sage_const_1 )), ('Q3', Qx.quotient(x**_sage_const_3  - _sage_const_2 , 'c')), ('Q5', GF(_sage_const_5 )['x'].quotient(GF(_sage_const_5 )['x'].gen()**_sage_const_2  + _sage_const_2 , 'b'))]
+for n, R in new:
+    for m, S in rings + new:
+        out = []
+        for a, b in [([_sage_const_1 , _sage_const_2 ], [_sage_const_1 , _sage_const_2 ]), ([_sage_const_1 , _sage_const_2 ], [_sage_const_1 , _sage_const_3 ]), ([_sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 ]), ([_sage_const_1 , _sage_const_2 ], [_sage_const_0 , _sage_const_0 ])]:
+            v, w = vector(R, a), vector(S, b)
+            out += [v == w, v != w, w == v, w != v]
+        if n[_sage_const_0 ] in 'LQ' and m in ('Qx', 'Zx', 'Qxy', 'FQx', 'G5x', n):
+            v, w = vector(R, [R.gen(), _sage_const_1 ]), vector(S, [S.gen(_sage_const_0 ), _sage_const_1 ])
+            out += [v == w, w == v, v == vector(S, [S.gen(_sage_const_0 )**_sage_const_2 , _sage_const_1 ]), v != w]
+        print(n, m, ''.join('T' if t else 'F' for t in out))
+print(vector(RIF, [RIF(_sage_const_0 , _sage_const_1 ), _sage_const_1 ]) == vector(Qx, [_sage_const_0 , _sage_const_1 ]), vector(RIF, [_sage_const_1 /_sage_const_3 , _sage_const_1 ]) == vector(Qx, [_sage_const_1 /_sage_const_3 , _sage_const_1 ]), vector(RIF, [_sage_const_1 , _sage_const_2 ]) == vector(Qx, [_sage_const_1 , x]))
