@@ -149,7 +149,8 @@ def _quadratic_in_cyclotomic(x, K):
     """
     p, q, D = _quadratic_parts(x)
     if not q:
-        return K(p)
+        # (a rational element too only where the fields have a map)
+        return K(p) if _quadratic_in_cyclotomic(x._K.gen(), K) is not None else None
     for d in _discriminants(_cyclo_order(K)):
         if (d > 0) == (D > 0):
             r = _rational_root(_F(D) / d)
