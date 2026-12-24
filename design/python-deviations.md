@@ -184,6 +184,17 @@ such a class is refused.
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
 
+## `match` finds nothing when `endpos` is before `pos`
+
+The documentation of `Pattern.search` says of `endpos`: "If *endpos* is less than *pos*, no match will be found". CPython
+3.14.10 keeps to that in `search`, `fullmatch`, `findall` and `finditer`, and in `match` for most patterns, but its
+`match` of an empty pattern skips the check. Sagebrush finds nothing in any of them.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `re.compile("").match("abc", 3, 1)` | `<re.Match object; span=(3, 3), match=''>` | `None` |
+| `re.compile("").search("abc", 3, 1)` | `None` | `None` |
+
 ## A memoryview never pins a bytearray's size
 
 CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
@@ -204,6 +215,20 @@ or written.
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+A method that holds a buffer only while it runs (`replace`, `join`, `translate`, `maketrans`, `find`, `re.sub`, a
+memoryview's slice assignment) does count it, as CPython does: a re-size from a callback meanwhile is a `BufferError`.
+
+## `bytes.partition` gives back the separator itself, a Python class's too
+
+Python's documentation: "Split the sequence at the first occurrence of *sep*, and return a 3-tuple containing the part
+before the separator, the separator itself or its bytearray copy, and the part after the separator."  For a separator
+whose class has its own `__buffer__` in Python, CPython 3.14 gives an internal `_buffer_wrapper` object, which has no
+use of its own; Sagebrush gives the separator.  `rpartition` likewise.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `b'xaby'.partition(s)[1]`, `s` an object whose `__buffer__` gives `memoryview(b'ab')` | `<_buffer_wrapper object at 0x...>` | `s` |
 
 ## A NumPy array never pins its buffer's size
 
