@@ -12,21 +12,22 @@ NumPy's legacy RandomState uses), or the same generation in Python outside the C
 - A uniform is a 32-bit output times 2^-32; 0 is moved to about 0.5 / (2^32 - 1), inside (0, 1).
 - A normal is qnorm(u / 2^27), where u = floor(2^27 u1) + u2 for two uniforms u1 and u2.
 
-sample() and sample.int() up to the draw (rill-tests/rng/test_6.R; R's help page of sample for what it states):
+sample() and sample.int() up to the draw (rill-tests/rng/test_6.R and test_7.R; R's help page of sample for what it states):
 
 - sample.int() evaluates n, then what useHash's default needs of replace, prob and size, in the order the help page
-  writes it, then the rest in the order size, replace, prob.  sample() evaluates x first, then does the same.
+  writes it, then the rest in the order size, replace, prob.  sample() evaluates x first, decides whether size is
+  missing, then does the same.
 - The checks come after all arguments are evaluated, but for n's length and useHash's own errors: _arguments.
 - .Random.seed is written for a sample of 0 elements, and not when an error comes.
 
 Refused: prob =, useHash =, values with a length(), [, is.numeric() or operator method of the user's own, a population
-with a fraction where the draw needs it; the other kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code), and a
-position that is negative, NA or 625.
+with a fraction where the draw needs it, a number in a string within 2^-50 of a whole number (_check_text); the other
+kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code), and a position that is negative, NA or 625.
 """
 
 import math
 
-from .eval import (PLAIN, UNFORCED, Callback, Caught, NotSupported, RError, _aliased, _Promise, plain_call,
+from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, Caught, NotSupported, RError, _aliased, _Promise, plain_call,
                    plain_error)
 from .frames import is_df
 from .summary import truth
@@ -450,12 +451,14 @@ def draw(sess, call, n, size, replace, hashed):
 
 
 def _class_of(v):
-    cls = v.attrs.get("class") if isinstance(v, (RVector, RList)) and v.attrs else None
+    attrs = getattr(v, "attrs", None)
+    cls = attrs.get("class") if attrs else None
     return () if cls is None else cls.data
 
 
 # the classes whose own method in R comes before one of the user's, by generic: R 4.5.3 never calls the user's
-_R_HAS = {"[": ("factor", "Date", "difftime", "POSIXct", "data.frame", "table", "noquote", "AsIs"),
+# (nor `[.noquote`, which Rill's `[` would call: refused)
+_R_HAS = {"[": ("factor", "Date", "difftime", "POSIXct", "data.frame", "table", "AsIs"),
           "is.numeric": ("Date", "difftime"),
           "Ops": ("factor", "ordered", "Date", "difftime", "data.frame")}
 
@@ -467,7 +470,7 @@ def _no_methods(sess, name, v, generics):
     from .s3 import GROUP, find_method
     for g in generics:
         for c in _class_of(v):
-            for m in (g, "Ops") if GROUP.get(g) == "Ops" else (g,):
+            for m in (g, GROUP[g]) if g in GROUP else (g,):
                 if c not in _R_HAS.get(m, ()) and find_method(sess, m + "." + c, None) is not None:
                     raise NotSupported("%s() with a method %s.%s of the user's own" % (name, m, c))
 
@@ -497,7 +500,9 @@ class _Sampling:
 
     def __init__(self, sess, call, name, args, steps):
         self.sess, self.call, self.name = sess, call, name
-        self.args, self.values = dict(args), {}
+        # (an empty argument is a missing one, through dots too: sample-empty-argument)
+        self.args = {k: MISSING if getattr(v, "expr", None) is EMPTY_DOT else v for k, v in args}
+        self.values = {}
         self.inner = name == "sample"
         self.callback = Callback(self.framed(steps(self)), frame_call=call, frame_names=(name,))
 
@@ -551,7 +556,7 @@ class _Sampling:
     def get(self, name, default):
         """Steps: the value of size, replace or prob, evaluated at the first use only."""
         if name not in self.values:
-            if name == "size" and self.missing(name) or self.args.get(name, MISSING) is MISSING:
+            if self.args.get(name, MISSING) is MISSING:
                 self.values[name] = default
             else:
                 self.values[name] = yield self.args[name]
@@ -560,12 +565,26 @@ class _Sampling:
         return self.values[name]
 
 
-def _operator(op, *operands):
-    """Steps: Rill's own operator on values, its error shown without a call (s28, s48, s50, s59)."""
+_NO_DOUBLE = "'list' object cannot be coerced to type 'double'"
+_COERCIONS = ("NAs introduced by coercion", "imaginary parts discarded in coercion")
+
+
+def _operator(run, op, *operands):
+    """Steps: Rill's own operator on values, its error shown without a call (s28, s48, s50, s59); but what the elements
+    of a list give when they are read as numbers names sample.int()'s call (sample-size-list-calls)."""
+    warnings = run.sess.warnings
+    before = len(warnings)
     v = yield Callback.catching(Callback.call(RBuiltin(op), [(None, _operand(v)) for v in operands]))
+    if not run.inner:
+        warnings[before:] = [(run.call if m in _COERCIONS else c, m) for c, m in warnings[before:]]
     if isinstance(v, Caught):
-        raise plain_error(v.message)
+        raise run.error(v.message) if v.message == _NO_DOUBLE else plain_error(v.message)
     return v
+
+
+def _no_vector(v):
+    """Whether v is a function, a name, a call or an environment."""
+    return isinstance(v, (RClosure, RBuiltin, Sym, Lang, REnv))
 
 
 def _condition(v):
@@ -586,7 +605,7 @@ def _hashed_form(run, n):
     if number is None:
         if "factor" in _class_of(n):
             raise NotSupported("%s() of a factor as n" % name)
-        first = _condition((yield from _operator(">", n, dbl([_HASHED_ABOVE]))))
+        first = _condition((yield from _operator(run, ">", n, dbl([_HASHED_ABOVE]))))
     else:
         first = None if number != number else number > _HASHED_ABOVE
     if first is False:
@@ -596,21 +615,28 @@ def _hashed_form(run, n):
     if "factor" in _class_of(replace) or isinstance(replace, RList) and is_df(replace):
         raise NotSupported("%s() of this kind of replace" % name)
     r = _number(replace)
+    if _no_vector(replace):
+        raise plain_error("invalid argument type")
     if r is None:
-        second = _condition((yield from _operator("!", replace)))
+        second = _condition((yield from _operator(run, "!", replace)))
     else:
         second = None if r != r else r == 0
     if second is False:
         return False
+    _no_methods(sess, name, replace, ("is.na", "anyNA", "all"))
     yield from run.get("prob", NULL)
     size = yield from run.get("size", n)
     _no_methods(sess, name, size, ("<=",))
+    _no_methods(sess, name, n, ("/", "<="))
     if "factor" in _class_of(size) or isinstance(size, RList) and is_df(size):
         raise NotSupported("%s() of this kind of size" % name)
     k = _number(size)
     if k is None or number is None:
-        _no_methods(sess, name, n, ("/", "<="))
-        third = _condition((yield from _operator("<=", size, (yield from _operator("/", n, dbl([2.0]))))))
+        half = yield from _operator(run, "/", n, dbl([2.0]))
+        if _no_vector(size):
+            raise plain_error("comparison (<=) is not possible for language types" if isinstance(size, (Sym, Lang)) else
+                              "comparison (<=) is possible only for atomic and list types")
+        third = _condition((yield from _operator(run, "<=", size, half)))
     else:
         third = None if k != k or number != number else k <= number / 2
     if third is False:
@@ -620,12 +646,38 @@ def _hashed_form(run, n):
     return True
 
 
+def _check_text(run, text):
+    """Refuses a decimal so near a whole number that its last digit's rounding decides which side it is read on: R's
+    double can be one unit off the nearest (120,000 texts beside R 4.5.3's as.numeric(): at most 2^-53 of the value), so
+    anything within 2^-50 of one, unless it is that number.  15 significant digits or fewer never come so near."""
+    from .access import _DECIMAL, _LEAD_SPACE, _TRAIL_SPACE
+    body = text.lstrip(_LEAD_SPACE).rstrip(_TRAIL_SPACE)
+    body = body[1:] if body[:1] in ("+", "-") else body
+    if not _DECIMAL.match(body) or not 0.5 <= float(body) < 9007199254740992.0:
+        return
+    mantissa, _, exponent = body.lower().partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    digits = (whole + fraction).strip("0")
+    if len(digits) <= 15:
+        return
+    if len(whole + fraction) <= 400:
+        value, places = int(whole + fraction), len(fraction) - int(exponent or 0)
+        if places <= 0:
+            return
+        unit = 10 ** places
+        off = min(value % unit, -value % unit)
+        if off == 0 or off << 50 > value:
+            return
+    raise NotSupported("%s() of a number in a string this close to a whole number, or this long" % run.name)
+
+
 def _as_double(run, v):
     """The one element of a number, a logical or a text as a float, NaN where it is none (a text that isn't a number
     with R's warning, NA_character_ and "" without)."""
     e = v.data[0]
     if v.type == "character" and e is not None:
         from .access import _parse_number
+        _check_text(run, e)
         text = e.strip(" \t\n\r\v\f")
         e = False if text == "NA" else _parse_number(e)
         if e is False:
@@ -675,6 +727,8 @@ def _arguments(run, n, hashed):
     size, replace = run.values["size"], run.values["replace"]
     if hashed:
         from .base import _integer_scalar
+        if isinstance(size, RVector) and size.type == "character" and size.data[0] is not None:
+            _check_text(run, size.data[0])
         k, warning = _integer_scalar(size)
         if warning:
             run.warn(warning)
@@ -702,6 +756,9 @@ def _arguments(run, n, hashed):
 def _drawn(run, n):
     """Steps: the sample of 1 to n, an integer vector, or a double one where n is above 2^31 - 1.  n is an R value of
     length 1."""
+    if run.missing("size"):
+        # (decided here: what replace's expression assigns comes too late, sample-missing-size-decided-before-replace)
+        run.values["size"] = n
     hashed = yield from _hashed_form(run, n)
     # (what useHash didn't need is evaluated now, in this order)
     size = yield from run.get("size", n)
@@ -728,7 +785,7 @@ def _sample_int_steps(run):
     n = yield from run.first("n")
     if n is not NULL and not isinstance(n, (RVector, RList)):
         raise NotSupported("sample.int() of this kind of n")
-    _no_methods(run.sess, "sample.int", n, ("length", ">"))
+    _no_methods(run.sess, "sample.int", n, ("length", ">", "names") if is_df(n) and len(n.data) == 1 else ("length", ">"))
     if n is NULL or len(n.data) != 1:
         # (the "Calls:" line: recorded, rng/test_3.R, invalid-population-length-error)
         err = RError("length(n) == 1L is not TRUE", run.call)
@@ -765,13 +822,28 @@ def _sample_steps(run):
 
 def _elements(run, x, idx):
     """Steps: x's elements at the 1-based indices idx, x[idx]."""
+    from .access import index
     if isinstance(x, RVector) and not x.attrs:
-        from .access import index
         return index(run.sess, run.call, [(None, x), (None, idx)])
+    dim = x.attrs.get("dim") if x.attrs else None
+    if isinstance(x, RVector) and dim is not None and len(dim.data) == 1 and not _class_of(x) and "dimnames" not in x.attrs:
+        # (its other attributes are lost, and dim for 0 and 1 elements: sample-one-dimensional-array)
+        v = index(run.sess, run.call, [(None, RVector(x.type, x.data)), (None, idx)])
+        if len(v.data) > 1:
+            v.attrs = {"dim": RVector("integer", [len(v.data)])}
+        return v
+    if isinstance(x, RVector) and tuple(_class_of(x)) == ("AsIs",) and (dim is None or len(dim.data) > 1):
+        # (I(x) stays one, with its names: sample-as-is)
+        names = x.attrs.get("names")
+        v = index(run.sess, run.call, [(None, RVector(x.type, x.data, None if names is None else {"names": names})), (None, idx)])
+        v.attrs = {**(v.attrs or {}), "class": x.attrs["class"]}
+        return v
     if user_marked(x) and run.sess.frame is not None:
         from .s3 import find_method
         if any(find_method(run.sess, "[." + c, run.sess.frame) is not None for c in _class_of(x)):
             raise NotSupported("sample() with a method for [ inside a function")
+    if "AsIs" in _class_of(x) and "factor" in _class_of(x):
+        raise NotSupported("sample() of a factor in I()")
     v = yield Callback.catching(Callback.call(RBuiltin("["), [(None, x), (None, idx)]))
     if isinstance(v, Caught):
         raise plain_error(v.message)
