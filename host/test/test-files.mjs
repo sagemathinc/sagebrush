@@ -240,7 +240,10 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   const hostRule = (abs) => { const why = P.whyNot(abs); if (why) throw new FsError(why, "denied"); };
   const hub5 = new WatchHub(), told5 = [];
   const W5 = new FolderWatches(hub5, (p) => told5.push(p), hostRule, 30);
-  const re = join(rd2, "re"); mkdirSync(re);
+  // (a folder is known by its number and birth time, so the one replaced has to be older than a tick of the disk's
+  //  clock: two made in one tick with one number can't be told apart)
+  const re = join(rd2, "re"), made = async () => { mkdirSync(re); await new Promise((r) => setTimeout(r, 50)); };
+  await made();
   W5.add(re);
   rmSync(re, { recursive: true }); mkdirSync(re);
   ok(await until(() => told5.includes(re), 3000) && W5.size === 1 && hub5.size === 1, "a watched folder removed and made again at once: told as a change, still watched", { told5, w: W5.size, hub: hub5.size });
@@ -248,19 +251,6 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   told5.length = 0;
   writeFileSync(join(re, "after"), "x");
   ok(await until(() => told5.includes(re), 3000) && hub5.size === 1, "…and the new folder's changes told", { told5, size: hub5.size });
-  // (16a) …and made again within one tick of the disk's clock: the old one's number and birth time (here: known to the hour)
-  {
-    const hub = new WatchHub(undefined, undefined, undefined, 3_600_000), told = [], W = new FolderWatches(hub, (p) => told.push(p), hostRule, 30);
-    const tick = join(rd2, "tick"); mkdirSync(tick);
-    W.add(tick);
-    rmSync(tick, { recursive: true }); mkdirSync(tick);
-    ok(await until(() => told.includes(tick), 3000) && W.size === 1, "a watched folder made again with the old one's number and birth time: told as a change, still watched", { told, w: W.size });
-    await new Promise((r) => setTimeout(r, 200));
-    told.length = 0;
-    writeFileSync(join(tick, "after"), "x");
-    ok(await until(() => told.includes(tick), 3000) && hub.size === 1, "…and the new folder's changes told", { told, size: hub.size });
-    W.closeAll();
-  }
   // (16b) replaced several times quickly: one watch still, on the last folder
   for (let i = 0; i < 8; i++) { rmSync(re, { recursive: true }); mkdirSync(re); }
   await new Promise((r) => setTimeout(r, 300));
@@ -289,7 +279,7 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   let armHook = () => {};
   const hub6 = new WatchHub(undefined, (step) => armHook(step)), told6 = [];
   const W6 = new FolderWatches(hub6, (p) => told6.push(p), hostRule, 30);
-  mkdirSync(re);
+  await made();
   W6.add(re);
   let swapped = false;
   armHook = (step) => { if (step === "watch:checked") { armHook = () => {}; rmSync(re, { recursive: true }); symlinkSync(dir, re); swapped = true; } };
@@ -305,7 +295,7 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   // (16f) the watch closed while it's armed again: no OS watch left, nothing told after
   const hub7 = new WatchHub(undefined, (step) => armHook(step)), told7 = [];
   const W7 = new FolderWatches(hub7, (p) => told7.push(p), hostRule, 30);
-  mkdirSync(re);
+  await made();
   W7.add(re);
   let closedInArm = false;
   armHook = (step) => { if (step === "watch:checked") { armHook = () => {}; W7.closeAll(); closedInArm = true; } };

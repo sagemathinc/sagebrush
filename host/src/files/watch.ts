@@ -31,14 +31,14 @@ type Armed = { w: FSWatcher; id: Id; self: Set<string> };
 type Shared = { w: FSWatcher | null; id: Id; self: Set<string>; subs: Set<Sub>; ended: boolean; rearms: number[]; soon: ReturnType<typeof setTimeout> | null; same: () => boolean; rearm: (quiet?: boolean) => void; end: () => void };
 
 const procFd = existsSync("/proc/self/fd");
-const idOf = (st: Stats, step = 0): Id => ({ dev: st.dev, ino: st.ino, birth: (step ? Math.floor(st.birthtimeMs / step) * step : st.birthtimeMs) || 0 });
+const idOf = (st: Stats): Id => ({ dev: st.dev, ino: st.ino, birth: st.birthtimeMs || 0 });
 const sameId = (a: Id, b: Id) => a.dev === b.dev && a.ino === b.ino && a.birth === b.birth;
 
 /** An OS watch of the folder at `abs`, after `check` (on the path, and on where the folder opened really is). The
  *  folder is opened first (never followed into anything but a folder), and on Linux it's that open folder that's
  *  watched, so what was checked is what's watched; the path is stat'ed again after, and a folder replaced meanwhile is
  *  armed again (at most ARM_TRIES times). */
-function arm(abs: string, check: Check, listen: (w: () => Armed | null, type: string, name: string | null) => void, race: Race, step: number): Armed {
+function arm(abs: string, check: Check, listen: (w: () => Armed | null, type: string, name: string | null) => void, race: Race): Armed {
   for (let i = 0; ; i++) {
     check(abs);
     let fd: number;
@@ -47,7 +47,7 @@ function arm(abs: string, check: Check, listen: (w: () => Armed | null, type: st
     try {
       const st = fstatSync(fd);
       if (!st.isDirectory()) throw new FsError("not a folder", "not_a_folder");
-      const id = idOf(st, step);
+      const id = idOf(st);
       const self = new Set([basename(abs), String(fd)]);
       const at = procFd ? `/proc/self/fd/${fd}` : abs;
       if (procFd) { let real: string; try { real = readlinkSync(at); } catch (x) { throw fsError(x); } check(real); self.add(basename(real)); }
@@ -56,7 +56,7 @@ function arm(abs: string, check: Check, listen: (w: () => Armed | null, type: st
       try { w = watch(at, { persistent: false }, (type, name) => listen(() => a, type, name == null ? null : String(name))); } catch (x) { throw fsError(x); }
       a = { w, id, self };
     } finally { closeSync(fd); }
-    let now: Id | null = null; try { const s = statSync(abs); if (s.isDirectory()) now = idOf(s, step); } catch {}
+    let now: Id | null = null; try { const s = statSync(abs); if (s.isDirectory()) now = idOf(s); } catch {}
     if (now && sameId(now, a.id)) return a;
     try { a.w.close(); } catch {}
     if (!now) throw new FsError("the folder is gone", "not_found");
@@ -68,9 +68,8 @@ function arm(abs: string, check: Check, listen: (w: () => Armed | null, type: st
 export class WatchHub {
   private shared = new Map<string, Shared>();
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** Tests only: `race`, called at the steps where another process could act; `birthStep`, birth times known only to
-   *  so many ms, as a disk with a coarse clock has them. */
-  constructor(private max = HOST_WATCH_MAX, private race: Race = () => {}, private verifyMs = VERIFY_MS, private birthStep = 0) {}
+  /** `race` (tests only): called at the steps where another process could act. */
+  constructor(private max = HOST_WATCH_MAX, private race: Race = () => {}, private verifyMs = VERIFY_MS) {}
   /** Folders watched now (every connection's). */
   get size() { return this.shared.size; }
   /** The watch of `abs` checked now: a folder found replaced is armed again (or its watch ended). */
@@ -101,24 +100,24 @@ export class WatchHub {
       const tell = (gone: boolean) => { for (const s of [...subs]) s.f(gone); };
       let entry: Shared;
       // (an event of a watch that isn't the entry's own now (an old one's, after a re-arm) is dropped. A "rename" of
-      //  the folder's own name is the folder itself removed or moved, or a child of the same name. A folder made again
-      //  within one tick of the disk's clock can have the old one's number and birth time, so one that looks the same
-      //  is armed again shortly, once for a burst, not counted as a replacement)
+      //  the folder's own name is the folder itself removed or moved, or a child of the same name: the same folder
+      //  still (by birth time too) is a child's; where the disk keeps no birth time, it's armed again shortly, once
+      //  for a burst, not counted as a replacement)
       const listen = (mine: () => Armed | null, type: string, name: string | null) => {
         const a = mine();
         if (!a || entry.ended || entry.w !== a.w) return;
         if (!entry.same()) { entry.rearm(); return; }
-        if (type === "rename" && (name === null || a.self.has(name)) && !entry.soon) {
+        if (type === "rename" && (name === null || a.self.has(name)) && !entry.id.birth && !entry.soon) {
           entry.soon = setTimeout(() => { entry.soon = null; entry.rearm(true); }, 50);
           (entry.soon as any).unref?.();
         }
         tell(false);
       };
       const install = (a: Armed) => { entry.w = a.w; entry.id = a.id; entry.self = a.self; a.w.on("error", () => { if (entry.w === a.w) entry.rearm(); }); };
-      const first = arm(abs, check, listen, this.race, this.birthStep);
+      const first = arm(abs, check, listen, this.race);
       entry = {
         w: null, id: first.id, self: first.self, subs, ended: false, rearms: [], soon: null,
-        same: () => { try { const st = statSync(abs); return st.isDirectory() && sameId(idOf(st, this.birthStep), entry.id); } catch { return false; } },
+        same: () => { try { const st = statSync(abs); return st.isDirectory() && sameId(idOf(st), entry.id); } catch { return false; } },
         // (the folder gone, replaced, or unreadable: each subscriber told, and the watch ended, so it never holds a place)
         end: () => { if (entry.ended) return; this.drop(abs, entry); tell(true); },
         rearm: (quiet = false) => {
@@ -130,7 +129,7 @@ export class WatchHub {
             entry.rearms = entry.rearms.filter((x) => t - x < REARM_WINDOW_MS);
             if (entry.rearms.push(t) > REARM_MAX) { entry.end(); return; }
           }
-          let a: Armed; try { a = arm(abs, checkAll, listen, this.race, this.birthStep); } catch { entry.end(); return; }
+          let a: Armed; try { a = arm(abs, checkAll, listen, this.race); } catch { entry.end(); return; }
           // (the watch closed while it was armed again (its last subscriber gone): the new OS watch closed too)
           if (entry.ended) { try { a.w.close(); } catch {} return; }
           install(a);
