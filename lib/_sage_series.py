@@ -1882,7 +1882,7 @@ class Series:
             except Exception:
                 return None
         if type(o).__name__ == "Expression":
-            if _symbolic_base(B) or _foreign_symbol(o, B):
+            if _foreign_symbol(o, B):
                 _refuse(op, R, S)
             # (a symbolic constant converts: 1/2 moves ZZ to QQ, and _coerce refuses pi over QQ)
             return _sa().QQ if B is _sa().ZZ and not _sa().QQ(o).is_integer() else B
