@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-// Rill's kernels (lib/_rill/kernels.py: sort, order and median of 256 or more numbers on the runtime's
+// Rill's kernels (lib/_rill/kernels.py: sort and order of 256 or more numbers on the runtime's
 // stable argsort; exp and log of a packed vector on its unary route) give exactly what the Python paths give, and
 // reserve their own scratch while they run.  The route is chosen from the input alone (a NaN to order takes the Python
 // path); free memory decides only whether a call runs: a refused reservation or the kernel's own working-memory limit
@@ -20,8 +20,7 @@ const RUN = "import json, _rill\ndef R(src):\n    r = list(_rill.run_cases([('c'
 const PROGRAMS = [
   "x <- rep(c(3, -0, 0, 1, NA, -Inf, Inf, 2), 40); print(sort(x)[1:12]); print(order(x, decreasing = TRUE)[1:12])",
   "x <- rep(c(3, -0, 0, 1, NA, NaN, 2), 50); print(order(x, na.last = FALSE)[1:12]); print(sort(x, na.last = TRUE)[340:350])",
-  "x <- rep(c(5L, 1L, NA, 3L), 100); print(order(x)[1:10]); print(median(x, na.rm = TRUE))",
-  "x <- (1:300 %% 7) - 3; print(1/median(x))",
+  "x <- rep(c(5L, 1L, NA, 3L), 100); print(order(x)[1:10])",
   "x <- rep(c(TRUE, FALSE, NA), 100); print(order(x)[1:10]); print(sort(x, decreasing = TRUE)[1:5])",
 ];
 
@@ -67,7 +66,7 @@ const PROXY = "import _numpy, _rill.kernels as k\nfrom _rill import mem\n" +
   "k._numpy = P()\n";
 
 test("every caller's kernel call is reserved", { timeout: 300000 }, () => {
-  const progs = ["median(as.numeric(16384:1))", "sort(16384:1)[1:3]", "order(16384:1)[1:3]"];
+  const progs = ["sort(16384:1)[1:3]", "order(16384:1)[1:3]"];
   const out = py(RUN + PROXY + `res = [R(p) for p in json.loads(${JSON.stringify(JSON.stringify(progs))})]\nprint(json.dumps([res, P.calls]))\n`);
   const [res, calls] = JSON.parse(out);
   for (let i = 0; i < progs.length; i++) {
@@ -79,9 +78,9 @@ test("every caller's kernel call is reserved", { timeout: 300000 }, () => {
 
 test("a kernel's own memory limit is Rill's allocation error, not a traceback nor another path", { timeout: 300000 }, () => {
   const out = py(RUN + PROXY + "P.fail = True\n" +
-    "print(json.dumps([R('head(sort(40000:1), 1L)'), R('order(c(3, 1, 2, rep(5, 300)))[1:3]'), R('median(as.numeric(40000:1))'), P.calls > 0]))\n");
-  const [s, o, m, ran] = JSON.parse(out);
-  for (const [r, n] of [[s, 40000], [o, 303], [m, 40000]] as const) {
+    "print(json.dumps([R('head(sort(40000:1), 1L)'), R('order(c(3, 1, 2, rep(5, 300)))[1:3]'), P.calls > 0]))\n");
+  const [s, o, ran] = JSON.parse(out);
+  for (const [r, n] of [[s, 40000], [o, 303]] as const) {
     assert.equal(r[0], "");
     assert.equal(r[2], 1);
     assert.match(r[1], new RegExp(`^Error: cannot allocate vector of size [0-9.]+ Kb\\nargsort needs more working memory than the limit\\n$`));

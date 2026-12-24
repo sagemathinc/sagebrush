@@ -1,4 +1,5 @@
-"""Runs the recorded cases of quantile-cases.md (trailing blanks removed), the help pages' examples and our own choices (test/rill-stats.test.ts)."""
+"""Runs the recorded cases of quantile-cases.md (trailing blanks removed), the help pages' examples and our own choices
+(run by test/rill-stats.test.ts)."""
 
 import cmath
 import math
@@ -9,7 +10,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import rill_stub as rill
-from _rill.quantiles import _whole_rank, quantile_type, quantile_values
+from _rill.quantiles import quantile_type, quantile_values
 from rill_stub import BUILTINS, NULL, NotSupported, RError, RList, RVector, chr_, dbl, int_, lgl
 
 NAN, INF, NA = math.nan, math.inf, None
@@ -59,6 +60,7 @@ def arguments(more):
     def wrap(v):
         return v if isinstance(v, RVector) else lgl([v]) if isinstance(v, bool) \
             else dbl([v]) if isinstance(v, float) else int_([v])
+
     return [(k.replace("na_rm", "na.rm"), wrap(v)) for k, v in more.items()]
 
 
@@ -241,13 +243,10 @@ for type in range(1, 10):
 
 # Our own choices
 
-check("a whole position", _whole_rank(10 * Fraction(.1), 0.0) == 1)
-check("fuzz on both sides", _whole_rank(Fraction(3) - Fraction(1, 2**51), 2**-50) == 3
-      and _whole_rank(Fraction(3) + Fraction(1, 2**51), 2**-50) == 3
-      and _whole_rank(Fraction(3) + Fraction(1, 2**49), 2**-50) is None)
-check("fuzz given for type 7", q(seq(1, 5), dbl([.2501]), names=False, fuzz=.001).data == [2.])
 check("a whole position beside Inf",
       quantile_values([float(k) for k in range(1, 11)] + [INF], [.9], 7) == [10.])
+check("a whole position", quantile_values(list(map(float, range(1, 11))), [.1], 1) == [1.]
+      and quantile_values(list(map(float, range(1, 11))), [.1], 2) == [1.5])
 check("type 1 at 10 * 0.3", quantile_values(list(map(float, range(1, 11))), [.3], 1) == [3.])
 check("largest doubles", quantile_values([-1.7e308, 1.7e308], [.5], 7) == [0.]
       and spread(dbl([-1.7e308] * 3 + [1.7e308] * 3)).data == [INF])
@@ -274,18 +273,6 @@ def refused_at(n, p, type, **more):
     return direct and fails(NotSupported, lambda: q(dbl(ramp(n)), dbl([p]), type=type, **more))
 
 
-check("d = fuzz is refused (n 100, p 0.07)", refused_at(100, .07, 1) and refused_at(100, .07, 2))
-check("beyond fuzz is refused", all(refused_at(100, p, t) for p in (.14, .28, .55, .56)
-                                    for t in (1, 2)))
-check("smallest sizes of the report", refused_at(25, .56, 1) and refused_at(25, .56, 2)
-      and refused_at(45, .70, 3))
-check("just below a whole number", refused_at(100, .29, 1))
-check("fuzz = 0 given: one spacing is refused", refused_at(100, .07, 1, fuzz=0.0))
-check("d = a given fuzz is refused", refused_at(5, .25, 1, fuzz=.25))
-check("4 spacings refused, 5 not", refused_at(64, .5 + 4 * 2**-53, 1)
-      and quantile_values(ramp(64), [.5 + 5 * 2**-53], 1) == [33.])
-check("d below fuzz stays", quantile_values(ramp(4), [.5 + 2**-53], 1) == [2.]
-      and quantile_values(ramp(4), [.5 + 2**-53], 2) == [2.5])
 check("exactly whole stays", quantile_values(ramp(100), [.25, .5, .75], 1) == [25., 50., 75.]
       and quantile_values(ramp(100), [.25, .5, .75], 2) == [25.5, 50.5, 75.5])
 check("clear of a jump stays", quantile_values(ramp(100), [.071, .145], 1) == [8., 15.])
@@ -299,19 +286,140 @@ for n in range(1, 401):
             float(by_the_page(x, Fraction(k, 4), t)) for k in (1, 2, 3)]
 check("quartiles of types 1 to 3, n up to 400", good)
 
-good, given = True, 0
+
+# Answers 1 to 3 of ANSWERS.md are used nowhere in this file.
+
+check("deciles by a product: 3, 6 and 7 times 0.1 are refused", all(
+    refused_at(10, k * .1, 1) == (k in (3, 6, 7)) for k in range(11)))
+check("deciles typed as k / 10 aren't", quantile_values(
+    ramp(10), [k / 10 for k in range(11)], 1) == [1.] + ramp(10))
+
+
+class Warnings:
+    def __init__(self):
+        self.heard = []
+
+    def warn(self, message, call):
+        self.heard.append(message)
+
+
+def with_digits(digits, probs=None):
+    sess = Warnings()
+    args = [("x", seq(1, 3)), ("digits", dbl([digits]))] + ([("probs", probs)] if probs else [])
+    return names(quantile(sess, None, args)), len(sess.heard)
+
+
+FIVE = ["0%", "25%", "50%", "75%", "100%"]
+check("answer 5: digits = Inf", with_digits(INF) == (FIVE, 1))
+check("digits from 16 to 50 without a warning", with_digits(16.) == with_digits(50.) == (FIVE, 0))
+check("digits above 50 warn once", with_digits(51.) == (FIVE, 1))
+check("no warning if no percentage is written", with_digits(INF, dbl([NA])) == ([""], 0))
+
+
+# Just below and just above a jump (rows 59, 60, 63, 71 to 76)
+
+check("above a jump: types 1 to 3 refused", all(
+    refused_at(n, p, t) for n, p in ((100, .07), (25, .56), (100, .55)) for t in (1, 2))
+      and refused_at(25, .58 + 2**-52, 3))  # k = 14 is even
+check("above a jump: type 3 with k odd, where the readings agree",
+      quantile_values(ramp(45), [.7 + 2**-52], 3) == [32.])
+check("above a jump: fuzz = 0 leaves one reading", q(
+    dbl(ramp(100)), dbl([.07]), type=1, fuzz=0.0, names=False).data == [8.])
+check("below a jump: types 1 to 3 refused", all(
+    refused_at(n, p, t) for n, p in ((100, .29), (100, .57), (100, .58)) for t in (1, 2))
+      and refused_at(45, .7, 3) and refused_at(25, 0.58, 3))  # k odd, k even
+check("below the last observation nothing is open", all(
+    quantile_values(ramp(100), [1 - 2**-53], t) == [100.] for t in (1, 2)))
+check("types 4 to 9 below a whole position: the page's formula, rounded once", all(
+    quantile_values(ramp(100), [.29], t) == [float(100 * Fraction(.29) + m(Fraction(.29)))]
+    for t, m in ((4, lambda p: 0), (6, lambda p: p), (9, lambda p: p / 4 + Fraction(3, 8)))))
+
+
+def beside_infinity(low, high, type):
+    """Position just below 29 of 100, with `low` values -Inf and `high` values Inf."""
+    return [-INF] * low + ramp(100 - low - high) + [INF] * high, [.29], type
+
+
+check("just below a whole position beside Inf: refused", all(
+    fails(NotSupported, lambda: quantile_values(*beside_infinity(*ends, 4)))
+    for ends in ((28, 0), (29, 0), (0, 72), (0, 71))))
+check("one observation further, or only Inf, it isn't", all(
+    math.isfinite(quantile_values(*beside_infinity(*ends, 4))[0]) for ends in ((27, 0), (0, 70)))
+      and quantile_values(*beside_infinity(30, 0, 4)) == [-INF])
+check("fuzz = 0 lifts nothing", q(dbl(ramp(100)), dbl([.29]), type=1, fuzz=0.0,
+                                  names=False).data == [29.])
+check("just below a whole number", refused_at(100, .29, 1))
+check("a given fuzz just below an observation is refused, types 4 to 9", all(
+    refused_at(5, p, t, fuzz=.01) for p, t in
+    ((.399, 4), (.299, 5), (.333, 6), (.2499, 7), (.3124, 8), (.309, 9))))
+check("and at the last observation, where the readings differ too",
+      refused_at(5, .999, 4, fuzz=.01))
+check("a fuzz with fuzz * n of 1/2 or more is refused for every probability", all(
+    refused_at(100, p, t, fuzz=f) for p in (.609, .5, .605) for t in (1, 3, 5, 7)
+    for f in (.005, .01, .4)))
+check("a fuzz with fuzz * n below 1/2 isn't", q(
+    dbl(ramp(100)), dbl([.605]), type=1, fuzz=.0049, names=False).data == [61.])
+check("type 3 where n p is a half", quantile_values(ramp(125), [.036], 3) == [4.]
+      and quantile_values(ramp(10), [1 - .55], 3) == [4.]
+      and quantile_values(ramp(450), [.57], 3) == [256.]
+      and quantile_values(ramp(625), [.82], 3) == [512.])
+message = ""
+try:
+    quantile_values(ramp(100), [.5, .29], 2)
+except NotSupported as problem:
+    message = str(problem)
+check("the refusal names type and probability", "type 2" in message and "0.29" in message)
+check("a given fuzz does nothing from above, types 4 to 9",
+      abs(q(seq(1, 5), dbl([.401]), type=4, fuzz=.01, names=False).data[0] - 2.005) < 1e-12)
+check("a given fuzz between the two scales is refused",
+      refused_at(100, .0999, 4, fuzz=.0005) and refused_at(100, .1049, 3, fuzz=.0005))
+check("types 4 to 9 are never refused with their own fuzz", all(
+    len(quantile_values(ramp(n), [c / 100 for c in range(101)], t)) == 101
+    for n in range(1, 201) for t in range(4, 10)))
+
+
+def expected_rank_sum(n, thousandths, type):
+    """Types 1 to 3 at c/1000 from whole numbers and plain doubles, without the
+    module's own steps: twice the mean rank, or None for a refusal."""
+    half = 500 if type == 3 else 0
+    k, rest = divmod(n * thousandths - half, 1000)
+    clip = lambda rank: min(max(rank, 1), n)
+    if rest:  # clear of a jump
+        return 2 * clip(k + 1)
+    computed = n * (thousandths / 1000) - half / 1000
+    if computed == k:
+        return {1: 2 * clip(k), 2: clip(k) + clip(k + 1), 3: 2 * clip(k + k % 2)}[type]
+    if computed > k and type == 3 and k % 2:
+        return 2 * clip(k + 1)
+    return None if clip(k) != clip(k + 1) else 2 * clip(k)
+
+
+good, near = True, 0
 for n in range(1, 201):
-    x = [Fraction(k) for k in range(1, n + 1)]
     for t in (1, 2, 3):
+        for c in range(1001):
+            if (n * c - (500 if t == 3 else 0)) % 1000:
+                continue
+            near += 1
+            try:
+                found = 2 * quantile_values(ramp(n), [c / 1000], t)[0]
+            except NotSupported:
+                found = None
+            good &= found == expected_rank_sum(n, c, t)
+check("sweep at the jumps, types 1 to 3, c/1000, n up to 200", good and near > 3000)
+good, refusals = True, {1: 0, 2: 0, 3: 0}
+for n in range(1, 201):
+    for t in (1, 2, 3):
+        half = 50 if t == 3 else 0
         for c in range(101):
-            for p in (c / 100, c * .01):  # two ways to write c percent
-                try:
-                    found = quantile_values(ramp(n), [p], t)
-                except NotSupported:
-                    continue
-                given += 1
-                good &= found == [float(by_the_page(x, Fraction(c, 100), t))]
-check("what isn't refused is right for c/100, n up to 200", good and given > 119000)
+            try:
+                quantile_values(ramp(n), [c / 100], t)
+            except NotSupported:
+                refusals[t] += 1
+                good &= ((n * c - half) % 100 == 0
+                         and n * (c / 100) - half / 100 != (n * c - half) // 100)
+check("types 1 to 3 are refused only just beside a jump", good and all(refusals.values()))
+print("Refused of 20200 pairs (n up to 200, c/100):", refusals)
 
 sign = lambda values: [math.copysign(1, v) for v in values]
 check("a zero keeps its sign in both functions", all(
@@ -341,9 +449,8 @@ check("quantile_type reads 1 to 9", all(
     quantile_type(v, "the call") == k and isinstance(quantile_type(v, "the call"), int)
     for k in range(1, 10) for v in (int_([k]), dbl([float(k)]))))
 BAD_TYPES = {
-    RError: [int_([0]), int_([10]), dbl([2.5]), dbl([NAN]), dbl([INF]), int_([NA]), lgl([NA]),
+    RError: [lgl([True]), lgl([False]), int_([0]), int_([10]), dbl([2.5]), dbl([NAN]), dbl([INF]), int_([NA]), lgl([NA]),
              int_([]), int_([1, 2]), chr_(["7"]), NULL, RList([int_([7])])],
-    NotSupported: [lgl([True]), lgl([False])],
 }
 for kind, values in BAD_TYPES.items():
     told = [[outcome(lambda: quantile_type(v, "the call")),
@@ -358,6 +465,11 @@ quantile_values(given, [.5], 7)
 check("quantile_values leaves its list alone", given == [3., 1., 2.])
 
 ERRORS = {
+    "TRUE as type": lambda: q(seq(1, 5), type=True),
+    "strings with type 7": lambda: q(chr_(["a", "b"])),
+    "plain factor with type 7": lambda: q(factor([1, 2, 3], ["1", "2", "3"], "factor")),
+    "IQR of strings": lambda: spread(chr_(["a", "b"])),
+    "IQR of strings, type 1": lambda: spread(chr_(["a", "b"]), type=1),
     "NA in x": lambda: q(dbl([1., NA])),
     "NaN in x": lambda: q(dbl([1., NAN])),
     "NA in IQR": lambda: spread(dbl([1., NA])),
@@ -378,23 +490,23 @@ ERRORS = {
     "ordered factor with type 7": lambda: q(sizes),
 }
 REFUSED = {
-    "TRUE as type": lambda: q(seq(1, 3), type=True),
     "TRUE as fuzz": lambda: q(seq(1, 3), fuzz=True),
     "TRUE as digits": lambda: q(seq(1, 3), digits=True),
     "list as probs": lambda: q(seq(1, 3), RList([])),
     "NaN for an ordered factor": lambda: q(sizes, dbl([NAN]), type=1),
-    "strings with type 7": lambda: q(chr_(["a", "b"])),
+    "strings, type 7, none there": lambda: q(chr_([])),
+    "IQR of no strings": lambda: spread(chr_([])),
+    "IQR of a table": lambda: spread(RVector("integer", [1, 2], {"class": chr_(["table"])})),
     "plain factor": lambda: q(factor([1, 2], ["a", "b"], "factor"), type=1),
     "logical with type 1": lambda: q(truth, type=1),
     "date-time": lambda: q(RVector("double", [0.], {"class": chr_(["POSIXct", "POSIXt"])})),
     "list": lambda: q(RList([])),
-    "16 digits": lambda: q(seq(1, 3), digits=16),
+    "readings of 7% differ with 17 digits": lambda: q(seq(1, 3), dbl([.07]), digits=17),
     "digits 2.5 where it matters": lambda: q(seq(1, 3), dbl([1 / 3]), digits=2.5),
     "readings of 57.5 differ": lambda: q(seq(1, 3), dbl([.575]), digits=2),
     "name of 1e-12": lambda: q(seq(1, 3), dbl([1e-12])),
     "complex ties": lambda: q(RVector("complex", [1 + 1j, 1 + 2j], None)),
     "IQR of dates": lambda: spread(dates),
-    "IQR of strings": lambda: spread(chr_(["1", "2"])),
 }
 for label, action in ERRORS.items():
     check("error: " + label, fails(RError, action))

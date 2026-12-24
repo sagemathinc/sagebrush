@@ -51,6 +51,9 @@ def frame(**cols):
 def factor(codes, *levels, ordered=False):
     return RVector("integer", codes, {"levels": chr_(levels),
                                       "class": chr_((["ordered"] if ordered else []) + ["factor"])})
+class Function:
+    """An R function as an argument, such as method = mean: it has no data."""
+    attrs = None
 def fixed(v, d): return "%.*f" % (d, v)
 
 
@@ -193,11 +196,39 @@ def cases():
     yield 55, [out("cov", seq(1, 3), seq(3, 1), method=sp, use=pw)], [PAIR]
 
 
+def answers():
+    G = "ANSWERS.md"
+    flat = "Warning: the standard deviation is zero"
+    r = out("cor", matrix([1, 2, 3, 4, 2, 2, 2, 2, 1, 3, 2, 5], 4, 3, "abc"))
+    check(G, "1, values recorded", [r[i] for i in (0, 1, 3, 4, 5, 7, 8)],
+          ["1", "NA", "NA", "1", "NA", "NA", "1"])
+    check(G, "1, one warning", r[9:], [flat])
+    r = out("cor", matrix([Inf, 1, 2, 2, 3, 1, 1, 1, 4], 3, 3))
+    check(G, "2", [r[i] for i in (0, 1, 2, 3, 4, 6, 8)], ["1", "NaN", "NaN", "NaN", "1", "NaN", "1"])
+    x = c(1e-200, 2e-200)
+    check(G, "3, 1 where R prints NaN", out("cor", x, x), ["1"])
+    check(G, "3, -0.5 where R prints NaN",
+          out("cor", c(1e-200, 3e-200, 2e-200), c(1e-200, -3e-200, 5e-200)), ["-0.5"])
+    check(G, "3, large numbers", out("cor", matrix([1e200, 2e200] * 2, 2, 2)), ["1"] * 4)
+    check(G, "3, 1 where R prints NA and warns", out("cor", matrix([1e-200, 2e-200, 1, 3], 2, 2)),
+          ["1"] * 4)
+    letters = chr_("abcdefghijklmnopqrstuvwxyz")
+    check(G, "5", out("sd", letters), ["NA", "Warning: NAs introduced by coercion"])
+    check(G, "5, na.rm", out("sd", chr_(["1", "x", "3"]), na_rm=lgl([True])),
+          ["1.414214", "Warning: NAs introduced by coercion"])
+    z = RVector("complex", [1j, 2 + 0j])
+    lost = "Warning: imaginary parts discarded in coercion"
+    check(G, "6", [out("var", z), out("sd", z)], [["2", lost], ["1.414214", lost]])
+    z = RVector("complex", [1j, None, 2 + 0j])
+    check(G, "6, missing", [out("sd", z), out("sd", z, na_rm=lgl([True]))],
+          [["NA", lost], ["1.414214", lost]])
+    check(G, "8", out("cov", matrix(chr_("ab"), 2, 1)), "Error: 'x' must be numeric")
+
+
 WAIT = {9: "mtcars", 27: "mtcars (first line)", 64: "airquality, mtcars",
         69: "mtcars (third program)", 70: "mtcars (second program)"}
 
 
-# ---- CASES-2.md ----
 def unlike(printed, f, *a, **k):
     """Where a matrix result differs from R's print of it: shape, names, each number at the
     decimals shown, and the warning, which stands on a last line of its own. [] if nowhere."""
@@ -452,11 +483,24 @@ def own():
     check(G, "spearman, missing first, then constant",
           out("cor", matrix([1, NA, 2, 1, 1, 1], 3, 2), method=sp),
           ["1", "NA", "NA", "1", "Warning: the standard deviation is zero"])
-    check(G, "G3, constant after two with missing values: two pairs, refused",
-          out("cor", matrix([1, NA, 2, 2, NA, 5, 1, 1, 1], 3, 3)), "refused")
+    check(G, "constant after two with missing values: one warning",
+          out("cor", matrix([1, NA, 2, 2, NA, 5, 1, 1, 1], 3, 3)),
+          ["1", "NA", "NA", "NA", "1", "NA", "NA", "NA", "1",
+           "Warning: the standard deviation is zero"])
     check(G, "G3, constant before two with missing values",
           out("cor", matrix([1, 1, 1, 1, NA, 2, 2, NA, 5], 3, 3)),
           ["1", "NA", "NA", "NA", "1", "NA", "NA", "NA", "1"])
+    for name, columns, want in (
+            ("G3, with a complete column, first", [3, 1, 2, 1, NA, 2, 1, 1, 1, 2, NA, 5], True),
+            ("G3, with a complete column, last", [1, NA, 2, 1, 1, 1, 2, NA, 5, 1, 2, 3], True),
+            ("G3, with a second constant", [1, NA, 2, 1, 1, 1, 2, NA, 5, 2, 2, 2], False)):
+        for method in (s("pearson"), sp):
+            r = out("cor", matrix(columns, 3, 4), method=method)
+            check(G, name, r if r == "refused" else r[16:],
+                  ["Warning: the standard deviation is zero"] if want else "refused")
+            if want:
+                check(G, name + ", values", r[:16], [
+                    "1" if i == j else "NA" for i in range(4) for j in range(4)])
     check(G, "G3, spearman", out("cor", matrix([1, NA, 2, 1, 1, 1, 2, NA, 5], 3, 3), method=sp),
           "refused")
     check(G, "spearman, constant first, then missing",
@@ -480,6 +524,9 @@ def own():
     cube.attrs = {"dim": int_([2, 1, 1])}
     pw = s("pairwise")
     for name, x, k in [
+            ("a method of three strings", na_frame, {"method": chr_(list(REF))}),
+            ("a constant in two pairs, each with its own rows", matrix(
+                [1, 1, 1, 2, 1, 2, 3, NA, 3, 1, 2, NA], 4, 3), {"use": pw}),
             ("no columns, pairwise", matrix([], 2, 0), {"use": pw}),
             ("no columns, na.or.complete", frame(), {"use": s("na.or")}),
             ("pairwise, constant with itself", matrix([1, 1, 1], 3, 1), {"use": pw}),
@@ -491,9 +538,6 @@ def own():
     dated = RVector("double", [1.0, 2.0], {"class": chr_(["Date"])})
     z = RVector("complex", [1j, 2 + 0j])
     for name, call in {
-            "G1, some infinite, y left out": ("cor", matrix([1, Inf, 3, 1, 2, 4], 3, 2)),
-            "G1, infinite of both signs": ("cor", matrix([-Inf, Inf, Inf], 3, 1)),
-            "G1, infinite and missing": ("cor", matrix([Inf, NA, Inf], 3, 1)),
             "G2, logical beside string": (
                 "var", frame(a=lgl([True, False, True]), b=chr_("124"))),
             "G2, numeric beside string": ("var", frame(a=c(1.5, 2, 4), b=chr_("124"))),
@@ -502,7 +546,6 @@ def own():
             "G3, constant between missing": (
                 "cor", matrix([1, NA, 2, 1, 1, 1, 2, NA, 5], 3, 3)),
             "a variable without any value": ("cor", matrix([NA, NA, 1, 2], 2, 2)),
-            "two pairs with a constant": ("cor", matrix([1, 1, 1, 1, 2, 3, 3, 1, 2], 3, 3)),
             "two constants and another": ("cor", matrix([1, 1, 1, 2, 2, 2, 1, 2, 3], 3, 3)),
             "constant matrix beside missing, x and y": (
                 "cor", matrix([1, NA, 2], 3, 1), matrix([1, 1, 1], 3, 1)),
@@ -512,8 +555,17 @@ def own():
             "constant beside missing": ("cor", c(1, 1, 1), c(1, NA, 2)),
             "constant beside infinite": ("cor", c(1, 1, 1), c(1, Inf, 2)),
             "class Date": ("cov", dated, dated),
-            "var of complex": ("var", z), "sd of complex": ("sd", z),
-            "sd of strings": ("sd", chr_(["1", "a"])),
+            "complex without imaginary part": ("sd", RVector("complex", [1 + 0j, 2 + 0j])),
+            "complex matrix in var": (
+                "var", RVector("complex", [1j, 2 + 0j], {"dim": int_([2, 1])})),
+            "complex x with y": ("var", z, seq(1, 2)),
+            "na.rm = 1 in var": ("var", seq(1, 10), NULL, c(1)),
+            "na.rm = 1 in sd": ("sd", seq(1, 10), c(1)),
+            "na.rm a function": ("sd", seq(1, 10), Function()),
+            "x of var a function": ("var", Function()),
+            "na.rm of length two": ("sd", seq(1, 10), lgl([True, False])),
+            "a constant in two pairs, x and y": (
+                "cor", c(1, 1, 1), matrix([1, 2, 3, 3, 1, 2], 3, 2)),
             "var, string y": ("var", seq(1, 2), chr_(["1", "2"])),
             "var, failing string column": ("var", frame(a=chr_(["1", "x"]))),
             "var, factor column, codes not labels": ("var", frame(a=factor([1, 2], "10", "20"))),
@@ -524,6 +576,14 @@ def own():
             ("method unknown", ("cor", seq(1, 3), seq(1, 3)), {"method": s("foo")}),
             ("method empty", ("cor", seq(1, 3), seq(1, 3)), {"method": s("")}),
             ("na.rm = NA", ("var", seq(1, 3)), {"na_rm": lgl([None])}),
+            ("method a function", ("cor", seq(1, 2), seq(1, 2)), {"method": Function()}),
+            ("method a function, cov", ("cov", seq(1, 2), seq(1, 2)), {"method": Function()}),
+            ("method a list", ("cor", seq(1, 2), seq(1, 2)), {"method": RList([s("p"), s("k")])}),
+            ("method numbers", ("cor", seq(1, 2), seq(1, 2)), {"method": seq(1, 2)}),
+            ("method NULL", ("cor", seq(1, 2), seq(1, 2)), {"method": NULL}),
+            ("use a function", ("cor", seq(1, 2), seq(1, 2)), {"use": Function()}),
+            ("x a function", ("cor", Function(), seq(1, 2)), {}),
+            ("y a function", ("cor", seq(1, 2), Function()), {}),
             ("no x", ("var",), {}), ("x NULL", ("cor", NULL, seq(1, 3)), {}),
             ("complex", ("cor", z, z), {})]:
         check(G, "error: " + name, out(*call, **k)[:7], "Error: ")
@@ -549,6 +609,7 @@ for source in (cases, cases_2):
         seen.add(number)
         group = "cases that wait for data, the rest of the program" if number in WAIT else "recorded cases"
         check(group, number, got, want)
+answers()
 examples()
 own()
 assert seen | set(WAIT) == set(range(1, 71))
@@ -557,7 +618,8 @@ print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d
     good, 70 - len(WAIT) - good, len(WAIT)))
 for number, data in WAIT.items():
     print("   to be run with Rill's own data: case %d, %s" % (number, data))
-for group in ("cases that wait for data, the rest of the program", "help pages", "own choices"):
+for group in ("cases that wait for data, the rest of the program", "ANSWERS.md", "help pages",
+              "own choices"):
     good, bad = len(passed.get(group, ())), len(failed.get(group, ()))
     print("%s: %d pass out of %d" % (group, good, good + bad))
 if "--times" in sys.argv:

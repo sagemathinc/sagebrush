@@ -1765,22 +1765,22 @@ cases = {
   # of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
   # (statjoin.py: quantile and IQR hold their results, x's numbers, a slot for each that isn't missing, and 12 bytes
-  # each for the sorted copy; quantile its names' strings.  mad holds each number twice as an exact integer over a
-  # common power of two, 33 bytes here (32, and 1 for each 7 bits past the first), and 56 bytes of lists.  var, sd, cov
-  # and cor hold the results, each beside a slot and its half's, each cell as a double, an exact integer and five
-  # slots, and for each row 80 bytes and two integers)
+  # each for the sorted copy; quantile its names' strings.  mad: for each number 43 bytes of lists and two whole
+  # numbers of 34.  var, sd, cov and cor, for whole numbers of 6 bits, 43 bytes each: 36 bytes and one of them for each
+  # number, 330 and one twice for each row, 1,350 and four for each column, 80 for each result and 20,000; sd makes its
+  # numbers first, 45 each and 430 for the column.  Their derivation: rill-tests/basis/)
   "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136 + 50 * (8 + 12),
-  "var(z)": (64 + 32) + 50 * (64 + 40 + 33) + 50 * (80 + 2 * 33),
-  "sd(z)": (64 + 32) + 50 * (64 + 40 + 33) + 50 * (80 + 2 * 33),
+  "var(z)": 50 * (36 + 43) + 2 * 50 * (330 + 43) + (1350 + 4 * 43) + 80 + 20000,
+  "sd(z)": 50 * (36 + 43) + 2 * 50 * (330 + 43) + (1350 + 4 * 43) + 80 + 20000 + 45 * 50 + 430,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
   "IQR(z)": 64 + 50 * 64 + 50 * (8 + 12),
-  "mad(z)": 64 + 50 * (56 + 2 * 33),
+  "mad(z)": 64 + 50 * (43 + 2 * 34),
   # (summary's quartiles beside its copy: 12 bytes a number for their sorted copy and 32 for each of the five)
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136 + 50 * 12 + 5 * 32,
   # (summary of a data frame: one column's copy as floats and its quartiles at a time, and nine cell strings a column)
   "summary(dz)": 50 * 64 + 9 * 136 + 50 * 12 + 5 * 32,
-  "cor(x, z)": (64 + 32) + 100 * (64 + 40 + 33) + 50 * (80 + 2 * 33),
-  "cov(x, z)": (64 + 32) + 100 * (64 + 40 + 33) + 50 * (80 + 2 * 33),
+  "cor(x, z)": 100 * (36 + 43) + 2 * 50 * (330 + 43) + 2 * (1350 + 4 * 43) + 80 + 20000,
+  "cov(x, z)": 100 * (36 + 43) + 2 * 50 * (330 + 43) + 2 * (1350 + 4 * 43) + 80 + 20000,
   # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
   "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,

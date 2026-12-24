@@ -1,5 +1,5 @@
 """The names the statistics tests import, from Rill itself: its values, its errors, and its functions as a session
-calls them (stats.ENTRIES).  The authors of quantiles.py, mad.py and spread.py wrote their tests against a stand-in
+calls them (stats.ENTRIES).  The authors of median.py, quantiles.py, mad.py and spread.py wrote their tests against a stand-in
 with these names; here the tests run on Rill."""
 import math
 
@@ -46,6 +46,9 @@ def run(name, *positional, **named):
     given = {k.replace("_", "."): v for k, v in named.items()}
     free = [f for f in formals if f not in given]
     given.update(zip(free, positional))
+    for f in FORMALS[name].required:
+        if f not in given:
+            raise RError('argument "%s" is missing, with no default' % f)
     sess = Session()
     result = BUILTINS[name](sess, name + "(...)", [(f, given[f]) for f in formals if f in given])
     return result, [m for m, _ in sess.warnings]

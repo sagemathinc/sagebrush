@@ -317,6 +317,12 @@ For each case, the comparison covers three things, byte for byte:
 
 `rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
 
+Three classes are for functions written from public documentation (`rill-tests/basis/`), and the test checks each entry against its class (`outsideClass` in `test/rill-corpus-run.ts`):
+
+- `own-words`: both sides are errors, or give the same value with a warning in other words.
+- `own-arithmetic`: the numbers agree to 7 digits, or the case is on a short list where R's numbers left the range of doubles.
+- `refused`: Rill refuses the program. A wrong value is never entered.
+
 A listed case still runs, and the test checks two things:
 
 - **Our output still matches its recorded hash.** A regression inside a known difference is therefore visible, and updating the hash needs `--update` (T6).

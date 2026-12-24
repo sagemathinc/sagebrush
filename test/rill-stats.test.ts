@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-// quantile(), IQR(), mad(), var(), sd(), cov() and cor() (lib/_rill/quantiles.py, mad.py and spread.py, written from
-// public documentation): their authors' own tests, run in the engine on Rill's values and through stats.ENTRIES, with
+// median(), quantile(), IQR(), mad(), var(), sd(), cov() and cor() (lib/_rill/median.py, quantiles.py, mad.py and
+// spread.py, written from public documentation; rill-tests/basis/ has the basis of each step): their authors' own tests, run in the engine on Rill's values and through stats.ENTRIES, with
 // the reservations of statjoin.py (test/rill-stats/: rill_stub.py gives the tests their names); the recorded cases
 // that need R's datasets, on Rill's own; and each function's measured peak within its reservation.
 
@@ -13,15 +13,18 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 const DIR = join(ROOT, "test", "rill-stats");
 
 for (const [file, lines] of [
-  ["test_mad.py", ["CASES.md: 19 of 19 pass", "help page examples: 8 of 8 pass", "own choices: 48 of 48 pass", "nearest double: 600 of 600 pass"]],
-  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 95 of 95 pass"]],
+  ["test_mad.py", ["CASES.md: 19 of 19 pass", "help page examples: 8 of 8 pass", "own choices: 48 of 48 pass",
+    "refused after a second look at the pages: 2 of 2 pass", "nearest double: 600 of 600 pass"]],
+  ["test_median.py", ["CASES.md: 54 of 54 pass", "case 20, modelled: 2 of 2 pass", "help page: 7 of 7 pass", "own choices: 38 of 38 pass",
+    "second version: 33 of 33 pass"]],
+  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 115 of 115 pass"]],
   ["test_spread.py", ["Recorded cases: 70. Pass 65, differ 0, to be run with Rill's own data 5.", "the rest of the program: 3 pass out of 3",
-    "help pages: 15 pass out of 15", "own choices: 79 pass out of 79"]],
+    "ANSWERS.md: 12 pass out of 12", "help pages: 15 pass out of 15", "own choices: 101 pass out of 101"]],
 ] as const) {
   test(`the authors' tests: ${file}`, { timeout: 400000 }, () => {
     const r = spawnSync(process.execPath, [CLI, join(DIR, file)], { encoding: "utf8", timeout: 380000, maxBuffer: 16 << 20 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.doesNotMatch(r.stdout, /FAIL|NOT EQUAL/);
+    assert.doesNotMatch(r.stdout, /FAIL|NOT EQUAL|, want /);
     for (const line of lines) assert.ok(r.stdout.includes(line), `${line}\n${r.stdout}`);
   });
 }
@@ -78,7 +81,8 @@ import json, random, sys, tracemalloc
 sys.path.append("lib")
 import _memguard
 from _rill import mem, stats, values as V
-import _rill.mad, _rill.quantiles, _rill.spread, _rill.collate, _rill.access, decimal
+from _rill.eval import NotSupported
+import _rill.mad, _rill.median, _rill.packed, _rill.quantiles, _rill.spread, _rill.collate, _rill.access, decimal
 N, rnd = 5000, random.Random(20261224)
 wide_ = lambda: rnd.choice((1e308, 5e-324, 1.0)) * rnd.random()
 fill = lambda f, n=N: [f() for _ in range(n)]
@@ -89,6 +93,12 @@ matrix = V.RVector("double", fill(wide_, 8000), {"dim": V.int_([1000, 8])})
 flat = V.RVector("double", fill(rnd.random, 1000), {"dim": V.int_([5, 200])})
 frame = V.RList([gauss, ints, some], {"names": V.chr_(["a", "b", "c"]), "class": V.chr_(["data.frame"])})
 T, one = V.lgl([True]), lambda s: V.chr_([s])
+tiny = V.dbl(fill(lambda: rnd.uniform(1.7e308, 1.79e308)) + [5e-324])
+letters = V.chr_(["".join(rnd.choice("abcdefgh") for _ in range(9)) for _ in range(N + 1)])
+ties, zs = V.cplx([complex(1, rnd.gauss(0, 1)) for _ in range(N)]), V.cplx([complex(rnd.gauss(0, 1), rnd.gauss(0, 1)) for _ in range(N)])
+packed = _rill.packed.pack(gauss)
+row, column = V.RVector("double", fill(rnd.random, 3000), {"dim": V.int_([1, 3000])}), V.dbl([1.0])
+pairs = V.RVector("double", fill(rnd.random, 4000), {"dim": V.int_([2, 2000])})
 jobs = [(f, dict(x=x)) for f in ("quantile", "IQR", "mad", "var", "sd") for x in (gauss, wide, ints)]
 jobs += [(f, {"x": some, "na.rm": T}) for f in ("quantile", "IQR", "mad", "var", "sd")]
 jobs += [("quantile", {"x": text, "type": V.int_([1])}), ("var", dict(x=text)), ("sd", dict(x=text)), ("mad", dict(x=ints, center=V.dbl([0.1]))),
@@ -97,6 +107,13 @@ for m in ("pearson", "kendall", "spearman"):
     jobs += [("cor", dict(x=wide, y=gauss, method=one(m))), ("cov", dict(x=ints, y=wide, method=one(m)))]
     jobs += [("cor", dict(x=matrix, use=one(u), method=one(m))) for u in ("everything", "complete", "pairwise")]
 jobs += [("cov", dict(x=flat)), ("var", {"x": frame, "na.rm": T}), ("cov", dict(x=frame, y=some, use=one("pairwise")))]
+# (numbers of extreme range with a far centre; many columns beside one; packed vectors; ordered strings and complex
+# numbers, whose equal keys median() tells apart by their text: refused when that is in the middle)
+jobs += [("mad", dict(x=tiny)), ("mad", dict(x=tiny, center=V.dbl([-1.79e308]))), ("mad", dict(x=gauss, center=V.dbl([5e-324])))]
+jobs += [("cov", dict(x=row, y=column)), ("cor", dict(x=pairs, y=V.dbl([1.0, 2.0]))), ("cov", dict(x=V.dbl([1.0, 2.0]), y=pairs))]
+jobs += [("var", dict(x=zs)), ("sd", dict(x=zs))]
+jobs += [("median", dict(x=x)) for x in (gauss, wide, ints, letters, zs, ties, V.dbl(fill(lambda: float(rnd.randint(0, 3)), 7999)))]
+jobs += [("median", {"x": some, "na.rm": T})] + [(f, dict(x=packed)) for f in ("median", "quantile", "IQR", "mad", "var", "sd")]
 class Session:
     def warn(self, message, call=None): pass
 mem.SMALL_BYTES = 0
@@ -113,6 +130,8 @@ def call(f, args):
     try:
         stats.ENTRIES[f](Session(), None, list(args.items()))
         return "ran", tracemalloc.get_traced_memory()[1], reserved[0]
+    except NotSupported:
+        return "ran", tracemalloc.get_traced_memory()[1], reserved[0]
     except _memguard.SagebrushMemoryError:
         return "refused", tracemalloc.get_traced_memory()[1], reserved[0]
     finally:
@@ -127,7 +146,7 @@ print(json.dumps(out))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
-  assert.equal(got.length, 44);
+  assert.equal(got.length, 66);
   for (const [name, how, peak, need, short, shortPeak, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);

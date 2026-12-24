@@ -167,6 +167,10 @@ for label, args in [("no x", [])]:
     except RError as e:
         check(label, e.call == "the call")
 
+group("refused after a second look at the pages")
+same("names, odd", outcome(RVector("double", [1., 2., 4.], {"names": chr_(["a", "b", "c"])})), "refused")
+same("logical, odd", outcome(lgl([True, False, True])), "refused")
+
 group("nearest double")
 
 
