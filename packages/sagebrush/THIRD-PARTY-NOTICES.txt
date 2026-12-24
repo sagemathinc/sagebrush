@@ -1240,7 +1240,8 @@ Copyright 2026 Marimo. All rights reserved.
 ### LAPACK 3.12.0 (modified BSD)
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
-R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
+R's `solve()` reports), DGETRF2 (the recursive LU that the estimate uses), DTRTI2 and DLAUU2 with the BLAS loops
+DTRMV and DGEMV (`chol2inv()`) and DLAEV2 (`eigen()` of a 2 x 2 matrix) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python. Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University
