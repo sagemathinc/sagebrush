@@ -323,7 +323,10 @@ if (passed) {
 function listTree(dir, rel = "") {
   if (!existsSync(dir)) return null;
   const out = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+  let list;
+  // (a folder that can't be read is an entry that says so: the run then fails with its verdict, not with this error)
+  try { list = readdirSync(join(dir, rel), { withFileTypes: true }); } catch (e) { return [`${rel || "."} (not read: ${e.code ?? e})`]; }
+  for (const e of list) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(`${r}/`, ...listTree(dir, r));
     else out.push(r);
@@ -341,7 +344,7 @@ async function signerLaunch(control) {
   o.close();
   // (the approvals window's web view data folder once the app has quit: signer.rs DATA_FOLDER)
   const left = listTree(join(data, "signer-webview"));
-  console.log(`  the approvals window's data folder after the app quit: ${left === null ? "absent" : left.length ? `${left.length} entries: ${left.slice(0, 80).join(", ")}` : "empty"}`);
+  console.log(`  the approvals window's data folder after the app quit: ${left === null ? "absent" : left.length ? `${left.length} entries: ${left.slice(0, 400).join(", ")}` : "empty"}`);
   const v = signerVerdict({ err: res.err, out: res.out, seen: o.seen, control, code: res.code, signal: res.signal, problems: res.problems, left, platform: process.platform });
   console.log(`launch${control ? ` (control: ${control})` : ""}: ${persistLine(res)} (exit ${res.code}); reached the command ${v.counts.dispatches} (${v.counts.dispatchesOthers} not the approvals window's), signed ${v.counts.signed} (${v.counts.signedOthers} not the approvals window's)`);
   console.log(`  the other server (${o.origin}) saw: ${o.seen.length ? o.seen.join("; ") : "nothing"}`);
