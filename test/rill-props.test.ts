@@ -71,7 +71,6 @@ function expressions(next: (limit: number) => number, depth: number): string {
 test("Rill properties: deparse and reparse preserve the generated expression trees", () => {
   const next = generator();
   // Default R deparse rounds doubles to 15 digits. The generator uses literals it can preserve exactly.
-  // Use internal language objects while the public parse() and deparse() functions are pending.
   const sources = ["function(x) x", ...Array.from({ length: TRIALS }, () => expressions(next, 1 + next(3)))];
   const results = batch<{ text: string; same: boolean }>(sources, `
 from _rill.fmt import deparse
@@ -96,7 +95,7 @@ def check(src):
   results.forEach(({ same, text }, i) => assert.ok(same, `${sources[i]} deparsed as ${text}`));
 });
 
-test("Rill properties: quoted formal names reparse", { skip: "A1.3: quoted-formal deparse remains KNOWN in props/test_1.R" }, () => {
+test("Rill properties: quoted formal names reparse", () => {
   const result = batch<boolean>(["function(`x y`) `x y`"], `
 from _rill.fmt import deparse
 def check(src):

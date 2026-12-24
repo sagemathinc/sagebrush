@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import EMPTY_DOT, PLAIN, TEXT_ORDER, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, plain_call, settled
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, has_class, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -1547,7 +1547,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
             err.call = fun_call
             raise _in_outer(err)
     if name in OPERATORS and extra:
-        raise _in_outer(RError("operator needs one or two arguments", fun_call))
+        from .language import count_error
+        raise _in_outer(count_error(name, 2 + len(extra), fun_call))
     if name == ":" and extra:
         raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
     actual = [(None, xr), (None, yr)] + extra
@@ -1566,7 +1567,7 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     actual = _named(actual, plan)
     # (applied as the function itself, which may read its own name, but reported under no call: DOTS marks every call made
     # from this one, a method's too)
-    as_call = Lang(sym(name), [(None, sym("X")), (None, sym("Y")), (None, DOTS)])
+    as_call = MadeCall(sym(name), [(None, sym("X")), (None, sym("Y")), (None, DOTS)])
     seen = len(sess.warnings)
     try:
         r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
@@ -1709,7 +1710,7 @@ def _match_fun(sess, fun, written=None):
             return name
         if name == "":
             raise RError("invalid first argument", PLAIN)
-        from .eval import _later
+        from .errors import _later
         if _later(name):
             raise NotSupported("outer(FUN = \"%s\")" % name)
         err = RError("object '%s' of mode 'function' was not found" % name, PLAIN)
