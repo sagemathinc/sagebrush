@@ -4,12 +4,12 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
-import { always, known, dispatchers, type Dispatcher } from "./state";
+import { always, known, dispatchers, withDefaults, type Dispatcher } from "./state";
 import { loadCompiler } from "./load";
 
 // Capture identities at import, before a user can replace a module attribute.
 // A function already patched before the first compilation isn't an intrinsic.
-for (const k of ["range", "abs", "len", "min", "max", "int", "float", "bool"]) {
+for (const k of ["range", "enumerate", "zip", "reversed", "abs", "len", "min", "max", "round", "divmod", "pow", "int", "float", "bool"]) {
   const v = R.builtins[k];
   if (v) known.set(v, k);
 }
@@ -20,8 +20,9 @@ export function rememberNumpy(m: any, path: string | null) {
   if (!random && path !== "numpy/__init__.py") return;
   const prefix = random ? "np.random" : "np";
   known.set(m, prefix);
-  const names = random ? "randint random random_sample rand" :
-    "float64 int64 bool_ median sum mean copy sort empty zeros ones abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
+  const names = random ? "randint random random_sample rand randn seed normal standard_normal uniform exponential standard_exponential" :
+    "float64 int64 bool_ median sum mean copy sort empty zeros ones empty_like zeros_like ones_like full arange linspace eye identity array " +
+    "max min amax amin argmax argmin any all prod std var ravel abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
     "tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 exp2 cbrt";
   NUMPY[prefix] = names.split(" ");
   for (const n of NUMPY[prefix]) {
@@ -49,14 +50,15 @@ function dispatcher(py: any) {
   if (typeof py !== "function" || !py.$pyfn || py.$self !== undefined)
     return Obj.raise(Obj.T.TypeError, "njit() takes a Python function");
   if (disabled()) return py;
-  const d: Dispatcher = { py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, exact: false, bigints: 0, why: new Map() };
+  const d: Dispatcher = { py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, exact: false, unfit: new Set(), bigints: 0, why: new Map() };
   const ref = new WeakRef(d);
   all.add(ref);
   remove.register(d, ref);
   const call = (args: any[]) => {
-    if (enabled && !d.undoing && args.length === py.$sig?.args.length) {
+    const all = enabled && !d.undoing ? withDefaults(py, args) : null;
+    if (all) {
       if (compiler === undefined) compiler = loadCompiler();
-      const before = d.deopts, result = compiler?.tryCall(d, args);
+      const before = d.deopts, result = compiler?.tryCall(d, all);
       if (result) return result.value;
       const again = d.repeat;
       if (again) {
@@ -106,22 +108,29 @@ function dispatcher(py: any) {
   for (const k of ["__defaults__", "__kwdefaults__"])
     Object.defineProperty(f, k, { get: () => py[k], set: v => { py[k] = v; }, enumerable: true, configurable: true });
   f.$kwPos = true;
-  f.$kw = (p: any[], names: string[], vs: any[]) => { d.python++; return Obj.callKw(py, p, names, vs); };
+  f.$kw = (p: any[], names: string[], vs: any[]) => {
+    const all = enabled && !d.undoing ? withDefaults(py, p, names, vs) : null;
+    if (all) return f(...all);
+    d.python++;
+    return Obj.callKw(py, p, names, vs);
+  };
   f.$attrs = new Map([...(py.$attrs ?? []), ["py_func", py], ["__wrapped__", py]]);
   return f;
 }
 const get = (f: any) => dispatchers.get(f) ?? Obj.raise(Obj.T.TypeError, "not an njit dispatcher");
 const signatures = (d: Dispatcher) => compiler?.signatures(d) ?? [];
+const times = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 function report() {
   const lines: string[] = [];
   for (const ref of all) {
     const d = ref.deref();
     if (!d) continue;
-    lines.push(`${d.py.__qualname__}: ${d.jit} specialised calls, ${d.python} Python calls, ${d.deopts} deopts`);
+    lines.push(`${d.py.__qualname__}: ${times(d.jit, "compiled call")}, ${times(d.python, "call")} as ordinary Python, ${d.deopts} undone`);
     for (const [sig, ok, why] of signatures(d))
-      lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): unsupported: ${why}`);
-    if (d.flat && !always.on) lines.push("  with numbers: ordinary Python, as it has no loop and would not be faster compiled");
-    for (const [why, n] of d.why) lines.push(`  deopt x${n}: ${why}`);
+      lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): runs as ordinary Python. ${why}`);
+    if (d.flat && !always.on) lines.push("  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled");
+    for (const why of d.unfit) lines.push(`  runs as ordinary Python where ${why}`);
+    for (const [why, n] of d.why) lines.push(`  undone ${n === 1 ? "once" : `${n} times`} and repeated as ordinary Python: ${why}`);
   }
   return lines.join("\n");
 }

@@ -51,6 +51,10 @@ export interface Ctx {
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
   bigints: number;
+  /** What else a rollback has to put back, newest last. */
+  undo?: (() => void)[];
+  /** The random states whose generator this call has replaced. */
+  seeded?: Set<any>;
   /** When the first of them came, if `timed`. */
   timed: boolean;
   since: number;
@@ -71,6 +75,8 @@ export function rollback(c: Ctx): void {
       g.gauss = s.gauss;
     }
   }
+  while (c.undo?.length) c.undo.pop()!();
+  c.seeded = undefined;
   c.log = c.snaps = c.gens = null;
   c.snapBytes = 0;
 }
@@ -104,7 +110,8 @@ function classify(x: any, depth: number): Ty | null {
         return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
       }
       if (x instanceof NDArray) {
-        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
+        // (elements that are not aligned, or of the other byte order, are read through a DataView: the interpreter's)
+        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || !ArrayBuffer.isView(x.data)) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
@@ -144,7 +151,11 @@ const whole = (x: any) => rational() !== undefined && Obj.typeOf(x) === QQ && Ob
  */
 export function unboxValue(t: Ty, x: any, wide = true): any {
   if (wide && typeof x === "bigint" && tyKey(t) === "int:py") return x;
-  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i], wide)) : unbox(tyKey(t), x);
+  if (t.k !== "tuple") return unbox(tyKey(t), x);
+  // (made of nulls first, so that it keeps a NaN's bits)
+  const r: any[] = t.els.map(() => null);
+  t.els.forEach((e, i) => { r[i] = unboxValue(e, x[i], wide); });
+  return r;
 }
 export function unbox(k: string, x: any): any {
   switch (k) {
@@ -490,6 +501,8 @@ export const H = {
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
     if (!(a.ndim === 1 && a.strides[0] > 0) && !H.packed(a)) bail("a strided sum");
+    // (NumPy reads it through a buffer: summed 8,192 elements at a time)
+    if (NS.unaligned(a)) bail("a sum of an array that is not aligned");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
     const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);

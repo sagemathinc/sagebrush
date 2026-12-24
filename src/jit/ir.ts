@@ -113,16 +113,18 @@ export interface Inst extends Value {
   overflow?: Block;
   /** The op writes memory or the RNG state (for rollback and commit points). */
   effect?: "store" | "rng" | "io";
+  /** The source line it came from, for a refusal's report. */
+  line?: number;
 }
 export interface Param extends Value { name: string }
 
-export type Term =
+export type Term = { /** The source line. */ line?: number } & (
   | { k: "br"; to: Block; args: Value[] }
   | { k: "cbr"; cond: Value; then: Block; thenArgs: Value[]; else: Block; elseArgs: Value[] }
   | { k: "ret"; value: Value | null }
-  | { k: "deopt"; reason: string };
+  | { k: "deopt"; reason: string });
 
-export interface Block { id: number; params: Param[]; insts: Inst[]; term: Term | null; poll?: true }
+export interface Block { id: number; params: Param[]; insts: Inst[]; term: Term | null; poll?: true; line?: number }
 
 export interface Fn {
   name: string;
@@ -142,6 +144,8 @@ export class Builder {
   readonly fn: Fn;
   private next = 0;
   private cur: Block;
+  /** The source line being lowered: instructions and blocks made now carry it. */
+  line: number | undefined;
   constructor(name: string, contract: string, params: { name: string; ty: Ty }[]) {
     const ps = params.map((p) => ({ id: this.next++, name: p.name, ty: p.ty }));
     const entry: Block = { id: 0, params: [], insts: [], term: null };
@@ -153,6 +157,7 @@ export class Builder {
   newBlock(params: string[] = [], poll = false): Block {
     const b: Block = { id: this.fn.blocks.length, params: params.map((name) => ({ id: this.next++, name, ty: null })), insts: [], term: null };
     if (poll) b.poll = true;
+    if (this.line !== undefined) b.line = this.line;
     this.fn.blocks.push(b);
     return b;
   }
@@ -160,6 +165,7 @@ export class Builder {
   emit(op: Op, args: Value[], extra: Partial<Omit<Inst, "id" | "op" | "args">> = {}): Inst {
     if (this.cur.term !== null) throw new Error(`block ${this.cur.id} is already terminated`);
     const inst: Inst = { id: this.next++, op, args, ty: extra.ty ?? null, ...extra };
+    if (this.line !== undefined) inst.line = this.line;
     this.cur.insts.push(inst);
     return inst;
   }
@@ -171,6 +177,7 @@ export class Builder {
   ret(value: Value | null): void { this.term({ k: "ret", value }); }
   deopt(reason: string): void { this.term({ k: "deopt", reason }); }
   private term(t: Term): void {
+    if (this.line !== undefined) t.line = this.line;
     if (this.cur.term !== null) throw new Error(`block ${this.cur.id} is already terminated`);
     this.cur.term = t;
   }
