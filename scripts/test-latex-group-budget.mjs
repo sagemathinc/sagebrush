@@ -105,7 +105,7 @@ const lazyPinned = {
   HL: [4474, 2419],
   INTERACT: [9687, 3931],
   JOURNALS: [2064, 858],
-  LENGTHS: [6581, 3155],
+  LENGTHS: [6707, 3210],
   MATH: [3363, 1521],
   NAMES: [96791, 36027],
   NATBIB: [8388, 3770],
@@ -115,7 +115,7 @@ const lazyPinned = {
   RUN: [20122, 7934],
   SAGESHOW: [8956, 3881],
   SHARE: [4473, 2270],
-  TABLES: [10993, 4786],
+  TABLES: [12668, 5559],
   TOOLS: [26452, 10727],
   VIEW: [3378, 1672],
 };

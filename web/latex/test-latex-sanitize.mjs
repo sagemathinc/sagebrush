@@ -86,6 +86,11 @@ $\Huge x\ \small y\ \Large z$
   // (multicols' column-count and MathML's mathsize among them: \Huge in math, Codex's R0 r2 #1 and #2)
   const st = pieces(STRESS).join("");
   check("preview-sanitize-keeps-columns-and-math-sizes", /style="column-count:2"/.test(safePreviewHtml(st)) && /style="column-count:3"/.test(safePreviewHtml(st)) && /mathsize="2\.488em"/.test(safePreviewHtml(st)), null);
+  // (a width of a share and a fixed part, a sum: kept as the renderer writes it, nothing else in a calc())
+  const mixed = pieces("\\documentclass{article}\n\\newlength{\\tw}\n\\begin{document}\n\\setlength{\\tw}{\\dimexpr\\linewidth-10pt\\relax}\\begin{minipage}{\\tw}\\rule{\\tw}{1pt}\\end{minipage}\\rule{\\dimexpr.5\\linewidth-2em+3pt\\relax}{1pt}\n\\end{document}\n").join(""), lost = [];
+  const kept = safePreviewHtml(mixed, (w) => lost.push(w));
+  check("preview-sanitize-keeps-mixed-widths", !lost.length && /class="minipage va-c" style="width:calc\(100\.00% \+ -10\.00pt\)"/.test(kept) && /style="width:calc\(50\.00% \+ 3\.00pt \+ -2\.000em\)/.test(kept), [kept, lost]);
+  check("preview-sanitize-other-calcs-dropped", ["calc(var(--x) + 1pt)", "calc(1pt + url(x))", "calc(1pt * 2)", "calc((1pt + 1pt) + 1pt)", "calc(1pt + 1pt", "calc(1pt + 1pt) url(x)"].every((v) => safePreviewHtml('<span style="width:' + v + '">a</span>') === "<span>a</span>"), null);
   check("preview-sanitize-keeps-the-renderers-output", drops.length === 0 && bench.length >= 50 && n > 150 && svgs > 50 && maths > 20, { drops: drops.slice(0, 20), n, svgs, maths, bench: bench.length });
   check("preview-sanitize-stable", unstable.length === 0, unstable.slice(0, 10));
 }

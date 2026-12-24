@@ -287,11 +287,12 @@ export const LATEX_LAZY_CAPS = {
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
-  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,929 / 4,722 measured + 64)
-  TABLES: { label: "the LaTeX tables chunk", raw: 10993, gzip: 4786 },
+  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
+  //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
+  TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
-  //  6,517 / 3,091 measured + 64)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6581, gzip: 3155 },
+  //  6,643 / 3,146 measured + 64)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6707, gzip: 3210 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

@@ -130,15 +130,42 @@ export function install(proto, { esc, Flow, CAT, isCs, catOf }) {
       const last = rows.pop(); if (last.top && rows.length) rows[rows.length - 1].bottom = true;
     }
     const nX = cols.filter((c) => c.x).length;
-    // (columns that are all X: the table's width shared, for the lengths used in them)
-    if (tb && nX === cols.length) for (const c of cols) c.bw = { line: (tb.line || 0) / nX, pt: (tb.pt || 0) / nX };
+    // (the cells' widths, for the lengths used in them: an X column's, its part of what the p columns and the padding, .5em
+    //  on each side, leave; beside a column as wide as its text not known, { own: 1 })
+    const em = this.fontEm?.(ctx) ?? 1, pad = (c) => (c.padL ? 0 : 0.5 * em) + (c.padR ? 0 : 0.5 * em), all = (cs, k) => cs.reduce((a, c) => a + (c.bw?.[k] || 0), 0);
+    const ps = cols.filter((c) => !c.x), known = ps.every((c) => c.w && c.bw) && slots.every((s) => s.col || (s.sep === "" && !s.nodes)), padP = ps.reduce((a, c) => a + pad(c), 0);
+    const pts = (x, e = 0) => 345 * (x.line || x.own || 0) + (x.pt || 0) + 12 * ((x.em || 0) + e);
+    // (a column's part of a table W wide, exact on article's 345pt line, and the width left in it)
+    const part = (c, W) => { const q = pts(c.bw, pad(c)) / pts(W); c.w = (100 * q).toFixed(2) + "%"; c.bw = { line: q * (W.line || 0), own: q * (W.own || 0), pt: q * (W.pt || 0), em: q * (W.em || 0) - pad(c) }; c.part = true; };
+    // (the lengths' code asked for, so the table is the same whether or not an earlier document brought it)
+    if (this.lenNames.size && !this.fontEm && cols.some((c) => c.w)) this.needLengths = true;
+    let fit = null;
+    if (tb && nX) {
+      const l = ((tb.line || 0) - all(ps, "line")) / nX, own = tb.own || !known || all(ps, "own");
+      for (const c of cols) if (c.x) c.bw = own ? { own: 1 } : { line: l, pt: ((tb.pt || 0) - all(ps, "pt")) / nX, em: ((tb.em || 0) - all(ps, "em") - padP) / nX - pad(c) };
+      if (this.lenNames.size && !own && ps.some((c) => c.bw.line) && cols.every((c) => pts(c.bw) > 0)) for (const c of cols) part(c, tb);
+      else if (l < 0) for (const c of cols) if (c.x) c.bw = { own: 1 };
+    } else if (n.env === "tabular" && this.lenNames.size && cols.length && known && !ctx.pctw) {
+      // (a tabular of columns that are all shares of the line, in a document with lengths of its own: the table its width,
+      //  so the shares don't stretch it over the line. Not one with a word or a box wider than its column, whose room the
+      //  browser would take from the others)
+      const k = ps.every((c) => c.bw.line > 0 && !c.bw.own) ? "line" : ps.every((c) => c.bw.own > 0 && !c.bw.line) ? "own" : "", W = { [k]: all(ps, k), pt: all(ps, "pt") + 0.75 * slots.reduce((a, s) => a + (s.br || 0), borderL), em: all(ps, "em") + padP };
+      let at = 0;
+      const wide = (c, k) => {
+        if (!k) at = 0;
+        const t = this.str(c), m = /\\multicolumn\s*\{?(\d*)/.exec(t), x = t.replace(/\\[A-Za-z@]+|[{}]/g, ""), room = ps.slice(at, at += m ? +m[1] || 1 : 1).reduce((a, c) => a + pts(c.bw), 0);
+        return 6 * em * (m || /\\[mf]?(?:make)?box/.test(t) ? x.length : Math.max(0, ...x.split(/\s+/).map((w) => w.length))) > room
+          || [...t.matchAll(/(?:\\rule\s*\{?|width\s*=\s*|\{[|\s]*[pmb]\s*\{)([^{},\]]*)/g)].some((a) => !/\\(?:line|column|h)/.test(a[1]) && pts(this.len(a[1], ctx) ?? {}) > room + 1);
+      };
+      if (k && ps.every((c) => pts(c.bw) > 0) && (W[k] <= 1 || W.em) && !rows.some((r) => r.cells.some(wide))) { fit = this.css(W, ctx); for (const c of ps) part(c, W); }
+    }
     // (the cells' text: the table's size and colour are the span's around it (flow.html below), not set again inside each
     //  cell: a table in \footnotesize text as small as that text, not .8 of it)
     const cctx = this.innerCtx(ctx);
     // (without an X column the width only for l, c and r columns spread by \extracolsep{\fill}: p columns keep their
     //  widths, the extra space between them, which a table can't draw, so not taken)
     const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
-    let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
+    let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread || fit ? ' style="width:' + (fit ?? tw) + '"' : "") + "><tbody>";
     const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
     // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
     // These declarations affect the cell's box rather than its inline text. Parse them once per template,
@@ -269,13 +296,13 @@ export function install(proto, { esc, Flow, CAT, isCs, catOf }) {
         if (ci === 0) h += sepsLead(!!mc);
         const lastCol = Math.min(cols.length, ci + span) - 1, s1 = lastCol >= ci ? colAt[lastCol] : s0;
         const col = mc ? {} : cols[ci] || {}, last = slots[s1] || {};
-        const w = mc ? mc.w : col.w, bw = mc ? mc.bw : col.bw, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
+        const w = mc ? (fit ? null : mc.w) : col.w, bw = mc ? mc.bw : col.bw, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
         const padL = mc && mcLead.some((x) => x.nodes) && !mcLead.some((x) => x.text !== undefined);
         const padR = mc && mcTrail.some((x) => x.nodes) && !mcTrail.some((x) => x.text !== undefined);
-        const style = (bg ? "background:" + bg + ";" : "") + (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
+        const style = (bg ? "background:" + bg + ";" : "") + (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (w ?? (100 / nX).toFixed(2) + "%") + ";" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
           + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
           + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
@@ -283,7 +310,7 @@ export function install(proto, { esc, Flow, CAT, isCs, catOf }) {
         // Array opens and closes inline math around an empty cell too; adjacent template shifts are not $$.
         const emptyMath = content.every((x) => this.isSp(x)) && preDecl.nodes.length === 1 && postDecl.nodes.length === 1
           && this.isMathTok(preDecl.nodes[0]) && this.isMathTok(postDecl.nodes[0]);
-        const cc = bw ? { ...cctx, boxw: bw, pctw: col.x ? undefined : "cell" } : cctx;
+        const cc = bw ? { ...cctx, boxw: bw, pctw: col.x || (col.part && !mc) ? undefined : "cell" } : this.lenNames.size ? { ...cctx, pctw: "cell" } : cctx;
         let body = emptyMath ? "" : this.inline(grouped(preDecl.nodes.length || postDecl.nodes.length ? preDecl.nodes.concat(content.length ? content : [{ t: "g", kids: [] }], postDecl.nodes) : content), cc);
         if (padL || padR) body = '<span style="' + (padL ? "padding-left:.5em;" : "") + (padR ? "padding-right:.5em;" : "") + '">' + body + "</span>";
         let cellHtml = mcLead.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("") + body + mcTrail.map((x) => x.nodes ? insertHtml(x.nodes) : atText(x.text)).join("");

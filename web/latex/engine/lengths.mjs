@@ -141,10 +141,13 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   };
   // (a line's share: of the box the text is in, whose width is boxw, or pctw for a box that isn't the line (\makebox's);
   //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt)
+  //  (a box in a column whose width isn't known, beside columns as wide as their text: its part of that column, own; the
+  //   outermost line's share there is against 345pt)
   proto.css = function (x, ctx, abs) {
-    let line = x.line || 0, pt = x.pt || 0; const em = (x.em || 0) / this.fontEm(ctx), b = ctx?.pctw ?? ctx?.boxw ?? { line: 1 };
-    if (line && (abs || typeof b === "string" || !b.line)) { pt += 345 * line; line = 0; }
-    else if (line) { const q = line / b.line; pt -= q * (b.pt || 0); line = q; }
+    let line = x.line || 0, pt = x.pt || 0, em = x.em || 0; const b = ctx?.pctw ?? ctx?.boxw ?? { line: 1 }, own = x.own && b.own && !abs, q = own ? x.own / b.own : line / b.line;
+    if (own) { pt += 345 * line; line = 0; } else if ((x.own || line) && (abs || typeof b === "string" || !b.line)) { pt += 345 * (line + (x.own || 0)); line = 0; }
+    if (own || line) { pt -= q * (b.pt || 0); em -= q * (b.em || 0); line = q; }
+    em /= this.fontEm(ctx); if (Math.abs(em) < 5e-4) em = 0;
     const lone = Math.abs(pt) < 0.005 && !em && !x.page, at = (v, m) => Math.max(-m, Math.min(m, v));
     const parts = [line && at(line * 100, lone ? 100 : 1000).toFixed(2) + "%", x.page && cssDim(x.page + "\\textheight"), Math.abs(pt) >= 0.005 && at(pt, 2000).toFixed(2) + "pt", em && at(em, 200).toFixed(3) + "em"].filter(Boolean);
     return parts.length > 1 ? "calc(" + parts.join(" + ") + ")" : parts[0] ?? "0.00pt";
@@ -152,7 +155,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   // (the width of a box, for the lengths used in it: the outermost line's share and a fixed part)
   proto.boxw = function (a, ctx) {
     const s = typeof a === "string" ? a : this.str(a), x = this.len(/^\s*[\d.]+\s*$/.test(s) ? s + "\\linewidth" : s, ctx);
-    return x && !x.bad && (x.line > 0 || x.pt > 0 || x.em > 0) ? { line: x.line || 0, pt: (x.pt || 0) + 10 * (x.em || 0) } : ctx.boxw;
+    return x && !x.bad && (x.own || x.line > 0 || x.pt > 0 || x.em > 0) ? { line: x.line || 0, own: x.own, pt: x.pt || 0, em: x.em || 0 } : ctx.boxw;
   };
   // (\the of a length of the document's, as TeX writes a dimension; one whose value here isn't only points, or with a
   //  stretch, is said)
