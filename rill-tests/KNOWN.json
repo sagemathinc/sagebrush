@@ -3800,6 +3800,86 @@
    "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
    "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
   },
+  "rill-tests/df/test_92.R#df92-cor": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cov": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cor-y": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cor-strings-y": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-cov-spearman": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-scale": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-rowsums": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-colsums": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-rowmeans": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-colmeans": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-sum": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-prod": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-min": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-max": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-range": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_92.R#df92-sum-second": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (A3: data frames; refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
   "rill-tests/stats/test_3.R#cor-extended-precision": {
    "class": "r-inexact",
    "reason": "last digits: R 0.99999999988292332; exact 0.99999999988292309872; Rill prints the nearest double, 0.9999999998829231 (design/rill.md section 14, cor)",

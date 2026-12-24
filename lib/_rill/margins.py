@@ -441,7 +441,8 @@ def _sweep(sess, call, vals):
     frame = is_df(x)
     if frame:
         from .dfops import as_matrix
-        b = as_matrix(sess, x)
+        # (its dimensions only: R formats nothing here, df/test_92.R)
+        b = as_matrix(sess, x, shown=False)
     else:
         b = bare(x)
     if not is_array(b) or set(b.attrs) - {"names", "dim", "dimnames"}:
@@ -525,7 +526,7 @@ def scale(sess, call, args):
     refuse_own_default(sess, "scale", x)
     if is_df(x):
         from .dfops import as_matrix
-        x = as_matrix(sess, x, shown=False)
+        x = as_matrix(sess, x)
     if is_table(x):
         raise NotSupported("scale() of a table")
     if not isinstance(x, RVector) or x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:

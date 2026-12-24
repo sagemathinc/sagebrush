@@ -210,7 +210,7 @@ def range_(sess, call, args):
     from .factors import is_factor
     from .summary import frame_summaries
     # (a data frame first: Summary.data.frame's values, then range.default as for any vector; #3149)
-    args = frame_summaries(call, args, "range", ("na.rm", "finite"))
+    args = frame_summaries(sess, call, args, "range", ("na.rm", "finite"))
     # (after the frame: R 4.5.3's range(df, recursive = NULL) is an error, and refused there)
     args = _range_recursive(call, args)
 

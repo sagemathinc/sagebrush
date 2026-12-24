@@ -61,10 +61,10 @@
    "stdout": "    x        y\nx 1.0 2.500000\ny 2.5 6.333333\n[1] 0.9933993\n[1] 6.333333\n  [,1] [,2] [,3]\nx    1    2    3\ny    2    4    7\n[1] 1\n[1] 1.527525\n"
   },
   {
-   "id": "df90-own-format-cor-cov",
+   "id": "df90-own-format-not",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"'x' must be numeric\"\n[1] \"is.numeric(x) || is.logical(x) is not TRUE\"\n[1] \"'x' must be numeric or complex\"\n[1] \"invalid argument type\"\n[1] \"'x' must be numeric or complex\"\n"
+   "stdout": "[1] \"invalid argument type\"\n"
   }
  ],
  "file": "rill-tests/df/test_90.R",

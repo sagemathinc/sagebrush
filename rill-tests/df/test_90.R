@@ -23,6 +23,6 @@ f <- function() { format.numeric <- function(x, ...) rep("5", length(x)); list(v
 #-- df90-own-format-numbers-only
 # (no strings, so nothing is formatted)
 d <- data.frame(x = 1:3, y = c(2, 4, 7)); format.numeric <- function(x, ...) rep("5", length(x)); var(d); cor(d)[1, 2]; cov(d)[2, 2]; t(d); sd(d$x); sd(c("1", "2", "4"))
-#-- df90-own-format-cor-cov
+#-- df90-own-format-not
 d <- data.frame(x = 1:3, y = c("2", "4", "6")); format.numeric <- function(x, ...) rep("5", length(x))
-tryCatch(cor(d), error = conditionMessage); tryCatch(cov(d), error = conditionMessage); tryCatch(scale(d), error = conditionMessage); tryCatch(!d, error = conditionMessage); tryCatch(rowSums(d), error = conditionMessage)
+tryCatch(!d, error = conditionMessage)

@@ -306,7 +306,7 @@ def factor_summaries(sess, call, args, fn, others=("na.rm",)):
     return factor_summary(sess, call, args, fn)
 
 
-def frame_summaries(call, args, fn, others=("na.rm",)):
+def frame_summaries(sess, call, args, fn, others=("na.rm",)):
     """Summary.data.frame (R 4.5.3, #3149): with a data frame first, each argument as as.matrix makes it, a frame
     of number-like columns as all its values (sum(data.frame(a = 1:2, b = 3:4)) is 10); a frame with any other
     column is R's error from FUN. The arguments, rewritten; args itself when no frame comes first.
@@ -327,6 +327,7 @@ def frame_summaries(call, args, fn, others=("na.rm",)):
         if name in others and not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1
                                    and v.data[0] is not None and not v.attrs):
             raise NotSupported("%s() of a data frame with %s other than TRUE or FALSE" % (fn, name))
+    from .dfops import refuse_own_format
     rank = {"logical": 0, "integer": 1, "double": 2}
     total = 0
     for name, v in args:
@@ -339,6 +340,7 @@ def frame_summaries(call, args, fn, others=("na.rm",)):
         cols = v.data
         if not cols or any(not isinstance(c, (RVector, RList)) or len(c.data) == 0 for c in cols):
             raise NotSupported("%s() of a data frame with no rows or no columns" % fn)
+        refuse_own_format(sess, v)
         for c in cols:
             if isinstance(c, RVector) and (c.type == "character" or is_factor_value(c)):
                 from .parse import parse
@@ -432,7 +434,7 @@ def sum_(sess, call, args):
 
 def _sum(sess, call, args):
     factor_summaries(sess, call, args, "sum")
-    args = frame_summaries(call, args, "sum")
+    args = frame_summaries(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -566,7 +568,7 @@ def prod(sess, call, args):
         from .dates import summary
         return summary(sess, call, args, "prod")
     factor_summaries(sess, call, args, "prod")
-    args = frame_summaries(call, args, "prod")
+    args = frame_summaries(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -600,7 +602,7 @@ def _extreme(sess, call, args, which):
     f = factor_summaries(sess, call, args, which)
     if f is not None:
         return f
-    args = frame_summaries(call, args, which)
+    args = frame_summaries(sess, call, args, which)
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)
