@@ -110,6 +110,8 @@ export class CodexDriver {
     this.procs.delete(chat);
     if (me.turn || me.claims > 0) me.stale = true; else this.kill(me);
   }
+  /** Every conversation's process on this sign-in ends, as drop() does. */
+  dropAccount(id: string) { for (const [chat, me] of [...this.procs]) if (me.account.id === id) this.drop(chat); }
   /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
    *  (the host is stopping): nothing is delivered after. */
   stopAll() {
