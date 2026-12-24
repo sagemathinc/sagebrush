@@ -21,14 +21,15 @@
 // elsewhere, SVG 2 section 2.3), so nothing in the file loads from anywhere.  Colors are the document's, which cleanDoc has made
 // colors.  Typeset math is the renderer's own paths, which it has checked.
 
-import { Lexer, type Token, type Tokens } from "marked";
+import type { Token, Tokens } from "marked";
+import { newLexer } from "../markdown-lexer";
 import { cleanDoc, isRound, layout, lookOf, onlyImage, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
 import { backShapes, edgeLabelBox, xmlEscape } from "./print";
 import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
-import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
+import { PixelBudget, hasPixels, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
 
@@ -330,7 +331,7 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
     if (line.length || first) end();
   };
   if (plain) flow([{ ...plain, t: md }], w, size, 0, 0);
-  else block(Lexer.lex(src), 0);
+  else block(newLexer({ gfm: true }).lex(src), 0);
   return out;
 }
 // a run's text cut to fit w, with an ellipsis
@@ -481,10 +482,10 @@ const tspan = (r: Run) => (r.b || r.i || r.m ? `<tspan${r.b ? ' font-weight="bol
 // (the board's pictures drawn so far, within the pixel budget the board itself keeps: boardSvg sets it)
 let pixels = new PixelBudget();
 // whether a picture's source may be drawn: a raster data: URL whose header gives a size, or an SVG one in its one
-// form whose root does, within the budget
+// form whose root does, within the budget, and with something after that header to draw
 function picOk(src: string): boolean {
   const u = pictureUrl(src);
-  return !!u && pixels.take(pictureSize(u.type, u.base64), pictureKey(src)) === null;
+  return !!u && hasPixels(u.type, u.base64) && pixels.take(pictureSize(u.type, u.base64), pictureKey(src)) === null;
 }
 // runs from x on the baseline: runs of one style next to each other, one tspan; a formula, its own SVG, at the place
 // the text before it ends, as the file's font measures it
@@ -733,8 +734,9 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
     const fit = !alone ? "xMidYMid meet" : u?.type !== "image/svg+xml" ? "none" : svgAspect(svgText(u.base64) ?? "");
     const px = alone ? it.x : it.x + sp + 1, pw = alone ? it.w : it.w - 2 * sp - 2, ph = alone ? it.h : c.pic ?? 0;
     if (alone) ty = it.y;
-    if (ph && src !== undefined && picOk(src)) {
-      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${fit}"/>`;
+    const drawn = !!ph && src !== undefined && picOk(src);
+    if (drawn) {
+      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src!)}" preserveAspectRatio="${fit}"/>`;
       ty += ph + 8;
     } else if (ph) {
       left.add("pictures (shown as a box)");
@@ -742,7 +744,8 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
       ty += ph + 8;
     }
     body += textBlock(c.ls, it.x + sp + 1, ty, it.w - 2 * sp - 2, centered);
-    out.push(outline(it, fill) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);
+    // (a picture alone, drawn: no note behind it, as on the board: what is transparent in it shows the board)
+    out.push((alone && drawn ? "" : outline(it, fill)) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);
   });
   // stickers: an emoji, as large as the sticker
   for (const s of items.filter((it) => it.kind === "sticker")) {
