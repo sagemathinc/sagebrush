@@ -228,14 +228,16 @@ size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
 `mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
 their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
-`src/runtime/numpy_random.ts`,
+`lib/numpy/random.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
 exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
-Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0). The Philox generator is Copyright 2010-2012,
+D. E. Shaw Research, all rights reserved, under the three conditions and the disclaimer below, with D. E. Shaw
+Research in place of the NumPy Developers.
 
 `src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
 float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
@@ -1208,7 +1210,9 @@ SOFTWARE.
 ### fdlibm (log1p, and the elementary functions of fdlibm.ts)
 
 `src/runtime/libm.ts` and `kernels/src/libm.rs` port fdlibm's log1p (as in
-glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `src/runtime/fdlibm.ts` ports
+glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `glibcLog1pf` is its float version, `s_log1pf.c` as
+NetBSD's, OpenBSD's and newlib's libm have it under the same notice (conversion to float by
+Ian Lance Taylor, Cygnus Support, ian@cygnus.com). `src/runtime/fdlibm.ts` ports
 fdlibm's sin, cos, tan, asin, acos, atan, atan2, exp, expm1, log, log2, log10,
 log1p, sinh, cosh, tanh, asinh, acosh, atanh and hypot (most through the Rust
 libm crate and musl, below).
