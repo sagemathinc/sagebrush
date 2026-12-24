@@ -329,6 +329,8 @@ class _TowerPolynomial:
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def __eq__(self, other):
+        if self._ring._symbolic and isinstance(other, _multi.MFraction):
+            return _multi._frac_more()._symbolic_compared(other, self, True)
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other
@@ -340,6 +342,11 @@ class _TowerPolynomial:
             return a._c == b._c
         except (TypeError, ValueError):
             return False
+
+    def __ne__(self, other):
+        if self._ring._symbolic and isinstance(other, _multi.MFraction):
+            return _multi._frac_more()._symbolic_compared(other, self, True, True)
+        return not self == other
 
     def __neg__(self):
         return _TowerPolynomial(self._ring, [-c for c in self._c])

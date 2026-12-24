@@ -496,6 +496,8 @@ class FractionFieldElement:
         if (type(num).__name__ == "PolynomialInexact" or
                 type(num).__name__ == "_TowerPolynomial" and num.parent()._symbolic):
             reduce = False
+            if not num and type(num).__name__ == "_TowerPolynomial":
+                den = den.parent()(1)  # (0/x is 0, as Sage prints it)
         tower = (type(num).__name__ == "_TowerPolynomial"
                  and not (num.parent()._field or num.parent()._symbolic))
         if reduce and (tower or _over_zz(num.parent())):
@@ -677,6 +679,9 @@ class FractionFieldElement:
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+            import _sage_frac_more
+            return _sage_frac_more._symbolic_compared(o, self, True)
         x = o
         if isinstance(o, QuotientElement):
             return o == self
@@ -698,6 +703,9 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
+        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+            import _sage_frac_more
+            return _sage_frac_more._symbolic_compared(o, self, True, True)
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
