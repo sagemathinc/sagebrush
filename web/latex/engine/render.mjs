@@ -565,7 +565,7 @@ class Renderer {
     this.meta = { title: null, author: null, date: null, thanks: [], tf: {} }; this.loose = []; this.titles = [];
     // (the SageTeX items in each title field, shown where \\maketitle or \\titlepage prints it: run, sageField)
     this.metaSage = { title: [], subtitle: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
-    this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {};
+    this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {}; this.colorSpecs = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
     this.pkgSaid = new Set(); this.pre = [];
     this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
@@ -2138,7 +2138,7 @@ const CMDS = {
   colorbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), null); flow.html('<span class="cbox"' + (c ? ' style="background:' + c + '"' : "") + ">" + this.inline(b, this.innerCtx(ctx)) + "</span>", ctx.st); return j2; },
   // (TikZ's styles for the document's pictures, kept for tikz.mjs; at most TIKZ_LIMITS.TIKZSET bytes of them, in UTF-8)
   tikzset: function (nodes, i) { const [a, j] = this.arg(nodes, i); const t = this.str(a); const n = (this.tikzStyles ? this.tikzBytes + 1 : 0) + utf8Len(t); if (n <= TIKZ_LIMITS.TIKZSET) { this.tikzStyles = (this.tikzStyles ? this.tikzStyles + "," : "") + t; this.tikzBytes = n; } else this.problem("not-rendered", "\\tikzset past " + TIKZ_LIMITS.TIKZSET / 1024 + " KiB"); return j; },
-  definecolor: function (nodes, i) { const [a, j] = this.arg(nodes, i); const [m, j2] = this.arg(nodes, j); const [v, j3] = this.arg(nodes, j2); const c = this.parseColor(this.str(m).trim(), this.str(v)); if (c) this.colors[this.str(a).trim()] = c; return j3; },
+  definecolor: function (nodes, i) { const [a, j] = this.arg(nodes, i); const [m, j2] = this.arg(nodes, j); const [v, j3] = this.arg(nodes, j2); const n = this.str(a).trim(), spec = [this.str(m).trim(), this.str(v)], c = this.parseColor(...spec); if (c) { this.colors[n] = c; this.colorSpecs[n] = spec; } return j3; },
   newtheorem: function (nodes, i, ctx) {
     const [star, j0] = this.star(nodes, i);
     const [a, j1] = this.arg(nodes, j0); const [sh, j2] = this.opt(nodes, j1); const [t, j3] = this.arg(nodes, sh ? j2 : j1); const [w, j4] = this.opt(nodes, j3);
@@ -2372,7 +2372,7 @@ Renderer.prototype.parseColor = function (model, spec) {
   if (model === "RGB" && ok(nums, 3, 255)) return "rgb(" + nums.map((x) => Math.round(x)).join(",") + ")";
   if (model === "gray" && ok(nums, 1, 1)) { const g = Math.round(nums[0] * 255); return "rgb(" + g + "," + g + "," + g + ")"; }
   if (model === "HTML" && /^[0-9A-Fa-f]{6}$/.test(String(spec).trim())) return "#" + String(spec).trim();
-  if (model === "cmyk" && ok(nums, 4, 1)) { const [c, m, y, k] = nums; return "rgb(" + [c, m, y].map((x) => Math.round(255 * (1 - x) * (1 - k))).join(",") + ")"; }
+  if (model === "cmyk" && ok(nums, 4, 1)) { const [c, m, y, k] = nums; return "rgb(" + [c, m, y].map((x) => Math.round(255 * (1 - Math.min(1, x + k)))).join(",") + ")"; }
   return null;
 };
 

@@ -1,0 +1,335 @@
+"""Linear maps with SciPy 1.18's vector, matrix and adjoint conventions."""
+
+import numpy as np
+from _numpy import _admit_work
+from .._arrays import issparse
+
+
+def _unsupported(what):
+    raise NotImplementedError("scipy.sparse.linalg: %s is not in Sagebrush's scipy yet" % what)
+
+
+def _dense(A):
+    if isinstance(A, LinearOperator):
+        m, n = A.shape
+        _admit_work(16 * (m * n + n), "dense LinearOperator")
+        # Apply to one basis vector at a time. In particular a subclass's
+        # _matvec may only work for flat vectors (the ARPACK tutorial).
+        out = np.empty((m, n), dtype=A.dtype)
+        for j in range(n):
+            e = np.zeros(n, dtype=A.dtype)
+            e[j] = 1
+            out[:, j] = A.matvec(e)
+        return out
+    if hasattr(A, "toarray"):
+        _admit_work(16 * A.shape[0] * (A.shape[1] if A.ndim == 2 else 1), "dense sparse array")
+        A = A.toarray()
+    return np.asarray(A)
+
+
+class LinearOperator:
+    """A linear map defined by matrix-vector products or subclass methods.
+
+    Call LinearOperator(shape, matvec, rmatvec=None, matmat=None, dtype=None)
+    or initialize a subclass with super().__init__(dtype, shape).
+    """
+
+    ndim = 2
+    __array_ufunc__ = None
+    __array_priority__ = 1000
+
+    def __new__(cls, *args, **kwargs):
+        if cls is LinearOperator:
+            cls = _CustomLinearOperator
+        return object.__new__(cls)
+
+    def __init__(self, dtype, shape):
+        self.dtype = None if dtype is None else np.dtype(dtype)
+        self.shape = tuple(shape)
+        if len(self.shape) < 2 or any(not isinstance(n, (int, np.integer)) or n < 0 for n in self.shape):
+            raise ValueError(f"invalid shape {self.shape!r} (must be at least 2-d)")
+        if len(self.shape) > 2:
+            _unsupported("batched operators")
+
+    def __repr__(self):
+        m, n = self.shape
+        dt = "unspecified dtype" if self.dtype is None else "dtype=" + str(self.dtype)
+        return f"<{m}x{n} {type(self).__name__} with {dt}>"
+
+    def _matvec(self, x):
+        return self._matmat(x.reshape(-1, 1))
+
+    def _rmatvec(self, x):
+        if type(self)._adjoint is LinearOperator._adjoint:
+            raise NotImplementedError
+        return self.H.matvec(x)
+
+    def _columns(self, x, reverse):
+        m = self.shape[1 if reverse else 0]
+        f = self.rmatvec if reverse else self.matvec
+        if not x.shape[1]:
+            return np.empty((m, 0), dtype=self.dtype)
+        _admit_work(32 * m * x.shape[1], "LinearOperator columns")
+        return np.column_stack([f(col) for col in x.T])
+
+    def _matmat(self, x):
+        return self._columns(x, False)
+
+    def _rmatmat(self, x):
+        return self._columns(x, True)
+
+    def _apply(self, x, reverse, matrix):
+        if not (matrix and issparse(x)):
+            x = np.asarray(x)
+        m, n = self.shape[::-1] if reverse else self.shape
+        if matrix:
+            if x.ndim < 2:
+                raise ValueError(f"Expected at least 2-d ndarray or matrix, not {x.ndim}-d")
+            if x.shape[-2] != n:
+                raise ValueError(f"Dimension mismatch: {self.shape}, {x.shape}")
+            f = self._rmatmat if reverse else self._matmat
+            batch = x.shape[:-2]
+            out = batch + (m, x.shape[-1])
+        else:
+            column = x.shape == (n, 1)
+            if not column and x.shape[-1:] != (n,):
+                raise ValueError(f"Dimension mismatch: `x` must have a shape ending in `({n},)`, "
+                                 f"or shape `({n}, 1)`. Given shape: {x.shape}")
+            f = self._rmatvec if reverse else self._matvec
+            batch = () if column else x.shape[:-1]
+            out = (m, 1) if column else batch + (m,)
+        if batch:
+            _admit_work(32 * int(np.prod(out)), "LinearOperator batch")
+            rows = x.reshape((int(np.prod(batch)),) + x.shape[len(batch):])
+            return np.asarray([f(row) for row in rows]).reshape(out)
+        result = f(x)
+        return result if issparse(result) else np.asarray(result).reshape(out)
+
+    def matvec(self, x):
+        return self._apply(x, False, False)
+
+    def rmatvec(self, x):
+        return self._apply(x, True, False)
+
+    def matmat(self, X):
+        return self._apply(X, False, True)
+
+    def rmatmat(self, X):
+        return self._apply(X, True, True)
+
+    def dot(self, x):
+        if isinstance(x, LinearOperator):
+            return _ProductLinearOperator(self, x)
+        if np.isscalar(x):
+            return _ScaledLinearOperator(self, x)
+        if not issparse(x):
+            x = np.asarray(x)
+        n = self.shape[1]
+        if x.ndim == 0:
+            raise ValueError("scalar expected as alpha")
+        if x.ndim == 1 and x.size == n:
+            return self.matvec(x)
+        if x.ndim >= 2 and x.shape[-2] == n:
+            return self.matmat(x)
+        raise ValueError(f"Dimension mismatch: array input `x` must have shape `({n},)` or a shape "
+                         f"ending in `({n}, K)` for some integer `K`. Given shape: {x.shape}")
+
+    __call__ = dot
+    __mul__ = dot
+
+    def __matmul__(self, other):
+        if np.isscalar(other) or getattr(other, "ndim", None) == 0:
+            raise ValueError("Scalar operands are not allowed, use '*' instead")
+        return self.dot(other)
+
+    def __rmatmul__(self, other):
+        if np.isscalar(other):
+            raise ValueError("Scalar operands are not allowed, use '*' instead")
+        x = np.asarray(other)
+        if x.ndim <= 2:
+            return (self.T @ x.T).T
+        return (self.T @ x.swapaxes(-1, -2)).swapaxes(-1, -2)
+
+    def __rmul__(self, other):
+        if np.isscalar(other):
+            return self.dot(other)
+        return self.__rmatmul__(other)
+
+    def __add__(self, other):
+        if not isinstance(other, LinearOperator):
+            return NotImplemented
+        return _SumLinearOperator(self, other)
+
+    def __neg__(self):
+        return self * -1
+
+    def __sub__(self, other):
+        return self + (-other)
+
+    def _adjoint(self):
+        return _AdjointLinearOperator(self)
+
+    def adjoint(self):
+        return self._adjoint()
+
+    def transpose(self):
+        return _TransposedLinearOperator(self)
+
+    H = property(adjoint)
+    T = property(transpose)
+
+
+class _CustomLinearOperator(LinearOperator):
+    def __init__(self, shape, matvec, rmatvec=None, matmat=None, dtype=None, rmatmat=None):
+        super().__init__(dtype, shape)
+        self._mv, self._rmv = matvec, rmatvec
+        self._mm, self._rmm = matmat, rmatmat
+        if self.dtype is None:
+            self.dtype = self.matvec(np.zeros(self.shape[1], dtype=np.int8)).dtype
+
+    def _matvec(self, x):
+        return self._mv(x)
+
+    def _rmatvec(self, x):
+        if self._rmv is None:
+            raise NotImplementedError("rmatvec is not defined")
+        return self._rmv(x)
+
+    def _matmat(self, x):
+        return self._mm(x) if self._mm is not None else super()._matmat(x)
+
+    def _rmatmat(self, x):
+        return self._rmm(x) if self._rmm is not None else super()._rmatmat(x)
+
+    def _adjoint(self):
+        return LinearOperator(self.shape[::-1], self._rmv, self._mv, self._rmm, self.dtype, self._mm)
+
+
+class MatrixLinearOperator(LinearOperator):
+    def __init__(self, A):
+        super().__init__(A.dtype, A.shape)
+        self.A = A
+        self._adj = None
+
+    def _matmat(self, x):
+        return self.A @ x
+
+    def _rmatmat(self, x):
+        if issparse(self.A):
+            if self.A.dtype.kind != "c":
+                return self.A.T @ x
+            return self.A._unary(np.conj).T @ x
+        return self.A.conj().T @ x
+
+    def _rmatvec(self, x):
+        return self._rmatmat(x)
+
+    def _adjoint(self):
+        if self._adj is None:
+            self._adj = _AdjointMatrixOperator(self)
+        return self._adj
+
+
+class _AdjointLinearOperator(LinearOperator):
+    def __init__(self, op):
+        super().__init__(op.dtype, op.shape[::-1])
+        self.op = op
+
+    def _matvec(self, x):
+        return self.op.rmatvec(x)
+
+    def _rmatvec(self, x):
+        return self.op.matvec(x)
+
+    def _matmat(self, x):
+        return self.op.rmatmat(x)
+
+    def _rmatmat(self, x):
+        return self.op.matmat(x)
+
+    def _adjoint(self):
+        return self.op
+
+
+class _AdjointMatrixOperator(_AdjointLinearOperator):
+    def _adjoint(self):
+        return MatrixLinearOperator(self.op.A)
+
+
+class _TransposedLinearOperator(LinearOperator):
+    def __init__(self, op):
+        super().__init__(op.dtype, op.shape[::-1])
+        self.op = op
+
+    def _matvec(self, x):
+        return self.op.rmatvec(x.conj()).conj()
+
+    def _rmatvec(self, x):
+        return self.op.matvec(x.conj()).conj()
+
+
+class _ProductLinearOperator(LinearOperator):
+    def __init__(self, A, B):
+        if A.shape[1] != B.shape[0]:
+            raise ValueError(f"cannot multiply {A} and {B}: shape mismatch")
+        super().__init__(np.result_type(A.dtype, B.dtype), (A.shape[0], B.shape[1]))
+        self.args = (A, B)
+
+    def _matvec(self, x):
+        A, B = self.args
+        return A @ (B @ x)
+
+    _matmat = _matvec
+
+    def _adjoint(self):
+        A, B = self.args
+        return B.H @ A.H
+
+
+class _SumLinearOperator(LinearOperator):
+    def __init__(self, A, B):
+        if A.shape != B.shape:
+            raise ValueError(f"cannot add {A} and {B}: shape mismatch")
+        super().__init__(np.result_type(A.dtype, B.dtype), A.shape)
+        self.args = (A, B)
+
+    def _matvec(self, x):
+        A, B = self.args
+        return (A @ x) + (B @ x)
+
+    _matmat = _matvec
+
+    def _adjoint(self):
+        A, B = self.args
+        return A.H + B.H
+
+
+class _ScaledLinearOperator(LinearOperator):
+    def __init__(self, A, scale):
+        super().__init__(np.result_type(A.dtype, scale), A.shape)
+        self.args = (A, scale)
+
+    def _matvec(self, x):
+        A, scale = self.args
+        return (A @ x) * scale
+
+    _matmat = _matvec
+
+    def _adjoint(self):
+        A, scale = self.args
+        return A.H * np.conj(scale)
+
+
+def aslinearoperator(A):
+    """Return A as a LinearOperator, retaining an existing operator."""
+    if isinstance(A, LinearOperator):
+        return A
+    if issparse(A):
+        return MatrixLinearOperator(A)
+    if isinstance(A, np.ndarray) or hasattr(A, "toarray"):
+        return MatrixLinearOperator(np.atleast_2d(_dense(A)))
+    if hasattr(A, "shape") and hasattr(A, "matvec"):
+        return LinearOperator(A.shape, A.matvec, getattr(A, "rmatvec", None),
+                              getattr(A, "matmat", None), getattr(A, "dtype", None),
+                              getattr(A, "rmatmat", None))
+    raise TypeError("type not understood")
