@@ -9,6 +9,11 @@
   "owner": "symbolic limits",
   "reason": "Not a limit on size: the word is the mathematical limit."
  },
+ "engine/sym/tests/limits.rs :: no_wrong_leading_terms :: let got = sagebrush_sym::err::catch(|| to_string(&limit(&parse(e), \"x\", &at, dir))).ok(); #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
  "engine/sym/tests/limits.rs :: nothing_guessed :: let v = sagebrush_sym::err::catch(|| to_string(&limit(&parse(f), \"x\", &at, Dir::Both))); #0": {
   "class": "none",
   "owner": "symbolic limits",

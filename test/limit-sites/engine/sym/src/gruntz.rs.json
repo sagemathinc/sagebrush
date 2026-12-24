@@ -4,6 +4,11 @@
   "owner": "symbolic limits",
   "reason": "The nesting of limits inside limits; past it the method gives no answer and the older rules answer or refuse, never a wrong value."
  },
+ "engine/sym/src/gruntz.rs ::  :: const MAX_POWER: i64 = 64; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."
+ },
  "engine/sym/src/gruntz.rs ::  :: const MAX_SIZE: usize = 400; #0": {
   "class": "none",
   "owner": "symbolic limits",
@@ -28,6 +33,11 @@
   "class": "none",
   "owner": "symbolic limits",
   "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/gruntz.rs :: real_constants :: let high = matches!(&e.kind, Kind::Pow(b, p) if matches!(b.kind, Kind::Add(_)) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > MAX_POWER as f64)); #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."
  },
  "engine/sym/src/gruntz.rs :: series :: let y = sym(&fresh(\"__limit_y\", &free_symbols(e))); #0": {
   "class": "none",

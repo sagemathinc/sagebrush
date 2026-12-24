@@ -1,13 +1,18 @@
 {
- "engine/sym/src/limit.rs :: has_gamma :: const MAX_QUOTIENT: usize = 1500; #0": {
+ "engine/sym/src/limit.rs :: gamma_pole :: const MAX_QUOTIENT: usize = 1500; #0": {
   "class": "none",
   "owner": "symbolic limits",
-  "reason": "L'Hopital's rule on a quotient whose derivatives only grow: a clear refusal where it ran without end (sinh(x)/e^x)."
+  "reason": "The size of a quotient L'Hopital's rule goes on with; past it the limit is refused in words, where it had no end."
  },
  "engine/sym/src/limit.rs :: identity_rewrite_shape :: const MAX_SIZE: usize = 200; #0": {
   "class": "coverage",
   "owner": "symbolic calculus",
   "reason": "the limit of a sum whose terms have no limit apart: sin(u)^2 + cos(u)^2 = 1 is only tried in Sage's shape (a pair, bounded size, small powers); outside it the terms' own refusal stands, as before, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/limit.rs :: lim :: let Some(s) = sum_of_limits(ls) else { return fail(\"limit: the signs of infinite terms are not established\") }; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "A mathematical limit that is not established, refused in words."
  },
  "engine/sym/src/limit.rs :: powers_ok :: crate::simplify::size(e) <= MAX_SIZE && pythagorean_pair(v, Some(x)).is_some() && powers_ok(e, x) #0": {
   "class": "coverage",
@@ -24,9 +29,34 @@
   "owner": "symbolic limits",
   "reason": "L'Hopital's rule on a quotient whose derivatives only grow: a clear refusal where it ran without end (sinh(x)/e^x)."
  },
+ "engine/sym/src/limit.rs :: quotient_limit :: if let Some(l) = rest_limit(&q, x, a, dir) { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
  "engine/sym/src/limit.rs :: quotient_limit :: return fail(\"limit: L'Hopital's rule did not converge\"); #1": {
   "class": "none",
   "owner": "symbolic limits",
   "reason": "The refusal for a quotient whose derivatives only grow, in the words of the rule's other refusal."
+ },
+ "engine/sym/src/limit.rs :: rest_infinite :: let l = rest_limit(e, x, a, dir).or_else(|| { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/limit.rs :: rest_infinite :: sum_of_limits(ls) #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/limit.rs :: rest_limit :: fn rest_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> Option<Expr> { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/limit.rs :: sum_of_limits :: fn sum_of_limits(ls: Vec<Expr>) -> Option<Expr> { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
  }
 }

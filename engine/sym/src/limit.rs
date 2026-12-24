@@ -195,10 +195,53 @@ fn unbounded_part(e: &Expr, x: &str) -> Option<Expr> {
     (!rest.is_empty() && rest.len() < v.len()).then(|| add(rest))
 }
 
-/// Whether gamma or factorial of something in x is in e: at its poles neither
-/// substitution nor an expansion has a value.
+/// The limit of what is left of a real function near a real point (or +-oo)
+/// without its bounded terms, by the fastest varying part alone: L'Hopital's
+/// rule on it need not end.
+fn rest_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> Option<Expr> {
+    if !a.is_infinite() && !crate::domain::real_const(a) {
+        return None;
+    }
+    crate::gruntz::gruntz(e, x, a, dir)
+}
+
+/// The infinity a sum tends to, by the fastest varying part or as the sum of
+/// its terms' limits.
+fn rest_infinite(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> Option<Expr> {
+    let l = rest_limit(e, x, a, dir).or_else(|| {
+        let terms = if let Kind::Add(v) = &e.kind { v.clone() } else { vec![e.clone()] };
+        let ls = terms.iter().map(|t| lim(t, x, a, dir, depth + 1).ok().map(settle)).collect::<Option<Vec<_>>>()?;
+        sum_of_limits(ls)
+    })?;
+    (l.is_const(Const::Infinity) || l.is_const(Const::MinusInfinity)).then_some(l)
+}
+
+/// The sum of limits, None for an infinity of unknown sign (b*oo) beside
+/// another one, which would take its place.
+fn sum_of_limits(ls: Vec<Expr>) -> Option<Expr> {
+    let inf = ls.iter().filter(|l| has_infinity(l)).count();
+    let open = ls.iter().any(|l| has_infinity(l) && !l.is_infinite());
+    (inf < 2 || !open).then(|| add(ls))
+}
+
+/// Whether gamma or factorial of something in x is in e.
 fn has_gamma(e: &Expr, x: &str) -> bool {
     matches!(&e.kind, Kind::Fun(Fun::Gamma | Fun::Factorial, a) if depends(&a[0], x)) || e.children().iter().any(|c| has_gamma(c, x))
+}
+
+/// Whether e has gamma or factorial at one of its poles at a, or where that
+/// is not certain: there neither substitution nor an expansion has a value.
+fn gamma_pole(e: &Expr, x: &str, a: &Expr) -> bool {
+    if let Kind::Fun(g @ (Fun::Gamma | Fun::Factorial), u) = &e.kind {
+        if depends(&u[0], x) && is_finite_value(a) {
+            let at = crate::eval::to_f64(&crate::simplify::simplify_full(&subs(&u[0], &[(sym(x), a.clone())])));
+            let at = at.map(|v| if *g == Fun::Factorial { v + 1.0 } else { v });
+            if at.is_none_or(|v| v < 0.5 && (v - v.round()).abs() < 1e-6) {
+                return true;
+            }
+        }
+    }
+    e.children().iter().any(|c| gamma_pole(c, x, a))
 }
 
 /// The nodes of a quotient L'Hopital's rule goes on with.
@@ -404,7 +447,7 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
         return Ok(e.clone());
     }
     // (gamma at a pole, before anything substitutes there)
-    if depth == 0 && has_gamma(e, x) {
+    if depth == 0 && gamma_pole(e, x, a) {
         if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
             return Ok(v);
         }
@@ -412,6 +455,12 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     // 1. continuity: plug in (finite points)
     if is_finite_value(a) {
         if let Some(v) = continuous_value(e, x, a) {
+            return Ok(v);
+        }
+    }
+    // (gamma off its poles, before a power series, whose gamma terms grow fast)
+    if depth == 0 && has_gamma(e, x) {
+        if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
             return Ok(v);
         }
     }
@@ -486,11 +535,11 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
             let mut ls = vec![];
             for t in v {
                 match lim(t, x, a, dir, depth + 1) {
-                    Ok(l) => ls.push(l),
+                    Ok(l) => ls.push(settle(l)),
                     Err(err) => {
                         // x + sin(x): what is left of bounded terms decides,
                         // when it is infinite
-                        if let Some(l) = unbounded_part(e, x).and_then(|u| lim(&u, x, a, dir, depth + 1).ok()) {
+                        if let Some(l) = unbounded_part(e, x).filter(|_| a.is_infinite() || crate::domain::real_const(a)).and_then(|u| rest_infinite(&u, x, a, dir, depth)) {
                             if l.is_const(Const::Infinity) || l.is_const(Const::MinusInfinity) {
                                 return Ok(l);
                             }
@@ -510,7 +559,9 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
                     }
                 }
             }
-            let s = add(ls);
+            let Some(s) = sum_of_limits(ls).or_else(|| rest_limit(&unbounded_part(e, x)?, x, a, dir)) else {
+                return fail("limit: the signs of infinite terms are not established");
+            };
             if !s.is_const(Const::Undefined) {
                 return Ok(s);
             }
@@ -596,6 +647,24 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
         _ => {}
     }
     fail(format!("limit of {} not found", crate::to_string(e)))
+}
+
+/// An infinity times constants of certain sign (-2*oo/pi) as the signed
+/// infinity it is: beside another one, a sum would lose its sign.
+fn settle(l: Expr) -> Expr {
+    let Kind::Mul(v) = &l.kind else { return l };
+    let (inf, rest): (Vec<&Expr>, Vec<&Expr>) = v.iter().partition(|f| f.is_const(Const::Infinity) || f.is_const(Const::MinusInfinity));
+    if inf.is_empty() {
+        return l;
+    }
+    let mut s = if inf.iter().filter(|f| f.is_const(Const::MinusInfinity)).count() % 2 == 0 { 1 } else { -1 };
+    for f in rest {
+        match crate::domain::const_sign(f) {
+            Some(t) if t != 0 => s *= t,
+            _ => return l,
+        }
+    }
+    if s > 0 { infinity() } else { constant(Const::MinusInfinity) }
 }
 
 /// e = C x^p log(x)^q e^(r(x)) (r a polynomial without constant term):
@@ -818,11 +887,11 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
     if depth > 40 {
         return fail("limit: L'Hopital's rule did not converge");
     }
-    let ld = lim(d, x, a, dir, depth + 1)?;
+    let ld = settle(lim(d, x, a, dir, depth + 1)?);
     if ld.is_infinite() && bounded(n, x) {
         return Ok(zero());
     }
-    let ln = lim(n, x, a, dir, depth + 1)?;
+    let ln = settle(lim(n, x, a, dir, depth + 1)?);
     let zero_zero = ln.is_zero() && ld.is_zero();
     let inf_inf = ln.is_infinite() && ld.is_infinite();
     // a limit that is 0 without being written 0 (sin(1)^2 + cos(1)^2 - 1) is
@@ -842,7 +911,7 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
         if ld.is_infinite() {
             return Ok(zero());
         }
-        return Ok(div(&ln, &ld));
+        return Ok(settle(div(&ln, &ld)));
     }
     // (x + sin(x))/x: bounded terms beside an infinite denominator, or in it,
     // change nothing: n/d = (n0 + b)/(d0 + c) with b/d0 and c/d0 -> 0
@@ -850,7 +919,10 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
     if inf_inf && real_near(n, x, a, dir) && real_near(d, x, a, dir) {
         let (n0, d0) = (unbounded_part(n, x), unbounded_part(d, x));
         if n0.is_some() || d0.is_some() {
-            return lim(&div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone())), x, a, dir, depth + 1);
+            let q = div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone()));
+            if let Some(l) = rest_limit(&q, x, a, dir) {
+                return Ok(l);
+            }
         }
     }
     let dn = simplify_rational(&diff(n, x));

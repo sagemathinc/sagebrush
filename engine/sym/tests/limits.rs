@@ -52,6 +52,14 @@ fn by_the_fastest_part() {
         asinh(x) + log(-x); -oo; ; -log(2)
         atanh(x)/log(1 - x); 1; -; -1/2
         x + sin(x); oo; ; +Infinity
+        (x*sqrt(x + 1) + sin(x))/exp(x); oo; ; 0
+        2*b + 3*sin(x) - x*sqrt((x - 4)^2); oo; ; -Infinity
+        3*b*x + 2*exp(x) + erf(x); oo; ; +Infinity
+        x/(tanh(x) + 1 - gamma(1 + x)); 0; +; 1/(euler_gamma + 1)
+        (sinh(x) + sin(x))/exp(x); oo; ; 1/2
+        (exp(x) + sin(x))/(sinh(x) + cos(x)); oo; ; 2
+        gamma(1 + x)*exp((1 + x)^10000); 0; ; e
+        gamma(1 + x)*exp((1 + x)^500); 0; ; e
         (x + sin(x))/(x - sin(x)); oo; ; 1
         sqrt(x^2)/x; 0; -; -1
         sqrt(x^2 + x^3)/x; 0; -; -1
@@ -99,5 +107,28 @@ fn nothing_guessed() {
         let at = if at == "oo" { infinity() } else { parse(at) };
         let v = sagebrush_sym::err::catch(|| to_string(&limit(&parse(f), "x", &at, Dir::Both)));
         assert!(v.is_err() || v.as_deref().ok() == Some("NaN"), "{}: {:?}", f, v);
+    }
+}
+
+/// What the method must not decide, or decide otherwise (Sage 10.10's values):
+/// a coefficient that is 0 for x > 4 alone, a constant that is I pi, a bounded
+/// term with a pole at a complex point, infinities of two signs. A refusal is right too.
+#[test]
+fn no_wrong_leading_terms() {
+    sagebrush_sym::err::install_quiet_hook();
+    for (e, a, dir, want) in [
+        ("exp(-x)/(sqrt((x - 4)^2) - x + 4 + exp(-x))", "oo", Dir::Both, "1"),
+        ("exp(-x)/(sqrt((x - 4)^2) - x + 4 + exp(-2*x))", "oo", Dir::Both, "+Infinity"),
+        ("exp(-x)/(log((x - 4)^2) - 2*log(x - 4) + exp(-x))", "oo", Dir::Both, "1"),
+        ("atan(x + log(-2) - log(2)) - atan(-x + log(-2) - log(2))", "0", Dir::Plus, "pi"),
+        ("atan(x + log(-2) - log(2)) - atan(-x + log(-2) - log(2))", "0", Dir::Minus, "-pi"),
+        ("2^x/(-atan(x)) + (x + 2*sin(x)^2)/sqrt(x)", "oo", Dir::Both, "-Infinity"),
+        ("(2^x - tanh(x))/(-atan(x)) + (sqrt((x - 4)^2) + 2*sin(x)^2)/sqrt(x)", "oo", Dir::Both, "-Infinity"),
+        ("1/(x - I*pi/2) - 2*tanh(x) + sin(tanh(x))", "I*pi/2", Dir::Plus, "-Infinity"),
+    ] {
+        let at = if a == "oo" { infinity() } else { parse(a) };
+        let got = sagebrush_sym::err::catch(|| to_string(&limit(&parse(e), "x", &at, dir))).ok();
+        assert!(got.is_none() || got.as_deref() == Some(want), "{} at {}: {:?}, not {}", e, a, got, want);
+        println!("{} at {}: {:?}", e, a, got);
     }
 }

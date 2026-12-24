@@ -27,6 +27,8 @@ const MAX_STEPS: u32 = 20_000;
 const MAX_SIZE: usize = 400;
 /// The terms kept of an expansion, more where the leading ones cancel.
 const TERMS: [usize; 4] = [2, 4, 7, 11];
+/// The highest power of a sum handled.
+const MAX_POWER: i64 = 64;
 /// The nesting of limits inside limits.
 const MAX_DEPTH: u32 = 40;
 
@@ -85,6 +87,16 @@ fn admissible(e: &Expr) -> bool {
         Kind::Rel(..) => true,
         _ => false,
     })
+}
+
+/// Whether every constant in e is certainly real (log(-2) - log(2) is I pi), a parameter apart, and no sum has a
+/// power so high that expanding it is out of the question.
+fn real_constants(e: &Expr) -> bool {
+    if free_symbols(e).is_empty() {
+        return crate::domain::real_const(e);
+    }
+    let high = matches!(&e.kind, Kind::Pow(b, p) if matches!(b.kind, Kind::Add(_)) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > MAX_POWER as f64));
+    !high && e.children().iter().all(real_constants)
 }
 
 /// A constant's sign, 0 when it simplifies to 0.
@@ -426,13 +438,35 @@ impl G {
     }
 
     /// Whether a coefficient, not simplified to 0, is certainly not the zero
-    /// function: its value at one point of a few, enclosed, is not 0.
-    fn nonzero(&self, c: &Expr) -> bool {
+    /// function near +oo: it keeps a sign there, or, for a function analytic
+    /// for all x > 0, its value at one point of a few, enclosed, is not 0.
+    /// (sqrt((x - 4)^2) - x + 4 is 0 for x > 4 alone.)
+    fn nonzero(&mut self, c: &Expr) -> bool {
         if !self.dep(c) {
             return crate::domain::certified_nonzero(c) || self.generic(c);
         }
+        if matches!(self.sign(c), Ok(Some(1 | -1))) {
+            return true;
+        }
+        if !self.analytic(c) {
+            return false;
+        }
         let x = sym(&self.x);
         [rat(29, 2), rat(301, 7), int(3), int(1009)].iter().any(|v| crate::domain::certified_nonzero(&subs(c, &[(x.clone(), v.clone())])))
+    }
+
+    /// By its form, analytic (or with poles) for all x > 0: logarithms and
+    /// fractional powers of x alone, and functions without cuts.
+    fn analytic(&self, e: &Expr) -> bool {
+        let x = |u: &Expr| u.as_sym() == Some(&self.x);
+        let ok = match &e.kind {
+            Kind::Num(_) | Kind::Const(_) | Kind::Sym(_) | Kind::Add(_) | Kind::Mul(_) => true,
+            Kind::Pow(b, p) => b.is_const(Const::E) || x(b) || !self.dep(b) || p.as_i64().is_some(),
+            Kind::Fun(Fun::Log, a) => x(&a[0]),
+            Kind::Fun(Fun::Sin | Fun::Cos | Fun::Erf | Fun::Atan, _) => true,
+            _ => false,
+        };
+        !self.dep(e) || ok && e.children().iter().all(|c| self.analytic(c))
     }
 
     /// The leading term's exponent and coefficient, certified to be one.
@@ -686,7 +720,7 @@ fn one_sided(e: &Expr, x: &str, a: &Expr, dir: Dir) -> Option<Expr> {
 /// establish it. Different limits from the two sides: Undefined, or the
 /// unsigned infinity when both are infinite.
 pub fn gruntz(e: &Expr, x: &str, a: &Expr, dir: Dir) -> Option<Expr> {
-    if !admissible(e) || a.is_const(Const::UnsignedInfinity) || a.is_const(Const::Undefined) || !is_inf(a) && !admissible(a) {
+    if !admissible(e) || !real_constants(e) || !is_inf(a) && !real_constants(a) || a.is_const(Const::UnsignedInfinity) || a.is_const(Const::Undefined) || !is_inf(a) && !admissible(a) {
         return None;
     }
     if is_inf(a) || dir != Dir::Both {
