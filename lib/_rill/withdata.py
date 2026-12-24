@@ -154,7 +154,7 @@ def _own_expression(sess, expr, data, what):
 class _DataScope:
     """scope, a data argument's values, as the innermost scope while its expression runs.  A callback's (alone) is
     enclosed by the global environment, as lapply's own frame is: with(batch, sapply(frames, with, sum(x > cutoff)))
-    finds the global cutoff, never batch's (R 4.5.3), nor a model's data (rill-tests/env/test_10.R).  The depth of the
+    finds the global cutoff, never batch's (R 4.5.3), nor a model's data (rill-tests/env/test_12.R).  The depth of the
     evaluations kept with the scope: a warning inside names no call that with() stands in (warning_call)."""
     __slots__ = ("sess", "scope", "alone", "held")
 

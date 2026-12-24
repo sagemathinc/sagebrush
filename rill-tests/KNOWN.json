@@ -1400,7 +1400,7 @@
    "reason": "zapsmall() of a data frame: refused (B)",
    "sha256": "23b6ec0659b081ff62dc50ac81b29aa496f7b1b0f4ba77146a6b23218d8e7df2"
   },
-  "rill-tests/env/test_10.R#with-an-element-named-like-syntax": {
+  "rill-tests/env/test_12.R#with-an-element-named-like-syntax": {
    "class": "not-implemented",
    "reason": "with() of data with a function named like syntax: refused (B)",
    "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
