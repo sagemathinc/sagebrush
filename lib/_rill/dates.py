@@ -697,14 +697,16 @@ def _plain(sess, run, op, x, y=None):
     """An operator's value on plain operands inside one of R's methods.  R names its own code's call in the errors and
     warnings raised there; Rill gives the message alone ("Error: ..."), so they lose their call here."""
     inner = Lang(sym(op), [(None, sym("e1")), (None, sym("e2"))][:1 if y is None else 2])
-    before = len(sess.warnings)
-    try:
-        return run(sess, inner, [(None, v) for v in (x, y) if v is not None])
-    except RError as err:
-        err.call, err.frames, err.bare = None, None, True
-        raise
-    finally:
-        sess.warnings[before:] = [(None if c is inner else c, m) for c, m in sess.warnings[before:]]
+    from .errors import signalled_after
+    with signalled_after(sess):
+        before = len(sess.warnings)
+        try:
+            return run(sess, inner, [(None, v) for v in (x, y) if v is not None])
+        except RError as err:
+            err.call, err.frames, err.bare = None, None, True
+            raise
+        finally:
+            sess.warnings[before:] = [(None if c is inner else c, m) for c, m in sess.warnings[before:]]
 
 
 def _unit(x):
@@ -1085,14 +1087,16 @@ def format_duration(sess, call, args):
     (R 4.5.3: format(c(1.5, 10) * d) is "1.5 days" "10.0 days")."""
     x = _arg(args, "x")
     unit = _unit(x)
-    before = len(sess.warnings)
-    try:
-        out = strings._format(sess, call, [(name, bare(v) if name == "x" else v) for name, v in args])
-    except RError as err:
-        err.call, err.frames, err.bare = None, None, True
-        raise
-    finally:
-        sess.warnings[before:] = [(None if c is call else c, m) for c, m in sess.warnings[before:]]
+    from .errors import signalled_after
+    with signalled_after(sess):
+        before = len(sess.warnings)
+        try:
+            out = strings._format(sess, call, [(name, bare(v) if name == "x" else v) for name, v in args])
+        except RError as err:
+            err.call, err.frames, err.bare = None, None, True
+            raise
+        finally:
+            sess.warnings[before:] = [(None if c is call else c, m) for c, m in sess.warnings[before:]]
     with mem.reserve(len(out.data), "character", extra_bytes=len(out.data) * (len(unit) + 1)):
         return RVector("character", [e + " " + unit for e in out.data], out.attrs)
 
@@ -1255,12 +1259,14 @@ def summary(sess, call, args, which):
             out = _sum(sess, call, vals)
         else:
             drop = truth(na_rm)
-            before = len(sess.warnings)
             nothing = all(drop and vecops._is_na(e) for _, v in vals[:-1] for e in v.data)
-            out = _extreme(sess, call, vals, which)
-            if nothing:
-                # (R's warning for no values names a call of its own code: only the message here)
-                sess.warnings[before:] = [(None if c is call else c, m) for c, m in sess.warnings[before:]]
+            from .errors import signalled_after
+            with signalled_after(sess):
+                before = len(sess.warnings)
+                out = _extreme(sess, call, vals, which)
+                if nothing:
+                    # (R's warning for no values names a call of its own code: only the message here)
+                    sess.warnings[before:] = [(None if c is call else c, m) for c, m in sess.warnings[before:]]
         return _duration(out, unit.data[0])
 
 
