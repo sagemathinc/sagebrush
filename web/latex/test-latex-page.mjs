@@ -4613,7 +4613,7 @@ open('made.txt', 'w').write('x')
   fails.push("threw: " + (e?.stack ?? e));
 } finally {
   ws.close(); chrome.kill(); server.kill();
-  await sleep(300); rmSync(profile, { recursive: true, force: true });
+  await sleep(300); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 // (a part that ran less than it should fails: a wrong ci header, a skipped block or a moved cut can't go green. The
 //  floors are under today's counts (part 1 114, part 2 255 with the page-errors check); a section moved across the cut
