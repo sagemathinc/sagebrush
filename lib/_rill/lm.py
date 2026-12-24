@@ -331,9 +331,9 @@ def _explained(fitted, resid, rank, df, intercept):
     the difference by up to 2 |e| sqrt(RSS), which for a small R^2 is far more and can turn it negative.
 
     The adjusted R^2 puts unbiased estimates of the two variances in place of the sums: 1 - (RSS / df) / (TSS / (n - 1)),
-    n without an intercept; NaN, 0 / 0, with df = 0 and residuals of 0 (explained-saturated in
-    rill-tests/lm/test_10.R).  F is the ratio of the mean squares ESS / (rank - 1)
-    (rank without an intercept) and RSS / df."""
+    n without an intercept.  F is the ratio of the mean squares ESS / (rank - 1) (rank without an intercept) and
+    RSS / df.  With df = 0 there are as many coefficients as observations, so qr.residuals() is exactly 0 and both are
+    0 / 0, NaN (explained-saturated in rill-tests/lm/test_10.R)."""
     if not all(map(math.isfinite, fitted)) or not all(map(math.isfinite, resid)):
         raise NotSupported("summary() of a fit with values beyond double precision")
     ess, a = _exact_squares(fitted, intercept)
@@ -384,11 +384,8 @@ def summary_lm(sess, obj, call=None):
             pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
         f = fit.data
         numdf = rank - (1 if intercept else 0)
-        # (without predictors both R squared are 0 and there is no F: lm/test_4.R, alone-r2; without residual degrees of
-        # freedom the adjusted one and F are NaN, whatever the residuals' rounding: lm/test_10.R, explained-saturated)
+        # (without predictors both R squared are 0 and there is no F: lm/test_4.R, alone-r2)
         r2, adj, fstat = _explained(f, resid.data, rank, rdf, 1 if intercept else 0) if numdf else (0.0, 0.0, None)
-        if numdf and not rdf:
-            adj = fstat = math.nan
         if rdf:
             from .stats import _var
             from .summary import _ld_mean
