@@ -49,3 +49,21 @@ for (u in list(quote(foo()), quote(complete.obsx()), quote(Complete()), quote(c(
                quote(complete.obs(1)), quote(c(...)), quote((c)), quote(-c), list(quote(c())), "c()", as.name("c()"))) {
   R(cor(x, y, use = u)); R(cov(x, y, use = u)); R(var(stop("x"), na.rm = stop("rm"), use = u))
 }
+#-- sd-frame-one-row
+sd(data.frame(a = 1, b = 3))
+R <- function(e) cat(tryCatch(format(e, digits = 4), error = function(e) conditionMessage(e)), "\n")
+for (d in list(data.frame(a = 1), data.frame(a = 1, b = NA, c = 4), data.frame(a = "2", b = TRUE), data.frame(a = factor("b", levels = c("a", "b")), b = 5), data.frame(a = as.Date("2020-01-01"), b = 2), data.frame(a = Inf, b = 2), cars[1, ], iris[1, ], mtcars[1, ])) {
+  R(sd(d)); R(sd(d, TRUE)); R(sd(na.rm = TRUE, x = d)); R(sd(na.rm = FALSE, d))
+}
+sapply(list(cars[1, ], mtcars[2, ]), sd)
+#-- sd-frame-text
+sd(data.frame(a = "x", b = 1))
+sd(data.frame(a = "x", b = "y", c = 1, d = 4), na.rm = TRUE)
+#-- sd-frame-empty
+for (d in list(data.frame(), data.frame(a = numeric(0)), data.frame(a = numeric(0), b = character(0)), data.frame(row.names = 1:3), cars[0, ], cars[, 0])) cat(sd(d), sd(d, na.rm = TRUE), sd(na.rm = TRUE, x = d), "\n")
+#-- sd-frame-error
+R <- function(e) cat(tryCatch(format(e, digits = 4), error = function(e) conditionMessage(e)), "\n")
+for (d in list(data.frame(a = 1:2), data.frame(a = 1:2, b = 3:4), data.frame(a = c("x", NA)), cars, iris)) { R(sd(d)); R(sd(d, TRUE)); R(sd(na.rm = TRUE, x = d)); R(sd(na.rm = FALSE, d)) }
+tryCatch(sd(na.rm = TRUE, x = data.frame(a = 1:2)), error = function(e) 42)
+R(sd(data.frame(a = 1:2), NA)); R(sd(na.rm = NA, x = data.frame(a = 1, b = 3))); R(sd(na.rm = stop("rm"), x = cars))
+sd(na.rm = TRUE, x = cars)

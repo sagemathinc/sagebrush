@@ -1283,12 +1283,27 @@ cor = _cor_cov(True)
 cov = _cor_cov(False)
 
 
+def _sd_of_frame(sess, x, na_rm):
+    """sd() of a data frame: of one row, its values' as numbers, a factor's its code; without a row or a column NA; any
+    other is R's error (R 4.5.3: stats/test_27.R, sd-frame-one-row, sd-frame-empty and sd-frame-error)."""
+    if _shape(x)[0] < 2 and any(isinstance(c, RList) for c in x.data):
+        raise NotSupported("sd() of a data frame with a column of lists or columns")
+    if any(len(c.data) > 1 for c in x.data):
+        raise plain_error("'list' object cannot be coerced to type 'double'")
+    n = len(x.data)
+    with mem.reserve(1, "double", (n, "double"), extra_bytes=n * INTEGER_BYTES):
+        vals = [v for c in x.data for v in _as_double(sess, c, PLAIN)]
+        return RVector("double", [_of_one_vector(vals, na_rm, column_sd)])
+
+
 def sd(sess, call, args):
     na_rm = _na_rm(args)
     _need_x(sess, call, args, "sd")
     x = _arg(args, "x")
     if x is NULL:
         x = RVector("double", [])
+    if _is_frame(x):
+        return _sd_of_frame(sess, x, na_rm)
     if not isinstance(x, (RVector, RList)) or isinstance(x, RList) and x.attrs and set(x.attrs) - {"names"}:
         raise NotSupported("sd() of this kind of value")
     with mem.reserve(1, "double", (len(x.data), "double"), extra_bytes=len(x.data) * INTEGER_BYTES):

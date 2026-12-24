@@ -35,6 +35,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "invalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \n"
+  },
+  {
+   "id": "sd-frame-one-row",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.414214\nNA \nNA \nNA \nNA \nNA \n2.121 \n2.121 \nNA \n0.7071 \n0.7071 \n0.7071 \n0.7071 \n2.121 \n2.121 \n2.121 \n2.121 \n12912 \n12912 \n12912 \n12912 \nNaN \nNaN \nNaN \nNaN \n1.414 \n1.414 \n1.414 \n1.414 \n2.011 \n2.011 \n2.011 \n2.011 \n53.54 \n53.54 \n53.54 \n53.54 \n[1]  1.414214 53.512103\n"
+  },
+  {
+   "id": "sd-frame-text",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \nWarning messages:\n1: NAs introduced by coercion \n2: NAs introduced by coercion \n",
+   "stdout": "[1] NA\n[1] 2.12132\n"
+  },
+  {
+   "id": "sd-frame-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA NA NA \nNA NA NA \nNA NA NA \nNA NA NA \nNA NA NA \nNA NA NA \n"
+  },
+  {
+   "id": "sd-frame-error",
+   "status": 1,
+   "stderr": "Error: 'list' object cannot be coerced to type 'double'\nExecution halted\n",
+   "stdout": "'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n'list' object cannot be coerced to type 'double' \n[1] 42\nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nrm \n"
   }
  ],
  "file": "rill-tests/stats/test_27.R",
