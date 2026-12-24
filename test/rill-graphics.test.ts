@@ -270,7 +270,8 @@ titles = lambda size: [[i[1][0], i[2], round(out(i), 1), i[6], i[7]] for i in it
     'plot(1:3); title(main = "M", sub = "S", xlab = "X", ylab = "Y", cex.main = %s)' % size, "mtext")]
 columns = items('matplot(cbind(1:2, 2:1, 2:3), type = "o", col = c("red", "blue", "green"), lty = 1, pch = 0)', "xy")
 block = [out(items('plot(1:3); title(main = "%s")' % t, "mtext")[0]) for t in ("A", r"A\\nB", r"A\\nB\\nC")]
-wide = [graphics._drawn_ticks(*(items("plot(c(%s))" % w, "xy") and pages[-1].usr[2:])) for w in ("0, 1.2e308", "0, 3e307", "-4e307, 9e307")]
+# (to 14 digits: the last ones depend on how the steps are added up, in R's axTicks() too)
+wide = [[float("%.13e" % t) for t in graphics._drawn_ticks(*(items("plot(c(%s))" % w, "xy") and pages[-1].usr[2:]))] for w in ("0, 1.2e308", "0, 3e307", "-4e307, 9e307")]
 def above(before, size):
     # (the same, read from the page: from the frame's upper side to the text)
     svg = figures("%s; plot(1:3, main = 'UNIQ', cex.main = %s)" % (before, size))[-1][0]
