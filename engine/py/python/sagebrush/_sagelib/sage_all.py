@@ -19,70 +19,419 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
+    "AbelianGroup", "GL", "MatrixGroup", "Sp",
     # permutation groups (Sagebrush's engine)
-    "GroupAlgebra", "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
-    "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
-    "AffineSpace", "Curve",
-    # modular forms and elliptic curves (Sagebrush's engines)
-    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Gamma1", "Cusp", "DirichletGroup", "EllipticCurve", "EllipticCurve_from_j",
-    "Newforms", "newform_orbits",
-    # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)
+    "GroupAlgebra",
+    "PermutationGroup",
+    "PermutationGroupElement",
+    "SymmetricGroup",
+    "AlternatingGroup",
+    "CyclicPermutationGroup",
+    "DihedralGroup",
+    "MathieuGroup",
+    "PSL",
+    "PGL",
+    "ClassFunction",
+    "QuaternionGroup",
+    "DiCyclicGroup",
+    "KleinFourGroup",
+    "TransitiveGroup",
+    "TransitiveGroups",
+    "AffineSpace",
+    "Curve",
+    "ModularSymbols",
+    "ModularForms",
+    "CuspForms",
+    "Gamma0",
+    "Gamma1",
+    "Cusp",
+    "DirichletGroup",
+    "EllipticCurve",
+    "EllipticCurve_from_j",
+    "Newforms",
+    "newform_orbits",
     "HilbertModularForms",
-    # number fields, integer matrices (engine/classgroup)
-    "NumberField", "QuadraticField", "CyclotomicField",
-    # finite fields and Z/nZ
-    "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "ComplexDoubleElement", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
-    "Sandpile", "SandpileConfig", "SandpileDivisor", "sandpiles", "firing_graph", "parallel_firing_graph", "numerical_approx", "CartanType", "RootSystem", "DynkinDiagram", "WeylGroup", "WeylCharacterRing", "WeightRing", "branching_rule", "branching_rule_from_plethysm", "BranchingRule", "crystals", "Tableau", "Word", "CartanMatrix", "Polyhedron", "polytopes", "EuclideanSpace", "FiniteRankFreeModule", "rank", "dim", "MixedIntegerLinearProgram", "codes", "channels", "LinearCode", "lfsr_sequence", "lfsr_autocorrelation", "lfsr_connection_polynomial", "IndexedSequence", "AlphabeticStrings", "SubstitutionCryptosystem", "TranspositionCryptosystem", "random_vector", "ideal", "Ideal", "TermOrder", "GF", "FiniteField", "IntegerModRing", "Integers", "Zmod", "Mod", "mod", "primitive_root",
-    "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
-    "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
-    "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
-    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel", "transpose",
-    "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
-    "PolynomialRing", "Frac", "polygen", "parent", "copy", "deepcopy",
-    "is_pseudoprime", "next_probable_prime", "trial_division", "carmichael_lambda", "squarefree_part",
-    "radical", "CRT", "CRT_list", "quadratic_residues", "solve_mod", "rational_reconstruction", "hilbert_symbol",
-    "two_squares", "three_squares", "four_squares", "sum_of_k_squares", "lucas_number1", "lucas_number2",
-    "falling_factorial", "rising_factorial", "multinomial", "QuadraticForm",
-    "is_prime", "is_prime_power", "is_square", "is_squarefree", "next_prime", "previous_prime", "nth_prime",
-    "prime_range", "prime_powers", "primes", "primes_first_n", "prime_pi", "divisors", "number_of_divisors",
-    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
-    "prime_divisors", "prime_factors", "random_prime", "Primes", "randrange", "choice", "sample",
-    "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
-    "binomial", "factorial", "fibonacci", "catalan_number",
-    # enumerative combinatorics (lib/_sage_combinat.py)
-    "IntegerListsLex", "attrcall",
-    "Partition", "Partitions", "Compositions", "DisjointUnionEnumeratedSets", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
-    "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
-    "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
+    "NumberField",
+    "QuadraticField",
+    "CyclotomicField",
+    "QQbar",
+    "AA",
+    "RealField",
+    "ComplexField",
+    "RealIntervalField",
+    "RIF",
+    "RDF",
+    "CDF",
+    "ComplexDoubleElement",
+    "PowerSeriesRing",
+    "LaurentSeriesRing",
+    "O",
+    "Zp",
+    "Qp",
+    "ZpCR",
+    "QpCR",
+    "Graph",
+    "DiGraph",
+    "graphs",
+    "digraphs",
+    "true",
+    "false",
+    "Sandpile",
+    "SandpileConfig",
+    "SandpileDivisor",
+    "sandpiles",
+    "firing_graph",
+    "parallel_firing_graph",
+    "numerical_approx",
+    "CartanType",
+    "RootSystem",
+    "DynkinDiagram",
+    "WeylGroup",
+    "WeylCharacterRing",
+    "WeightRing",
+    "branching_rule",
+    "branching_rule_from_plethysm",
+    "BranchingRule",
+    "crystals",
+    "Tableau",
+    "Word",
+    "CartanMatrix",
+    "Polyhedron",
+    "polytopes",
+    "EuclideanSpace",
+    "FiniteRankFreeModule",
+    "rank",
+    "dim",
+    "MixedIntegerLinearProgram",
+    "codes",
+    "channels",
+    "LinearCode",
+    "lfsr_sequence",
+    "lfsr_autocorrelation",
+    "lfsr_connection_polynomial",
+    "IndexedSequence",
+    "AlphabeticStrings",
+    "SubstitutionCryptosystem",
+    "TranspositionCryptosystem",
+    "random_vector",
+    "ideal",
+    "Ideal",
+    "TermOrder",
+    "GF",
+    "FiniteField",
+    "IntegerModRing",
+    "Integers",
+    "Zmod",
+    "Mod",
+    "mod",
+    "primitive_root",
+    "conway_polynomial",
+    "Hom",
+    "VectorSpace",
+    "random_matrix",
+    "jacobian",
+    "RationalField",
+    "IntegerRing",
+    "randint",
+    "random",
+    "bernoulli",
+    "zeta",
+    "symbolic_sum",
+    "sum",
+    "assume",
+    "forget",
+    "assumptions",
+    "assuming",
+    "hue",
+    "norm",
+    "timeit",
+    "set_random_seed",
+    "initial_seed",
+    "matrix",
+    "Matrix",
+    "MatrixSpace",
+    "identity_matrix",
+    "zero_matrix",
+    "diagonal_matrix",
+    "CC",
+    "ComplexNumber",
+    "vector",
+    "block_matrix",
+    "block_diagonal_matrix",
+    "column_matrix",
+    "kernel",
+    "transpose",
+    "Rational",
+    "Integer",
+    "ZZ",
+    "QQ",
+    "RR",
+    "factor",
+    "Factorization",
+    "PolynomialRing",
+    "Frac",
+    "polygen",
+    "parent",
+    "copy",
+    "deepcopy",
+    "is_pseudoprime",
+    "next_probable_prime",
+    "trial_division",
+    "carmichael_lambda",
+    "squarefree_part",
+    "radical",
+    "CRT",
+    "CRT_list",
+    "quadratic_residues",
+    "solve_mod",
+    "rational_reconstruction",
+    "hilbert_symbol",
+    "two_squares",
+    "three_squares",
+    "four_squares",
+    "sum_of_k_squares",
+    "lucas_number1",
+    "lucas_number2",
+    "falling_factorial",
+    "rising_factorial",
+    "multinomial",
+    "QuadraticForm",
+    "is_prime",
+    "is_prime_power",
+    "is_square",
+    "is_squarefree",
+    "next_prime",
+    "previous_prime",
+    "nth_prime",
+    "prime_range",
+    "prime_powers",
+    "primes",
+    "primes_first_n",
+    "prime_pi",
+    "divisors",
+    "number_of_divisors",
+    "sigma",
+    "euler_phi",
+    "moebius",
+    "gcd",
+    "lcm",
+    "xgcd",
+    "inverse_mod",
+    "power_mod",
+    "crt",
+    "prime_divisors",
+    "prime_factors",
+    "random_prime",
+    "Primes",
+    "randrange",
+    "choice",
+    "sample",
+    "kronecker_symbol",
+    "kronecker",
+    "legendre_symbol",
+    "jacobi_symbol",
+    "binomial",
+    "factorial",
+    "fibonacci",
+    "catalan_number",
+    "IntegerListsLex",
+    "attrcall",
+    "Partition",
+    "Partitions",
+    "Compositions",
+    "DisjointUnionEnumeratedSets",
+    "Set",
+    "Subsets",
+    "Combinations",
+    "Permutation",
+    "Permutations",
+    "Poset",
+    "number_of_partitions",
+    "stirling_number1",
+    "stirling_number2",
+    "bell_number",
+    "tmp_filename",
+    "tmp_dir",
+    "isqrt",
+    "sqrt",
+    "srange",
+    "xsrange",
+    "prod",
+    "continued_fraction",
+    "numerator",
+    "denominator",
+    "valuation",
+    "digits",
+    "n",
+    "N",
+    "pi",
+    "e",
     # the language: [a..b], 1.5, f(x) = ...
-    "ellipsis_range", "ellipsis_iter", "RealNumber", "symbolic_expression",
+    "ellipsis_range",
+    "ellipsis_iter",
+    "RealNumber",
+    "symbolic_expression",
     # symbolic expressions (the Rust engine, engine/sym)
-    "var", "x", "SR", "I", "i", "oo", "infinity", "Infinity", "euler_gamma", "function",
-    "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos", "atan", "arcsin", "arccos", "arctan",
-    "arccot", "arcsec", "arccsc", "atan2", "arctan2", "sinh", "cosh", "tanh", "coth", "sech", "csch",
-    "arcsinh", "arccosh", "arctanh", "asinh", "acosh", "atanh", "exp", "log", "ln", "floor", "ceil",
-    "ceiling", "gamma", "erf", "sgn", "sign", "heaviside", "dirac_delta", "laplace", "inverse_laplace", "real", "imag", "real_part", "imag_part", "conjugate", "arg",
-    "psi", "log_gamma", "zetaderiv", "hurwitz_zeta", "beta", "erfc", "erfi", "erfinv", "exp_integral_e1", "Ei",
-    "exp_integral_ei", "dilog", "polylog", "lambert_w", "elliptic_kc", "elliptic_ec", "legendre_P", "gen_legendre_P",
-    "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral", "integral_numerical", "max_symbolic",
-    "desolve", "desolve_rk4",
-    "taylor", "limit", "lim", "solve", "expand",
-    "simplify", "find_root", "find_local_minimum", "find_local_maximum", "latex",
+    "var",
+    "x",
+    "SR",
+    "I",
+    "i",
+    "oo",
+    "infinity",
+    "Infinity",
+    "euler_gamma",
+    "function",
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "asin",
+    "acos",
+    "atan",
+    "arcsin",
+    "arccos",
+    "arctan",
+    "arccot",
+    "arcsec",
+    "arccsc",
+    "atan2",
+    "arctan2",
+    "sinh",
+    "cosh",
+    "tanh",
+    "coth",
+    "sech",
+    "csch",
+    "arcsinh",
+    "arccosh",
+    "arctanh",
+    "asinh",
+    "acosh",
+    "atanh",
+    "exp",
+    "log",
+    "ln",
+    "floor",
+    "ceil",
+    "ceiling",
+    "gamma",
+    "erf",
+    "sgn",
+    "sign",
+    "heaviside",
+    "dirac_delta",
+    "laplace",
+    "inverse_laplace",
+    "real",
+    "imag",
+    "real_part",
+    "imag_part",
+    "conjugate",
+    "arg",
+    "psi",
+    "log_gamma",
+    "zetaderiv",
+    "hurwitz_zeta",
+    "beta",
+    "erfc",
+    "erfi",
+    "erfinv",
+    "exp_integral_e1",
+    "Ei",
+    "exp_integral_ei",
+    "dilog",
+    "polylog",
+    "lambert_w",
+    "elliptic_kc",
+    "elliptic_ec",
+    "legendre_P",
+    "gen_legendre_P",
+    "diff",
+    "derivative",
+    "integrate",
+    "integral",
+    "integrate_steps",
+    "numerical_integral",
+    "integral_numerical",
+    "max_symbolic",
+    "desolve",
+    "desolve_rk4",
+    "taylor",
+    "limit",
+    "lim",
+    "solve",
+    "expand",
+    "simplify",
+    "find_root",
+    "find_local_minimum",
+    "find_local_maximum",
+    "latex",
     # tables (sage.misc.table)
     "table",
     "cached_function",
     "cached_method",
     # graphics
-    "Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "line", "line2d", "point",
-    "points", "point2d", "text", "polygon", "polygon2d", "circle", "disk", "arrow", "arrow2d",
-    "bar_chart", "show", "graphics_array", "animate", "Animation",
-    "Graphics3d", "plot3d", "parametric_plot3d", "implicit_plot3d", "spherical_plot3d",
-    "cylindrical_plot3d", "revolution_plot3d", "sphere", "point3d", "line3d", "text3d", "arrow3d",
-    "polygon3d", "plot_vector_field3d", "tetrahedron", "cube", "octahedron",
-    "dodecahedron", "icosahedron", "contour_plot", "density_plot", "implicit_plot",
-    "region_plot", "plot_vector_field", "plot_slope_field", "colormaps", "matrix_plot",
+    "Graphics",
+    "plot",
+    "parametric_plot",
+    "polar_plot",
+    "list_plot",
+    "line",
+    "line2d",
+    "point",
+    "points",
+    "point2d",
+    "text",
+    "polygon",
+    "polygon2d",
+    "circle",
+    "disk",
+    "arrow",
+    "arrow2d",
+    "bar_chart",
+    "show",
+    "graphics_array",
+    "animate",
+    "Animation",
+    "Graphics3d",
+    "plot3d",
+    "parametric_plot3d",
+    "implicit_plot3d",
+    "spherical_plot3d",
+    "cylindrical_plot3d",
+    "revolution_plot3d",
+    "sphere",
+    "point3d",
+    "line3d",
+    "text3d",
+    "arrow3d",
+    "polygon3d",
+    "plot_vector_field3d",
+    "tetrahedron",
+    "cube",
+    "octahedron",
+    "dodecahedron",
+    "icosahedron",
+    "contour_plot",
+    "density_plot",
+    "implicit_plot",
+    "region_plot",
+    "plot_vector_field",
+    "plot_slope_field",
+    "colormaps",
+    "matrix_plot",
     # interact
-    "search_doc", "interact", "slider", "range_slider", "selector", "checkbox", "input_box", "color_selector",
+    "search_doc",
+    "interact",
+    "slider",
+    "range_slider",
+    "selector",
+    "checkbox",
+    "input_box",
+    "color_selector",
     "text_control",
 ]
 
@@ -1433,11 +1782,23 @@ class Rational(_Fraction):
 
         EXAMPLES::
 
-            sage: (9/4).nth_root(2), (-8/27).nth_root(3)
-            (3/2, -2/3)
+            sage: (9/4).nth_root(2), (-8/27).nth_root(3), (4/9).nth_root(-2)
+            (3/2, -2/3, 3/2)
+            sage: (4/3).nth_root(2)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a perfect 2nd power
         """
-        a = Integer(self._numerator).nth_root(n)
-        b = Integer(self._denominator).nth_root(n)
+        n = int(n)
+        if n == 0:
+            raise ValueError("n cannot be zero")
+        if n < 0:
+            return Rational(1) / self.nth_root(-n)
+        a, exact = Integer(self._numerator).nth_root(n, truncate_mode=True)
+        b, exact2 = Integer(self._denominator).nth_root(n, truncate_mode=True)
+        if not (exact and exact2):
+            sfx = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+            raise ValueError("not a perfect %d%s power" % (n, sfx))
         return Rational._from_coprime_ints(int(a), int(b))
 
     def sqrt(self, prec=None, extend=True, all=False):
@@ -1652,6 +2013,26 @@ def _real_kind(x):
     if isinstance(x, float):
         return "float"
     return None
+
+
+def _inexact_number(x):
+    """Whether x is an element of RR, RealField(p), RDF, CC, ComplexField(p)
+    or CDF, or a Python or NumPy float or complex: an element of a field, where every
+    nonzero number is a unit, however integral its value."""
+    return isinstance(x, (float, complex)) or type(x).__name__ in (
+        "RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "_WideComplex", "ComplexDoubleElement") or (
+            _parents._numpy_kind(type(x)) in ("float", "complex"))
+
+
+def _unit_factorization(x):
+    """The factorization of x, an element of a real or complex field, as a
+    unit and no primes.  0, NaN and the infinities aren't units (u * ~u is
+    not 1), so they have none (Sage 10.10 returns NaN and the infinities as
+    units: design/sage-deviations.md)."""
+    if x == 0 or x.is_NaN() or x.is_infinity():
+        raise ArithmeticError("factorization of %s is not defined" % x)
+    from _sage_poly import PolyFactorization
+    return PolyFactorization([], x, field=True)
 
 
 def _real_qq(x):
@@ -1953,7 +2334,8 @@ def Integer(x=0, base=0):
     integral and a rational a whole number (Integer(3.5) and Integer(1/2)
     are TypeErrors: int() would truncate them); a string (or bytes) is read
     as Sage reads it, underscores and spaces ignored, in base 0 (a 0x, 0o or
-    0b prefix, else decimal) or a base from 2 to 36; None is 0.
+    0b prefix, else decimal) or a base from 2 to 36; None is 0.  A list or
+    tuple is read as digits, lowest first, in any base above 1.
 
     EXAMPLES::
 
@@ -1961,6 +2343,8 @@ def Integer(x=0, base=0):
         (7, 123456789012345678901234567890, 1180591620717411303424)
         sage: Integer('-0x1f'), Integer('ff', 16), Integer('1_000'), Integer(4/2), Integer(None)
         (-31, 255, 1000, 2, 0)
+        sage: Integer([1, 2, 3], 10), ZZ((1, 0, 1), 2)  # digits, lowest first
+        (321, 5)
         sage: Integer(3.5)
         Traceback (most recent call last):
         ...
@@ -1973,6 +2357,70 @@ def Integer(x=0, base=0):
     return _int_value(x, base)
 
 
+def _own_class(T):
+    """Whether T is a class of this library: defined in one of its modules, not a user's
+    class whose __module__ only looks like one."""
+    import sys as _sys
+    m = _sys.modules.get(T.__module__) if isinstance(T.__module__, str) else None
+    if m is None or not hasattr(m, T.__qualname__.split(".")[0]):
+        return False
+    def folder(f):
+        return str(f).replace("\\", "/").rpartition("/")[0]
+    here = _sys.modules[_own_class.__module__]
+    return (T.__module__.rpartition(".")[2].startswith(("_sage", "sage_"))
+            and folder(getattr(m, "__file__", "")) == folder(getattr(here, "__file__", "")))
+
+
+def _own_sequence(T):
+    """Whether T is, or extends, one of this library's list and tuple classes that aren't lists in Sage (vectors,
+    factorizations, continued fractions, ...)."""
+    return any(issubclass(C, (list, tuple)) and C.__name__ not in ("_Sequence", "_Basis") and _own_class(C)
+               for C in T.__mro__ if C is not list and C is not tuple)
+
+
+def _digit(d):
+    """A digit, or a base, as Sage's ZZ(d) converts it.  Stricter than ZZ(d) here, which also takes what int() reads:
+    a Decimal, a Fraction, NumPy's other floats and arrays, and an object with only __int__ or __index__ are refused."""
+    T = type(d)
+    if T is int:
+        return d
+    if any(C.__module__ == "numpy" and C.__name__ in ("ndarray", "bool", "bool_", "float16", "float32", "longdouble", "complexfloating")
+           for C in T.__mro__) or not (d is None or hasattr(d, "_integer_")
+                                       or isinstance(d, (int, float, str, bytes, _sage_ff_mod().IntegerMod)) or _own_class(T)):
+        raise TypeError("unable to coerce %s to an integer" % T)
+    try:
+        n = ZZ(d)
+        if isinstance(n, int):
+            return n
+    except OverflowError:
+        if isinstance(d, float):
+            raise
+    raise TypeError("unable to coerce %s to an integer" % T)
+
+
+def _digit_base(base, T):
+    """The base of a list of digits: compared with 1 as it is, then converted, as Sage does."""
+    try:
+        above = bool(base > 1)
+    except TypeError:
+        # (a number of this library without an order, as Sage's p-adic numbers have)
+        if base is None or not _own_class(type(base)):
+            raise
+        above = _digit(base) > 1
+    if not above:
+        raise TypeError("unable to coerce %s to an integer" % T)
+    return _digit(base)
+
+
+def _from_digits(v, b):
+    """sum v[i] b^i (neighbours joined in pairs, so a long list isn't quadratic)."""
+    while len(v) > 1:
+        v = [v[i] + v[i + 1]*b if i + 1 < len(v) else v[i] for i in range(0, len(v), 2)]
+        if len(v) > 1:
+            b *= b
+    return v[0] if v else 0
+
+
 def _int_value(x=0, base=0):
     """Integer(x, base) as a Python int (also CPython's Integer class's)."""
     if type(x) is int:
@@ -1981,6 +2429,11 @@ def _int_value(x=0, base=0):
         x = x.decode()
     if isinstance(x, str):
         return _integer_from_str(x, _int_base(base))
+    if type(x) in (list, tuple) or isinstance(x, (list, tuple)) and not hasattr(x, "_integer_") and not _own_sequence(type(x)):
+        # (the digits, lowest first, read by index, as Sage does)
+        b = base if type(base) is int and base > 1 else _digit_base(base, type(x))
+        items = x if type(x) in (list, tuple) else (x[i] for i in range(len(x)))
+        return _from_digits([d if type(d) is int else _digit(d) for d in items], b)
     if x is None:
         return 0
     if isinstance(x, bool):
@@ -1999,6 +2452,11 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if hasattr(x, "_integer_"):
+        n = x._integer_(ZZ)
+        if not isinstance(n, int):
+            raise TypeError("Cannot convert %s to sage.rings.integer.Integer" % type(n).__name__)
+        return n
     if __import__("_sage_real")._is_algebraic(x):
         # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
         if x._is_rational() and x._q().denominator == 1:
@@ -2011,7 +2469,8 @@ def _int_value(x=0, base=0):
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
-    if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
+    # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
+    if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
             return int(x)
         except TypeError:
@@ -2236,7 +2695,8 @@ def numerator(x):
         sage: numerator(6/4), numerator(5)
         (3, 5)
     """
-    return x.numerator
+    r = x.numerator
+    return r() if callable(r) else r
 
 
 def denominator(x):
@@ -2247,7 +2707,8 @@ def denominator(x):
         sage: denominator(6/4), denominator(5)
         (2, 1)
     """
-    return x.denominator
+    r = x.denominator
+    return r() if callable(r) else r
 
 
 def n(x, prec=None, digits=None, algorithm=None):
@@ -2838,6 +3299,8 @@ def prime_divisors(n):
         sage: prime_divisors(360), prime_factors(-12), prime_factors(1)
         ([2, 3, 5], [2, 3], [])
     """
+    if _inexact_number(n):
+        return [q for q, _ in factor(n)]  # (a unit's: none)
     n = abs(Integer(n))
     return [] if n == 1 else [Integer(q) for q, _ in factor(n)]
 
@@ -2845,17 +3308,19 @@ def prime_divisors(n):
 prime_factors = prime_divisors
 
 
-def _padic_left(a, b):
-    """a compared with b, a p-adic element (by its class, not its class's
-    name), with a on the left: -1, 0 or 1; None when b is no p-adic or a
-    is not its scalar.  (The p-adics are a class only once loaded.)"""
+def _scalar_cmp_left(a, b):
+    """Compare a scalar on the left of a number field or p-adic element.
+    Return None for ordinary reflected dispatch."""
+    nf = _sys_limit.modules.get("_sage_nf")
+    if nf is not None and isinstance(b, nf.NumberFieldElement):
+        return b._cmp_scalar_left(a)
     m = _sys_limit.modules.get("_sage_padic")
     if m is not None and type(b) is m.pAdicCappedRelativeElement:
         return b._cmp_scalar_left(a)
     return None
 
 
-def _padic_rational_cmp(name, op):
+def _scalar_rational_cmp(name, op):
     # a rational on the left of a p-adic comparison: Sage answers by the
     # operand order at unequal precisions, so the p-adic is asked with the
     # rational first (in pyjs an Integer is Python's int, and stays
@@ -2864,7 +3329,7 @@ def _padic_rational_cmp(name, op):
     base = getattr(Rational, name)
 
     def f(self, b):
-        c = _padic_left(self, b)
+        c = _scalar_cmp_left(self, b)
         if c is not None:
             return op(c, 0)
         return base(self, b)
@@ -2874,7 +3339,7 @@ def _padic_rational_cmp(name, op):
 
 import operator as _op_cmp
 for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cmp.gt), ("__ge__", _op_cmp.ge)):
-    setattr(Rational, _n, _padic_rational_cmp(_n, _o))
+    setattr(Rational, _n, _scalar_rational_cmp(_n, _o))
 del _n, _o
 
 class Primes:
@@ -3032,7 +3497,7 @@ def _is_real_number(p):
     return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
 
 
-class Factorization(list):
+class Factorization(_parents.FactorizationOrder, list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
     EXAMPLES::
@@ -3046,7 +3511,17 @@ class Factorization(list):
     """
     def __init__(self, pairs, unit=1):
         super().__init__(pairs)
-        self.unit = unit
+        self._unit = unit
+
+    def unit(self):
+        """The unit: 1 or -1, for an integer or a rational number.
+
+        EXAMPLES::
+
+            sage: factor(-12).unit(), factor(3/4).unit(), Factorization([(2, 3)], unit=-1).unit()
+            (-1, 1, -1)
+        """
+        return self._unit
 
     def _parts(self, show, power):
         """The printed unit and factors: show(p) is a factor's text, and
@@ -3069,8 +3544,8 @@ class Factorization(list):
             elif not real and any(c in s for c in "+- "):
                 s = "(%s)" % s
             parts.append(s)
-        unit = None if bool(self.unit == 1) else show(self.unit)
-        return unit, parts, real and _is_real_number(self.unit)
+        unit = None if bool(self._unit == 1) else show(self._unit)
+        return unit, parts, real and _is_real_number(self._unit)
 
     def __repr__(self):
         """The factorization, as Sage prints it.
@@ -3090,8 +3565,8 @@ class Factorization(list):
             ((-3)^2, (1/2)^3)
         """
         if not self:
-            return str(self.unit)
-        if len(self) == 1 and self[0][1] == 1 and bool(self.unit == 1):
+            return str(self._unit)
+        if len(self) == 1 and self[0][1] == 1 and bool(self._unit == 1):
             return str(self[0][0])
         unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
         if unit is not None:
@@ -3112,7 +3587,7 @@ class Factorization(list):
             (-x)^{2}
         """
         if not self:
-            return str(latex(self.unit))
+            return str(latex(self._unit))
         unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
         if unit is not None:
             parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
@@ -3137,7 +3612,7 @@ class Factorization(list):
             -360
         """
         # exact (rationally for negative exponents): never a float
-        v = self.unit
+        v = self._unit
         for p, e in self:
             v *= (QQ(p) ** e) if e < 0 else p ** e
         return v
@@ -3170,6 +3645,14 @@ def factor(n, proof=None, **kwds):
         sage: factor(x^4 - 1)
         (x - 1) * (x + 1) * (x^2 + 1)
 
+    A nonzero element of a field, such as RR, is a unit: it has no prime
+    factors, however integral its value (a Python float is taken in RDF)::
+
+        sage: F = factor(12.0); F, list(F), F.unit()
+        (12.0000000000000, [], 12.0000000000000)
+        sage: factor(float(12)), factor(CC(1, 2)), factor(ZZ(12.0))
+        (12.0, 1.00000000000000 + 2.00000000000000*I, 2^2 * 3)
+
     The agent API's call options (deadline=, work=, checkpoints) are refused
     before anything runs until this build has them
     (sagebrush.capabilities())::
@@ -3182,6 +3665,12 @@ def factor(n, proof=None, **kwds):
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
+    if not isinstance(n, int) and _inexact_number(n):
+        if not hasattr(n, "parent"):
+            from _sage_rdf import RDF, CDF
+            n = CDF(complex(n)) if "complex" in type(n).__name__ else RDF(float(n))
+        # (the integer algorithm's options are accepted and unused, as Sage's)
+        return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
@@ -3193,7 +3682,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit)
+        return Factorization(pairs, num.unit())
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
@@ -3207,8 +3696,13 @@ def factor(n, proof=None, **kwds):
     if n > 1 << 40:
         # the Rust engine (sagebrush.nf.factor_integer)
         from _sagebrush_lib import nf as _nfmod
+        k = 1
+        if 256 < n.bit_length() <= 1 << 13:
+            # (a perfect power b^k by b: the engine looks for the root of each cofactor anew)
+            from _sage_integer import perfect_power
+            n, k = (int(v) for v in perfect_power(n))
         for p, e in _nfmod.factor_integer(n):
-            out[p] = out.get(p, 0) + e
+            out[p] = out.get(p, 0) + e * k
     else:
         _factor_into(n, out)
     # every factor prime (BPSW; proven with proof=True): a composite is never reported as a prime
@@ -3243,6 +3737,12 @@ def divisors(n):
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
         return [n.parent()(1)]
+    elif _inexact_number(n):
+        # (likewise a unit of RR, CC, ...; Sage takes a Python float in RDF, whose elements have no divisors method)
+        if not hasattr(n, "parent"):
+            raise AttributeError("%r object has no attribute 'divisors'" % type(n).__name__)
+        factor(n)
+        return [n.parent()(1)]
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
     ds = [1]
@@ -3259,6 +3759,10 @@ def number_of_divisors(n):
         sage: number_of_divisors(28), number_of_divisors(2^10 * 3^5)
         (6, 66)
     """
+    if _inexact_number(n):
+        n = ZZ(n)  # (an integer or a TypeError, as Sage)
+    if n == 0:
+        raise ValueError("input must be nonzero")
     return prod(e + 1 for _, e in factor(n))
 
 
@@ -3279,6 +3783,8 @@ def sigma(n, k=1):
     # nothing larger than the result is formed: q^(e+1) could pass the integer
     # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
     # k raises as Sage does.  Any other input takes the sum as before)
+    if _inexact_number(n):
+        n = ZZ(n)  # (an integer or a TypeError, as Sage)
     if isinstance(n, (int, float)) and isinstance(k, int):
         try:
             m = int(n)
@@ -3309,6 +3815,32 @@ def euler_phi(n):
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
     """
+    if _inexact_number(n):
+        # (as Sage: 0 up to 0, 1 up to 2, and then PARI's eulerphi, which refuses a real number, 12.0 too; a Python
+        # complex has no order: a TypeError).  A complex number counts as its real part where it is real; Sage orders
+        # the others by their real parts, so its phi(i) is 1: design/sage-deviations.md
+        from _sage_numfun import PariError
+        numpy, kind = _parents._numpy_kind(type(n)), "REAL"
+        double = numpy or _real_kind(n) in ("rdf", "float") or type(n).__name__ == "ComplexDoubleElement"
+        if numpy:
+            from _sage_rdf import RDF, CDF
+            n = RDF(float(n)) if numpy == "float" else CDF(complex(n))
+            kind = "REAL" if numpy == "float" else "COMPLEX"
+        finite = True
+        if hasattr(n, "parent") and not _real_kind(n):
+            re, im = n.real(), n.imag()
+            if im != 0:  # (NaN too)
+                kind, finite = "COMPLEX", re - re == 0 and im - im == 0
+            n = re
+        if kind == "REAL" or numpy and finite and im == 0:
+            if n <= 2:
+                return Integer(0 if n <= 0 else 1)
+            finite = n - n == 0
+        if finite:
+            raise PariError("incorrect type in eulerphi (t_%s)" % kind)
+        if double:
+            raise PariError("overflow in dbltor [NaN or Infinity]")
+        raise ValueError("cannot convert NaN or infinity to Pari float")
     n = int(n)
     if n < 1:
         return 0
@@ -3326,7 +3858,7 @@ def moebius(n):
         sage: [moebius(n) for n in range(1, 13)]
         [1, -1, -1, 0, -1, 1, -1, 0, 0, 1, -1, 0]
     """
-    if n == 0:
+    if n == 0 and not _inexact_number(n):
         return 0
     f = factor(n)
     if any(e > 1 for _, e in f):
@@ -3364,6 +3896,12 @@ def is_squarefree(n):
         sage: is_squarefree(30), is_squarefree(12)
         (True, False)
     """
+    if _inexact_number(n):
+        # (a unit of its field is squarefree, 12.0 too; 0, NaN and the infinities aren't units)
+        try:
+            return not factor(n)
+        except ArithmeticError:
+            return False
     n = abs(int(n))
     if n == 0:
         return False

@@ -72,13 +72,12 @@ test("string, char and cellstr of datetimes, durations and calendar durations, i
   ]);
 });
 
-test("string of NaT or NaN and non-English locales are refused with a clear error", () => {
+test("string of NaT is a missing string, and non-English locales are refused with a clear error", () => {
   assert.deepEqual(lines([
-    "try, string([datetime(2020,6,1) NaT]), catch e, disp(e.message), end",
+    "s = string([datetime(2020,6,1) NaT]); disp(s), disp(s == s)",
     "try, string(datetime(2020,1,1),'dd MMM',\"fr_FR\"), catch e, disp(e.message), end",
   ].join("\n")), [
-    "string of a datetime array with NaT or NaN values (<missing> strings) is not supported in Sagebrush yet; char and "
-    + "cellstr show them as text.",
+    "\"01-Jun-2020\"    <missing>", "1   0",
     "Locale 'fr_FR' is not supported in Sagebrush: only English locales ('en_US', 'system').",
   ]);
 });
@@ -147,4 +146,22 @@ test("split of negative and NaN calendar durations", () => {
     "[y,m] = split(calmonths(-14),{'years','months'}); disp([y m]), [w,d] = split(caldays(-17),{'weeks','days'}); disp([w d])",
   ].join("\n"));
   assert.deepEqual(out.map((l) => l.split(/\s+/).map(Number)), [[-14, NaN, 14], [-3, NaN, 3], [0, NaN, -1.5], [-1, -2], [-2, -3]]);
+});
+
+test("a fraction of a second is read and kept before AM or PM, and beside a display format without one", () => {
+  assert.deepEqual(lines([
+    "t = datetime('12/25/2024 01:30:15.5 PM','Format','preserveinput'); disp(t), disp(t.Format), disp(isequal(t,datetime(char(t))))",
+    "t = datetime('25/12/2024 12:00:01.250 am','Format','preserveinput'); disp(t), disp([hour(t) second(t)])",
+    "t = datetime({'12/25/2024 01:30:15 PM','12/26/2024 01:30:15.25 PM'},'Format','preserveinput'); disp(char(t(1))), disp(char(t(2)))",
+    "t = datetime('12/25/2024 01:30:15 PM','Format','preserveinput'); disp(t.Format)",
+    "t = datetime('2024-12-25 13:30:15.5','Format','uuuu-MM-dd HH:mm:ss'); disp(t), disp(second(t))",
+    "t = datetime('12/25/2024 13:30:15.5','Format','MM/dd/uuuu HH:mm:ss'); disp(t), disp(second(t))",
+  ].join("\n")), [
+    "12/25/2024 01:30:15.5 PM", "MM/dd/uuuu hh:mm:ss.S a", "1",
+    "25/12/2024 12:00:01.250 AM", "0    1.2500",
+    "12/25/2024 01:30:15.00 PM", "12/26/2024 01:30:15.25 PM",
+    "MM/dd/uuuu hh:mm:ss a",
+    "2024-12-25 13:30:15", "15.5000",
+    "12/25/2024 13:30:15", "15.5000",
+  ]);
 });

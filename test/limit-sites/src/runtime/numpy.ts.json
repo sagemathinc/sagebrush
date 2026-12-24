@@ -154,6 +154,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
+ "src/runtime/numpy.ts :: cmpSide :: if (!Obj.isinstance(e, T.NotImplementedError) || !isSeq(o)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a comparison's list of integers past 2**53, which no int64 or uint64 array here holds, is compared exactly as Python integers instead of passing on the array conversion's NotImplementedError"
+ },
  "src/runtime/numpy.ts :: conj :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -234,7 +239,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d array viewed as one element, as NumPy's cumsum"
  },
- "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]); #0": {
+ "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: OBJ_MAXDIMS, NumPy's NPY_MAXDIMS (64) for object data, bounds the trailing dimensions an empty array among object data keeps; NumPy's semantics, not a Sagebrush limit"
@@ -243,11 +248,6 @@
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
- },
- "src/runtime/numpy.ts :: cutArray :: raise(T.NotImplementedError, \"this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)\"); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
  },
  "src/runtime/numpy.ts :: discover :: if (depth + s.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
@@ -289,15 +289,20 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
  },
+ "src/runtime/numpy.ts :: flatFloat32 :: : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
+ },
+ "src/runtime/numpy.ts :: flatFloat32 :: if (typeof v === \"number\" ? Number.isInteger(v) || !(Math.abs(v) <= F32_MAX) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
+ },
  "src/runtime/numpy.ts :: flatFromPy :: if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: past the array limits, np.array's fast path for a flat list of floats or ints steps aside (null), and the general path refuses as before"
- },
- "src/runtime/numpy.ts :: flatFromPy :: if (dt === D.float32 && !(typeof v === \"number\" ? Math.abs(v) <= F32_MAX : v instanceof Obj.FloatBox && Math.abs(v.v) <= F32_MAX)) return null; #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "refuses nothing: the largest float32, past which np.array's fast path for a flat list steps aside (null) and the general path converts"
  },
  "src/runtime/numpy.ts :: fromExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
   "class": "none",
@@ -345,11 +350,6 @@
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
  "src/runtime/numpy.ts :: makeDtype :: if (O.truth(copy) || metadata !== undefined) raise(T.NotImplementedError, \"dtype with copy=True or metadata is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
- },
- "src/runtime/numpy.ts :: makeDtype :: if (aligned) raise(T.NotImplementedError, \"dtype with align=True is not supported yet\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
@@ -454,17 +454,17 @@
   "owner": "NumPy shim",
   "reason": "argmax is the reduction name."
  },
- "src/runtime/numpy.ts :: plainOperand :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
+ "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
  },
- "src/runtime/numpy.ts :: plainOperand :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+ "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: plainOperand :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
+ "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."

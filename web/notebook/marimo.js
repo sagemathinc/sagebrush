@@ -18,7 +18,7 @@
 // return values being the names it reads and defines (as marimo writes them).
 
 /** Whether a .py file's text is a marimo notebook. */
-export const isMarimo = (text) => /^\s*app\s*=\s*marimo\.App\(/m.test(text) && /^@app\.(cell|function|class_definition)\b|^with app\.setup\b/m.test(text);
+export const isMarimo = (text) => /^[ \t]*app\s*=\s*marimo\.App\(/m.test(text) && /^@app\.(cell|function|class_definition)\b|^with app\.setup\b/m.test(text);
 
 const indentOf = (l) => /^[ \t]*/.exec(l)[0].length;
 function dedent(lines) {

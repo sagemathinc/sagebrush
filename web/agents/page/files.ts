@@ -1,4 +1,5 @@
-// The Agents page (web/agents/page.ts): a workspace file in the pane, and a .tex in the LaTeX editor's frame.
+// The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
+// UI) the Files tree in the sidebar.
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -8,10 +9,29 @@ import type { Artifact } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
-import { workspace } from "./state";
+import { hosts, openArtifact, workspace } from "./state";
+import { FILES, paneOf, saveHome } from "./home";
+import { hostKey, renderArtifacts, type Host } from "./pane";
+import { movedKept, placeArtifact } from "./location-file";
+import { save, state } from "./session";
+import { setHeadKey, setOpenArtifact } from "./state";
+import { hooks } from "./hooks";
+import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
+import { LIMITS, type Entry } from "../../workspace/api";
+import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
+import { placeIOOf } from "../../workspace/place-io";
+import { copyPath } from "../../workspace/copy-name";
+import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { CLOUD_PLACE } from "../../workspace/address";
+import { browserLocation } from "../../workspace/location-browser";
+import { openGallery } from "../../examples/open";
+import { spaceOffered } from "../../workspace/space-gate";
+import { uiNext } from "./ui-flag";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
+// (the 3D view, in builds that have it: web/build.ts's define)
+declare const __SB_SPACE__: boolean | undefined;
 
 export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 
@@ -23,9 +43,8 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // here); dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ... */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<string> {
-  const m = /^(.*?)(\.[^./]*)?$/.exec(path)!;
   for (let i = 1; ; i++) {
-    const name = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
+    const name = copyPath(path, i);
     try {
       await workspace!.create(name, { content: text, ...(signal ? { signal } : {}) });
       return name;
@@ -53,6 +72,17 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let inflight: Promise<void> = Promise.resolve();
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
+  // (an editor may give the file's text in a form of its own: without its last line end, with \n for \r\n. `drawn`: the
+  //  file's text as this one gives it, so one that's untouched is never taken for an edit; `asFile`: an edited text with
+  //  the file's own line ends)
+  let drawn: string | null = null, asFile = (t: string) => t;
+  const drew = () => {
+    const t = savedText ?? "", d = (drawn = latest()), end = t.startsWith(d) ? t.slice(d.length) : "";
+    const crlf = !end && t !== d && t.replace(/\r\n/g, "\n") === d && !/(^|[^\r])\n/.test(t);
+    asFile = crlf ? (x) => x.replace(/\r?\n/g, "\r\n") : /^(\r?\n)+$/.test(end) ? (x) => (/\n$/.test(x) ? x : x + end) : (x) => x;
+  };
+  /** The text as the file would have it: the file's own where nothing was edited. */
+  const value = () => { const t = latest(); return t === drawn && savedText !== null ? savedText : asFile(t); };
   let destroyEditor: () => void = () => {};
   const say = (s: string) => alive && (saved.textContent = s);
   // (refused under the workspace's lock, where the write would happen, once this host's writer is closed)
@@ -61,16 +91,17 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   };
   const write = () => {
     clearTimeout(timer);
-    const value = latest(); // (the text as it is now: what this write writes, whenever its turn comes)
+    const raw = latest(), now = value(); // (the text as it is now: what this write writes, whenever its turn comes)
     inflight = inflight.then(async () => {
       if (!open || stopped || rev < 0) return;
       // (nothing new to write: said as saved once the text shown is the file's, so no "Saving…" stays, #1617)
-      if (value === savedText) return void (latest() === savedText && guard === "open" && say("Saved"));
+      if (now === savedText) return void (value() === savedText && guard === "open" && say("Saved"));
       try {
-        const r = await workspace!.write(path, value, { base: rev, ...(fid ? { fid } : {}), admit });
+        const r = await workspace!.write(path, now, { base: rev, ...(fid ? { fid } : {}), admit });
         rev = r.rev;
-        savedText = value;
-        if (guard === "open") say(latest() === value ? "Saved" : "Saving…");
+        savedText = now;
+        drawn = raw;
+        if (guard === "open") say(value() === now ? "Saved" : "Saving…");
       } catch (e) {
         if (!open) return; // (closed meanwhile: refused by design)
         stopped = true;
@@ -92,19 +123,43 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const tex = /\.tex$/i.test(path);
   type Latex = { mountEditor?: (root: HTMLElement, o: { text: string; onChange?(t: string): void; layout?: "split" | "preview" }) => { getText(): string; destroy(): void } };
   const latexMod: Promise<Latex | null> = tex && __SB_LATEX__ ? import(/* @vite-ignore */ LATEX_URL).catch(() => null) : Promise.resolve(null);
+  /** A file's content as text, or null: a data file's is its bytes, shown here only if they are UTF-8 text. */
+  const textOf = (c: unknown): string | null => {
+    if (typeof c === "string") return c;
+    if (c instanceof Uint8Array) try { return new TextDecoder("utf-8", { fatal: true }).decode(c); } catch {}
+    return null;
+  };
+  // (the next UI: changed elsewhere (another tab, an agent) while it's shown, and nothing typed here that the file hasn't:
+  //  shown as it is now. With something typed, it stays as it is, and its write says so)
+  let draw: ((t: string) => void) | null = null; // (the editor given another text; none: it can't be)
+  let looking: Promise<void> | null = null, again = false;
+  const clean = () => alive && open && !stopped && guard === "open" && rev >= 0 && value() === savedText;
+  const look = () => {
+    if (looking) { again = true; return; }
+    looking = (async () => {
+      do {
+        again = false;
+        await inflight;
+        if (!draw || !clean()) return;
+        const r = await workspace!.read(path);
+        if (!clean() || (r.rev === rev && r.entry.kind === "file" && r.entry.fid === fid)) continue;
+        const t = textOf(r.content);
+        if (t === null) return;
+        rev = r.rev;
+        fid = r.entry.kind === "file" ? r.entry.fid : undefined;
+        if (t === savedText) continue;
+        text = savedText = t;
+        draw(t);
+        drew();
+      } while (again);
+    })().catch(() => {}).finally(() => { looking = null; });
+  };
+  const unwatch = uiNext() ? workspace!.watch(look) : () => {};
   // (the file as it is now: the agent may have written it again since this artifact)
   void Promise.all([workspace!.read(path), latexMod]).then(
     ([r, m]) => {
       if (!alive) return;
-      // (a data file's content is its bytes: shown here only if they are UTF-8 text)
-      let content: string | null = typeof r.content === "string" ? r.content : null;
-      if (content === null && r.content instanceof Uint8Array) {
-        try {
-          content = new TextDecoder("utf-8", { fatal: true }).decode(r.content);
-        } catch {
-          content = null;
-        }
-      }
+      const content = textOf(r.content);
       if (content === null) return say("(not a text file)");
       rev = r.rev;
       fid = r.entry.kind === "file" ? r.entry.fid : undefined;
@@ -115,6 +170,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         ed.el.classList.add("doc");
         box.append(ed.el);
         latest = () => ed.value;
+        draw = (t) => { ed.value = t; };
       } else if (m?.mountEditor) {
         const host = document.createElement("div");
         host.className = "tex-host";
@@ -173,14 +229,23 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         toggle.onclick = () => {
           // (not while the pane closes: its text is frozen then)
           if (guard !== "open") return;
+          const same = latest() === drawn;
           mode = mode === "edit" ? "view" : "edit";
           if (key) rememberMode(key, mode);
           show();
+          if (same) drew();
           if (mode === "edit") ta.focus();
         };
         latest = () => (mode === "edit" ? ta.value : text);
+        draw = (t) => {
+          if (mode !== "edit") return paint(view, t);
+          const at = [ta.selectionStart, ta.selectionEnd];
+          ta.value = t; ta.setSelectionRange(at[0], at[1]);
+          paint(hl, t + "\n"); fit();
+        };
         show();
       }
+      drew();
     },
     () => {
       if (!alive) return;
@@ -195,6 +260,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!alive) return;
     open = false;
     alive = false;
+    unwatch();
     clearTimeout(timer);
     destroyEditor();
     destroyEditor = () => {};
@@ -217,23 +283,23 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
       // (0) frozen first, before anything is awaited: the text kept below is the text shown
       freeze();
       // (1) the latest text, edits inside the editor's own debounce included, written: 3 s at most
-      if (open && !stopped && rev >= 0 && latest() !== savedText) await Promise.race([write(), new Promise((r) => setTimeout(r, 3000))]);
+      if (open && !stopped && rev >= 0 && value() !== savedText) await Promise.race([write(), new Promise((r) => setTimeout(r, 3000))]);
       // (2) then this host's writer is closed: a write still queued or waiting for the lock is refused where it would write
       open = false;
       clearTimeout(timer);
       // (3) text the file doesn't have is kept as a copy before the editor goes; if it can't be, the editor stays
-      const value = latest();
-      if (rev >= 0 && value !== savedText) {
+      const now = value();
+      if (rev >= 0 && now !== savedText) {
         const ctl = new AbortController();
         const t = setTimeout(() => ctl.abort(), 5000);
         try {
-          const name = await keepFileCopy(path, value, ctl.signal);
+          const name = await keepFileCopy(path, now, ctl.signal);
           toast(`${path}: your last changes weren't saved there; they were kept as ${name}.`, 8000);
         } catch (e) {
           const why = ctl.signal.aborted ? "the workspace is busy" : (e as Error).message;
           say("Not saved, nor kept as a copy");
           // (readable again: not inert, selectable and copyable by hand; still read only, BAC-8)
-          keptText = value;
+          keptText = now;
           guard = "kept";
           box.inert = false;
           return { ok: false, why: `Your last changes to ${path} couldn't be saved or kept as a copy (${why}).` };
@@ -246,12 +312,12 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     }
   };
   return {
-    text: () => latest(),
-    flush: () => (alive && open && latest() !== savedText ? write() : inflight),
+    text: () => value(),
+    flush: () => (alive && open && value() !== savedText ? write() : inflight),
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
     release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
     dispose,
-    download: () => (keptText === null ? null : { name: path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2"), text: keptText, type: "text/plain;charset=utf-8" }),
+    download: () => (keptText === null ? null : { name: copyPath(path.split("/").pop()!), text: keptText, type: "text/plain;charset=utf-8" }),
   };
 }
 
@@ -261,7 +327,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
-export function mountTexFrame(path: string, box: HTMLElement): FileHost {
+export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   let frame: HTMLIFrameElement | null = null;
   let text = "";
@@ -276,7 +342,8 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
       frame.className = "tex-frame";
       frame.title = path.split("/").pop()!;
       frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1";
+      // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
+      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
       host.append(frame);
     },
     () => alive && (host.textContent = "(not in this browser's workspace)"),
@@ -307,6 +374,9 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   return {
     text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
     flush: async () => {},
+    // (renamed next: its last edit written first)
+    settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
+    stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();
@@ -317,3 +387,147 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   };
 }
 
+// ---- the next UI's Files tree (?ui=next, page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
+//      registered Files location (locations.ts: This browser, a Cloud volume, a machine), each seen through
+//      place-io.ts's placeIOOf; the classic UI keeps the file browser (browser.ts). A file opens beside the chat: This
+//      browser's as the Files section opens it (`openEntry`: a notebook as a notebook, Markdown, code, a .tex in the
+//      LaTeX editor, the rest on its own page), another place's as the pane's location file (`openLocation`).
+// (`tab`: the tree's single click (a preview tab) or double click (kept), page/tabs.ts)
+type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow, into?: OpenInto) => void; openLocation: (loc: FileLocation, e: LocationEntry, tab?: TabHow, into?: OpenInto) => void; shows?: (e: Entry) => boolean };
+let tree: Files | null = null;
+/** The tree, once mounted (tests and later slices: its search, the shown row). */
+export const filesTree = () => tree;
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === CLOUD_PLACE ? "☁" : "🖥");
+// (a place's line: whether it's live, and whether the person changes files there from here)
+function placeLine(loc: FileLocation): string {
+  const st = loc.status();
+  if (st === "offline") return "offline";
+  if (st === "locked") return "locked: sign in to read it";
+  if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
+  return loc.writable() ? "connected" : "read only here";
+}
+// (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
+const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
+/** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
+ *  this browser's files: a folder's (Home's Explore in 3D is the top's), or a notebook's, its cells laid out by what
+ *  each one reads. Only where this build and host offer it (space3dHere). */
+export const space3dHere = () => !!__SB_SPACE__ && spaceOffered();
+export async function open3d(path: string, kind: "folder" | "notebook") {
+  const ws = workspace;
+  if (!ws) { toast("Your files aren't open yet in this browser.", 4000); return; }
+  try {
+    const m = (await import(/* @vite-ignore */ new URL("/sagebrush-space3d.js", location.href).href)) as typeof import("../../workspace/space3d");
+    await (kind === "notebook" ? m.openNotebookIn3D(ws, path) : m.openIn3D(ws, path));
+  } catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
+}
+
+/** The Files tree in `container`, over this browser's workspace and the other registered locations. */
+export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
+  if (tree || !workspace) return;
+  const ws = workspace;
+  // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
+  if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
+  const ios = new WeakMap<FileLocation, PlaceIO>();
+  const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
+  const places = (): TreePlace[] => locations().map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind }));
+  // (an artifact's file as the tree names it: a place's own, or this browser's)
+  // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
+  //  view keeps what a refused save left as a copy, as its close does)
+  const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
+    if (h.handOver) return h.handOver(place, path);
+    if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
+    await h.dispose?.();
+  };
+  const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
+  tree = createFiles({
+    places,
+    open: (a, o) => {
+      const loc = locations().find((l) => l.id === a.place);
+      if (!loc) return;
+      const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}) };
+      // (into the chat clicked in: another may be shown once the file is looked up)
+      const into = openInto();
+      const asPlace = (l: FileLocation) => how.openLocation(l, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" }, tab, into);
+      // (this browser's: as the Files section opens it (a notebook, a board, Markdown, code, a .tex); a picture, a PDF or
+      //  any other file as a place's file, shown as it is)
+      if (loc.kind === "browser") void ws.stat(a.path).then((e) => !stillThere(into) ? undefined : !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab, into) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
+      else asPlace(loc);
+    },
+    // (a file or folder about to move: what's open of it beside the chat saved first)
+    moving: async (a) => {
+      const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
+      const pathOfId = (id: string) => (id.startsWith(`loc:${a.place}:`) ? id.slice(`loc:${a.place}:`.length) : a.place === "browser" && id.startsWith("/") ? id : null);
+      const open = [...hosts.entries()].filter(([key]) => under(pathOfId(key.slice(key.indexOf("\u0000") + 1)))).map(([, h]) => h);
+      // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
+      const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
+      for (const h of open) h.el.inert = true;
+      try { await Promise.all(open.map((h) => (h.settle ? h.settle() : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
+      return back;
+    },
+    // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
+    //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
+    moved: (from, to) => {
+      const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
+      movedKept(from, to);
+      for (const f of hooks.fileMoved) f(from, to);
+      for (const t of [FILES, ...state.threads]) {
+        let changed = false;
+        for (const art of t.artifacts) {
+          if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
+          const now = to.path + art.path.slice(from.path.length), was = art.id;
+          // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
+          const next = placeArtifact(to.place, now);
+          const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
+          // (an agent's artifact renamed where it is stays that artifact: its id, by which its card finds it, and its text)
+          const its = from.place === to.place && !art.location && art.id !== art.path;
+          const id = there && !its ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
+          if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
+          const k = hostKey(t.id, was), h = hosts.get(k);
+          if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+          if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
+          else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
+          art.id = id; art.path = now; art.title = now.split("/").pop() || now;
+          if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
+          if (openArtifact === was && paneOf() === t) setOpenArtifact(id);
+          changed = true;
+        }
+        if (changed) (t === FILES ? saveHome() : save());
+      }
+      setHeadKey("");
+      renderArtifacts();
+    },
+    toast: (t, o) => treeToast(t, o),
+    copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
+    // (a deleted file shown, read only, in the Trash: Markdown drawn, a picture, else its text)
+    preview: (box, name, bytes) => {
+      const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
+      if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
+      const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
+      if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
+      box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
+    },
+    // (Examples…: the gallery's, copied into this browser and opened beside the chat)
+    examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
+    // (the file shown beside the chat: its row highlighted)
+    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
+    //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
+    ...(space3dHere() ? {
+      view3dIn: (place: string) => place === "browser",
+      view3d: (a: TreeAddr, kind: "folder" | "notebook") => void (async () => {
+        if (kind === "notebook") await Promise.all([...hosts.entries()].filter(([key]) => key.slice(key.indexOf("\u0000") + 1) === a.path).map(([, h]) => h.flush?.().catch(() => {})));
+        await open3d(a.path, kind);
+      })(),
+    } : {}),
+  });
+  // (in a box of its own that scrolls: the rows in view are the ones drawn)
+  const box = Object.assign(document.createElement("div"), { className: "ft-scroll" });
+  container.append(box);
+  tree.mount(box);
+  // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
+  onLocations(() => tree?.refresh());
+  tree.refresh();
+  // (the pane's file changed: the highlight follows)
+  let shownKey = "";
+  hooks.paneShown.push((a) => { const f = fileOf(a); const key = f ? `${f.place}\u0000${f.path}` : ""; if (key !== shownKey) { shownKey = key; tree?.redraw(); } });
+}
