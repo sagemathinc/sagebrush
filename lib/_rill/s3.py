@@ -130,7 +130,7 @@ DISPATCHES = frozenset((
     "names<-", "plot", "points", "pretty", "print", "prod", "quantile", "range", "rbind", "rep", "rev", "round",
     "seq", "sign", "signif", "sin", "sinpi", "solve", "sort", "sqrt", "str", "subset", "sum", "summary", "t", "tail",
     "tan", "tanpi", "tcrossprod", "terms", "text", "transform", "trunc", "unique", "units", "unlist", "weekdays",
-    "with", "|"))
+    "weighted.mean", "with", "|"))
 # (classes of R's own, and the generics R has a method for them of that Rill's builtin runs)
 PAST_OWN = {"proc_time": ("print", "summary"), "noquote": ("print", "[", "c")}
 # the ones a group's method (Ops.foo, Math.foo, Summary.foo) serves when the function has none of its own
@@ -157,7 +157,8 @@ GENERICS = {n: Closure(*f.split()) for n, f in (
     ("rev", "x"), ("seq", "..."), ("solve", "a b ..."), ("sort", "x decreasing ..."), ("str", "object ..."),
     ("subset", "x ..."), ("summary", "object ..."), ("t", "x"), ("tail", "x ..."), ("terms", "x ..."),
     ("text", "x ..."), ("transform", "_data ..."), ("unique", "x incomparables ..."), ("units", "x"),
-    ("unlist", "x recursive use.names"), ("weekdays", "x abbreviate"), ("with", "data expr ..."))}
+    ("unlist", "x recursive use.names"), ("weekdays", "x abbreviate"), ("weighted.mean", "x w ..."),
+    ("with", "data expr ..."))}
 # the generics that call the method before their other arguments are evaluated
 LAZY = (frozenset(GENERICS) - {"as.vector", "unlist"}) | {"[", "[[", "rep"}
 # the ones whose method's value always prints: the primitives, and these functions

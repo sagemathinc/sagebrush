@@ -1,7 +1,7 @@
 import test from "node:test";
 import { checkPartition, checkScopeAndKnown } from "./rill-corpus-run";
 
-// Rill's corpus, partition 2 of 4 (design/rill.md §7.5; test/rill-corpus-run.ts says what is checked)
+// Rill's corpus, partition 2 of 8 (design/rill.md §7.5; test/rill-corpus-run.ts says what is checked)
 test("rill-tests SCOPE.json and KNOWN.json follow their rules", () => {
   checkScopeAndKnown();
 });
