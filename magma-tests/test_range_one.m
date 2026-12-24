@@ -9,3 +9,5 @@ for n in [0..3] do [1..n]; end for;
 for n in [1..3] do printf "%o %o\n", n, [n..3]; end for;
 [ [1..k] : k in [0..3] ];
 S := [1..1]; S[1]; S eq [1]; Reverse([7..7]); Universe([1..1]);
+// laid out as a sequence is, past 80 columns too
+[10^75..10^75]; [10^76..10^76]; printf "%o\n", [10^76..10^76]; Sprint([10^76..10^76]); [[10^76..10^76]]; <[10^76..10^76], 1>;

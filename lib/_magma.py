@@ -7608,6 +7608,8 @@ def _str1(v, indent, col, tail):
                 out += "\n" + pad + _str(x, indent + 4, None, comma)
                 struct = after = True
         return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
+    if isinstance(v, MRange) and len(v) == 1:
+        v = MSeq([v.a], _ZZ)  # (laid out as that sequence)
     if isinstance(v, MRange):
         return _range_str(v), False
     if getattr(v, "_classes_table", False):
