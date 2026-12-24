@@ -12,8 +12,10 @@
 //     (A program can write faster than any link carries, and Bun's terminal can't be paused: a page then misses the
 //     middle of a flood, and can tell, from the byte each piece starts at. What's kept is more than a page scrolls
 //     back; the window is well under what a relay holds for a slow reader before it closes the pipe.)
-//   - Input a program hasn't read is held for it by Bun, without a limit of its own: so at most INPUT_WAITING here.
-import { existsSync, realpathSync, statSync } from "node:fs";
+//   - Input a program hasn't read waits here, at most INPUT_WAITING of it. Bun's terminal takes any amount without saying
+//     how much is still waiting, and its drain event comes for each write under 4096 bytes but not for some larger ones:
+//     so it's given one small piece at a time, the next once that one drained.
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { userInfo } from "node:os";
 import { agentEnv } from "../agents/turn.ts";
@@ -22,8 +24,13 @@ import { fingerprint } from "../sessions.ts";
 
 export const MAIN = "main";
 export const KEEP = 1 << 20, WINDOW = 384 << 10, PIECE = 48 << 10, INPUT_WAITING = 1 << 20, OWN_MAX = 4, ALL_MAX = 16;
-/** pages whose typing a terminal keeps count of (the ones that typed last) */
-const PAGES_KNOWN = 32;
+/** a write to the terminal, at most (see above) */
+const WRITE = 2048;
+/** pages whose typing a terminal keeps count of. One is let go only past that many, and once it's been silent a day: a
+ *  page forgotten earlier could have what it sends again typed twice */
+const PAGES_KNOWN = 1000, PAGE_SILENT_MS = 86400_000;
+/** how long what ignores the hang-up has, ended by the person, and as the host itself stops (which waits for it) */
+const GRACE_MS = 3000, STOP_MS = 300;
 /** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
 const FLUSH_MS = 5;
 
@@ -52,9 +59,11 @@ type Term = {
   id: string; run: string; kind: Kind; dev: string; since: number; size: Size; signIn?: SignIn;
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
   pty: { write(b: Uint8Array): number; resize(c: number, r: number): void; close(): void } | null;
-  ring: Buffer; total: number; subs: Map<string, Sub>; waiting: number;
+  ring: Buffer; total: number; subs: Map<string, Sub>;
+  /** typed, not given to the terminal yet; and whether it still has the last piece */
+  queue: Uint8Array[]; waiting: number; writing: boolean;
   /** how much of each page's typing it has taken: a page that isn't sure a call arrived sends it again */
-  typed: Map<string, number>;
+  typed: Map<string, { n: number; at: number }>;
   flush?: ReturnType<typeof setTimeout>; detached?: ReturnType<typeof setTimeout>;
   /** set once it's over: how it ended */
   over?: { code: number; why?: string };
@@ -65,7 +74,8 @@ export class Terms {
   private terms = new Map<string, Term>();
   private hooked = new Set<string>();
   private removed = new Set<string>();
-  private opening = 0;
+  /** sign-ins being looked up, by where they'd be: closed (or their page gone) before they start, they don't */
+  private opening = new Map<string, Set<{ stopped: boolean }>>();
   private stopped = false;
   constructor(private o: TermsOptions) {}
 
@@ -90,13 +100,16 @@ export class Terms {
       if (!this.o.signIn) throw new TermError("this host can't sign in from here yet", "unsupported");
       // (while it's looked up another call may open more: this one is counted until it's done)
       this.room(v.key);
-      this.opening++;
+      const key = this.at(v.key, id), me = { stopped: false }, now = this.opening.get(key) ?? new Set();
+      this.opening.set(key, now.add(me));
+      v.onClose(() => { me.stopped = true; });
       let run: SignInRun | null;
-      try { run = await this.o.signIn(from.signIn.agent, from.signIn.id); } finally { this.opening--; }
+      try { run = await this.o.signIn(from.signIn.agent, from.signIn.id); } finally { now.delete(me); if (!now.size) this.opening.delete(key); }
+      if (me.stopped) throw new TermError("closed before it started", "gone");
       if (!run?.argv.length) throw new TermError("that sign-in can't be started here", "refused");
       argv = run.argv; extra = run.env ?? {};
-      const now = this.running(v, id);
-      if (now) return this.join(v, now, null);
+      const there = this.running(v, id);
+      if (there) return this.join(v, there, null);
     } else if (from.cwd !== undefined) {
       const why = this.o.place.whyNot(from.cwd);
       if (why) throw new TermError(why, "refused");
@@ -124,18 +137,29 @@ export class Terms {
   input(v: Viewer, id: string, data: Uint8Array, src?: string, from = 0): { typed?: number } {
     const { t } = this.mine(v, id), key = src === undefined ? undefined : `${v.key}/${src}`;
     if (key !== undefined) {
-      const had = t.typed.get(key) ?? from;
-      t.typed.delete(key); t.typed.set(key, had);
-      if (t.typed.size > PAGES_KNOWN) t.typed.delete(t.typed.keys().next().value!);
-      if (from > had) throw new TermError("what was typed before this hasn't been taken yet", "busy");
-      data = data.subarray(Math.min(data.length, had - from));
+      const now = Date.now(), had = t.typed.get(key) ?? { n: from, at: now };
+      if (!t.typed.has(key) && t.typed.size >= PAGES_KNOWN) {
+        for (const [k, x] of t.typed) if (now - x.at > PAGE_SILENT_MS) t.typed.delete(k);
+        if (t.typed.size >= PAGES_KNOWN) throw new TermError("too many pages have typed in this terminal: end it, and open a new one", "limit");
+      }
+      had.at = now;
+      t.typed.set(key, had);
+      if (from > had.n) throw new TermError("what was typed before this hasn't been taken yet", "busy");
+      data = data.subarray(Math.min(data.length, had.n - from));
     }
     if (t.waiting + data.length > INPUT_WAITING) throw new TermError("the program isn't reading what's typed: nothing of this was sent to it", "busy");
-    if (data.length) { t.waiting += data.length; t.pty!.write(data); }
+    for (let i = 0; i < data.length; i += WRITE) t.queue.push(data.subarray(i, i + WRITE));
+    t.waiting += data.length;
+    this.write(t);
     if (key === undefined) return {};
-    const typed = t.typed.get(key)! + data.length;
-    t.typed.set(key, typed);
-    return { typed };
+    return { typed: (t.typed.get(key)!.n += data.length) };
+  }
+  /** Give the terminal the next piece, if it has written the last. */
+  private write(t: Term) {
+    if (t.writing || t.over || !t.queue.length) return;
+    const b = t.queue.shift()!;
+    t.writing = true; t.waiting -= b.length;
+    t.pty!.write(b);
   }
   ack(v: Viewer, id: string, at: number) {
     // (an acknowledgement for a terminal that has just ended is no error)
@@ -151,7 +175,8 @@ export class Terms {
   }
   /** This page is done with it: the shell goes on; one of its device's own ends, unless another page still shows it. */
   close(v: Viewer, id: string) {
-    const t = this.terms.get(this.at(v.key, id));
+    const key = this.at(v.key, id), t = this.terms.get(key);
+    for (const o of this.opening.get(key) ?? []) o.stopped = true;
     if (!t) return;
     t.subs.delete(v.id);
     if (t.kind !== "shell" && !t.subs.size) this.end(t, "closed");
@@ -171,23 +196,33 @@ export class Terms {
     this.removed.add(key);
     for (const t of [...this.terms.values()]) if (t.dev === key && t.kind !== "shell") this.end(t, "its device was removed");
   }
+  /** The host is stopping, and exits right after this: what ignores the hang-up is killed before it returns. */
   stop() {
     this.stopped = true;
-    for (const t of [...this.terms.values()]) this.end(t, "the host is stopping");
+    const left = [...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t));
+    for (const t of [...this.terms.values()]) this.end(t, "the host is stopping", false);
+    const until = Date.now() + STOP_MS;
+    while (Date.now() < until && left.some((g) => g.some(runs))) Bun.sleepSync(10);
+    for (const g of left) kill(g);
   }
 
   // ----
 
   private running(v: Viewer, id: string) { const t = this.terms.get(this.at(v.key, id)); return t && !t.over ? t : null; }
   private room(key: string) {
-    const own = [...this.terms.values()].filter((t) => t.kind !== "shell" && !t.over);
-    if (own.filter((t) => t.dev === key).length >= OWN_MAX) throw new TermError(`at most ${OWN_MAX} terminals at once in a browser, besides the shell: close one first`, "limit");
+    // (one that's over keeps its last output for a page that hasn't had it yet: it counts too, and is the first to go)
+    const own = () => [...this.terms.values()].filter((t) => t.kind !== "shell"), its = () => own().filter((t) => t.dev === key);
+    const opening = [...this.opening.values()].reduce((n, x) => n + x.size, 0);
+    const over = (l: Term[]) => { const t = l.find((x) => x.over); if (t) this.drop(this.at(t.dev, t.id), t); return !!t; };
+    while (its().length >= OWN_MAX && over(its()));
+    while (own().length + opening >= ALL_MAX - 1 && over(own()));
+    if (its().length >= OWN_MAX) throw new TermError(`at most ${OWN_MAX} terminals at once in a browser, besides the shell: close one first`, "limit");
     // (one place is always the shell's)
-    if (own.length + this.opening >= ALL_MAX - 1) throw new TermError("too many terminals are open on this host: close one first", "limit");
+    if (own().length + opening >= ALL_MAX - 1) throw new TermError("too many terminals are open on this host: close one first", "limit");
   }
 
   private start(id: string, kind: Kind, dev: string, size: Size, argv: string[], extra: Record<string, string>, cwd: string, signIn?: SignIn): Term {
-    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), waiting: 0, typed: new Map() };
+    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), queue: [], waiting: 0, writing: false, typed: new Map() };
     let eof!: () => void;
     const read = new Promise<void>((r) => { eof = r; });
     const p = Bun.spawn(argv, {
@@ -195,8 +230,7 @@ export class Terms {
       terminal: {
         ...size,
         data: (_: unknown, d: Uint8Array) => this.took(t, d),
-        // (Bun has written all it held)
-        drain: () => { t.waiting = 0; },
+        drain: () => { t.writing = false; this.write(t); },
         exit: () => eof(),
       },
     } as never) as unknown as Term["p"] & { terminal: NonNullable<Term["pty"]> };
@@ -224,7 +258,7 @@ export class Terms {
       // (what it lacks and isn't kept any more is skipped, and doesn't count against its window)
       const gap = Math.max(0, t.total - KEEP - s.sent);
       s.sent += gap; s.acked += gap;
-      const at = s.sent, from = at % KEEP, n = Math.min(PIECE, t.total - at, KEEP - from);
+      const at = s.sent, from = at % KEEP, n = Math.min(PIECE, t.total - at, KEEP - from, WINDOW - (at - s.acked));
       s.sent += n;
       if (!s.v.notify("term.data", { id: t.id, run: t.run, at, data: t.ring.subarray(from, from + n).toString("base64") })) return;
     }
@@ -237,7 +271,7 @@ export class Terms {
 
   /** `have`: the bytes of its output this page has already; null: none, all that's kept is sent. */
   private join(v: Viewer, t: Term, have: number | null): Joined {
-    clearTimeout(t.detached); t.detached = undefined;
+    if (!t.over) { clearTimeout(t.detached); t.detached = undefined; }
     const sent = have === null ? 0 : Math.min(have, t.total), s: Sub = { v, sent, acked: sent };
     t.subs.set(v.id, s);
     if (!this.hooked.has(v.id)) {
@@ -254,32 +288,42 @@ export class Terms {
   private alone(t: Term) {
     if (t.subs.size) return;
     if (t.kind === "shell") { if (t.over) this.drop(MAIN, t); return; }
+    this.expire(t);
+  }
+  /** Not kept longer than this: one no page shows, and one that's over whose pages haven't taken the last of its output. */
+  private expire(t: Term) {
     clearTimeout(t.detached);
     t.detached = setTimeout(() => (t.over ? this.drop(this.at(t.dev, t.id)) : this.end(t, "no page came back to it")), this.o.detachedMs ?? 10 * 60_000);
   }
 
   /** End it now: its pages are told why at once, whatever of its output they still lack. */
-  private end(t: Term, why: string) {
+  private end(t: Term, why: string, later = true) {
     if (!t.over) {
-      // (closing the terminal is a hang-up, as when an ssh connection ends; then, what ignores it is killed)
-      const kill = setTimeout(() => { try { process.kill(-t.p.pid, "SIGKILL"); } catch {} }, this.o.graceMs ?? 3000);
-      void t.p.exited.then(() => clearTimeout(kill));
+      // (closing the terminal is a hang-up, as when an ssh connection ends; then, what ignores it is killed: the shell, and
+      //  what runs in front in it. What was put in the background to go on (nohup, tmux) goes on, as with ssh)
+      if (later) { const g = this.groups(t); setTimeout(() => kill(g), this.o.graceMs ?? GRACE_MS); }
       this.finish(t, { code: -1, why });
     }
     this.drop(this.at(t.dev, t.id), t);
+  }
+  /** Its shell's process group, and that of the program in front in its terminal now. */
+  private groups(t: Term): Group[] {
+    const front = frontOf(t.p.pid);
+    return [...new Set([t.p.pid, ...(front && front > 1 ? [front] : [])])].map((id) => ({ id, session: t.p.pid }));
   }
   /** It exited: each of its pages is told once it has the last of its output. With no page, it's kept for its device. */
   private exited(t: Term, code: number) {
     if (t.over) return;
     this.finish(t, { code });
-    if (!t.subs.size) { if (!t.detached) this.alone(t); return; }
+    if (!t.detached) this.expire(t);
+    if (!t.subs.size) { this.alone(t); return; }
     for (const s of [...t.subs.values()]) this.pump(t, s);
   }
   private finish(t: Term, over: { code: number; why?: string }) {
     t.over = over;
     clearTimeout(t.flush);
     try { t.pty?.close(); } catch {}
-    t.pty = null;
+    t.pty = null; t.queue = []; t.waiting = 0; t.typed.clear();
     this.log(`${t.kind} of ${fingerprint(t.dev)} ended after ${Math.round((Date.now() - t.since) / 1000)} s${over.why ? `: ${over.why}` : ` (${over.code})`}`);
     if (t.signIn) try { this.o.signInEnded?.(t.signIn.agent, t.signIn.id); } catch (e) { this.log(`a sign-in's status wasn't read again: ${(e as Error)?.name ?? "error"}`); }
   }
@@ -291,6 +335,26 @@ export class Terms {
     const subs = [...t.subs.values()];
     t.subs.clear();
     for (const s of subs) s.v.notify("term.exit", { id: t.id, run: t.run, ...(t.over ?? { code: -1 }) });
+  }
+}
+
+type Group = { id: number; session: number };
+/** A process's fields in /proc after its name, or null: it isn't there (or there's no /proc). [1]: its state, [3]:
+ *  its group, [4]: its session, [6]: the group in front in its terminal. */
+const stat = (pid: number): string[] | null => { try { const s = readFileSync(`/proc/${pid}/stat`, "utf8"); return ["", ...s.slice(s.lastIndexOf(")") + 2).split(" ")]; } catch { return null; } };
+/** The process group in front in the terminal of the session `pid` leads. */
+function frontOf(pid: number): number | null {
+  if (process.platform === "linux") return Number(stat(pid)?.[6]) || null;
+  const r = Bun.spawnSync(["ps", "-o", "tpgid=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore", timeout: 1000 });
+  return Number(r.stdout.toString().trim()) || null;
+}
+const runs = (g: Group) => { try { process.kill(-g.id, 0); return stat(g.id)?.[1] !== "Z"; } catch { return false; } };
+/** Kill what's left of these groups (never another program that has the number since: its session is another). */
+function kill(l: Group[]) {
+  for (const g of l) {
+    const now = stat(g.id);
+    if (now && Number(now[4]) !== g.session) continue;
+    try { process.kill(-g.id, "SIGKILL"); } catch {}
   }
 }
 
