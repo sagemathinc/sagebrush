@@ -2,7 +2,7 @@
 sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
-from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, RealField, _Fraction, _Polynomial, _QQ, _c_long, _inexact_number, _math, _q, _real_kind, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x)
+from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, _Fraction, _Polynomial, _QQ, _c_long, _math, _q, _real_kind, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x)
 
 def is_pseudoprime(n):
     """Whether n passes the probable prime test.
@@ -490,59 +490,8 @@ def lucas_number2(n, P, Q):
     """
     return _lucas(n, P, Q, True)
 
-def _number_value(c):
-    """A symbolic number (SR(5)) as its value; another constant, an expression with variables or a number: itself."""
-    from _sage_expr import Expression
-    if isinstance(c, Expression) and not c._names():
-        try:
-            return c.pyobject()
-        except TypeError:
-            pass
-    return c
-
-
-def _pole(t):
-    """Whether gamma has a pole at the number t: t is 0, -1, -2, ..."""
-    return bool(t <= 0) and t != -_math.inf and t == int(t)
-
-
-def _real_gamma_quotient(num, den):
-    """gamma(num)/gamma(den), at least one of them real, in the field where they meet."""
-    from _sage_expr import Expression
-    from _sage_lang import _rr_mp, _rr_from_mp
-    from _sage_rdf import RDF
-    P = RR if isinstance(num * den, Expression) else parent(num * den)
-    if P is float:
-        P = RDF
-    # (RR: each gamma value is rounded before the division, as Sage's; cancelling terms first can change the last
-    # printed digit.  RDF: the nearest double of a quotient with guard bits)
-    R = _rr_mp() if P is RR else RealField(80) if P is RDF else P
-    out = _rr_from_mp if P is RR else P
-    flip = False
-    if any(isinstance(t, (int, _Fraction)) and _pole(t) for t in (num, den)):
-        # (an exact pole.  1/gamma is 0 there, and gamma(-m + e) = (-1)^m/(m! e) + O(1): of two poles the limit is
-        # (-1)^(num - den) gamma(1 - den)/gamma(1 - num), so that rising_factorial(-2, 1.0) is -2.0)
-        if not _pole(den):
-            return P("NaN")
-        if not _pole(num):
-            return P(0)
-        flip = int(num - den) % 2 != 0
-        num, den = 1 - den, 1 - num
-    elif _pole(num) or _pole(den):
-        # (an inexact pole, as Sage: gamma(0.0) is +infinity in RR, every other one NaN)
-        if P is RDF or _pole(num) and _pole(den) or num < 0 or den < 0 and not _pole(num):
-            return P("NaN")
-        if _pole(den):
-            return P(0)
-        return P("-infinity") if R(den).gamma() < 0 else P("+infinity")
-    r = R(num).gamma() / R(den).gamma()
-    return out(-r if flip else r)
-
-
 def _step_factorial(x, a, step):
-    av = _number_value(a)
-    if isinstance(av, int) and av >= 0:
-        a = av
+    if isinstance(a, int) and a >= 0:
         if a == 0:
             return x**0
         if isinstance(x, (int, _Fraction)) and x == int(x) and 0 <= -step*x < a:
@@ -551,26 +500,18 @@ def _step_factorial(x, a, step):
 
     # For other orders the quotient of gamma functions determines which
     # poles are zeros and which are undefined, even for integral QQ orders.
-    from _sage_expr import Expression
-    xv = _number_value(x)
-    if xv is not x and (isinstance(av, (int, _Fraction)) or _real_kind(av)):  # (SR(2.5) with pi stays symbolic)
-        try:
-            return SR(_step_factorial(xv, a, step))
-        except ValueError:
-            pass  # (a pole: the symbolic quotient below)
-    variables = any(isinstance(t, Expression) and t._names() for t in (x, a))
-    if not variables and (_real_kind(x) or _real_kind(av)) and not any(
-            _inexact_number(t) and not _real_kind(t) for t in (x, av)):
-        return _real_gamma_quotient(*((x+av, x) if step == 1 else (x+1, x-av+1)))
     num, den = (x+a, x) if step == 1 else (x+1, x-a+1)
-    if _inexact_number(num) and not _real_kind(num) and complex(num).imag == 0 and _pole(complex(num).real):
-        raise ValueError("factorial quotient has a pole")
+    if _real_kind(x) or _real_kind(a):
+        if (num <= 0 and num == int(num)) or (den <= 0 and den == int(den)):
+            return RR("NaN")
+        # Round each gamma value before division. Cancelling terms first
+        # can change the final displayed digit.
+        from _sage_lang import _rr_mp, _rr_from_mp
+        R = _rr_mp()
+        return _rr_from_mp(R(num).gamma() / R(den).gamma())
     if isinstance(num, (int, _Fraction)) and num <= 0 and num == int(num):
         raise ValueError("factorial quotient has a pole")
     if isinstance(den, (int, _Fraction)) and den <= 0 and den == int(den):
-        top = _number_value(num)
-        if isinstance(top, int) and top <= 0:
-            raise ValueError("factorial quotient has a pole")
         return Integer(0)
     if isinstance(x, (int, _Fraction)) and x == int(x) and isinstance(a, (int, _Fraction)) and a == int(a):
         a = int(a)

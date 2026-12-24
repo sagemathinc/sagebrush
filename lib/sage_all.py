@@ -3910,8 +3910,19 @@ def is_squarefree(n):
             return False
     if isinstance(n, _Fraction) and n.denominator != 1:
         return False
-    m = int(n)
-    n = abs(m if isinstance(n, int) else int(ZZ(n)))  # (int() alone truncated sqrt(10))
+    kind = type(n).__name__
+    if kind in ("AlgebraicReal", "AlgebraicNumber"):
+        return bool(n)  # (a unit of its field, as an inexact number)
+    if kind == "NumberFieldElement" and n._is_rational():
+        # (as Sage, by the ideal it generates: refused where a prime may ramify, else that of the rational)
+        n = _q(n._rational_())
+        if n.denominator != 1:
+            return False
+    if kind == "Expression":
+        if n == 0:
+            return False
+        ZZ(n)  # (int() truncated sqrt(10): a TypeError)
+    n = abs(int(n))
     if n == 0:
         return False
     return all(e == 1 for _, e in factor(n))
@@ -3996,10 +4007,24 @@ def valuation(n, p):
     p = _valuation_base(p)
     if isinstance(n, _Fraction) and n.denominator != 1:
         return valuation(n.numerator, p) - valuation(n.denominator, p)
-    # (an integer or a TypeError, as Sage: int() truncated 2.5 and sqrt(10), so valuation(2.5, 2) was 1)
-    # (int() first: it refuses what is no number's value, a 5-adic number)
+    # (an integer or a TypeError, as Sage: int() truncated 2.5 and sqrt(10), so valuation(2.5, 2) was 1; but int()
+    # first, it refuses what is no number's value, a 5-adic number)
     m, v = int(n), 0
-    n = m if isinstance(n, int) else int(ZZ(n))
+    if type(n).__name__ == "Expression":
+        try:
+            n = n.pyobject()  # (SR(12.0), as 12.0)
+        except TypeError:
+            pass
+    if isinstance(n, int):
+        n = m
+    elif isinstance(n, float):  # (RR's, RDF's and NumPy's 64 bit numbers too)
+        if m != n:
+            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+        n = m
+    elif type(n).__module__ == "numpy" and m != n:
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    else:
+        n = int(ZZ(n)) if type(n).__module__ != "numpy" else m
     if n == 0:
         raise ValueError("valuation of 0 is infinite")
     while n % p == 0:
@@ -5036,18 +5061,11 @@ def binomial(n, k):
         n = _q(n._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
-    from _sage_expr import Expression
-    if isinstance(k, Expression):
-        # (a number by its value, SR(2) as 2; another constant stays symbolic: int() truncated it, so
-        # binomial(5, pi) was 10)
-        try:
-            k = k.pyobject()
-        except TypeError:
-            if CC(k).imag() != 0:
-                raise TypeError("either m or x-m must be an integer") from None
-            if isinstance(n, str) or abs(CC(k).real()) == _math.inf and not (isinstance(n, (int, _Fraction)) or _real_kind(n)):
-                raise TypeError("no binomial of %s and %s" % (type(n).__name__, k)) from None
-            return _symbolic_fun("binomial", n, k)
+    k0 = k
+    if type(k).__name__ in _CONSTANTS:
+        k = _binomial_order(n, k)
+        if k is None:
+            return _symbolic_fun("binomial", n, k0)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
         # or text, else an Integer, as Sage's binomial(True, -1),
@@ -5084,6 +5102,61 @@ def binomial(n, k):
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
         return _int_kind(n, k)(_math.comb(n, k))
     return _binom_general(n, k)
+
+
+# (the types whose int() cuts a number that is not an integer)
+_CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
+
+
+def _binomial_order(n, k):
+    """binomial's order k, a symbolic constant or an algebraic number, as the number it is; None: the binomial stays
+    symbolic.  Never truncated: binomial(5, pi) was 10.  A constant that is no number, as pi, is an order only when
+    n - k is a whole number d: binomial(n, d)."""
+    if type(k).__name__ == "Expression":
+        try:
+            k = k.pyobject()
+        except TypeError:
+            if isinstance(n, str):
+                raise TypeError("no binomial of %s and %s" % (n, k)) from None
+            z = CC(k)
+            if z.imag() != 0:
+                raise TypeError("either m or x-m must be an integer") from None
+            if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+                raise ValueError("unable to represent %s as an algebraic number" % k) from None
+            if abs(z.real()) == _math.inf:
+                if not isinstance(n, (int, _Fraction)) and not _real_kind(n) and (
+                        type(n).__name__ != "Expression" or abs(CC(n)) == _math.inf):
+                    raise TypeError("no binomial of %s and %s" % (n, k)) from None
+                return None
+            if type(n).__name__ == "Expression":
+                try:
+                    return ZZ(n - k)
+                except (TypeError, ValueError):
+                    pass
+            return None
+    if type(k).__name__ == "AlgebraicNumber" and _real_kind(n):
+        return k  # (refused below, as Sage; an algebraic real is not)
+    given = k
+    if type(k).__name__ in _CONSTANTS:
+        k = _q(QQ(k))  # (an irrational one: QQ's error)
+        if isinstance(k, _Fraction) and k.denominator != 1 and isinstance(n, int):
+            ZZ(given)  # (an algebraic number's ValueError, as Sage's)
+    whole = k.denominator == 1 if isinstance(k, _Fraction) else not _real_kind(k) or abs(k) == _math.inf or k == int(k)
+    if not whole and type(n).__name__ in _CONSTANTS:
+        if type(n).__name__ == "Expression":
+            try:
+                n = n.pyobject()  # (SR(12) as 12)
+            except TypeError:
+                pass
+        d = n - k
+        try:
+            return ZZ(d)
+        except (TypeError, ValueError):
+            pass
+        if type(n).__name__ == "Expression":
+            return None
+        raise TypeError("either m or x-m must be an integer")
+    return k
 
 
 def _int_kind(n, k=None):
@@ -5451,17 +5524,7 @@ def factorial(n):
         factorial(n)
         sage: factorial(SR(20)), factorial(SR(100)) / factorial(SR(98))
         (2432902008176640000, 9900)
-
-    A Python float gives a float, the value of gamma(n + 1)::
-
-        sage: factorial(float(2.5)), factorial(float(4))
-        (3.323350970447842, 24.0)
     """
-    if type(n) is float:
-        if n != n or n < 0 and n.is_integer():
-            return SR(float("nan"))
-        # (from the exact integer where there is one; past the doubles an OverflowError, as Sage)
-        return float(_math.factorial(int(n))) if 0 <= n <= 170 and n.is_integer() else _math.gamma(n + 1)
     from _sage_expr import Expression, gamma
     if type(n).__name__ == "NumberFieldElement" and n._is_rational():
         n = _q(n._rational_())
