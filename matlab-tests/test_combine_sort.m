@@ -1,6 +1,7 @@
 % Classes and sizes kept by nchoosek, find, unique and the functions of a sparse matrix; hist by columns; the
 % structure of integer and N-d arrays; arguments refused (gcd, lcm, find, circshift, fftshift).
-% Octave gives the same but for values on a bin's edge, find(x, 0) and unique([])'s index vectors (their pages).
+% Octave gives the same but for values on a bin's edge, a matrix's bin centers (a row on hist's page, a column in
+% Octave), ranges past realmax, some arguments refused here, find(x, 0) and unique([])'s index vectors (their pages).
 S = sparse([0 2; 1 0]);
 x = sortrows(S); show(issparse(x)); show(full(x));
 x = repelem(S, 1, 2); show(issparse(x)); show(full(x));
