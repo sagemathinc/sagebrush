@@ -9,7 +9,7 @@ import { handoffMarkdown } from "../../workspace/agent-chat/transcript";
 import { authorOf } from "../../workspace/author";
 import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
-import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
+import { fileTools, FILE_TOOLS, FILES_INSTRUCTION, type FileToolsDeps } from "../om/file-tools";
 import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "./linux-grant";
 import { locations } from "../../workspace/locations";
 import { agentRuns } from "./agent-pane";
@@ -112,6 +112,12 @@ async function offerProto(): Promise<void> {
       ready: (c: typeof linuxClaude) => { setLinuxClaude(c); renderComposer(); renderHeader(); },
       workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
       run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params, current().id, new AbortController().signal),
+      // (the page's file tools by address, and the lines about them, as the frame's grant gives them)
+      tools: (actor: string) => (NAMES[actor] ? {
+        list: linuxGrant().tools.filter((t) => FILE_TOOLS.some((f) => f.name === t.name)),
+        call: (name: string, args: Record<string, unknown>) => frameCall({ actor, chat: current().id, name, args } as FrameCall, new AbortController().signal),
+      } : null),
+      instructions: () => FILES_INSTRUCTION,
     });
   } catch (e) {
     protoAsked = false;
