@@ -413,6 +413,56 @@ def _scalar_field(o):
     return _inexact_parent(o)
 
 
+def _over_residues(M, c, op, left=False):
+    """The matrix or vector M over ZZ or QQ, over the ring of c when c is an element of a finite field or
+    Z/n: Sage coerces ZZ into it for every operation, QQ into a field only for M*c, c*M and M/c.  None
+    when c is something else.
+
+    TESTS::
+
+        sage: M = GF(11)(3)*matrix(2, [1, 2, 3, 4]); M, M.base_ring(), M.det()
+        (
+        [3 6]
+        [9 1], Finite Field of size 11, 4
+        )
+        sage: vector([1, 2])*Zmod(9)(5), vector(QQ, [1/2, 3])/GF(11)(3)
+        ((5, 1), (2, 1))
+        sage: matrix(QQ, [[1/2]]) + GF(11)(3)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 1 dense matrices over Rational Field' and 'Finite Field of size 11'
+    """
+    ff = _sys.modules.get("_sage_ff")
+    if ff is None or not isinstance(c, (ff.IntegerMod, ff.FiniteFieldElement)):
+        return None
+    F = c.parent()
+    if (type(F).__name__ == "ResidueField" or  # (of a prime of a number field: Sage has no common parent with ZZ^n)
+            op in "+-" and M.nrows() != M.ncols() or
+            M.base_ring() is _sa().QQ and (op in "+-" or (op == "/" and left) or not F.is_field())):
+        P, Q = (F, M.parent()) if left else (M.parent(), F)
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P, Q))
+    return _sa().vector(F, M) if isinstance(M, Vector) else M.change_ring(F)
+
+
+def _residue_divide(M, c, left=False):
+    """M/c, or c/M when left, for the matrix M over the ring of c, a residue.  Over Z/n for n not a prime c stands for
+    c times the identity, and the quotient X solves X*c = M (X*M = c), as Sage: 2/2 is 1 over Z/4, no inverse asked.
+
+    TESTS::
+
+        sage: c = Zmod(4)(2); matrix([[2]])/c, c/matrix([[2]])
+        ([1], [1])
+        sage: matrix([[1]])/c
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+    """
+    if c.parent().is_field() or M.nrows() != M.ncols():
+        return c / M if left else M / c
+    C = _sa().matrix(M.base_ring(), M.nrows(), M.nrows(), lambda i, j: c if i == j else 0)
+    return M.solve_left(C) if left else C.solve_left(M)
+
+
 @_meet_symbolic
 class Vector(list):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -529,7 +579,7 @@ class Vector(list):
     def __neg__(self):
         return _over_qq(Vector(-a for a in self), self)
 
-    def _scalar_lift(self, other):
+    def _scalar_lift(self, other, op="*"):
         """Extend a rational matrix or vector to the scalar's field.
 
         EXAMPLES::
@@ -540,9 +590,11 @@ class Vector(list):
             sage: (vector(QQ, [1/2, 2])/a).base_ring() is K
             True
         """
-        F = _scalar_field(other)
-        if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
+        if self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
+        F = _scalar_field(other)
+        if F is None:
+            return _over_residues(self, other, op)
         return _sa().vector(F, self)
 
     def __mul__(self, other):
@@ -626,7 +678,8 @@ class Vector(list):
         L = self._scalar_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
-            return L * (_scalar_field(other)(1) / other)
+            F = _scalar_field(other)
+            return L / other if F is None else L * (F(1) / other)
         if getattr(self, "_ring", None) is _sa().SR:
             other = _ffmat()._sr_entry(other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
@@ -2274,7 +2327,7 @@ class Matrix:
             return _sage_ffmat.FFMatrix(base, self._rows, self.ncols())
         return None
 
-    def _scalar_lift(self, other):
+    def _scalar_lift(self, other, op="*", left=False):
         """Extend a rational matrix or vector to the scalar's field.
 
         EXAMPLES::
@@ -2286,9 +2339,11 @@ class Matrix:
             [3*a 4*a], True, -4
             )
         """
-        F = _scalar_field(other)
-        if F is None or self._base not in (_sa().ZZ, _sa().QQ):
+        if self._base not in (_sa().ZZ, _sa().QQ):
             return None, other
+        F = _scalar_field(other)
+        if F is None:
+            return _over_residues(self, other, op, left), other
         return self.change_ring(F), other
 
     def _sr_number(self, other):
@@ -2319,10 +2374,11 @@ class Matrix:
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             from _sage_ffmat_more import _matrix_divide
             return _matrix_divide(self, other)
-        L, other = self._scalar_lift(other)
+        L, other = self._scalar_lift(other, "/")
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
-            return L * (_scalar_field(other)(1) / other)
+            F = _scalar_field(other)
+            return _residue_divide(L, other) if F is None else L * (F(1) / other)
         if isinstance(other, bool):
             return NotImplemented
         if (type(other) is float or type(other) is complex):
@@ -2358,6 +2414,10 @@ class Matrix:
         if F is not None and _ffmat()._nf_base(F) and self._base in (_sa().ZZ, _sa().QQ):
             L, other = self._scalar_lift(other)
             return other / L
+        if F is None and self._base in (_sa().ZZ, _sa().QQ):
+            L = _over_residues(self, other, "/", True)
+            if L is not None:
+                return _residue_divide(L, other, True)
         if not _is_scalar(other):
             return NotImplemented
         if F is not None and type(F).__name__ == "RealDoubleField_" and self._base is not _sa().SR:
@@ -2428,7 +2488,7 @@ class Matrix:
             ((0, 3), (0, 3), (0, 3))
         """
         other = self._sr_number(other)
-        L, other = self._scalar_lift(other)
+        L, other = self._scalar_lift(other, "+")
         if L is not None:
             return L + other
         g = self._generic(other)
@@ -2446,7 +2506,7 @@ class Matrix:
 
     def __radd__(self, other):
         other = self._sr_number(other)
-        L, other = self._scalar_lift(other)
+        L, other = self._scalar_lift(other, "+", True)
         if L is not None:
             return other + L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
@@ -2455,7 +2515,7 @@ class Matrix:
 
     def __sub__(self, other):
         other = self._sr_number(other)
-        L, other = self._scalar_lift(other)
+        L, other = self._scalar_lift(other, "-")
         if L is not None:
             return L - other
         g = self._generic(other)
@@ -2473,7 +2533,7 @@ class Matrix:
 
     def __rsub__(self, other):
         other = self._sr_number(other)
-        L, other = self._scalar_lift(other)
+        L, other = self._scalar_lift(other, "-", True)
         if L is not None:
             return other - L
         if isinstance(other, (int, _F)) or _is_sr_scalar(other):
@@ -4901,8 +4961,10 @@ def vector(*args):
     return v
 
 
-def _series_entry(R, x):
-    """x as an element of the power series ring R, or TypeError."""
+def _series_entry(R, x, convert=False):
+    """x as an element of the power series ring R, or TypeError. convert: x is an entry given for
+    R (vector(R, [q, 1])), so a symbolic q converts, as R(q) does; a factor or a summand must be
+    equal to its element of R, which a symbolic variable is not."""
     if isinstance(x, str):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     import _sage_ff
@@ -4914,7 +4976,8 @@ def _series_entry(R, x):
     except (TypeError, ValueError, ArithmeticError):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
-    if not (y == x if not isinstance(x, (list, tuple)) else True):
+    import _sage_series
+    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and _sage_series._is_symbolic(x)) else True):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return y
 
@@ -4940,12 +5003,12 @@ class SeriesVector(Vector):
 
     def __init__(self, R, entries):
         # (read boundedly, as Vector)
-        list.__init__(self, [_series_entry(R, x) for x in _bounded_list(entries)])
+        list.__init__(self, [_series_entry(R, x, True) for x in _bounded_list(entries)])
         self._ring = R
 
     def _same(self, other):
         if not isinstance(other, SeriesVector) or other._ring is not self._ring:
-            other = SeriesVector(self._ring, other)
+            other = SeriesVector(self._ring, [_series_entry(self._ring, x) for x in _bounded_list(other)])
         if len(other) != len(self):
             raise ArithmeticError("vectors of different lengths")
         return other
@@ -5030,7 +5093,7 @@ class SeriesVector(Vector):
     def __setitem__(self, i, x):
         if isinstance(i, slice):
             raise NotImplementedError("slice assignment in vectors over power series rings is not available in sagebrush yet")
-        list.__setitem__(self, i, _series_entry(self._ring, x))
+        list.__setitem__(self, i, _series_entry(self._ring, x, True))
 
     def _fixed_length(self, *args, **kwds):
         raise TypeError("a vector has a fixed length")
