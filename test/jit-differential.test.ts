@@ -89,7 +89,11 @@ function snapshot(x: any): unknown {
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
   if (x instanceof Obj.FloatBox) return ["FloatBox", anyNaN && x.v !== x.v ? "nan" : floatBits(x, x.v)];
   if (typeof x === "number") return ["number", anyNaN && x !== x ? "nan" : floatBits(x, x)];
-  if (x !== null && typeof x === "object" && "$v" in x) return [Obj.typeName(x), snapshot(x.$v), anyNaN ? null : x.$f32];
+  if (x !== null && typeof x === "object" && "$v" in x) {
+    // (an np.float32 NaN's bits, where it carries any: without, it is the ordinary NaN, 0x7fc00000)
+    const v = snapshot(x.$v) as unknown[], ordinary = v[1] === 0x7ff8000000000000n && x.$f32 === 0x7fc00000;
+    return [Obj.typeName(x), v, anyNaN || ordinary ? undefined : x.$f32];
+  }
   return [typeof x, x];
 }
 
