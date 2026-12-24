@@ -1213,9 +1213,16 @@ def cubes(a, out):
 a, h = np.arange(900000, 903000), _njit.dispatcher(cubes)
 o, p = np.zeros(1, np.int64), np.zeros(1, np.int64)
 print(all(h(a, o) == cubes(a, p) for _ in range(300)), o[0] == p[0] == 900000, _njit.stats(h)[0] > 200)
+def scaled(a, k):
+    t = 0.0
+    for i in range(len(a)): t += a[i] * k
+    return t, k * k
+long, short, m = np.arange(5000.), np.arange(3.), _njit.dispatcher(scaled)
+print(all(m(*x) == scaled(*x) for k in range(500) for x in [(short, 2**40 + 1) if k % 50 == 0 else (long, 3)]), _njit.stats(m)[0] > 480)
 `).trim().split("\n");
-  // (a loop that also reads and stores gains by being compiled; the calls run both ways store once)
-  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True", "True True True"]);
+  // (a loop that also reads and stores gains by being compiled; the calls run both ways store once. A short wide call
+  // among long others takes no more than some milliseconds from them)
+  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True", "True True True", "True True"]);
 });
 
 test("whole arrays: no elements, means of integers, arrays that warn when written, arrays as slice bounds: NumPy's results", () => {
