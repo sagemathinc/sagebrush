@@ -1,0 +1,943 @@
+[
+  {
+    "name": "scipy.sparse.block_array",
+    "kind": "function",
+    "signature": "(blocks, *, format=None, dtype=None)",
+    "summary": "Join a rectangular grid of blocks, using None for zero blocks.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.block_array([[a, None], [None, a]]).shape",
+        "expected": "(4, 4)\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.coo_array",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse array stored as coordinate triples.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.coo_array([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Higher ranks and fancy indexing are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.coo_matrix",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse matrix stored as coordinate triples.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.coo_matrix([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Dense matrix results support display, indexing and array conversion only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csc_array",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse array stored as compressed columns.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.csc_array([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Higher ranks and fancy indexing are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csc_matrix",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse matrix stored as compressed columns.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.csc_matrix([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Dense matrix results support display, indexing and array conversion only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.NegativeCycleError",
+    "kind": "class",
+    "signature": "(message='')",
+    "summary": "Exception for a negative cycle in a shortest path problem.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\nissubclass(g.NegativeCycleError, Exception)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.bellman_ford",
+    "kind": "function",
+    "signature": "(csgraph, directed=True, indices=None, return_predecessors=False, unweighted=False)",
+    "summary": "Find shortest paths even when some edges have negative weights.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.bellman_ford(a, indices=0)",
+        "expected": "array([0., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.breadth_first_order",
+    "kind": "function",
+    "signature": "(csgraph, i_start, directed=True, return_predecessors=True)",
+    "summary": "Return the breadth-first traversal order.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.breadth_first_order(a, 0)",
+        "expected": "(array([0, 1], dtype=int32), array([-9999,     0], dtype=int32))\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.breadth_first_tree",
+    "kind": "function",
+    "signature": "(csgraph, i_start, directed=True)",
+    "summary": "Return the breadth-first traversal tree.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.breadth_first_tree(a, 0).toarray()",
+        "expected": "array([[0., 2.],\n       [0., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.connected_components",
+    "kind": "function",
+    "signature": "(csgraph, directed=True, connection='weak', return_labels=True)",
+    "summary": "Count and label weak or strong components.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.connected_components(a)",
+        "expected": "(1, array([0, 0], dtype=int32))\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.csgraph_from_dense",
+    "kind": "function",
+    "signature": "(graph, null_value=0, nan_null=True, infinity_null=True)",
+    "summary": "Build a CSR graph omitting null weights.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\ng.csgraph_from_dense([[0, 2], [1, 0]]).nnz",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.csgraph_to_dense",
+    "kind": "function",
+    "signature": "(csgraph, null_value=0)",
+    "summary": "Write edge weights into a dense array.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.csgraph_to_dense(a)",
+        "expected": "array([[0., 2.],\n       [1., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.depth_first_order",
+    "kind": "function",
+    "signature": "(csgraph, i_start, directed=True, return_predecessors=True)",
+    "summary": "Return the depth-first traversal order.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.depth_first_order(a, 0)",
+        "expected": "(array([0, 1], dtype=int32), array([-9999,     0], dtype=int32))\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.depth_first_tree",
+    "kind": "function",
+    "signature": "(csgraph, i_start, directed=True)",
+    "summary": "Return the depth-first traversal tree.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.depth_first_tree(a, 0).toarray()",
+        "expected": "array([[0., 2.],\n       [0., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.dijkstra",
+    "kind": "function",
+    "signature": "(csgraph, directed=True, indices=None, return_predecessors=False, unweighted=False, limit=inf, min_only=False)",
+    "summary": "Find shortest distances from one or more sources with nonnegative weights.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.dijkstra(a, indices=0)",
+        "expected": "array([0., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Negative edge weights are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.floyd_warshall",
+    "kind": "function",
+    "signature": "(csgraph, directed=True, return_predecessors=False, unweighted=False, overwrite=False)",
+    "summary": "Compute all-pairs shortest paths.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.floyd_warshall(a)",
+        "expected": "array([[0., 2.],\n       [1., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.johnson",
+    "kind": "function",
+    "signature": "(csgraph, directed=True, indices=None, return_predecessors=False, unweighted=False)",
+    "summary": "Find shortest paths by reweighting the edges.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.johnson(a, indices=1)",
+        "expected": "array([1., 0.])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.laplacian",
+    "kind": "function",
+    "signature": "(csgraph, normed=False, return_diag=False, use_out_degree=False, *, copy=True, form='array', dtype=None, symmetrized=False)",
+    "summary": "Compute a graph Laplacian with optional degree normalization.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.laplacian(a).toarray()",
+        "expected": "array([[ 1, -2],\n       [-1,  2]])\n"
+      }
+    ],
+    "differs": [
+      "Only form='array' and copy=True for real weights."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.minimum_spanning_tree",
+    "kind": "function",
+    "signature": "(csgraph, overwrite=False)",
+    "summary": "Compute a minimum spanning forest.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.minimum_spanning_tree(a).toarray()",
+        "expected": "array([[0., 0.],\n       [1., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "overwrite=True is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.reconstruct_path",
+    "kind": "function",
+    "signature": "(csgraph, predecessors, directed=True)",
+    "summary": "Build a tree from a predecessor vector.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.reconstruct_path(a, [-9999, 0]).toarray()",
+        "expected": "array([[0., 2.],\n       [0., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Only real dense or sparse graphs. Masked arrays are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csgraph.shortest_path",
+    "kind": "function",
+    "signature": "(csgraph, method='auto', directed=True, return_predecessors=False, unweighted=False, overwrite=False, indices=None)",
+    "summary": "Compute shortest distances using auto, D, FW, J or BF.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nfrom scipy.sparse import csgraph as g\na = s.csr_array([[0, 2], [1, 0]])\ng.shortest_path(a)",
+        "expected": "array([[0., 2.],\n       [1., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Method D refuses negative edge weights."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csr_array",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse array stored as compressed rows.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.csr_array([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Higher ranks and fancy indexing are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.csr_matrix",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse matrix stored as compressed rows.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.csr_matrix([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Dense matrix results support display, indexing and array conversion only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.dia_array",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse array stored as diagonals.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.dia_array([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Higher ranks and fancy indexing are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.dia_matrix",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse matrix stored as diagonals.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.dia_matrix([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Dense matrix results support display, indexing and array conversion only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.diags",
+    "kind": "function",
+    "signature": "(diagonals, offsets=0, shape=None, format=None, dtype=...)",
+    "summary": "Assemble a matrix from its diagonals.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.diags([1, 2], dtype=int).toarray()",
+        "expected": "array([[1, 0],\n       [0, 2]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.diags_array",
+    "kind": "function",
+    "signature": "(diagonals, /, *, offsets=0, shape=None, format=None, dtype=...)",
+    "summary": "Assemble a sparse array from its diagonals.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.diags_array([1, 2], offsets=1, dtype=int).toarray()",
+        "expected": "array([[0, 1, 0],\n       [0, 0, 2],\n       [0, 0, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.dok_array",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse array stored as a dictionary of keys.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.dok_array([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Higher ranks and fancy indexing are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.dok_matrix",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse matrix stored as a dictionary of keys.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.dok_matrix([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Dense matrix results support display, indexing and array conversion only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.eye",
+    "kind": "function",
+    "signature": "(m, n=None, k=0, dtype=<class 'float'>, format=None)",
+    "summary": "Make a matrix with ones along a chosen diagonal.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.eye(3, k=1).toarray()",
+        "expected": "array([[0., 1., 0.],\n       [0., 0., 1.],\n       [0., 0., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.eye_array",
+    "kind": "function",
+    "signature": "(m, n=None, *, k=0, dtype=<class 'float'>, format=None)",
+    "summary": "Make a sparse array with ones along a chosen diagonal.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.eye_array(3, k=-1).toarray()",
+        "expected": "array([[0., 0., 0.],\n       [1., 0., 0.],\n       [0., 1., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.find",
+    "kind": "function",
+    "signature": "(A)",
+    "summary": "Return row indices, column indices and values for nonzero entries.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.find(a)",
+        "expected": "(array([0, 1], dtype=int32), array([1, 0], dtype=int32), array([2, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Two-dimensional inputs only."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.hstack",
+    "kind": "function",
+    "signature": "(blocks, format=None, dtype=None)",
+    "summary": "Join blocks horizontally.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.hstack([a, a]).toarray()",
+        "expected": "array([[0, 2, 0, 2],\n       [1, 0, 1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.identity",
+    "kind": "function",
+    "signature": "(n, dtype='d', format=None)",
+    "summary": "Make a square identity matrix.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.identity(2).toarray()",
+        "expected": "array([[1., 0.],\n       [0., 1.]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.issparse",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for any sparse array or matrix.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.issparse(a)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a legacy sparse matrix.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix(s.eye(2))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_bsr",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a block sparse row matrix.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_bsr(s.kron(s.eye(2), s.eye(2)))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_coo",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a sparse matrix stored as coordinate triples.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_coo(s.coo_matrix([[1]]))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_csc",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a sparse matrix stored as compressed columns.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_csc(s.csc_matrix([[1]]))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_csr",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a sparse matrix stored as compressed rows.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_csr(s.csr_matrix([[1]]))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_dia",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a sparse matrix stored as diagonals.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_dia(s.dia_matrix([[1]]))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_dok",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a sparse matrix stored as a dictionary of keys.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_dok(s.dok_matrix([[1]]))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.isspmatrix_lil",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Test for a sparse matrix stored as lists of columns and values.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.isspmatrix_lil(s.lil_matrix([[1]]))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.kron",
+    "kind": "function",
+    "signature": "(A, B, format=None)",
+    "summary": "Compute the sparse Kronecker product.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.kron(a, a, format='csr').toarray()",
+        "expected": "array([[0, 0, 0, 4],\n       [0, 0, 2, 0],\n       [0, 2, 0, 0],\n       [1, 0, 0, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Two-dimensional factors only. The default block CSR result has limited operations."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.lil_array",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse array stored as lists of columns and values.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.lil_array([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Higher ranks and fancy indexing are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.lil_matrix",
+    "kind": "class",
+    "signature": "(arg1, shape=None, dtype=None, copy=False, *, maxprint=None)",
+    "summary": "Construct a sparse matrix stored as lists of columns and values.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.lil_matrix([[0, 3], [1, 0]]).toarray()",
+        "expected": "array([[0, 3],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Two-dimensional matrices with scalar, slice and simple integer vector indexing."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.load_npz",
+    "kind": "function",
+    "signature": "(file)",
+    "summary": "Sparse NPZ archives are unavailable.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ntry:\n    s.load_npz('graph.npz')\nexcept NotImplementedError as e:\n    print(e)",
+        "expected": "load_npz is not in Sagebrush's scipy yet\n"
+      }
+    ],
+    "differs": [
+      "Always raises NotImplementedError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.random",
+    "kind": "function",
+    "signature": "(m, n, density=0.01, format='coo', dtype=None, rng=None, data_rvs=None, *, random_state=None)",
+    "summary": "Sample a sparse matrix at a given density.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.random(2, 3, density=0.5, random_state=42).nnz",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.random_array",
+    "kind": "function",
+    "signature": "(shape, *, density=0.01, format='coo', dtype=None, rng=None, data_sampler=None, random_state=None)",
+    "summary": "Sample a sparse array at a given density.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.random_array((2, 3), density=0.5, rng=42).nnz",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.save_npz",
+    "kind": "function",
+    "signature": "(file, matrix, compressed=True)",
+    "summary": "Sparse NPZ archives are unavailable.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ntry:\n    s.save_npz('graph.npz', s.eye(2))\nexcept NotImplementedError as e:\n    print(e)",
+        "expected": "save_npz is not in Sagebrush's scipy yet\n"
+      }
+    ],
+    "differs": [
+      "Always raises NotImplementedError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.sparray",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Base class for sparse arrays.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\nisinstance(a, s.sparray)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.spmatrix",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Base class for sparse matrices.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nisinstance(s.eye(2), s.spmatrix)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.tril",
+    "kind": "function",
+    "signature": "(A, k=0, format=None)",
+    "summary": "Keep entries on or below a diagonal.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.tril(a).toarray()",
+        "expected": "array([[0, 0],\n       [1, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.triu",
+    "kind": "function",
+    "signature": "(A, k=0, format=None)",
+    "summary": "Keep entries on or above a diagonal.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.triu(a).toarray()",
+        "expected": "array([[0, 2],\n       [0, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.vstack",
+    "kind": "function",
+    "signature": "(blocks, format=None, dtype=None)",
+    "summary": "Join blocks vertically.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\na = s.csr_array([[0, 2], [1, 0]])\ns.vstack([a, a]).shape",
+        "expected": "(4, 2)\n"
+      }
+    ],
+    "differs": [
+      "Supported output formats are coo, csr, csc, dia, lil and dok."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.SparseWarning",
+    "kind": "class",
+    "signature": "",
+    "summary": "Base class for sparse matrix warnings.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nissubclass(s.SparseWarning, Warning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.SparseEfficiencyWarning",
+    "kind": "class",
+    "signature": "",
+    "summary": "Warn about inefficient sparse format conversions or updates.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nissubclass(s.SparseEfficiencyWarning, s.SparseWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]
