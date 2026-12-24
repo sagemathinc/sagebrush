@@ -1414,26 +1414,12 @@ class Parser {
     return { kind: "attr", code, line: t.line, col: t.col };
   }
 
-  store(t: Target, val: string, cat = false, fn = false) {
+  store(t: Target, val: string, cat = false) {
     if (t.kind === "name") {
       this.declareGlobal(t.py, t.tok);
       // the name lets structures print as Magma does (2*C.1 = 0)
       const name = t.name ? `, ${JSON.stringify(t.name)}` : "";
-      // g := val also defines g where a forward declared it in this scope, as function g does: val, which must be a
-      // function, fills g's cell.  At the top level the forward can be from an earlier input: a function written
-      // there (fn) looks for the cell in the name, before it is assigned.
-      const fw = this.forwards.get(t.py);
-      const at = t.tok ? `, (${t.tok.line}, ${t.tok.col})` : "";
-      let cell = "";
-      if (fn && this.scopeId === 0) this.emit(`${(cell = this.fresh())} = globals().get(${JSON.stringify(t.py)})`);
-      else if (fw?.scope === this.scopeId) {
-        const v = this.fresh();
-        this.emit(`${v} = ${val}`);
-        this.emit(`_m._fill_forward(${fw.cell}, ${v}${at})`);
-        val = v;
-      }
       this.emit(`${t.py} = _m._own(${val}${name}${cat ? ", cat=True" : ""})`);
-      if (cell) this.emit(`_m._fill_forward(${cell}, ${t.py})`);
     } else if (t.kind === "path") {
       const p0 = t.path![0];
       this.declareGlobal(t.py, p0.kind === "idx" ? p0.tok : ({ line: p0.line, col: p0.col } as Tok), "p");
@@ -1492,14 +1478,13 @@ class Parser {
       return;
     }
     // (h := function(u) ... end function, or func< >: Magma names the function h, as its frames show it)
-    const fn = this.at("function") || this.at("procedure") || this.at("func");
-    if (lhs.length === 1 && lhs[0].kind === "name" && lhs[0].name && fn)
+    if (lhs.length === 1 && lhs[0].kind === "name" && lhs[0].name && (this.at("function") || this.at("procedure") || this.at("func")))
       this.fnLabel = { i: this.i, name: lhs[0].name };
     const e = this.expr(); // (not a statement's call: a reference in it, z := P(~x), is refused, args' caller)
     this.fnLabel = null;
     this.expect(";");
     if (lhs.length === 1) {
-      this.store(lhs[0], `_m._first(${this.all(e)})`, false, fn);
+      this.store(lhs[0], `_m._first(${this.all(e)})`);
       return;
     }
     const tmp = this.fresh();
