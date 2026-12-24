@@ -1,0 +1,141 @@
+1 ValueError: step argument must not be zero
+2 ValueError: step argument must not be zero
+3 ValueError: step argument must not be zero
+4 ValueError: step argument must not be zero
+5 ValueError: step argument must not be zero
+6 ValueError: step argument must not be zero
+7 ValueError: step argument must not be zero
+8 ValueError: step argument must not be zero
+9 ValueError: step argument must not be zero
+10 ValueError: range() arg 3 must not be zero
+11 ValueError: step argument must not be zero
+12 ValueError: step argument must not be zero
+13 ValueError: step argument must not be zero
+14 ValueError: step argument must not be zero
+15 [1, 1, 1, 1, 1, 1] int
+16 ValueError: step argument must not be zero
+True True
+20 OverflowError: cannot convert float infinity to integer
+21 OverflowError: cannot convert float infinity to integer
+22 OverflowError: cannot convert float infinity to integer
+23 OverflowError: cannot convert float infinity to integer
+24 OverflowError: cannot convert float infinity to integer
+25 OverflowError: cannot convert float infinity to integer
+26 OverflowError: cannot convert float infinity to integer
+27 ValueError: cannot convert float NaN to integer
+30 [1.00000000000000e16, 1.00000000000000e16, 1.00000000000000e16, 1.00000000000000e16] RealNumber
+31 [1e+16, 1e+16, 1e+16, 1e+16] float
+32 [1.00000000000000e16, 1.00000000000000e16, 1.00000000000000e16, 1.00000000000000e16, 1.00000000000000e16] RealNumber
+33 [1.00000000000000, 1.00000000000000, 1.00000000000000, 1.00000000000000, 1.00000000000000, 1.00000000000000] RealNumber
+40 [0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000, 0.400000000000000, 0.500000000000000, 0.600000000000000, 0.700000000000000, 0.800000000000000, 0.900000000000000] RealNumber
+41 [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6, 0.7, 0.7999999999999999, 0.8999999999999999] float
+42 [1.00000000000000, 0.900000000000000, 0.800000000000000, 0.700000000000000, 0.600000000000000, 0.500000000000000, 0.400000000000000, 0.300000000000000, 0.200000000000000, 0.100000000000000] RealNumber
+43 [0.000000000000000, 0.300000000000000, 0.600000000000000] RealNumber
+44 [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6, 0.7, 0.7999999999999999, 0.8999999999999999] RealDoubleElement
+45 [0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000, 0.400000000000000, 0.500000000000000, 0.600000000000000, 0.700000000000000, 0.800000000000000, 0.900000000000000, 1.00000000000000] RealNumber
+46 [0.000000000000000, 0.300000000000000, 0.600000000000000, 0.900000000000000] RealNumber
+47 [0.000000000000000, 0.300000000000000, 0.600000000000000, 0.900000000000000] RealNumber
+48 [0.000000000000000, 0.500000000000000, 1.00000100000000] RealNumber
+49 [0.000000000000000, 0.500000000000000, 1.00000000000000] RealNumber
+50 [0.000000000000000, 0.500000000000000, 0.999999000000000] RealNumber
+51 [0.000000000000000, 0.500000000000000] RealNumber
+52 [0.000000000000000, 0.500000000000000] RealNumber
+53 [0.000000000000000, 0.500000000000000, 1.10000000000000] RealNumber
+54 [1.00000000000000] RealNumber
+55 []
+60 [1, 2, 3] Rational
+61 [0, 1] Rational
+62 [1, 3] Rational
+63 [0, 1/2, 1, 3/2, 2, 5/2, 3, 7/2, 4, 9/2] Rational
+64 [0.000000000000000, 0.250000000000000, 0.500000000000000, 0.750000000000000] RealNumber
+65 [1.0, 2.0, 3.0, 4.0] float
+66 [0.0, 0.25, 0.5, 0.75] float
+67 [0.500000000000000, 1.50000000000000, 2.50000000000000, 3.50000000000000, 4.50000000000000] RealNumber
+68 [1, 2, 3, 4] int
+69 [0.000000000000000, 1.00000000000000, 2.00000000000000] RealNumber
+70 [1, 2, 3] Rational
+71 [1, 2, 3] Rational
+72 [1, 2, 3, 3, 4, 5] Rational
+73 [1, 2, 3, 1/2] Rational
+74 [1.0, 2.0, 3.0] float
+75 [1.00000000000000, 2.00000000000000, 3.00000000000000, 3.50000000000000, 4.50000000000000, 5.50000000000000] RealNumber
+76 [1, 2, 3, 4, 5, 6] Rational
+77 [1/2, 3/2, 5/2, 7/2, 9/2, 11/2] Rational
+78 [1, 2, 3, 1/2, 3/2, 5/2] Rational
+79 [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000, 3.00000000000000, 3.50000000000000] RealNumber
+3 3
+80 [0, 1, 2, 3] Expression
+81 [0, 1/4*pi] Expression
+82 [0, pi] Expression
+83 [0, pi, 2*pi] Expression
+84 [0, sqrt(2)] Expression
+85 [1, sqrt(2) + 1] Expression
+86 [1.414213562373095?, 2.414213562373095?, 3.414213562373095?, 4.414213562373095?] AlgebraicReal
+90 [0, 1, 2, 3, 4] int
+91 [0, 1, 2, 3, 4] int
+92 []
+93 [10, 7, 4] int
+94 []
+95 [4, 3, 2, 1] int
+96 [1, 3] int
+97 [1] int
+98 []
+99 [1, 2, 3] Rational
+100 [0, 1/9, 2/9, 1/3] Rational
+101 [1, 2, 3, 4] int
+102 [1, 2, 3, 4] Rational
+103 [1.0, 2.0, 3.0, 4.0] RealDoubleElement
+104 [1180591620717411303424, 1180591620717411303425, 1180591620717411303426] int
+105 [0, 1, 2, 3, 4, 5] int
+106 [1, 2, 3, 4, 5, 6] int
+107 [1, 2, 5, 7, 9, 11, 13, 20] int
+108 []
+109 [10, 8, 6, 4, 2, 0] int
+True
+MemoryError MemoryError MemoryError
+110 [3, 3] int
+111 [1.00000000000000, 2.00000000000000] RealNumber
+112 [1.0, 2.0] RealDoubleElement
+113 [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000] RealNumber
+114 [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000, 3.00000000000000] RealNumber
+115 [0.000000000000000, 1.00000000000000, 2.00000000000000, 3.00000000000000] RealNumber
+116 [3, 2, 2] int
+120 [-0.0, 1.0] float
+121 [False] bool
+122 [-0.000000000000000] RealNumber
+130 [0.000000000000000] RealNumber
+131 [0.0] float
+132 [0.000000000000000] RealNumber
+133 [0.000000000000000] RealNumber
+(134, 0.500000000000000) [0, 1, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 2, 3] int
+(134, 0.100000000000000) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+(134, 0) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+(134, -0.100000000000000) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3] int
+(134, 0.700000000000000) [0, 1, 0, 1, 1, 2, 1, 2, 1, 2, 2, 3, 2, 3] int
+(134, 1.50000000000000) [0, 0, 0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 1, 2] int
+(134, 1/10) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+(134, 1/100*pi) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+135 OverflowError: cannot convert float infinity to integer
+140 [1.00000000000000] RealNumber
+141 []
+142 [0.000000000000000] RealNumber
+143 [0.00000000000000000000, 1.0000000000000000000, 2.0000000000000000000] RealNumber
+144 [3] int
+150 [5] int
+151 ValueError: step argument must not be zero
+160 [0, 1, 2] Polynomial
+161 [0, 1, 2] Polynomial
+162 [0, 1, 2] AlgebraicNumber
+163 ValueError: step argument must not be zero
+TypeError ValueError TypeError TypeError
+164 [0, 1/2] Rational int
+165 [0, 3/2, 3, 9/2] Rational int
+166 [0, 3/2, 3, 9/2] Rational int
+167 [0, 1.50000000000000, 3.00000000000000, 4.50000000000000] RealNumber int
+168 [0, 3/2, 3, 9/2] Rational
+170 ValueError: Calling ceil() on infinity or NaN
+171 ValueError: Calling ceil() on infinity or NaN
+172 OverflowError: cannot convert float infinity to integer
+173 [1.0] float
+174 [1.00000000000000] RealNumber
+175 [1.0, 2.0, 3.0, inf] float
