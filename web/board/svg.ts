@@ -331,7 +331,7 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
     if (line.length || first) end();
   };
   if (plain) flow([{ ...plain, t: md }], w, size, 0, 0);
-  else block(newLexer({ gfm: true }, src).lex(src), 0);
+  else block(newLexer({ gfm: true }).lex(src), 0);
   return out;
 }
 // a run's text cut to fit w, with an ellipsis

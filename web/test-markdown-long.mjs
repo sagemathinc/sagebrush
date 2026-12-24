@@ -10,7 +10,7 @@ import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Lexer, Tokenizer } from "marked";
-import { newLexer } from "./markdown-lexer";
+import { newLexer, underlinedRule } from "./markdown-lexer";
 import { render } from "./markdown";
 
 const LINES = 10000, LIMIT = 10000, DEEPEST = 8000; // (1.6 s at most where this was written)
@@ -38,7 +38,7 @@ if (process.argv[2] === "one") {
 }
 // (how deep text can be nested before the stack ends, by Marked's lexer or this one: the most of three tries, once warm)
 if (process.argv[2] === "deep") {
-  const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }, s).lex(s);
+  const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }).lex(s);
   const fits = (n) => { for (let k = 0; k < 3; k++) try { lex(process.argv[3].repeat(n) + "a"); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; } return false; };
   for (let k = 0; k < 30; k++) fits(300);
   let lo = 1, hi = DEEPEST;
@@ -55,16 +55,20 @@ let seed = 20261223;
 const pick = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff, (seed >> 8) % n);
 const parts = ["a", "b c", "===", "---", "=", "-", "--- ", "  ===", "    ===", "  - ", "- ", "1. ", "* ", "> ", "# h", "```", "~~~", "$$a", "| a | b |", "|--|--|", "<div>", "</div>", "<!-- x", "[a]: b", "\u2028", "\u2029", "\t", " ", "    ", "***", "*e*", "`c", "[ ] ", "\\"];
 let headings = 0, differ = null;
-// (its rules, and its method for a list where it has one, but no run of lines remembered)
+// (its rules, but no run of lines remembered; Marked's as they are where they read the same)
 function wanted(s) {
-  const { rules, list } = newLexer({ gfm: true }, s).tokenizer, plain = new Lexer({ gfm: true });
+  const plain = new Lexer({ gfm: true });
   // (a tab after an underline, U+2028 or U+2029: read differently from Marked)
-  if (!/[=-][ \t]*\t|[\u2028\u2029]/.test(s)) return JSON.stringify(plain.lex(s));
-  plain.tokenizer.rules = rules;
-  if (list !== Tokenizer.prototype.list) plain.tokenizer.list = list;
+  if (/[=-][ \t]*\t|[\u2028\u2029]/.test(s)) {
+    plain.tokenizer.rules = newLexer({ gfm: true }).tokenizer.rules;
+    plain.tokenizer.lheading = function (src) {
+      const rules = { ...this.rules, block: { ...this.rules.block, lheading: underlinedRule(this) } };
+      return Tokenizer.prototype.lheading.call(Object.create(this, { rules: { value: rules } }), src);
+    };
+  }
   return JSON.stringify(plain.lex(s));
 }
-const same = (s) => JSON.stringify(newLexer({ gfm: true }, s).lex(s)) === wanted(s);
+const same = (s) => JSON.stringify(newLexer({ gfm: true }).lex(s)) === wanted(s);
 // (a run looked through, then a text that begins like its end and goes on differently, with as much left after it)
 for (const s of ["- aa\n  # hi\n- aab\n  ===\n", "- a\n  ---\u2028b\n- a\n  ---\n  #\n"]) ok(same(s), `Marked's own tokens for ${JSON.stringify(s)}`);
 // (and many short ones of repeated words, where that comes up by chance)
@@ -84,7 +88,7 @@ for (let n = 0; n < 6000 && !differ; n++) {
   }
   const want = wanted(s);
   if (/"type":"heading","raw":"[^#]/.test(want)) headings++;
-  if (JSON.stringify(newLexer({ gfm: true }, s).lex(s)) !== want) differ = s;
+  if (JSON.stringify(newLexer({ gfm: true }).lex(s)) !== want) differ = s;
 }
 ok(!differ && headings > 300, `6000 random texts, ${headings} with underlined headings: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
 

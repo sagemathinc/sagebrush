@@ -424,7 +424,7 @@ test("Markdown: a heading keeps the no-break spaces around its text, as CommonMa
     ["# a\f##", "<h1>a\f##</h1>\n"],
     ["# a \t# \v", "<h1>a</h1>\n"],
     ["\u00a0**T**\u00a0\n===", "<h1>\u00a0<strong>T</strong>\u00a0</h1>\n"],
-    [" T \nu\u00a0\n---", "<h2>T \nu\u00a0</h2>\n"],
+    [" T \nu\u00a0\n---", "<h2>T\nu\u00a0</h2>\n"],
     ["> # \u00a0q", "<blockquote>\n<h1>\u00a0q</h1>\n</blockquote>\n"],
     ["# \u00a0[r]\n\n[r]: https://example.org/", '<h1>\u00a0<a href="https://example.org/" target="_blank" rel="noopener noreferrer">r</a></h1>\n'],
   ]) assert.equal(render(src!), html);
@@ -441,20 +441,35 @@ test("Markdown: headings at a list's end, underlined over several lines, or with
     ["- x\n- # t\u00a0 \nafter", "<ul>\n<li>x</li>\n<li><h1>t\u00a0</h1>\n</li>\n</ul>\n<p>after</p>\n"],
     ["1. - a\u00a0\n\nb", "<ol>\n<li><ul>\n<li>a\u00a0</li>\n</ul>\n</li>\n</ol>\n<p>b</p>\n"],
     ["- [x] a\u2003", '<ul>\n<li><input checked="" disabled="" type="checkbox"> a\u2003</li>\n</ul>\n'],
+    ["- a\n  \u00a0", "<ul>\n<li>a\n\u00a0</li>\n</ul>\n"],
+    ["- \u00a0\n- x", "<ul>\n<li>\u00a0</li>\n<li>x</li>\n</ul>\n"],
+    ["- ```\n  x\u00a0", '<ul>\n<li><pre class="code"><code>x\u00a0</code></pre>\n</li>\n</ul>\n'],
     ["> - a\u00a0\n\nb", "<blockquote>\n<ul>\n<li>a\u00a0</li>\n</ul>\n</blockquote>\n<p>b</p>\n"],
     // (what an underlined heading's lines begin with; two spaces at the end of one are a line break)
     ["a\n  b\n\t c\n---", "<h2>a\nb\nc</h2>\n"],
     ["a  \n  b\n===", "<h1>a<br>b</h1>\n"],
+    ["s \n  t\n---", "<h2>s\nt</h2>\n"],
+    ["`a\n  b`\n===", "<h1><code>a   b</code></h1>\n"],
+    ["a *b \n  c* [d\n e](#u)\n===", '<h1>a <em>b\nc</em> <a href="#u">d\ne</a></h1>\n'],
     ["T\n===\t", "<h1>T</h1>\n"],
     ["T\n--- \t \n\nb", "<h2>T</h2>\n<p>b</p>\n"],
     ["> T\n===\t", "<blockquote>\n<p>T\n===\t</p>\n</blockquote>\n"],
     ["T\n===\u00a0", "<p>T\n===\u00a0</p>\n"],
     ["# T\u2028", "<h1>T\u2028</h1>\n"],
+    ["#\u2028T", "<p>#\u2028T</p>\n"],
+    // (in a list item, read as before)
+    ["- a\u2028b\n===", "<ul>\n<li>a\u2028b\n===</li>\n</ul>\n"],
+    // (a table's rows are rows with a no-break space after them)
+    ["| a |\u00a0\n|--|\n| b |\u00a0", "<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>b</td>\n</tr>\n</tbody></table>\n"],
     ["# a\u2029b\nc", "<h1>a\u2029b</h1>\n<p>c</p>\n"],
     ["a\u2028b\n===", "<h1>a\u2028b</h1>\n"],
     ["a\n\u00a0\n===", "<h1>a\n\u00a0</h1>\n"],
     ["a\n \t\n===", "<p>a</p>\n<p>===</p>\n"],
   ]) assert.equal(render(src!), html);
-  // (a line break is a line end in nbconvert's ids)
-  for (const src of ["A  \nB\n===", "A\\\nB\n==="]) assert.equal(render(src, { headingIds: true }), "<h1>A\nB</h1>\n");
+  // (in nbconvert's ids a line break is a line end, and what white space of Python's follows a line end goes)
+  for (const [src, text] of [
+    ["A  \nB\n===", "A\nB"], ["A\\\nB\n===", "A\nB"], ["c\n\u00a0\n===", "c\n"], ["x  \n\u00a0y\n===", "x\ny"], ["s \n  t\n===", "s\nt"], ["`a\n  b`\n===", "<code>a   b</code>"],
+  ]) assert.equal(render(src!, { headingIds: true }), `<h1>${text}</h1>\n`);
+  // (nested as deep as without the no-break space)
+  assert.equal(render("- ".repeat(300) + "a\u00a0").split("<li>").length, 301);
 });

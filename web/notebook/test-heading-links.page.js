@@ -78,7 +78,7 @@ window.run = async () => {
   ]);
   // (a no-break space around a heading's text is in its id)
   await notebook("no-break spaces", [["#%C2%A0spaced%C2%A0", "n H1 0"], ["#%C2%A0under", "n H1 1"], ["#spaced", null], ["#closed", "n H1 2"], ["#after", "n H1 3"]], [md("n", "# \u00a0spaced\u00a0\n\n\u00a0under\n===\n\n# closed\u00a0 ##\n\n# after ##\u00a0"), pad("p1"), md("n2", "# closed"), pad("p2")]);
-  await notebook("several lines", [["#%C2%A0last%C2%A0", "n H1 0"], ["#a%0Ab", "n H2 1"], ["#A%0AB", "n H1 2"], ["#AB", null], ["#tab", "n H1 3"], ["#line%E2%80%A8", "n H1 4"], ["#c%0A%C2%A0", "n H1 5"]], [md("n", "- # \u00a0last\u00a0\n\na\n  b\n---\n\nA  \nB\n===\n\ntab\n===\t\n\n# line\u2028\n\nc\n\u00a0\n==="), pad("p1")]);
+  await notebook("several lines", [["#%C2%A0last%C2%A0", "n H1 0"], ["#a%0Ab", "n H2 1"], ["#A%0AB", "n H1 2"], ["#AB", null], ["#tab", "n H1 3"], ["#line%E2%80%A8", "n H1 4"], ["#c%0A", "n H1 5"], ["#x%0Ay", "n H1 6"], ["#s%0At", "n H2 7"], ["#d---e", "n H1 8"]], [md("n", "- # \u00a0last\u00a0\n\na\n  b\n---\n\nA  \nB\n===\n\ntab\n===\t\n\n# line\u2028\n\nc\n\u00a0\n===\n\nx  \n\u00a0y\n===\n\ns \n  t\n---\n\n`d\n  e`\n==="), pad("p1")]);
   // (an address as it is goes before the same one decoded, over the whole notebook)
   await notebook("percent", [["#%CF%80", "b H1 0"], ["#%25CF%2580", "a H1 0"], ["#π", "b H1 0"]], [md("a", "# %CF%80"), pad("p1"), md("b", "# π"), pad("p2")]);
   await notebook("picture", [["#-Result", "a H1 0"], ["#Two--more", "a H1 1"]], [md("a", "# ![alt](test.png) Result\n\n# Two ![alt](data:image/png;base64,AAAA) more"), pad("p1")]);
