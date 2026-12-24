@@ -73,6 +73,7 @@
      is there under the pointer or the keyboard, and always on a touch screen) */
   body.ui-next #threads .tnew-host { border-color: transparent; background: transparent; color: var(--muted); } body.ui-next #threads .tnew-host:is(:hover, :focus-visible) { background: #e8e5db; color: var(--ink); }
   @media (hover: hover) and (pointer: fine) { body.ui-next #threads .thost:not(:hover, :focus-within) .tnew-host { opacity: 0; } }
+  @media (any-pointer: coarse) { body.ui-next #threads .thost .tnew-host.tnew-host { opacity: 1; } } /* (also one beside a mouse) */
   body.ui-next .sb-hosts-plus { border-color: transparent; background: transparent; color: var(--muted); } body.ui-next .sb-hosts-plus:is(:hover, :focus-visible) { background: #e8e5db; color: var(--ink); }
   /* (icons.ts's line icons: the size of the words they stand beside) */
   .ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; } .artifact-card .ic { width: 20px; height: 20px; } .composer #mic .ic { width: 19px; height: 19px; }
@@ -287,7 +288,7 @@
   .turn { margin-bottom: 26px; }
   .who { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   .who-info { font-size: 12px; color: var(--muted); margin: -4px 0 6px 31px; }
-  span.who-info { margin: 0; font-weight: 400; }
+  span.who-info { margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; } body.ui-next .who { flex-wrap: wrap; } /* (a long id on a phone) */
   .avatar { color: var(--accent); font-size: 16px; }
   .demo { font-weight: 400; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
   .msg { margin: 6px 0 10px; }
@@ -771,7 +772,7 @@
   .ft-name { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ft-count { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; } .ft-name.has-count { flex: 0 1 auto; } /* "huge (100,000 items)" */
   .ft-slot { cursor: default; } .ft-slot .ft-name { color: var(--muted); } .ft-pad { pointer-events: none; } /* a large folder's rows not fetched yet; the spacers around the rows drawn */
-  .ft-place { margin-top: 6px; } .ft-place .ft-name { font-weight: 650; flex: 0 1 auto; } .ft-place .ft-root { flex: 1; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ft-place { margin-top: 6px; } .ft-place .ft-name { font-weight: 650; flex: 0 1 auto; }
   .ft-status { flex: 0 0 100%; padding-left: 34px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
   .ft-dot { width: 7px; height: 7px; border-radius: 50%; background: #9a978d; flex: none; } .ft-dot.on { background: #2e9d4f; } .ft-dot.wait { background: #d9a400; }
   .ft-acts { display: none; gap: 1px; } .ft-row:hover .ft-acts, .ft-row:focus-within .ft-acts, .ft-row.sel .ft-acts { display: flex; }
@@ -796,7 +797,7 @@
   body.ui-next nav.side #side-files .sec-b > .ft-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 6px; }
   /* (a place's row: its heading takes the room its buttons leave, cut short rather than pushing them to a line of their
      own (a Cloud volume's "Cloud (mock): Research"); only its status line wraps) */
-  .ft-place .ft-name { flex: 0 1 auto; } .ft-place > .ft-dot { margin: 0 3px; } .ft-place .ft-root { min-width: 0; }
+  .ft-head { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; } .ft-place .ft-name { flex: 0 1 auto; }
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */

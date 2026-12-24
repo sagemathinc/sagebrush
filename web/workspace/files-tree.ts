@@ -922,9 +922,10 @@ export function createFiles(hooks: TreeHooks) {
     const label = r.name;
     const name = el("span", "ft-name", label);
     if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"); name.title = at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label; }
-    d.append(name);
+    // (a place's name and its dot together take what room the buttons leave, the name cut short: neither gets a line of its own)
+    const head = r.kind === "place" ? el("span", "ft-head") : null;
+    if (head) { head.append(name); d.append(head); } else d.append(name);
     if (r.kind === "place") {
-      d.append(el("span", "ft-root", ""));
       const acts = el("span", "ft-acts");
       const act = (t: string | Node, title: string, f: () => void) => { const b = el("button", "ft-act"); b.append(t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
       const plus = act("＋", `New notebook, Markdown file, LaTeX document, whiteboard${hooks.view3d ? ", whitespace" : ""}, file or folder (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
