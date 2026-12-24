@@ -64,7 +64,7 @@ const Q = "e2e2e2e2-0010-4e2e-8e2e-e2e2e2e2e210"; // invalid resets, then a vali
 const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (the restricted tier)
 const W1 = "e2e2e2e2-0013-4e2e-8e2e-e2e2e2e2e213"; // adding a device needs a recent sign-in
 const SITE = "https://sagebrush.test";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 // (every account's plan, from the test entry's plan seam: the test_plans table, written below)
