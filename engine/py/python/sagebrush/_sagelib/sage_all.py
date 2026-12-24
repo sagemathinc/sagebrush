@@ -5045,6 +5045,8 @@ def binomial(n, k):
         except TypeError:
             if CC(k).imag() != 0:
                 raise TypeError("either m or x-m must be an integer") from None
+            if isinstance(n, str) or abs(CC(k).real()) == _math.inf and not (isinstance(n, (int, _Fraction)) or _real_kind(n)):
+                raise TypeError("no binomial of %s and %s" % (type(n).__name__, k)) from None
             return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
