@@ -8,7 +8,7 @@
 // a rename the host doesn't take; the keyboard's place in the list as it's drawn anew; what a Forget and a sign-out leave.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-typed.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +129,37 @@ try {
   ok("HT-attach-path", named === join(realpathSync(home), "Attachments", "data.csv") && existsSync(named), "a file attached: named by the path the agent finds it at", { line, named });
   await box(); await enter();
   await until(turns(2), 15000);
+
+  // ---- a chat begun with a greeting: called by what's said in it after, here and on the host; a name given it stays
+  await newThere(); await say("hi"); const G0 = await made();
+  const called = (id) => H.chats.list().find((c) => c.id === id)?.title, calls = async (id, t, ms = 5000) => { for (const x = Date.now(); Date.now() - x < ms; await sleep(50)) if (called(id) === t) return true; return false; };
+  const wasHi = called(G0);
+  await say("Factor 91"); await until(turns(2), 15000);
+  ok("HT-greeting", wasHi === "hi" && await calls(G0, "Factor 91") && await seen(`/Factor 91/.test(document.querySelector('#threads .thread[data-thread="${G0}"]').textContent)`, 5000), "a chat begun with \"hi\" is called by the next message that says more, on the host too", [wasHi, called(G0)]);
+  H.chats.set(G0, { title: "Mine" }); H.transport.notify("chat.list", { chats: H.chats.list() });
+  await say("and 93"); await until(turns(3), 15000); await sleep(300);
+  ok("HT-greeting-named", called(G0) === "Mine", "…and once it's named, that stays", called(G0));
+
+  // ---- an empty chat there, never named: listed while it's shown, and after if a file is open beside it
+  {
+    writeFileSync(join(home, "beside.txt"), "beside\n");
+    const [E1, E2] = [0, 1].map(() => H.chats.create("claude", "").id), row = (id) => `!!document.querySelector('#threads .thread[data-thread="${id}"]')`;
+    H.transport.notify("chat.list", { chats: H.chats.list() });
+    for (const [id, file] of [[E1, false], [E2, true]]) {
+      await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+      await until(`!!document.querySelector("#threads .thost .conn.on") && ${row(id)}`, 15000);
+      if (file) {
+        const at = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.textContent.includes("beside.txt"))`;
+        if (!(await seen(`!!${at}`, 3000))) await ev(`([...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => /lab box/.test(r.textContent))?.click(), true)`);
+        await until(`!!${at}`, 8000); await ev(`(${at}.click(), true)`);
+        await until(`/beside/.test(${text("#artifacts")})`, 8000);
+      }
+      await pick(A);
+      ok(file ? "HT-empty-file" : "HT-empty", (await ev(row(id))) === file, file ? "…with a file open beside it: still listed as another chat is shown" : "an empty chat of the host's, another chat shown: not listed", await ev(onPage));
+    }
+    for (const id of [E1, E2]) H.chats.remove(id);
+    H.transport.notify("chat.list", { chats: H.chats.list() });
+  }
 
   // ---- a message that fails while another chat is shown
   const realSend = H.chats.send.bind(H.chats);

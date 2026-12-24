@@ -239,6 +239,8 @@ export interface Thread extends RunPlace {
   title: string;
   /** the title is the person's (title.ts: the page never gives the chat another) */
   named?: true;
+  /** the title the page gave it (title.ts): with another one, the person named it */
+  made?: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
   pinned?: boolean;
   entries: (UserEntry | Turn)[];

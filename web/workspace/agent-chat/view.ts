@@ -229,7 +229,24 @@ function foldSteps(parts: string[], steps: (ToolCall | "thinking" | undefined)[]
 const KEEP_MAX = 4000;
 const openChoice = new Map<string, boolean>();
 const scrollAt = new Map<string, number>();
+/** a line of steps the person closed: the rows that were in it then */
+const shutWith = new Map<string, Set<string>>();
 const remember = <V>(m: Map<string, V>, k: string, v: V) => { m.delete(k); m.set(k, v); if (m.size > KEEP_MAX) m.delete(m.keys().next().value!); };
+/** A line of steps, as the person left it. Its key is its first call's, and a call still running when the line was opened
+ *  can come before that one: so any of its calls' lines say how it is. It's open, too, if a row in it is one the person
+ *  opened, unless they closed the line with that row in it. */
+function stepsLine(det: HTMLElement, scope: string) {
+  const rows = [...det.querySelectorAll<HTMLElement>("details")].map((d) => d.dataset.k ?? ""), lines = rows.filter((k) => k.startsWith("tool:")).map((k) => `${scope}|steps:${k.slice(5)}`);
+  const said = lines.filter((k) => openChoice.has(k)), with_ = new Set(said.flatMap((k) => [...(shutWith.get(k) ?? [])]));
+  return {
+    was: said.some((k) => openChoice.get(k)) || rows.some((k) => openChoice.get(`${scope}|${k}`) && !with_.has(k)) || (said.length ? false : undefined),
+    choose(open: boolean) {
+      for (const k of lines) { openChoice.delete(k); shutWith.delete(k); }
+      remember(openChoice, lines[0], open);
+      if (!open) remember(shutWith, lines[0], new Set(rows));
+    },
+  };
+}
 /** Keep a node's disclosures as the person left them (see above): `scope` is the chat and turn. */
 export function keepDetails(root: HTMLElement, scope: string): void {
   // (one without a key of its own: its place among the turn's unkeyed ones, which only grow at the end)
@@ -237,14 +254,14 @@ export function keepDetails(root: HTMLElement, scope: string): void {
   for (const det of root.querySelectorAll<HTMLDetailsElement>("details")) {
     const key = `${scope}|${det.dataset.k ?? `d${n++}`}`;
     const def = det.open;
-    // (a line of steps, till the person opens or closes it: open if a row they had opened is in it by now)
-    const was = openChoice.get(key) ?? (det.className === "steps" && [...det.querySelectorAll<HTMLElement>("details")].some((d) => openChoice.get(`${scope}|${d.dataset.k}`)) ? true : undefined);
+    const line = det.className === "steps" ? stepsLine(det, scope) : null, was = line ? line.was : openChoice.get(key);
+    const choose = line ? line.choose : (open: boolean) => remember(openChoice, key, open);
     if (was !== undefined && was !== det.open) det.open = was;
     // (only the person's toggles count: one from drawing it with its default isn't a choice)
-    det.addEventListener("toggle", () => { if (det.open !== def || openChoice.has(key)) remember(openChoice, key, det.open); });
+    det.addEventListener("toggle", () => { if (det.open !== def || openChoice.has(key)) choose(det.open); });
     // (known at the press itself, too: "toggle" comes a moment later, and a turn drawn again in between, as an answer
     //  streams, would draw it as it was)
-    [...det.children].find((c) => c.tagName === "SUMMARY")?.addEventListener("click", (e) => { if (!e.defaultPrevented) remember(openChoice, key, !det.open); });
+    [...det.children].find((c) => c.tagName === "SUMMARY")?.addEventListener("click", (e) => { if (!e.defaultPrevented) choose(!det.open); });
     // (its own, not those of the rows in a line of steps)
     [...det.querySelectorAll<HTMLElement>("pre")].filter((pre) => pre.closest("details") === det).forEach((pre, i) => {
       const sk = `${key}|${i}`;
@@ -262,7 +279,7 @@ export function keepDetails(root: HTMLElement, scope: string): void {
   }
 }
 /** Forget what the person opened (tests). */
-export function forgetDetails(): void { openChoice.clear(); scrollAt.clear(); }
+export function forgetDetails(): void { openChoice.clear(); scrollAt.clear(); shutWith.clear(); }
 
 /** A card's buttons: a web card's three (for this turn, this request, Deny), two, or Deny alone, as it was admitted;
  *  any other card's Allow and Deny. Deny is set apart (att-deny), so on a phone it stands alone below the others. */

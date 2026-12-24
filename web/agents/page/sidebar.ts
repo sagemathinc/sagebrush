@@ -91,7 +91,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
     if (done) return;
     done = true;
     const v = input.value.trim().slice(0, 120), on = !!hostAgents?.thread(t.id);
-    if (keep && v && (v !== t.title || (said && !on && !t.named))) { t.title = v; if (on) hostAgents!.rename(t.id, v); else { t.named = true; save(); } }
+    if (keep && v && (v !== t.title || (said && !on && !t.named))) { t.title = v; if (on) hostAgents!.rename(t.id, v); else { t.named = true; delete t.made; save(); } }
     input.remove(); sidebarKey = ""; renderSidebar();
   };
   input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true, true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };

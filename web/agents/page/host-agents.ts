@@ -29,7 +29,7 @@ import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./re
 import { current, save, session, state } from "./session";
 import { draftsPending, earlyDrafts, flushDrafts, forgetEarly, hasDraft, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
 import { renderSidebar } from "./sidebar";
-import { titleFrom } from "../../workspace/agent-chat/title";
+import { betterTitle, titleFrom } from "../../workspace/agent-chat/title";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
@@ -406,7 +406,10 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
     if (!r0) { back(id, text, at); return; }
     if (mode === "sent" && r0.running()) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
     const r = await l.chats.send(id, text, { steer: mode === "steer", id: mid });
-    if ("failed" in r) failed(r.failed);
+    if ("failed" in r) return failed(r.failed);
+    // (a chat called by its greeting, now that more is said in it: as in this browser. Not taken by the host: as it was)
+    const t = l.chats.thread(id), c = summaryOf(id), better = t && c ? betterTitle(t, c.title) : null;
+    if (better) await l.chats.set(id, { title: better });
   })().finally(free);
   return true;
 }
@@ -754,8 +757,9 @@ const hostAgents: import("./state").HostAgents = {
     if (left) keepDrafts();
     return [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => {
       const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
-      // (one there that no one has written in or named isn't listed but as the one shown, as in this browser)
-      const empty = (c: ChatSummary) => !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
+      // (one there that no one has written in or named, with no file open beside it, isn't listed but as the one shown, as
+      //  in this browser)
+      const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
       const mine = l.chats.chats.filter((c) => (c.last || !made.has(c.id)) && !empty(c)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };

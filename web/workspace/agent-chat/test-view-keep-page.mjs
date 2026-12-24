@@ -206,6 +206,27 @@ try {
   await call("s6", "unknown");
   check((await steps()).join("|") === "3 steps, 1 failed · 1 min 6 s|tool:s4|2 steps, 1 unknown · 0.8 s", "a file changed keeps its row, and the calls after it their own line", await steps());
 
+  // ---- what the person opened stays in sight as calls that ran side by side end one by one
+  const T2 = (x) => ev(`[...document.querySelectorAll('[data-turn="s2"] > details')].map((d) => (d.className === "steps" ? d.firstElementChild.textContent.split(" · ")[0] + (d.open ? " open" : "") : d.dataset.k)).join("|")`);
+  const begin = async (id) => { await E("a", "s2", { type: "tool_call_started", call: id, tool: "Read", name: "Read", summary: id }); await settle(); }, end = async (id) => { await E("a", "s2", { type: "tool_call_finished", call: id, status: "ok", duration_ms: 5, body: "out of " + id }); await settle(); };
+  const press = async () => { await ev(`[...document.querySelectorAll('[data-turn="s2"] > details.steps > summary')].at(-1).click(), true`); await settle(); };
+  const inSight = (id) => ev(`!!document.querySelector('[data-turn="s2"] details[data-k="tool:${id}"][open] pre')?.checkVisibility({ contentVisibilityAuto: true }) && !document.querySelector('[data-turn="s2"] details[data-k="tool:${id}"]').closest("details.steps:not([open])")`);
+  await E("a", "s2", { type: "turn_started" });
+  for (const x of ["A", "B", "C", "D"]) await begin(x);
+  await end("A"); await end("B"); await press(); await press();
+  check((await T2()) === "2 steps|tool:C|tool:D", "two of four over: their line, opened and closed", await T2());
+  await end("D"); await click("D");
+  await end("C");
+  check((await T2()) === "4 steps open" && (await inSight("D")), "the last one over: all in one line, open, as a row in it is one the person opened since they closed it", await T2());
+  await press();
+  await begin("E"); await end("E");
+  check((await T2()) === "5 steps", "closed again with that row in it: closed as it grows", await T2());
+  await E("a", "s2", { type: "tool_call_started", call: "F", tool: "Read", name: "Read", summary: "F", diff: undefined }); await E("a", "s2", { type: "tool_call_finished", call: "F", status: "ok", duration_ms: 5, diff: { path: "a", before: "a", after: "b" } });
+  await begin("G"); await begin("H"); await end("H"); await begin("I"); await end("I"); await press();
+  check((await T2()) === "5 steps|tool:F|tool:G|2 steps open", "two over while the one before them runs: their line, opened", await T2());
+  await end("G");
+  check((await T2()) === "5 steps|tool:F|3 steps open", "…the one before them over: still open, though the line begins with it now", await T2());
+
   // ---- the classic page (no next): as before, a redraw draws each row as its default, and an empty chip is drawn
   await ev(`t.classic(), true`);
   await E("a", "u2", { type: "turn_started" });
