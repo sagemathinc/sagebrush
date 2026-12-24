@@ -1524,6 +1524,17 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const lb = await live;
   ok(r?.batch?.seq === 2 && lb?.items?.[0]?.seq === 2 && payloads(lb.items[0])[0] === "live", "a batch over a document socket reaches the other at once" + " " + JSON.stringify(typeof a === "undefined" ? null : a).slice(0, 400));
   ok((await changed)?.head?.seq === 2, "and the account's other sockets hear `changed`");
+  // (a batch over a document socket whose answer is lost after its commit told nobody: the resend, with nothing new, does.
+  // by_device: a notice the account's alarm sends by itself, once it settles the lost answer, names no device)
+  {
+    const m = batch(LOSE, 1, [[1, pid(1, "clientDSL1"), [], "lost over a document socket"]]);
+    const dl = await socket(sa, SITE, docPath((await a1.ask({ t: "ticket", doc: LOSE })).ticket).replace(docS, LOSE));
+    ok(dl.status === 101 && (await dl.ask(m))?.code === "busy", "a document socket's batch, its answer lost after the commit");
+    const told = a2.next((x) => x.t === "changed" && x.doc === LOSE && x.by_device === dev1);
+    const again = await dl.ask(m);
+    ok(again?.batch?.new === 0 && again.batch.head.seq >= 1 && (await told)?.head?.seq === again.batch.head.seq, "its resend over the document socket tells the account's other sockets `changed`: " + JSON.stringify(again));
+    dl.ws.close();
+  }
   ok(Number((await acctA.inspect({ doc: docS }))?.doc?.head_seq) === 2, "the account object records the head itself: a document socket's batch is decided through it (CORR-6D6-3)");
   r = await d1.ask(batch(docS, 1, [[2, pid(20, "clientDS02"), [pid(10, "clientDS02")], "x", [sha(big)]]]));
   ok(r?.batch?.new === 1 && (await acctA.inspect({ sha256: sha(big) }))?.pins.some((p) => String(p.ref).endsWith(pid(20, "clientDS02")) && p.state === "held"), "a batch with blobs over a document socket is pinned by the account object too");
