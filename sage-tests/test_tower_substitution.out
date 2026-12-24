@@ -392,3 +392,75 @@ True True True
 [a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
 [a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
 [7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[0.25*x, 0.5*x, 0, 0.25*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.25*x, 0.5*x, 0, 0.25*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.25*z, 0.5*z, 0, 0.25*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[1.5*x, 3.0*x, 0, 1.5*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[2.5*x - 0.25, 5.0*x - 0.5, 0, 2.5*x - 0.25] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[2.25*z, 5.0*z, 0, 2.25*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[x + 0.250000000000000, 0.500000000000000, 0, x + 0.250000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[x + 0.250000000000000, 2.00000000000000*x, 0, x + 0.250000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 0.250000000000000, 0.500000000000000, 0, z + 0.250000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[(1.0 + 2.0*I)*x, (2.0 + 4.0*I)*x, 0, (1.0 + 2.0*I)*x] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(1.0 + 2.0*I)*x, (2.0 + 4.0*I)*x, 0, (1.0 + 2.0*I)*x] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(1.0 + 2.0*I)*z, (2.0 + 4.0*I)*z, 0, (1.0 + 2.0*I)*z] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(9.0 + 20.0*I)*x, (18.0 + 40.0*I)*x, 0, (9.0 + 20.0*I)*x] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(10.0 + 20.0*I)*x - 1.0 - 2.0*I, (20.0 + 40.0*I)*x - 2.0 - 4.0*I, 0, (10.0 + 20.0*I)*x - 1.0 - 2.0*I] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(9.0 + 18.0*I)*z, (20.0 + 40.0*I)*z, 0, (9.0 + 18.0*I)*z] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[x + 1.00000000000000 + 2.00000000000000*I, 2.00000000000000 + 4.00000000000000*I, 0, x + 1.00000000000000 + 2.00000000000000*I] | Multivariate Polynomial Ring in x, y, z over Complex Field with 53 bits of precision
+[x + 1.00000000000000 + 2.00000000000000*I, 2.00000000000000*x, 0, x + 1.00000000000000 + 2.00000000000000*I] | Multivariate Polynomial Ring in x, y, z over Complex Field with 53 bits of precision
+[z + 1.00000000000000 + 2.00000000000000*I, 2.00000000000000 + 4.00000000000000*I, 0, z + 1.00000000000000 + 2.00000000000000*I] | Multivariate Polynomial Ring in x, y, z over Complex Field with 53 bits of precision
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[3*x, 6*x, 0, 3*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[3*x, 6*x, 0, 3*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[3*z, 6*z, 0, 3*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[29*x, 58*x, 0, 29*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[30*x - 3, 60*x - 6, 0, 30*x - 3] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[27*z, 60*z, 0, 27*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[x + 3.00000000000000, 6.00000000000000, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[x + 3.00000000000000, 2.00000000000000*x, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 3.00000000000000, 6.00000000000000, 0, z + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+ERR TypeError
+ERR TypeError
+[z + 3, -1, 0, z + 3] | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[0.5*x, x, 0, 0.5*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.5*z, z, 0, 0.5*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[5.0*x - 0.5, 10.0*x - 1.0, 0, 5.0*x - 0.5] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[4.5*z, 10.0*z, 0, 4.5*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[x + 0.500000000000000, 2.00000000000000*x, 0, x + 0.500000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 0.500000000000000, 1.00000000000000, 0, z + 0.500000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[3*x, 6*x, 0, 3*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[3*z, 6*z, 0, 3*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[30*x - 3, 60*x - 6, 0, 30*x - 3] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[27*z, 60*z, 0, 27*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[x + 3.00000000000000, 2.00000000000000*x, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 3.00000000000000, 6.00000000000000, 0, z + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision

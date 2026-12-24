@@ -4149,7 +4149,9 @@ def _with_matrices(f, vals):
             if T is None:
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (S, _parent_text(v)))
             S = T
-        P = Q.base_ring() if Q is not None else v.base_ring() if _is_matrix(v) else _sa().parent(v)
+        P = Q.base_ring() if Q is not None else v.base_ring() if _is_matrix(v) else _number_parent(v)
+        if P is None:
+            return vals  # (no number: the operations tell)
         if P is B or type(v) in (int, bool):
             continue
         if _is_matrix(v) and P is _sa().QQ and B is f._ring._base and _ring_kind(B) in ("mod", "ff") and B.is_field():

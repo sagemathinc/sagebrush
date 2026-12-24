@@ -67,3 +67,13 @@ print(p(0.1, I2, t) == 0, p.subs(x=0.1, y=I2, z=t) == 0, p(1/10, I2, t) == 0)
 for F in (f, RR['x,y,z'](f), RDF['x,y,z'](f)):
     for b in (a, d):
         rows(lambda: F(D, b, 1)); rows(lambda: F(b, D, 1)); rows(lambda: F(M, b, 1)); rows(lambda: F(b, D, M.change_ring(RR)))
+
+# Python's and numpy's numbers beside a matrix and polynomials; a string or None is no number
+import numpy
+p = (10*x - 1)*y*z; N = matrix(ZZ, 2, [1, 2, 0, 1])
+for c in (float(0.25), complex(1, 2), int(3), 'a', None):
+    for h in (f, p, RR['x,y,z'](g), GF(7)['x,y,z'](g)):
+        rows(lambda: h(c, N, x)); rows(lambda: h(x, N, c)); rows(lambda: h.subs(x=N, y=c))
+for c in (numpy.float64(0.5), numpy.int64(3)):
+    for h in (f, p, RR['x,y,z'](g)):
+        rows(lambda: h(x, N, c)); rows(lambda: h.subs(x=N, y=c))
