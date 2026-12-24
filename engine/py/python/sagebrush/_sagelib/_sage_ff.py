@@ -34,6 +34,12 @@ def _sa():
     return sage_all
 
 
+def _frac_more():
+    # (loaded on first use, not at Sage's start)
+    import _sage_frac_more
+    return _sage_frac_more
+
+
 def _Integer(n):
     return _sa().Integer(n)
 
@@ -4143,6 +4149,25 @@ def _ff_embeds(S, K):
     return S._prefix is not None and getattr(K, "_prefix", None) is not None and K._n % S._n == 0
 
 
+def _ff_common(A, B):
+    """The field where the extension fields A and B meet, as Sage finds it: the one the other coerces
+    into, or, for prefix fields of one prefix, the prefix field of the lcm degree; else None.
+
+    EXAMPLES::
+
+        sage: from _sage_ff import _ff_common
+        sage: _ff_common(GF(4), GF(16)), _ff_common(GF(4), GF(8)), _ff_common(GF(4, 'a'), GF(16))
+        (Finite Field in z4 of size 2^4, Finite Field in z6 of size 2^6, None)
+    """
+    if _ff_embeds(B, A):
+        return A
+    if _ff_embeds(A, B):
+        return B
+    if _ff_char(A) != _ff_char(B) or A._prefix is None or A._prefix != B._prefix:
+        return None
+    return GF(_ff_char(A) ** _m.lcm(A._n, B._n), prefix=A._prefix)
+
+
 def _ff_bounded(what, A, B):
     """The refusal (a function making it) past the shared core's bounds."""
     return lambda: NotImplementedError("%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause()))
@@ -5672,6 +5697,10 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
+            sage: R(3)(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
         """
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -5679,7 +5708,16 @@ class Polynomial_ff:
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
-        r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
+        r = None
+        S = _sys.modules.get("_sage_series")
+        if S is not None and isinstance(x, S.Series):
+            S._check_point(self._ring._base, x)
+        elif type(x) is not int and not (isinstance(x, Polynomial_ff) and x._ring is self._ring):
+            # (also for a constant, which meets no power of x)
+            import _sage_mpoly
+            x, r = _sage_mpoly._value_over(self._ring._base, x)
+        if r is None:
+            r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
         for c in reversed(self._c):
             r = r * x + c
         return r
@@ -6069,16 +6107,16 @@ class Polynomial_ff:
             if B.is_field():
                 raise ArithmeticError("element is non-invertible")
             # (2*x + 1 is a unit of Z/4[x])
-            return self._inverse_mod_composite(m)
+            return _frac_more()._inverse_mod_composite(self, m)
         try:
             g, s, t = f.xgcd(m)
         except (ZeroDivisionError, ValueError):  # (ValueError: xgcd over Z/n met a coefficient that is no unit)
             if not isinstance(B, IntegerModRing_) or B.is_field():
                 raise
-            return self._inverse_mod_composite(m)
+            return _frac_more()._inverse_mod_composite(self, m)
         if isinstance(B, IntegerModRing_) and not (len(g._c) == 1 and g._c[0] == 1) and not B.is_field():
             # (xgcd gives the modulus itself for f = 0, a unit of Z/n[x] or not)
-            return self._inverse_mod_composite(m)
+            return _frac_more()._inverse_mod_composite(self, m)
         if len(g._c) != 1:
             raise ArithmeticError("element is non-invertible")
         return s if len(s._c) < len(m._c) else s % m
@@ -6091,6 +6129,9 @@ class Polynomial_ff:
         if isinstance(m, Polynomial_ff) and m._ring is R:
             return m
         import _sage_poly
+        c = _frac_more()._constant_modulus(self, m)
+        if c is not None:
+            return c
         try:
             if isinstance(m, str):
                 return R(m)
@@ -6113,58 +6154,6 @@ class Polynomial_ff:
             # (a ZeroDivisionError goes on: a denominator that the characteristic divides)
             pass
         raise TypeError("Could not find a mapping of the passed element to this ring.")
-
-    def _inverse_mod_composite(self, m):
-        """The inverse modulo m over Z/n where Euclid's algorithm meets a
-        leading coefficient that is no unit: one modulo each prime p of n,
-        lifted to p's power, and combined.
-
-        If f*s = 1 + t*m + p*u, then f*s*(2 - f*s) = 1 - (f*s - 1)^2, whose
-        distance from 1 lies in the ideal of m and p^2.
-
-        EXAMPLES::
-
-            sage: x = Zmod(8)['x'].gen(); f = 2*x + 1; m = 2*x^2 + x
-            sage: f*f._inverse_mod_composite(m) - 1 in [m*c for c in (0, 2, 4, 6, 4*x, 4*x + 4)]
-            True
-            sage: (x + 1)._inverse_mod_composite(Zmod(8)['x'](2))
-            Traceback (most recent call last):
-            ...
-            ArithmeticError: element is non-invertible
-        """
-        R = self._ring
-        n = R._base._n
-        if n.bit_length() > 128:
-            raise NotImplementedError("inverse_mod with a leading coefficient that is no unit, modulo a number past 2^128")
-        import sage_all as sa
-        out, N = [], 1
-        for p, k in sa.factor(sa.ZZ(n)):
-            p, k = int(p), int(k)
-            F = sa.PolynomialRing(sa.GF(p), R._name)
-            f, h = (F([int(c) for c in v._c]) for v in (self, m))
-            if h:
-                g, s, t = f.xgcd(h)
-            else:
-                g, s = f, F(1 / f._c[0]) if len(f._c) == 1 else f
-            if len(g._c) != 1:
-                raise ArithmeticError("element is non-invertible")
-            P = sa.PolynomialRing(sa.Zmod(p ** k), R._name)
-            f, s = P([int(c) for c in self._c]), P([int(c) for c in s._c])
-            e = 1
-            while e < k:
-                s, e = s * (2 - f * s), 2 * e
-            q = p ** k
-            new = [int(c) for c in s._c]
-            size = max(len(new), len(out))
-            new, out = new + [0] * (size - len(new)), out + [0] * (size - len(out))
-            u = pow(N, -1, q) if q > 1 else 0
-            out = [a + N * ((b - a) * u % q) for a, b in zip(out, new)]
-            N *= q
-        s = R(out)
-        try:
-            return s % m if len(s._c) >= len(m._c) else s
-        except ZeroDivisionError:
-            return s
 
     def divides(self, b):
         """Whether self divides b.
