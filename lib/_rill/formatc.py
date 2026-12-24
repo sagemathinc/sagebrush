@@ -34,8 +34,9 @@ C_DIGITS = 6  # C's precision where none is given (POSIX fprintf), and formatC's
 # "fg" reads a number from its 17 significant digits, a whole number of 10^16 to 10^17.
 # Short of a power of ten by up to 2.3e-12 of it, a number counts to that power's decade: 1e13 less 2.29e-12 of it is
 # "9999999999977.1" with 3 digits, less 2.32e-12 it is rounded up to "10000000000000" (fc-fg-near). Between 1e-31 and
-# 1e31 the change was always seen between 2.302e-12 and 2.305e-12 (h2-almost-ten), for other powers up to 2.43e-12, with
-# no plain bound that fits all: numbers in these strips are refused where it matters (dec-fg-almost-edge).
+# 1e31 the change was always seen between 2.302e-12 and 2.305e-12 (t-fg-almost-edge), for other powers up to 2.43e-12
+# (t-fg-almost-edge-far), with no plain bound that fits all: numbers in these strips are refused where it matters
+# (dec-fg-almost-edge).
 ALMOST_TEN = 10 ** 17 - 230000
 NOT_ALMOST, NOT_ALMOST_FAR = 10 ** 17 - 231000, 10 ** 17 - 245000
 # A number short of a tie by less than 1e-12 of its leading digit is rounded up with it: 999.95 less 0.98e-13 of 1000 is
