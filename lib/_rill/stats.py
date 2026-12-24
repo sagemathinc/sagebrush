@@ -811,8 +811,12 @@ def _pairwise_matrix(sess, call, x, method, cor):
             seconds += _exact_seconds(nr, k, k * (k + 1) // 2, max([s[1] for s in shapes if s], default=1))
         _in_time("%s()" % ("cor" if cor else "cov"), seconds)
         if good:
-            # (the columns without a missing value: the same rows for each pair of them)
-            values = _correlations([_ranks(columns[j]) if method == "spearman" else columns[j] for j in good], cor, True)
+            # (the columns without a missing value: the same rows for each pair of them.  Their ranks take their place
+            # one by one: beside another column, the ranks of some of the ranks are those of the same numbers)
+            if method == "spearman":
+                for j in good:
+                    columns[j] = _ranks(columns[j])
+            values = _correlations([columns[j] for j in good], cor, True)
             for a, i in enumerate(good):
                 for b, j in enumerate(good):
                     out[i + j * nc] = values[a + b * k]

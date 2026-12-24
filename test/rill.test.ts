@@ -7871,6 +7871,55 @@ print(json.dumps(out))
   }
 });
 
+// (a matrix's columns, their ranks and their exact integers are reserved together: measured on the host's CPython, whose
+// tracemalloc counts every allocation, for narrow, wide and packed matrices, integers and doubles, missing values or none)
+test("§8.5: cor() and cov() of a matrix stay within their reservation, for each method and use", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+# (the modules are loaded first)
+run('cor(matrix(c(1, 2, 4, 3, 5, 1), 3), use = "pairwise", method = "spearman")')
+for n, p, methods in ((2000, 49, "s"), (500, 60, "ps"), (8000, 2, "psk"), (40, 100, "ps"), (2000, 6, "psk")):
+    run("i <- matrix((1:%d * 7919L) %%%% 100003L, %d); d <- i + 0.5" % (n * p, n))
+    run("im <- i; im[2, 1:2] <- NA; dm <- d; dm[seq(2, %d, 2), 1] <- NA" % n)
+    for x in ("i", "d", "im", "dm"):
+        for method in methods:
+            for use in ("pairwise", "complete"):
+                code = 'r <- %s(%s, use = "%s", method = "%s")' % ("cor" if x != "d" or use == "pairwise" else "cov", x, use, method)
+                tree = parse(code)[0]
+                reserved[0] = 0
+                tracemalloc.start()
+                s.evaluate(tree)
+                out["%d x %d: %s" % (n, p, code)] = [tracemalloc.get_traced_memory()[1], reserved[0]]
+                tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 88);
+  for (const [code, [peak, reserved]] of got) {
+    assert.ok(peak > 100000, `${code}: the measure saw the columns (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
 test("§8.5: element assignment on a list reserves its peak first, and a refusal leaves the list as it was", () => {
   const src = `
 import json, sys, tracemalloc
