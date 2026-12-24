@@ -805,7 +805,7 @@ def enter(sess, name, call, konts):
     if name == "UseMethod":
         # (its value is returned from the generic: nothing after it runs)
         konts.append(("return_value",))
-        return sess._resume(Callback(use_method(sess, call), preserve_visibility=True), None, konts)
+        return sess._resume(Callback(use_method(sess, call), preserve_visibility=True, jump_call=call), None, konts)
     return sess._resume(Callback(next_method(sess, call), preserve_visibility=True, frame_call=call,
                                  frame_names=("NextMethod",)), None, konts)
 

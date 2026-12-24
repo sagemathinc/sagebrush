@@ -1,0 +1,205 @@
+{
+ "cases": [
+  {
+   "id": "dispatch-error-1",
+   "status": 1,
+   "stderr": "Error in h(stop(\"e\")) : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-2",
+   "status": 1,
+   "stderr": "Error in h(stop(\"e\")) : e\nCalls: f -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-3",
+   "status": 1,
+   "stderr": "Error in h(stop(\"e\")) : e\nCalls: with -> with.default -> eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dispatch-error-6",
+   "status": 1,
+   "stderr": "Error in h(stop(\"e\")) : e\nCalls: eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-8",
+   "status": 1,
+   "stderr": "Error in h.default(1, stop(\"e\")) : e\nCalls: with -> with.default -> eval -> eval -> h -> h.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-9",
+   "status": 1,
+   "stderr": "Error in h(stop(\"e\")) : e\nCalls: with -> with.default -> eval -> eval -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-10",
+   "status": 1,
+   "stderr": "Error in x + 1 : non-numeric argument to binary operator\nCalls: with -> with.default -> eval -> eval -> h -> h.default\nIn addition: Warning message:\nIn h(warning(\"e\")) : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1"
+  },
+  {
+   "id": "dispatch-error-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "123\n"
+  },
+  {
+   "id": "dispatch-error-13",
+   "status": 1,
+   "stderr": "Error in h(break) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-14",
+   "status": 0,
+   "stderr": "Warning message:\nIn h(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "dispatch-error-15",
+   "status": 1,
+   "stderr": "Error in x + 1 : non-numeric argument to binary operator\nCalls: h -> h.default\nIn addition: Warning message:\nIn h(warning(\"w\")) : w\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-16",
+   "status": 0,
+   "stderr": "Warning message:\nIn h({ : w\n",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "dispatch-error-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"e\"\n"
+  },
+  {
+   "id": "dispatch-error-18",
+   "status": 0,
+   "stderr": "Error in h(stop(\"e\")) : e\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-19",
+   "status": 1,
+   "stderr": "Error in h(v) : e\nCalls: f -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-20",
+   "status": 1,
+   "stderr": "Error in g() : e\nCalls: h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-21",
+   "status": 1,
+   "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-22",
+   "status": 1,
+   "stderr": "Error in h(1) : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-23",
+   "status": 1,
+   "stderr": "Error in h(1) : e\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-24",
+   "status": 1,
+   "stderr": "Error in h(1) : object 'nope' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-25",
+   "status": 1,
+   "stderr": "Error in h.default() : argument \"x\" is missing, with no default\nCalls: h -> h.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-26",
+   "status": 0,
+   "stderr": "Warning message:\nIn h(1) : NAs introduced by coercion\n",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "dispatch-error-27",
+   "status": 1,
+   "stderr": "Error in x + 1 : non-numeric argument to binary operator\nCalls: with -> with.default -> eval -> eval -> h -> h.default\nIn addition: Warning message:\nIn h(warning(\"w\")) : w\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-28",
+   "status": 0,
+   "stderr": "Warning message:\nIn h({ : w\n",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "dispatch-error-29",
+   "status": 0,
+   "stderr": "Warning message:\nIn h(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "dispatch-error-30",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In f() : w1\n2: In h({ : w\n",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "dispatch-error-32",
+   "status": 1,
+   "stderr": "Error in h.default(3) : in 3\nCalls: h -> h.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-33",
+   "status": 1,
+   "stderr": "Error in match.arg(\"z\", c(\"a\", \"b\")) : 'arg' should be one of “a”, “b”\nCalls: h -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-34",
+   "status": 1,
+   "stderr": "Error: FALSE is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-35",
+   "status": 1,
+   "stderr": "Error in h(stop(\"e\")) : e\nCalls: sapply -> lapply -> FUN -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dispatch-error-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "w \n[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/s3/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
