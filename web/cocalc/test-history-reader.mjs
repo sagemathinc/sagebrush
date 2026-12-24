@@ -130,6 +130,27 @@ for (const [row, spec, reason] of [
   check(statuses(exp), [unverified, unverified, verified], "X-3 cutoff " + row);
 }
 {
+  // (#13493: a file gone, and no host records to tell: said, once; not for a file a base stands for, nor twice for one
+  //  the export itself lists)
+  const gone = (f, i) => f.names[i] + ": the history file before this one is missing or was changed (a project restored from a backup can lack some)";
+  let f = await fixture([{}, { trash: true }, {}, {}]), exp = await f.read(false);
+  check([exp.integrity, exp.notices, exp.versions.length], [unchecked, [gone(f, 2)], 3], "a missing file, no host records");
+  check((await readExport(f.files, { incomplete: true })).notices, [], "not said when the caller couldn't read them all");
+  f = await fixture([{}, { writer: other }, {}, { writer: other }]);
+  check((await f.read(false)).notices, [], "nothing missing, two writers");
+  f = await fixture([{ trash: true }, { trash: true }, { base: [0, 1] }, {}]);
+  check((await f.read(false)).notices, [], "files a base stands for");
+  f = await fixture([{}, { trash: true }, {}]);
+  f.manifest.files.push(f.log.records[1]);
+  check((await f.read(false)).notices, [f.names[1] + ": manifest file missing"], "a missing file the export lists");
+  for (const [what, data] of [["path", { path: "copy.ipynb" }], ["project", { project_id: "other" }]]) {
+    f = await fixture([{}, { trash: true }, {}, { base: [1], writer: other, data }]);
+    check((await f.read(false)).notices, [gone(f, 2)], "another notebook's base stands for nothing here: " + what);
+    f = await fixture([{}, {}, {}, { writer: other, trash: true }, { writer: other, data }]);
+    check((await f.read(false)).notices, [], "another notebook's file has no gap here: " + what);
+  }
+}
+{
   const f = await fixture([{ trash: true }, { trash: true }, { base: [0, 1] }, {}]);
   const exp = await f.read();
   check(exp.integrity, intact, "X-3b recorded base");
