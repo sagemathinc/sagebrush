@@ -435,6 +435,7 @@
   "rill-tests/lm/test_8.R",
   "rill-tests/lm/test_11.R",
   "rill-tests/lm/test_12.R",
+  "rill-tests/lm/test_13.R",
   "rill-tests/files/test_9.R",
   "rill-tests/env/test_16.R",
   "rill-tests/env/test_11.R",

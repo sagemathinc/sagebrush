@@ -594,8 +594,34 @@ def _formatC(x, d):
     return ("%.*g" % (d, x)).rjust(d + 1)
 
 
-def print_summary_lm(sess, v, digits=None):
-    """print.summary.lm, digits = max(3, digits - 3) by default, with the stars as options(show.signif.stars)."""
+def print_args(args, marks):
+    """print()'s arguments x and digits for a summary.lm, and its signif.stars = and signif.legend =, checked; concise =,
+    which R's help page doesn't have, changes nothing (lm/test_13.R).  Any other value or argument is refused."""
+    x = next(a for name, a in args if name == "x")
+    if not isinstance(x, RList) or list(_class_of(x)) != ["summary.lm"]:
+        raise NotSupported("print(%s =) of this kind of value" % next(iter(marks)))
+    left = [(name, a) for name, a in args if name not in marks]
+    for name, _ in left:
+        if name not in ("x", "digits"):
+            raise NotSupported("print(%s =) of a summary of lm()" % name)
+    for name, a in marks.items():
+        if name != "concise" and not (isinstance(a, RVector) and a.type == "logical" and not a.attrs
+                                      and len(a.data) == 1 and a.data[0] is not None):
+            raise NotSupported("print(%s =) that isn't TRUE or FALSE" % name)
+    return left, marks
+
+
+def print_marked(sess, v, digits, marks):
+    """print() of a summary.lm with print_args()'s marks."""
+    from .s3 import refuse_basic
+    if sess.has_shown("print") or sess.has_shown("format"):
+        refuse_basic(sess, "print", v)
+    print_summary_lm(sess, v, digits, *(marks[k].data[0] if k in marks else None for k in ("signif.stars", "signif.legend")))
+
+
+def print_summary_lm(sess, v, digits=None, stars=None, legend=None):
+    """print.summary.lm, digits = max(3, digits - 3) by default, the stars as options(show.signif.stars) unless given and
+    their legend unless legend is False."""
     from . import coefmat
     from .stats import _quantiles, signif_digits, zapsmall
     write = sess.write_out
@@ -639,8 +665,9 @@ def print_summary_lm(sess, v, digits=None):
     else:
         write("\nCoefficients:\n")
     coefmat.print_coefmat(sess, Lang(sym("printCoefmat"), []), [
-        ("x", table), ("digits", RVector("double", [float(d)])), ("signif.stars", RVector("logical", [bool(sess.options["show.signif.stars"])])),
-        ("na.print", RVector("character", ["NA"]))])
+        ("x", table), ("digits", RVector("double", [float(d)])),
+        ("signif.stars", RVector("logical", [bool(sess.options["show.signif.stars"]) if stars is None else stars])),
+        ("signif.legend", RVector("logical", [legend is not False])), ("na.print", RVector("character", ["NA"]))])
     sigma = _get(v, "sigma").data[0]
     # (rounded to the summary's digits, then shown with options(digits): rill-tests/lm/test_3.R, lm-sigma-digits)
     write("\nResidual standard error: %s on %d degrees of freedom\n"
