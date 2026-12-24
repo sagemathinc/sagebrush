@@ -11,6 +11,7 @@ An lm object is a list as R's: coefficients, residuals, effects, rank, fitted.va
 the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class "lm".
 """
 
+import itertools
 import math
 
 from . import fmt, mem
@@ -175,6 +176,9 @@ def lm(sess, call, args):
         raise NotSupported("lm() with '.' in the formula")
     if data is not None and not (isinstance(data, RList) and "data.frame" in _class_of(data)):
         raise NotSupported("lm(data =) other than a data frame")
+    from .stats import refuse_own
+    # (R asks for the names of the variables' frame: "r9-own-lm")
+    refuse_own(sess, ["names.default", "names.data.frame"], "lm()")
     terms = terms_formula(formula, False, call)
     _check_lookup(sess, formula, terms, data)
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
@@ -357,8 +361,10 @@ def _correlations(cov, resvar, inverse):
     dev = [math.sqrt(cov[i][i]) for i in n]
     scaled = [[c * resvar for c in row] for row in cov]
     se = [math.sqrt(scaled[i][i]) for i in n]
-    parts = [abs(e) for i in n for j in n for e in (cov[i][j], scaled[i][j], se[i] * se[j])]
-    if resvar and all(e == 0 or FEW_BITS <= e < math.inf for e in parts) and all(dev) and all(se):
+
+    def parts():
+        return (abs(e) for i in n for j in n for e in (cov[i][j], scaled[i][j], se[i] * se[j]))
+    if resvar and all(e == 0 or FEW_BITS <= e < math.inf for e in parts()) and all(dev) and all(se):
         return [1.0 if i == j else cov[i][j] / (dev[i] * dev[j]) for j in n for i in n]
     if not resvar:
         # (a perfect fit's: rounding alone leaves its residuals 0)
@@ -367,7 +373,7 @@ def _correlations(cov, resvar, inverse):
         raise NotSupported("the correlations of a perfect fit with predictors of this size")
     # (with one variance past the range and another below it, the inverse's own steps decide between 0 and NaN)
     ends = [scaled[i][i] for i in n]
-    if any(0 < e < FEW_BITS for e in (resvar, *parts)) or 0 in ends and math.inf in ends:
+    if any(0 < e < FEW_BITS for e in itertools.chain((resvar,), parts())) or 0 in ends and math.inf in ends:
         raise NotSupported("the correlations of coefficients at the limit of the numbers' range")
     # (the roots' rows, each to its own scale)
     sizes = [max(map(abs, row)) for row in inverse]
@@ -461,7 +467,9 @@ def summary_lm(sess, obj, call=None, symbolic=None):
         # "s6-lm-correlation-underflow".  Of another response, residuals of 0 are an accident of rounding, which R's
         # needn't share: "s2-lm-correlation-constant-response")
         none = not rdf or resvar == 0 and (any(resid.data) or not any(fit.data))
-        cor = [math.nan] * (rank * rank) if none else _correlations(cov, resvar, Rinv)
+        # (R's inverse and the covariances, held still, then those times the variance, the roots' rows and the result)
+        with mem.reserve(rank * rank, "double", (3 * rank * rank, "double")):
+            cor = [math.nan] * (rank * rank) if none else _correlations(cov, resvar, Rinv)
         pairs.append(("correlation", RVector("double", cor, {"dim": RVector("integer", [rank, rank]),
                                                              "dimnames": RList([kept_names, kept_names])})))
         if symbolic is not NULL:

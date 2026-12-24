@@ -1,0 +1,211 @@
+{
+ "cases": [
+  {
+   "id": "r9-time-unnamed-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n[1]  NA  NA  NA NaN  NA  NA\nTime differences in hours\n[1] -Inf  NaN  NaN  NaN  NaN  Inf\nTime differences in days\n[1] 1.000 1.375 1.750 1.750 2.125 2.500\n"
+  },
+  {
+   "id": "r9-rev-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"table\"\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   1.00    4.00    3.25    2.50    2.50    1.75    1.00 \n[1] \"table\"\n    Max.  3rd Qu.     Mean   Median  1st Qu.     Min. \n4.000000 3.000000 2.333333 2.000000 1.500000 1.000000 \n[1] \"table\"\n"
+  },
+  {
+   "id": "r9-rev-str",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 'table' Named num [1:6] 4 3 2.33 2 1.5 ...\n - attr(*, \"names\")= chr [1:6] \"Max.\" \"3rd Qu.\" \"Mean\" \"Median\" ...\n"
+  },
+  {
+   "id": "r9-rev-tail",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   1.00    4.00    3.25    2.50    2.50    1.75    1.00 \n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   1.00    4.00    3.25    2.50    2.50    1.75    1.00 \n   NA's    Max. 3rd Qu. \n   1.00    4.00    3.25 \nNA's Max. \n   1    4 \n"
+  },
+  {
+   "id": "r9-rev-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   3.00   -0.75   -0.75    0.00   -0.75   -0.75 \n$names\n[1] \"Max.\"    \"3rd Qu.\" \"Mean\"    \"Median\"  \"1st Qu.\" \"Min.\"   \n\n$class\n[1] \"table\"\n\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   1.00    2.00    2.00    2.00    2.00    1.75    1.00 \n$class\n[1] \"table\"\n\n$names\n[1] \"NA's\"    \"Max.\"    \"3rd Qu.\" \"Mean\"    \"Median\"  \"1st Qu.\" \"Min.\"   \n\n   0%   25%   50%   75%  100% \n1.000 1.375 2.500 2.875 4.000 \n$names\n[1] \"0%\"   \"25%\"  \"50%\"  \"75%\"  \"100%\"\n\n$class\n[1] \"table\"\n\n   1    2    3    4    5    6    7 \n1.00 4.00 3.25 2.50 2.50 1.75 1.00 \n$names\n[1] \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\"\n\n$class\n[1] \"table\"\n\n[1] 1.00 4.00 3.25 2.50 2.50 1.75 1.00\n$class\n[1] \"table\"\n\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   1.00    4.00    3.25    2.50    2.50    1.75    1.00 \n$names\n[1] \"NA's\"    \"Max.\"    \"3rd Qu.\" \"Mean\"    \"Median\"  \"1st Qu.\" \"Min.\"   \n\n$class\n[1] \"table\"\n\n     NA's Max. 3rd Qu. Mean Median 1st Qu. Min.\n[1,] 1.00 4.00    3.25 2.50   2.50    1.75 1.00\n$dim\n[1] 1 7\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"NA's\"    \"Max.\"    \"3rd Qu.\" \"Mean\"    \"Median\"  \"1st Qu.\" \"Min.\"   \n\n\n$class\n[1] \"table\"\n\n[1] 2.5\n$class\n[1] \"table\"\n\n[1] 1.00 4.00 3.25 2.50 2.50 1.75 1.00\n$class\n[1] \"table\"\n\n"
+  },
+  {
+   "id": "r9-rev-bare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE FALSE  TRUE FALSE  TRUE\n[1] 1.00 4.00 3.25 2.50 1.75\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n      1       1       4       3       3       4       1 \n[1] \"numeric\"\nr\n   1 1.75  2.5 3.25    4 \n   2    1    2    1    1 \n              [,1]\nNA's    -1.1458926\nMax.     1.5278568\n3rd Qu.  0.8594195\nMean     0.1909821\nMedian   0.1909821\n1st Qu. -0.4774553\nMin.    -1.1458926\nattr(,\"scaled:center\")\n[1] 2.285714\nattr(,\"scaled:scale\")\n[1] 1.12202\n[1] 1\n[1] 1.00 2.00 2.00 2.00 2.00 1.75 1.00\n[1] 3\n   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n   1.00    4.00    3.25    2.50    2.50    1.75    1.00 \n"
+  },
+  {
+   "id": "r9-rev-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Max.  3rd Qu.     Mean \n4.000000 3.000000 2.333333 \n[1] \"table\"\n"
+  },
+  {
+   "id": "r9-rev-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   NA's    Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n      z       4    3.25     2.5     2.5    1.75       1 \n[1] \"table\"\n"
+  },
+  {
+   "id": "r9-rev-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'dimnames' applied to non-array\"\n"
+  },
+  {
+   "id": "r9-rev-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Number of cases in table: 16 \nNumber of factors: 0 \n"
+  },
+  {
+   "id": "r9-rev-split",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\n    Max.     Mean  1st Qu. \n4.000000 2.333333 1.500000 \n\n$`2`\n3rd Qu.  Median    Min. \n      3       2       1 \n\n"
+  },
+  {
+   "id": "r9-rev-noquote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Max.  3rd Qu.     Mean   Median  1st Qu.     Min. \n4.000000 3.000000 2.333333 2.000000 1.500000 1.000000 \n"
+  },
+  {
+   "id": "r9-lm-correlation-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 31 31\n            (Intercept)        x1        x2\n(Intercept)    1.000000 -0.644720 -0.066675\nx1            -0.644720  1.000000 -0.118863\nx2            -0.066675 -0.118863  1.000000\n"
+  },
+  {
+   "id": "r9-own-dim-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-dim-date-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-dim-date-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-isna-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-unique-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-unique-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-names-date-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-names-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-dimnames-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-dimnames-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-seq-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-c-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-math-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-asvector-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-isnumeric-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-round-all-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-length-no-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-index-date-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-lm-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-lm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"called\"\n"
+  },
+  {
+   "id": "r9-own-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  2.000   3.500   5.000   5.333   7.000   9.000 \n       a        \n Min.   :1.000  \n 1st Qu.:1.375  \n Median :1.750  \n Mean   :1.750  \n 3rd Qu.:2.125  \n Max.   :2.500  \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_921.R",
+ "format": "rill-out",
+ "v": 1
+}

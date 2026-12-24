@@ -198,11 +198,12 @@ def rev(sess, call, args):
         # (rev() asks for its length: "r8-own-rev")
         from .stats import refuse_own
         refuse_own(sess, ["length." + k for k in (*x.attrs["class"].data, "default")], "rev() of a summary")
-    if has_class(x, "summaryDefault") and "table" in x.attrs["class"].data and (
-            x.type == "character" or any(e is None or e != e for e in x.data)):
-        # (what is left is a table without a dim, which prints text without quotes and an NA as a blank: "r8-rev-text")
-        names = {"names": RVector("character", x.attrs["names"].data[::-1])} if "names" in x.attrs else {}
-        return RVector(x.type, x.data[::-1], {**names, "class": RVector("character", ["table"])})
+    if has_class(x, "summaryDefault") and "table" in x.attrs["class"].data:
+        # (what is left is a table without a dim, which prints text without quotes and an NA as a blank: "r8-rev-text",
+        # "r9-rev-class")
+        with mem.reserve(len(x.data), x.type, (len(x.data), "character")):
+            names = {"names": RVector("character", x.attrs["names"].data[::-1])} if "names" in x.attrs else {}
+            return RVector(x.type, x.data[::-1], {**names, "class": RVector("character", ["table"])})
     nm = _names(x)
     extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):

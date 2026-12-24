@@ -1142,8 +1142,9 @@ def _filter(sess, call, vals, callback):
                     raise NotSupported("Filter() with a function that returns several values, on a data frame")
                 from .dfops import picked
                 return picked(x, at)
+            from .tablefns import is_table
             if classed is not None or isinstance(x, RVector) and x.attrs and "dim" in x.attrs and (
-                    "class" in x.attrs or len(x.attrs["dim"].data) == 1):
+                    "class" in x.attrs or len(x.attrs["dim"].data) == 1) or is_table(x):
                 # (x[these], a table or an array still, R 4.5.3: rill-tests/table/test_12.R; a factor keeps its levels, a
                 # Date its class: apply/test_42.R filter-factor, filter-date)
                 return sess._apply(sess.builtins["["], call, [(None, x), (None, RVector("integer", [i + 1 for i in at]))])

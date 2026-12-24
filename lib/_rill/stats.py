@@ -1460,25 +1460,25 @@ def refuse_own(sess, names, what="summary()"):
             raise NotSupported("%s with the program's own %s()" % (what, name))
 
 
-def _own_inside(sess, x, column=False):
-    """Refuses the summary of a value where the program has a method that R's own summary() runs for it: of mean(),
-    quantile() and sort() for its numbers' type and an array's; of length(), levels(), is.na() and as.integer() for a
-    factor's classes and for a logical vector, counted as a factor ("r8-own-factor", "r8-own-logical"); of length() and
-    names() for a column of a frame or a matrix and for its summary, which is a table where it is six numbers or text,
-    but not a factor's, a Date's or a time difference's ("r8-own-length-factor").  R passes over the program's
-    mean.default() and the like ("s4-own-...")."""
-    names = []
+def _own_names(x, column=False):
+    """The names of the program's own methods with which the summary of a value is refused, as R's own summary() runs
+    them for it: of mean(), quantile() and sort() for its numbers' type and an array's; of length(), levels(), is.na()
+    and as.integer() for a factor's classes and for a logical vector, counted as a factor ("r8-own-factor",
+    "r8-own-logical"); of length() and names() for a column of a frame or a matrix and for its summary, which is a
+    table where it is six numbers or text, but not a factor's, a Date's or a time difference's
+    ("r8-own-length-factor").  R passes over the program's mean.default() and the like ("s4-own-...")."""
+    names = _own_more(x, column) if isinstance(x, RVector) else []
     classes = _classes(x)
     if isinstance(x, RVector):
         factor = _is_factor(x)
         if factor:
-            names = ["levels." + k for k in classes]
+            names += ["levels." + k for k in classes]
             names += [g + "." + k for g in ("length", "is.na", "as.integer") for k in (*classes, "default")]
         else:
             kinds = _NUMBERS.get(x.type, ())
             if kinds and not classes and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
                 kinds = ("array", *kinds)
-            names = [g + "." + k for g in ("mean", "quantile", "sort") for k in kinds]
+            names += [g + "." + k for g in ("mean", "quantile", "sort") for k in kinds]
         if x.type == "logical":
             # (counted as a factor: "r8-own-logical")
             names += ["levels.factor", "is.na.factor", "is.na.default", "as.integer.factor", "as.integer.default"]
@@ -1492,14 +1492,45 @@ def _own_inside(sess, x, column=False):
         names.append("length.default")
     if column:
         names.append("names.default")
-    refuse_own(sess, names)
+    return names
+
+
+_SUMMARY = ("default", "table", "summaryDefault")
+
+
+def _own_more(x, column):
+    """The other methods of the program's own that R's summary() was seen to call for x, by its kind and whether it
+    has numbers or NAs ("r9-own-...")."""
+    def each(generics, kinds):
+        return [g + "." + k for g in generics.split() for k in kinds]
+    if _is_factor(x):
+        return each("dimnames c", ("default", "table"))
+    nas = any(map(_missing, x.data))
+    names = []
+    if x.type == "logical":
+        names = each("dimnames dimnames<-" if nas else "dimnames", ("default", "table"))
+        names += ["unique.logical", "anyNA.default", "anyNA.factor"]
+    elif x.type in _NUMBERS:
+        some = not all(map(_missing, x.data))
+        names = each("unique seq" if some else "seq", ("numeric", "double"))
+        if _is_time(x):
+            names += each("is.numeric", _SUMMARY[2:]) + ["dim.default", "dim.summaryDefault", "names.table"] + \
+                each("dim", _classes(x)) if column else each("names", _SUMMARY)
+            if nas:
+                names += each("dim", _SUMMARY) + each("as.integer", _SUMMARY[:2]) + each("[", _SUMMARY[::2])
+            return names
+        if column:
+            names += each("is.na", _SUMMARY[:2]) + each("[", _SUMMARY[::2])
+            names += each("round Math Summary", _SUMMARY[1:2]) if x.data else []
+            names += each("as.vector", _SUMMARY[:2]) + ["as.character.table"] if nas else []
+    return names + (each("dim is.numeric", _SUMMARY) if column else [])
 
 
 def _own_methods(sess, frame):
     """Refuses the summary of a data frame, or of a matrix's columns, one of whose columns the program has a method for."""
-    refuse_own(sess, ["length.data.frame", "names.data.frame"])
-    for column in frame.data:
-        _own_inside(sess, column, True)
+    # (each name once, however many columns there are)
+    names = {name for column in frame.data for name in _own_names(column, True)}
+    refuse_own(sess, ["length.data.frame", "names.data.frame", "length.default", "names.default", *sorted(names)])
     if sess.has_shown("summary") or sess.has_shown("format"):
         from .s3 import refuse_basic
         refuse_basic(sess, "summary", frame)
@@ -1514,14 +1545,14 @@ def summary(sess, call, args):
         given, dots = _match_method(args, ("object", "maxsum", "digits", "..."), "summary.data.frame", call)
         qtype = _quantile_type_of(dots, call if any(not _is_factor(c) for c in obj.data) else None)
         return _summary_df(sess, obj, given.get("digits", MISSING), given.get("maxsum", MISSING), qtype, call)
-    _own_inside(sess, obj)
+    refuse_own(sess, _own_names(obj))
     if _is_factor(obj):
         given, _ = _match_method(args, ("object", "maxsum", "..."), "summary.factor", call)
         return _summary_factor(sess, obj, given.get("maxsum", MISSING))
     if isinstance(obj, RList) and obj.attrs and "class" in obj.attrs and list(obj.attrs["class"].data) == ["lm"]:
         from .lm import summary_lm
         # (of the fitted values, whatever the formula: "r8-own-lm-mean")
-        refuse_own(sess, ["mean.numeric", "mean.double"], "summary() of a linear model")
+        refuse_own(sess, ["mean.numeric", "mean.double", "[.default", "[.lm"], "summary() of a linear model")
         # (help(summary.lm), Usage; what goes to `...`, digits = too, changes nothing: "cx1-lm-arguments")
         given, _ = _match_method(args, ("object", "correlation", "symbolic.cor", "..."), "summary.lm", call)
         wanted = "correlation" in given and _condition(given["correlation"], PLAIN)
@@ -2471,6 +2502,8 @@ def print_summary_default(sess, v, digits=None, limit=None, width=None, gap=1):
         elif "class" not in attrs:
             # (a time difference's numbers aren't zapped and its NAs show: "sum-time-print")
             strs = fmt.format_real(v.data, d, opts.scipen)
+            # (one width without names too, NA and NaN among them: "r9-time-unnamed-empty")
+            strs = [s.rjust(max(map(len, strs))) for s in strs]
             if "NAs" in attrs:
                 # (blank names where there are none: "r8-time-unnamed")
                 names = RVector("character", [*([""] * len(strs) if names is NULL else names.data), "NA's"])
