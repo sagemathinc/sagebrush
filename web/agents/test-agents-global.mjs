@@ -179,7 +179,9 @@ try {
   ok("G-whose", H2.memory.get(lesson)?.author.by === "agent" && H2.memory.get(lesson).provenance === "agent", "the page's agent's note is an agent's there");
   const far = H1.memory.write({ kind: "lesson", description: "The zebra disk fills up", body: "Watch it.", scope: "global" }, { by: "agent", conversation: "aaaaaaaaaaaaaaaa" }).note.id;
   ok("G-carried", await soon(() => H2.memory.get(far)?.author.host === "lite"), "what an agent on lite writes is on dev, which never talks to it");
-  await load(); 
+  await load();
+  await until(`!!document.querySelector('#threads [data-thread="${turn.chat}"]')`);
+  await ev(`(document.querySelector('#threads [data-thread="${turn.chat}"]').click(), true)`); await sleep(500);
   await told("hello again");
   ok("G-finds", await soon(async () => (await tool("memory_search", { query: "zebra disk" })).text.includes(far)), "…and the agent in the page finds it");
   const w2 = idIn(await tool("memory_write", { kind: "fact", description: "The page's agent was here" }));
