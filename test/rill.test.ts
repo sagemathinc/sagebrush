@@ -6143,8 +6143,9 @@ print(json.dumps(out))
 // a 2 MiB allowance; the environment FUN was made in, there without it, isn't counted.  Filter()'s flags are reserved
 // before they are put together
 test("§8.5: aggregate() reserves what attributes, calls and functions in its results hold; Filter() its flags", () => {
-  const got = py(`
-import json, tracemalloc
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
 from _rill import mem
 from _rill.eval import Session
 from _rill.parse import parse
@@ -6180,7 +6181,10 @@ for src in srcs:
             tracemalloc.stop()
         out.append([r, mem.open_bytes()] + [peak < 3 << 20] * (limit == 2))
 print(json.dumps(out))
-`);
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout);
   const over = [["refused", 0, true], ["ok", 0]];
   assert.deepEqual(got, [...over, ...over, ...over, ...over, ["ok", 0, true], ["ok", 0], ...over]);
 });
