@@ -728,10 +728,11 @@ try {
   const after = await heap();
   await evaluate(`(window.__holdOn = {}, window.__release(), 1)`);
   r = await result();
+  // (one copy is +64, two +128; up to 16 less if what `before` still had goes meanwhile)
   const grew = Math.round((peak - before) / 2 ** 20), left = Math.round((after - before) / 2 ** 20);
   console.log(`snapshot after the hand-off: +${left} MiB left in the page`);
   console.log(`snapshot peak: the page's memory ${Math.round(before / 2 ** 20)} MiB before, ${Math.round(peak / 2 ** 20)} MiB with the 64 MiB snapshot built (+${grew} MiB)`);
-  check(r?.ok === true && r.stdout === "big\n" && before > 0 && grew >= 60 && grew < 64 * 2 && left < 16, `64 MiB exactly: accepted, its snapshot one copy (+${grew} MiB at its peak): ${JSON.stringify(r).slice(0, 200)}`);
+  check(r?.ok === true && r.stdout === "big\n" && before > 0 && grew >= 48 && grew < 96 && left < 16, `64 MiB exactly: accepted, its snapshot one copy (+${grew} MiB at its peak): ${JSON.stringify(r).slice(0, 200)}`);
   await evaluate(`window.__ws.runHost("agent:Test-agent", () => window.__grant.id).putFile("/big/one", new Uint8Array(1), () => {})`);
   r = await evaluate(`window.__run("workspace.run_file", { path: "/big/t.py" }, ${bigG})`);
   check(r?.threw === "too_large" && /^too large: the files you can read are over 64\.0 MB \(64\.0 MB\)$/.test(r.message), `one byte more: refused: ${JSON.stringify(r)}`);
