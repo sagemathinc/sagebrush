@@ -1717,6 +1717,64 @@ def _beside_other(C, X):
     return None if b == "QQ" else NotImplemented
 
 
+def _apart(X, Y):
+    """Whether X is a ring of residues of polynomials in x and Y one of polynomials without x: no ring takes both."""
+    if type(X).__name__ != "QuotientRing_" or not hasattr(X.cover_ring(), "variable_name"):
+        return False
+    names, N = [], _numerators(Y)
+    while type(N).__name__ in _POLYNOMIAL_RINGS or type(N).__name__ == "PolynomialRing_padic_":
+        names += N._names if type(N).__name__ == "MPolynomialRing_" else [N.variable_name()]
+        N = _numerators(N.base_ring())
+    return bool(names) and str(X.cover_ring().variable_name()) not in map(str, names)
+
+
+def _residues_beside(X, Y):
+    """Whether the vectors over X, residues of polynomials in x, and over Y, polynomials (or their fractions) with
+    x among the variables, compare as residues over the larger coefficients (_same_residue), as in Sage; it has
+    none over RR.
+
+    EXAMPLES::
+
+        sage: P.<x> = QQ[]; Q = P.quotient(x^2 + 1); v = vector(Q, [-1, 1])
+        sage: R = CC['x, y']; v == vector(R, [R.gen(0)^2, 1]), v == vector(RR['x, y'], [-1, 1])
+        (True, False)
+    """
+    N, A = _numerators(Y), X.base_ring()
+    x, B = str(X.cover_ring().variable_name()), N.base_ring()
+    a, b, kind = _ring_class(A), _ring_class(B), type(N).__name__
+    several, fraction = kind == "MPolynomialRing_", Y is not N
+    if kind == "_TowerRing" or type(B).__name__ in _POLYNOMIAL_RINGS:
+        while hasattr(B, "variable_name") and hasattr(B, "base_ring") or type(B).__name__ == "MPolynomialRing_":
+            B = B.base_ring()
+        return not (fraction or _apart(X, Y)) and a in ("ZZ", "QQ") and (_ring_class(B) in ("ZZ", "QQ") or _num_kind(B) is not None)
+    if x not in (map(str, N._names) if several else (str(N.variable_name()),)) or fraction and not several:
+        return False
+    if a == "mod" or b == "mod":
+        return several and not fraction and (A is B or a == "ZZ" or b == "ZZ")
+    if a not in ("ZZ", "QQ"):
+        return False
+    if b == "num":
+        return B is _sa().RDF or not fraction and _num_kind(B)[0]
+    return b in ("nf", "rel", "QQbar", "AA") or type(B).__module__.startswith("_sage_padic") or several and b in ("ZZ", "QQ")
+
+
+def _same_residue(q, t):
+    """Whether the polynomial with the terms t is in the class of q, a residue of polynomials in one variable."""
+    P = q._S.cover_ring()
+    x = str(P.variable_name())
+    if any(len(k) > 1 or k and k[0][0] != x for k in t):
+        return False
+    c = [t.get(((x, i),) if i else (), 0) for i in range(1 + max((k[0][1] for k in t if k), default=0))]
+    m, r = P(q._S.modulus()).list(), P(q._p).list()
+    d = len(m) - 1
+    while len(c) > d:
+        e = c.pop()
+        for i in range(d):
+            c[i - d] = c[i - d] - e / m[d] * m[i] if m[d] != 1 else c[i - d] - e * m[i]
+    n = max(len(c), len(r))
+    return all(bool(u == v) for u, v in zip(c + [0] * (n - len(c)), r + [0] * (n - len(r))))
+
+
 def _terms_decide(R, S):
     """Whether two vectors over R and S compare by the terms of their entries (_same_terms): R or S is a ring of
     intervals, of series or of residues of polynomials in one variable, and sagebrush has no ring where the two
@@ -1724,7 +1782,10 @@ def _terms_decide(R, S):
     poly = lambda Y: type(Y).__name__ in _POLYNOMIAL_RINGS and type(Y).__name__ != "_TowerRing"
     for X, Y in ((R, S), (S, R)):
         kind = type(X).__name__
-        if kind == "QuotientRing_" and hasattr(X.cover_ring(), "variable_name") or kind in ("SeriesRing_", "RealIntervalField_"):
+        residues = kind == "QuotientRing_" and hasattr(X.cover_ring(), "variable_name")
+        if residues and (type(Y).__name__ in _POLYNOMIAL_RINGS or type(Y).__name__ == "PolynomialRing_padic_"):
+            return _residues_beside(X, Y)
+        if residues or kind in ("SeriesRing_", "RealIntervalField_"):
             B = _numerators(Y).base_ring() if poly(Y) else getattr(Y, "_base", None) if type(Y).__name__ == "SeriesRing_" else Y
             if kind != "RealIntervalField_" and _characteristic(X.base_ring()) or B is None or _characteristic(B):
                 continue
@@ -1736,13 +1797,18 @@ def _terms_decide(R, S):
             elif B is Y:
                 if y in ("num", "nf", "rel"):
                     return True
-            elif kind == "QuotientRing_":
-                if several and y in ("ZZ", "QQ") and str(X.cover_ring().variable_name()) in _numerators(Y)._names:
-                    return True
             elif poly(Y) and str(X.variable_name()) in (_numerators(Y)._names if several else (str(_numerators(Y).variable_name()),)):
                 if y == "num" and Y is _numerators(Y) and not several or several and not X._laurent and Y is not _numerators(Y):
                     return True
     return False
+
+
+def _inner_terms(t):
+    """The terms t, those of coefficients that are polynomials themselves with their own variables."""
+    r = {}
+    for k, c in t:
+        r.update({k + j: d for j, d in _terms(c).items()} if hasattr(c, "variable_name") or type(c).__name__ == "MPolynomial" else {k: c})
+    return r
 
 
 def _terms(e):
@@ -1762,13 +1828,15 @@ def _terms(e):
         return _terms(e._p)
     if t == "MPolynomial":
         names = e._ring._names
-        return {tuple((n, int(i)) for n, i in zip(names, k) if i): c for k, c in e.dict().items()}
+        return _inner_terms((tuple((n, int(i)) for n, i in zip(names, k) if i), c) for k, c in e.dict().items())
+    if t == "Polynomial_padic":
+        return {((str(e.parent().variable_name()), i),) if i else (): c for i, c in enumerate(e.list()) if c != 0}
     if t == "Series":
         x = str(e._R.variable_name())
         return {((x, i),) if i else (): c for i, c in enumerate(e._c, e._v) if c != 0}
     if callable(getattr(e, "variable_name", None)) and callable(getattr(e, "list", None)):
         x = str(e.variable_name())
-        return {((x, i),) if i else (): c for i, c in enumerate(e.list()) if c != 0}
+        return _inner_terms((((x, i),) if i else (), c) for i, c in enumerate(e.list()) if c != 0)
     return {} if (e._lo == e._hi == 0 if t == "RealIntervalElement" else e == 0) else {(): e}
 
 
@@ -1790,11 +1858,7 @@ def _same_terms(u, v):
         return False
     for q, t in ((u, b), (v, a)):
         if type(q).__name__ == "QuotientElement" and any(t) and type(u) is not type(v):
-            P = q._S.cover_ring()
-            x = str(P.variable_name())
-            if any(len(k) > 1 or k and k[0][0] != x for k in t):
-                return False
-            return bool(q == q._S(P([t.get(((x, i),) if i else (), 0) for i in range(1 + max(k[0][1] if k else 0 for k in t))])))
+            return _same_residue(q, t)
     # (the interval first: it takes the other number)
     return a.keys() == b.keys() and all(bool(b[k] == c if type(b[k]).__name__ == "RealIntervalElement" else c == b[k]) for k, c in a.items())
 
@@ -1892,13 +1956,15 @@ def _coerced_eq(x, y):
         return all(_symbolic_equal(u, v) if q is not None and isinstance(u, q.AlgebraicNumber) != isinstance(v, q.AlgebraicNumber)
                    and "Expression" in (type(u).__name__, type(v).__name__) else bool(u == v)
                    for u, v in zip(_entries(rows), _entries(b[2])))
+    if _apart(R, b[1]) or _apart(b[1], R):
+        return False
+    if _terms_decide(R, b[1]):
+        return all(_same_terms(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if type(R).__name__ == "QuotientRing_" and _num_kind(getattr(_numerators(b[1]), "_base", None)) or (
             type(b[1]).__name__ == "QuotientRing_" and _num_kind(getattr(_numerators(R), "_base", None))):
         return False  # (residues of polynomials and polynomials over RR, RDF, CC or CDF don't meet)
     if type(R).__name__ == "RealIntervalField_" and _num_kind(b[1]) or type(b[1]).__name__ == "RealIntervalField_" and _num_kind(R):
         return False  # (nor do intervals and RR, RDF, CC or CDF)
-    if _terms_decide(R, b[1]):
-        return all(_same_terms(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _nf_ring(R) or _nf_ring(b[1]):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:

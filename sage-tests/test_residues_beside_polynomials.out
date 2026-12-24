@@ -1,0 +1,36 @@
+Rational Field Real Double Field TTTFFFFFTTTFFFFF
+Rational Field Complex Double Field TTTFFFFFTTTFFFFF
+Rational Field Complex Field with 53 bits of precision TTTFFFFFTTTFFFFF
+Rational Field Real Field with 53 bits of precision FFFFFFFFFFFFFFFF
+Rational Field Algebraic Field TTTFFFFFTTTFFFFF
+Rational Field Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TTTFFFFFTTTFFFFF
+Rational Field 5-adic Ring with capped relative precision 20 TTTFFFFF
+Rational Field Rational Field TTTFFFFFTTTFFFFF
+Rational Field Integer Ring TTTFFFFFTTTFFFFF
+Integer Ring Real Double Field TTTFFFFFTTTFFFFF
+Integer Ring Complex Double Field TTTFFFFFTTTFFFFF
+Integer Ring Complex Field with 53 bits of precision TTTFFFFFTTTFFFFF
+Integer Ring Real Field with 53 bits of precision FFFFFFFFFFFFFFFF
+Integer Ring Algebraic Field TTTFFFFFTTTFFFFF
+Integer Ring Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TTTFFFFFTTTFFFFF
+Integer Ring 5-adic Ring with capped relative precision 20 TTTFFFFF
+Integer Ring Rational Field TTTFFFFFTTTFFFFF
+Integer Ring Integer Ring TTTFFFFFTTTFFFFF
+True False
+True False
+True True False
+True True False
+True True False
+[True, True, False, True, False, False, False, False]
+[True, True, True, True, False, False, True, True]
+[True, True, False, True, False, False, False, False]
+[True, True, True, True, False, False, False, False]
+[True, True, False, True, False, False, False, False]
+[False, False, False, False, False, True, False, False]
+[False, False, False, False, False, False, True, False]
+[16, 5*x, 15, 1000*x, x^2, x^10, 483, 33, 'refused', 'refused', 'refused']
+[16, 5*x, 15, 1000*x, x^2, x^10, 483, 33, 'refused', 'refused', 'refused']
+[2, -2*x, 1, -x, x^2, x^10, 0, -2, 'refused', 'refused', 'refused']
+[16.0000000000000, 5.00000000000000*x, 15.0000000000000, 1000.00000000000*x, x^2, x^10, 483.000000000000, 33.0000000000000, 17.0000000000000, 'refused', 'refused']
+[16, 5*x, 15, 1000*x, x^2, x^10, 483, 33, 17, 'refused', 'refused']
+10.5000000000000*x + 1.00000000000000e10
