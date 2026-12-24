@@ -6233,8 +6233,9 @@ class RealIntervalField_:
             q = x._q()
             return self._mk(q, q)
         if isinstance(x, float):
-            lit = _lit_of(x)
-            q = _F(lit) if lit is not None else _F(x)
+            # (the number's own value, as Sage's: a literal's decimal gave an interval around 0.1, and RIF(0.1)
+            # was unequal to itself)
+            q = _F(float(x))
             return self._mk(q, q)
         if isinstance(x, str):
             q = _F(x)
@@ -6305,11 +6306,11 @@ def _tree_q(x):
 
 
 def _exact_lo(x, prec):
-    return _F(_lit_of(x) or x) if not isinstance(x, RealIntervalElement) else x._lo
+    return x._lo if isinstance(x, RealIntervalElement) else _F(float(x) if isinstance(x, float) else x)
 
 
 def _exact_hi(x, prec):
-    return _F(_lit_of(x) or x) if not isinstance(x, RealIntervalElement) else x._hi
+    return x._hi if isinstance(x, RealIntervalElement) else _F(float(x) if isinstance(x, float) else x)
 
 
 RIF = RealIntervalField(53)
@@ -6540,6 +6541,8 @@ class RealIntervalElement:
         return self._o(o) - self
 
     def __mul__(self, o):
+        if isinstance(o, list):
+            return NotImplemented  # (a vector, whose product this is)
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         return self._F_._mk(min(p), max(p))

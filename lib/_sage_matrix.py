@@ -1449,6 +1449,12 @@ def _over_qq(r, *operands):
             r._ring = E
     if r._ring is not None:
         return r
+    for o in operands:
+        T = o._ring if isinstance(o, Vector) else None
+        if T is not None and T is not sa.ZZ and T is not sa.QQ and all(_ffmat()._scalar_parent(x) == T for x in list.__iter__(r)):
+            # (over intervals, Laurent series, a quotient ring: v + v and 2*v were over SR)
+            r._ring = T
+            return r
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
@@ -5324,6 +5330,23 @@ def _bounded_rows(rows, limit=None):
     return _matrix_rows_read(rows, limit, True)
 
 
+def _entry_in(ring, x):
+    """The entry x of a vector over ring: ring(x), with None as 0, a residue by its representative and an interval
+    that is one number by that number, as in Sage."""
+    try:
+        return ring(x)
+    except TypeError:
+        if x is None:
+            return ring(0)
+        if _ffmat()._is_residue(x) and hasattr(x, "lift"):
+            return ring(int(x.lift()))
+        if type(x).__name__ == "RealIntervalElement" and x._lo == x._hi:
+            return ring(_norm(x._lo))
+        if _algebraic_element(x) and hasattr(x, "_q") and x._is_rational():
+            return ring(_norm(x._q()))
+        raise
+
+
 def _zero_generators(gens, n):
     """The generators of a subspace of degree n: a number 0 among them is the zero vector and another number is
     refused, as in Sage."""
@@ -5516,7 +5539,7 @@ def vector(*args):
         # (every entry in the ring named, and the ring kept: vector(GF(2)['x,y'], [1, 0])
         # was over ZZ, its double (2, 0); a symbol is the ring's variable, or refused)
         try:
-            v = Vector([ring(x) for x in entries])
+            v = Vector([_entry_in(ring, x) for x in entries])
         except (NameError, ValueError):
             if not any(isinstance(x, str) for x in entries):
                 raise

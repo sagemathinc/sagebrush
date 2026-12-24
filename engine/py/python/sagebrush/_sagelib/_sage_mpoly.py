@@ -966,7 +966,7 @@ class MPolynomialRing_(_ParentMethods):
                 # (the symbol t is a constant of SR['t, u'], not its variable)
                 return MPolynomial(self, {(0,) * self._n: x})
             # a symbolic expression in the variables
-            return _eval_string(self, repr(x))
+            return _eval_string(self, repr(x), True)
         if isinstance(x, MFraction):
             if x._den.is_constant():
                 # (the quotient first, then its conversion, which refuses a coefficient this ring has not)
@@ -1236,18 +1236,48 @@ def _map_vars(f, R, convert=False):
     return MPolynomial(R, _integral(R, d))
 
 
-def _eval_string(R, s):
-    import re
-    s = s.replace("^", "**")
-    s = re.sub(r"(\d+)/(\d+)", r"_Q(\1, \2)", s)
-    ns = dict(zip(R._names, R.gens()))
-    ns["_Q"] = lambda a, b: R(_F(a, b))
-    ns["I"] = None
+def _string_value(R, s, decimals=False, field=None):
+    """The value of the string s in the variables of R and the generators of its base rings, every literal in R:
+    x^2/2 is (x^2)/2 (it was read as x^(2/2)); over an exact ring a decimal is refused, as in Sage, except where
+    decimals is true (a symbolic expression's). field, R's field of fractions: x^-1 is a fraction."""
+    from _sage_ff import _eval_str
+    from _sage_rpoly import is_inexact_field
+    names, B = {}, R._base
+    while B is not None and callable(getattr(B, "variable_name", None)) and callable(getattr(B, "gen", None)):
+        # (GF(4, 'a')['x, y']('a*x'), QQ['t']['x, y']('t*x'); an inner name hides an outer one's)
+        names.setdefault(str(B.variable_name()), R(B.gen()))
+        C = B.base_ring() if callable(getattr(B, "base_ring", None)) else None
+        B = C if C is not B else None
+    gens = R.gens() if field is None else [MFraction(g, R.one()) for g in R.gens()]
+    names.update(zip(R._names, gens))
     try:
-        v = eval(s, {"__builtins__": {}}, ns)
-    except Exception as e:
-        raise TypeError("unable to convert %r into %r" % (s, R))
-    return R(v) if not isinstance(v, MPolynomial) else v
+        # (in characteristic 0 a literal is a rational number until it meets a variable: 10/3*x over RDF
+        # rounds 10/3 once; over ZZ an integer: x // 2)
+        return _eval_str(s, R._names[0], gens[0], R if R.characteristic() or R._base is _sa().ZZ else _sa().QQ, names,
+                         decimals or _nested(R._base) or is_inexact_field(R._base))
+    except (NameError, SyntaxError, AttributeError, ValueError, TypeError):
+        raise TypeError("unable to convert %r into %r" % (s, R)) from None
+
+
+def _eval_string(R, s, decimals=False):
+    """The polynomial of R that the string s is.
+
+    EXAMPLES::
+
+        sage: R = QQ['x, y']; R('x^2/2 + y'), R('x*y/2/3'), R('-x^2/4')
+        (1/2*x^2 + y, 1/6*x*y, -1/4*x^2)
+        sage: ZZ['x, y']('x/2')
+        Traceback (most recent call last):
+        ...
+        TypeError: no conversion of this rational to integer
+    """
+    v = _string_value(R, s, decimals)
+    if isinstance(v, MPolynomial) and v._ring is R:
+        return v
+    try:
+        return R(v)
+    except ValueError as e:
+        raise TypeError(*e.args) from None
 
 
 # ------------------------------------------------------------------ common parents
@@ -5600,6 +5630,12 @@ class _FractionField:
         R = self._R
         if den is not None and (_is_fraction(num) or _is_fraction(den)):
             return self(num) / self(den)
+        if den is None and isinstance(num, str):
+            # (as a polynomial, else as a fraction: x/y and x^-1)
+            try:
+                num = _string_value(R, num, True)
+            except TypeError:
+                num = _string_value(R, num, True, self)
         if den is None and _is_fraction(num):
             # (converted from another field: 1/(5*x) has no image over GF(5))
             if num.parent() == self and isinstance(num, MFraction):

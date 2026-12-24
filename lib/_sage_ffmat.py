@@ -1685,7 +1685,11 @@ def _coerced_eq(x, y):
     except NotImplementedError:
         if _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
             return False
-        raise
+        if None not in (_ring_class(R), _ring_class(b[1])) or {type(R).__name__, type(b[1]).__name__} & _POLYNOMIAL_RINGS:
+            raise
+        # (intervals, Laurent series, a quotient ring, beside rational numbers or a vector whose ring its entries
+        # don't tell: the entries compare)
+        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
     if P is None:
         return False
     if field:
