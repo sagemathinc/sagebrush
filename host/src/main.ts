@@ -369,7 +369,7 @@ export function startHost(o: HostOptions) {
             const r = openReach(m);
             return { folder: r.cwd, open: { base: m.base, model: m.model, strict: r.strict, tools: [...r.allow].sort(), web: m.web !== false, collection: m.allowCollection === true, zdr: m.zdr === true } };
           },
-          tell: (chat, line, key) => { if (!ws.wakeSaved(chat, line, key)) ws.wake(chat, line); },
+          tell: (chat, line, key) => ws.wakeSaved(chat, line, key),
           changed: () => transport?.notify("clone.changed", {}),
         });
         registerCloneTools(tools, clones);
