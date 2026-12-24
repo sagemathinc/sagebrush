@@ -629,6 +629,72 @@
    "status": 0,
    "stderr": "",
    "stdout": "List of 2\n $ x: num 1\n $ y: num 2\n"
+  },
+  {
+   "id": "attached-promises",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 2\n"
+  },
+  {
+   "id": "attached-promises-eapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 2\n"
+  },
+  {
+   "id": "attached-promises-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "attached-list-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "method-no-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-dataset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n"
+  },
+  {
+   "id": "dataset-no-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 150\n"
+  },
+  {
+   "id": "replaces-itself-no-hash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "made-again-no-hash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 3\n"
+  },
+  {
+   "id": "made-again-no-hash-eapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 3\n"
+  },
+  {
+   "id": "made-again-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a: num 3\n"
   }
  ],
  "file": "rill-tests/env/test_17.R",

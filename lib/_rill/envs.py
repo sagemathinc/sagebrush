@@ -1269,17 +1269,17 @@ class _Lone:
             raise NotSupported("%s of an environment with a promise that changes its bindings" % self.what)
 
 
-def _names(frame, names, bindings, every, what):
+def _names(sess, frame, names, every, what):
     """Whether a listing has its names once its promises are forced: R takes them after the values (4.5.3:
     delayedAssign("a", {rm("a", envir = e); 1}, assign.env = e) alone in e gives as.list(e) without names, and
-    eapply(e, identity) with an empty one).  Refused: one removed beside others; and one made, where R's own code
-    raises an error."""
-    if sum(1 for n in names_of(frame, bindings) if every or not n.startswith(".")) > len(names):
-        raise NotSupported("%s of an environment whose promises make bindings" % what)
-    if all(n in bindings for n in names):
+    eapply(e, identity) with an empty one).  Refused where the promises left other names or another order: R gives the
+    new names to the old values, or its own code raises an error."""
+    now = list(order(sess, frame, every, what))
+    if now == list(names):
         return True
-    if len(names) > 1:
-        raise NotSupported("%s of an environment whose promises remove its bindings" % what)
+    if now or len(names) > 1:
+        raise NotSupported("%s of an environment whose promises %s bindings" % (
+            what, "make" if len(now) > len(names) else "remove or move its"))
     return False
 
 
@@ -1301,21 +1301,22 @@ _IMPLICIT = frozenset(("default", "numeric", "double", "integer", "logical", "ch
 
 
 def _method_for(sess, frames, classes):
-    """Whether the program has bound a method of one of _GENERICS for one of classes, or a promise that may be one,
-    where a call in one of frames finds it (R doesn't look among the attached): whether R calls it, and when, is what
+    """Whether the program has bound a method of one of _GENERICS for one of classes (None: any), or a promise that
+    may be one, where a call in one of frames finds it (R doesn't look among the attached): whether R calls it, and when, is what
     the order would show.  (Rill doesn't call every method R does: length.data.frame().)"""
     maps, seen = [sess.globals], set()
     for frame in frames:
         while frame is not None and id(frame) not in seen:
             seen.add(id(frame))
-            if not isinstance(frame, SpecialFrame):
+            if isinstance(frame.bindings if not isinstance(frame, SpecialFrame) else None, dict):
+                # (an attached object's parent has none of its own: _Past)
                 maps.append(frame.bindings)
             frame = frame.parent
     for bindings in maps:
         for name, v in bindings.items():
             at = name.find(".")
             while at > 0:
-                if name[:at] in _GENERICS and name[at + 1:] in classes:
+                if name[:at] in _GENERICS and (classes is None or name[at + 1:] in classes):
                     if isinstance(v, _Promise):
                         v = v if v.value is UNFORCED else v.value
                     if isinstance(v, (_Promise, RClosure, RBuiltin)):
@@ -1332,7 +1333,7 @@ def _force_quiet(sess, waiting, what):
     def refuse(*_, **__):
         raise NotSupported("%s of an environment with several promises whose order could show" % what)
     todo, seen, values = [(v.expr, v.env) for v in waiting], set(), []
-    frames, classes = [], set(_IMPLICIT)
+    frames, classes, dataset = [], set(_IMPLICIT), False
     while todo or values:
         if values:
             v = values.pop()
@@ -1353,8 +1354,8 @@ def _force_quiet(sess, waiting, what):
                     values += _bindings(sess, v.frame, what).values()
             continue
         e, env = todo.pop()
-        frames.append(env)
         if isinstance(e, Lang):
+            frames.append(env)
             f = e.fn.name if isinstance(e.fn, Sym) else None
             if f not in _QUIET or sess._binding(f, env)[0] is not None:
                 refuse()
@@ -1366,8 +1367,10 @@ def _force_quiet(sess, waiting, what):
             v, _ = sess._binding(e.name, env)
             if v is MISSING or user_marked(v):
                 refuse()
+            dataset = dataset or v is None and e.name in DATASETS
             values.append(v)
-    if _method_for(sess, frames, classes):
+    # (no call, no method; a dataset's columns have classes of their own: length(iris$Species))
+    if frames and _method_for(sess, frames, None if dataset else classes):
         refuse()
     outer = sess.on_warning, sess.on_program  # (a listing inside a promise has the outer one's)
     try:
@@ -1407,7 +1410,7 @@ def as_list(sess, call, args):
             first[lone.name] = taken(lone.name)
             lone.check()
         values = [first[k] if k in first else taken(k) for k in names]
-        if not _names(frame, names, bindings, every, "as.list()"):
+        if not _names(sess, frame, names, every, "as.list()"):
             sess.visible = True
             return RList(values)
         if getattr(frame, "older", None):
@@ -1493,7 +1496,7 @@ def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
             if isinstance(v, _Promise):
                 v = yield v
             values.append(v)
-        listed = names if _names(frame, names, bindings, every, "eapply()") else [""]
+        listed = names if _names(sess, frame, names, every, "eapply()") else [""]
         if getattr(frame, "older", None):
             values = frame.values_of(names, values)
         out = []

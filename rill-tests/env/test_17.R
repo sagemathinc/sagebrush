@@ -209,3 +209,25 @@ e <- new.env(hash = FALSE); e$b <- 1; delayedAssign("a", {e$c <- 2; 0}, assign.e
 e <- new.env(hash = FALSE); e$b <- 1; delayedAssign("a", {e$.c <- 2; 0}, assign.env = e); str(as.list(e, sorted = TRUE))
 #-- makes-local
 f <- function(x, y) {r <- as.list(environment(), sorted = TRUE); str(r)}; f({z <- 1; z}, 2)
+#-- attached-promises
+attach(data.frame(x=1:3)); d <- as.environment(2); e <- new.env(); delayedAssign("a", sum(x), eval.env=d, assign.env=e); delayedAssign("b", mean(x), eval.env=d, assign.env=e); r <- as.list(e, sorted=TRUE); c(r$a, r$b)
+#-- attached-promises-eapply
+attach(data.frame(x=1:3)); d <- as.environment(2); e <- new.env(); delayedAssign("a", sum(x), eval.env=d, assign.env=e); delayedAssign("b", mean(x), eval.env=d, assign.env=e); r <- eapply(e, identity); c(r$a, r$b)
+#-- attached-promises-method
+length.integer <- function(x) 9L; attach(data.frame(x=1:3)); d <- as.environment(2); e <- new.env(); delayedAssign("a", sum(x), eval.env=d, assign.env=e); delayedAssign("b", mean(x), eval.env=d, assign.env=e); as.list(e, sorted=TRUE)$a
+#-- attached-list-method
+attach(list(x=1:3, mean.integer=function(x, ...) 42)); d <- as.environment(2); e <- new.env(); delayedAssign("a", sum(x), eval.env=d, assign.env=e); delayedAssign("b", mean(x), eval.env=d, assign.env=e); tryCatch(as.list(e, sorted=TRUE)$b, error=function(e) "err")
+#-- method-no-call
+mean.numeric <- function(x, ...) 42; x <- 5; y <- 7; e <- new.env(); delayedAssign("a", x, assign.env=e); delayedAssign("b", y, assign.env=e); as.list(e, sorted=TRUE)$a
+#-- method-dataset
+length.factor <- function(x) 99L; e <- new.env(); delayedAssign("a", length(iris$Species), assign.env=e); delayedAssign("b", 1+1, assign.env=e); as.list(e, sorted=TRUE)$a
+#-- dataset-no-method
+e <- new.env(); delayedAssign("a", length(iris$Species), assign.env=e); delayedAssign("b", 1+1, assign.env=e); as.list(e, sorted=TRUE)$a
+#-- replaces-itself-no-hash
+e <- new.env(hash=FALSE); delayedAssign("a", {rm("a", envir=e); e$b <- 2; 3}, assign.env=e); names(as.list(e, sorted=TRUE))
+#-- made-again-no-hash
+e <- new.env(hash=FALSE); delayedAssign("a", {rm("a", envir=e); e$a <- 2; 3}, assign.env=e); e$b <- 4; r <- as.list(e, sorted=TRUE); c(r$a, r$b)
+#-- made-again-no-hash-eapply
+e <- new.env(hash=FALSE); delayedAssign("a", {rm("a", envir=e); e$a <- 2; 3}, assign.env=e); e$b <- 4; r <- eapply(e, identity); c(r$a, r$b)
+#-- made-again-alone
+e <- new.env(hash=FALSE); delayedAssign("a", {rm("a", envir=e); e$a <- 2; 3}, assign.env=e); str(as.list(e))
