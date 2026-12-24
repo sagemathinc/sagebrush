@@ -5,7 +5,8 @@ The fit is lib/_rill/qr.py's Householder QR with R's limited pivoting (rank, piv
 aliased columns as R reports them).  The design matrix is built here for the models whose terms are numeric
 variables (main effects, an intercept or not); factors, interactions and transformed terms wait for
 model.frame and model.matrix, and are refused.  Rows with a missing value in any variable are dropped, as R's
-default na.action (na.omit) drops them.
+default na.action (na.omit) drops them.  subset = and weights = are looked up in data first, then where the formula
+was made (R's help page of lm); offset = is refused.
 
 An lm object is a list as R's: coefficients, residuals, effects, rank, fitted.values, assign, qr (a "qr" list:
 the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class "lm".
@@ -14,10 +15,12 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, LazyArg, NotSupported, RError, force_arg, method_call
+from .eval import PLAIN, LazyArg, NotSupported, RError, _Promise, method_call
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
+# (in the order R reads them: lm11-read-order)
+ROW_ARGS = ("weights", "offset", "subset")
 LM_FORMALS = ("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
               "contrasts", "offset")
 
@@ -61,19 +64,38 @@ def _variable(sess, expr, data):
     return sess.evaluate(expr)
 
 
-def _check_lookup(sess, formula, terms, data):
+def _written_here(call):
+    """Whether the call itself has the formula written out, lm(y ~ x, ...): its environment is where lm() is called."""
+    return any(isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "~" for name, e in call.args
+               if name in (None, "formula"))
+
+
+def _check_lookup(sess, formula, exprs, data, call):
     """R looks a variable data hasn't up in the formula's environment: refused where that isn't where Rill looks
     (the caller's): a formula made inside a function or with() (make <- function() { x <- 1:4; y ~ x }; lm(make())
-    fits make()'s x, not the caller's), or lm() called inside one with a formula made at top level."""
+    fits make()'s x, not the caller's), or lm() called inside one with a formula made elsewhere."""
     from .formula import GLOBAL_ENV
+    if _written_here(call):
+        return
     names = set(data.attrs["names"].data) if data is not None else set()
-    exprs = [e for _, e in terms.attrs["variables"].args]
-    if all(isinstance(e, Sym) and e.name in names for e in exprs):
+    if all(_only(sess, e, names) for e in exprs):
         return
     if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
         raise NotSupported("lm() of a formula made in another environment, with variables data doesn't have")
     if sess.frame is not None or sess.scopes:
         raise NotSupported("lm() inside a function or with(), with variables data doesn't have")
+
+
+def _only(sess, e, names):
+    """Whether the expression e reads no variable but names, and calls Rill's own functions only."""
+    if isinstance(e, _Promise):
+        return False
+    if isinstance(e, Sym):
+        return e.name in names
+    if isinstance(e, Lang):
+        from .conns import _is_builtin
+        return isinstance(e.fn, Sym) and _is_builtin(sess, e.fn.name) and all(_only(sess, a, names) for _, a in e.args)
+    return True
 
 
 def _has_dot(e):
@@ -83,8 +105,9 @@ def _has_dot(e):
 
 
 def _design(sess, terms, data, call):
-    """The model's variables, checked, and the design's size: (values, exprs, labels, attrs, n, p); _build makes
-    (y, the columns of X, their names, assign, the row names) after dropping incomplete rows."""
+    """The model's variables, checked, and the design's size: (values, exprs, labels, attrs, n, p); _select picks
+    subset's rows and _build makes (y, the columns of X, their names, assign, the row names) after dropping incomplete
+    rows."""
     attrs = terms.attrs
     if attrs["response"].data[0] != 1:
         raise NotSupported("lm() without a response")
@@ -112,23 +135,51 @@ def _design(sess, terms, data, call):
     return values, exprs, labels, attrs, n, p
 
 
-def _build(values, exprs, labels, attrs, data, n, p, call):
-    # (row names: the data frame's when the variables have its rows, else the response's names, else 1..n)
-    yn = values[0].attrs.get("names") if values[0].attrs else None
+def _row_names(values, data, n):
+    """The rows' names: the data frame's when the variables have its rows, else the response's names, else 1..n."""
     if data is not None and len(data.attrs["row.names"].data) == n:
-        rows = [str(r) for r in data.attrs["row.names"].data]
-    elif data is None and yn is not None:
-        rows = list(yn.data)
-    else:
-        rows = [str(i + 1) for i in range(n)]
+        return data.attrs["row.names"]
+    yn = values[0].attrs.get("names") if values[0].attrs else None
+    if data is None and yn is not None:
+        return yn
+    return RVector("integer", list(range(1, n + 1)))
+
+
+def _select(values, rn, subset):
+    """The variables' and the row names' subset: the rows that [ picks of a data frame of them, an NA or a row
+    that isn't there giving a row of NAs, which is then dropped as incomplete (lm/test_12.R)."""
+    from .frames import index_df, make_df
+    if rn.type == "character" and len(set(rn.data)) < len(rn.data):
+        raise NotSupported("lm(subset =) with repeated names of the response")
+    df = make_df([RVector(v.type, v.data) for v in values], ["V%d" % (k + 1) for k in range(len(values))], rn)
+    df = index_df(df, [(None, df), (None, subset), (None, MISSING), ("drop", RVector("logical", [False]))], PLAIN)
+    return list(df.data), df.attrs["row.names"]
+
+
+def _build(values, exprs, labels, attrs, rn, n, p, weights):
+    rows = [str(r) if r is not None else "NA" for r in rn.data]
     keep = [i for i in range(n) if all(v.data[i] is not None and v.data[i] == v.data[i] for v in values)]
-    if len(keep) < p:
+    if weights is not None and weights.type not in ("integer", "double"):
+        raise RError("'weights' must be a numeric vector", PLAIN)
+    if not keep:
+        raise RError("0 (non-NA) cases", PLAIN)
+    if weights is not None:
+        if any(weights.data[i] < 0 for i in keep):
+            raise RError("missing or negative weights not allowed", PLAIN)
+        if not any(weights.data[i] for i in keep):
+            raise NotSupported("lm() with weights that are all 0")
+    # (weights are the last of values: the model frame's column (weights))
+    fitted = [i for i in keep if weights is None or weights.data[i]]
+    if len(fitted) < p:
         raise NotSupported("lm() with more coefficients than complete observations")
     cols = [[float(v.data[i]) for i in keep] for v in values]
-    names = [fmt.deparse(e) for e in exprs]
+    names = [fmt.deparse(e) for e in exprs] + ["(weights)"] * (weights is not None)
+    # (a row of weight 0 takes no part in the fit, whatever is in it)
+    used = [k for k, i in enumerate(keep) if weights is None or weights.data[i]]
     # (R 4.5.3's lm.fit refuses an infinite value, the design's before the response's)
     for which, cs in (("x", [cols[names.index(label)] for label in labels]), ("y", [cols[0]])):
-        if any(math.isinf(a) for c in cs for a in c):
+        if any(math.isinf(c[k]) for c in cs for k in used) or weights is not None and which == "x" and any(
+                math.isinf(cols[-1][k]) for k in used):
             err = RError("NA/NaN/Inf in '%s'" % which, PLAIN)
             err.frames = ["lm", "lm.fit"]
             raise err
@@ -144,14 +195,13 @@ def _build(values, exprs, labels, attrs, data, n, p, call):
     kept = set(keep)
     dropped = [i for i in range(n) if i not in kept]
     frame = [(names[j], RVector(values[j].type, [values[j].data[i] for i in keep])) for j in range(len(values))]
-    return cols[0], X, xnames, assign, [rows[i] for i in keep], [(i + 1, rows[i]) for i in dropped], frame
+    return (cols[0], X, xnames, assign, RVector(rn.type, [rn.data[i] for i in keep]), [rows[i] for i in keep],
+            [(i + 1, rows[i]) for i in dropped], frame)
 
 
-def _model_frame(frame, rows, terms):
+def _model_frame(frame, rn, terms):
     """The model frame: a data frame of the variables over the rows used, with the terms as an attribute."""
     from .frames import make_df
-    auto = all(r == str(k + 1) for k, r in enumerate(rows))
-    rn = RVector("integer", list(range(1, len(rows) + 1))) if auto else RVector("character", rows)
     df = make_df([v for _, v in frame], [nm for nm, _ in frame], rn)
     df.attrs["terms"] = terms
     return df
@@ -159,22 +209,44 @@ def _model_frame(frame, rows, terms):
 
 # ---------------------------------------------------------------- lm()
 
-def _names_in(e, names):
-    """Whether the expression e reads one of names."""
-    if isinstance(e, Sym):
-        return e.name in names
-    return isinstance(e, Lang) and (_names_in(e.fn, names) or any(_names_in(a, names) for _, a in e.args))
+class RowScope(dict):
+    """The columns of data while subset = or weights = is evaluated."""
+    eval_call = PLAIN
 
 
-def _refuse_row_args(sess, given, data):
-    """subset =, weights = and offset = are refused: R looks them up in data first, so one that names a column mustn't
-    end as "object 'cyl' not found" (lm/test_11.R).  An error of the argument's own is R's,
-    which reads weights, offset and subset in this order."""
-    names = set(data.attrs["names"].data) if data is not None else ()
-    for name in ("weights", "offset", "subset"):
-        if name in given and not _names_in(given[name].expr, names):
-            force_arg(sess, given[name])
-    raise NotSupported("lm(%s =)" % next(iter(given)))
+def _row_arg(sess, name, arg, data):
+    """The value of weights =, offset = or subset =, looked up in data first; an error of its own is R's."""
+    from .withdata import _DataScope, _jumps
+    expr = arg.expr
+    if isinstance(expr, _Promise) or data is None:
+        return sess.evaluate(expr)
+    if _jumps(expr):
+        raise NotSupported("return, break or next inside lm(%s =)" % name)
+    names = data.attrs["names"].data
+    with mem.reserve(len(names), "character"):
+        scope = RowScope()
+        for k, v in zip(names, data.data):
+            if k and k not in scope:
+                scope[k] = v
+        sess.note_bindings(scope)
+        with _DataScope(sess, scope, False):
+            return sess.evaluate(expr)
+
+
+def _weights(v, n):
+    """weights ='s value checked, n the variables' length: a plain vector of it."""
+    if isinstance(v, RList):
+        raise RError("invalid type (list) for variable '(weights)'", PLAIN)
+    if not isinstance(v, RVector):
+        raise NotSupported("lm() with weights of this kind")
+    if v.attrs and set(v.attrs) - {"names"} and not _is_factor(v):
+        raise NotSupported("lm() with weights that have a class or dimensions")
+    if len(v.data) != n:
+        raise RError("variable lengths differ (found for '(weights)')", PLAIN)
+    # (a factor isn't numeric, whatever its codes)
+    if _is_factor(v):
+        return RVector("character", ["" if a is not None else None for a in v.data])
+    return RVector(v.type, v.data)
 
 
 def lm(sess, call, args):
@@ -192,30 +264,52 @@ def lm(sess, call, args):
     from .formula import is_formula, terms_formula
     if not is_formula(formula):
         if rows and formula is None:
-            _refuse_row_args(sess, rows, None)
+            for name in ROW_ARGS:
+                if name in rows:
+                    _row_arg(sess, name, rows[name], None)
         raise NotSupported("lm() of something other than a formula")
     if _has_dot(formula):
         raise NotSupported("lm() with '.' in the formula")
     if data is not None and not (isinstance(data, RList) and "data.frame" in _class_of(data)):
         raise NotSupported("lm(data =) other than a data frame")
     terms = terms_formula(formula, False, call)
-    _check_lookup(sess, formula, terms, data)
+    exprs = [e for _, e in terms.attrs["variables"].args]
+    _check_lookup(sess, formula, exprs, data, call)
     if rows:
-        for _, e in terms.attrs["variables"].args:
+        for e in exprs:
             _variable(sess, e, data)
-        _refuse_row_args(sess, rows, data)
+        _check_lookup(sess, formula, [a.expr for a in rows.values() if not isinstance(a.expr, _Promise)], data, call)
+    given = {name: _row_arg(sess, name, rows[name], data) for name in ROW_ARGS if name in rows}
+    if given.get("offset", NULL) is not NULL:
+        raise NotSupported("lm(offset =)")
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
+    weights, subset = given.get("weights", NULL), given.get("subset", NULL)
+    if weights is not NULL:
+        values = values + [_weights(weights, nv)]
+    rn = _row_names(values, data, nv)
+    if subset is not NULL:
+        values, rn = _select(values, rn, subset)
+        nv = len(rn.data)
     # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
     # QR's working copy and its reflections, and the fit's vectors)
-    with mem.reserve(0, "double", ((len(values) + 4 * (p + 2)) * nv, "double")):
-        return _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p)
+    with mem.reserve(0, "double", ((len(values) + 4 * (p + 2)) * nv, "double"), (nv, "character")):
+        return _fit(sess, call, args, terms, values, exprs, labels, attrs, rn, nv, p,
+                    None if weights is NULL else values[-1])
 
 
-def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
-    y, X, xnames, assign, rows, dropped, frame = _build(values, exprs, labels, attrs, data, nv, p, call)
+def _fit(sess, call, args, terms, values, exprs, labels, attrs, rn, nv, p, weights):
+    """The fit.  With weights w it minimises sum(w e^2) (R's help page of lm), which is the least squares fit of the
+    rows times sqrt(w); a row of weight 0 is left out of it, but has its fitted value and residual."""
+    ally, allX, xnames, assign, kept_rn, rows, dropped, frame = _build(values, exprs, labels, attrs, rn, nv, p, weights)
+    y, X, qrows = ally, allX, rows
+    if weights is not None:
+        weights = frame[-1][1]
+        used = [i for i, w in enumerate(weights.data) if w]
+        root = [math.sqrt(weights.data[i]) for i in used]
+        y = [ally[i] * r for i, r in zip(used, root)]
+        X = [[c[i] * r for i, r in zip(used, root)] for c in allX]
+        qrows = [rows[i] for i in used]
     n = len(y)
-    if n == 0:
-        raise RError("0 (non-NA) cases", PLAIN)
     q = decompose(X, n)
     eff = qty(q, y)
     b = coef(q, eff)
@@ -225,25 +319,39 @@ def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
         coefs[col - 1] = b[pos]
     resid = residuals(q, eff)
     # (the fit as R's lm.fit makes it: the response minus the residuals, not Q times the effects)
-    fit = [a - r for a, r in zip(y, resid)]
-    rn = RVector("character", rows)
+    if weights is None:
+        fit = [a - r for a, r in zip(y, resid)]
+    else:
+        # (the residuals are the response's own, not those of the scaled rows)
+        fit = [math.fsum(b * c[i] for b, c in zip(coefs, allX) if b is not None) if not w else None
+               for i, w in enumerate(weights.data)] if n < len(ally) else [None] * n
+        out = [a - f if f is not None else None for a, f in zip(ally, fit)]
+        for i, r, e in zip(used, root, resid):
+            out[i] = e / r
+            fit[i] = ally[i] - out[i]
+        resid = out
+    rn, qr_rn = RVector("character", rows), RVector("character", qrows)
     effnames = [xnames[c - 1] for c in q.pivot[:q.rank]] + [""] * (n - q.rank)
     qr_list = _named_list([
         ("qr", RVector("double", [e for c in q.cols for e in c],
                        {"dim": RVector("integer", [n, p]),
-                        "dimnames": RList([rn, RVector("character", [xnames[c - 1] for c in q.pivot])])})),
+                        "dimnames": RList([qr_rn, RVector("character", [xnames[c - 1] for c in q.pivot])])})),
         ("qraux", RVector("double", q.qraux)), ("pivot", RVector("integer", q.pivot)),
         # (lm()'s documented default tol, in R's help page of lm.fit)
         ("tol", RVector("double", [1e-7])), ("rank", RVector("integer", [q.rank]))], ("qr",))
     # (the call as match.call stores it: every argument named, in the formals' order)
     given = {name: e for (name, _), (_, e) in zip(args, call.args)}
     matched = Lang(sym("lm"), [(f, given[f]) for f in LM_FORMALS if f in given])
+    # (R's lm.fit and lm.wfit order their components differently: lm12-weights)
+    fitted = [("fitted.values", RVector("double", fit, {"names": rn}))]
     return _named_list([
         ("coefficients", RVector("double", coefs, {"names": RVector("character", xnames)})),
         ("residuals", RVector("double", resid, {"names": rn})),
+        *fitted[:0 if weights is None else 1],
         ("effects", RVector("double", eff, {"names": RVector("character", effnames)})),
+        *([("weights", weights)] if weights is not None else []),
         ("rank", RVector("integer", [q.rank])),
-        ("fitted.values", RVector("double", fit, {"names": rn})),
+        *fitted[0 if weights is None else 1:],
         ("assign", RVector("integer", assign)),
         ("qr", qr_list),
         ("df.residual", RVector("integer", [n - q.rank]))] + ([
@@ -253,7 +361,7 @@ def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
         ("xlevels", RList([], {"names": RVector("character", [])})),
         ("call", matched),
         ("terms", terms),
-        ("model", _model_frame(frame, rows, terms))], ("lm",))
+        ("model", _model_frame(frame, kept_rn, terms))], ("lm",))
 
 
 # ---------------------------------------------------------------- printing
@@ -322,9 +430,23 @@ def _div(a, b):
 PERFECT_FIT = 1e-30
 
 
-def _exact_squares(v, centered):
+def _exact_squares(v, centered, weights=None):
     """The sum of the squares of v's finite values, about their mean if centered, as integers (numerator, denominator).
-    With D the largest of their denominators and a = D v whole numbers, it is (n sum a^2 - (sum a)^2) / (n D^2)."""
+    With D the largest of their denominators and a = D v whole numbers, it is (n sum a^2 - (sum a)^2) / (n D^2).
+    With weights w, sum w (v - m)^2 for the weighted mean m: E the largest denominator of w and b = E w,
+    it is (sum b sum b a^2 - (sum b a)^2) / (sum b E D^2)."""
+    if weights is not None:
+        scale, unit = (max(a.as_integer_ratio()[1] for a in c) for c in (v, weights))
+        total = squares = mass = 0
+        for a, w in zip(v, weights):
+            (top, bottom), (b, under) = a.as_integer_ratio(), w.as_integer_ratio()
+            top, b = top * (scale // bottom), b * (unit // under)
+            mass += b
+            total += b * top
+            squares += b * top * top
+        if centered:
+            return mass * squares - total * total, mass * unit * scale * scale
+        return squares, unit * scale * scale
     scale = max(a.as_integer_ratio()[1] for a in v)
     total = squares = 0
     for a in v:
@@ -347,7 +469,7 @@ def _nearest(a, b):
         return math.inf if a > 0 else -math.inf
 
 
-def _explained(fitted, resid, rank, df, intercept):
+def _explained(fitted, resid, rank, df, intercept, weights=None):
     """R^2, the adjusted R^2 and F of a fit, each the double nearest its exact value for these fitted values and
     residuals.
 
@@ -360,11 +482,13 @@ def _explained(fitted, resid, rank, df, intercept):
     The adjusted R^2 puts unbiased estimates of the two variances in place of the sums: 1 - (RSS / df) / (TSS / (n - 1)),
     n without an intercept.  F is the ratio of the mean squares ESS / (rank - 1) (rank without an intercept) and
     RSS / df.  With df = 0 there are as many coefficients as observations, so qr.residuals() is exactly 0 and both are
-    0 / 0, NaN (explained-saturated in rill-tests/lm/test_10.R)."""
+    0 / 0, NaN (explained-saturated in rill-tests/lm/test_10.R).
+
+    With weights every sum of squares is weighted, and the mean too; the rows of weight 0 are left out by the caller."""
     if not all(map(math.isfinite, fitted)) or not all(map(math.isfinite, resid)):
         raise NotSupported("summary() of a fit with values beyond double precision")
-    ess, a = _exact_squares(fitted, intercept)
-    rss, b = _exact_squares(resid, False)
+    ess, a = _exact_squares(fitted, intercept, weights)
+    rss, b = _exact_squares(resid, False, weights)
     ess, rss = ess * b, rss * a  # over the common denominator a b
     tss = ess + rss
     return (_nearest(ess, tss),
@@ -388,8 +512,19 @@ def summary_lm(sess, obj, call=None):
     terms = _get(obj, "terms")
     intercept = terms.attrs["intercept"].data[0]
     rdf = n - rank
-    with mem.reserve(0, "double", (rank * rank + 6 * p + 2 * n, "double")):
-        rss = _ld_sum(e * e for e in resid.data)
+    weights = _get(obj, "weights")
+    weighted = weights is not NULL
+    shown = resid
+    # (the rows are more than the decomposition's n where some have weight 0)
+    with mem.reserve(0, "double", (rank * rank + 6 * p + 2 * n + 6 * len(resid.data), "double")):
+        if weighted:
+            # (R's help page of summary.lm: the residuals are the weighted ones, times the square roots of the weights)
+            if not all(map(math.isfinite, resid.data)):
+                raise NotSupported("summary() of a weighted fit with values beyond double precision")
+            shown = RVector("double", [math.sqrt(w) * e for w, e in zip(weights.data, resid.data)], resid.attrs)
+            rss = _ld_sum(w * (e * e) for w, e in zip(weights.data, resid.data))
+        else:
+            rss = _ld_sum(e * e for e in resid.data)
         resvar = rss / rdf if rdf else math.nan
         # ((R'R)^-1 from R's inverse, in the pivoted order)
         Rinv = [[0.0] * rank for _ in range(rank)]
@@ -412,7 +547,14 @@ def summary_lm(sess, obj, call=None):
         f = fit.data
         numdf = rank - (1 if intercept else 0)
         # (without predictors both R squared are 0 and there is no F: lm/test_4.R, alone-r2)
-        r2, adj, fstat = _explained(f, resid.data, rank, rdf, 1 if intercept else 0) if numdf else (0.0, 0.0, None)
+        if not numdf:
+            r2, adj, fstat = 0.0, 0.0, None
+        elif weighted:
+            used = [i for i, w in enumerate(weights.data) if w]
+            r2, adj, fstat = _explained([f[i] for i in used], [resid.data[i] for i in used], rank, rdf,
+                                        1 if intercept else 0, [weights.data[i] for i in used])
+        else:
+            r2, adj, fstat = _explained(f, resid.data, rank, rdf, 1 if intercept else 0)
         if rdf:
             from .stats import _var
             from .summary import _mean
@@ -427,8 +569,9 @@ def summary_lm(sess, obj, call=None):
         "dimnames": RList([RVector("character", rows),
                            RVector("character", ["Estimate", "Std. Error", "t value", "Pr(>|t|)"])])})
     aliased = RVector("logical", [c is None for c in coefs.data], {"names": RVector("character", names)})
-    pairs = [("call", _get(obj, "call")), ("terms", terms), ("residuals", resid), ("coefficients", table),
-             ("aliased", aliased), ("sigma", RVector("double", [math.sqrt(resvar)])),
+    pairs = [("call", _get(obj, "call")), ("terms", terms)] + ([("weights", weights)] if weighted else []) + [
+             ("residuals", shown), ("coefficients", table), ("aliased", aliased),
+             ("sigma", RVector("double", [math.sqrt(resvar)])),
              ("df", RVector("integer", [rank, rdf, p])),
              ("r.squared", RVector("double", [r2])), ("adj.r.squared", RVector("double", [adj]))]
     if fstat is not None:
@@ -462,7 +605,9 @@ def print_summary_lm(sess, v, digits=None):
     write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")
     resid = _get(v, "residuals")
     rank, rdf, p = _get(v, "df").data
-    write("Residuals:\n")
+    # (equal weights are not named: lm/test_12.R, lm12-equal-weights)
+    weights = _get(v, "weights")
+    write("Residuals:\n" if weights is NULL or min(weights.data) == max(weights.data) else "Weighted Residuals:\n")
     # (5 or fewer residual degrees of freedom show every residual, 6 their quartiles: rill-tests/lm/test_3.R, lm-rdf-*)
     if rdf > 5:
         q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)

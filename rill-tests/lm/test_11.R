@@ -1,4 +1,4 @@
-# Rill corpus: lm()'s subset =, weights = and offset = that name a column of data, against R 4.5.3.
+# Rill corpus: where lm() looks up subset =, weights = and offset =, against R 4.5.3.
 # Each case runs in a fresh R session; its recorded output is test_11.out.json (run.py --regen).
 #-- lm11-subset-column
 lm(mpg ~ wt, mtcars, subset = cyl == 4)
