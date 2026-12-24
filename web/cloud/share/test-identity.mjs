@@ -1328,6 +1328,41 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     ok(r.status === 302 && st.reauth === true && st.ret === "/", `RA3 reauth=1 keeps the return check: ${ret} becomes / (${st.ret})`);
   }
 
+  // the confirming window (web/auth-client/dialog.ts; cloud/auth/confirmed.ts): its dialog's id goes in the signed state
+  // only, and the callback then answers with a page that says so on the channel, the new session's cookie set
+  const PID = "Ab0_-Ab0_-Ab0_-Ab0_-Ab";
+  const pop = await login(`&reauth=1&popup=${PID}`);
+  ok(pop.r.status === 302 && stateOf(pop).popup === PID && !pop.to.href.includes(PID) && !("popup" in stateOf(re)), "RP1 the dialog's id is in the signed state, not in the address the provider sees");
+  for (const q of [`&popup=${PID}`, `&reauth=0&popup=${PID}`, "&reauth=1&popup=", "&reauth=1&popup=1", `&reauth=1&popup=${PID}x`, `&reauth=1&popup=${PID.slice(1)}`, `&reauth=1&popup=${PID.slice(1)}%22`, `&reauth=1&popup=${PID}%0A`]) {
+    const b = await login(q);
+    ok(b.r.status === 400 && b.to === null && !b.oauth, `RP2 ${q}: refused before the provider is asked (${b.r.status})`);
+  }
+  const landing = async (r) => {
+    const text = await r.text(), js = /<script>(.*?)<\/script>/.exec(text)?.[1] ?? "", csp = r.headers.get("content-security-policy") ?? "";
+    const said = [];
+    const run = () => new Function("history", "BroadcastChannel", "window", js)({ replaceState: (_s, _t, u) => said.push(u) }, class { constructor(n) { this.n = n; } postMessage(m) { said.push([this.n, m]); } close() {} }, { close: () => said.push("closed") });
+    return { text, js, csp, said, run };
+  };
+  const rp = await callback(pop, "user_01REAUTH", "session_01RP1", { query: "&popup=ZZZZZZZZZZZZZZZZZZZZZZ" });
+  const lp = await landing(rp);
+  lp.run();
+  ok(rp.status === 200 && rp.headers.get("location") === null && JSON.stringify(lp.said) === JSON.stringify(["/auth/callback", ["sb-fresh-auth", { type: "sb-fresh-auth", id: PID, ok: true }], "closed"]), `RP3 the page says exactly {type, id, ok}, its id the state's and never its own address's (${JSON.stringify(lp.said)})`);
+  ok(lp.csp === `default-src 'none'; script-src 'sha256-${createHash("sha256").update(lp.js).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` && rp.headers.get("cache-control") === "no-store" && rp.headers.get("content-type") === "text/html; charset=utf-8", `RP3 its own script alone runs there; not stored (${lp.csp}, ${rp.headers.get("cache-control")})`);
+  const sp = cookieOf(rp, "__Host-sb_session");
+  ok(!!sp && (await rowOf(sp))?.reauth_ms !== null && /__Host-sb_oauth=;/.test(rp.headers.getSetCookie().join("\n")) && !lp.text.includes(tok(sp)) && !lp.text.includes("REAUTH"), "RP3 the new session's cookie is set, the state's cleared, and the page names neither");
+  const plainPop = await callback(await login(""), "user_01REAUTH", "session_01RP2", { query: `&popup=${PID}` });
+  ok(plainPop.status === 302 && plainPop.headers.get("location") === "/x", "RP4 a dialog's id on the callback's address alone does nothing");
+  // (what the dialog asks: durations, and both names of the account; a page's session alone)
+  const now1 = async (c) => { const r = await fetchSite(mf, "/api/share/session", c ? { headers: { cookie: c } } : {}); return { status: r.status, cc: r.headers.get("cache-control"), b: await r.json() }; };
+  const sn = await now1(sp), idOf = (await (await me(sp)).json()).account_id;
+  ok(sn.status === 200 && sn.cc === "no-store" && sn.b.account_id === idOf && sn.b.account === createHash("sha256").update("sagebrush-account\n" + idOf).digest("hex") && sn.b.confirmed_ago_ms >= 0 && sn.b.confirmed_ago_ms < 60_000 && sn.b.fresh_left_ms > 13 * 60_000 && sn.b.fresh_left_ms <= 15 * 60_000 && Object.keys(sn.b).length === 4, `RP5 /api/share/session: a confirmed sign-in (${JSON.stringify(sn)})`);
+  const so = await now1(cookieOf(plainPop, "__Host-sb_session"));
+  ok(so.b.confirmed_ago_ms === null && so.b.fresh_left_ms === 0, "RP5 an ordinary sign-in: never confirmed, nothing left");
+  const ended = tok(sp);
+  await db.prepare("UPDATE sessions SET fresh_until = NULL WHERE token_hash = ?1").bind(createHash("sha256").update(ended).digest("hex")).run();
+  const se = await now1(sp);
+  ok(se.b.fresh_left_ms === 0 && se.b.confirmed_ago_ms !== null && (await now1(null)).status === 401, "RP5 a grant that was ended: nothing left; signed out: 401");
+
   // T4: only a callback whose SIGNED state carries reauth sets reauth_ms; it is D1's clock when the session is made
   const t0 = Date.now();
   const ra = await callback(await login("&reauth=1"), "user_01REAUTH", "session_01RA1");

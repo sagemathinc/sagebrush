@@ -1,0 +1,169 @@
+// ci: web-sync.12 order=71 chrome runner=bun
+// The sign-in dialog in a real browser (web/auth-client/dialog.ts, request.ts), through the Sync panel's "Delete my synced data"
+// (web/workspace/sync-panel.ts): the page has cross-origin-opener-policy: same-origin, the sign-in window goes to another
+// site and back, and ends on the real landing page (confirmed.ts); the server judges with the real gate
+// (sensitive.ts judge).  What sign-in itself does is test-identity.mjs's.
+//   CHROME=chromium bun web/cloud/auth/test-dialog.mjs
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort } from "../../test-port.mjs";
+import { confirmedPage, FRESH_CHANNEL } from "./confirmed.ts";
+import { ACCOUNT_HEADER as SERVER_HEADER, freshCovers, judge } from "./sensitive.ts";
+import { FRESH_CHOICES } from "./fresh-grant.ts";
+import { ACCOUNT_HEADER, CHANNEL } from "../../auth-client/request.ts";
+import { DURATIONS } from "../../auth-client/dialog.ts";
+
+let count = 0, failures = 0;
+const ok = (c, what, got) => { count++; if (!c) { failures++; console.log("FAIL " + what + (got === undefined ? "" : ": " + JSON.stringify(got))); } };
+ok(ACCOUNT_HEADER === SERVER_HEADER && CHANNEL === FRESH_CHANNEL, "the page and the server name the header and the channel alike");
+ok(JSON.stringify(DURATIONS.map(([v]) => v || "default")) === JSON.stringify(Object.keys(FRESH_CHOICES)), "the dialog offers the server's durations");
+
+const A = "5c5c5c5c-0001-45c5-85c5-5c5c5c5c5c01", B = "5c5c5c5c-0002-45c5-85c5-5c5c5c5c5c02";
+const hash = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
+const DELETE = { id: "sync.delete", methods: ["POST"], path: /./, example: "", names_account: true };
+// the site's state: who is signed in, and how freshly; who the provider's next sign-in is
+const S = { who: A, reauthMs: null, freshUntil: null, next: A, posts: [], ran: [], logins: [] };
+const reset = () => Object.assign(S, { who: A, reauthMs: null, freshUntil: null, next: A, posts: [], ran: [], logins: [] });
+const confirmAs = (id) => Object.assign(S, { who: id, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 });
+
+const site = mkdtempSync(join(tmpdir(), "sb-dialog-")), here = dirname(fileURLToPath(import.meta.url));
+writeFileSync(join(site, "entry.ts"), `export * from ${JSON.stringify(join(here, "../../workspace/index.ts"))};\nexport { openDialog } from ${JSON.stringify(join(here, "../../auth-client/dialog.ts"))};\n`);
+execFileSync("bun", ["build", join(site, "entry.ts"), "--outdir", site, "--entry-naming", "ws.js", "--target", "browser", "--format", "esm"], { stdio: "ignore" });
+const page = `<!doctype html><meta charset="utf-8"><title>dialog</title><div id="panel"></div><script type="module">
+import * as W from "/ws.js";
+window.openDialog = W.openDialog;
+window.draw = async () => {
+  window.section?.dispose();
+  localStorage.clear();
+  const w = await W.Workspace.open({ name: "ws-d-" + Math.random().toString(36).slice(2), mainName: "main-d-" + Math.random().toString(36).slice(2) });
+  const el = document.getElementById("panel");
+  el.replaceChildren();
+  window.section = W.syncSection(w, el, { say() {}, fail(e) { throw e; }, usage: () => w.usage(), confirm: () => false, prompt: () => "delete" });
+};
+window.button = (re, root = document) => [...root.querySelectorAll("button")].find((b) => re.test(b.textContent) && !b.disabled);
+window.ready = true;
+</script>`;
+let origin, provider;
+const send = async (res, r) => { const h = Object.fromEntries(r.headers); res.writeHead(r.status, { "cross-origin-opener-policy": "same-origin", ...h }); res.end(Buffer.from(await r.arrayBuffer())); };
+const server = createServer((req, res) => void (async () => {
+  const u = new URL(req.url, "http://x"), p = u.pathname;
+  let body = "";
+  for await (const c of req) body += c;
+  const status = { available: true, state: "active", generation: 1, limit_bytes: 1000, used_bytes: 1, account: hash(S.who) };
+  if (p === "/") return send(res, new Response(page, { headers: { "content-type": "text/html" } }));
+  if (p === "/ws.js") return send(res, new Response(readFileSync(join(site, "ws.js")), { headers: { "content-type": "text/javascript" } }));
+  if (p === "/api/share/me") return send(res, Response.json({ account_id: S.who }));
+  if (p === "/api/sync/v1/status") return send(res, Response.json(status));
+  if (p === "/api/share/session") return send(res, Response.json({ account_id: S.who, account: hash(S.who), confirmed_ago_ms: S.reauthMs === null ? null : Date.now() - S.reauthMs, fresh_left_ms: freshCovers(S, Date.now()) ? S.freshUntil - Date.now() : 0 }));
+  if (p === "/api/sync/v1/delete") {
+    S.posts.push(req.headers[ACCOUNT_HEADER] ?? null);
+    const no = judge(DELETE, { method: req.method, headers: new Headers(req.headers) }, { ...S, accounts: [S.who, hash(S.who)] }, Date.now());
+    if (no) return send(res, no);
+    S.ran.push(S.who);
+    return send(res, Response.json({ state: "deleting" }, { status: 202 }));
+  }
+  if (p === "/auth/login") { S.logins.push(u.search); return send(res, new Response(null, { status: 302, headers: { location: `${provider}/authorize?state=${u.searchParams.get("popup") ?? ""}` } })); }
+  if (p === "/auth/callback") { confirmAs(S.next); return send(res, await confirmedPage(u.searchParams.get("state"), new Headers())); }
+  send(res, new Response("", { status: 404 }));
+})());
+// (the sign-in provider: another site, with no opener policy, whose own page goes on to the callback)
+const other = createServer((req, res) => { const st = new URL(req.url, "http://x").searchParams.get("state"); res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><title>provider</title><script>location.href=${JSON.stringify(origin + "/auth/callback?state=" + st)}</script>`); });
+for (const s of [server, other]) await new Promise((r) => s.listen(0, "127.0.0.1", r));
+origin = `http://localhost:${server.address().port}`;
+provider = `http://127.0.0.1:${other.address().port}`;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 20_000) => { const t = Date.now(); for (;;) { if (await f()) return true; if (Date.now() - t > ms) return false; await sleep(25); } };
+const profile = mkdtempSync(join(tmpdir(), "sb-dialog-chrome-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+try {
+  const port = await devtoolsPort(profile);
+  const pages = async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === "page");
+  await until(async () => (await pages().catch(() => [])).length > 0);
+  const ws = new WebSocket((await pages())[0].webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let n = 0;
+  const waiting = new Map(), errors = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); } else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description); };
+  const cdp = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  // (each expression runs as a person's own click would: a window may open)
+  const ev = async (expression) => { const r = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 900)); return r.result?.value; };
+  await cdp("Runtime.enable");
+  await cdp("Page.enable");
+  await cdp("Page.navigate", { url: origin + "/" });
+  ok(await until(() => ev("window.ready === true").catch(() => false)), "the page is ready");
+  await ev("window.stayed = true");
+  const dialog = () => ev("document.querySelector('dialog')?.open === true");
+  const text = () => ev("document.getElementById('panel').textContent");
+  const click = (re, root = "document") => ev(`button(${re}, ${root}).click()`);
+  /** the panel drawn afresh, and Delete clicked in it: the dialog is up, and the server refused once */
+  const start = async (what) => {
+    reset();
+    await ev("draw()");
+    ok(await until(() => ev("!!button(/Delete my synced data/)")), `${what}: Delete is offered`);
+    await click(/Delete my synced data/);
+    ok((await until(dialog)) && S.posts.length === 1 && S.posts[0] === hash(A) && S.ran.length === 0, `${what}: the dialog opens; the one request named the page's account and did nothing`, S);
+  };
+
+  await start("cancel");
+  await click(/^Cancel$/, "document.querySelector('dialog')");
+  ok((await until(async () => /Nothing was deleted/.test(await text()))) && !(await dialog()) && S.posts.length === 1 && S.ran.length === 0, "cancel: the panel says nothing was deleted, and nothing is sent", [await text(), S]);
+
+  await start("confirm");
+  ok(await ev("(() => { const d = document.querySelector('dialog'), s = d.querySelector('select'); s.value = '24h'; s.dispatchEvent(new Event('change')); return new URL(d.querySelector('a').href).search; })()") === "?reauth=1&fresh=24h&return=%2F", "confirm: the same-tab link carries the chosen time and comes back here");
+  await click(/Sign in again/, "document.querySelector('dialog')");
+  ok(await until(() => S.ran.length === 1), "confirm: the window signs in on another site, and the deletion then runs", [S, await pages()]);
+  ok((await until(async () => !(await dialog()))) && JSON.stringify(S.posts) === JSON.stringify([hash(A), hash(A)]) && (await ev("window.stayed")) === true, "confirm: sent once more and no more, for the same account, the page never reloaded", S.posts);
+  ok(S.logins.length === 1 && /^\?reauth=1&fresh=24h&popup=[A-Za-z0-9_-]{22}$/.test(S.logins[0]), "confirm: the window asks for the chosen time, with the dialog's id", S.logins);
+  const left = async () => { const t = (await pages()).filter((x) => x.url !== origin + "/"); return t.length === 0 || t.every((x) => x.url === origin + "/auth/callback" && x.title === "Confirmed"); };
+  ok(await until(left), "confirm: the window closed itself, or shows only its last page, its address cleaned", await pages());
+
+  await start("another account");
+  S.next = B;
+  await click(/Sign in again/, "document.querySelector('dialog')");
+  ok((await until(async () => /another account/.test(await text()))) && !(await dialog()) && S.posts.length === 1 && S.ran.length === 0, "another account signs in: the panel says so, and nothing is sent or deleted", [await text(), S]);
+
+  // (signed in as somebody else in another tab, which this panel hasn't heard of: the request names the account the
+  //  panel showed, never the session's now, so the server refuses it before any sign-in is asked for)
+  reset();
+  await ev("draw()");
+  ok(await until(() => ev("!!button(/Delete my synced data/)")), "a switch during the question: Delete is offered");
+  S.who = B;
+  await click(/Delete my synced data/);
+  ok((await until(async () => /another account/.test(await text()))) && !(await dialog()) && JSON.stringify(S.posts) === JSON.stringify([hash(A)]) && S.ran.length === 0, "a switch during the question: refused at once, no dialog, nothing deleted", [await text(), S]);
+
+  // (a site with its own passwords sends no message: coming back to the page asks)
+  await start("coming back");
+  await ev("window.dispatchEvent(new Event('focus'))");
+  await sleep(150);
+  ok((await dialog()) && S.posts.length === 1, "coming back without having signed in: the dialog stays", S.posts);
+  confirmAs(A);
+  await ev("window.dispatchEvent(new Event('focus'))");
+  ok((await until(() => S.ran.length === 1)) && S.posts.length === 2, "coming back, signed in: the deletion runs once", S);
+
+  await start("no window");
+  await ev("window.open0 = window.open, window.open = () => null, undefined");
+  await click(/Sign in again/, "document.querySelector('dialog')");
+  ok(/didn't open a window/.test(await ev("document.querySelector('dialog [role=status]').textContent")) && (await dialog()), "no window opens: the dialog says what to do");
+  await ev("window.open = window.open0, document.querySelector('dialog').dispatchEvent(new Event('cancel', { cancelable: true })), undefined");
+  ok(await until(async () => !(await dialog())), "Escape closes it as Cancel does");
+
+  // (an admin's action: 5 minutes, whatever is chosen, so no choice is offered)
+  const admin = await ev("(() => { const c = openDialog(window, { id: 'x', refusal: { action: 'admin.lti', max_age_ms: 300000, own_limit: true }, closed() {}, recheck() {} }); const d = document.querySelector('dialog'), r = [!!d.querySelector('select'), d.getAttribute('aria-labelledby') === d.querySelector('h2').id]; c.close(); return [...r, !!document.querySelector('dialog')]; })()");
+  ok(JSON.stringify(admin) === "[false,true,false]", "an action with a shorter limit offers no durations; the dialog is named by its title, and gone when closed", admin);
+  ok(errors.length === 0, "no page error", errors);
+  ws.close();
+} finally {
+  chrome.kill();
+  server.close();
+  other.close();
+  await new Promise((r) => (chrome.exitCode !== null || chrome.signalCode ? r() : chrome.on("exit", r)));
+  for (const d of [site, profile]) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+}
+console.log(failures ? `${failures} of ${count} failed` : `every check passed (${count})`);
+process.exit(failures ? 1 : 0);

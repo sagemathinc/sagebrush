@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dispatch } from "../auth/dispatch-named.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
 import { keyFromSeed } from "../../workspace/fleet/core/ed25519.mjs";
@@ -741,10 +741,10 @@ await section("the provisioned tier: the store refuses what a provisioned key si
 await section("adding a device needs a recent sign-in; nothing else on the chain does", async () => {
   const s = await enabled(W1), W = account(W1), chain = "/api/sync/v1/e2e/chain";
   const row = createHash("sha256").update(s.split("=")[1]).digest("hex");
-  const signedIn = async (ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(row, ago === null ? null : Date.now() - ago).run();
+  const signedIn = async (ago, grant = 15 * MIN) => { const at = ago === null ? null : Date.now() - ago; await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?3 WHERE token_hash = ?1").bind(row, at, at === null || grant === null ? null : at + grant).run(); };
   const append = async (body) => { const r = await post(s, W1, chain, body); return { status: r.status, text: await r.text() }; };
   const length = async () => (await answer(await get(s, W1, chain))).entries.length;
-  const MIN = 60_000, WANT = { error: "fresh_auth_required", max_age_ms: 15 * MIN, reauth: "/auth/login?reauth=1" };
+  const MIN = 60_000, WANT = { error: "fresh_auth_required", action: "e2e.device_add", max_age_ms: 15 * MIN, own_limit: false, reauth: "/auth/login?reauth=1" };
   await signedIn(null);
   const g = await W.genesis();
   ok((await append(g.body)).status === 201, "a sign-in never confirmed: the first device still turns encryption on");
@@ -752,13 +752,14 @@ await section("adding a device needs a recent sign-in; nothing else on the chain
   const labels = { reservation: "rsv_01JD8Y3Q", instance: null, retire_on: null, approved: "card" };
   for (const kind of ["browser", "app", "cli", "vm", "computer", "provisioned"]) {
     const nd = await W.device("new " + kind, kind), add = await W.add(state, by, nd, kind === "provisioned" ? { provisioned: labels } : {}), n = await length();
-    for (const [ago, what] of [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"]]) {
-      await signedIn(ago);
+    for (const [ago, what, grant] of [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"], ...(kind === "browser" ? [[MIN, "confirmed a minute ago and ended since", null]] : [])]) {
+      await signedIn(ago, grant);
       const r = await append(add.body);
       ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `adding a ${kind}, the sign-in ${what}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
     }
-    await signedIn(14 * MIN);
-    ok((await append(add.body)).status === 201 && (await length()) === n + 1, `adding a ${kind}: the same bytes, the sign-in confirmed 14 minutes ago: stored`);
+    // (14 minutes into the default grant; for the apps, 2 hours into one of 24 hours)
+    if (kind === "app") await signedIn(120 * MIN, 24 * 60 * MIN); else await signedIn(14 * MIN);
+    ok((await append(add.body)).status === 201 && (await length()) === n + 1, `adding a ${kind}: the same bytes, the sign-in confirmed, within its grant: stored`);
     state = add.next;
     W.devices.push(nd);
   }

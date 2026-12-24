@@ -66,6 +66,8 @@ import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
 import { factorOf, freshChoice, FRESH_DEFAULT_MS, grantMs, type FreshChoice, type FreshFactor } from "../auth/fresh-grant.ts";
+import { confirmedPage, POPUP_ID } from "../auth/confirmed.ts";
+import { freshCovers, requireFresh } from "../auth/sensitive.ts";
 import { atSignerOrigin, kindsSql, signerOf, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
@@ -873,8 +875,12 @@ async function workosLogin(req: Request, env: ShareEnv, given?: SignerContext): 
   //  it later; none asked is the default, 15 minutes, and so is any ask without a re-authentication)
   const fresh = freshChoice(url.searchParams.get("fresh"));
   if (fresh === undefined) return authErr(400, "invalid_fresh_auth_duration");
+  // (a re-authentication in a window of its own names the dialog that waits for it: the callback then answers with
+  //  confirmed.ts's page, not a redirect.  In the signed state too, so that page's id is never its own URL's)
+  const popup = url.searchParams.get("popup");
+  if (popup !== null && (!reauth || !POPUP_ID.test(popup))) return authErr(400, "invalid_popup");
   const ret = si.returnTo(url.searchParams.get("return"));
-  const payload = b64url(enc.encode(JSON.stringify({ kind: si.kind, redirect_uri: si.redirectUri, state, nonce, verifier, ret, exp: now() + REAUTH_LIFE_MS / 1000, started: d.t, ...(reauth ? { reauth: true } : {}), ...(reauth && fresh !== "default" ? { fresh } : {}) })));
+  const payload = b64url(enc.encode(JSON.stringify({ kind: si.kind, redirect_uri: si.redirectUri, state, nonce, verifier, ret, exp: now() + REAUTH_LIFE_MS / 1000, started: d.t, ...(reauth ? { reauth: true } : {}), ...(reauth && fresh !== "default" ? { fresh } : {}), ...(popup !== null ? { popup } : {}) })));
   const signed = `${payload}.${await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload)}`;
   const to = authorizeUrl(c, { redirectUri: si.redirectUri, state, challenge, signUp: si.signUp(url.searchParams.get("screen") === "sign-up"), reauth });
   return new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie(si.stateCookie, signed, 600), ...AUTH_HEADERS } });
@@ -1071,7 +1077,7 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: Sig
   const raw = si.state(req) ?? "";
   const [payload, sig] = raw.length <= STATE_MAX ? raw.split(".") : [];
   if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload))) return authErr(400, "sign-in expired; try again");
-  let st: { kind?: unknown; redirect_uri?: unknown; state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown; reauth?: unknown; fresh?: unknown };
+  let st: { kind?: unknown; redirect_uri?: unknown; state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown; reauth?: unknown; fresh?: unknown; popup?: unknown };
   try {
     st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))));
   } catch {
@@ -1160,9 +1166,11 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: Sig
       ctx.waitUntil(drainRevokes(env, 5, 6000));
     }
   }
-  const h = new Headers({ location: ret, ...AUTH_HEADERS });
+  const h = new Headers(AUTH_HEADERS);
   h.append("set-cookie", clear);
   h.append("set-cookie", session.cookie);
+  if (st.reauth === true && typeof st.popup === "string" && POPUP_ID.test(st.popup)) return confirmedPage(st.popup, h);
+  h.set("location", ret);
   return new Response(null, { status: 302, headers: h });
 }
 
@@ -2163,11 +2171,19 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     ctx.waitUntil(drainRevokes(env, 25, 6000));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
-  const acct = await account(req, env, ctx);
-  if (acct === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
-  const who = acct;
-  const id = who?.id;
-  if (!who || !id) return err(401, "sign in first");
+  const r = await sessionResult(req, env, ctx);
+  if (r.kind === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
+  if (r.kind !== "ok") return err(401, "sign in first");
+  const id = r.id, who: Who = { id, session: r.session };
+  // (a sensitive action needs a sign-in confirmed recently, before anything is read or written for it)
+  const stale = requireFresh(req, p, { ...r, accounts: [id, await accountHash(id)] }, Date.now());
+  if (stale) return stale;
+  // (how recently this session's sign-in was confirmed, in durations, so the page's clock needn't agree: what the sign-in
+  //  dialog asks before it repeats an action (web/auth-client/request.ts).  The account by both names its pages know)
+  if (p === "/api/share/session" && m === "GET") {
+    const t = Date.now();
+    return json({ account_id: r.id, account: await accountHash(r.id), confirmed_ago_ms: r.reauthMs === null ? null : Math.max(0, t - r.reauthMs), fresh_left_ms: freshCovers(r, t) ? r.freshUntil! - t : 0 }, 200, { "cache-control": "no-store" });
+  }
   if (p === "/api/share/me" && m === "GET") {
     // (who you are, for the account menu: the account's own address where it has one (a DEV test session's), else the
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
