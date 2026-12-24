@@ -10234,12 +10234,19 @@ def _held_quadrature(f, x, a, b):
         return v
     except (TypeError, ValueError) as err:
         # a complex value: exp(I*x), or x^(1/3) and log(x) left of 0
-        fast, values = _ieee(f, [x._names()[0]], True), {}
+        names, values = [x._names()[0]], {}
+        fast, hidden = _ieee(f, names, True), _infinite_divisor(f, names, True)
 
         def at(t):
             if t not in values:
                 try:
-                    values[t] = complex(fast(t))
+                    v = complex(fast(t))
+                    if not (_m.isfinite(v.real) and _m.isfinite(v.imag)) or hidden(t):
+                        try:
+                            v = complex(f.subs({x: _expr(_Fraction(float(t)))}).n())
+                        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                            pass
+                    values[t] = v
                 except (TypeError, NotImplementedError, AttributeError):
                     values[t] = complex(f.subs({x: _real(t)}))
             return values[t]
@@ -10260,15 +10267,96 @@ def _held_quadrature(f, x, a, b):
         return CC(*parts)
 
 
+def _held_sample(f, names, fast, notes):
+    """The integrand of a held integral, for N: fast where no part of f is past the doubles, else computed with an
+    exponent that has no bound. notes receives an "overflow" and the points outside the "domain"."""
+    hidden, wide = _infinite_divisor(f, names, False), None
+
+    def sample(t):
+        nonlocal wide
+        past = True
+        try:
+            v = fast(_IntegrationPoint(t))
+            if _m.isfinite(v) and not hidden(t):
+                return v
+        except ZeroDivisionError:
+            past, v = False, _INF
+        except OverflowError:
+            v = _INF
+        except ValueError as err:
+            if "cannot evaluate" in str(err):
+                raise
+            notes.setdefault("domain", []).append(t)
+            return _m.nan
+        if wide is None:
+            wide = _wide_callable(f, names)
+        w = wide(t)
+        if past:
+            notes["overflow"] = t
+            if w != w:
+                w = _exact_sample(f, names, t)
+        return w if past or _m.isfinite(w) else v
+    return sample
+
+
+def _exact_sample(f, names, t):
+    """f at the double t, from its exact value there; NaN when it has none."""
+    try:
+        return float(f.subs({Expression(_sym_s(names[0])): _expr(_Fraction(float(t)))}).n())
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return _m.nan
+
+
+def _infinite_divisor(f, names, principal):
+    """A function of t: whether a divisor in f is infinite at t. A product past the doubles raises no error, and
+    1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
+    body = _call("pysrc", f._s)[0]
+    bases, i = [], body.find(" ** (-")
+    while i >= 0:
+        # the base ends here: a name, or (...) or _m.f(...)
+        j, depth = i, 0
+        while j > 0 and (depth or body[j - 1] not in "( "):
+            j -= 1
+            depth += (body[j] == ")") - (body[j] == "(")
+        if "_m." in body[j:i] or "**" in body[j:i]:
+            bases.append(body[j:i])
+        i = body.find(" ** (-", i + 1)
+    if not bases:
+        return lambda t: False
+    values = _ieee_source("(%s,)" % ", ".join(bases), names, principal)
+
+    def hidden(t):
+        for v in values(t):
+            v = getattr(v, "v", v)
+            if _m.isinf(abs(v)):
+                return True
+        return False
+    return hidden
+
+
+def _wide_callable(f, names):
+    from _sage_quadrature import _wide, _WideMath
+    m = _WideMath(_M)
+    env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
+               _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
+    fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
+    return lambda t: float(fast(_wide(t)))
+
+
 def _ieee(f, names, principal):
     """f's value at floats by the rules of C's doubles: past them is infinite, so 1/cosh(1000) is 0; outside the
     domain is NaN or, with principal, the complex principal value."""
+    fast = _ieee_source(_call("pysrc", f._s)[0], names, principal)
+    return lambda *args: getattr(v := fast(*args), "v", v)
+
+
+def _ieee_source(body, names, principal):
     from _sage_quadrature import _Double, _DoubleMath
     m = _DoubleMath(_M, principal)
     env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma), _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w))(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
-    fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", f._s)[0]), env)
-    return lambda *args: getattr(v := fast(*(_Double(float(t), principal) for t in args)), "v", v)
+    fast = eval("lambda %s: %s" % (", ".join("_v_" + n for n in names), body), env)
+    return lambda *args: fast(*(_Double(float(t), principal) for t in args))
 
 
 def _special_points(f, x):
@@ -10414,6 +10502,8 @@ def _integrand(f, params, notes=None):
                              "integrated in one dimension. Please fix additional variables with the 'params' argument"
                              % (len(names), ", ".join(names)))
         fast = _compose_fast(f, names, "n-1/2;")
+        if notes is not None:
+            return _held_sample(f, names, fast, notes)
 
         def sample(t):
             try:
@@ -10422,21 +10512,10 @@ def _integrand(f, params, notes=None):
                 return _INF
             except OverflowError:
                 # (a part is past the doubles, not always the value: x/(e^x - 1) at x = 1000)
-                v = _ieee(f, names, False)(t, *args)
-                if notes is not None:
-                    notes["overflow"] = t
-                    if v != v:
-                        # (0*oo: exp(-x^2)*cosh(x) at 1000)
-                        try:
-                            v = float(f.subs({Expression(_sym_s(names[0])): _expr(_Fraction(float(t)))}).n())
-                        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-                            pass
-                return v
+                return _ieee(f, names, False)(t, *args)
             except ValueError as err:
                 if "cannot evaluate" in str(err):
                     raise
-                if notes is not None:
-                    notes.setdefault("domain", []).append(t)
                 return _m.nan
         return sample
     if hasattr(f, "_fast_callable"):

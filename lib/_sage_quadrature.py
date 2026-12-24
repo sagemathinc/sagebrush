@@ -797,3 +797,175 @@ class _DoubleMath:
     def __getattr__(self, name):
         f = getattr(self._functions, name)
         return self.of(f, name) if callable(f) else f
+
+
+# ---- doubles whose exponent has no bound
+
+_LN2_100 = 878668439483319573618263538048   # log(2)*2^100
+
+
+class _Wide:
+    """m*2^e with m a double, 1/2 <= |m| < 1: a real value that neither overflows nor underflows, so a quotient of
+    two huge values is right. m can also be 0, infinite or NaN (then e is 0). When lost, 0 stands for some tiny
+    number and an infinity for some huge one; where that number matters, the result is NaN. The exponent e may be
+    off by at most `off` (e^t for a huge t, itself rounded)."""
+
+    __slots__ = ("m", "e", "lost", "off")
+
+    def __init__(self, m, e=0, lost=False, off=0):
+        self.m, k = math.frexp(m)
+        special = m == 0 or not math.isfinite(m)
+        self.e, self.lost, self.off = 0 if special else e + k, lost and special, 0 if special else off
+
+    def __float__(self):
+        if self.off and abs(self.e) < self.off + 1100:
+            return math.nan
+        if self.e > 1024:
+            return math.copysign(math.inf, self.m)
+        return math.ldexp(self.m, max(self.e, -1100))
+
+    def __abs__(self):
+        return _Wide(abs(self.m), self.e, self.lost, self.off)
+
+    def __neg__(self):
+        return _Wide(-self.m, self.e, self.lost, self.off)
+
+    def __gt__(self, o):
+        return (self - o).m > 0
+
+    def __lt__(self, o):
+        return (self - o).m < 0
+
+    def _hides(self, o):
+        """Whether self is lost and o, a factor, is of the opposite size."""
+        return self.lost and math.isfinite(o.m) and o.m != 0 and (o.e > 500 if self.m == 0 else o.e < -500)
+
+    def __mul__(self, o):
+        o = _wide(o)
+        if self._hides(o) or o._hides(self):
+            return _Wide(math.nan)
+        return _Wide(self.m * o.m, self.e + o.e, self.lost or o.lost, self.off + o.off)
+
+    def __add__(self, o):
+        o = _wide(o)
+        if self.m == 0:
+            return o
+        if o.m == 0:
+            return self
+        if not (math.isfinite(self.m) and math.isfinite(o.m)):
+            return _Wide(self.m + o.m, 0, self.lost or o.lost)
+        big, small = (self, o) if self.e >= o.e else (o, self)
+        off = self.off + o.off
+        if off and big.e - small.e < off + 60:
+            return _Wide(math.nan)
+        return _Wide(big.m + math.ldexp(small.m, max(small.e - big.e, -200)), big.e, False, big.off)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __sub__(self, o):
+        return self + -_wide(o)
+
+    def __rsub__(self, o):
+        return -self + o
+
+    def _inverse(self):
+        if self.m == 0:
+            return _Wide(math.copysign(math.inf, self.m), 0, self.lost)
+        return _Wide(1.0 / self.m, -self.e, self.lost, self.off)
+
+    def __truediv__(self, o):
+        return self * _wide(o)._inverse()
+
+    def __rtruediv__(self, o):
+        return self._inverse() * o
+
+    def __pow__(self, n):
+        n = float(n)
+        if n != n or math.isinf(n):
+            return _Wide(math.nan)
+        if n < 0:
+            return (self ** -n)._inverse()
+        if n == 0:
+            return _Wide(1.0)
+        whole = n == int(n)
+        if self.m < 0 and not whole:
+            return _Wide(math.nan)
+        if self.m == 0 or not math.isfinite(self.m):
+            return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost)
+        if whole and n <= 1024:
+            r = self
+            for bit in bin(int(n))[3:]:
+                r = r * r
+                if bit == "1":
+                    r = r * self
+            return r
+        if self.off:
+            return _Wide(math.nan)
+        r = _wide_exp(n * _wide_log(abs(self)))
+        return -r if self.m < 0 and n % 2 else r
+
+    def __rpow__(self, a):
+        return _wide(a) ** self
+
+
+def _wide(v):
+    return v if isinstance(v, _Wide) else _Wide(float(v))
+
+
+def _wide_log(v):
+    return math.log(v.m) + v.e * math.log(2)
+
+
+def _wide_exp(t):
+    if t != t or -700 < t < 700:
+        return _Wide(math.exp(t))
+    if math.isinf(t):
+        return _Wide(math.inf if t > 0 else 0.0, 0, True)
+    p, q = t.as_integer_ratio()
+    k, r = divmod((p << 100) // q, _LN2_100)
+    # (past 2^30 even the leading digits of e^t are unknown: t is rounded)
+    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if abs(t) <= 2 ** 30 else int(abs(t)) >> 44)
+
+
+class _WideMath:
+    """math's functions on _Wide, as _DoubleMath; NaN outside the domain."""
+
+    def __init__(self, plain):
+        self._functions = plain
+
+    @staticmethod
+    def number(re, im=0.0):
+        raise TypeError("must be real number, not complex")
+
+    @staticmethod
+    def of(f, name=None):
+        def g(*args):
+            args = [_wide(t) for t in args]
+            t = args[0]
+            v = float(t)
+            if name in ("exp", "sinh", "cosh", "expm1") and abs(v) >= 700:
+                if name == "exp":
+                    return _wide_exp(v)
+                if name == "expm1" and v < 0:
+                    return _Wide(-1.0)
+                r = _wide_exp(abs(v))
+                r = _Wide(r.m, r.e - (name != "expm1"), r.lost, r.off)
+                return -r if name == "sinh" and v < 0 else r
+            if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
+                return _Wide(math.nan)
+            if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
+                if name == "log" and len(args) == 1:
+                    return _Wide(_wide_log(t))
+                if name == "sqrt":
+                    return _Wide(math.sqrt(t.m * (1 + t.e % 2)), t.e // 2)
+            try:
+                return _Wide(f(*map(float, args)), 0, True)
+            except (OverflowError, ZeroDivisionError):
+                return _Wide(math.nan)
+            except ValueError:
+                return _Wide(-math.inf if name == "log" and t.m == 0 else math.nan)
+        return g
+
+    def __getattr__(self, name):
+        f = getattr(self._functions, name)
+        return self.of(f, name) if callable(f) else f

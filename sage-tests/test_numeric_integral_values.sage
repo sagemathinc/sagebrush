@@ -43,6 +43,13 @@ print(close(numerical_integral(sin(x)/x, -1, 1, algorithm='qags')[0], 1.89216614
 print("a narrow peak where a part is past the doubles")
 print(close(integrate(exp(-100*(x - 900)^2)*cosh(x)/cosh(900), x, 0, 1000).n(), sqrt(pi)/10*exp(1/400), 1e-8))
 
+print("a divisor past the doubles before the dividend")
+for f, a, b, v in [(cosh(x)/(1 + cosh(x)*(1 + x^2)), 1, oo, 0.7355668755851), (exp(x)/(1 + exp(x)*(1 + x^2)), 0, oo, 1.2679747298526),
+                   (exp(x)/(3 + exp(x)*(1 + x)), 0, 2000, 7.0848624819423), (exp(x^2)/(1 + x^2*exp(x^2)), 1, 30, 0.9143132700551),
+                   (exp(-100*(x - 900)^2)*cosh(x)/cosh(900), 0, oo, 0.1776890529070), (exp(-x^2)/(exp(-x^2) + exp(-2*x^2))/(1 + x^2), 0, oo, 1.1868327207465),
+                   (exp(I*x)*exp(x)/(3 + exp(x)*(1 + x)^2), 0, 2000, 0.1324040262033 + 0.2484145086853*I)]:
+    print(close(integrate(f, x, a, b, hold=True).n(), v, 1e-7))
+
 # across the branch cuts of the inverse functions: Sage's values on them
 x = SR.var("x")
 for f in [arcsin(x), arccos(x), arctanh(x), arccosh(x), log(x), arcsin(x)*x, arccos(x) + exp(x), arcsin(2*x - 1)]:

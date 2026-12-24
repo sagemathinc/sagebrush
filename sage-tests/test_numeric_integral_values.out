@@ -26,6 +26,14 @@ True True
 True True
 a narrow peak where a part is past the doubles
 True
+a divisor past the doubles before the dividend
+True
+True
+True
+True
+True
+True
+True
 arcsin(x) 1 2 1.57080 -0.90186
 arcsin(x) -3 -2 -1.57080 1.55795
 arcsin(x) 3/2 5/2 1.57080 -1.30011

@@ -229,6 +229,11 @@
   "owner": "Sage kernel",
   "reason": "tells the callers how deeply a constant is nested (the engine's stack ends between 1000 and 2000 levels); refuses nothing itself: _sage_parts.constant_part does"
  },
+ "lib/_sage_expr.py :: _exact_sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
+ },
  "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
@@ -304,6 +309,11 @@
   "owner": "Sage numerics",
   "reason": "a function the compiled evaluator lacks: the expression is evaluated at the point instead"
  },
+ "lib/_sage_expr.py :: _held_quadrature.at :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
+ },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -364,11 +374,6 @@
   "class": "coverage",
   "owner": "Sage numerics",
   "reason": "No certified high-precision evaluator for these held special-function moments."
- },
- "lib/_sage_expr.py :: _integrand.sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
