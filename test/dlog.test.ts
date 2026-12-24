@@ -14,8 +14,9 @@ import { join } from "node:path";
 //     last below;
 //   - a prime power q^2 in the order (two digits, each the engine's) and two large primes
 //     beside small ones;
-//   - no logarithm: the same errors, with no search; and the base 0, which has no order, by the
-//     table; the target 0 in discrete_log, by the table, which raises for its inverse;
+//   - no logarithm: the same errors, with no search; the base 0 and the target 0 of log, which
+//     are not units, refused as in Sage 10.10; the target 0 in discrete_log, by the table, which
+//     raises for its inverse;
 //   - a logarithm of 2, 3 or 1000 where q = 2^100 + 955 is beyond rho's reach: the engine tries
 //     the first powers of the base before rho;
 //   - a composite modulus and a prime modulus of 1026 bits keep the table; 1024 bits is the
@@ -71,7 +72,7 @@ print("x = 0, 1, order - 1:", [(g^k).log(g) == k for k in (0, 1, p - 2)], len(ro
 print("no log:", tried(lambda: Mod(-1, pa).log(ga)), routes())
 print("no log:", tried(lambda: Mod(3, pa).log(ga)), routes())
 zero = Mod(0, pa)
-print("base 0:", Mod(1, pa).log(zero), tried(lambda: Mod(5, pa).log(zero)), routes())
+print("base 0:", tried(lambda: Mod(1, pa).log(zero)), tried(lambda: Mod(5, pa).log(zero)), routes())
 
 n = 3 * 536871263
 g = Mod(4, n)
@@ -105,7 +106,7 @@ mixed: True ([1073741827, 4294967311], [2, 3, 3])
 x = 0, 1, order - 1: [True, True, True] 6
 no log: ValueError: no logarithm of 2684354590 found to base 1024 modulo 2684354591 ([], [])
 no log: ValueError: no logarithm of 3 found to base 1024 modulo 2684354591 ([], [])
-base 0: 0 ValueError: no logarithm of 5 found to base 0 modulo 2684354591 ([], [2, 2, 5, 5, 268435459, 268435459])
+base 0: ValueError: logarithm with base 0 is not defined since it is not a unit modulo 2684354591 ValueError: logarithm with base 0 is not defined since it is not a unit modulo 2684354591 ([], [])
 composite modulus: 268435631 1234567 ([], [268435631])
 1024 bits: 1024 7654321 ([268435459], [])
 1026 bits: 1026 7654321 ([], [268435459])
@@ -120,7 +121,7 @@ another group: 7 []
 nf.dlog: 5 ValueError: dlog: h is not a power of g modulo p ValueError: dlog: p must be an odd prime of at most 1024 bits
 nf.dlog, h and g modulo p: 5 5 ValueError: dlog: p must be an odd prime of at most 1024 bits ValueError: dlog: q must be a prime below p
 small logarithms: [2, 3, 1000] 2 2 ([1267650600228229401496703206331, 1267650600228229401496703206331, 1267650600228229401496703206331, 1267650600228229401496703206331], [4])
-zero target: ZeroDivisionError: inverse of Mod(0, 2684354591) does not exist ZeroDivisionError: inverse of Mod(0, 2684354591) does not exist ValueError: no logarithm of 0 found to base 1024 modulo 2684354591 ([], [268435459, 268435459])
+zero target: ZeroDivisionError: inverse of Mod(0, 2684354591) does not exist ZeroDivisionError: inverse of Mod(0, 2684354591) does not exist ValueError: logarithm of 0 is not defined since it is not a unit modulo 2684354591 ([], [268435459, 268435459])
 `;
 
 test("discrete logarithms modulo n: the engine's rho from q = 2^28 for a prime modulus of at most 1024 bits, a table otherwise", () => {
