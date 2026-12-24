@@ -335,7 +335,7 @@ export function mountPlaceNotebook(o: {
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
-    k.on("restart", () => { ran = new Map(); });
+    k.on("restart", () => { ran = new Map(); delete k.ranAs; });
     await comp.attach(store);
     if (!alive) return;
     shownText = now();
@@ -351,7 +351,6 @@ export function mountPlaceNotebook(o: {
     comp.on("saved", (t: unknown) => { if (typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
     if (host) comp.on("running", (on: boolean) => {
       if (!on) setTimeout(saveRan);
-    });
     });
     if (back0 && onHost) { took = back0; try { k.start(); } catch {} took = null; } else back0?.release();
     // (the file changed while all this loaded)
