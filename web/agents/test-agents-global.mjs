@@ -237,6 +237,7 @@ try {
   await H1.global.add([rec], "elsewhere");
   await openMem();
   ok("G-stranger", await seen(`/Another browser signed something here as you[^]*It's my browser/.test(document.querySelector("dialog.win .win-body").innerText)`) && !(await told2()).includes("force push"), "signed by a browser nobody here knows: asked about, and no agent's instruction", await text(D));
+  await sleep(600);
   await mouse(key("browser true"));
   ok("G-vouched", await soon(async () => (await told2()).includes("Ask before a force push")) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Ask before a force push"))) && await seen(`!document.querySelector("dialog.win .mem-browser")`), "one press, and it's the person's here and on both hosts", await text(D));
   await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
