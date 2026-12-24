@@ -17,6 +17,10 @@ export type HostLink = {
   client: HostClient | null;
   /** why it isn't connected (the last attempt's or the close's words) */
   down?: string;
+  /** what to say instead, while an update restarts it (page/host-update.ts) */
+  away?: string;
+  /** how many turns run there, as far as this page knows: for a host that doesn't say (page/host-update.ts) */
+  busy?: () => number;
   /** the openings so far */
   gen: number;
   readonly notify: Set<(method: string, params: unknown) => void>;
@@ -83,14 +87,14 @@ export async function openLink(record: HostRecord, link?: HostLink): Promise<boo
       onNotify: (method, params) => each(L.notify, method, params),
       onClose: (c) => {
         if (!c2 || L.client !== c2) return;
-        L.client = null; L.down = c.reason || `closed (${c.code})`;
+        L.client = null; L.down = L.away ?? (c.reason || `closed (${c.code})`);
         // (4403: this browser was let go there)
         if (c.code !== 4403) again(L);
         each(L.state);
       },
       onTimeout: () => void check(L),
     });
-    if ("failed" in h) { L.down = h.failed; if (L.gen && !h.refused) again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? h.failed; if (L.gen && !h.refused) again(L); return; }
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { try { h.client.close(1000, "forgotten"); } catch {} return; }
     c2 = h.client;

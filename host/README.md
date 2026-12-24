@@ -20,7 +20,7 @@ download signed and install when the person asks, rolling back by themselves if 
 |---|---|
 | `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `pair`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
 | `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
-| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.upgrade` |
+| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.check` / `host.upgrade` |
 | `src/release/ask.ts` | asking the running host from the command line: which socket is trusted, and each answer checked before it's printed |
 | `src/release/own.ts` | the host's own files in its folder, told from others; the folders a host can't have |
 | `src/options.ts` | the host's options, read by the host and, before anything changes, by `install` |
