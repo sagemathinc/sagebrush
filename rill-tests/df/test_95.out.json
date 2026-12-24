@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "dot-reads-data-thrice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 6\n[1] 6\n[1] 9\n[1] 9\n[1] 11\n[1] 11\n[1] 13\n[1] 13\n[1] 15\n[1] 15\n[1] 16\n[1] 16\n"
+  },
+  {
+   "id": "dot-takes-its-names-from-the-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x  y\n1 1 3 30\n  g  y\n1 1 30\nobject 'x' not found \n[1] 3\n"
+  },
+  {
+   "id": "dot-reads-data-before-the-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "D D D S N F\n  g x\n1 1 1\n"
+  },
+  {
+   "id": "dot-error-in-the-third",
+   "status": 1,
+   "stderr": "Error in D() : third\nCalls: aggregate ... <Anonymous> -> model.frame.default -> is.data.frame -> D\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-data-of-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "dot-data-not-a-frame-the-third-time",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 9\n"
+  },
+  {
+   "id": "names-of-the-response-for-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n  g x.a x.b\n1 1   1   2\n"
+  },
+  {
+   "id": "quantile-digits-not-read-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n  Group.1  x.1  x.2  x.3  x.4  x.5\n1       1 1.00 1.25 1.50 1.75 2.00\n[1] 11\n  Group.1 x.0% x.25% x.50% x.75% x.100%\n1       1 1.00  1.25  1.50  1.75   2.00\n2       2 3.00  3.25  3.50  3.75   4.00\n  g   x\n1 1 2.5\n"
+  },
+  {
+   "id": "mean-trim-not-read-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1  a\n1       1 NA\n[1] 0\n  Group.1  a   b\n1       1 NA 1.5\n[1] 1\n"
+  },
+  {
+   "id": "quantile-errors-before-its-arguments-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing values and NaN's not allowed if 'na.rm' is FALSE \n'probs' outside [0,1] \ninvalid 'x' type in 'x && y' \nmissing value where TRUE/FALSE needed \nn \n"
+  },
+  {
+   "id": "dot-error-in-the-second",
+   "status": 1,
+   "stderr": "Error in D() : second\nCalls: aggregate -> aggregate.formula -> setdiff -> lapply -> D\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-error-in-the-first",
+   "status": 1,
+   "stderr": "Error in D() : first\nCalls: aggregate -> aggregate.formula -> eval -> eval -> D\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-no-such-data",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "data-error-inside-a-function",
+   "status": 1,
+   "stderr": "Error in D() : e\nCalls: f ... aggregate -> aggregate.formula -> eval -> eval -> D\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_95.R",
+ "format": "rill-out",
+ "v": 1
+}

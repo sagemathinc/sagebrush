@@ -1,0 +1,277 @@
+{
+ "cases": [
+  {
+   "id": "pipe-formula-g1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p\n1 a 4\n2 b 7\n"
+  },
+  {
+   "id": "pipe-formula-g2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k   p   q\n1 a 2.0 6.0\n2 b 3.5 3.5\n"
+  },
+  {
+   "id": "pipe-formula-g3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p  q\n1 a 4 12\n2 b 7  7\n"
+  },
+  {
+   "id": "pipe-formula-g5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     log(p) q k\n1 0.0000000 4 a\n2 0.6931472 6 b\n3 1.0986123 8 a\n4 1.6094379 1 b\n"
+  },
+  {
+   "id": "pipe-formula-g10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k  v\n1 a  8\n2 b 14\n"
+  },
+  {
+   "id": "pipe-formula-g11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   v q\n1  2 4\n2  4 6\n3  6 8\n4 10 1\n"
+  },
+  {
+   "id": "pipe-formula-g26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k h(p)\n1 a   12\n2 b   21\n  k h(p)\n1 a    4\n2 b    7\n"
+  },
+  {
+   "id": "pipe-formula-g12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v\n1 a 2\n2 b 2\n"
+  },
+  {
+   "id": "pipe-formula-h3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  .$p .$k\n1   1   a\n2   2   b\n3   3   a\n4   5   b\n"
+  },
+  {
+   "id": "pipe-formula-h6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p k\n1 1 a\n2 2 b\n3 3 a\n4 5 b\n"
+  },
+  {
+   "id": "pipe-formula-h8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p k\n1 1 a\n2 2 b\n3 3 a\n4 5 b\n"
+  },
+  {
+   "id": "pipe-formula-h9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) kb\n1           1  0\n2           1  1\n3           1  0\n4           1  1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$k\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "pipe-formula-h10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p k\n1 1 a\n2 2 b\n3 3 a\n4 5 b\n"
+  },
+  {
+   "id": "pipe-formula-h11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q\n1 5 4\n2 6 6\n3 7 8\n4 8 1\n"
+  },
+  {
+   "id": "pipe-formula-h17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 2\n"
+  },
+  {
+   "id": "pipe-formula-h18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) kb\n1           1  0\n2           1  1\n3           1  0\n4           1  1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$k\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "pipe-formula-h19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(Intercept)\" \"kb\"          \"q\"          \n"
+  },
+  {
+   "id": "pipe-formula-h21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k   p   q\n1 a 2.0 6.0\n2 b 3.5 3.5\n"
+  },
+  {
+   "id": "pipe-formula-h22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\" \"p\" \"q\"\n"
+  },
+  {
+   "id": "pipe-formula-h23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "pipe-formula-h25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p\n1 a 3\n2 b 7\n"
+  },
+  {
+   "id": "pipe-formula-h26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\"\n"
+  },
+  {
+   "id": "pipe-formula-h29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "pipe-formula-h33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     log(p) poly2(q)\n1 0.0000000       16\n2 0.6931472       36\n3 1.0986123       64\n4 1.6094379        1\n"
+  },
+  {
+   "id": "pipe-formula-h34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p\n1 a 4\n2 b 7\n"
+  },
+  {
+   "id": "pipe-formula-h36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p * s\n1 a    12\n2 b    21\n"
+  },
+  {
+   "id": "pipe-formula-h37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p * s\n1 a    12\n2 b    21\n"
+  },
+  {
+   "id": "pipe-formula-h50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q\n1 1 4\n2 2 6\n3 3 8\n4 4 1\n"
+  },
+  {
+   "id": "pipe-formula-h2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  .$p .$k\n1   9   u\n2  10   v\n"
+  },
+  {
+   "id": "pipe-formula-h14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w q\n1 1 4\n2 2 6\n3 3 8\n4 5 1\n"
+  },
+  {
+   "id": "pipe-formula-i1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p  q\n1 a 4 12\n2 b 7  7\n"
+  },
+  {
+   "id": "pipe-formula-i3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q k\n1 1 4 a\n2 2 6 b\n3 3 8 a\n4 5 1 b\n"
+  },
+  {
+   "id": "pipe-formula-i5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p  q\n1 a 4 12\n2 b 7  7\n"
+  },
+  {
+   "id": "pipe-formula-i8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p\n1 a 4\n2 b 7\n"
+  },
+  {
+   "id": "pipe-formula-i10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w k\n1 1 a\n2 2 b\n3 3 a\n4 5 b\n"
+  },
+  {
+   "id": "pipe-formula-i14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 4\n"
+  },
+  {
+   "id": "pipe-formula-i15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 4\n"
+  },
+  {
+   "id": "pipe-formula-i16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q k\n1 1 4 a\n2 2 6 b\n3 3 8 a\n4 5 1 b\n"
+  },
+  {
+   "id": "pipe-formula-i22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   w q\n1 11 4\n2 12 6\n3 13 8\n4 14 1\n"
+  },
+  {
+   "id": "pipe-formula-i23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w q\n1 5 4\n2 6 6\n3 7 8\n4 8 1\n"
+  },
+  {
+   "id": "pipe-formula-j4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) q\n1           1 4\n2           1 6\n3           1 8\n4           1 1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$k\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "pipe-formula-j5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p   log(q) q k\n1 1 1.386294 4 a\n2 2 1.791759 6 b\n3 3 2.079442 8 a\n4 5 0.000000 1 b\n"
+  },
+  {
+   "id": "pipe-formula-j10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q k\n1 1 4 a\n2 2 6 b\n3 3 8 a\n4 5 1 b\n"
+  },
+  {
+   "id": "pipe-formula-j12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q\n1 1 4\n2 2 6\n3 3 8\n4 5 1\n"
+  },
+  {
+   "id": "pipe-formula-j13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q\n1 1 4\n2 2 6\n3 3 8\n4 4 1\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7800.R",
+ "format": "rill-out",
+ "v": 1
+}

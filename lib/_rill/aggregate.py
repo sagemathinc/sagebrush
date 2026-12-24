@@ -1122,6 +1122,23 @@ def _is_dot(e):
     return isinstance(e, Sym) and e.name == "."
 
 
+def _read_data(sess, arg, *frames):
+    """data =, evaluated by R's functions frames, which an error's "Calls:" line lists after aggregate()'s own."""
+    if not isinstance(frames[0], Shortened):
+        frames = ("aggregate", "aggregate.formula", *frames)
+    depth = len(sess.stacks)
+    sess.nested[depth] = frames
+    try:
+        return force_arg(sess, arg)
+    except RError as err:
+        if err.call is None and err.frames is None:
+            # (R names a call of its own code)
+            err.call = PLAIN
+        raise
+    finally:
+        sess.nested.pop(depth, None)
+
+
 def _formula_method(sess, call, x, rest, depth=0, place=0):
     """place: with a formula as by =, where subset = is among the arguments that go to FUN's method, from 1."""
     from .frames import is_df
@@ -1136,21 +1153,17 @@ def _formula_method(sess, call, x, rest, depth=0, place=0):
                      ["aggregate", "aggregate.formula"])
     data_arg = got.get("data", MISSING)
     named = None
-    try:
-        data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
-        if data_arg is not MISSING:
-            # (a call written there is evaluated twice, R 4.5.3, and its second value is the one read: k <- 0; f <-
-            # function() { k <<- k + 1; d }; aggregate(x ~ g, f(), sum) leaves k at 2)
-            data = force_arg(sess, data_arg)
-            if _is_dot(x.args[0][1]) and is_df(data):
-                # (`.` on the left: the second value names the columns, a third one is read: dot-reads-data-thrice)
-                named, data = data, force_arg(sess, data_arg)
-    except RError as err:
-        if err.call is None and err.frames is None:
-            # (R names a call of its own code)
-            err.call = PLAIN
-            err.frames = ["aggregate", "aggregate.formula", "eval", "eval"]
-        raise
+    data = NULL
+    if data_arg is not MISSING:
+        # (a call written there is evaluated twice, R 4.5.3, and its second value is the one read: k <- 0; f <-
+        # function() { k <<- k + 1; d }; aggregate(x ~ g, f(), sum) leaves k at 2)
+        _read_data(sess, data_arg, "eval", "eval")
+        dotted = _is_dot(x.args[0][1])
+        data = _read_data(sess, data_arg, *(("setdiff", "lapply") if dotted else ("eval", "eval")))
+        if dotted and is_df(data):
+            # (`.` on the left: the second value names the columns, a third one is read: dot-reads-data-thrice)
+            named, data = data, _read_data(sess, data_arg, Shortened("aggregate ... <Anonymous>"), "model.frame.default",
+                                           "is.data.frame")
     if data is not NULL and not is_df(data):
         raise NotSupported("aggregate() with this data =")
     columns = _columns(data) if data is not NULL else None

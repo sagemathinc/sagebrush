@@ -229,7 +229,8 @@ def data_frame(sess, call, args, plain=False):
         if not _column_ok(v) and not _is_time_column(v):
             raise NotSupported("data.frame() of this kind of value")
         own = v.attrs.get("names") if v.attrs else None
-        if first_names is None and own is not None and len(set(own.data)) == len(own.data):
+        # (one element whose name is "" has no row name: unlist(list(1, a = 2)[1]), R 4.5.3)
+        if first_names is None and own is not None and own.data != [""] and len(set(own.data)) == len(own.data):
             first_names = own
         cols.append(v)
         framed.append(False)

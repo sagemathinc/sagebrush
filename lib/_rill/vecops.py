@@ -200,7 +200,7 @@ def _range_held(sess, call, args):
     f = summary.factor_summary(sess, call, args, "range")
     if f is not None:
         return f
-    args, _ = summary.frame_summaries(call, args, "range")
+    args, _ = summary.frame_summaries(sess, call, args, "range")
     dots = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
     if any(name == "isNumeric" for name, _ in dots) and (
             not has_class(first, "difftime") or all(has_class(v, "difftime") for name, v in args if name != "na.rm")):

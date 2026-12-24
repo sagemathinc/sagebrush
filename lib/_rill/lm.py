@@ -14,7 +14,7 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, method_call
+from .eval import PLAIN, NotSupported, RError, method_call, pipes_only
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
@@ -66,14 +66,17 @@ def _check_lookup(sess, formula, terms, data):
     (the caller's): a formula made inside a function or with() (make <- function() { x <- 1:4; y ~ x }; lm(make())
     fits make()'s x, not the caller's), or lm() called inside one with a formula made at top level."""
     from .formula import GLOBAL_ENV
+    from .models import check_pipes
     names = set(data.attrs["names"].data) if data is not None else set()
     exprs = [e for _, e in terms.attrs["variables"].args]
     if all(isinstance(e, Sym) and e.name in names for e in exprs):
         return
-    if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
+    made = formula.attrs.get(".Environment", GLOBAL_ENV)
+    if made is not GLOBAL_ENV and (made.frame is None or not pipes_only(made.frame)):
         raise NotSupported("lm() of a formula made in another environment, with variables data doesn't have")
-    if sess.frame is not None or sess.scopes:
+    if not pipes_only(sess.frame) or sess.scopes:
         raise NotSupported("lm() inside a function or with(), with variables data doesn't have")
+    check_pipes(sess, made, "lm", lambda: {e.name for e in exprs if isinstance(e, Sym) and e.name not in names})
 
 
 def _has_dot(e):

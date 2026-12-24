@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "unlist-empty-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"\"\n  \n1 \n  \n2 \n[1] \"1\"\nNULL\n[1] \"\" \"\" \"\"\n[1] \"\" \"\" \"\"\n[1] \"\" \"\"\n[1] \"\"\n[1] \"\"\nNULL\nNULL\n[1] \"b1\" \"b2\"\n[1] \"\" \"\" \"\"\n[1] \"a\" \"\" \n[1] \"\" \"\"\nNULL\n[1] \"\"\n[1] \"\"\nNULL\n"
+  },
+  {
+   "id": "c-empty-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"\"\nNULL\n[1] \"\"\nNULL\n[[1]]\n[1] 1\n\nlist()\n[1] \"\"\n[1] \"\"\n[1] \"\"\n[1] \"\"\nNULL\n[1] \"\"\nNULL\nNULL\n"
+  }
+ ],
+ "file": "rill-tests/list/test_22790.R",
+ "format": "rill-out",
+ "v": 1
+}
