@@ -305,7 +305,8 @@ try {
     // (somebody else: this tab still open, its link to the host too)
     ok((await A.ev(`h.open()`))?.open === 1, "E-2: a link to the host open in the first person's tab");
     acct = "acct-2";
-    let answer; meAnswer = async () => { await new Promise((r) => { answer = r; }); return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
+    const asks = [], answer = () => asks.splice(0).forEach((f) => f()); meAnswer = async () => { await new Promise((r) => { asks.push(r); }); // (whose hosts, and the site's relay)
+      return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
     const T = await B.tab(), n0 = H.sessions.list().devices.length; await go(T, pairingUrl(site, H.pairing().query));
     ok(await seen(T, `!!${YES}`, 5000), "E-2: somebody else opens their own pairing link here, the site's answer on its way: asked");
     await T.ev(`${YES}.click()`);
