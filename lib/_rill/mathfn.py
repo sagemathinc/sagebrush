@@ -379,12 +379,16 @@ def _div(a, b):
 
 # ---------------------------------------------------------------- round and signif
 
+def _no_digits(d, call):
+    """R's error for digits of length zero, which comes before one for x (R 4.5.3: round("a", NULL))."""
+    if d is NULL or isinstance(d, (RVector, RList)) and not d.data:
+        raise RError("invalid second argument of length 0", call)
+
+
 def _digits(d, call):
     """digits checked: R's errors for a value round and signif don't take, or for a zero-length one."""
-    d = _values(d, call, "round", arg_expr=False)
-    if not d.data:
-        raise RError("invalid second argument of length 0", call)
-    return d
+    _no_digits(d, call)
+    return _values(d, call, "round", arg_expr=False)
 
 
 def _digit_list(d, default):
@@ -510,6 +514,8 @@ def _round_like(name, default, one):
         x = _arg(args, "x")
         d = _arg(args, "digits")
         _factor_round(x, call, name, d)
+        if not (isinstance(x, (RVector, RList)) and x.attrs and "class" in x.attrs):
+            _no_digits(d, call)
         x = _values(x, call, name, arg_expr=False)
         if d is not None:
             # (where digits is the longer its attributes are the result's, a table's or time difference's class too:

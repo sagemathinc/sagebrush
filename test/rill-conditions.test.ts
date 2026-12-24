@@ -1,12 +1,14 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
 
 // What no condition handler of R's catches in Rill (lib/_rill/conditions.py, eval.py), because it is Rill's own limit and
 // R would go on: a refusal, and the error for a function or variable R has and Rill doesn't (socketSelect(): a browser has no sockets). Each program stops there,
 // with what it printed before (its second column) and the message (its third) on stderr; no handler, no finally
 // expression and no on.exit() runs. The handled conditions themselves are the corpus's (rill-tests/conditions/).
 
+const run = promisify(execFile);
 const CLI = __dirname + "/../src/cli.js";
 const ROOT = __dirname + "/../..";
 // A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
@@ -70,6 +72,7 @@ const REFUSED: [string, string, string][] = [
  ["simpleError(stop(\"a\"))\n", "", "Error: a\n"],
  ["sapply(\"a\", stop)\n", "", "Error: a\n"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); r\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
+ ["force(1); names(formals(force)); body(force)\n", "[1] 1\n[1] \"x\"\n", "doesn't support body() of one of R's own functions"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); deparse(r)\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); list(r)\n", "[1] 3\n[[1]]\n", "doesn't support showing a function made from a call with a fourth part"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); bquote(g(.(r)))\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
@@ -165,12 +168,12 @@ print(json.dumps(rows))
 test("Stop at any point of a statement, its clean-up too, leaves nothing to the next cell", { timeout: 300000 }, () => {
   // (a KeyboardInterrupt raised at the lines of the evaluator and the condition system, one run for each)
   const r = spawnSync("python3", ["-I", "-B", "-c", `
-import json, sys
+import gc, json, sys
 sys.path.insert(0, "lib")
 import _rill
 from _rill import eval as ev, mem
 FILES = ("eval.py", "conditions.py", "jumps.py", "errors.py", "tries.py", "evalenv.py", "envs.py", "sysframes.py", "__init__.py", "mem.py",
-         "listops.py", "seqs.py", "dates.py", "warnings.py")
+         "listops.py", "seqs.py", "dates.py", "warnings.py", "moretext.py")
 PROGRAMS = ['f <- function(n) if (n > 3) stop("x") else tryCatch(f(n + 1), warning = function(w) 1, finally = 1); try(f(1), silent = TRUE)',
   'g <- function(n) { delayedAssign("i", if (n > 2) stop("z") else g(n + 1)); on.exit(1); i }; try(g(1), silent = TRUE)',
   'h <- function() { on.exit(k()); stop("a") }; k <- function() withRestarts(invokeRestart("r", 1), r = function(x) x); tryCatch(h(), error = function(e) 2)',
@@ -181,7 +184,10 @@ PROGRAMS = ['f <- function(n) if (n > 3) stop("x") else tryCatch(f(n + 1), warni
   'r <- tryCatch(list("a", 1, "b") == 1:3, warning = function(w) cat("handler")); cat("after")',
   'r <- withCallingHandlers(rep(1:2, times = "2x"), warning = function(w) cat("handler"), error = function(e) cat("error")); cat("after")',
   'r <- suppressWarnings(list("a", 1) == 1:2); cat("after")',
-  'r <- tryCatch(withCallingHandlers(as.difftime(1:3, units = "days") + 1:2, warning = function(w) cat("handler")), condition = function(c) cat("caught"), finally = cat("finally")); cat("after")']
+  'r <- tryCatch(withCallingHandlers(as.difftime(1:3, units = "days") + 1:2, warning = function(w) cat("handler")), condition = function(c) cat("caught"), finally = cat("finally")); cat("after")',
+  # (what the session writes with is its own again)
+  'x <- capture.output(print(1), try(stop("a"), silent = TRUE)); y <- capture.output(message("b"), type = "message")',
+  'z <- capture.output(capture.output(cat("a"), split = TRUE), split = TRUE)']
 NEXT = 'y <- 5; exists("y", envir = globalenv()); as.integer("q"); m <- function() warning("w1"); m(); sys.nframe(); ' \\
        'length(computeRestarts()); tryCatch(stop("s"), error = function(e) "E"); p; stop("later")'
 def session():
@@ -220,9 +226,16 @@ for program in PROGRAMS:
             f = frame.f_code.co_filename
             return line if "/_rill/" in f and f.rsplit("/", 1)[1] in FILES else None
         s, out = session()
+        # (Python drops an interrupt raised while its collector closes a generator: it runs between the points)
+        gc.collect(0)
+        gc.disable()
+        # (the garbage collector waits meanwhile: Python drops an exception raised while the collector closes a generator
+        # that was left over, so a Stop at such a line is lost, and where the collector runs differs from build to build)
+        gc.disable()
         sys.settrace(call)
         got = cell(program)
         sys.settrace(None)
+        gc.enable()
         if left[0] > 0:
             break
         n += STEP - 1
@@ -242,14 +255,16 @@ print(json.dumps([want, points, bad[:4]]))
   assert.deepEqual(bad, []);
 });
 
-test("calls, conditions and their texts reserve what they build, and are refused where it is too much", () => {
-  const r = spawnSync("python3", ["-I", "-B", "-c", `
+// (a minute of work for one core: in PARTS processes at once, each with a limit of its own, as a busy machine can need five times that)
+const PARTS = 4;
+const RESERVING = `
 import json, sys, tracemalloc
+part, parts = int(sys.argv[1]), int(sys.argv[2])
 sys.path.insert(0, "lib")
 import _rill
 from _rill import mem
 rows = []
-for setup, src in (
+programs = (
         ('x <- quote(a); for (i in 1:8000) x <- call("{", x)', "r <- deparse(x)"),
         ("x <- 1:30000", "r <- bquote(f(..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x), ..(x)), splice = TRUE)"),
         ("x <- 1:300000", "r <- as.expression(x)"), ("x <- 1:300000", "r <- c(quote(a), x)"),
@@ -267,7 +282,8 @@ for setup, src in (
         ('m <- simpleMessage(rep(paste(rep("a", 100000), collapse = ""), 120))', "message(m)"),
         ('m <- simpleError(paste(rep("a", 12000000), collapse = ""))', "r <- as.character(m)"),
         ('m <- simpleError(paste(rep("a", 12000000), collapse = ""))', "r <- try(stop(m), silent = TRUE)"),
-        ('x <- paste(rep("a\\n", 1500000), collapse = "")', "r <- deparse(x)")):
+        ('x <- paste(rep("a\\n", 1500000), collapse = "")', "r <- deparse(x)"))
+for setup, src in programs[part::parts]:
     row = [src]
     for allowed in (1 << 40, 40 << 20):
         out = []
@@ -288,8 +304,16 @@ for setup, src in (
         mem.Reservation.__enter__ = real
         row += [out[0][:29] if out and out[0].startswith("Error") else "", used <= max(peak[0], 1 << 20) if allowed == 1 << 40 else used <= allowed]
     rows.append(row)
-print(json.dumps(rows))
-`], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
-  assert.equal(r.status, 0, r.stderr);
-  for (const row of JSON.parse(r.stdout)) assert.deepEqual(row.slice(1), ["", true, "Error: cannot allocate vector", true], row[0]);
+print(json.dumps([len(programs), rows]))
+`;
+test("calls, conditions and their texts reserve what they build, and are refused where it is too much", { concurrency: PARTS }, async (t) => {
+  let seen = 0, all = -1;
+  await Promise.all(Array.from({ length: PARTS }, (_, part) => t.test(`part ${part + 1} of ${PARTS}`, async () => {
+    const { stdout } = await run("python3", ["-I", "-B", "-c", RESERVING, String(part), String(PARTS)], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
+    const [programs, rows] = JSON.parse(stdout);
+    for (const row of rows) assert.deepEqual(row.slice(1), ["", true, "Error: cannot allocate vector", true], row[0]);
+    all = programs;
+    seen += rows.length;
+  })));
+  assert.equal(seen, all);
 });

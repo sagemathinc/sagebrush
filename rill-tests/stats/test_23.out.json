@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "order-cor-cov",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<use><method><y><x>  0.6 \n<method><y><x>  0.5292 \n<use><method><x>  1 \n<y><x>  supply both 'x' and 'y' or a matrix-like 'x' \n<use>  invalid 'use' argument \n<use><method>  'arg' should be one of “pearson”, “kendall”, “spearman” \n  invalid 'use' argument \n  no y \n  no use \n  no y \n<use><y>  argument \"x\" is missing, with no default \n  invalid 'use' argument \n  no y \n<use><method><y><x>  1 \n<method><y><x>  1.167 \n<use><method><x>  1.667 \n<y><x>  supply both 'x' and 'y' or a matrix-like 'x' \n<use>  invalid 'use' argument \n<use><method>  'arg' should be one of “pearson”, “kendall”, “spearman” \n  invalid 'use' argument \n  no y \n  no use \n  no y \n<use><y>  argument \"x\" is missing, with no default \n  invalid 'use' argument \n  no y \n"
+  },
+  {
+   "id": "order-var",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<use><x><y>  1.167 \n<na.rm><x><y>  1.167 \n<x><y>  1.167 \n  1 \n  invalid 'use' argument \n  1 \n  invalid 'use' argument \n  no na.rm \n  no x \n  no y \n  is.atomic(x) is not TRUE \n  no y \n<x>  is.atomic(x) is not TRUE \n<na.rm>  argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "order-sd",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<na.rm><x>  1.291 \n  no na.rm \n  missing value where TRUE/FALSE needed \n<na.rm><x>  is.atomic(x) is not TRUE \n<na.rm>  argument \"x\" is missing, with no default \n  missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "missing-x",
+   "status": 1,
+   "stderr": "Error in var(na.rm = TRUE) : argument \"x\" is missing, with no default\nCalls: var -> is.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "use-other-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA NA NA \n0.6546537 1 1 \n0.6546537 1 1 \n0.6546537 1 1 \nNA NA NA \nNA NA NA \n0.6546537 1 1 \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \nthe condition has length > 1 \ninvalid 'use' argument \nthe condition has length > 1 \nargument is of length zero \n"
+  },
+  {
+   "id": "frame-not-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "             Ozone    Solar.R       Wind\nOzone    1.0000000  0.3483417 -0.6124966\nSolar.R  0.3483417  1.0000000 -0.1271835\nWind    -0.6124966 -0.1271835  1.0000000\n          speed     dist\nspeed  27.95918 109.9469\ndist  109.94694 664.0608\n          speed      dist\nspeed 1.0000000 0.8068949\ndist  0.8068949 1.0000000\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_23.R",
+ "format": "rill-out",
+ "v": 1
+}

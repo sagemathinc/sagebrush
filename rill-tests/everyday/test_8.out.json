@@ -1,0 +1,547 @@
+{
+ "cases": [
+  {
+   "id": "more-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    1\n[3,]    1    2\n"
+  },
+  {
+   "id": "more-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    1\n"
+  },
+  {
+   "id": "more-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    1\n"
+  },
+  {
+   "id": "more-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    1\n[2,]    2    1    1\n[3,]    1    2    1\n[4,]    2    2    1\n[5,]    1    3    1\n[6,]    2    3    1\n[7,]    1    4    1\n"
+  },
+  {
+   "id": "more-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n"
+  },
+  {
+   "id": "more-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n"
+  },
+  {
+   "id": "more-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    1\n"
+  },
+  {
+   "id": "more-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    1\n[3,]    3    1\n"
+  },
+  {
+   "id": "more-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n[3,]   NA   NA\n"
+  },
+  {
+   "id": "more-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n[3,]   NA   NA\n"
+  },
+  {
+   "id": "more-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    0    3\n[3,]    1    3\n"
+  },
+  {
+   "id": "more-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    0    3\n[3,]    1    3\n"
+  },
+  {
+   "id": "more-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "more-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n"
+  },
+  {
+   "id": "more-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n"
+  },
+  {
+   "id": "more-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "more-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "more-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "more-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "more-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "more-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "more-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "more-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "more-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "more-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a: a: \n 1  2 \n"
+  },
+  {
+   "id": "more-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \n"
+  },
+  {
+   "id": "more-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "more-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "more-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "more-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X Y m F [1] 2 3\n"
+  },
+  {
+   "id": "more-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X Y m \n"
+  },
+  {
+   "id": "more-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X Y \n"
+  },
+  {
+   "id": "more-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "more-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'a' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"a\" \"b\"\nNULL\n[1] 1 2 2 4\n"
+  },
+  {
+   "id": "more-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"a\" \"a\" \"b\" \"b\"\n[1] 1 2 2 4\n"
+  },
+  {
+   "id": "more-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 1 2 2 4\n"
+  },
+  {
+   "id": "more-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$names\n[1] \"a\" \"b\" \"a\" \"b\"\n\n[1] 1 2 2 4\n"
+  },
+  {
+   "id": "more-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n     [,1]\n[1,]    1\n[2,]    2\n[3,]    2\n[4,]    4\n"
+  },
+  {
+   "id": "more-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a: a: b: b: \n 1  2  2  4 \n"
+  },
+  {
+   "id": "more-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d 'object' must be a list or expression \n"
+  },
+  {
+   "id": "more-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d [[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "more-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d [1] 1\n"
+  },
+  {
+   "id": "more-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d [[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "more-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d invalid 'f' argument \n"
+  },
+  {
+   "id": "more-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d 'object' must be a list or expression \n"
+  },
+  {
+   "id": "more-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h o f c d invalid 'classes' argument \n"
+  },
+  {
+   "id": "more-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "h 'arg' should be one of “unlist”, “replace”, “list” \n"
+  },
+  {
+   "id": "more-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “unlist”, “replace”, “list” \n"
+  },
+  {
+   "id": "more-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “unlist”, “replace”, “list” \n"
+  },
+  {
+   "id": "more-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "more-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c \n"
+  },
+  {
+   "id": "more-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d \n"
+  },
+  {
+   "id": "more-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"f\" is missing, with no default \n"
+  },
+  {
+   "id": "more-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"f\" is missing, with no default \n"
+  },
+  {
+   "id": "more-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F \n"
+  },
+  {
+   "id": "more-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "called\ninvalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "more-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "more-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"a:\" \"b:\"\n\n\n"
+  },
+  {
+   "id": "more-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 4 0\n\n$dimnames\n$dimnames[[1]]\n[1] \"a:\" \"a:\" \"b:\" \"b:\"\n\n$dimnames[[2]]\nNULL\n\n\n"
+  },
+  {
+   "id": "more-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 0\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\nNULL\n\n\n"
+  },
+  {
+   "id": "more-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 0\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\nNULL\n\n\n"
+  },
+  {
+   "id": "more-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]       0 1000000\n"
+  },
+  {
+   "id": "more-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 9\n"
+  },
+  {
+   "id": "more-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]          0 2000000000\n"
+  },
+  {
+   "id": "more-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "more-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"row\" \"col\"\n\n\n"
+  },
+  {
+   "id": "more-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"row\" \"col\"\n\n\n"
+  },
+  {
+   "id": "more-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 3\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"dim1\" \"dim2\" \"dim3\"\n\n\n"
+  },
+  {
+   "id": "more-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    5    1    1\n"
+  },
+  {
+   "id": "more-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n"
+  },
+  {
+   "id": "more-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    1\n[3,]    3    1\n"
+  },
+  {
+   "id": "more-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (3) \n"
+  },
+  {
+   "id": "more-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  },
+  {
+   "id": "more-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid second argument of length 0 \n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

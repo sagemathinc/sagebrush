@@ -1,0 +1,253 @@
+{
+ "cases": [
+  {
+   "id": "force-f3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "force-f4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "force-f5",
+   "status": 1,
+   "stderr": "Error in force(x) : boom\nCalls: f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f6",
+   "status": 1,
+   "stderr": "Error in f() : argument \"x\" is missing, with no default\nCalls: f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f7",
+   "status": 1,
+   "stderr": "Error in force() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f8",
+   "status": 1,
+   "stderr": "Error in force(1, 2) : unused argument (2)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f10",
+   "status": 1,
+   "stderr": "Error in force(y = 2) : unused argument (y = 2)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f11",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "force-f13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "force-f16",
+   "status": 1,
+   "stderr": "Error in force(...) : unused argument (5)\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "force-f18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "force-f21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "force-f22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "force-f23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "force-f24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "force-f25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "force-f33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "force-f34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "force-f37",
+   "status": 1,
+   "stderr": "Error in f() : argument \"x\" is missing, with no default\nCalls: f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-f38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a <- 1 + 1\n[1] 2\n"
+  },
+  {
+   "id": "force-f40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 4\n"
+  },
+  {
+   "id": "force-f49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "force-f58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "force-f62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "force-f63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "force-p1",
+   "status": 1,
+   "stderr": "Error in force(x) : deep\nCalls: g -> f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-p2",
+   "status": 1,
+   "stderr": "Error in g() : argument \"y\" is missing, with no default\nCalls: g -> f -> force\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-p5",
+   "status": 0,
+   "stderr": "Warning message:\nIn force(x) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "force-p6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n"
+  },
+  {
+   "id": "force-p9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    x y\n  a 1 1\n  b 0 1\n"
+  },
+  {
+   "id": "force-p14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<foo>\n"
+  },
+  {
+   "id": "force-p15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$myattr\n[1] \"z\"\n\n"
+  },
+  {
+   "id": "force-p28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y x [1] 0\n"
+  },
+  {
+   "id": "force-p29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "once\n[1] 1\n"
+  },
+  {
+   "id": "force-p33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "force-p35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n"
+  },
+  {
+   "id": "force-p37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "before\nafter\n"
+  },
+  {
+   "id": "force-p50",
+   "status": 1,
+   "stderr": "Error in a(stop(\"z\")) : z\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "force-r3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 1\n2       2 2\n3       3 3\n4       4 4\n"
+  },
+  {
+   "id": "force-r8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_7802.R",
+ "format": "rill-out",
+ "v": 1
+}
