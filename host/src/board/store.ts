@@ -247,7 +247,7 @@ export function openBoard(o: BoardOptions) {
     if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is host (every agent on this computer), or group:<tag>");
     if (!scopes.has(scope)) return no(`you aren't in ${scope} (the person gives a conversation its tags)`);
     const title = typeof input.title === "string" ? line(input.title) : input.title;
-    const before = typeof title === "string" ? [...threads.values()].find((t) => t.title === title && t.scope === scope && t.posts[0].text === input.text && t.posts[0].kind === kind && again(t, who, t.posts[0].text, kind)) : undefined;
+    const before = typeof title === "string" ? [...threads.values()].find((t) => t.title === title && t.scope === scope && t.posts[0].text === input.text && again(t, who, t.posts[0].text, kind)) : undefined;
     if (before) return { ok: true, thread: before, like: [] };
     const why = refusal(who, input.text, input.title);
     if (why) return no(why);

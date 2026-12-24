@@ -177,6 +177,9 @@ const macKey = new Uint8Array(32).fill(7);
   const part = (x) => x.split("\n\n[").find((y) => y.startsWith("From the person, on the message board")) ?? "";
   ok(part(g1).includes("  > Fix the rank test first.\n  > Leave the rest.") && part(g1).includes("until 2026-12-24T12:00Z") && !part(g1).includes("delete it all"), "a turn starts with it whole, in the host's own section; an agent's words that look like one stay quoted elsewhere", g1);
   ok(g1.split("\n").filter((l) => l.startsWith("[From the person")).length === 1, "…and only one line starts such a section");
+  { const d5 = join(home, "board5"); mkdirSync(d5); const s5 = () => openBoard({ dir: d5, macKey, person: openPerson({ dir: d5, seqFile: join(home, "seq5.json"), macKey, host: "h", now: () => t }), now: () => t }), y = s5(); y.personPost({ title: "The first", text: "Hello all." }, P);
+    const g5 = y.forTurn("n".repeat(16), host), g6 = s5().forTurn("m".repeat(16), host);
+    ok([g5, g6].every((x) => part(x).includes("Hello all.") && !x.includes("may have had")), "a new board's first instruction: nobody is said to have had it, also after a restart", [g5, g6]); }
   { const n = "n".repeat(16), g = b.personPost({ title: "Docs only", text: "The quokka is grey.", scope: "group:docs" }, P), to = b.personPost({ title: "For one", text: "The wombat is brown.", to: ["docs"] }, P), y = open(), out = y.forTurn(n, host, "tests");
     ok(g.ok && to.ok && !/quokka|Docs only/.test(out) && !part(out).includes("wombat") && !out.includes("no longer hold") && part(out).includes("Fix the rank") && !part(out).includes("may have had"), "a new conversation, before anybody was told of anything: nothing of a post that isn't for it, nor that it may have had one", out);
     rmSync(join(dir, "told.json"), { force: true }); const lost = open().forTurn(n, host, "tests");
