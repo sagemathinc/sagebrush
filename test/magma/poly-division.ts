@@ -35,10 +35,10 @@ q, r := Quotrem(f, g); f eq q*g + r; forall{i : i in [61..600] | Coefficient(r, 
   assert.equal(out, "true\ntrue\n539\n");
 });
 
-test("Norm of a rational polynomial or a real is that value, of a vector its square length; no square of anything else", () => {
+test("Norm of a rational polynomial is that value, of a real its absolute value, of a vector its square length; no square of anything else", () => {
   same([
     ["Norm(y^2/2 + 1);", "1/2*y^2 + 1"],
-    ["Norm(RealField(10)!-3);", "-3.000000000"],
+    ["Norm(RealField(10)!-3);", "3.000000000"],
     ["Norm(Vector(Integers(), [1, -2])); Norm(Vector(Rationals(), [1/2, 2]));", "5\n17/4"],
   ], HEAD);
   assert.match(runMagma("Norm(Matrix(Integers(), 2, 2, [1, 2, 3, 4]));\n"), /Runtime error in 'Norm': Bad argument types/);
