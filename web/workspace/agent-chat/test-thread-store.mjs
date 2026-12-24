@@ -1209,7 +1209,7 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
           return `${name} ${seq}`;
         }
         if (op < 8) { const k = "k" + n; c.entries.push(user(k, "Context cleared", { mode: "note", marker: "context-cleared" })); return k; }
-        const k = line(c); Object.assign(c, { omFolder: "/f" + n, omFolderAt: k?.id ?? "", omOld: ["/old" + n] }); folders.push([k?.time ?? -1, folders.length, "/f" + n]);
+        const k = line(c); Object.assign(c, { omFolder: "/f" + n, omFolderAt: k?.id ?? "", omOld: [...(c.omOld ?? []), ...(c.omFolder ? [c.omFolder] : []), "/old" + n] }); folders.push([k?.time ?? -1, folders.length, "/f" + n]);
         return `folder /f${n} at ${k?.id ?? "the start"}`;
       },
       wrong(all) {
@@ -1226,7 +1226,9 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
             const n = last[name], got = [runsOf(c).get(name)?.agent_seq, c.entries.find((e) => e.turn_id === "T" + name)?.parts[0].text, c.artifacts.find((a) => a.id === "made" + name)?.body];
             if (got.join() !== `${n},words ${n},body ${n}`) why.push(`${name}'s log is in to ${n}: ${got}`);
           }
-          if (c.omFolder !== want || (want && c.omOld[0] !== want.replace("/f", "/old"))) why.push(`the folder is ${c.omFolder} ${c.omOld}, not ${want}`);
+          // (and every folder any tab had before or named, but that one, is an old one)
+          const olds = folders.flatMap(([, , f]) => [f, f.replace("/f", "/old")]).filter((f) => f !== want).sort().join();
+          if (c.omFolder !== want || [...(c.omOld ?? [])].sort().join() !== olds) why.push(`the folder is ${c.omFolder}, before it ${c.omOld}; not ${want}, before it ${olds}`);
         }
         return [...new Set(why)];
       },
@@ -1441,8 +1443,8 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     const c = await next();
     check(bodies(c) === "report=print(1),other=o1,new=later", "an artifact of one name made in two tabs: the later one", bodies(c));
   }
-  // (an open model's working folder: its name, the clear it was named at and the folders before it from one tab, with
-  //  the files opened again in both)
+  // (an open model's working folder: its name and the clear it was named at from one tab, with the
+  //  folders before it and the files opened again in both)
   const NAMED = { omFolder: "/A/one", omFolderAt: "", omOld: [] }, line = (id) => user(id, "Context cleared", { mode: "note", marker: "context-cleared" });
   const folderOf = (t) => [t.omFolder, t.omFolderAt, (t.omOld ?? []).join(), t.omBack?.at ?? null, [...(t.omBack?.paths ?? [])].sort().join()].join(" ");
   const withFolder = async (n) => {
@@ -1461,10 +1463,10 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     check(c.pinned === true && folderOf(c) === "/A/two k1 /A/one k1 /A/one/x", "a working folder named as the page left, then a pin in another tab: the folder with all that goes with it, and the pin", { pinned: c.pinned, f: folderOf(c) });
   }
   for (const [what, first, later, want] of [
-    ["at one clear", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"], omBack: back("/A/one/x") }, { omFolder: "/A/three", omFolderAt: "k1", omOld: ["/A/one", "/A/0"], omBack: back("/A/one/y") }, "/A/three k1 /A/one,/A/0 k1 /A/one/x,/A/one/y"],
-    ["the later one at an earlier clear", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, { omFolder: "/A/three", omFolderAt: "", omOld: ["/A/0"], omBack: back("/A/one/y") }, "/A/two k1 /A/one k1 /A/one/y"],
+    ["at one clear", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"], omBack: back("/A/one/x") }, { omFolder: "/A/three", omFolderAt: "k1", omOld: ["/A/one", "/A/0"], omBack: back("/A/one/y") }, "/A/three k1 /A/0,/A/one,/A/two k1 /A/one/x,/A/one/y"],
+    ["the later one at an earlier clear", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, { omFolder: "/A/three", omFolderAt: "", omOld: ["/A/0"], omBack: back("/A/one/y") }, "/A/two k1 /A/0,/A/one,/A/three k1 /A/one/y"],
     ["the later only opening a file again", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, { omBack: back("/A/one/y") }, "/A/two k1 /A/one k1 /A/one/y"],
-    ["a new name at one clear, then only a file opened again", { omFolder: "/A/two" }, { omBack: back("/A/one/y") }, "/A/two   k1 /A/one/y"],
+    ["a new name at one clear, then only a file opened again", { omFolder: "/A/two" }, { omBack: back("/A/one/y") }, "/A/two  /A/one k1 /A/one/y"],
     ["the earlier only opening a file again", { omBack: back("/A/one/x") }, { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, "/A/two k1 /A/one k1 /A/one/x"],
   ]) for (const order of [[0, 1], [1, 0]]) {
     // (`order`: which tab leaves first, so whose journal is read first)
@@ -1475,7 +1477,7 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     clock.t += 1000;
     for (const i of order) { tabs[i].store.cached(); await sleep(5); clock.t += 100; }
     const c = await next();
-    check(folderOf(c) === want, `two journals with different working folders, ${what} (${order.join()}): one tab's, the files opened again in both`, { got: folderOf(c), want });
+    check(folderOf(c) === want, `two journals with different working folders, ${what} (${order.join()}): one tab's, the folders before it and the files opened again in both`, { got: folderOf(c), want });
   }
   {
     // (the other tab's stored, not a journal: named after this one's, which is a journal)
@@ -1483,7 +1485,7 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     A.hold(); A.set((c) => Object.assign(c, { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"], omBack: back("/A/one/x") })); A.store.cached(); await sleep(5);
     clock.t += 1000; B.set((c) => Object.assign(c, { omFolder: "/A/three", omFolderAt: "k1", omOld: ["/A/one", "/A/0"] })); await B.store.flush();
     const c = await next();
-    check(folderOf(c) === "/A/three k1 /A/one,/A/0 k1 /A/one/x", "a journal's working folder, and one named and stored since: the later, with the file opened again in the first", folderOf(c));
+    check(folderOf(c) === "/A/three k1 /A/0,/A/one,/A/two k1 /A/one/x", "a journal's working folder, and one named and stored since: the later, with the file opened again in the first", folderOf(c));
   }
   {
     // (a clone's summary gone as another tab cleared the context, after a change of model here: no change of model there)
