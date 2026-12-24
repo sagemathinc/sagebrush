@@ -275,7 +275,12 @@ newBuiltinModule("array", (m) => {
   });
   M("append", (r: PyArray, v: any) => (r.push(r.conv(v)), null));
   M("extend", (r: PyArray, it: any) => {
-    if (it instanceof PyArray && it.tc !== r.tc) raise(T.TypeError, "can only extend with array of same kind");
+    // (another array's stored bytes at once, as CPython's memcpy: a.extend(a) adds what a held before)
+    if (it instanceof PyArray) {
+      if (it.tc !== r.tc) raise(T.TypeError, "can only extend with array of same kind");
+      r.frombytes(it.bytes().slice());
+      return null;
+    }
     O.forEach(it, (v) => r.push(r.conv(v)));
     return null;
   });

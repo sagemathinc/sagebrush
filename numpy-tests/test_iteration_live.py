@@ -150,4 +150,12 @@ it = iter(v)
 next(it)
 v.release()
 t("released", lambda: next(it))
+t("released again", lambda: (next(it, "end")))
 t("released", lambda: iter(v))
+for grow in ("a.extend(a)", "a += a", "a[1:1] = a", "a.extend(iter(list(a)))", "a.extend(x for x in range(2))", "a.extend(array.array('d', [1]))"):
+    a = array.array("i", [1, 2])
+    try:
+        exec(grow)
+    except TypeError as e:
+        print(e)
+    print(grow, a)

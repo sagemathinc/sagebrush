@@ -187,7 +187,11 @@ class MemoryIter {
   }
   $next(): any {
     if (this.m !== null) {
-      if (this.i < this.m.n) return this.m.get(this.i++);
+      if (this.i < this.m.n) {
+        const v = this.m.get(this.i);
+        this.i++;
+        return v;
+      }
       this.m = null;
     }
     return DONE;
