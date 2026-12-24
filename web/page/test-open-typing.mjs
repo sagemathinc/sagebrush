@@ -31,7 +31,14 @@
 //     switch lets go.
 // And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back;
 // 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read;
-// 9: a refusal that lands after the notebook was told of another save doesn't stand until the next edit.
+// 9: a refusal that lands after the notebook was told of another save doesn't stand until the next edit;
+// 10: nor does one from before the notebook was told, by another tab's save, of what it had;
+// 11: a refused text that a later one follows isn't sent after it, nor kept as a copy, through a failed open too;
+// 12: a notebook kept as a new one, whose open failed, is never opened without its text, nor once the page has gone to another;
+// 13: a copy kept, then deleted for good, isn't made again by an open of its id;
+// 14: a replacement taken back, its save refused, is no stored text: what was typed stays said as not saved;
+// 15: an older refused text goes with the later one that another tab stored, through a failed open too;
+// 16: what another tab stored as an open failed is not said to be unsaved.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/page/test-open-typing.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
@@ -274,6 +281,165 @@ try {
           const rec = await s.loadRecord(); nb.applyRemote({ ...rec, ...nb.snapshot(), told: 1, rev: rec.rev + 1 }); await Promise.resolve(); end();
           return [await first, await nb.saved().then(() => "", (e) => e.message), nb.leftOutstanding]; })()`);
         say(J(got) === J(["the test's refusal", "", 0]), "a save refused after what it had was told as stored: said once, then sent again and saved", got);
+      }
+      {
+        // 10. a save refused, and then the record told with what it had, stored by another tab: no longer said to be
+        // unsaved; told with something else: merged, and saved
+        for (const same of [true, false]) {
+          const d = await create();
+          await open(d);
+          const got = await ev(`(async () => { const nb = ${NB}, s = nb.store, save = s.save, said = []; const off = nb.on("saved", (t) => said.push(t));
+            s.save = async () => { s.save = save; return "not saved: the test's refusal"; };
+            nb.setMeta({ mark: 1 }); const first = await nb.saved().then(() => "", (e) => e.message);
+            const rec = await new Promise((ok) => { let rec; const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const db = r.result, t = db.transaction("notebooks", "readwrite"), st = t.objectStore("notebooks"), g = st.get(${J(d)}); g.onsuccess = () => st.put(rec = { ...g.result, ...(${same} ? { mark: 1 } : { other: 2 }), rev: (g.result.rev ?? 0) + 1 }); t.oncomplete = () => { db.close(); ok(rec); }; }; });
+            const ch = new BroadcastChannel("sagebrush-notebooks"); ch.postMessage({ from: "another tab", id: ${J(d)}, doc: rec }); ch.close();
+            for (let i = 0; i < 60 && said.at(-1).startsWith("not"); i++) await new Promise((r) => setTimeout(r, 50));
+            const end = await s.loadRecord(); off();
+            return [first, said.at(-1).split(" ")[0], document.querySelector("#saved").textContent.split(" ")[0], nb.leftOutstanding, end.mark, end.other ?? 0]; })()`);
+          say(J(got) === J(["the test's refusal", "saved", "saved", 0, 1, same ? 0 : 2]), `a save refused, then the notebook told ${same ? "as another tab stored it, with the same in it" : "with another change of it"}: said to be saved`, got);
+        }
+      }
+      if (on) {
+        // 12. "Keep it as a new notebook", whose open fails, then sync's reopen of it: it has the text kept, by that reopen,
+        // or by "Try again" once that fails too
+        const press = (label) => ev(`[...document.querySelectorAll("#writerbar button")].find((b) => b.textContent === ${J(label)} && !b.disabled)?.click()`), fail = (times) => ev(`(() => { let left = ${times}; const T = ${S}.shareTest; T.beforeAttach = () => { if (left-- > 0) throw new Error("the test's failed read"); T.beforeAttach = null; }; })()`);
+        const nav = `${S}.trashTest.nav`, bar = `document.querySelector("#writerbar").textContent`;
+        for (const again of [false, true]) {
+          const d = await create(), other = await create();
+          await open(d);
+          await type(" + kept");
+          await fail(99);
+          await ev(`${S}.open(${J(other)}).then(() => 1, () => 1)`);
+          const text = await shown();
+          await press("Keep it as a new notebook");
+          await until(`[...document.querySelectorAll("#writerbar button")].every((b) => !b.disabled)`);
+          await sleep(200);
+          await fail(again ? 1 : 0);
+          const re = await ev(`${nav}.reopen()`);
+          if (again) await press("Try again");
+          const opened = await until(`${NB}.store && ${editable}`, 5000), id = await ev(`${NB}.store?.id`);
+          say(/kept$/.test(text) && re === !again && opened && id !== d && id !== other && (await shown()) === text && (await type(" + 20")) && (await has(() => stored(id), "+ kept + 20")), `a notebook kept as a new one, its open failed, then opened again by ${again ? '"Try again"' : "sync's reopen"}: with its text`, { text, re, opened, shown: await shown(), bar: await ev(bar) });
+          say(await has(() => stored(d), "x = 0 + kept"), "…and the notebook it was typed in has it too", await stored(d));
+          if (!opened) { await fail(0); await open(d); }
+        }
+        // (kept as new three times, each open failing, then another notebook opened: none of the three is there any more)
+        const d = await create(), other = await create(), gone = [];
+        await open(d);
+        await fail(99);
+        await ev(`${S}.open(${J(other)}).then(() => 1, () => 1)`);
+        for (let i = 0; i < 3; i++) {
+          await press("Keep it as a new notebook");
+          await until(`[...document.querySelectorAll("#writerbar button")].every((b) => !b.disabled)`);
+          await sleep(200);
+          gone.push(await ev(`${S}.imagesTest.ref()`));
+        }
+        await fail(0);
+        await open(other);
+        const back = [];
+        for (const id of gone) back.push(await ev(`${S}.open(${J(id)}).then((x) => x, (e) => e.message)`));
+        say(new Set([...gone, d, other]).size === 5 && back.every((x) => x === false) && (await ev(`${NB}.store.id`)) === other, "kept as new three times, each open failing, then another notebook opened: an open of any of the three finds nothing", { gone, back });
+      }
+      {
+        // 13. a text refused after its notebook was left, kept as a copy; the copy deleted for good, never opened
+        const d = await create(), other = await create(), names = () => ev(`${W}.list("/").then((l) => l.map((e) => e.path))`), had = await names();
+        await open(d);
+        await ev(`(() => { const s = ${NB}.store; s.save = async () => "not saved: the test's refusal"; })()`);
+        await type(" + 61");
+        await open(other);
+        await settled();
+        const copy = (await names()).find((p) => !had.includes(p)), id = copy && (await ev(`${W}.stat(${J(copy)}).then((e) => e.ref)`)), text = id && (await stored(id));
+        // (as a person does it, in Files: only a person may empty Trash)
+        const foot = (label) => until(`(() => { const b = [...document.querySelectorAll(".ffoot button")].find((x) => x.textContent === ${J(label)}); b?.click(); return !!b; })()`, 5000);
+        await ev(`${W}.remove(${J(copy)}).then(() => { window.__confirm = window.confirm; window.confirm = () => true; const b = document.querySelector("#wsfilesbtn"); if (b.getAttribute("aria-pressed") !== "true") { window.__shut = b; b.click(); } return 1; })`);
+        const clicked = (await foot("Trash")) && (await foot("Empty Trash…"));
+        const emptied = clicked && (await (async () => { for (let i = 0; i < 60; i++, await sleep(100)) if ((await stored(id)) === "") return true; return false; })());
+        await foot("← All files");
+        await ev("(window.confirm = window.__confirm, window.__shut?.click(), window.__shut = null, 1)");
+        const files = await count();
+        const re = await ev(`${S}.open(${J(id)}).then((x) => x, (e) => e.message)`);
+        await sleep(200);
+        say(text === "x = 0 + 61" && emptied && re === false && (await stored(id)) === "" && (await count()) === files, "a copy kept of a refused text, deleted for good, then asked for by its id: not there, and not made again", { copy, id, text, emptied, re, now: await stored(id) });
+      }
+      {
+        // 14. a replacement made here (an agent's write), typed over; both saves refused, and the replacement taken back
+        const d = await create();
+        await open(d);
+        await ev(`${NB}.saved().then(() => 1)`);
+        const got = await ev(`(async () => { const nb = ${NB}, s = nb.store, rec = nb.snapshot(); let end; const said = [], off = nb.on("saved", (t) => said.push(String(t)));
+          window.__free14 = () => { delete s.save; off(); };
+          const held = new Promise((r) => { end = r; }); s.save = async () => { await held; return "not saved: the test's refusal"; };
+          nb.replace({ ...rec, cells: [{ ...rec.cells[0], code: "x = 1" }] }); await new Promise((r) => setTimeout(r, 50));
+          const wrote = nb.snapshot(), t = document.querySelector("#cells .cell textarea"); t.value += " + 42"; t.dispatchEvent(new Event("input", { bubbles: true }));
+          end(); await nb.saved().catch(() => {});
+          said.length = 0; nb.takeBack(rec, wrote); const then = !!nb.saveFailure(nb.docKey); await nb.saved().catch(() => {});
+          return [then, !!nb.saveFailure(nb.docKey), said.some((t) => t === "saved")]; })()`);
+        const text = await shown(), was = await stored(d);
+        await ev("window.__free14()");
+        await settled();
+        say(J(got) === J([true, true, false]) && text === "x = 1 + 42" && was === "x = 0" && (await stored(d)) === text, "a replacement taken back, its save and that of what was typed over it refused: said not to be saved until it is", { got, text, was, stored: await stored(d) });
+      }
+      // (what another tab stores: the record written, and told as its store tells it)
+      const elsewhere = (id, code, tell = true) => `(async () => { const rec = await new Promise((ok) => { let rec; const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const db = r.result, t = db.transaction("notebooks", "readwrite"), st = t.objectStore("notebooks"), g = st.get(${J(id)}); g.onsuccess = () => st.put(rec = { ...g.result, cells: [{ ...g.result.cells[0], code: ${J(code)} }], rev: (g.result.rev ?? 0) + 1 }); t.oncomplete = () => { db.close(); ok(rec); }; }; }); if (${tell}) { const ch = new BroadcastChannel("sagebrush-notebooks"); ch.postMessage({ from: "another tab", id: ${J(id)}, doc: rec }); ch.close(); } })()`;
+      const refuseAll = () => ev(`(() => { const s = ${NB}.store; (window.__refusing ??= new Set()).add(s); s.save = async () => "not saved: the test's refusal"; })()`), allow = () => ev("(() => { for (const s of window.__refusing ?? []) delete s.save; window.__refusing = null; })()");
+      if (!on) for (const failedOpen of [false, true]) {
+        // 15. refused as it was left, opened again, typed in and refused again; then another tab stores all of it
+        const d = await create(), other = await create();
+        await open(d);
+        const files = await count();
+        await refuseAll();
+        await type(" + 1");
+        await open(other);
+        await open(d);
+        await refuseAll();
+        await type(" + 2");
+        await ev(`${NB}.saved().then(() => 1, () => 0)`);
+        if (failedOpen) { await failing(other, 1); await until(`${NB}.store?.id === ${J(d)} && ${editable}`); await refuseAll(); }
+        const text = await shown();
+        await ev(elsewhere(d, "x = 0 + 1 + 2"));
+        await until(`${NB}.leftOutstanding === 0 && !${NB}.saveFailure(${NB}.docKey)`, 3000);
+        const left = await ev(`${NB}.leftOutstanding`), said = await unsaved(), end = await ev(`${NB}.saved().then(() => "", (e) => e.message)`);
+        await sleep(300);
+        say(text === "x = 0 + 1 + 2" && left === 0 && !said && !end && (await count()) === files && (await stored(d)) === text, `two saves of a notebook refused${failedOpen ? ", an open failing after" : ""}, then all of it stored by another tab: nothing said, no copy`, { text, left, said, end, files, now: await count() });
+        await allow();
+      }
+      for (const same of [true, false]) {
+        // 16. a save refused, another notebook's open failing, and meanwhile the record written by another tab
+        const d = await create(), other = await create();
+        await open(d);
+        const files = await count();
+        await refuseAll();
+        await type(" + 71");
+        await ev(`${NB}.saved().then(() => 1, () => 0)`);
+        await ev(`(() => { const T = ${S}.shareTest; T.beforeAttach = async () => { T.beforeAttach = null; await ${elsewhere(d, same ? "x = 0 + 71" : "x = 7", false)}; throw new Error("the test's failed read"); }; return ${S}.open(${J(other)}).then(() => false, () => true); })()`);
+        await until(`${NB}.store?.id === ${J(d)} && ${editable}`);
+        const failing = () => ev(`!!${NB}.saveFailure(${NB}.docKey)`);
+        if (same) await until(`/^saved/.test(document.querySelector("#saved").textContent)`, 3000);
+        const refused = await failing(), says = await ev(`document.querySelector("#saved").textContent`), text = await shown();
+        await allow();
+        await settled();
+        say(same ? !refused && /^saved/.test(says) && text === "x = 0 + 71" && (await count()) === files : refused && /71/.test(text), same ? "a save refused, and its text stored by another tab as an open fails: shown again, and said to be saved" : "…something else stored there: what was typed is still said not to be saved", { refused, says, text, now: await count(), files });
+      }
+      if (!on) {
+        // 11. a save refused as the notebook was left, which is opened again and typed in, that save refused too, and shown
+        // again after an open that fails: once saved, the first refused text isn't sent after it, nor kept as a copy
+        const d = await create(), other = await create();
+        await open(d);
+        const files = await count(), refuse = () => ev(`(() => { const s = ${NB}.store; (window.__refusing ??= new Set()).add(s); s.save = async () => "not saved: the test's refusal"; })()`);
+        await refuse();
+        await type(" + 1");
+        await open(other);
+        await open(d);
+        const first = await shown();
+        await refuse();
+        await type(" + 2");
+        await ev(`${NB}.saved().then(() => 1, () => 0)`);
+        await ev(`(() => { let left = 1; const T = ${S}.shareTest; T.beforeAttach = () => { if (left-- > 0) throw new Error("the test's failed read"); T.beforeAttach = null; }; return ${S}.open(${J(other)}).then(() => false, () => true); })()`);
+        await until(`${NB}.store?.id === ${J(d)} && ${editable}`);
+        const back = await shown();
+        await ev("(() => { for (const s of window.__refusing) delete s.save; })()"); // (the refusal over)
+        const end = await ev(`${NB}.saved().then(() => "", (e) => e.message)`);
+        await sleep(300);
+        say(/\+ 1$/.test(first) && /\+ 1 \+ 2$/.test(back) && !end && (await has(() => stored(d), "+ 1 + 2")) && (await count()) === files && (await ev(`${NB}.leftOutstanding`)) === 0, "two saves of a notebook refused, the second after it was opened again, then shown again after a failed open: saved with both, no copy", { first, back, end, stored: await stored(d), files, now: await count(), left: await ev(`${NB}.leftOutstanding`) });
       }
       if (!on) {
         // 8. a title typed, its save landing just after the notebook is opened again with the title before it, whose file

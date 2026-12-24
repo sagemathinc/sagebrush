@@ -2849,12 +2849,25 @@ test("packed: whole-vector operations in the CLI copy no packed array", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-packed-spy-"));
   try {
     const spy = join(dir, "spy.cjs");
+    // (a copy is all items at once, or a walk over all of them by the array's iterator, as list(a) makes; items
+    // read by their index are no copy)
     writeFileSync(spy, `const Module = require("module"); const orig = Module._load; let max = 0;
 Module._load = function () {
   const out = orig.apply(this, arguments);
   if (out && out.PyArray && !out.PyArray.prototype.__spy) {
     const proto = out.PyArray.prototype; proto.__spy = true; const items = proto.items;
     proto.items = function () { if (this.n > max) max = this.n; return items.apply(this, arguments); };
+  }
+  if (out && out.iteratorType && !out.iteratorType.__spy) {
+    const make = out.iteratorType;
+    out.iteratorType = function (name, cls) {
+      if (name === "arrayiterator") {
+        const next = cls.prototype.$next;
+        cls.prototype.$next = function () { const v = next.apply(this, arguments); if (this.i > max) max = this.i; return v; };
+      }
+      return make.apply(this, arguments);
+    };
+    out.iteratorType.__spy = true;
   }
   return out;
 };
@@ -2879,7 +2892,9 @@ ${body}
     const ops = ["any(x)", "all(x)", "which(x)", "sum(d)", "mean(d)", "range(d)", "sum(is.na(d))", "sum(d > 0)",
                  "table(s)", "unique(s)"];
     assert.ok(run(ops.map((op) => `s.evaluate(parse("invisible(${op})")[0])`).join("\n")) < 160001);
-    assert.ok(run("for _ in s.globals['x'].data.values:\n    break") >= 160001);
+    assert.ok(run("s.globals['x'].data.values.tolist()") >= 160001);
+    assert.ok(run("list(s.globals['x'].data.values)") >= 160001);
+    assert.ok(run("for _ in s.globals['x'].data.values:\n    break") < 160001);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

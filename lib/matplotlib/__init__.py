@@ -355,10 +355,14 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+# (font_manager's weight_dict; here, so that matplotlib.text loads when a text is made, not with rcParams)
+_WEIGHTS = {"ultralight": 100, "light": 200, "normal": 400, "regular": 400, "book": 400, "medium": 500, "roman": 500,
+            "semibold": 600, "demibold": 600, "demi": 600, "bold": 700, "heavy": 800, "extra bold": 800, "black": 900}
+
+
 def _v_fontweight(key, v):
     """A font weight as matplotlib's validate_fontweight reads it: a name (its case kept), or a whole number.  Ported
     from Matplotlib 3.11.1 (rcsetup.validate_fontweight), Matplotlib License (PSF-based)."""
-    from matplotlib.text import _WEIGHTS
     try:
         return v if v in _WEIGHTS else int(v)
     except (TypeError, ValueError):

@@ -66,6 +66,31 @@ function asWritten(token: any, written: (s: string) => string): any {
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
+// A heading's text without the ASCII white space around it, as CommonMark and nbconvert have it, where Marked's trim()
+// takes a no-break space too.  (Loops: a regular expression for the end is slow in a long run of spaces.)
+// (by code, not as a string of them: the minifier writes its \n as a real line end, after the space and the tab, and an
+// exported board whose lines an editor trims would lose those two)
+const asciiSpace = (c: number) => c === 32 || (c >= 9 && c <= 13);
+function trimAscii(s: string): string {
+  let a = 0, b = s.length;
+  while (a < b && asciiSpace(s.charCodeAt(a))) a++;
+  while (b > a && asciiSpace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+// ("# text #": closing #s aren't text, alone or after a space or tab.  In nbconvert's ids (`ids`) any of Python's white
+// space, a no-break space too, may be before them and after them.)
+const pythonSpace = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+function withoutClosing(s: string, ids = false): string {
+  const space = (i: number) => (ids ? pythonSpace.test(s[i]!) : s[i] === " " || s[i] === "\t");
+  let end = s.length;
+  while (ids && end && space(end - 1)) end--;
+  let b = end;
+  while (b && s[b - 1] === "#") b--;
+  if (b === end || (b && !space(b - 1))) return s;
+  while (b && space(b - 1)) b--;
+  return s.slice(0, b);
+}
+
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
@@ -76,7 +101,18 @@ export function render(src: string, opts: Options = {}): string {
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
-      lheading,
+      heading(src: string) {
+        const t = Tokenizer.prototype.heading.call(this, src);
+        if (!t) return t;
+        const text = withoutClosing(trimAscii(this.rules.block.heading.exec(src)![2]!), opts.headingIds);
+        return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
+      },
+      lheading(src: string) {
+        const t = lheading.call(this, src);
+        if (!t) return t;
+        const text = trimAscii(this.rules.block.lheading.exec(src)![1]!);
+        return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
+      },
       blockquote(src: string) {
         quotes++;
         try {

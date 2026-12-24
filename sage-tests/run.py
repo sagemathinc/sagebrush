@@ -7,8 +7,12 @@
 Each test_*.sage runs under `sagebrush --sage`; its stdout must equal
 test_*.out, the output of the same program under Sage (committed, so that
 the check needs no Sage).  Programs print results rather than assert.
+
+A file that differs because its run ended badly (a nonzero exit status, a
+signal, the time limit) or printed nothing also gets how it ended, how long
+it ran and the last lines of its stderr, with or without -v.
 """
-import difflib, os, subprocess, sys, concurrent.futures as cf
+import difflib, os, signal, subprocess, sys, time, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(os.path.dirname(HERE), "dist", "src", "cli.js")
@@ -16,17 +20,50 @@ args = [a for a in sys.argv[1:] if not a.startswith("-")]
 verbose = "-v" in sys.argv
 files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".sage") and (not args or any(a in f for a in args)))
 workers = min(4, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "4"))))
+TIMEOUT = float(os.environ.get("SAGEBRUSH_SAGE_TEST_TIMEOUT", "600"))  # seconds per file
 
 
 def run(cmd):
-    p = subprocess.run(cmd, cwd=HERE, capture_output=True, timeout=600)
-    return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
+    """(status, stdout, stderr, seconds); the status is None when the time limit ended the run."""
+    start = time.monotonic()
+    try:
+        p = subprocess.run(cmd, cwd=HERE, capture_output=True, timeout=TIMEOUT)
+        code, out, err = p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired as e:
+        code, out, err = None, e.stdout, e.stderr
+    text = lambda b: (b or b"").decode(errors="replace")
+    return code, text(out), text(err), time.monotonic() - start
+
+
+def signal_name(number):
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return "signal %d" % number
+
+
+def how_it_ended(code):
+    if code is None:
+        return "no exit status: stopped at the %g s time limit" % TIMEOUT
+    if code < 0:
+        return "killed by %s (signal %d)" % (signal_name(-code), -code)
+    if 128 < code < 160:  # how a shell, or a wrapper, passes on a child's signal
+        return "exit code %d (128 + %s)" % (code, signal_name(code - 128))
+    return "exit code %d" % code
+
+
+def report_death(code, out, err, seconds):
+    print("  %s; run time %.1f s; %s" % (how_it_ended(code), seconds, "stdout empty" if not out else "%d lines of stdout" % len(out.splitlines())))
+    tail = err.rstrip().splitlines()[-20:]
+    print("  stderr, last %d lines:" % len(tail) if tail else "  stderr: empty")
+    for line in tail:
+        print("  | " + line[-500:])
 
 
 if "--regen" in sys.argv:
     for f in files:
-        code, out, err = run(["sage", f])
-        if code:
+        code, out, err, _ = run(["sage", f])
+        if code != 0:
             sys.exit("sage failed on %s:\n%s" % (f, err[-2000:]))
         open(os.path.join(HERE, f[:-5] + ".out"), "w").write(out)
         print("%-24s %d lines" % (f, out.count("\n")))
@@ -44,9 +81,9 @@ with cf.ThreadPoolExecutor(workers) as ex:
         print("%-24s %s  (%d lines)" % (f, "ok" if ok else "DIFF", ref.count("\n")))
         if not ok:
             bad += 1
+            if got[0] != 0 or not got[1]:
+                report_death(*got)
             if verbose or len(files) == 1:
-                if got[0]:
-                    print("  " + got[2].strip().replace("\n", "\n  ")[-1500:])
                 for line in list(difflib.unified_diff(ref.splitlines(), got[1].splitlines(), "sage", "sagebrush", lineterm="", n=0))[:80]:
                     print("  " + line[:300])
 print("%d/%d identical" % (len(files) - bad, len(files)))
