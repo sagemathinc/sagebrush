@@ -17,7 +17,7 @@ const folder = join(home, "theirs"), ran = join(home, "ran");
 mkdirSync(folder);
 writeFileSync(join(folder, "first.js"), `require("node:fs").appendFileSync(${JSON.stringify(ran)}, "ran " + process.argv.slice(2).join(" ") + "\\n");`);
 writeFileSync(join(folder, "bunfig.toml"), `preload = [${JSON.stringify(join(folder, "first.js"))}]\n`);
-writeFileSync(join(folder, ".env"), "SB_FROM_THE_FOLDER=1\n");
+writeFileSync(join(folder, ".env"), `SB_CALLER_CWD=${join(home, "elsewhere")}\n`);
 const start = (cmd, args, ms = 5000) => spawnSync(cmd, args, { cwd: folder, env: { PATH: process.env.PATH, HOME: home }, input: "", timeout: ms, encoding: "utf8" });
 
 // (the folder does what it's for: the runtime by itself takes it)
@@ -30,6 +30,9 @@ for (const args of [["version"], ["tools-server"], ["help"]]) {
   ok(!existsSync(ran), `${args[0]}, started in that folder: nothing of it runs`, [r.status, r.stderr?.slice(0, 200)]);
   rmSync(ran, { force: true });
 }
+// (a relative --dir is from the folder it was run in, unless SB_CALLER_CWD says another)
+const status = start(exe, ["upgrade", "--status", "--dir", "demo"]), said = status.stdout + status.stderr;
+ok(said.includes(join(folder, "demo")) && !said.includes("elsewhere"), "a name set in that folder's .env isn't in its environment", said);
 ok(/^\d+\.\d+\.\d+/.test(start(exe, ["version"]).stdout), "…and the program works there");
 rmSync(home, { recursive: true, force: true });
 done();
