@@ -1,0 +1,30 @@
+Finite Field of size 5 ['TTFF', 'TTFF', 'TTFF', 'TTFF', 'TTFF'] FFTT
+Finite Field of size 2 ['TTFF', 'TTFF', 'TTFF', 'TTFF', 'TTFF'] FFTT
+Ring of integers modulo 6 ['TTFF', 'TTFF', 'TTFF', 'TTFF', 'TTFF'] FFTT
+Finite Field in a of size 2^2 ['TTFF', 'TTFF', 'TTFF', 'TTFF', 'TTFF'] FFTT
+Rational Field ['TTFF', 'TTFF', 'TTFF', 'TTFF', 'TTFF'] FFTT
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Field with 53 bits of precision | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Field with 53 bits of precision | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Field with 53 bits of precision | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Complex Field with 53 bits of precision | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Complex Field with 53 bits of precision | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Complex Field with 53 bits of precision | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Double Field | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Double Field | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Double Field | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Complex Double Field | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Complex Double Field | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Complex Double Field | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Algebraic Field | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Algebraic Field | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Algebraic Field | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Field with 100 bits of precision | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Field with 100 bits of precision | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Field with 100 bits of precision | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Interval Field with 53 bits of precision | Rational Field ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Interval Field with 53 bits of precision | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+Real Interval Field with 53 bits of precision | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
+['FFTT', 'FFTT', 'FFTT']

@@ -1718,7 +1718,10 @@ def _beside_other(C, X):
 
 
 def _apart(X, Y):
-    """Whether X is a ring of residues of polynomials in x and Y one of polynomials without x: no ring takes both."""
+    """Whether X is a ring of residues of polynomials in x and Y one of polynomials without x, or X one of intervals
+    and Y one of series over RR, RDF, CC or CDF: no ring takes both."""
+    if type(X).__name__ == "RealIntervalField_" and type(Y).__name__ == "SeriesRing_":
+        return _num_kind(Y._base) is not None
     if type(X).__name__ != "QuotientRing_" or not hasattr(X.cover_ring(), "variable_name"):
         return False
     names, N = [], _numerators(Y)
@@ -1795,7 +1798,7 @@ def _terms_decide(R, S):
                 if y in ("ZZ", "QQ", "nf", "rel") if B is not Y else y in ("nf", "rel"):
                     return True
             elif B is Y:
-                if y in ("num", "nf", "rel"):
+                if y in ("num", "nf", "rel", "QQbar"):
                     return True
             elif poly(Y) and str(X.variable_name()) in (_numerators(Y)._names if several else (str(_numerators(Y).variable_name()),)):
                 if y == "num" and Y is _numerators(Y) and not several or several and not X._laurent and Y is not _numerators(Y):
@@ -1833,7 +1836,8 @@ def _terms(e):
         return {((str(e.parent().variable_name()), i),) if i else (): c for i, c in enumerate(e.list()) if c != 0}
     if t == "Series":
         x = str(e._R.variable_name())
-        return {((x, i),) if i else (): c for i, c in enumerate(e._c, e._v) if c != 0}
+        return {((x, i),) if i else (): _terms(c)[()] if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c
+                for i, c in enumerate(e._c, e._v) if c != 0}
     if callable(getattr(e, "variable_name", None)) and callable(getattr(e, "list", None)):
         x = str(e.variable_name())
         return _inner_terms((((x, i),) if i else (), c) for i, c in enumerate(e.list()) if c != 0)
@@ -1915,6 +1919,8 @@ def _coerced_eq(x, y):
                 return False
             y = y[0]
     a, b = _shape(x), _shape(y)
+    if a is not None and a[0] == "vector" and type(x) is FFVector and isinstance(y, _sage_matrix.SeriesVector):
+        return y.__eq__(x)  # (power series compare from their side, whichever is on the left)
     # Python has no reflected equality operator. Pass the original order
     # to a linear tensor when a vector is the left side of its equation.
     if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
@@ -1956,6 +1962,9 @@ def _coerced_eq(x, y):
         return all(_symbolic_equal(u, v) if q is not None and isinstance(u, q.AlgebraicNumber) != isinstance(v, q.AlgebraicNumber)
                    and "Expression" in (type(u).__name__, type(v).__name__) else bool(u == v)
                    for u, v in zip(_entries(rows), _entries(b[2])))
+    if any(S is _sa().SR and any(type(e).__name__ == "Series" for e in _entries(m)) for S, m in ((R, rows), (b[1], b[2]))):
+        # (vector([t, 1]) for a series t: its ring is t's, which sagebrush doesn't name)
+        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
     if _apart(R, b[1]) or _apart(b[1], R):
         return False
     if _terms_decide(R, b[1]):
