@@ -527,6 +527,8 @@ class IntegerModRing_(_ParentMethods):
                     raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
                 raise TypeError("cannot convert non-integral float to integer")
             return self(i)
+        if _has_coefficients(x) and type(x).__name__ != "Series" and x.degree() <= 0:
+            return self(x.list()[0] if x else 0)  # (a constant polynomial)
         try:
             return self(int(x))
         except Exception:
@@ -1145,6 +1147,9 @@ class IntegerMod:
             if na % nb == 0:
                 return self._v % nb == b._v
             return False
+        if type(b) in (float, complex):
+            # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -2906,6 +2911,13 @@ class FiniteField_ext(_ParentMethods):
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
         if _has_coefficients(x):
+            # (coefficients in ZZ, QQ or Z/n with p | n, as Sage: the power basis; over this field itself a constant
+            # only; the generator t of GF(4)['t'], GF(5)['t'] or RR['t'] became the field's own)
+            B = x.parent().base_ring()
+            if B is self and x.degree() <= 0:
+                return self(x.list()[0]) if x else self.zero()
+            if type(x).__name__ == "Series" or not (B is _sa().ZZ or B is _sa().QQ or isinstance(B, IntegerModRing_) and B._n % self._p == 0):
+                raise TypeError("unable to convert %r to %r" % (x, self))
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))
@@ -3331,6 +3343,9 @@ class FiniteFieldElement:
             except TypeError:
                 return False
             return a._c == b._c
+        if type(b) in (float, complex):
+            # (a Python float or complex is in no ring with a residue: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -4106,6 +4121,8 @@ class RingExtensionElement_ff:
         return RingExtensionElement_ff(self._L, self._x ** e)
 
     def __eq__(self, o):
+        if type(o) in (float, complex):
+            return self._x == o  # (the zeros alone, as for the field's own elements)
         y = self._L._lift(o)
         return y is not None and self._x == y
 
@@ -4757,11 +4774,16 @@ class PolynomialRing_ff_(_ParentMethods):
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
         if isinstance(x, (list, tuple)):
-            return Polynomial_ff(self, [B(c) for c in x])
+            from _sage_poly import _numbers
+            return Polynomial_ff(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if _has_coefficients(x) or _is_symbolic(x):
+        from _sage_poly import _symbolic_poly
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
+        if _has_coefficients(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
             # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
@@ -5715,6 +5737,9 @@ class Polynomial_ff:
         return b._fraction(self)
 
     def __eq__(self, b):
+        if type(b) in (float, complex) and _is_ff_base(self._ring._base):
+            # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:

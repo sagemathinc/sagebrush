@@ -32,6 +32,10 @@ const CASES = {
   // (A091: \mbox{$\mathbb R$} as a set's name)
   "\\mbox{$\\mathbb R$}": "Words. $x \\in \\mbox{$\\mathbb{R}$}^2$ and more words.",
   // (*{n}{cols}, its count braced or not, and a spacing insert)
+  // (A062, A072, A075, A048: the physics package; A031, A062: \\textsc; A087, A090: \\nicefrac; A020: \\uppercase; A098:
+  //  \\mathcal\\mathbb)
+  "physics: \\dv \\pdv \\dd \\comm \\abs \\expval \\qty \\order \\vb": "Words. \\[ \\dv[2]{f}{x} + \\pdv{f}{x}{y} + \\int g \\dd x + \\comm{A}{B} + \\abs{\\dv{f}{t}} + \\expval{A}{\\Psi} + \\qty(\\frac{a}{b}) + \\order{x^2} + \\vb{v} \\]",
+  "\\textsc, \\nicefrac, \\uppercase, \\mathcal\\mathbb": "Words. $\\textsc{Abc} + \\nicefrac{1}{2} + \\operatorname{\\uppercase{ii\\relax}} + \\mathcal \\mathbb N_+$ more.",
   "*{n}{c} and *n{c} columns": "Words. \\[ \\begin{array}{*{3}{c}|*2{c@{\\,}}} 1 & 2 & 3 & x & y \\end{array} \\]",
 };
 // commands KaTeX doesn't know (the mathcommand clusters: mbox 7 docs, ensuremath 6, mathds 5, Tilde 4, ...)
@@ -114,6 +118,54 @@ const TIKZ_LABEL = "\\begin{tikzpicture}\\node at (0,0) {$\\mathds{1}$};\\end{ti
   check(mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}") === "\\begin{array}{cr}1&2\\end{array}", "fix(): an array's [t] position dropped (KaTeX takes none)", mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}"));
   check(mathfix.fix("\\mbox{for \\ensuremath{x^2} and $\\ensuremath{y}$} + \\ensuremath{z}") === "\\mbox{for $x^2$ and $\\ensuremath{y}$} + \\ensuremath{z}", "fix(): \\ensuremath in a text argument, outside its $...$, made $...$", mathfix.fix("\\mbox{for \\ensuremath{x^2} and $\\ensuremath{y}$} + \\ensuremath{z}"));
   check(mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}") === "\\mathrm{\u{1d7d9}}+\\mathrm{\u{1d7da}}+\\mathds{R}", "fix(): a double-struck digit as Unicode's (KaTeX's \\mathbb has none), a letter left to the macro", mathfix.fix("\\mathds{1}+\\mathbbm{ 2 }+\\mathds{R}"));
+}
+
+// ---- the physics package and the others of PR 2: TeX Live 2023's output of each (physics, nicefrac: output only)
+{
+  const F = (x) => mathfix.fix(x);
+  const rows = [
+    ["\\dv[2]{f}{x}", "\\frac{\\mathrm{d}^{2} f}{\\mathrm{d} {x}^{2}}"],
+    ["\\dv{x}", "\\frac{\\mathrm{d}}{\\mathrm{d} {x}}"],
+    ["\\dv*{f}{x}", "\\mathrm{d} f/\\mathrm{d} {x}"],
+    ["\\pdv{f}{x}{y}", "\\frac{\\partial^{2} f}{\\partial x \\partial y}"],
+    ["\\pdv[2]{f}{x}", "\\frac{\\partial^{2} f}{\\partial {x}^{2}}"],
+    ["\\dd x", "\\mathop{}\\!\\mathrm{d}x"],
+    ["\\dd[3]{x}", "\\mathop{}\\!\\mathrm{d}^{3}{x}"],
+    ["\\comm{A}{B}", "\\left[A,B\\right]"],
+    ["\\abs*{x}", "\\lvert x\\rvert "],
+    ["\\abs{\\dv{f}{x}}", "\\left\\lvert \\frac{\\mathrm{d} f}{\\mathrm{d} {x}}\\right\\rvert "],
+    ["\\expval{A}{\\Psi}", "\\left\\langle \\Psi\\middle|A\\middle|\\Psi\\right\\rangle "],
+    ["\\mel{a}{O}{b}", "\\left\\langle a\\middle|O\\middle|b\\right\\rangle "],
+    ["\\qty(\\frac{a}{b})", "\\left(\\frac{a}{b}\\right)"],
+    ["\\qty[x]", "\\left[x\\right]"],
+    ["\\order{x^2}", "\\mathcal{O}\\left(x^2\\right)"],
+    ["\\vb{v} \\vb*{\\alpha}", "\\mathbf{v} \\boldsymbol{\\alpha}"],
+    ["\\operatorname{\\uppercase{ii\\relax}}", "\\operatorname{II}"],
+    ["\\mathcal \\mathbb N_+", "N_+"],
+    ["\\pdv*{f}{x}{y}", "\\partial^{2} f/\\partial x \\partial y"],
+    ["\\comm*{A}{B}+\\acomm*{A}{B}+\\order*{x}", "[A,B]+\\{A,B\\}+\\mathcal{O}(x)"],
+    ["\\expval*{a}", "\\langle a\\rangle "],
+    ["\\mel*{u}{O}{v}", "\\langle u|O|v\\rangle "],
+    ["\\va{v}+\\va*{v}", "\\vec{\\mathbf{v}}+\\vec{\\boldsymbol{v}}"],
+    ["\\dv[\\abs{n}]{f}{x}", "\\frac{\\mathrm{d}^{\\left\\lvert n\\right\\rvert } f}{\\mathrm{d} {x}^{\\left\\lvert n\\right\\rvert }}"],
+    ["\\dv{f}{x}(a+b)", "\\frac{\\mathrm{d} f}{\\mathrm{d} {x}}"],
+    ["\\nicefrac[]{1}{2}_i", "{{}^{1}\\!/{}_{2}}_i"],
+  ];
+  const bad = rows.filter(([a, b]) => F(a) !== b).map(([a, b]) => [a, F(a), b]);
+  check(!bad.length, "fix(): the physics package's commands, \\uppercase of letters and an alphabet inside another, as TeX Live draws them", bad);
+  // (not a command, or the document's own: left as written)
+  check(F("a\\\\dv{x}") === "a\\\\dv{x}" && mathfix.fix("\\abs{x}", { "\\abs": "|#1|" }) === "\\abs{x}" && F("\\uppercase{\\foo}") === "\\uppercase{\\foo}", "fix(): the letters after a \\\\, a document's own \\abs, \\uppercase of a command: as written", [F("a\\\\dv{x}"), mathfix.fix("\\abs{x}", { "\\abs": "|#1|" })]);
+  // (Codex on #18132, round 1: bounded nesting; a document's own alphabet command; siunitx's braced \qty)
+  let thrown = null, deep;
+  try { deep = mathfix.fix("\\dyad{".repeat(25) + "x" + "}".repeat(25)); mathfix.fix("\\qty(".repeat(3000) + "x" + ")".repeat(3000)); } catch (e) { thrown = String(e); }
+  check(thrown === null && deep.length < 1 << 17, "fix(): nested \\dyad and \\qty( bounded (depth and length), never a RangeError", thrown ?? deep.length);
+  check(mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "\\operatorname{avg}" }) === "\\mathscr \\mathbb N", "fix(): an alphabet the document defines (\\DeclareMathOperator{\\mathscr}) is its own", mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "x" }));
+  check(F("\\qty{5}{m}") === "\\qty{5}{m}" && F("\\qty(x)") === "\\left(x\\right)", "fix(): a braced \\qty (siunitx's quantity) left as written; physics' \\qty(..) rewritten", F("\\qty{5}{m}"));
+  // (Codex on #18132, round 2: siunitx's \qty[options]{..}{..}; \nicefrac's font argument)
+  check(F("\\qty[round-mode=places,round-precision=2]{1.234}{m}") === "\\qty[round-mode=places,round-precision=2]{1.234}{m}" && F("\\qty[x]+y") === "\\left[x\\right]+y", "fix(): \\qty[options]{..} (siunitx) left as written; physics' \\qty[..] without a brace after it rewritten", F("\\qty[round-mode=places,round-precision=2]{1.234}{m}"));
+  check(F("\\nicefrac[\\mathbb]{R}{Z}") === "{{}^{\\mathbb{R}}\\!/{}_{\\mathbb{Z}}}", "fix(): \\nicefrac[\\mathbb]{R}{Z}: the font on both", F("\\nicefrac[\\mathbb]{R}{Z}"));
+  check(F("\\textsc{if \\ensuremath{x^2}}") === "\\textsc{if $x^2$}", "fix(): \\textsc's argument is text: an \\ensuremath in it made $...$", F("\\textsc{if \\ensuremath{x^2}}"));
+  check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
 }
 
 // ---- the chunk installed: the same formulas drawn (the cache marked, so the earlier failure isn't reused)
@@ -211,6 +263,10 @@ for (const [name, body] of Object.entries(CASES)) {
   check(mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}") === "\\text{\\textbf{if $x$ is}}", "fix(): an \\ensuremath in nested text commands made $...$ once", mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}"));
   const br = vis(html(doc("$\\begin{array}{cc}a&b\\\\\\cmidrule[1pt](lr){1-2}[2pt]c&d\\end{array}$ and $\\begin{array}{cc}a&b\\\\\\cmidrule(lr){1-2}[x]c&d\\end{array}$")));
   check(/\[2pt\]c/.test(br) && /\[x\]c/.test(br), "a [ after a \\cmidrule: the row's text, not a row spacing", br.slice(0, 300));
+  // (the physics fix-ups and a document's own symbols together: a \mathalpha letter takes \vb's bold and \nicefrac's
+  //  alphabet, a \mathord one keeps its font, and a \dd the document declares is its own, not physics')
+  const both = doc("$\\vb{\\E}$ $\\vb{\\F}$ $\\nicefrac[\\mathbb]{\\E}{Z}$ $\\dd x$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareMathSymbol{\\E}{\\mathalpha}{myrm}{\"45}\n\\DeclareMathSymbol{\\F}{\\mathord}{myrm}{\"46}\n\\DeclareMathSymbol{\\dd}{\\mathord}{myrm}{\"41}\n");
+  check(!both.problems.length && /mathbf">E</.test(html(both)) && /mathrm">F</.test(html(both)) && !/mathbf">F</.test(html(both)) && /mathbb mtight">E</.test(html(both)) && /mathrm">A</.test(html(both)), "physics' commands around a document's own symbols", { p: kinds(both), h: html(both).slice(0, 400) });
   // (the document's own definition wins over the fix-ups' macro)
   const own = doc("Words. $\\mathds{1}$ more.", "\\newcommand{\\mathds}[1]{\\mathbf{#1}}\n");
   check(/mathbf/.test(html(own)) && !/mathbb/.test(html(own)), "a document's own \\mathds is its own, not the fix-ups'", html(own).slice(0, 300));

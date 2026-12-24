@@ -155,13 +155,10 @@ class Patch:
 
     def get_linestyle(self):
         """The outline's linestyle as given, 'solid' when none was, 'None' for no outline, as matplotlib's."""
-        if self.__dict__.get("_ls_read") is not None:
-            return self._ls_read  # (a histogram's: _bars._hist_linestyle)
         return "solid" if self._ls is None else "None" if isinstance(self._ls, str) and self._ls in (" ", "", "none") else self._ls
 
     def set_linestyle(self, ls):
         self._take_linestyle(ls)
-        self._ls_read = None
         self._restyle()
 
     set_ls = set_linestyle
