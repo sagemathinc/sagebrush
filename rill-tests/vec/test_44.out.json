@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "rep-len-factor-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n[1] a b\nLevels: a b\n[1] a b\nLevels: a b\n[1] a b\nLevels: a b\n[1] a b\nLevels: a b\np q \na b \nLevels: a b\np q p \na b a \nLevels: a b\n[1] a b\nLevels: a b\nfactor()\nLevels: \n[1] x y\nLevels: x < y\nfactor()\nLevels: a b\n[1] a b\nLevels: a b\nERR invalid 'length.out' value \n"
+  },
+  {
+   "id": "rep-len-factor-text-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: a b\n[1] a\nLevels: a b\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_44.R",
+ "format": "rill-out",
+ "v": 1
+}

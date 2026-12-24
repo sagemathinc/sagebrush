@@ -212,9 +212,10 @@ def tempdir(sess, call, args):
     return RVector("character", [_session_tempdir(sess)])
 
 
-# (R 4.5.3 refuses a name whose directory, pattern and extension come to more than this many characters: its path
-# buffer, less the random part)
-_NAME_LIMIT = 4080
+# (a path has at most 4095 bytes: POSIX.1-2017, limits.h, PATH_MAX, on Linux 4096 with the byte that ends it.  The name
+# made here has a "/" and 12 characters besides the directory, the pattern and the extension.  R 4.5.3's error comes at
+# 4095 bytes too, its own part's length varying: rill-tests/files/test_8.R)
+_NAME_LIMIT = 4095 - 13
 
 
 def tempfile(sess, call, args):
@@ -232,8 +233,10 @@ def tempfile(sess, call, args):
     # (each name's length, summed without building it: its own pattern, directory and extension)
     chars = 0
     for i in range(n):
-        k = len(dirs[i % len(dirs)]) + len(pats[i % len(pats)]) + len(exts[i % len(exts)])
-        if k > _NAME_LIMIT:
+        parts = dirs[i % len(dirs)], pats[i % len(pats)], exts[i % len(exts)]
+        k = sum(map(len, parts))
+        # (a character is at least a byte: a long name is refused before it is joined)
+        if k > _NAME_LIMIT or (k if all(map(str.isascii, parts)) else len("".join(parts).encode("utf-8", "surrogatepass"))) > _NAME_LIMIT:
             raise RError("temporary name too long", call)
         chars += k + 13
     with _reserve(n, chars, _width(pats, dirs, exts)):

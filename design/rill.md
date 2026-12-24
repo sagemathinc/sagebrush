@@ -22,7 +22,7 @@ The feasibility spike (a review evidence folder, branch `spike-r-mode` b7a1a1e7)
 
 - **Only documentation is read for GPL code.** R and its base packages (stats, graphics, grid, utils, ...), knitr and rmarkdown are GPL; each recommended package states its own licence (most are GPL, a few are not, e.g. boot and KernSmooth list `Unlimited`), so check it before relying on it. (ggplot2, dplyr, tibble, pillar and rlang are listed on CRAN under MIT; check each one's licence at the version read before relying on that, as the next rule says.) For GPL code we read only documentation: the R manuals, help pages (as text, `rhelp.sh`), the CRAN reference manuals, vignettes, and published books and papers. We never read their source code: no C, no Fortran, and no R-level source.
 - **The oracle is a black box.** It is R 4.5.3 in VM4 `~/sbm-r` (a review evidence folder). We call functions and record outputs. We never print a function object, and never call `body`, `deparse`, `getAnywhere`, `edit`, `fix`, `page` or `View` on one. Inspecting data is fine: `.Random.seed`, `sprintf("%.17g", x)`, `write.csv(dataset)`, `ggplot_build(p)$data`.
-- **The oracle is x86-64 Linux R.** Some of R's arithmetic uses the x87 80-bit extended precision there (`%%` and `%/%` of doubles, for example: `1 %% 0.1` is 0.1 short of 1 and `1 %/% 0.1` is 9). An R on Apple silicon has no 80-bit type and can answer differently, so expected outputs are recorded on x86-64 only, and Rill models the x86-64 results.
+- **The oracle is x86-64 Linux R.** Some of R's arithmetic uses the x87 80-bit extended precision there. An R on Apple silicon has no 80-bit type and can answer differently, so expected outputs are recorded on x86-64 only, and Rill models the x86-64 results, except where section 14 lists a difference.
 - **Our words, our code.** Help text is never copied into our docs, our docsearch index or our messages. Error and warning texts that R prints, and output layouts, are reproduced as observed behaviour; this is interoperability, as MATLAB mode reproduces MATLAB's.
 - **Permissively licensed source may be read and ported, with attribution.** William decided this on Nov 30 2026: "Yes, definitely relax that rule, with of course correct attribution to any package where we look at the code". He confirmed at 2:29 PM PST that it covers test data too.
   - It covers MIT, BSD and Apache-2.0 packages and reimplementations, for example ggplot2, dplyr, tibble, reticulate, miniR and go-embedded-r.
@@ -210,19 +210,22 @@ through them here (the empty one has none), but no code is evaluated in an envir
 The order of an environment's names, which as.list(), eapply(), names() and ls(sorted = FALSE) give:
 - A function's frame and an environment that isn't hashed (new.env(hash = FALSE), and list2env() of 100 elements or
   fewer) list the newest binding first; a function's formals come last, in their order.
-- A hashed environment (new.env(), the global environment) lists its hash table's chains in order, each newest
-  first.  A name's chain is its PJW hash, over its bytes read as signed chars, modulo the table's size (29 unless
-  new.env(size =) says).  Each new binding counts one; when the count passes 0.85 of the size, the table grows to
-  floor(1.2 * size) + 1 and every chain, in order, is put again at the front of its new chain; the count is then
-  the number of chains in use.  rm() lowers the count when it empties a chain.  This was fitted from env.profile()
-  and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
-  after rm() has taken a binding out of a hashed environment the order is refused.
+- A hashed environment (new.env(), the global environment, an attached object's, list2env() of more than 100
+  elements) lists its names in the order they were made (a repeated name's values, in as.list() and eapply(), with the newest
+  first, as get() finds it).  This is Rill's own and differs from R's: "If sorted = FALSE
+  the order is arbitrary, depending if the environment is hashed, the order of insertion of objects, ...." (?ls), "the
+  list is in no particular order" (?as.list), "the order of the names is arbitrary" (?names), "Note that the order of
+  the components is arbitrary for hashed environments" (?eapply).  A program that needs R's results to match sorts them:
+  ls(e), as.list(e, sorted = TRUE).  env.profile() isn't there.
+- as.list() and eapply() force the promises of a hashed environment.  With two or more whose order could show (a call
+  that isn't known to write and change nothing), they are refused.
 
 The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
 environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
-package's, which has a name and a parent but whose bindings are refused.  An attached object's names are listed in
-R's order up to 24 of them.  A name an attached list repeats is kept as often as R keeps it: ls() lists each, and
-rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
+package's, which has a name and a parent but whose bindings are refused.  A name an
+attached list repeats is kept as often as R keeps it: ls() lists each, and
+rm() uncovers the value before.  Once names are added to it and it has more than 24, as.list(), eapply() and
+attach() of it are refused: R can give the older value there.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
 refused with any other package attached.
 
 A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an
@@ -629,6 +632,11 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Area | Example | R 4.5.3 | Rill |
 |---|---|---|---|
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
+| Hexadecimal constants and `as.numeric` of them (IEEE 754-2019, 5.12.3) | `c(0x1p-1074, 0x10000000000000801)` | `0` and `2^64` | the double nearest each: `4.940656e-324`, `2^64 + 4096` |
+| `format(x, scientific = p)` with a penalty near the largest integer: fixed when no wider than the scientific text plus `p` (`?options`, scipen), in whole numbers | `format(1, scientific = 2147483643L)` | `"1e+00"` | `"1"` |
+| `%%` of doubles: `x - y * floor(x / y)` exactly, rounded once | `-853.7 %% 0.1`; `1e17 %% 0.7`; `1e300 %% 7`; `1e308 %% 1e-10`; `1 / (-0 %% 1e300)` | `1.887379e-15`; `0.146875`; `0`; `NaN`; `-Inf` | `1.915135e-15`; `0.1441316`; `1`; `8.242448e-11`; `Inf` |
+| `%/%` of doubles: `floor(x / y)` of the exact quotient, rounded once | `641.421 %/% 0.171`, and `641.421 %% 0.171` | `3751`, and `0` | `3750`, and `0.171`: `641.421 / 0.171` is just under 3751 |
+| The names of a hashed environment, unsorted (`names`, `as.list`, `eapply`, `ls(sorted = FALSE)`): R calls their order arbitrary, so a program that prints them may show another one (section 5.9) | `e <- new.env(); e$b <- 2; e$a <- 1; names(as.list(e))` | `"a" "b"` | `"b" "a"` (as they were made) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
 | `qbinom` where a tail is exactly halfway between two doubles | `qbinom(0.641, 1, 0.35900000000000115)` | `1` | `0` |
@@ -651,6 +659,8 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `lm()`: a column whose norm is no ordinary double: below about `1e-308`, or above the largest double | `x <- c(1e-310, 1e-310); y <- x; lm(y ~ 0 + x)$coefficients`; `x <- c(1.5e308, 1.5e308); y <- c(1, 2); lm(y ~ 0 + x)$coefficients` | `NaN`; `0` | `1`, the exact answer; refused in words |
 | `round()`, and `printCoefmat()` which rounds with it, to more than 22 decimals, or to `digits` below -22: the result is the double nearest the decimal, ties to the even digit; R's can be some last bits beside it, and its ties go either way | `round(3.5e40, -40) == 4e40`; `round(2.7776317e-33, 44) == 2.7776317e-33` | `FALSE`; `FALSE` | `TRUE`; `TRUE` |
 | Complex powers through the logarithm, last digits (`^` past whole exponents of 65536) | `print(complex(real = 1.9900083305560516, imaginary = 0.1996668332936563)^1i, digits = 17)` | `0.69603614136299474+0.57815607148459069i` | `0.69603614136299474+0.57815607148459058i` |
+
+In the `%%` and `%/%` rows a large quotient is the usual cause of a difference. Of 100,000 random pairs `k * y` and `y`, `y` with three decimals up to 9.999, none differed at 7 digits for `k` up to 2048. Of 100,000 with `k` from 2049 to 20,000, 23 pairs had a `%/%` that differs by one (and so another `%%`), and in about a quarter `%%`, nearly 0 or nearly `y`, showed other digits. For whole numbers up to 2^53 in random pairs none differed; larger ones can. With tiny quotients two things differ: a negative `x` too small to show beside `y` gives `y` itself, the exact remainder rounded (`-1e-20 %% 1` is 1, and 0 in R), and a remainder of zero by a finite `y` is never `-0` (R has it for `-0 %% 1e300`). The warning "probable complete loss of accuracy in modulus" comes where R's does, though Rill's remainder is the exact one.
 
 In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). No published source we found gives those values, so they aren't reproduced. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step.
 

@@ -19,7 +19,7 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   with()'s environments before the global one (rill-tests/env/test_2.R).
 - envir =, pos =, ls's name, exists' where and mode, ls(pattern =) and ls(sorted = FALSE) act as envs.py says
   (rill-tests/env/test_3.R): ls(pattern =) keeps the names R's extended regular expression matches (rregex.py),
-  after all.names; sorted = FALSE gives R's internal order.  rm(inherits = TRUE) and exists(frame =) are refused.
+  after all.names; sorted = FALSE gives envs.order()'s.  rm(inherits = TRUE) and exists(frame =) are refused.
 
 Memory (design section 8.5): ls reserves its result and the names' sort keys before building them.
 """
@@ -140,7 +140,7 @@ def _ls(sess, call, args):
         raise NotSupported("ls(sorted = FALSE) of a with() environment")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
     n = sum(1 for k in env if every or not k.startswith("."))
-    # (sorted: the names' sort keys; in R's order instead, order()'s list of every binding, hidden ones too)
+    # (sorted: the names' sort keys; unsorted instead, order()'s list of every binding, hidden ones too)
     with mem.reserve(n, "character", *([(n, "character")] if srt else envs.order_temps(len(env)))):
         names = envs.order(sess, frame, every, "ls(sorted = FALSE)") if not srt else \
             sorted((k for k in env if every or not k.startswith(".")), key=key)

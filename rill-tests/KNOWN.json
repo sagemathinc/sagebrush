@@ -2689,6 +2689,296 @@
    "class": "not-implemented",
    "reason": "merge() by the row names of a data frame with an empty column name (B)",
    "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/env/test_16.R#list2env-101": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "e2465a039aa000cd7354be0eb7bbf3b4ef73185af43f495808d694e96cf9604c"
+  },
+  "rill-tests/env/test_16.R#list2env-hash": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "b42b1f74b17007d6822370df6baf0c7116203e2c7d62f4700d493cdd42f41595"
+  },
+  "rill-tests/env/test_16.R#order-after-rm": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "d0c5c2dc901d35b1cbb592e9289d9624d3a95e8841c22d4cb6a319df31da5a1f"
+  },
+  "rill-tests/env/test_16.R#order-global-after-rm": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "87d5702e4b48939f7c00f08e4a884fcfb4d5c94d601c6be60f3a42c467ad709c"
+  },
+  "rill-tests/env/test_16.R#order-attached": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "4e744e99ffb41f1581ea5f7d44d76579d7d6eb6950ab62cfecccf570dfbc5106"
+  },
+  "rill-tests/env/test_3.R#env3-ls-envir": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "1baaf8b7d852a9de235a79e7f8922c4b2fbe703d1b6dc6ca3189a6ea88ad62c0"
+  },
+  "rill-tests/env/test_3.R#env3-names-length": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "ceed1fdd54f8390af6ed696b76ee67ff37f7796cf7c4fc2060732f099d7087f1"
+  },
+  "rill-tests/env/test_3.R#env3-as-list": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "661a7f444a0e3a1f108116c854ab256da163bb8a714b5ee3119a0746d0db1aee"
+  },
+  "rill-tests/env/test_3.R#env3-order-hashed": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "abcc39fde4187f42c8e82359a7e80b13468919cb350f363ce982aac1d8231aec"
+  },
+  "rill-tests/env/test_3.R#env3-order-grow": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "8ad9fabf63a803fb24e75f9fc640cfcb1d4707ec1333e9d7da51d1b902407241"
+  },
+  "rill-tests/env/test_3.R#env3-order-size": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "c107c832c487dba9ec465c5a8585d59ad93c52dcef1a8f8fce743e6223509577"
+  },
+  "rill-tests/env/test_3.R#env3-order-utf8": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "39b71efe4d8e3f3e74d6ca788af1aebf4a4902001d12b3e418fa5e2c03c34f74"
+  },
+  "rill-tests/env/test_3.R#env3-order-global": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "f070e08f6d8ec98490dfbdc8244d795d6c33f889c885d8bd5eca914c2305a137"
+  },
+  "rill-tests/env/test_7.R#attached-order": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "454b5d8d30ca2b46eb14772eac7b285975b3085e33dc708c3790f547b80a5742"
+  },
+  "rill-tests/env/test_9.R#attached-duplicate-names": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "c31feca09b0582c150d42e0de7592194add1f3f0fc443b20cb4ca6e3c0f1a2d3"
+  },
+  "rill-tests/arith/test_10.R#hex-literal": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "0ccb8acb65c4d75b8a5c0dba77a1fa21bcb8efe559914677e682707b103e9341"
+  },
+  "rill-tests/arith/test_10.R#hex-string": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "0ccb8acb65c4d75b8a5c0dba77a1fa21bcb8efe559914677e682707b103e9341"
+  },
+  "rill-tests/arith/test_10.R#hex-ties-literal": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "cb1fe6b2134db4bba79e1feabc4267d0986f634b018e4e9373e9093a5cbc03a2"
+  },
+  "rill-tests/arith/test_10.R#hex-ties-string": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "cb1fe6b2134db4bba79e1feabc4267d0986f634b018e4e9373e9093a5cbc03a2"
+  },
+  "rill-tests/arith/test_10.R#hex-integers": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "58d450704caf6ff386f0ae371bc432d1c754bd3261194b3101170a62e098ff16"
+  },
+  "rill-tests/arith/test_10.R#hex-integer-literals": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "58d450704caf6ff386f0ae371bc432d1c754bd3261194b3101170a62e098ff16"
+  },
+  "rill-tests/arith/test_10.R#hex-smallest": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "8596e81f6ca835a8e830193cce9c528e6035d0d6910fc368888f341496450cec"
+  },
+  "rill-tests/arith/test_10.R#hex-many-digits": {
+   "class": "r-inexact",
+   "reason": "R gives another double for these hexadecimal numbers, 0 for some; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "2a951dd991e3e1d64374dbbe4782d6a60031a961851a04e6cbd11e5c515f8d6e"
+  },
+  "rill-tests/print/test_2.R#number-hex-range": {
+   "class": "r-inexact",
+   "reason": "R gives another double for some hexadecimal numbers, 0 for some written with many digits or a large negative exponent; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "36c6a91ea5ff4c56a4dbb5515f8871d9dc48b21dee722c71b064c91f0d6c6910"
+  },
+  "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": {
+   "class": "r-inexact",
+   "reason": "R gives another double for some hexadecimal numbers, 0 for some written with many digits or a large negative exponent; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "d53379222a538aaaccd5aa49a622e5cce5998656733b2db67c799e0f937e0c09"
+  },
+  "rill-tests/dates/test_92.R#step-2": {
+   "class": "not-implemented",
+   "reason": "R gives NA where a calendar step passes the largest integer; Rill refuses it (A5: dates)",
+   "sha256": "2b5c2a4406662dd6f00ab138c562e86ed0ec9a8f3528a4d081ee4244d8b2313a"
+  },
+  "rill-tests/dates/test_92.R#step-6": {
+   "class": "not-implemented",
+   "reason": "R gives NA where a calendar step passes the largest integer; Rill refuses it (A5: dates)",
+   "sha256": "2b5c2a4406662dd6f00ab138c562e86ed0ec9a8f3528a4d081ee4244d8b2313a"
+  },
+  "rill-tests/dates/test_92.R#step-10": {
+   "class": "not-implemented",
+   "reason": "R gives NA where a calendar step passes the smallest integer; Rill refuses it (A5: dates)",
+   "sha256": "2b5c2a4406662dd6f00ab138c562e86ed0ec9a8f3528a4d081ee4244d8b2313a"
+  },
+  "rill-tests/dates/test_92.R#step-11": {
+   "class": "not-implemented",
+   "reason": "R gives NA where a calendar step passes the largest integer; Rill refuses it (A5: dates)",
+   "sha256": "2b5c2a4406662dd6f00ab138c562e86ed0ec9a8f3528a4d081ee4244d8b2313a"
+  },
+  "rill-tests/dates/test_92.R#step-12": {
+   "class": "not-implemented",
+   "reason": "R gives a date that has wrapped round where a year passes the largest integer; Rill refuses it (A5: dates)",
+   "sha256": "726724aae95e1833c662944ee72e1e1ecfa43f3197c28948f7db33bc5db51d1b"
+  },
+  "rill-tests/arith/test_10.R#mod-loss": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "f1c720734cd71a55cd8f22e0a34cb32bbd0c01e458a8ab1527a353e59618a434"
+  },
+  "rill-tests/arith/test_10.R#mod-tiny-negative": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "04852fce739e8689ab79c2896326b7f3d4b98e43ea227fe08e6ad052e1f96207"
+  },
+  "rill-tests/arith/test_10.R#mod-quotient-overflow-rest": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "169a6b12a9001e0aa62dc5912892e4af90c6717a2497bda79911c0cf2dfca752"
+  },
+  "rill-tests/arith/test_10.R#mod-last-digits": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "cb2e3fe5f45b036275eba4bd6c98fa983f76eac0d5d8c69b16b076147098ecfe"
+  },
+  "rill-tests/arith/test_10.R#mod-many": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "6018d7b91f8228dbaf31108fe6377bbcdef80de8cef96a7708fc91c5f590cbfa"
+  },
+  "rill-tests/arith/test_2.R#mod-nonfinite": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "3f9885df9732dc2321581ad67d5ff720c7ce6a9a912b4f4b8912084fd69a636b"
+  },
+  "rill-tests/arith/test_2.R#intdiv-extended-precision": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "60005158af22ac14c08bfcd818e29507f677149c74bb1212e26dcf3462401b3a"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "105cf2a349bf0415a4369bb7371d61dab6066def4b527be47ceb844b516a1a0d"
+  },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "c45233800f6245fe45336a4e01da52c2a5581b4819fa80d61092035a5b8fd416"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63-dividend-larger": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "d6c6462585c955089ca6a9d584573094c5a74bea5d41d90eabb734489cfe00e9"
+  },
+  "rill-tests/arith/test_2.R#mod-extended-ties-to-even": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "afe14e2c9ee6615f8f4daa18d8dcb9450294415645fc99a1e12a4403b7252190"
+  },
+  "rill-tests/env/test_16.R#order-attached-made-again": {
+   "class": "layout-undocumented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
+   "sha256": "1209d7334e372923ff4aac79876a9a00042df7d6136a1f6dc94cc6c9e4891451"
+  },
+  "rill-tests/arith/test_10.R#decimal-many-digits": {
+   "class": "r-inexact",
+   "reason": "R gives another double for a decimal of many digits; Rill gives the nearest (documented deviation, design/rill.md section 14)",
+   "sha256": "53332bdc134d93d8e450a846bb27cdfa1187beaba4cbe5d4df9472c726a423f6"
+  },
+  "rill-tests/str/test_14.R#format-scientific-penalty-wraps": {
+   "class": "r-inexact",
+   "reason": "R's comparison of the two widths fails for a penalty near the largest integer; Rill's is in whole numbers (documented deviation, design/rill.md section 14)",
+   "sha256": "c8bc58fa017ff308284d6614664b75958d8185fc0b273dc724fc2cd43d39b168"
+  },
+  "rill-tests/arith/test_10.R#mod-by-one": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "103f4312fa4624a9d848089ae75dd0f3a02d11c81f3b38d32c7caa55bf5a010b"
+  },
+  "rill-tests/env/test_11.R#promises-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-order-writes": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25": {
+   "class": "not-implemented",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "8c74bb49b2a485f4b320d5a179f5f93a2066694a3df59d5d8b0da69a72aa01da"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25-copy": {
+   "class": "not-implemented",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "5eaf15ed321ce3f078007e94aebfcceb2f5da84b755550ac91a0e25675e0c38d"
+  },
+  "rill-tests/env/test_11.R#promises-global-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-global-eapply-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "330df200172b59b5272f3b4f34a3000663bebe3f6350367fc7857cbe0c4cb6ed"
+  },
+  "rill-tests/env/test_11.R#promises-through-another-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-two-errors": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-own-function": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25-removed": {
+   "class": "not-implemented",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "8c74bb49b2a485f4b320d5a179f5f93a2066694a3df59d5d8b0da69a72aa01da"
+  },
+  "rill-tests/env/test_11.R#attached-repeated-25-removed-copy": {
+   "class": "not-implemented",
+   "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
+   "sha256": "5eaf15ed321ce3f078007e94aebfcceb2f5da84b755550ac91a0e25675e0c38d"
+  },
+  "rill-tests/env/test_11.R#promises-nested-listing-warns": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-through-environment-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
   }
  },
  "format": 1

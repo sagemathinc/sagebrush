@@ -61,7 +61,9 @@ def _objects(sess, what, call):
         bindings = _bindings(sess, _frame(sess, what, call, "attach()"), "attach()")
         if any(isinstance(v, _Promise) for v in bindings.values()):
             raise NotSupported("attach() of an environment holding unforced promises")
-        return dict(bindings)
+        # (of a name an attached list repeats, the oldest value left: R 4.5.3, rill-tests/env/test_16.R, attached-again)
+        older = getattr(what.frame, "older", None) or {}
+        return {n: older[n][0] if older.get(n) else v for n, v in bindings.items()}
     if what is NULL:
         raise NotSupported("attach(NULL)")
     raise RError("'attach' only works for lists, data frames and environments", call)
@@ -127,6 +129,8 @@ def attach(sess, call, args):
     if k < 0 or k > len(sess.attached):
         # (before the global environment, or among the packages R attaches at startup, which Rill doesn't model)
         raise NotSupported("attach(pos = %d)" % pos)
+    if isinstance(what, REnv) and hasattr(what.frame, "check_repeated"):
+        what.frame.check_repeated("attach()")
     from . import mem
     # (the copy: a binding per object, and the environment attach() returns, R 4.5.3 holding them twice)
     given, older = what.attrs["names"].data if isinstance(what, RList) and what.data else (), None
@@ -140,7 +144,7 @@ def attach(sess, call, args):
             older = {n: vs[:-1] for n, vs in older.items() if len(vs) > 1}
     maps = sess.values.maps if isinstance(sess.values, collections.ChainMap) else [sess.values]
     from .envs import AttachedFrame
-    entry = Database(name, AttachedFrame(sess, name, objects, isinstance(what, REnv), older, given if older else ()))
+    entry = Database(name, AttachedFrame(sess, name, objects, older, given if older else ()))
     sess.attached.insert(k, entry)
     sess.note_bindings(objects)
     sess.values = collections.ChainMap(*(maps[:k] + [objects] + maps[k:]))
