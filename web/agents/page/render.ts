@@ -81,7 +81,8 @@ if (typeof window !== "undefined" && uiNext()) {
   const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
   addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
-  for (const t of ["pointerup", "pointercancel", "keyup", "blur"]) addEventListener(t, up, true);
+  for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
+  addEventListener("blur", up); // (the window's)
 }
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {

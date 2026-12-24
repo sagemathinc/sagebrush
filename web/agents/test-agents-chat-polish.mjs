@@ -229,7 +229,7 @@ try {
   let overOut = false, out = null;
   for (let i = 0; i < 6 && !overOut; i++) {
     // (one the pointer can reach where it is: its middle hit-tests to it)
-    out = await ev(`(() => { for (const p of document.querySelectorAll('#log pre.out')) { const d = p.closest('details'); if (d && !d.open) d.open = true; p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(), x = r.x + 20, y = r.y + Math.min(r.height / 2, 30); if (document.elementFromPoint(x, y)?.closest('pre.out') === p) return [x, y]; } return null; })()`);
+    out = await ev(`(() => { for (const p of document.querySelectorAll('#log pre.out')) { for (let d = p.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(), x = r.x + 20, y = r.y + Math.min(r.height / 2, 30); if (document.elementFromPoint(x, y)?.closest('pre.out') === p) return [x, y]; } return null; })()`);
     if (!out) { await sleep(500); continue; }
     await mouse(1, 1, "mouseMoved", { button: "none", clickCount: 0 });
     await mouse(out[0], out[1], "mouseMoved", { button: "none", clickCount: 0 });

@@ -174,11 +174,11 @@ try {
   await E("a", "s1", { type: "tool_call_finished", call: "s2", status: "error", duration_ms: 500, body: "no" });
   await settle();
   check((await steps()).join() === "2 steps, 1 failed · 0.9 s open" && (await open("s1")) && !(await open("s2")), "it's over: both in one line, open as a row the person had opened is in it", await steps());
-  await ev(`document.querySelector("details.steps > summary").click(), true`);
+  await ev(`document.querySelector('[data-turn="s1"] > details.steps > summary').click(), true`);
   await settle();
   await E("a", "s1", { type: "thinking_delta", text: "hm" });
   await call("s3", "ok", { duration_ms: 65_000 });
-  check((await steps()).join() === "3 steps, 1 failed · 1 min 6 s" && (await ev(`!!document.querySelector("details.steps details.thinking")`)), "the person closes the line: closed as it grows, the thinking between two calls in it", await steps());
+  check((await steps()).join() === "3 steps, 1 failed · 1 min 6 s" && (await ev(`!!document.querySelector('[data-turn="s1"] > details.steps details.thinking')`)), "the person closes the line: closed as it grows, the thinking between two calls in it", await steps());
   await call("s4", "ok", { diff: { path: "a.py", before: "a", after: "b" } });
   await call("s5", "ok");
   await call("s6", "unknown");
