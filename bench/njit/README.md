@@ -61,6 +61,30 @@ Rules that keep marking free of cost:
 - `a[i][j]` of a 2-D array is `a[i, j]` when the row has no other use.
 - In `(a * x + c) & mask` and `% 2**k`, up to 32 bits, the inner operations are done in 32-bit arithmetic.
 
+## Sage integers
+
+`node dist/src/cli.js --sage bench/njit/sage_integers.py` times loops over integers as a Sage user writes them. In Sage
+mode `/` of two integers is a Rational. A whole one is compiled, as are the functions and methods of integers listed in
+`src/jit/sage.ts`, and loops over `[a..b]`, `srange`, `prime_range` and `divisors`. A quotient that is not whole rolls
+the call back, and so does a negative power. `test/jit-sage.test.ts` compares both ways on about 8,000 fixed cases and
+600 random programs (20,000 with `JIT_LONG=1`) whose helpers take integers and return tuples.
+
+| function | argument | unmarked, ms | marked, ms | times faster |
+| --- | --- | ---: | ---: | ---: |
+| `sum_of_gcds` | 20000 | 265.473 | 1.142 | 232.4 |
+| `collatz` | 300 | 164.972 | 1.109 | 148.8 |
+| `collatz_floor` | 3000 | 9.129 | 1.214 | 7.5 |
+| `euclid` | 20000 | 5.137 | 1.861 | 2.8 |
+| `triples` | 200 | 9.823 | 0.205 | 47.8 |
+| `twin_primes` | 10000 | 22.970 | 0.658 | 34.9 |
+| `binomial_row` | 50 | 0.843 | 0.006 | 145.2 |
+| `collatz_wide` | $2^{400}-1$ | 1.452 | 1.410 | 1.0 |
+| `power_sum` | 2000 | 0.472 | 0.415 | 1.1 |
+
+The same machine as below. The large factors are Sage's own functions and `/`, which cost microseconds a call in
+ordinary code. A loop of plain `//`, `%` and `*` gains 3 to 8 times. Past $2^{53}$ the time goes into BigInts, and
+marking gains nothing.
+
 ## Paired resampling benchmark
 
 Build both CLI bundles and a numba package set for each. Pass the two pairs of files to
