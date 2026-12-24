@@ -3570,11 +3570,6 @@
    "reason": "the mean of the two doubles is nearest to 0.37695384216667288 (exact fractions); R's is one double lower (design/rill.md section 14)",
    "sha256": "0336e7222c87fdd064b4cd8d232632dc2fe701a727620d67e92b9ff6b97c8edd"
   },
-  "rill-tests/quant/test_1.R#quant-7": {
-   "class": "zero-sign",
-   "reason": "the mean of two negative zeros is -0 in Rill, as the IEEE sum gives it, and +0 in R (design/rill.md section 14)",
-   "sha256": "d28657d2957201fe0711c336b0105fde9560268d59a15936309f61fff2e80cc5"
-  },
   "rill-tests/distributions/test_14.R#d14-qexp-rate-zero": {
    "class": "r-inexact",
    "reason": "the limit for a rate of 0 is Inf for every p > -Inf; R gives NaN for -760 and -800",

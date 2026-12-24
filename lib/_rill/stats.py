@@ -386,12 +386,12 @@ def _middle_two(a, b):
     The sum of two doubles is a multiple of 2^-1074.  Below 2^-1021 in size it is a double, so exact, and only the halving
     rounds.  From there on the sum rounds once (Goldberg, "What every computer scientist should know about floating-point
     arithmetic", IEEE operations), and its half, a normal number, is exact.  If the sum of finite a and b overflows, both are at least
-    2^970 in size, so their halves are exact and only the halves' sum rounds.  A zero mean has the sum's sign: -0 for two
-    -0, and for -2^-1074 and 0, whose mean rounds to it."""
+    2^970 in size, so their halves are exact and only the halves' sum rounds.  A zero sum's mean is 0, for two -0
+    too, as R's (vec/test_90.R mean-limits); -2^-1074 and 0 have the mean -0, to which it rounds."""
     s = a + b
     if math.isinf(s) and not math.isinf(a) and not math.isinf(b):
         return a / 2 + b / 2
-    return s / 2
+    return s / 2 if s else 0.0
 
 
 def _median_values(vals, typ):

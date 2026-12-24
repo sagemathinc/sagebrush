@@ -326,7 +326,8 @@ def _print(sess, v):
     sess.frame, sess.scopes, sess.data_columns = None, [], None
     try:
         _check_method(sess, v)
-        print_value(sess, v)
+        # (R's own method for its class comes before the program's: everyday/test_13.R captured-own-method-factor)
+        print_value(sess, v, inside=True)
     finally:
         sess.frame, sess.scopes, sess.data_columns = saved
 
