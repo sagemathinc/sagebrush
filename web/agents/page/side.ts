@@ -6,7 +6,7 @@ import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
-import { openLocationFile } from "./location-file";
+import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
@@ -126,14 +126,17 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   const title = e.path.split("/").pop()!;
   const art: import("../../workspace/agent-chat/events").Artifact = e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext };
   // (the next UI: a tab as VS Code has it, a single click in Files a preview: page/tabs.ts)
-  if (uiNext()) return addTab(thread, art, tab);
-  if (!thread.artifacts.some((a) => a.id === e.path)) {
+  // (one tab of it, whichever way it was opened)
+  const id = await oneTab(thread, e.path);
+  if (uiNext()) return addTab(thread, thread.artifacts.find((a) => a.id === id) ?? art, tab);
+  if (thread !== paneOf()) return;
+  if (!thread.artifacts.some((a) => a.id === id)) {
     thread.artifacts.push(art);
     if (thread !== FILES) save();
   }
   if (thread === FILES) saveHome();
-  fileOpened(thread, e.path);
-  setOpenArtifact(e.path);
+  fileOpened(thread, id);
+  setOpenArtifact(id);
   renderArtifacts();
 }
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
