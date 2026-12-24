@@ -1,11 +1,12 @@
 // ci: checks.3 order=159 runner=bun
 // The LaTeX worker and its lazy chunks as BUILT (Codex on #18025: the source modules share one copy of every module,
 // the bundles don't, so a test of the sources can't see what crosses a chunk's boundary). The worker
-// (worker.ts), beamer's, PythonTeX's, algorithms', tables' and figures' chunks are bundled here as web/build.ts bundles them, and each
+// (worker.ts), beamer's, exam's, PythonTeX's, algorithms', tables' and figures' chunks are bundled here as web/build.ts bundles them, and each
 // case runs a fresh copy of the bundled worker in a folder of its own, its message handler called as the page calls
 // it; a chunk can be replaced by one whose import fails, as a 404 does:
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
-//   text KaTeX can't typeset (render.mjs's error, thrown from the main bundle into the chunk's drawing);
+//   text KaTeX can't typeset (KaTeX's own error, from the main bundle, met in the chunk's drawing; it asks for the
+//   math fix-ups' chunk, bundled here too, and one that still fails with them is said once, not asked for again: #18158);
 // - a picture a PythonTeX result makes is drawn by the first response (the figures' chunk after PythonTeX's pass);
 // - a chunk that failed keeps its notice and problem when another chunk's load renders again: beamer's under the
 //   figures', the figures' under PythonTeX's.
@@ -16,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
-import { Engine } from "./engine/pipeline.mjs";
+import { declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
 
 const results = [];
@@ -27,13 +28,18 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
+  const examFile = join(built, "sagebrush-latex-exam.js");
+  writeFileSync(examFile, "self.examLoaded = true;\n" + readFileSync(examFile, "utf8"));
   // (the site's shared KaTeX, sagebrush-math.js, as the worker imports it: renderToString and the layout tree)
   const katexPath = join(here, "..", "..", "node_modules", "katex", "dist", "katex.mjs");
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
+  // (the math fix-ups' chunk, which imports nothing: a label KaTeX can't typeset asks for it, #18158)
+  const mathfix = await Bun.build({ entrypoints: [join(here, "engine/mathfix.mjs")], outdir: built, naming: "sagebrush-latex-math.js", target: "browser", format: "esm", minify: true, define });
+  if (!mathfix.success) throw new Error("bundling engine/mathfix.mjs: " + mathfix.logs.join("; "));
   const FAILS = 'throw new Error("HTTP 404");\n';
 
   // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
@@ -41,11 +47,12 @@ try {
   const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-tables.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-tables.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
     }
+    copyFileSync(join(built, "sagebrush-latex-math.js"), join(dir, "sagebrush-latex-math.js"));
     log.length = 0; globalThis.sbLog = log;
     const seen = (d) => Object.defineProperty(d, "cold", { get() { log.push("render"); return false; } });
     const out = [];
@@ -65,6 +72,29 @@ try {
   const B = "\\def\\B{\\begin}\\def\\E{\\end}\n";
   const pic = (body) => "\\B{tikzpicture}" + body + "\\E{tikzpicture}";
 
+  // ---- exam: only the class declaration preloads it. A late class declaration loads it on demand.
+  // A questions environment in another class never fetches it.
+  {
+    const exam = "\\documentclass[11pt,addpoints]{exam}\n\\begin{document}\\numpoints\\begin{questions}\\question[2] A\\end{questions}\\end{document}";
+    const late = "%".repeat(1024) + "\n" + exam;
+    check("exam-first-KiB", declaresExam("% hi\n\\RequirePackage{x}\n" + exam) && !declaresExam(late) && !declaresExam("% " + exam) && !declaresExam("\\verb|" + exam + "|"));
+    const plain = await ask({ text: doc("\\question % \\begin{questions}\nA") });
+    check("exam-not-fetched", plain?.ok && !self.examLoaded && probs(plain).some((p) => p.name === "question"), probs(plain));
+    const early = await ask({ text: exam });
+    check("exam-declared", early?.ok && self.examLoaded && early.stats.mode === "cold" && html(early).includes("(2 points)") && !probs(early).length, early);
+    const hidden = await ask({ text: doc("\\B{questions}\\question A\\E{questions}", B) });
+    check("exam-article", hidden?.ok && !self.examLoaded && probs(hidden).some((p) => p.name === "question"), hidden);
+    const demand = await ask({ text: late });
+    check("exam-on-demand", demand?.ok && self.examLoaded && demand.stats.mode === "unchanged" && html(demand).includes('class="exam-question"'), demand);
+    const failed = await ask({ text: late }, { fail: ["sagebrush-latex-exam.js"] });
+    check("exam-notice", failed?.ok && /Exam questions could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && probs(failed).filter((p) => p.kind === "exam").length === 1, failed);
+    // (a table in a question: the exam's chunk, then the tables')
+    for (const head of ["", "%".repeat(1024) + "\n"]) {
+      const both = await ask({ text: head + "\\documentclass{exam}\n\\begin{document}\\begin{questions}\\question[2] A \\begin{tabular}{l}cellone\\end{tabular}\\end{questions}\\end{document}" });
+      check("exam-table" + (head ? "-late" : ""), both?.ok && /class="exam-question"[^]*<table[^]*cellone/.test(html(both)) && !html(both).includes("[table]") && !probs(both).length, both);
+    }
+  }
+
   // ---- TikZ's problems through the chunk's boundary
   {
     const cases = [
@@ -76,8 +106,12 @@ try {
     for (const [name, body, why] of cases) {
       const rep = await ask({ text: doc("A " + body + " B", B) });
       const h = html(rep), ps = probs(rep).filter((p) => p.kind === "not-rendered" && /^tikzpicture/.test(p.name));
-      check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors/.test(h) && !rep.stats?.renderErrors, { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
+      check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors|could not be loaded/.test(h) && !rep.stats?.renderErrors && !probs(rep).some((p) => p.kind === "mathfix"), { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
     }
+    // (#18158: a node's text only the math fix-ups repair, \mbox{abc}, and nothing in the text that fetches them early: the
+    //  label asks for their chunk, the worker loads it, and the picture is drawn, nothing said)
+    const fx = await ask({ text: doc("A " + pic("\\node at (0,0) {$\\mbox{abc}$};") + " B", B) });
+    check("bundled-label-math-fixups", fx?.ok && /class="tikz"/.test(html(fx)) && !/class="placeholder"/.test(html(fx)) && /abc/.test(html(fx)) && !probs(fx).length, { problems: probs(fx), h: html(fx).slice(0, 300) });
     const ok = await ask({ text: doc(pic("\\draw (0,0) -- (1,1);"), B) });
     check("bundled-drawn", ok?.ok && /class="tikz"/.test(html(ok)) && !probs(ok).some((p) => /tikz|figures/.test(p.kind + p.name)), probs(ok));
   }
