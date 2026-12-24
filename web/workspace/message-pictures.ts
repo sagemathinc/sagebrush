@@ -5,7 +5,11 @@
 // Which pictures: only this browser's own attachments (/Attachments/<folder>/<name>), and only those the message itself
 // names, as the composer writes them (Image: `/Attachments/…`, File: `browser:/Attachments/…`) or as Markdown's image or
 // an <img> tag. Never a web address, and never another folder's file: anything else in the message stays words.
-import { IMAGE_NAME } from "./image-store";
+import type { Token } from "marked";
+import { newLexer } from "../markdown-lexer";
+import { masked } from "../markdown-scan";
+import { ATTR, decodeEntities, TAG } from "../safe-markup";
+import { IMAGE_NAME, imageType } from "./image-store";
 import { PICTURE_DATA_MAX, type ModelPicture } from "./model-picture";
 
 /** A picture as it goes to the frame: its path as the message names it, and a PNG's or JPEG's base64. */
@@ -20,36 +24,53 @@ export const PICTURES_DATA_MAX = 8 << 20;
  *  characters (it is said to the agent). */
 export const PICTURE_NAME = /^\/Attachments\/[A-Za-z0-9_-]{1,64}\/(?!\.)[^/\\\p{C}\p{Zl}\p{Zp}]{1,200}$/u;
 
-/** The attachments `text` shows as pictures, in order, each once. */
-export function picturesNamed(text: string): string[] {
-  const out = new Set<string>();
-  let looked = 0;
-  for (const m of text.matchAll(/(?:browser:)?\/Attachments\//g)) {
-    // (each one looked at costs little, and a message has few: a long paste full of them isn't gone through)
-    if (++looked > 500) break;
-    const before = text.slice(Math.max(0, m.index - 1000), m.index), rest = text.slice(m.index, m.index + 700), q = before.at(-1)!;
-    let raw: string | undefined, coded = true;
-    if (q === "`") { raw = /^[^`\n]+(?=`)/.exec(rest)?.[0]; coded = false; if (raw && !IMAGE_NAME.test(raw)) raw = undefined; }
-    else if ((q === '"' || q === "'") && /<img\b[^<>]*\ssrc\s?=\s?$/i.test(before.slice(0, -1))) { const end = rest.indexOf(q); raw = end > 0 ? rest.slice(0, end).replaceAll("&amp;", "&") : undefined; }
-    else if (/!\[[^\]\n]*\]\(<$/.test(before)) raw = /^[^<>\n]+(?=>)/.exec(rest)?.[0];
-    else if (/!\[[^\]\n]*\]\($/.test(before)) raw = /^(?:[^\s()<>]|\([^\s()<>]*\))+/.exec(rest)?.[0];
-    if (!raw) continue;
-    // (as a link has it: %20 for a space)
-    if (coded) try { raw = decodeURIComponent(raw); } catch { continue; }
-    const name = raw.replace(/^browser:/, "");
-    if (PICTURE_NAME.test(name)) out.add(name);
-  }
-  return [...out];
+/** What the composer writes before an attached file's address, at the start of a line (web/agents/attach.ts). */
+const FILE_LINE = /(?:^|\n)[ \t]*File: $/;
+/** The most files read only to see whether they are pictures: those attached as files, their names not a picture's. */
+const FILES_LOOKED = 100;
+
+/** The attachments `text` shows, in order, each once: read as the chat draws the message (markdown.ts, the same lexer), so
+ *  an address is what Markdown or HTML makes of it. `sure`: it's shown as a picture, or named as one; else it's a file
+ *  attached under another name, a picture if its bytes are. */
+export function attachmentsNamed(text: string): { name: string; sure: boolean }[] {
+  const out = new Map<string, boolean>();
+  if (!text.includes("/Attachments/")) return [];
+  const add = (address: string, sure = true) => { const name = address.replace(/^browser:/, ""); if (PICTURE_NAME.test(name)) out.set(name, sure || !!out.get(name)); };
+  // (as a link has it: %20 for a space)
+  const link = (href: string) => { try { add(decodeURIComponent(decodeEntities(href).trim())); } catch {} };
+  const math = masked(text, { texParens: true }), written = (s: string) => (math ? math.written(s) : s);
+  const read = (list: Token[]) => {
+    let before = "";
+    for (const t of list) {
+      const x = t as Token & { href?: string; text?: string; tokens?: Token[]; items?: Token[]; header?: { tokens: Token[] }[]; rows?: { tokens: Token[] }[][] };
+      if (t.type === "image") link(written(x.href ?? ""));
+      else if (t.type === "codespan") { const at = written(x.text ?? ""), sure = IMAGE_NAME.test(at); if (sure || FILE_LINE.test(before)) add(at, sure); }
+      else if (t.type === "html") images(written(t.raw ?? "")).forEach(link);
+      if (t.type !== "code" && t.type !== "codespan") for (const k of [x.tokens, x.items, ...(x.header ?? []).map((c) => c.tokens), ...(x.rows ?? []).flat().map((c) => c.tokens)]) if (k) read(k);
+      before = t.raw ?? "";
+    }
+  };
+  // (text nested too deep for the lexer: none of its pictures, as the chat draws none)
+  try { read(newLexer({ gfm: true }).lex(math?.text ?? text)); } catch {}
+  return [...out].map(([name, sure]) => ({ name, sure }));
 }
+/** The addresses of HTML's images, the first src of each. */
+const images = (html: string): string[] => [...html.matchAll(TAG)].flatMap((m) => {
+  if (m[0].startsWith("<!--") || m[1] === "/" || m[2].toLowerCase() !== "img") return [];
+  const v = [...(m[3] ?? "").matchAll(ATTR)].find((a) => a[1].toLowerCase() === "src")?.[2];
+  return v ? [/^["']/.test(v) ? v.slice(1, -1) : v] : [];
+});
 
 /** Those pictures read (`read`: a file's bytes in this browser) and made ready (`ready`: model-picture.ts modelPicture);
  *  null for a message that shows none. Never fails: what can't be read or sent is said in `left`. */
 export function messagePictures(text: string, read: (path: string) => Promise<Uint8Array>, ready: (u: Uint8Array, o: { max: number }) => Promise<ModelPicture | { why: string }>): Promise<MessagePictures> | null {
-  const names = picturesNamed(text);
-  if (!names.length) return null;
-  const take = names.slice(0, PICTURES_MAX), max = Math.min(PICTURE_DATA_MAX, Math.floor(PICTURES_DATA_MAX / take.length));
+  const all = attachmentsNamed(text);
+  if (!all.length) return null;
   return (async () => {
-    const pictures: Picture[] = [], left: MessagePictures["left"] = [];
+    const names: string[] = [], pictures: Picture[] = [], left: MessagePictures["left"] = [];
+    let looked = 0;
+    for (const { name, sure } of all) if (sure || (++looked <= FILES_LOOKED && (await read(name).then(imageType, () => null)))) names.push(name);
+    const take = names.slice(0, PICTURES_MAX), max = Math.min(PICTURE_DATA_MAX, Math.floor(PICTURES_DATA_MAX / take.length));
     for (const name of take) {
       const p = await read(name).then((u) => ready(u, { max }), () => ({ why: "it couldn't be read: is it still there?" })).catch(() => ({ why: "it couldn't be read" }));
       if ("why" in p) left.push({ name, why: p.why }); else pictures.push({ name, mimeType: p.mimeType, data: p.data });
@@ -85,3 +106,5 @@ const some = <T>(a: T[], f: (x: T) => string, sep: string) => a.slice(0, PICTURE
 export const leftNote = (left: MessagePictures["left"]) => (left.length ? `\n\n[Sagebrush: not shown to you with this message: ${some(left, (x) => `${x.name} (${x.why})`, "; ")}. Say so to the person if it matters.]` : "");
 /** What it is told when the frame is an older one that takes no pictures: where to look at them itself. */
 export const olderNote = (p: Picture[]) => (p.length ? `\n\n[Sagebrush: this message's pictures didn't come with it. Look at each with the read tool: ${some(p, (x) => `browser:${x.name}`, ", ")}]` : "");
+/** The same in short, for a message with room for no more. */
+export const SHORT_NOTE = "\n\n[Sagebrush: a picture of this message wasn't shown to you.]";

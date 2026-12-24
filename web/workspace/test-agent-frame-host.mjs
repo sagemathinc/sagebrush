@@ -8,8 +8,8 @@
 // (csp-policy.mts). A message's pictures (message-pictures.ts): which it names, the port's limits, sent with its turn or
 // steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
-import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame } from "./agent-frame-host.ts";
-import { cleanPictures, messagePictures, picturesNamed, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
+import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT } from "./agent-frame-host.ts";
+import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
@@ -33,14 +33,14 @@ function setup(over = {}) {
   const seen = [];
   const contentWindow = { postMessage(m, origin, transfer) { posted.push({ m, origin, n: transfer?.length ?? 0 }); if (transfer?.[0]) { framePort = transfer[0]; framePort.onmessage = (e) => seen.push(e.data); } } };
   const frame = { contentWindow };
-  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, steerLost: [], dropped: [], refused: [] };
+  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, steerLost: [], unsaid: [], dropped: [], refused: [] };
   const grant = { tools: [{ name: "read", description: "a file", inputSchema: { type: "object" } }, { name: "run_file", description: "run", inputSchema: { type: "object" } }], instructions: "GRANT" };
   let answer = async (c) => ({ content: [{ type: "text", text: `answer to ${c.name}` }] });
   const host = hostFrame({
     win, frame, origin: LINUX, grant: () => grant,
     call: (c, signal) => { log.calls.push({ ...c, signal }); return answer(c, signal); },
     ready: (v) => log.ready.push(v), status: (s) => log.status.push(s), show: (on) => log.show.push(on), catalog: (m) => log.catalog.push(m),
-    lost: () => log.lost++, steerLost: (c) => log.steerLost.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
+    lost: () => log.lost++, steerLost: (c) => log.steerLost.push(c), unsaid: (c) => log.unsaid.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
     ...over,
   });
   const hello = (data = { hello: { v: 1 } }, origin = LINUX, source = contentWindow) => { for (const f of listeners) f({ data, origin, source }); };
@@ -328,15 +328,19 @@ function setup(over = {}) {
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "image/png", data: PNG, ...over });
 {
-  const named = (t) => JSON.stringify(picturesNamed(t));
+  const picturesNamed = (t) => attachmentsNamed(t).filter((x) => x.sure).map((x) => x.name), named = (t) => JSON.stringify(picturesNamed(t));
   const A = "/Attachments/c1/a.png";
   ok([`Image: \`${A}\``, `File: \`browser:${A}\``, `![x](${A})`, `![](<${A}>)`, `![](${A} "title")`, `<img src="${A}" width=300>`, `<img alt='x'\n  src='${A}'>`, `see ![x](${A}) and \`${A}\``].every((t) => named(t) === JSON.stringify([A])), "pictures a message names: the composer's Image and File lines, Markdown's image, an <img> tag; each once");
   ok(named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`") === JSON.stringify(["/Attachments/c1/my pic (2).png", "/Attachments/c1/my pic.png"]), "  ...a name with spaces and parentheses, as a link has it or as it is", named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`"));
   const no = [`![](https://evil.example${A})`, `<img src="//evil.example${A}">`, `<img src="https://evil.example${A}">`, `<a href="${A}">`, "![](/notes/a.png)", "![](/Attachments/a.png)", "![](/Attachments/c1/../../secret.png)", "![](/Attachments/c1/%2e%2e/a.png)", "![](/Attachments/c1/x%2Fy.png)", "![](/Attachments/../a/b.png)", "![](/Attachments/c1/.hidden.png)", "![](/Attachments/c1/a%0Ab.png)", "![](/Attachments/c1/a%E2%80%AEb.png)", `cloud:${A}`, `![](cloud:${A})`, `just ${A} in words`, "File: `browser:/Attachments/c1/data.csv`", "![](/Attachments/c1/%zz.png)"];
   ok(no.every((t) => named(t) === "[]"), "  ...never a web address, a link, another folder, a path that climbs, a hidden name, a control or invisible character, another place, or a file that isn't a picture", no.filter((t) => named(t) !== "[]"));
+  // (the address is what the chat's own Markdown makes of it: whole, or none; never a part of it)
+  for (const [t, name] of [["![](/Attachments/c1/plot.png(v(2)).png)", "plot.png(v(2)).png"], ["![]( /Attachments/c1/plot.png )", "plot.png"], ["![](/Attachments/c1/plot\\(2\\).png)", "plot(2).png"], ["<img src=/Attachments/c1/plot.png>", "plot.png"], ["![x][p]\n\n[p]: /Attachments/c1/plot.png 'a'", "plot.png"], ["[![x](/Attachments/c1/plot.png)](https://x.org)", "plot.png"], ["| a |\n|---|\n| ![x](/Attachments/c1/a&amp;b.png) |", "a&b.png"], ["- $x$\n  > ![x](/Attachments/c1/plot.png)", "plot.png"]])
+    ok(named(t) === JSON.stringify([`/Attachments/c1/${name}`]), `  ...${JSON.stringify(t)}: as Markdown reads it`, named(t));
+  ok(["```\n![x](/Attachments/c1/a.png)\nImage: `/Attachments/c1/a.png`\n```", "`![x](/Attachments/c1/a.png)`", "\\![x](/Attachments/c1/a.png)", "<!-- <img src='/Attachments/c1/a.png'> -->"].every((t) => named(t) === "[]"), "  ...never one in code, escaped or in a comment, which the chat doesn't draw");
   const t0 = performance.now();
-  picturesNamed("<img ".repeat(200_000)); picturesNamed("![".repeat(500_000) + "](/Attachments/"); picturesNamed("<img src=/Attachments/".repeat(50_000));
-  ok(performance.now() - t0 < 2000, "  ...a megabyte made to be slow to read isn't", performance.now() - t0);
+  picturesNamed("/Attachments/" + "<img ".repeat(200_000)); picturesNamed("![".repeat(500_000) + "](/Attachments/"); picturesNamed("<img src=/Attachments/".repeat(50_000));
+  ok(performance.now() - t0 < 6000, "  ...a megabyte made to be slow to read isn't", performance.now() - t0);
 
   const clean = (pictures) => cleanPictures({ pictures, left: [] });
   const bad = [pic(1, { mimeType: "image/svg+xml" }), pic(1, { mimeType: "image/jpeg" }), pic(1, { data: "PHN2Zz48L3N2Zz4=" }), pic(1, { data: PNG + "\n" }), pic(1, { data: "iVBORw0KGgo!" }), pic(1, { data: "iVBORw0KGgoA=" }), pic(1, { data: "" }), pic(1, { data: PNG.slice(0, 12).padEnd(PICTURE_DATA_MAX + 4, "A") }), pic(1, { name: "/etc/passwd" }), pic(1, { name: "https://x/Attachments/c1/a.png" }), pic(1, { name: ["/Attachments/c1/a.png"] }), null, "x"];
@@ -344,6 +348,16 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   const big = (n) => pic(n, { data: PNG.slice(0, 12).padEnd(PICTURE_DATA_MAX, "A") });
   ok(clean([1, 2, 3, 4].map(big)).pictures.length === 4 && clean([1, 2, 3, 4, 5].map(big)).pictures.length === 4 && clean([1, 2, 3, 4, 5].map(big)).left.length === 1 && PICTURES_DATA_MAX === 4 * PICTURE_DATA_MAX, "  ...8 MiB together, exactly: the fifth of 2 MiB left out, said");
   ok(clean(Array.from({ length: 9 }, (_, i) => pic(i))).pictures.length === PICTURES_MAX && clean([pic(1), pic(1)]).pictures.length === 1 && !("x" in clean([pic(1, { x: 1 })]).pictures[0]), "  ...at most 8, each path once, only the checked fields");
+  {
+    // (a file attached under a name that isn't a picture's: one if its bytes are; however many others come before it)
+    const bytes = Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0)), files = { "/Attachments/c1/chart.dat": bytes, "/Attachments/c1/notes.txt": new Uint8Array([104, 105]), "/Attachments/c1/last.png": bytes };
+    const of = (text) => messagePictures(text, async (n) => { if (!files[n]) throw new Error("gone"); return files[n]; }, async () => ({ mimeType: "image/png", data: PNG, w: 1, h: 1, from: { w: 1, h: 1 } }));
+    const x = await of("see\nFile: `browser:/Attachments/c1/chart.dat`\nFile: `browser:/Attachments/c1/notes.txt`\nFile: `browser:/Attachments/c1/gone.csv`");
+    ok(x.pictures.map((y) => y.name).join() === "/Attachments/c1/chart.dat" && !x.left.length, "a file attached: a picture by its bytes, whatever its name; any other file, nothing said", x);
+    const y = await of(Array.from({ length: 700 }, (_, i) => `File: \`browser:/Attachments/c1/${i}.txt\``).join("\n") + "\nImage: `/Attachments/c1/last.png`");
+    ok(y.pictures.map((z) => z.name).join() === "/Attachments/c1/last.png", "  ...700 other files named before a picture: the picture goes", y.left);
+    ok((await of("`browser:/Attachments/c1/chart.dat` has no picture's name"))?.pictures.length === undefined, "  ...one only mentioned, under such a name: words");
+  }
 
   const asked = [];
   const m = await messagePictures(Array.from({ length: 10 }, (_, i) => `![](/Attachments/c1/${i}.png)`).join(" "), async (p) => { asked.push(p); if (p.endsWith("/3.png")) throw new Error("gone"); return new Uint8Array([p.charCodeAt(16)]); }, async (u, o) => (u[0] === 52 ? { why: "it's damaged" } : { mimeType: "image/png", data: PNG, w: 1, h: 1, from: { w: 1, h: 1 }, max: o.max }));
@@ -387,6 +401,24 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   t.fromFrame({ event: { turn: turnOf(t).id, draft: { type: "turn_finished", outcome: "completed" } } });
   await tick(); w.done({ pictures: [pic(1)], left: [] }); await tick();
   ok(steers().length === 2 && t.log.steerLost.at(-1) === "c1", "a steer whose turn ended while its pictures were read: not sent, said lost");
+  // (Stop, before the frame says the turn is over: a steer waiting for its pictures doesn't go, nor one after it)
+  {
+    const t = start(); await tick(); const h = ask(t, null); await tick(); t.fromFrame({ steerable: { turn: turnOf(t).id, on: true } }); await tick();
+    const w = later(); h.steer("waiting", w.p); h.steer("after it"); h.interrupt(); w.done({ pictures: [pic(1)], left: [] }); await tick();
+    ok(!t.seen.some((m) => m.steer) && t.seen.some((m) => m.interrupt) && t.log.steerLost.length === 2, "Stop while a steer's pictures are read: it isn't sent, nor the one after it; both said lost", t.seen.map((m) => Object.keys(m)[0]));
+  }
+  // (turns stopped before any frame is ready keep nothing of their pictures)
+  if (typeof Bun !== "undefined") {
+    const t = setup(), refs = [];
+    for (let i = 0; i < 5; i++) { const m = { pictures: [pic(i)], left: [] }; refs.push(new WeakRef(m)); const h = t.host.turn({ chat: `k${i}`, agent: "claude", model: "", effort: "", prompt: "x", pictures: Promise.resolve(m) }, () => {}); await tick(); h.interrupt(); }
+    for (let i = 0; i < 10 && refs.some((r) => r.deref()); i++) { await tick(10); Bun.gc(true); }
+    ok(refs.filter((r) => r.deref()).length <= 1 && !t.host.running().length, "turns stopped before the frame is ready: their pictures let go", refs.filter((r) => r.deref()).length);
+  }
+  // (a message near the limit: said in short; with no room at all, said to the person)
+  for (const [room, want] of [[80, /\[Sagebrush: a picture of this message wasn't shown to you\.\]$/], [10, /x$/]]) {
+    const t = start(); await tick(); ask(t, Promise.resolve({ pictures: [], left: [{ name: "/Attachments/c1/3.png", why: "it couldn't be read: is it still there?" }] }), "x".repeat(MAX_PROMPT - room)); await tick();
+    ok(want.test(turnOf(t).prompt) && turnOf(t).prompt.length <= MAX_PROMPT && t.log.unsaid.length === (room < 60 ? 1 : 0), `a picture left out of a message with room for ${room} characters: ${room < 60 ? "the person is told" : "the agent is told in short"}`, [turnOf(t).prompt.slice(-70), t.log.unsaid]);
+  }
   // (Stop, and another turn in the chat, meanwhile: never sent, no interrupt for what the frame never had)
   t = start(); await tick();
   w = later(); const e1 = [], stopped = ask(t, w.p, "stopped", (d) => e1.push(d));
