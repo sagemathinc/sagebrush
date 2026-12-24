@@ -143,6 +143,12 @@ for (const [row, spec, reason] of [
   f = await fixture([{}, { trash: true }, {}]);
   f.manifest.files.push(f.log.records[1]);
   check((await f.read(false)).notices, [f.names[1] + ": manifest file missing"], "a missing file the export lists");
+  for (const [what, data] of [["path", { path: "copy.ipynb" }], ["project", { project_id: "other" }]]) {
+    f = await fixture([{}, { trash: true }, {}, { base: [1], writer: other, data }]);
+    check((await f.read(false)).notices, [gone(f, 2)], "another notebook's base stands for nothing here: " + what);
+    f = await fixture([{}, {}, {}, { writer: other, trash: true }, { writer: other, data }]);
+    check((await f.read(false)).notices, [], "another notebook's file has no gap here: " + what);
+  }
 }
 {
   const f = await fixture([{ trash: true }, { trash: true }, { base: [0, 1] }, {}]);

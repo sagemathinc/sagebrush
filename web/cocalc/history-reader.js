@@ -366,12 +366,15 @@ export async function readExport(files, { incomplete = false } = {}) {
   // (without the host's records nothing above tells of a file that is gone, as after the project is restored from a
   //  backup: each file names the digest of the one before it, #13493)
   if (!host && !incomplete) {
-    const known = new Set([...listed.values()].map((e) => e.sha256));
-    for (const { digest, base, segment } of newest) {
+    // (another notebook's file, copied in say, neither stands for one of this notebook's nor has a gap of its own here)
+    const foreign = new Set(newest.filter(({ segment: g }) => g && (g.project_id !== manifest.project_id || g.path !== manifest.path)));
+    const known = new Set([...listed].filter(([name]) => !foreign.has(actual.get(name))).map(([, e]) => e.sha256));
+    const own = newest.filter((file) => !foreign.has(file));
+    for (const { digest, base, segment } of own) {
       known.add(digest);
       if (base) for (const d of segment?.replaces ?? []) known.add(d);
     }
-    for (const { name, open, segment } of newest) {
+    for (const { name, open, segment } of own) {
       if (!open && segment?.prev && !known.has(segment.prev))
         notices.push(name + ": the history file before this one is missing or was changed (a project restored from a backup can lack some)");
     }
