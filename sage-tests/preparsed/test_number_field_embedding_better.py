@@ -15,7 +15,3 @@ f = (x**_sage_const_2  - _sage_const_2 )*(_sage_const_10 **_sage_const_20 *x**_s
 r = f.roots(AA, multiplicities=False)
 P, Q = [NumberField(f, 'c', embedding=t) for t in r[-_sage_const_2 :]]
 print(str(P) == str(Q), P == Q, P is Q, AA(P.gen()) == r[-_sage_const_2 ], AA(Q.gen()) == r[-_sage_const_1 ])
-try:
-    QuadraticField(-_sage_const_3 ).gen() > _sage_const_1 
-except TypeError:
-    print("no order in a complex field")

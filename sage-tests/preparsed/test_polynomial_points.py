@@ -1,5 +1,5 @@
 # Generated from ../test_polynomial_points.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_100 = Integer(100); _sage_const_9 = Integer(9); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_27 = Integer(27); _sage_const_81 = Integer(81); _sage_const_0p1 = RealNumber('0.1'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_1e4 = RealNumber('1e4'); _sage_const_1en10 = RealNumber('1e-10'); _sage_const_3p14159 = RealNumber('3.14159')# The value a polynomial is called at, what converts into a polynomial ring or a finite field, and NumPy
+_sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_100 = Integer(100); _sage_const_9 = Integer(9); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_27 = Integer(27); _sage_const_81 = Integer(81)# The value a polynomial is called at, what converts into a polynomial ring or a finite field, and NumPy
 # floats as rationals. Sage 10.10. (#12857, #10674, #11349, #12848)
 def p(n, *fs):
     out = []
