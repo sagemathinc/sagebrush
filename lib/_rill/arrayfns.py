@@ -216,8 +216,9 @@ def _check_formals(f, n, extra, what):
     of its own."""
     if isinstance(f, RClosure):
         names = [name for name, _ in f.definition.args[0][1].items]
-        tags = tuple(k for k, _ in extra if k)
-        if "..." not in names and sum(not tags or not name.startswith(tags) for name in names) < n:
+        tags = {k for k, _ in extra if k}
+        partly = tuple(tags.difference(names))
+        if "..." not in names and sum(name not in tags and not name.startswith(partly) for name in names) < n:
             raise NotSupported("%s with a function that takes too few arguments" % what)
 
 

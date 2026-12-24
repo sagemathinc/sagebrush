@@ -220,23 +220,34 @@ def _stream(v):
     raise RError("'arg' should be one of \u201coutput\u201d, \u201cmessage\u201d", PLAIN)
 
 
-def _calls_of(sess, f):
-    """The names of the functions that f, a function of the program's, calls: in its defaults and its body, and in
-    those of the program's own functions it calls."""
-    names, seen, todo = set(), set(), [f.definition]
+def _used_by(sess, f):
+    """The names that f, a function of the program's, uses in its defaults and its body, and those that the program's
+    own functions among them use: as a call, a value (lapply(x, print)) or a string (do.call("print", ...))."""
+    names, seen, todo = set(), set(), [(f.definition, f.enclosing)]
+
+    def used(name, frame):
+        if name in names:
+            return
+        names.add(name)
+        while frame is not None and name not in frame.bindings:
+            frame = frame.parent
+        g = (sess.globals if frame is None else frame.bindings).get(name)
+        if isinstance(g, RClosure) and id(g) not in seen:
+            seen.add(id(g))
+            todo.append((g.definition, g.enclosing))
     while todo:
-        e = todo.pop()
-        if isinstance(e, Formals):
-            todo += [v for _, v in e.items]
+        e, frame = todo.pop()
+        if isinstance(e, Sym):
+            used(e.name, frame)
+        elif isinstance(e, Formals):
+            todo += [(v, frame) for _, v in e.items]
         elif isinstance(e, Lang):
-            if isinstance(e.fn, Sym) and e.fn.name not in names:
-                names.add(e.fn.name)
-                called = sess.globals.get(e.fn.name)
-                if isinstance(called, RClosure) and id(called.definition) not in seen:
-                    seen.add(id(called.definition))
-                    todo.append(called.definition)
-            todo.append(e.fn)
-            todo += [v for _, v in e.args]
+            parts = [v for _, v in e.args]
+            if isinstance(e.fn, Sym) and e.fn.name in ("$", "@"):
+                parts = parts[:1]  # (the other is a field's name)
+            todo += [(v, frame) for v in [e.fn] + parts]
+        elif isinstance(e, RVector) and e.type == "character" and len(e.data) == 1 and e.data[0]:
+            used(e.data[0], frame)
     return names
 
 
@@ -286,11 +297,11 @@ def _check_calls(sess, own, c):
         return
     if not f.definition.args[0][1].items:
         raise NotSupported("capture.output() of a value whose print method takes no arguments")
-    names = _calls_of(sess, f)
+    names = _used_by(sess, f)
     for name in sorted(names):
         if name in _CALLER or name.startswith("sys.") and name[4:] in _SYS:
             raise NotSupported("capture.output() of a value whose print method uses %s()" % name)
-    basic = next((b for b in _BASIC if b in own), None)
+    basic = next((b for b in _BASIC + ("noquote", "rle", "proc_time") if b in own), None)
     if basic and not names.isdisjoint(("print", "NextMethod")):
         raise NotSupported("capture.output() of a value whose print method may call the program's own print.%s()"
                            % basic)

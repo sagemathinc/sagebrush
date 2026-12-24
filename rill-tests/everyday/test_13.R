@@ -91,3 +91,13 @@ print.zz <- function(x, ...) h(x); h <- function(x) if (length(x) > 1) h(x[-1]) 
 rapply(list(expression(a), 1), function(x) "k", how = "list")
 #-- rapply-extra-partial
 rapply(list(1), function(x, yy) x + yy, y = 5)
+#-- captured-own-method-lapply-print
+print.numeric <- function(x, ...) cat("num\n"); print.zz <- function(x, ...) invisible(lapply(unclass(x), print)); capture.output(structure(list(1, 2), class = "zz"))
+#-- captured-own-method-next-noquote
+print.noquote <- function(x, ...) cat("mine\n"); print.zz <- function(x, ...) NextMethod(); capture.output(structure(list(noquote("a")), class = "zz"))
+#-- captured-own-method-prints-parts
+print.zz <- function(x, ...) invisible(lapply(unclass(x), print)); capture.output(structure(list(1, "a"), class = "zz"))
+#-- rapply-extra-exact-begins-another
+rapply(list(1), function(n, name) paste(n, name), n = 5)
+#-- kronecker-extra-exact-begins-another
+kronecker(1:2, 3, function(k, key, y) k + key * y, k = 5)

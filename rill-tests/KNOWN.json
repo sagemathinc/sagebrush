@@ -1634,6 +1634,16 @@
    "class": "not-implemented",
    "reason": "rapply() of an expression is refused; of a list it is there (A3: apply)",
    "sha256": "1c9a3d590f1c86c04435f539a051317604ae1e8304640590bc4f3012696380cc"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-lapply-print": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "4328e89122bcc2ee57a7916f12b2000a0d711f895abc7cd245aef10a0d094a99"
+  },
+  "rill-tests/everyday/test_13.R#captured-own-method-next-noquote": {
+   "class": "not-implemented",
+   "reason": "capture.output() prints a value by a print method other than the prompt's where the program has one for its type or class, or one that asks for its caller: refused there (A3: conditions)",
+   "sha256": "16a39752205bfa35ecadbfd475d73456859690f31cbd21df216887f40fd9d4e5"
   }
  },
  "format": 1
