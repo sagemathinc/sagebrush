@@ -175,7 +175,11 @@ const NP_F32: ScalarTy = { k: "scalar", rep: "f32", box: "np" }, NP_I32: ScalarT
  */
 export function unboxValue(t: Ty, x: any, wide = true): any {
   if (wide && typeof x === "bigint" && tyKey(t) === "int:py") return x;
-  return t.k === "tuple" ? t.els.map((e, i) => unboxValue(e, x[i], wide)) : unbox(tyKey(t), x);
+  if (t.k !== "tuple") return unbox(tyKey(t), x);
+  // (made of nulls first, so that it keeps a NaN's bits)
+  const r: any[] = t.els.map(() => null);
+  t.els.forEach((e, i) => { r[i] = unboxValue(e, x[i], wide); });
+  return r;
 }
 export function unbox(k: string, x: any): any {
   switch (k) {
