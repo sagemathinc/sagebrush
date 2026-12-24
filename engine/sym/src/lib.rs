@@ -12,6 +12,7 @@ pub mod eval;
 pub mod expand;
 pub mod expr;
 pub mod func;
+mod infarith;
 pub mod integrate;
 pub mod interval;
 pub mod domain;

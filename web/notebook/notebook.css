@@ -28,18 +28,20 @@
 .sbnb .cell.markdown .n, .sbnb .cell.raw .n { display: none; }
 .sbnb .cell.raw .runb { display: none; }
 .sbnb .cell.raw .ed { background: repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--muted) 6%, transparent) 6px 7px); }
-.sbnb .cell.queued .n, .sbnb .cell.running .n { color: var(--accent); font-weight: 600; }
+/* (a run's marks, the ring and Stop in place of the prompt, only once it has run a second (.slow, notebook.js
+   watchRunning): a cell rerun many times a second (a Play, a slider) keeps its prompt still, without flashing) */
+.sbnb .cell.queued.slow .n, .sbnb .cell.running.slow .n { color: var(--accent); font-weight: 600; }
 /* the run button: in place of the prompt on the active or hovered cell (as in
    Colab); a spinning ring (and Stop) while it runs */
 .sbnb .cell .runb { position: absolute; top: 4px; right: 8px; width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; visibility: hidden; }
-.sbnb .cell:hover .runb, .sbnb .cell.active .runb, .sbnb .cell.running .runb, .sbnb .cell.queued .runb { visibility: visible; }
+.sbnb .cell:hover .runb, .sbnb .cell.active .runb, .sbnb .cell.running.slow .runb, .sbnb .cell.queued.slow .runb { visibility: visible; }
 /* its caption, under it (clear of the running ring), so it is never an unlabeled icon (William, #1549): Run, Show for
    a Markdown cell being written (its title's "Show the text"), or Stop while the cell runs or waits;
    part of the button (its accessible name stays its aria-label), shown and hidden with it */
 .sbnb .cell .runb::after { content: "Run"; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px; font: 600 9.5px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .sbnb .cell.markdown .runb::after { content: "Show"; }
 .sbnb .cell.running .runb::after, .sbnb .cell.queued .runb::after { content: "Stop"; }
-.sbnb .cell:hover .n, .sbnb .cell.active .n, .sbnb .cell.running .n, .sbnb .cell.queued .n { visibility: hidden; }
+.sbnb .cell:hover .n, .sbnb .cell.active .n, .sbnb .cell.running.slow .n, .sbnb .cell.queued.slow .n { visibility: hidden; }
 /* Leave room beside the prompt for Run and Stop without adding a row to every cell. */
 .sbnb .cell .gutter .n.position { visibility: visible; }
 @media screen {
@@ -50,17 +52,17 @@
 /* one cell's controls at a time: while the mouse is over another cell, the
    active cell's toolbar and run button give way (a running cell keeps its ring) */
 .sbnb .cells:hover .cell.active:not(:hover) .head { visibility: hidden; }
-.sbnb .cells:hover .cell.active:not(:hover):not(.running):not(.queued) .runb { visibility: hidden; }
-.sbnb .cells:hover .cell.active:not(:hover):not(.running):not(.queued) .n { visibility: visible; }
+.sbnb .cells:hover .cell.active:not(:hover):not(.running.slow):not(.queued.slow) .runb { visibility: hidden; }
+.sbnb .cells:hover .cell.active:not(:hover):not(.running.slow):not(.queued.slow) .n { visibility: visible; }
 .sbnb .cell.markdown.rendered .runb { display: none; }
-.sbnb .cell.running .runb::before, .sbnb .cell.queued .runb::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); }
-.sbnb .cell.running .runb::before { animation: sbnb-spin .9s linear infinite; }
+.sbnb .cell.running.slow .runb::before, .sbnb .cell.queued.slow .runb::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); }
+.sbnb .cell.running.slow .runb::before { animation: sbnb-spin .9s linear infinite; }
 /* an output the current interpreter did not compute (after a restart, or loaded): kept, dimmed */
 .sbnb .cell.stale .out, .sbnb .cell.stale .n { opacity: .5; }
 .sbnb .cell.stale .time { font-style: italic; }
-.sbnb .cell.queued .runb::before { border: 2px dashed var(--accent2); }
+.sbnb .cell.queued.slow .runb::before { border: 2px dashed var(--accent2); }
 @keyframes sbnb-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .sbnb .cell.running .runb::before { animation: none; border-color: var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .sbnb .cell.running.slow .runb::before { animation: none; border-color: var(--accent); } }
 .sbnb .cell .body { min-width: 0; }
 /* the cell toolbar, at the top right of the active or hovered cell (as in JupyterLab) */
 .sbnb .cell .head { position: absolute; top: -9px; right: 10px; z-index: 3; display: flex; align-items: center; gap: 1px; padding: 2px; background: var(--cell); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.1); visibility: hidden; font-size: 12px; }
@@ -85,7 +87,7 @@
 /* the editor: a transparent textarea over its syntax-highlighted copy */
 .sbnb .ed { position: relative; background: var(--edbg); border: 1px solid var(--line); border-radius: 4px; }
 .sbnb .cell:has(textarea:focus) .ed { border-color: var(--accent); }
-.sbnb .cell.queued .ed { border-style: dashed; }
+.sbnb .cell.queued.slow .ed { border-style: dashed; }
 .sbnb .ed textarea, .sbnb .ed pre { margin: 0; border: 0; padding: 7px 10px; font: 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sbnb .ed pre { position: absolute; inset: 0; pointer-events: none; color: var(--fg); overflow: hidden; }
 .sbnb .ed textarea { position: relative; display: block; width: 100%; outline: none; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--fg); min-height: 2.6em; }
@@ -105,20 +107,86 @@
 /* (a 2D plot on white in both themes, as the graph view's canvas: its axes and text, currentColor, dark on it;
    William, Oct 27; a 3D plot keeps its own) */
 .sbnb figure.plot:not(.plot3d) > svg { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
+.sbnb .interact .colorpick { display: inline-flex; align-items: stretch; gap: 0; }
+.sbnb .interact .colorpick input[type=text] { width: 9em; border-top-right-radius: 0; border-bottom-right-radius: 0; font-family: ui-monospace, monospace; }
+.sbnb .interact .colorpick .swatch { width: 34px; min-height: 28px; padding: 0; border-radius: 0 6px 6px 0; border-left: 0; }
+.sbnb .interact .colorpick .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sbnb .interact { margin: 8px 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.sbnb .interact .controls .ctl { display: contents; }
+/* boxes (ipywidgets' HBox, VBox, GridBox): a VBox the controls' own two columns (label, control); an HBox its controls
+   side by side, each its label over its control, wrapping when the row is full; a GridBox its grid, its columns as its
+   layout says (else as many 160px ones as fit). A box spans the whole row of the box it is in. */
+.sbnb .interact .controls .box { grid-column: 1 / -1; min-width: 0; }
+.sbnb .interact .controls .box-v { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; align-items: center; }
+.sbnb .interact .controls .box-h { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: flex-start; }
+.sbnb .interact .controls .box-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 10px; align-items: start; }
+.sbnb .interact .controls :is(.box-h, .box-grid) > .ctl { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.sbnb .interact .controls :is(.box-h, .box-grid) > .ctl > label:empty { display: none; }
+.sbnb .interact .controls .ctl.off > * { opacity: .55; }
+.sbnb .interact .controls :is(.box-h, .box-grid) > .box { grid-column: auto; }
+.sbnb .interact .v > .progress:not(.vertical), .sbnb .interact .v > .html { flex: 1 1 auto; min-width: 0; }
+.sbnb .interact .progress { position: relative; height: 14px; border-radius: 7px; background: var(--line, #e3e3e3); overflow: hidden; }
+.sbnb .interact .progress.vertical { height: 120px; width: 14px; display: flex; align-items: flex-end; }
+.sbnb .interact .progress .fill { height: 100%; width: 0; background: var(--accent, #4d6b46); transition: width 80ms linear, height 80ms linear; }
+.sbnb .interact .progress.vertical .fill { width: 100%; height: 0; }
+.sbnb .interact .progress.success .fill { background: #3b8a3b; }
+.sbnb .interact .progress.info .fill { background: #2f7bbf; }
+.sbnb .interact .progress.warning .fill { background: #d48a1a; }
+.sbnb .interact .progress.danger .fill { background: #c0392b; }
 .sbnb .interact .controls { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; align-items: center; font-size: 14px; }
 .sbnb .interact .controls label { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .sbnb .interact .v { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .sbnb .interact input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+/* a range: one track, two handles (two range inputs over each other: only their handles take the pointer) */
+.sbnb .interact .range2 { --thumb: 16px; position: relative; flex: 1; min-width: 80px; height: 22px; cursor: pointer; touch-action: pan-y; }
+.sbnb .interact .range2 .track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 2px; background: var(--line); }
+.sbnb .interact .range2 .fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+.sbnb .interact .range2 input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; min-width: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.sbnb .interact .range2 input[type=range]::-webkit-slider-runnable-track { background: none; border: 0; }
+.sbnb .interact .range2 input[type=range]::-moz-range-track { background: none; border: 0; }
+.sbnb .interact .range2 input[type=range]::-webkit-slider-thumb { pointer-events: none; -webkit-appearance: none; appearance: none; width: var(--thumb); height: var(--thumb); border-radius: 50%; background: var(--accent); border: 2px solid var(--cell, #fff); box-shadow: 0 0 0 1px var(--accent); cursor: pointer; }
+.sbnb .interact .range2 input[type=range]::-moz-range-thumb { pointer-events: none; width: var(--thumb); height: var(--thumb); border-radius: 50%; background: var(--accent); border: 2px solid var(--cell, #fff); box-shadow: 0 0 0 1px var(--accent); cursor: pointer; }
+/* (the focus shown on the handle that has it, not as a box around the whole track) */
+.sbnb .interact .range2 input[type=range]:focus, .sbnb .interact .range2 input[type=range]:focus-visible { outline: none; }
+.sbnb .interact .range2 input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sbnb .interact .range2 input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* (forced colors (Windows high contrast) blank author backgrounds: the track, its fill and the handles drawn in system
+   colors instead, so the range stays one visible bar with two handles) */
+@media (forced-colors: active) {
+  .sbnb .interact .range2 .track, .sbnb .interact .range2 .fill { forced-color-adjust: none; }
+  .sbnb .interact .range2 .track { background: GrayText; }
+  .sbnb .interact .range2 .fill { background: Highlight; }
+  .sbnb .interact .range2 input[type=range] { forced-color-adjust: none; }
+  .sbnb .interact .range2 input[type=range]::-webkit-slider-thumb { background: Highlight; border-color: Canvas; box-shadow: 0 0 0 1px CanvasText; }
+  .sbnb .interact .range2 input[type=range]::-moz-range-thumb { background: Highlight; border-color: Canvas; box-shadow: 0 0 0 1px CanvasText; }
+  .sbnb .interact .range2 input[type=range]:focus-visible::-webkit-slider-thumb { outline-color: CanvasText; }
+  .sbnb .interact .range2 input[type=range]:focus-visible::-moz-range-thumb { outline-color: CanvasText; }
+}
 .sbnb .interact input[type=text] { font: 13px ui-monospace, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--code); color: var(--fg); width: 100%; }
-.sbnb .interact output { font: 13px ui-monospace, Menlo, monospace; min-width: 3.5em; }
+.sbnb .interact output { font: 13px ui-monospace, Menlo, monospace; min-width: 3.5em; white-space: nowrap; }
 .sbnb .interact .seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .sbnb .interact .seg button { padding: 2px 10px; font-size: 13px; }
 .sbnb .interact .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .sbnb .interact .note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .sbnb .interact .iout pre.txt { padding: 6px 0 0; }
 .sbnb .interact .iout figure.plot { margin: 6px 0 0; }
+.sbnb .interact textarea, .sbnb .interact input[type=password], .sbnb .interact input[type=date], .sbnb .interact input[type=time], .sbnb .interact input[type=datetime-local] { font: 13px ui-monospace, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--code); color: var(--fg); }
+.sbnb .interact textarea, .sbnb .interact input[type=password] { width: 100%; }
+.sbnb .interact select[multiple], .sbnb .interact select[size] { min-width: 10em; }
+.sbnb .interact .radios { display: flex; flex-direction: column; gap: 2px; }
+.sbnb .interact .radios label { color: var(--fg); font-family: inherit; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.sbnb .interact button.toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.sbnb .interact .valid.ok { color: #3b8a3b; font-weight: 600; }
+.sbnb .interact .valid.bad { color: #c0392b; }
+.sbnb .interact .media { max-width: 100%; height: auto; }
+.sbnb .interact .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; }
+.sbnb .interact .tags input[type=text] { width: 8em; }
+.sbnb .interact .tag { display: inline-flex; gap: 4px; align-items: center; padding: 1px 4px 1px 8px; border: 1px solid var(--line); border-radius: 10px; font: 13px ui-monospace, Menlo, monospace; }
+.sbnb .interact .tag button { border: 0; background: none; padding: 0 3px; cursor: pointer; color: var(--muted); }
+.sbnb .interact .tag .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .sbnb .interact button.play { padding: 0 8px; font-size: 12px; min-width: 2.2em; }
+/* pause: two bars drawn to the size of the play triangle beside it (a ❚❚ glyph is far larger in most fonts) */
+.sbnb button.pause::before { content: ""; display: inline-block; vertical-align: -1px; width: 2px; height: 9px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; }
 .sbnb .player { display: flex; gap: 10px; align-items: center; margin-top: 4px; max-width: 640px; font-size: 13px; }
 .sbnb .player button { padding: 1px 10px; min-width: 2.6em; }
 .sbnb .player input[type=range] { flex: 1; accent-color: var(--accent); }
