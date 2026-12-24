@@ -8,6 +8,7 @@ import { agentOf, currentOf, dataOf, isSigned, type Kept, type NoteData, notesOf
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
 
+/** (current ones: how many versions there are in all is the copy's limit) */
 export const NOTES_MAX = 6000, AGENT_HOUR = 120;
 export type By = "person" | { conversation: string };
 type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; by: "person"; undoes?: string; undone?: number };
@@ -40,7 +41,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     if (old && old.kind !== kind) return no(`a new version keeps its note's kind (${old.kind})`);
     const dup = cur.find((n) => n.kind === kind && n.id !== replaces && n.description.toLowerCase() === description.toLowerCase());
     if (dup) return no(`that's already kept as ${dup.id}; to change it, write it again with replaces: "${dup.id}"`);
-    if (m.size >= NOTES_MAX) return no(`memory holds ${m.size} notes, its limit`);
+    if (cur.length >= NOTES_MAX) return no(`memory holds ${cur.length} notes, its limit`);
     const t = now();
     if (!person) {
       // (all of this page's agents together: one that is told to flood can't by opening chats)
@@ -99,7 +100,8 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   const importNotes = (list: unknown[], opts: { confirmed?: boolean; entry?: string } = {}) => copy.turn(async () => {
     const refused: { at: number; why: string }[] = [], there = new Map<string, Note[]>(), making = new Map<string, { at: number; own: boolean; make: Parameters<Copy["makeAll"]>[0][number] }>(), confirm = new Map<string, Note>();
     const put = (n: Note) => { const k = lineKey(n), l = there.get(k); if (l) l.push(n); else there.set(k, [n]); };
-    for (const n of all().values()) if (!n.archived && !n.superseded_by) put(n);
+    let held = 0;
+    for (const n of all().values()) if (!n.archived && !n.superseded_by) { put(n); held++; }
     const go = /^import-(\d{13})$/.exec(opts.entry ?? ""), before = go ? Number(go[1]) : 0, t = before && [...all().values()].some((n) => n.imported && n.created === before) ? before : now();
     let same = 0;
     const file: Said = { host: copy.me, name: "the browser page" };
@@ -116,7 +118,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
       const l = there.get(lineKey({ kind, scope: "global", description })) ?? [], twin = l.find((n) => n.description === description && n.body === body);
       if (twin) { same++; const m = making.get(twin.id); if (own && !m && waitsFor(twin)) confirm.set(twin.id, twin); continue; }
       if (l.length) { bad(`there's a note with the same line and other words, ${l[0].id}`); continue; }
-      if (all().size + making.size >= NOTES_MAX) { bad(`memory holds ${all().size + making.size} notes, its limit`); continue; }
+      if (held + making.size >= NOTES_MAX) { bad(`memory holds ${held + making.size} notes, its limit`); continue; }
       const id = newId(t), data: NoteData = { kind, description, body, created: t, imported: true, ...(triggers.length ? { triggers } : {}), ...(name ? { name } : {}), ...(!own ? {} : { author: file, ...(kind === "brief" ? { approved: hashOf(fingerprintOf({ description, body })) } : { confirmed: true }) }) };
       making.set(id, { at, own, make: { kind: "note", of: id, data, by: own ? "person" : {} } });
       put({ id, kind, scope: "global", description, body } as Note);

@@ -393,8 +393,9 @@ export function openMemory(o: MemoryOptions) {
     return r;
   }
 
-  /** (notes for every host and this host's own are counted apart) */
-  function heldIn(scope: string): number { let n = 0; for (const x of notes.values()) if ((x.scope === "global") === (scope === "global")) n++; return n; }
+  /** How many notes there are, as the limit counts them: those put away or replaced don't, until there are very many of
+   *  them too. (Notes for every host and this host's own are counted apart.) */
+  function heldIn(scope: string): number { let n = 0, old = 0; for (const x of notes.values()) if ((x.scope === "global") === (scope === "global")) { if (x.archived || x.superseded_by) old++; else n++; } return Math.max(n, n + old - 3 * NOTES_MAX); }
   /** Notes from a file the person chose. What a file says of who confirmed or approved a note is the person's word only
    *  if they say so as they upload it (`confirmed`, which only the verb gives, for a paired device): else each is kept as
    *  nobody's word yet. Either way it's marked as from a file. One that is there already is skipped (and confirmed, if
