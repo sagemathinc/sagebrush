@@ -153,7 +153,7 @@ try {
   }
   // What's typed in a chat there before the site has said who is signed in, its tab then closed: kept for the account
   // these hosts are of, beside the draft it had; never shown before that is known, nor to anybody else.
-  const box = (T) => T.ev(`document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim()`), early = () => P.ev(`localStorage.getItem("sb-host-early-v1") ?? ""`);
+  const box = (T) => T.ev(`document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|")`), early = () => P.ev(`localStorage.getItem("sb-host-early-v1") ?? ""`);
   const typed = async (text, then = async () => {}) => {
     const T = await B.tab();
     await T.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}&chat=${CHAT}` });
@@ -181,10 +181,10 @@ try {
     await go(`&chat=${CHAT}`);
     answer();
     const all = "words for the lab box|Please check the table|and the figure";
-    ok(await seen(P, `document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim() === ${JSON.stringify(all)}`), "…the same account: after the draft it had, in the order they were typed", await box(P));
+    ok(await seen(P, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === ${JSON.stringify(all)}`), "…the same account: after the draft it had, in the order they were typed", await box(P));
     ok((await early()) === "" && (await left()).drafts.includes("words for the lab box\\n\\nPlease check the table\\n\\nand the figure"), "…its draft from now on, kept once", { early: await early(), drafts: (await left()).drafts });
     await go(`&chat=${CHAT}`);
-    ok(await seen(P, `document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim() === ${JSON.stringify(all)}`), "…and after a reload, once", await box(P));
+    ok(await seen(P, `document.querySelector("#editor").innerText.trim().replace(/\\s*\\n\\s*/g, "|") === ${JSON.stringify(all)}`), "…and after a reload, once", await box(P));
     // (the answer comes with the tab still open; and at another page than the chat's)
     await seed();
     answer = hold();
