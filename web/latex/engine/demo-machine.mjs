@@ -1068,13 +1068,14 @@ export class Machine extends CoreMachine {
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
         // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
-        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before,
+        //  marked so, the renderer's author-year citations; REVTeX's and acmart's numbers, "[1, 2]" for "[Young(2020a), …]",
+        //  are the renderer's too (natOpts); achemso's natbib not marked, as its list, mcite's, isn't read,
         //  and \citealt and the rest undefined there, said so: without the mark they'd have no author, year or number)
         if (!off) {
           this.setS("sb:natbib", "1", true);
-          if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
+          if (cls !== "achemso") natAlts(this, /^revtex/.test(cls) ? REV_ALT : []);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: this.passed("natbib", ["numbers", ...pass].join(",")) });
-          else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });
+          else if (cls !== "achemso") this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });
         }
       }
       // (the class's own commands that number: the matter switches, memoir's secnumdepth by name)
@@ -1140,8 +1141,8 @@ export class Machine extends CoreMachine {
     //  the core's
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
     //  and after it: loaded again, natbib defines nothing)
-    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
-    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"], REV_ALT = ["onlinecite", "textcite"];   // (the last two REVTeX's own)
+    const natAlts = (m, more = []) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, ...more]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); natAlts(this); }
@@ -1280,12 +1281,12 @@ export class Machine extends CoreMachine {
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
     //  \citet*, \citep*, with every author and still linked (not marked); its \citeyear and \citeyearpar have none, and take
     //  a "*" for their key, as LaTeX does. \eqref has none, as in LaTeX)
-    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor"]);
-    const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT]);
+    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor", ...REV_ALT]);
+    const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT, ...REV_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
     //  natbib's loading is asked of it, the package and the classes in one place)
-    const NATBIB_CLASSES = /^(revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso|elsarticle)$/;
+    const NATBIB_CLASSES = /^(revtex4|revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso|elsarticle)$/;
     // (a class option's last setting, key=value with the value's braces taken off ({false}); "key" alone is "true"; null if
     //  not given. Split at the commas outside braces)
     const lastClassOpt = (s, key) => {
@@ -1302,7 +1303,7 @@ export class Machine extends CoreMachine {
       let d = 0; for (let i = 0; i < ts.length; i++) { const x = ts[i]; if (isCs(x)) continue; const c = catOf(x); if (c === CAT.BGROUP) d++; else if (c === CAT.EGROUP && --d === 0 && i < ts.length - 1) return ts; }
       return ts.slice(1, -1);
     };
-    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT]) P.prim((NAT_ALT.includes(nm) ? "sb@" : "") + nm, function (t) {
+    for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref", ...NAT_ALT, ...REV_ALT]) P.prim((NAT_ALT.includes(nm) || REV_ALT.includes(nm) ? "sb@" : "") + nm, function (t) {
       if (DOC_NAMES?.first(this, nm, t)) return;
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);

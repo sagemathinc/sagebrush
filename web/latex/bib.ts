@@ -151,11 +151,11 @@ export { nameParts, titleCase };
 
 /** Strip TeX comments: "%" to the line's end, not "\%". */
 const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, "$1");
-/** The keys a document cites (\cite, \citep, \nocite, ... in its own and its included texts), in order, and whether it
+/** The keys a document cites (\cite, \citep, \nocite, REVTeX's \onlinecite, ... in its own and its included texts), in order, and whether it
  * has \nocite{*}. */
 export function citedKeys(texts: string[]): Cited {
   const keys: string[] = []; let all = false, allAt: number | undefined;
-  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no)?cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
+  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no|online|text)?cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
     for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
   return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
