@@ -63,3 +63,15 @@ g <- function(e) { set.seed(1); tryCatch(e, error = function(e) conditionMessage
 f <- function(...) sample(...)
 h <- function(n, s, r) f(n, s, r)
 g(sample(5, , TRUE)); g(sample.int(5, , TRUE)); g(sample(5, 2, )); g(sample(5, , )); g(f(5, , TRUE)); g(sample(c("a", "b"), , , NULL)); g(h(5)); g(h(5, 2, FALSE))
+#-- sample-text-next-to-a-whole-number-refused
+set.seed(1)
+sample.int("4.9999999999999995559", 5, TRUE)
+#-- sample-size-text-next-to-a-whole-number-refused
+set.seed(1)
+sample.int(5, "4.9999999999999995559")
+#-- sample-own-division-method-refused
+`/.foo` <- function(e1, e2) stop("division")
+tryCatch(sample.int(structure(2e7, class = "foo"), 2), error = function(e) cat(conditionMessage(e), "\n"))
+#-- sample-own-comparison-method-refused
+`<=.foo` <- function(e1, e2) stop("comparison")
+tryCatch(sample.int(2e7, structure(2, class = "foo")), error = function(e) cat(conditionMessage(e), "\n"))

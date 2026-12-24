@@ -1504,6 +1504,26 @@
    "class": "not-implemented",
    "reason": "sample.int() from a state of zeros but one word, set by hand (B)",
    "sha256": "af656a562ad52ff234fdc829d2a957b787b49df2d48a9bb1dd5f7edc1a5a9ae8"
+  },
+  "rill-tests/rng/test_7.R#sample-text-next-to-a-whole-number-refused": {
+   "class": "not-implemented",
+   "reason": "sample.int() of a number in a string this close to a whole number (B)",
+   "sha256": "af447abd7b09e2fa0de7b4ed3cbf2b6caf707a5e28a3cc962135c95828b54e7e"
+  },
+  "rill-tests/rng/test_7.R#sample-size-text-next-to-a-whole-number-refused": {
+   "class": "not-implemented",
+   "reason": "a size in a string this close to a whole number (B)",
+   "sha256": "af447abd7b09e2fa0de7b4ed3cbf2b6caf707a5e28a3cc962135c95828b54e7e"
+  },
+  "rill-tests/rng/test_7.R#sample-own-division-method-refused": {
+   "class": "not-implemented",
+   "reason": "sample.int() with a method for / of the program's own (B)",
+   "sha256": "4a05e99357eab1a7328d06aba9d73f9d5eb42df216b4ae23dbda04041aa64baa"
+  },
+  "rill-tests/rng/test_7.R#sample-own-comparison-method-refused": {
+   "class": "not-implemented",
+   "reason": "sample.int() with a method for <= of the program's own (B)",
+   "sha256": "7b0cd1541e8fd5055bccd39ee6a19cff96d27467830afad0caa884b380737ffb"
   }
  },
  "format": 1
