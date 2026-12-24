@@ -684,6 +684,7 @@ class Session:
         self.last_warnings = []
         self.warnings = []      # (call or None, message), printed after the statement
         self.on_warning = None  # called for each warning first (envs.py _force_quiet)
+        self.on_program = None  # and for each function of the program's, a method found for a value too
         self.write_out = write_out
         self.write_err = write_err
         # (its own two, which top_level() gives back where Stop left another's, capture.output()'s)
@@ -1386,6 +1387,8 @@ class Session:
     def _enter_closure(self, closure, call, konts, recall=None, method=None):
         from .args import match
         from .mem import reserve
+        if self.on_program is not None:
+            self.on_program()
         actuals = self._expand_dots((recall or call).args) if method is None else method.actuals
         definition = closure.definition.args
         formals = definition[0][1].items
