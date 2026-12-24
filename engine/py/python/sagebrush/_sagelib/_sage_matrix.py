@@ -7475,6 +7475,8 @@ class ComplexField_(_ParentMethods):
     _numeric = True
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         from _sage_real import _complex_contains
         return _complex_contains(self, x)
 

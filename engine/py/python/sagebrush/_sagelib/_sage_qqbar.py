@@ -634,6 +634,8 @@ class _AlgebraicField(_ParentMethods):
         return self.gen() if n == 4 else _root_of_unity(n)
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         try:
             self(x)
             return True

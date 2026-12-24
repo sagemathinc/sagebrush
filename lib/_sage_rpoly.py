@@ -708,6 +708,12 @@ class PolynomialInexact:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K, for K's own
+        __contains__."""
+        from _sage_poly import _constant_in
+        return _constant_in(self, K)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 

@@ -197,6 +197,11 @@ class _TowerPolynomial:
     def is_zero(self):
         return not self._c
 
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K, for K's own
+        __contains__."""
+        return _poly._constant_in(self, K)
+
     def is_constant(self):
         return len(self._c) <= 1
 
@@ -329,6 +334,8 @@ class _TowerPolynomial:
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def __eq__(self, other):
+        if isinstance(other, (str, bytes)):
+            return False  # (no number, though the ring reads '2')
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other

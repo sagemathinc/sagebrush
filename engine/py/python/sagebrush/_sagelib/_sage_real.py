@@ -1413,6 +1413,8 @@ class RealField_(_ParentMethods):
         return _to_real(self, x, base)
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         try:
             self(x)
             return True
@@ -4510,6 +4512,8 @@ class ComplexField_(_ParentMethods):
 
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         return _complex_contains(self, x)
 
     def __getitem__(self, names):
@@ -5149,6 +5153,8 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares: C(3) == R(3) as R(3) == C(3))
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
@@ -6581,6 +6587,8 @@ class RealIntervalElement:
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares)
         try:
             o = self._o(o)
         except (TypeError, ValueError):

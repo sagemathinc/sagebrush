@@ -562,6 +562,12 @@ class Polynomial_nf:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K, for K's own
+        __contains__."""
+        from _sage_poly import _constant_in
+        return _constant_in(self, K)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 
@@ -839,6 +845,8 @@ class Polynomial_nf:
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 
     def __eq__(self, b):
+        if isinstance(b, (str, bytes)):
+            return False  # (no number, though the field reads '2')
         if _inexact_number(b):
             return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):

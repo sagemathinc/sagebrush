@@ -590,6 +590,10 @@ class IntegerModRing_(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
+        if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            return False
         try:
             self(x)
             return True
@@ -3064,6 +3068,10 @@ class FiniteField_ext(_ParentMethods):
         return list(self)
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
+        if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            return False
         try:
             self(x)
             return True
@@ -5100,6 +5108,12 @@ class Polynomial_ff:
         return self._c[-1] if self._c else self._ring._base.zero()
 
     lc = leading_coefficient
+
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K, for K's own
+        __contains__."""
+        from _sage_poly import _constant_in
+        return _constant_in(self, K)
 
     def constant_coefficient(self):
         """The constant term.

@@ -281,9 +281,14 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
             return x._is_rational() and (self._field or x.is_integer())
+        if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            # (_gen: that of the number field it is in, none for a rational)
+            return x._gen is None and (self._field or x._q().denominator == 1)
         try:
             return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
         except Exception:
@@ -1344,6 +1349,46 @@ def _polynomial_slice(f, s):
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
+def _constant_in(f, K):
+    """Whether the polynomial f in one variable is a constant that is in the
+    ring K.
+
+    EXAMPLES::
+
+        sage: [QQ['t'](5) in K for K in (QQ, ZZ, RR, CDF, AA, GF(5))], ZZ['t'](7) in GF(5)
+        ([True, True, True, True, True, False], True)
+        sage: QQ['t'].0 in QQ, QQ['t'](1/2) in ZZ, RR['t'](2) in ZZ, GF(5)['t'](2) in GF(5), QQ['s']['t'](2) in QQ
+        (False, False, True, True, True)
+    """
+    if f.degree() > 0:
+        return False
+    return _scalar_in(f[0], f.base_ring(), K)
+
+
+def _scalar_in(c, B, K):
+    """Whether the coefficient c, of the ring B, is in the ring K: one of
+    characteristic 0 is in GF(p) only for B = ZZ, and one of GF(p) is, of the
+    rings of characteristic 0, only in ZZ, as Sage converts."""
+    p, q = B.characteristic(), K.characteristic()
+    if p and q and p % q:
+        return False  # (GF(7) and GF(5))
+    if B is not ZZ and (p == 0) != (q == 0):
+        if K is not ZZ:
+            return False
+        try:
+            ZZ(c)
+            return True
+        except (TypeError, ValueError):
+            return False
+    return c in K
+
+
+# The numbers, by class, that a constant polynomial over ZZ or QQ equals as its coefficient does.
+_VALUES_OF_CONSTANTS = frozenset((
+    "float", "complex", "RealNumber", "_RealLiteral", "RealNumberMP", "RealDoubleElement", "ComplexNumber", "ComplexNumberMP",
+    "ComplexDoubleElement", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "pAdicCappedRelativeElement"))
+
+
 class Polynomial:
     """An element of ZZ[x] or QQ[x].
 
@@ -1541,6 +1586,11 @@ class Polynomial:
             (True, False)
         """
         return bool(self._c) and self._c[-1] == 1
+
+    def _constant_in(self, K):
+        """Whether self is a constant that is in the ring K, for K's own
+        __contains__."""
+        return _constant_in(self, K)
 
     def is_constant(self):
         """Whether the degree is at most 0.
@@ -1884,12 +1934,27 @@ class Polynomial:
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
 
     def __eq__(self, other):
+        """Whether self is other, a polynomial or a number: a constant is
+        the number it is, in the real, complex, algebraic and p-adic fields
+        too.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[]; [R(2) == F(2) for F in (RR, RDF, CC, CDF, AA, QQbar, RIF)]
+            [True, True, True, True, True, True, True]
+            sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
+            (True, False, False, True, False)
+        """
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
             return False
         if o is None:
+            if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
+                return self[0] == other
+            if self._ring._base is ZZ and len(self._c) < 2 and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
+                return self[0] == other
             return NotImplemented
         return self._c == o._c
 

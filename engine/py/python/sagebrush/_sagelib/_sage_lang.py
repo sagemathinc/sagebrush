@@ -1834,6 +1834,8 @@ class _RealField(_ParentMethods):
         return RealNumber(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
+        if hasattr(x, "_constant_in"):
+            return x._constant_in(self)  # (a multivariate polynomial or fraction)
         try:
             float(x)
             return True
