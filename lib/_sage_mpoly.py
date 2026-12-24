@@ -1583,6 +1583,9 @@ def _operands(f, o, strict=False):
         from _sage_frac import _tower
         if _tower(o):
             return None  # (its own arithmetic, in the outer ring)
+        if type(o).__name__ == "Polynomial_nf" and hasattr(o.parent(), "_coefficient_names"):
+            # (over a ring of polynomials with coefficients in Z/6)
+            return (f, R(o)) if R.has_coerce_map_from(o.parent()) else None
         S = _univariate_ring(o)
     if _is_fraction(o):
         if isinstance(o, MFraction):
@@ -2823,12 +2826,9 @@ class MPolynomial:
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 7'
         """
         R = self._ring
-        new = {}
+        new = {R._var_index(k): v for k, v in kwds.items()}
         if fixed:
-            for k, v in fixed.items():
-                new[R._var_index(k, TypeError("keys do not match self's parent"))] = v
-        for k, v in kwds.items():
-            new[R._var_index(k)] = v
+            new.update(_fixed_values(R, fixed))
         # (over the other rings the result is where the values and the coefficients meet, as in Sage)
         F = _nested(R._base)
         own = _ring_kind(R._base) in ("ZZ", "QQ", "mod", "ff", "nf") or F is not None and F[1] and F[0].base_ring() is not _sa().ZZ
@@ -2863,9 +2863,16 @@ class MPolynomial:
                 if R._base is _sa().QQ and S.base_ring().characteristic():
                     _frac_more()._check_values(R._base, [v], "*")
                 if S.base_ring() is _sa().QQ and R.characteristic():
-                    vals[i] = _by_name(R.change_ring(_sa().QQ), v) if not isinstance(v, MPolynomial) else v
-                    vals[i] = (_frac_more()._scaled(vals[i], R._base.one()) or vals[i:])[0]
-            if type(v) is not int and not isinstance(v, MPolynomial) and _univariate_ring(v) is None and any(e[i] for e in self._d):
+                    if any(e[i] and any(k and j != i and isinstance(new.get(j, R.zero()), MPolynomial) and new.get(j, R.zero())._ring is R
+                                        for j, k in enumerate(e)) for e in self._d):
+                        # (a coefficient reduces u + 1/2, but y*(u + 1/2) has no parent)
+                        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (R, _parent_text(v)))
+                    if isinstance(v, MPolynomial):
+                        vals[i] = (_frac_more()._scaled(v, R._base.one()) or (v,))[0]
+                    else:
+                        vals[i] = _sa().PolynomialRing(R._base, v.variable_name())(v.list())
+            if type(v) is not int and not isinstance(v, MPolynomial) and _univariate_ring(v) is None and any(e[i] for e in self._d) and not (
+                    _is_matrix(v) and v.base_ring() is _sa().QQ and _ring_kind(R._base) in ("mod", "ff") and R._base.is_field()):
                 _frac_more()._check_values(R._base, [v], "*")
                 if R._base.characteristic():
                     T = _common_parent(R._base, [v])
@@ -4064,6 +4071,79 @@ def _evaluate_at(f, vals):
         return out
 
 
+def _fixed_values(R, fixed):
+    """The substitutions {variable or its index: value} of f.subs(fixed), by
+    index: the first of two keys for one variable counts, as in Sage."""
+    generic = _ring_kind(R._base) in ("real", "complex")
+    if generic and not isinstance(fixed, dict):
+        # Generic multivariates look up each generator and index
+        # by membership, including in a sequence of coefficients.
+        if type(fixed).__name__ == "NumberFieldElement":
+            fixed = fixed.list()
+        elif (isinstance(fixed, (_F, MPolynomial)) or callable(getattr(fixed, "nrows", None))
+              or _ring_kind(_sa().parent(fixed)) == "complex"):
+            fixed = {}
+        fixed = {i: fixed[i] for i in range(R._n) if i in fixed}
+    mismatch = TypeError("keys do not match self's parent")
+    if isinstance(fixed, MPolynomial) or callable(getattr(fixed, "nrows", None)):
+        raise mismatch
+    new = {}
+    for k, v in fixed.items():
+        if generic and isinstance(k, str):
+            continue
+        i = R._var_index(k, mismatch)
+        if i >= R._n:
+            raise IndexError("list index out of range")
+        if i not in new or generic and isinstance(k, MPolynomial):
+            new[i] = v
+    return new
+
+
+def _is_matrix(x):
+    return callable(getattr(x, "nrows", None)) and callable(getattr(x, "ncols", None))
+
+
+def _with_matrices(f, vals):
+    """The values, some of them matrices, over one ring of coefficients: a
+    matrix has polynomial entries if a variable or a polynomial remains."""
+    from _sage_ffmat import FFMatrix
+    B = f._ring._base
+    used = [i for i in range(len(vals)) if any(e[i] for e in f._d)]
+    for i in used:
+        v = vals[i]
+        P = v.base_ring() if _is_matrix(v) or isinstance(v, MPolynomial) or _univariate_ring(v) is not None else _sa().parent(v)
+        if P is B or type(v) is int:
+            continue
+        if _is_matrix(v) and P is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field():
+            continue  # (1/2 is 3 modulo 5: a coefficient acts on the matrix)
+        if _is_matrix(v) and _ring_kind(P) in ("real", "complex") and _ring_kind(B) in ("real", "complex"):
+            # (polynomial entries use a double field only when both do)
+            from _sage_rpoly import _field, _info
+            (ad, ac, ap), (bd, bc, bp) = _info(P), _info(B)
+            C = _field(ad and bd, ac or bc, min(ap, bp))
+        else:
+            C = _common_base(B, P)
+        if C is None:
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (B, _parent_text(v)))
+        B = C
+    vals = list(vals)
+    S = None
+    for i in used:
+        v = vals[i]
+        if isinstance(v, MPolynomial):
+            S = v._ring if v._ring._base is B else v._ring.change_ring(B)
+            vals[i] = S(v)
+    for i in used:
+        v = vals[i]
+        if _is_matrix(v):
+            v = v if v.base_ring() is B else v.change_ring(B)
+            if S is not None:
+                _admit_conversion(v.nrows() * v.ncols(), S)
+                v = FFMatrix(S, v.rows(), v.ncols())
+            vals[i] = v
+    return vals
+
+
 def _evaluate(f, vals):
     """f(vals): by powers, in the ring the values live in."""
     R = f._ring
@@ -4082,6 +4162,8 @@ def _evaluate(f, vals):
                     if isinstance(v, MPolynomial) or type(v).__name__ == "PolynomialInexact":
                         return v.parent()(0)
                 return _sa().CDF(0)
+    if any(_is_matrix(v) for v in vals):
+        vals = _with_matrices(f, vals)
     pw = [dict() for _ in vals]
 
     def power(i, k):

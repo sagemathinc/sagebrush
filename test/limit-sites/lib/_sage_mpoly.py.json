@@ -85,9 +85,10 @@
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
  },
- "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #1": {
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R, _parent_text(v))) #0": {
   "class": "none",
-  "owner": "Sage polynomials"
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: TypeError: unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
   "class": "none",
@@ -328,26 +329,10 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
- "lib/_sage_mpoly.py :: _evaluate :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage polynomials"
- },
- "lib/_sage_mpoly.py :: _evaluate :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, A)) #0": {
-  "class": "none",
-  "owner": "Sage polynomials"
- },
  "lib/_sage_mpoly.py :: _evaluate_at :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
- },
- "lib/_sage_mpoly.py :: _evaluation_point :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage polynomials"
- },
- "lib/_sage_mpoly.py :: _evaluation_point :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, x.parent())) #0": {
-  "class": "none",
-  "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"factorization over %r in several variables is not implemented\" % (R._base,)) #0": {
   "class": "coverage",
@@ -450,6 +435,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _with_matrices :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, _parent_text(v))) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
  "lib/_sage_mpoly.py :: ideal :: except (TypeError, NotImplementedError): #0": {
   "class": "none",

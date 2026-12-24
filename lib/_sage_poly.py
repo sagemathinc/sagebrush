@@ -2370,6 +2370,8 @@ class Polynomial:
             # reduced)
             import _sage_frac_more
             _sage_frac_more._check_values(self._ring._base, [v])
+            if self._ring._base is QQ and (type(v).__name__ == "MPolynomial" or callable(getattr(v, "nrows", None))) and v.base_ring() is ZZ:
+                v = v.change_ring(QQ)  # (the coefficients may be stored as integers)
             if self._ring._base is QQ and type(v).__name__ == "QuotientElement":
                 # (in ZZ[x]/(f), whose elements meet 1/2 over QQ)
                 import _sage_frac
