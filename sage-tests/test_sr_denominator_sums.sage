@@ -64,3 +64,6 @@ print(matrix(SR, [[1/(-y) + 1/(-2*y), y/((-x + 1/2)*(-2*x - 4)), 1/(4*x - 2/3*y 
 # No factor twice where one entry has a root and another one I.
 for v in [[sqrt(2)/((1 + I)*x + 1), 1/((1 + I)*x + 1)^2], [sqrt(x)/((1 + I)*x + 1), 1/((1 + I)*x + 1)^2], [1/((1 + I)*x + 1)^2, sqrt(3)/((1 + I)*x + 1), 1/(x + I)]]:
     print(matrix(SR, [v]).denominator().expand().degree(x))
+# A quotient inside a quotient: an integer that can be taken out is not left in.
+for v in [[-2/(4/z + 2)], [-2/(2*sqrt(2)/z + 2)], [4/(2*sqrt(2)/z + 2)], [2*I/(4/z + 2)], [2*I/(I/y + 4*I)], [-2/(4*I/z + 2)], [2/(-sqrt(2)/(2*z - 1) - 1) - 6*sqrt(2)/((2*x - 3)*(2*y - 2))]]:
+    print(matrix(SR, [v]).denominator())

@@ -65,3 +65,6 @@ print(matrix(SR, [[_sage_const_1 /(-y) + _sage_const_1 /(-_sage_const_2 *y), y/(
 # No factor twice where one entry has a root and another one I.
 for v in [[sqrt(_sage_const_2 )/((_sage_const_1  + I)*x + _sage_const_1 ), _sage_const_1 /((_sage_const_1  + I)*x + _sage_const_1 )**_sage_const_2 ], [sqrt(x)/((_sage_const_1  + I)*x + _sage_const_1 ), _sage_const_1 /((_sage_const_1  + I)*x + _sage_const_1 )**_sage_const_2 ], [_sage_const_1 /((_sage_const_1  + I)*x + _sage_const_1 )**_sage_const_2 , sqrt(_sage_const_3 )/((_sage_const_1  + I)*x + _sage_const_1 ), _sage_const_1 /(x + I)]]:
     print(matrix(SR, [v]).denominator().expand().degree(x))
+# A quotient inside a quotient: an integer that can be taken out is not left in.
+for v in [[-_sage_const_2 /(_sage_const_4 /z + _sage_const_2 )], [-_sage_const_2 /(_sage_const_2 *sqrt(_sage_const_2 )/z + _sage_const_2 )], [_sage_const_4 /(_sage_const_2 *sqrt(_sage_const_2 )/z + _sage_const_2 )], [_sage_const_2 *I/(_sage_const_4 /z + _sage_const_2 )], [_sage_const_2 *I/(I/y + _sage_const_4 *I)], [-_sage_const_2 /(_sage_const_4 *I/z + _sage_const_2 )], [_sage_const_2 /(-sqrt(_sage_const_2 )/(_sage_const_2 *z - _sage_const_1 ) - _sage_const_1 ) - _sage_const_6 *sqrt(_sage_const_2 )/((_sage_const_2 *x - _sage_const_3 )*(_sage_const_2 *y - _sage_const_2 ))]]:
+    print(matrix(SR, [v]).denominator())

@@ -840,14 +840,11 @@ class _SRFractions:
         return d
 
 
-def _sr_associated(a, b, integral=False, known=None, strict=False):
-    """Whether a/b is a constant in QQ or QQ(I). If integral, one that is
-    rational, or rational times I, is also an integer (times I); if strict,
-    every constant is one with integer parts.
+def _sr_ratio(a, b, known=None):
+    """The rational coefficients of a/b (of 1, and of I) if it is a constant
+    in QQ or QQ(I), else None.
 
     known: (fractions, replace), to use the factors already found there."""
-    if a._s == b._s:
-        return True
     t = fractions = None
     if known is not None:
         t = (a / b).subs(known[1])
@@ -857,10 +854,19 @@ def _sr_associated(a, b, integral=False, known=None, strict=False):
         t = _sr_rational_form(a / b)[0]
         fractions = _SRFractions([t])
     c, powers = fractions.value(t)
-    if powers or not integral:
-        return not powers
-    parts = [q for q in fractions._parts(c) if q]
-    if len(parts) == 2 and not strict:
+    return None if powers else fractions._parts(c)
+
+
+def _sr_associated(a, b, integral=False, known=None, strict=False):
+    """Whether a/b is a constant in QQ or QQ(I). If integral, one that is
+    rational, or rational times I, is also an integer (times I); if strict,
+    every constant is one with integer parts."""
+    if a._s == b._s:
+        return True
+    parts = _sr_ratio(a, b, known)
+    if parts is None or not integral:
+        return parts is not None
+    if len(parts) == 2 and all(parts) and not strict:
         return True
     return all(q.denominator == 1 for q in parts)
 
@@ -898,9 +904,14 @@ def _sr_written_denominator(x, den, roots=False):
         factored = fraction.simplify_rational().factor().denominator()
         if factored._op()[0] == "add" and str(factored).startswith("-"):
             factored = (-factored).expand()  # x - 1, not -x + 1
-        scale = _sr_rational((factored.subs(restore) / den).factor())
-        if scale in (1, -1) or not isinstance(scale, (int, _F)) and _sr_associated(factored.subs(restore), den, integral=True, strict=roots):
+        written = factored.subs(restore)
+        ratio = _sr_ratio(written, den)
+        if ratio in ([1], [-1], [1, 0], [-1, 0]):
             den = factored
+        elif gaussian and _sr_constants(den)[0] and _sr_associated(written, den, integral=True):
+            # (an integer that can be taken out is left out, and I if none is left)
+            if not isinstance(_sr_rational((written / den).factor()), (int, _F)):
+                den = factored
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
