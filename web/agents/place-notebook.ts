@@ -12,7 +12,7 @@ import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
 import { analyzer, reactiveHere } from "./nb-analyzer";
-import { HostKernelWorker, ranMark, runsHere, sameSent, sameText, setRunsHere, stopThere, takeBack, type HostPlace, type Taken } from "./page/host-kernel";
+import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopThere, takeBack, type HostPlace, type Taken } from "./page/host-kernel";
 
 const SITE = new URL("../", import.meta.url);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -123,6 +123,20 @@ export function mountPlaceNotebook(o: {
     chrome.status("");
     chrome.moved();
   };
+  /** The sagebrush program put on the host, as the person asked; then a Run starts a kernel there. */
+  async function install() {
+    const going = () => alive && onHost;
+    try {
+      sayKernel(`Installing the sagebrush program on ${host!.label}…`);
+      await installProgram(host!, (part) => { if (going()) sayKernel(`Installing the sagebrush program on ${host!.label}… ${Math.round(part * 100)}%`); }, going);
+      if (!going()) return;
+      kernelSays = ""; if (!warned) chrome.unwarn();
+      chrome.moved();
+      o.toast(`Installed on ${host!.label}: run the cell again.`, 5000);
+    } catch (e) {
+      if (going()) sayKernel(`The sagebrush program wasn't installed on ${host!.label}: ${String((e as Error)?.message ?? e).slice(0, 300)}.`, [{ label: "Try again", run: () => void install() }, { label: "Run in this browser", run: () => runOn(false) }]);
+    }
+  }
   /** what the host's kernel said last that's still on the warning line */
   let kernelSays = "";
   const sayKernel = (text: string, actions: { label: string; run: () => void }[] = []) => { if (warned || !alive) return; kernelSays = text; chrome.warn(text, actions); };
@@ -258,7 +272,7 @@ export function mountPlaceNotebook(o: {
         const w: HostKernelWorker = new HostKernelWorker({ place: host!, path: o.path, ...(took ? { took } : {}), status: (t) => { if (alive && onHost) chrome.status(t); },
           // (its variables gone with nothing waiting on it: the outputs are stale; with something, restart() says so)
           ended: () => { if (alive && k.worker === w) k.emit("restart"); },
-          say: (t) => sayKernel(t), cannot: (t) => sayKernel(t, [here]) });
+          say: (t) => sayKernel(t), cannot: (t, offer) => sayKernel(t, offer ? [{ label: `Install it (${Math.round(offer.size / 1e6)} MB)`, run: () => void install() }, here] : [here]) });
         took = null;
         return w;
       },

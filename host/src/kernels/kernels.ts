@@ -12,9 +12,9 @@
 //   - What runs is the person's own code as the person's own user. The path's check (files/place.ts) keeps a mistaken
 //     path out of the host's own folder; it doesn't confine the code.
 //   - Requests to the server are made with node:http, straight to 127.0.0.1.
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,6 +23,9 @@ import { agentEnv } from "../agents/turn.ts";
 import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { ownCopy } from "./copy.ts";
+import { notebookProgram, type ProgramOptions } from "./program.ts";
+import { startedAt } from "./started.ts";
 
 export const LIMITS = {
   /** kernels one connection may have, and the host */
@@ -42,7 +45,7 @@ export const LIMITS = {
 };
 
 export type Reason = "not_running" | "exists" | "limit" | "no_program" | "not_a_notebook" | "too_large" | "restarting" | "out_of_order";
-export class KernelError extends Error { constructor(message: string, readonly reason: Reason) { super(message); } }
+export class KernelError extends Error { constructor(message: string, readonly reason: Reason, readonly more?: Record<string, unknown>) { super(message); } }
 
 /** A connection a kernel is with: its id, the device's key, and how to tell it something. */
 export type Page = { id: string; device: string; notify(method: string, params: unknown): boolean };
@@ -71,7 +74,12 @@ type Kernel = {
 
 export const NO_PROGRAM = "Notebooks need the sagebrush program on this host, and it isn't installed. In a terminal on the host, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
 
-/** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush,
+/** What's wrong with SB_SAGEBRUSH, where it's set and can't be read; null: nothing. Installing the program wouldn't help. */
+export function badOverride(env: Record<string, string | undefined> = process.env): string | null {
+  return env.SB_SAGEBRUSH?.trim().startsWith("[") && !sagebrushCommand("", env, () => null) ? `This host was started with SB_SAGEBRUSH=${env.SB_SAGEBRUSH.trim().slice(0, 80)}, which isn't a command or a JSON list of its words. Correct it or take it away, and restart the host.` : null;
+}
+
+/** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush, else the copy this host installed (program.ts),
  *  else sagebrush on the PATH, else where its installer puts it (~/.local/bin: a service's PATH may not have it); null
  *  when there's none. Looked for at each start, so one installed meanwhile is found without a restart. */
 export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir()): string[] | null {
@@ -82,6 +90,8 @@ export function sagebrushCommand(dir: string, env: Record<string, string | undef
   }
   const mine = join(dir, "bin", "sagebrush");
   if (existsSync(mine)) return [mine];
+  const own = ownCopy(dir);
+  if (own) return [own];
   const w = which("sagebrush"), local = join(home, ".local", "bin", "sagebrush");
   return w ? [w] : existsSync(local) ? [local] : null;
 }
@@ -98,20 +108,6 @@ const SERVERS: StateFormat<{ servers: Server[] }> = {
     return f;
   },
 };
-/** When process `pid` started, as this system tells it (with the boot it was in, on Linux); null: no such process, or
- *  the system doesn't say. Two processes with the same id never have the same one. */
-export function startedAt(pid: number): string | null {
-  try {
-    if (process.platform === "linux") {
-      const s = readFileSync(`/proc/${pid}/stat`, "utf8");
-      // (after the name, which may hold spaces and parentheses: the 22nd field, starttime, is the 20th from there)
-      const t = s.slice(s.lastIndexOf(")") + 2).split(" ")[19];
-      return t ? `${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()} ${t}` : null;
-    }
-    const r = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000 });
-    return r.status === 0 ? r.stdout.trim() || null : null;
-  } catch { return null; }
-}
 /** Is the host `by` still running? (`started`: when its process did, and a word of its own, so two in one process differ) */
 const isRunning = (by: { pid: number; started: string }) => { const at = startedAt(by.pid); return at !== null && by.started.startsWith(`${at} `); };
 /** The server and what it started (it leads a process group of its own). */
@@ -136,10 +132,13 @@ export type KernelsOptions = {
   /** why no kernel starts now (an upgrade is about to restart the host), or null */
   paused?: () => string | null;
   limits?: Partial<typeof LIMITS>;
+  /** for tests: another pinned program */
+  program?: Omit<ProgramOptions, "dir" | "log">;
 };
 
 export function openKernels(o: KernelsOptions) {
   const L = { ...LIMITS, ...o.limits }, command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home));
+  const program = notebookProgram({ ...o.program, dir: o.dir, log: o.log });
   const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
   const servers = new Map<number, string>();
   /** why each of the latest ended kernels did, for the device it was of */
@@ -301,7 +300,9 @@ export function openKernels(o: KernelsOptions) {
       if (!statSync(folder).isDirectory()) throw new FsError("its folder isn't a folder", "not_a_folder");
       room(page);
       const cmd = command();
-      if (!cmd) throw new KernelError(NO_PROGRAM, "no_program");
+      const bad = cmd || o.command ? null : badOverride();
+      if (bad) throw new KernelError(bad, "no_program");
+      if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
       // (at the host's limit: the oldest that no page is with makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
       if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
@@ -353,6 +354,12 @@ export function openKernels(o: KernelsOptions) {
     /** kernels that were given something to run, so a restart would lose their variables (release/admin.ts waits for them) */
     holding: () => [...kernels.values()].filter((k) => k.used).length,
     count: () => kernels.size,
+    /** the sagebrush program installed for the person (program.ts): how it goes, begun with `start` */
+    install(start: boolean) {
+      const r = program.install(start);
+      if (!r) throw new KernelError("there's no sagebrush program for this kind of computer to install", "no_program");
+      return r;
+    },
     stopAll(why = "the host stopped") { for (const k of [...kernels.values()]) end(k, why); },
   };
 }

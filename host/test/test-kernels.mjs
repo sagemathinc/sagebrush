@@ -9,7 +9,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
-import { openKernels, sagebrushCommand, startedAt } from "../src/kernels/kernels.ts";
+import { badOverride, openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
+import { startedAt } from "../src/kernels/started.ts";
 import { Place } from "../src/files/place.ts";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
@@ -205,6 +206,11 @@ ok(JSON.parse(readFileSync(state, "utf8")).v === 99, "a newer host's list is lef
 // which program
 const none = () => null;
 ok(JSON.stringify(sagebrushCommand(dir, { SB_SAGEBRUSH: "bun /x/y.cjs" }, none)) === '["bun","/x/y.cjs"]' && JSON.stringify(sagebrushCommand(dir, { SB_SAGEBRUSH: '["/a b/sage"]' }, none)) === '["/a b/sage"]' && sagebrushCommand(dir, { SB_SAGEBRUSH: "[1]" }, none) === null, "SB_SAGEBRUSH: words, or a JSON list");
+{
+  const was = process.env.SB_SAGEBRUSH, says = (v) => { process.env.SB_SAGEBRUSH = v; const X = openKernels({ dir, place, log: () => {} }); try { X.start(quiet, "o", nb); return "started"; } catch (e) { return { m: e.message, r: e.reason, d: e.more }; } finally { X.stopAll(); if (was === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = was; } };
+  const r = says("[]");
+  ok(r.r === "no_program" && /SB_SAGEBRUSH=\[\]/.test(r.m) && !r.d?.offer && badOverride({ SB_SAGEBRUSH: '["x"]' }) === null && badOverride({ SB_SAGEBRUSH: "x y" }) === null && badOverride({}) === null, "one that can't be read: that's said, and no installing offered, which wouldn't help", r);
+}
 ok(sagebrushCommand(dir, {}, none, root) === null && sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush", "else the PATH's, else none");
 mkdirSync(join(root, "h2", ".local", "bin"), { recursive: true }); writeFileSync(join(root, "h2", ".local", "bin", "sagebrush"), "");
 ok(sagebrushCommand(dir, {}, none, join(root, "h2"))?.[0] === join(root, "h2", ".local", "bin", "sagebrush"), "or where its installer puts it, which a service's PATH may not have");

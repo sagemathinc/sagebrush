@@ -6,6 +6,8 @@
 //   kernel.interrupt {id, upTo}  -> {}                 (KeyboardInterrupt in the runs up to `upTo`)
 //   kernel.attach {id, have}     -> {id, n, seq, lost?} (after a dropped connection: the messages after `have` come first)
 //   kernel.stop {id}             -> {stopped}          (by any connection of its device)
+//   kernel.install {start?}      -> {version, size, got, state, error?} (the sagebrush program, where there is none: begun
+//                                                       with start: true, the person's yes; without, how it goes)
 // To the connections a kernel is with, and no other:
 //   kernel.msg {id, n, m}        the interpreter's message, numbered from 1 ({id, n, dropped: bytes}: one too large to send)
 //   kernel.exit {id, why}        it ended, or didn't start
@@ -34,14 +36,14 @@ export function registerKernelVerbs(verbs: VerbTable, kernels: Kernels) {
     }
     return p;
   };
-  const reg = <T extends { id: string }>(name: string, params: (p: Record<string, unknown>) => T, run: (page: Page, p: T) => unknown) =>
+  const reg = <T extends object>(name: string, params: (p: Record<string, unknown>) => T, run: (page: Page, p: T) => unknown) =>
     verbs.register({
       name, peers: ["browser"], params: (raw) => params(obj(raw)),
       handler: (p, ctx) => {
         const page = pageOf(ctx);
         try { return run(page, p); }
         catch (e) {
-          if (e instanceof KernelError) throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason });
+          if (e instanceof KernelError) throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more });
           if (e instanceof FsError || typeof (e as NodeJS.ErrnoException)?.code === "string") { const f = fsError(e); throw new VerbError(ERR.FILE, f.message, { reason: f.reason }); }
           throw e;
         }
@@ -52,4 +54,8 @@ export function registerKernelVerbs(verbs: VerbTable, kernels: Kernels) {
   reg("kernel.interrupt", (p) => ({ id: idOf(p), upTo: int(p, "upTo") }), (page, p) => kernels.interrupt(page, p.id, p.upTo));
   reg("kernel.attach", (p) => ({ id: idOf(p), have: int(p, "have") }), (page, p) => kernels.attach(page, p.id, p.have));
   reg("kernel.stop", (p) => ({ id: idOf(p) }), (page, p) => kernels.stop(page, p.id));
+  reg("kernel.install", (p) => {
+    if (p.start !== undefined && typeof p.start !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "start: true or false");
+    return { start: p.start === true };
+  }, (_page, p) => kernels.install(p.start));
 }

@@ -3,6 +3,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { placeOf, TMP_FILES, TMP_RE } from "../kernels/copy.ts";
 import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, layout, linkVersion } from "./upgrade.ts";
 
 // (a file being written when its host was killed: state-file.ts, admin.ts, upgrade.ts, service.ts)
@@ -19,20 +20,23 @@ const SENSOR_FILE = /^\.?s[0-9a-f]{8}(\.[0-9a-f]{64})?\.json(\.[0-9a-f]{12}\.tmp
 const THREAD_FILE = /^t[0-9a-f]{10}\.json$|^\.t[0-9a-f]{10}\.json\.[0-9a-f]{12}\.tmp$/;
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
-  versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && list(p).every((c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
+  versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
   bin: (n, p) => /^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null,
   state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig")(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
   messages: files("agents.json", "rates.json"),
-  board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && list(p).every((c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
+  board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   watches: files("watches.json", "budget.json"),
-  sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
-  agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
+  sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && every(p, (c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
+  agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
   logs: files("host.log"),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
+/** Is it so for all that's in the folder `p`? Not when it can't be read: what's in there isn't known. (No folder: nothing in it) */
+const every = (p: string, f: (name: string) => boolean) => { try { return readdirSync(p).every(f); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT"; } };
+const readable = (p: string) => every(p, () => true);
 /** The install lock, also before it's put in place, and the claim to remove one left over (service.ts locked): ours says
  *  so, with its process's number, or holds nothing (an older version's; another program's may well be a number alone). */
 const LOCK = /^install\.lock(\.tmp-[0-9a-f]{8}|\.over)?$/;
@@ -59,13 +63,16 @@ function readSmall(p: string, max: number): string {
 }
 const isSocket = (p: string) => { try { return lstatSync(p).isSocket(); } catch { return false; } };
 const isFile = (p: string) => { try { return lstatSync(p).isFile(); } catch { return false; } };
+const isRealFolder = (p: string) => { try { return lstatSync(p).isDirectory(); } catch { return false; } };
 const isFolder = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** What in `dir` is the host's (paths; a folder of its own once, unless something else is in it), and what isn't. */
 export function ownEntries(dir: string): { own: string[]; other: string[] } {
   const own: string[] = [], other: string[] = [];
+  if (!readable(dir)) return { own, other: [dir] };
   for (const n of list(dir).sort()) {
     const p = join(dir, n), mine = Object.hasOwn(FOLDERS, n) && isFolder(p) ? FOLDERS[n] : null;
     if (!mine) { ((TOP_FILES.test(n) || TMP.test(n)) && isFile(p) ? own : other).push(p); continue; }
+    if (!readable(p)) { other.push(p); continue; }
     const inside = list(p).sort().map((c) => join(p, c)), theirs = inside.filter((c) => !mine(basename(c), c) && !(TMP.test(basename(c)) && isFile(c)));
     if (!theirs.length) own.push(p); else { own.push(...inside.filter((c) => !theirs.includes(c))); other.push(...theirs); }
   }
@@ -86,11 +93,11 @@ function onlyUnfinished(dir: string): boolean {
     state: placed ? /^relay-token$/ : /^$/,
     ...(placed ? { logs: /^$/, bin: /^(current|previous)\.tmp-[0-9a-f]+$/ } : {}),
   };
-  return list(dir).every((n) => {
+  return every(dir, (n) => {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
-    if (n === "versions" && isFolder(p)) return list(p).every((v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" || isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
+    if (n === "versions" && isFolder(p)) return every(p, (v) => FOLDERS.versions(v, join(p, v)));
+    if (Object.hasOwn(may, n) && isFolder(p)) return every(p, (c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" || isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
     return placed && isFile(p) && (n === "config.json" || TMP.test(n));
   });
 }
@@ -117,6 +124,6 @@ export function folderProblem(dir: string, real: string, home = homedir()): stri
     return `${p} is a link, and leads to ${to}: installing here would change what's there. Make it a folder of its own, or give the host another folder (--dir)`;
   }
   if (isHostFolder(dir) || onlyUnfinished(dir)) return null;
-  const { own, other: theirs } = ownEntries(dir), other = [...theirs, ...own].map((p) => p.slice(dir.length + 1)).filter((n) => !NOTHING.test(n));
+  const { own, other: theirs } = ownEntries(dir), other = [...theirs, ...own].map((p) => p.slice(dir.length + 1) || "files that can't be read").filter((n) => !NOTHING.test(n));
   return other.length ? `${dir} isn't empty, and isn't a sagebrush-host's folder (it has ${other.slice(0, 3).join(", ")}${other.length > 3 ? ", …" : ""}). Give the host a new or empty folder of its own (--dir)` : null;
 }
