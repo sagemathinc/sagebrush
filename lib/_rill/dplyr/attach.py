@@ -376,6 +376,27 @@ def _reads_dot(e):
     return _reads_dot(e.fn) or any(_reads_dot(a) for _, a in e.args)
 
 
+class _Inside(Lang):
+    """The call of a pipe that isn't its chain's last: a return() there has no function to leave (dplyr 1.2.1:
+    3 %>% return() is 3, and 3 %>% return() %>% sum(1) an error)."""
+    __slots__ = ()
+
+
+def _returns(rhs):
+    return isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "return"
+
+
+def _inside_chain(lhs):
+    """lhs, a pipe's, with its own return() marked if it is a pipe itself."""
+    if isinstance(lhs, Lang) and _inner_pipe(lhs):
+        name, rhs = lhs.args[1]
+        if isinstance(rhs, Sym) and rhs.name == "return":
+            rhs = Lang(rhs, [])
+        if _returns(rhs):
+            return Lang(lhs.fn, [lhs.args[0], (name, _Inside(rhs.fn, rhs.args))])
+    return lhs
+
+
 @_unevaluated
 def pipe(sess, call, args):
     """lhs %>% rhs: rhs called with `.` as its first argument, unless one of its arguments is a `.`, in an environment
@@ -394,8 +415,14 @@ def pipe(sess, call, args):
     # (among the data there: x <- 1; with(list(x = 2), x %>% c(., .)) is 2 2)
     data = sess._data() if sess.scopes or sess.data_columns is not None else None
     if not any(isinstance(a, Sym) and a.name == "." for _, a in rhs.args):
-        rhs = Lang(rhs.fn, [(None, Sym(".")), *rhs.args])
-    if _outside(sess, rhs):
+        rhs = type(rhs)(rhs.fn, [(None, Sym(".")), *rhs.args])
+    lhs = _inside_chain(lhs)
+    if _returns(rhs) and not isinstance(rhs, _Inside):
+        # (it leaves the pipe alone, dplyr 1.2.1: h <- function(x) { x %>% return(); 9 } gives 9)
+        if len(rhs.args) != 1:
+            raise NotSupported("%>% return() with an argument of its own")
+        rhs = rhs.args[0][1]
+    if isinstance(rhs, Lang) and _outside(sess, rhs):
         dot = Dot(Piped(lhs), sess.frame, data)
         step = Lang(_dot_replaced(rhs.fn, dot), [(n, _dot_replaced(a, dot)) for n, a in rhs.args])
     else:
