@@ -83,6 +83,33 @@ window.run = async () => {
     out.input = { untrusted: rec.untrusted, edits: rec.ev.filter(([, type]) => !["focus", "blur", "cursor"].includes(type)).map((e) => e.slice(1)) };
     st.close(); nb.destroy(); root.remove();
   }
+  // (#16224 #14045 #16227: a Markdown block split and joined, and a cell copied and pasted, while the history still opens)
+  {
+    const path = "keys.ipynb", root = document.body.appendChild(document.createElement("div"));
+    const cells = [{ id: "m1", type: "markdown", code: "abcXY" }, { id: "c1", type: "code", code: "x = 1" }];
+    const st = new CocalcProjectStore({ ...fakeSession({ files: { [path]: IP.toIpynb({ name: "keys", mode: "python", cells }) } }), path, writes: true });
+    const nb = createNotebook(root, { kernel: k, reactive: false });
+    await nb.attach(st);
+    let open;
+    st.attachHistory(new Promise((r) => { open = r; }), root);
+    const [md, code] = nb.cells(), key = (el, key) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    key(md.el, "Enter"); await sleep(20);
+    md.blocks.focus("end");
+    key(md.blocks.field, "Enter");
+    const split = md.ta.value;
+    key(md.blocks.field, "Backspace");
+    out.keys = { split, joined: md.ta.value };
+    key(code.el, "c"); key(code.el, "v");
+    out.keys.cells = nb.cells().map((c) => c.ta.value);
+    out.keys.pasted = nb.cells()[2].id;
+    const h = await new H.NotebookHistory(new MemoryPatchStore()).init();
+    out.keys.early = [!!st.recorder, !!st.inputJournal];
+    open(h); await sleep(20);
+    await st.recorder.seal();
+    out.keys.edits = h.patches().filter((p) => p.meta?.input).flatMap((p) => p.meta.rec.ev)
+      .filter(([, type]) => !["focus", "blur", "cursor", "hidden", "visible"].includes(type)).map((e) => e.slice(1));
+    st.close(); nb.destroy(); root.remove();
+  }
   // (a revert's replace: one "change", with the replaced document)
   {
     const t = await make("replace", "x = 1");

@@ -262,14 +262,16 @@ export class Chats {
     return { model: m ? modelOf(m) : undefined, effort: m?.effort };
   }
 
-  /** A new conversation, on `agent`. */
-  create(agent: ChatAgent, title = ""): ChatMeta {
+  /** A new conversation, on `agent`. `key`: its maker's own name for it: asked again with the same one (its answer was
+   *  lost on the way), it's the one already made. */
+  create(agent: ChatAgent, title = "", key?: string): ChatMeta {
+    if (key) for (const l of this.logs.values()) if (l.meta.key === key) return shown(l.meta);
     if (agent === "open" && !this.openModels) throw new Error("this host has no open models");
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
     let id: string;
     do id = b32lower(randomBytes(10)).slice(0, 16); while (this.logs.has(id) || existsSync(join(this.o.dir, id)));
     const now = Date.now();
-    const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false };
+    const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
     this.o.onList?.();
     return shown(meta);
@@ -315,7 +317,7 @@ export class Chats {
     const claudeName = claude && !!c.model && !!claudeLine(c.model);
     for (const k of ["model", "effort"] as const) {
       if (k === "model" && claudeName) continue;
-      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: letters, digits and . _ : / - only, at most 64`);
+      if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: a letter or digit first, then letters, digits and . _ : / - only, at most 64`);
     }
     if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");

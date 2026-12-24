@@ -1,53 +1,5 @@
 {
   "cases": {
-    "PLOT-hist-artists-0": {
-      "observed": {
-        "error": {
-          "class": "TypeError",
-          "message": "'_Artist' object is not iterable",
-          "phase": "expression"
-        },
-        "id": "PLOT-hist-artists-0",
-        "warnings": []
-      },
-      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
-    },
-    "PLOT-hist-artists-1": {
-      "observed": {
-        "error": {
-          "class": "TypeError",
-          "message": "'_Artist' object is not iterable",
-          "phase": "expression"
-        },
-        "id": "PLOT-hist-artists-1",
-        "warnings": []
-      },
-      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
-    },
-    "PLOT-hist-artists-2": {
-      "observed": {
-        "error": {
-          "class": "TypeError",
-          "message": "'_Artist' object is not iterable",
-          "phase": "expression"
-        },
-        "id": "PLOT-hist-artists-2",
-        "warnings": []
-      },
-      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
-    },
-    "PLOT-hist-artists-3": {
-      "observed": {
-        "error": {
-          "class": "TypeError",
-          "message": "'_Artist' object is not iterable",
-          "phase": "expression"
-        },
-        "id": "PLOT-hist-artists-3",
-        "warnings": []
-      },
-      "reason": "Public artist API TypeError: '_Artist' object is not iterable"
-    },
     "PLOT-scatter-0": {
       "observed": {
         "axis_limits": [

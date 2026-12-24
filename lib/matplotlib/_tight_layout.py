@@ -350,9 +350,8 @@ def _layout_input(ax, dpi):
     box = (p.x0 * W * dpi, p.y0 * H * dpi, p.x1 * W * dpi, p.y1 * H * dpi)
     o, sizes = ax._opts, ax._style["_sizes"]
     # (each axis's own sizes, as set_xlabel, set_ylabel and tick_params(axis=) give them; else the defaults)
-    xtick, ytick = (_pt(o.get("_%stick_size" % a, sizes["tick_size"])) for a in ("x", "y"))
-    xlabel, ylabel = (_pt(o.get("_%slabel_size" % a, sizes["label_size"])) for a in ("x", "y"))
-    title = o.get("title")
+    xtick, ytick = (_pt(o.get(a + "tick_size", sizes.get(a + "tick_size", sizes["tick_size"]))) for a in ("x", "y"))
+    xlabel, ylabel = (_pt(o.get(a + "label_size", sizes["label_size"])) for a in ("x", "y"))
     # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
     twin = ax.__dict__.get("_twin_host") is not None
     # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
@@ -386,15 +385,14 @@ def _layout_input(ax, dpi):
         ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
-        titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
+        titles=[(t[1], t[0], _pt(t[2])) for t in ax._titles_drawn()],
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 
 
 def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     """matplotlib's Figure.tight_layout (get_tight_layout_figure, then subplots_adjust): for the Axes on the
     figure's grid of subplots. Axes added at a position of their own (add_axes) aren't laid out, with matplotlib's
-    warning. A figure whose Axes come from a GridSpec, or with colorbars, keeps its subplot parameters (tight_layout
-    isn't computed for those here)."""
+    warning. A figure with colorbars keeps its subplot parameters (tight_layout isn't computed for those here)."""
     import warnings
     from matplotlib import rcParams
     from matplotlib._axes_geometry import _uses_grid, _cell
@@ -405,9 +403,11 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     # measured, as matplotlib's, and then it is put back in the cell)
     grid = [ax for ax in axes if _uses_grid(ax, bounds=False)]
     others = [ax for ax in axes if not _uses_grid(ax, bounds=False)]
-    if any(getattr(ax, "_bounds", None) is None for ax in others):
-        return  # (a GridSpec's Axes)
-    if others:
+    # (a grid with subplot parameters of its own isn't moved by the figure's, as matplotlib's)
+    own = [ax for ax in grid if getattr(ax, "_spec", None) is not None
+           and ax._spec.get_topmost_subplotspec().get_gridspec().locally_modified_subplot_params()]
+    grid = [ax for ax in grid if ax not in own]
+    if others or own:
         warnings.warn("This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.",
                       UserWarning, stacklevel=3)
     if not grid:
@@ -415,23 +415,28 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     for ax in fig.axes:
         ax._apply_aspect()
     dpi = fig.dpi
-    shapes = {ax._grid for ax in grid}
+    specs = {ax: ax._spec.get_topmost_subplotspec() for ax in grid if getattr(ax, "_spec", None) is not None}
+    shapes = {specs[ax].get_gridspec().get_geometry() if ax in specs else ax._grid for ax in grid}
     rows = max(r for r, _ in shapes)
     cols = max(c for _, c in shapes)
     cells = {}
     for ax in grid:
-        nr, nc = ax._grid
+        spec = specs.get(ax)
+        nr, nc = ax._grid if spec is None else spec.get_gridspec().get_geometry()
         if rows % nr or cols % nc:
             warnings.warn("tight_layout not applied: number of %s in subplot specifications must be multiples of one "
                           "another." % ("rows" if rows % nr else "columns"), UserWarning, stacklevel=3)
             return
-        x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
-        r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
-        key = (nr, nc, r0, c0)
+        if spec is None:
+            x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
+            r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
+            r1, c1, key = r0 + 1, c0 + 1, (nr, nc, r0, c0)
+        else:
+            r0, r1, c0, c1, key = spec.rowspan[0], spec.rowspan[-1] + 1, spec.colspan[0], spec.colspan[-1] + 1, spec
         dr, dc = rows // nr, cols // nc
         if key not in cells:
-            cb = _cell(ax, bounds=False)
-            cells[key] = [(r0 * dr, (r0 + 1) * dr), (c0 * dc, (c0 + 1) * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
+            cb = _cell(ax, bounds=False) if spec is None else spec.get_position(fig)
+            cells[key] = [(r0 * dr, r1 * dr), (c0 * dc, c1 * dc), (cb.x0, cb.y0, cb.x1, cb.y1), []]
         if ax.get_visible():  # (an Axes not visible takes no room, as matplotlib's)
             cells[key][3].append(axes_tight_bbox(_layout_input(ax, dpi), dpi))
     cells = [(rs, cs, ab, _union(tbs)) for rs, cs, ab, tbs in cells.values() if tbs]

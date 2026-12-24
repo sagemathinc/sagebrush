@@ -720,10 +720,10 @@ def _is_mirror(a, b):
     return a._s[:1] == b._s[:1] == "R" and _hash_form(a._s) == _hash_form(_rel_mirror(b)._s)
 
 
-def _same_assumption(r, a):
-    """Whether the assumption r is the relation a, read from either side:
-    assume(2 < x) is assume(x > 2), and forget(x > 2) forgets it.  Not by the
-    printed text: RR(2) and RR(2) + 2^(-51) print alike."""
+def _same_relation(r, a):
+    """Whether the assumption r is the relation a, read from either side, so
+    that a is true: assume(2 < x) is x > 2.  Not by the printed text: RR(2)
+    and RR(2) + 2^(-51) print alike.  (assume and forget: _same_assumption.)"""
     return isinstance(r, Expression) and isinstance(a, Expression) and (
         _hash_form(r._s) == _hash_form(a._s) or _is_mirror(r, a))
 
@@ -1322,7 +1322,7 @@ class Expression:
             if (a - b).variables():
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
-                        if _same_assumption(r, self):
+                        if _same_relation(r, self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
                     # (the interval bounds first; then a positive multiple of one assumption, in one variable
@@ -4654,6 +4654,110 @@ def _implied_bounds(kind, d):
     return None
 
 
+def _inexact_parts(s):
+    """(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare."""
+    def dyadic(t):
+        m, _, e = t.partition("p")
+        e = int(e or 0)
+        if abs(e) > 20000:
+            raise OverflowError
+        return _Fraction(int(m, 16)) * _Fraction(2) ** e
+
+    def double(h):
+        import struct
+        return _Fraction(struct.unpack(">d", bytes.fromhex(h.zfill(16)))[0])
+    t = s[1:-1]
+    try:
+        if s[0] in "fd":
+            return 53, double(t), _Fraction(0)
+        if s[0] == "g":
+            re, im = t.split(",")
+            return 53, double(re), double(im)
+        re, _, im = t.partition("|")
+        p, _, v = re.partition(":")
+        return int(p), dyadic(v), dyadic(im.partition(":")[2]) if im else _Fraction(0)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _to_precision(v, p):
+    """The dyadic fraction v rounded to p bits, half to even."""
+    m = abs(v.numerator)
+    k = m.bit_length() - p
+    if k <= 0:
+        return v
+    q, r = divmod(m, 1 << k)
+    h = 1 << (k - 1)
+    if r > h or (r == h and q & 1):
+        q += 1
+    return _Fraction((q << k) * (1 if v > 0 else -1), v.denominator)
+
+
+def _same_number(a, b):
+    """Whether two serialized numbers are one in an assumption: 1 and 1.0
+    are, 1/2 and 0.5 aren't, two inexact ones are if they agree at the lower
+    precision (measured in Sage 10.10)."""
+    if a[0] == "n" and b[0] == "n":
+        return a == b
+    if b[0] == "n":
+        a, b = b, a
+    y = _inexact_parts(b)
+    if y is None:
+        return False
+    if a[0] == "n":
+        n, _, d = a[1:-1].partition("/")
+        return d in ("", "1") and y[1:] == (int(n), 0)
+    x = _inexact_parts(a)
+    if x is None:
+        return False
+    p = min(x[0], y[0])
+    return all(_to_precision(u, p) == _to_precision(v, p) for u, v in zip(x[1:], y[1:]))
+
+
+def _same_side(a, b):
+    """Whether two serialized expressions are equal term by term, their numbers by _same_number."""
+    if a == b:
+        return True
+    p, q = _call("operator", a), _call("operator", b)
+    numbers = ("rational", "float", "mp")
+    if p[0] in numbers and q[0] in numbers:
+        return _same_number(a, b)
+    if p[0] != q[0] or len(p) != len(q) or len(p) == 1:
+        return False
+    if p[0] not in ("add", "mul"):
+        return all(map(_same_side, p[1:], q[1:]))
+    rest = list(q[1:])
+    for u in p[1:]:
+        for i, v in enumerate(rest):
+            if _same_side(u, v):
+                del rest[i]
+                break
+        else:
+            return False
+    return True
+
+
+def _same_assumption(a, b):
+    """Whether two assumptions are the same one to assume(), forget() and the
+    end of a with assuming(...) block, as in Sage: x > y is y < x, and x > 1
+    is x > 1.0, but x > 1/2 isn't x > 0.5, nor is it 2*x > 1."""
+    if isinstance(a, _Feature) or isinstance(b, _Feature):
+        return a == b
+    if not (isinstance(a, Expression) and isinstance(b, Expression)
+            and a.is_relational() and b.is_relational()):
+        return False
+    sides = []
+    for r in (a, b):
+        op, lhs, rhs = r._op()
+        op = _relop(op[4:])
+        sides.append((_FLIP[op], rhs, lhs) if op in ("<", "<=") else (op, lhs, rhs))
+    (o, l, r), (o2, l2, r2) = sides
+    if o != o2:
+        return False
+    return (_same_side(l, l2) and _same_side(r, r2)
+            or o in ("==", "!=") and _same_side(l, r2) and _same_side(r, l2))
+
+
 def assume(*args):
     """Assume relations (x > 0) or properties (assume(n, 'integer');
     'integer', 'real', 'positive', 'even', 'odd', ...); used by abs,
@@ -4778,9 +4882,16 @@ class assuming:
         if self._replace:
             del _ASSUMPTIONS[:]
         assume(*self._args)
+        self._added = [a for a in _ASSUMPTIONS if not any(a is b for b in self._saved)]
 
     def __exit__(self, *exc):
-        _ASSUMPTIONS[:] = self._saved
+        if self._replace:
+            _ASSUMPTIONS[:] = self._saved
+        else:
+            # Only this block's own assumptions end with it: another one made
+            # inside stays, and one forgotten inside stays forgotten.
+            # (An assumption made again after a forget() is the block's too.)
+            _ASSUMPTIONS[:] = [a for a in _ASSUMPTIONS if not any(_same_assumption(a, b) for b in self._added)]
         return False
 
 

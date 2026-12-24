@@ -134,6 +134,8 @@ export interface BlockEditorOptions {
   onChange?: (value: string) => void;
   /** a key in the block being written, before the editor's own: true if the host took it (a notebook's Shift+Enter) */
   onKey?: (e: KeyboardEvent) => boolean;
+  /** a key that split, joined or unmarked a block, so changed the text with no input event: the text before and after */
+  onBlockKey?: (e: KeyboardEvent, from: string, to: string) => void;
   /** Tab/Shift+Tab indent/outdent the touched lines (a notebook text cell). */
   tabIndents?: boolean;
   /** ↑ on the first line of the first block, ↓ on the last of the last: true if the host moved on (to another cell) */
@@ -326,14 +328,12 @@ export class BlockEditor {
         } else ta.setSelectionRange(a, a + next.length);
       }
     } else if (e.key === "Enter" && !e.shiftKey && none && s === n && this.closed()) {
-      e.preventDefault();
-      this.split();
+      this.blockKey(e, () => this.split());
     } else if (e.key === "Backspace" && none && s === 0) {
-      if (i > 0) { e.preventDefault(); this.join(i - 1); }
-      else if (marker(ta.value)) { e.preventDefault(); ta.setRangeText("", 0, marker(ta.value)!.length, "start"); this.input(); }
+      if (i > 0) this.blockKey(e, () => this.join(i - 1));
+      else if (marker(ta.value)) this.blockKey(e, () => { ta.setRangeText("", 0, marker(ta.value)!.length, "start"); this.input(); });
     } else if (e.key === "Delete" && none && s === n && i < this.blocks.length - 1) {
-      e.preventDefault();
-      this.join(i);
+      this.blockKey(e, () => this.join(i));
     } else if (e.key === "ArrowLeft" && !e.shiftKey && none && s === 0 && i > 0) go(i - 1, Infinity);
     else if (e.key === "ArrowRight" && !e.shiftKey && none && s === n && i < this.blocks.length - 1) go(i + 1, 0);
     else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && none) {
@@ -349,6 +349,13 @@ export class BlockEditor {
       const t = this.caretRect(up ? this.ta.value.length : 0);
       if (t) { const k = this.caretAt(x, t.top + t.height / 2); if (k !== null) this.ta.setSelectionRange(k, k); }
     }
+  }
+
+  private blockKey(e: KeyboardEvent, change: () => void) {
+    e.preventDefault();
+    const from = this.value;
+    change();
+    this.o.onBlockKey?.(e, from, this.value);
   }
 
   // whether Enter at the end ends the block (fenced code and display math: only once closed)

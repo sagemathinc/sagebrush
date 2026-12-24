@@ -192,6 +192,41 @@
     ]
   },
   {
+    "name": "sscanf",
+    "kind": "function",
+    "signature": "A = sscanf(str, formatSpec)\nA = sscanf(str, formatSpec, sizeA)\n[A, n, errmsg, nextindex] = sscanf(___)",
+    "summary": "Reads numbers and text from a character vector or a string in a format.",
+    "doc": "The format repeats until the text ends or stops matching it.\n\n- Conversions: `%d %i %u %o %x` (with `l` for 64 bits), `%f %e %g`, `%s`, `%c` and `%[...]` with ranges or `^`. A width is the most characters read; `*` skips a field. Other text in the format must be there.\n- `sizeA`: `n` fields, or `[m n]` in columns, padded with zeros; `n` may be `Inf`.\n- Numbers give a column, text alone a character vector. A format of both gives numbers, the characters as their codes.\n- `%d` does not read a number with a decimal point, nor `%i` one such as `08`, whose leading zero means octal.\n- `n` counts the elements read into `A`: each character of a text field is one. `A` is `''` where nothing matched.\n- `errmsg` is empty unless the text stopped matching; `nextindex` is the position after what was read.",
+    "examples": [
+      {
+        "code": "A = sscanf('2.7183  3.1416  0.0073', '%f'); disp(A')",
+        "expected": "    2.7183    3.1416    0.0073\n"
+      },
+      {
+        "code": "disp(sscanf('10:20:30', '%d:%d:%d')')",
+        "expected": "    10    20    30\n"
+      },
+      {
+        "code": "[A, n, msg, next] = sscanf('12 apples', '%d'); fprintf('%d %d %d %s\\n', A, n, next, msg)",
+        "expected": "12 1 4 Input file or string does not contain specified format.\n"
+      }
+    ],
+    "differs": [
+      "White space listed in a bracket pattern without `^` is refused.",
+      "An int64 or uint64 result with integers that a double doesn't hold exactly is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sprintf",
+      "str2double",
+      "fscanf",
+      "regexp"
+    ],
+    "tags": [
+      "text"
+    ]
+  },
+  {
     "name": "strcat",
     "kind": "function",
     "signature": "s = strcat(s1, ..., sN)",

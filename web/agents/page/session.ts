@@ -6,7 +6,7 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
-import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, STORE, agentCellsByPath, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
@@ -37,8 +37,15 @@ function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
   if (removed.length) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
-  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
-  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
+  if (!state.threads.length) {
+    const was = state.current;
+    session.newThread();
+    // (a host's chat shown stays shown)
+    if (session.chat(was)) { state.current = was; session.save(); } else if (!fileMode) setOpenArtifact(null);
+    renderAll();
+    return;
+  }
+  if (!session.chat(state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
   // (a file closed there is closed here too, as its ✕ here would, never opened again by this tab's having it shown)
   if (ids.includes(state.current)) closedElsewhere(state.current);
   if (ids.includes(state.current) || removed.length) renderAll();
@@ -46,7 +53,7 @@ function chatsChanged(ids: string[], removed: string[]) {
 }
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
-export const agentName = () => (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
+export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 
 export const session = new ChatSession({
   load() {
@@ -75,6 +82,9 @@ export const session = new ChatSession({
     }, 300);
   },
   pairing: () => pairing,
+  // (the next UI: a chat on one of the person's hosts is that host's)
+  hosted: (id) => hostAgents?.thread(id) ?? null,
+  remote: (t) => hostAgents?.remote(t) ?? null,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
   demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),

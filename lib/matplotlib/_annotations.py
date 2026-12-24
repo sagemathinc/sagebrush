@@ -146,7 +146,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
     # (in matplotlib's order: the connection's style, its search for the
     # text's edge, the box, the arrow's style)
     later, head = terr, None
-    if arrowprops is not None:
+    if arrowprops is not None and arrowprops.get("visible", True):  # (visible=False: no arrow drawn)
         later = later or xerr
         try:
             o["arrow"] = _arrow_options(arrowprops, (x, y, xc), size_pt)
