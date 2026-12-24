@@ -57,18 +57,18 @@ test("PR CI fast: a mapped path's shard is selected beside shard 1, for every ru
   }
 });
 
-test("PR CI fast: an unmapped path keeps shard 1 alone; a train, a push and full-ci keep all five", () => {
+test("PR CI fast: an unmapped path keeps shard 1 alone; a train, a push and full-ci keep all eight", () => {
   assert.equal(classify(["lib/_sage_ec.py"], FAST).node_tests_shards, "[1]");
-  assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).node_tests_shards, "[1,2,3,4,5]");
-  assert.equal(classify(["lib/matplotlib/pyplot.py"], { GITHUB_BASE_REF: "master" }).node_tests_shards, "[1,2,3,4,5]");
-  assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, CI_PR_LABELS: "full-ci" }).node_tests_shards, "[1,2,3,4,5]");
-  assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).node_tests_shards, "[1,2,3,4,5]");
+  assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");
+  assert.equal(classify(["lib/matplotlib/pyplot.py"], { GITHUB_BASE_REF: "master" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");
+  assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, CI_PR_LABELS: "full-ci" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");
+  assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");
 });
 
 test("fail safe: a mapped test missing from node-tests' list selects every shard", async () => {
   const m = await load();
   const rules = [{ why: "", paths: [/^x\//], tests: ["dist/test/no-such.test.js"], examples: ["x/a"] }];
-  assert.deepEqual(m.pathShards(["x/a"], { rules, weights: {}, files: ["dist/test/a.test.js"] }), [1, 2, 3, 4, 5]);
+  assert.deepEqual(m.pathShards(["x/a"], { rules, weights: {}, files: ["dist/test/a.test.js"] }), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(m.pathShards(["y/a"], { rules, weights: {}, files: ["dist/test/a.test.js"] }), []);
 });
 
