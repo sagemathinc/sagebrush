@@ -258,8 +258,10 @@ export function openMemory(o: MemoryOptions) {
     notes.set(n.id, keep ? { ...out, untrusted: true } : out);
   }
   /** (An approval in a file the host didn't write isn't the person's: it goes, and only their approving gives one. Nor
-   *  is what it says it replaces, but when they confirm it: that's what they're asked.) */
-  const vouched = (n: Note, confirmed = false): Note => { if (!n.untrusted) return n; const { untrusted: _u, approved: _a, replaces, ...own } = n; return confirmed && replaces ? { ...own, replaces } : own; };
+   *  is what it says it replaces, but when they confirm it, which is what they're asked, or did before: the host's own
+   *  note says so.) */
+  const recorded = (n: Note) => { const old = n.replaces ? notes.get(n.replaces) : undefined; return !!old && !old.untrusted && old.superseded_by === n.id; };
+  const vouched = (n: Note, confirmed = false): Note => { if (!n.untrusted) return n; const { untrusted: _u, approved: _a, replaces, ...own } = n; return replaces && (confirmed || recorded(n)) ? { ...own, replaces } : own; };
   /** Tell the listeners of a note, as it was saved. */
   const tell = (n: Note) => { const saved = notes.get(n.id) ?? n; for (const f of listeners) { try { f(saved); } catch (e) { log(`[memory] a listener failed: ${(e as Error).message}`); } } };
   const newId = () => {
@@ -434,7 +436,7 @@ export function openMemory(o: MemoryOptions) {
     const r = apply({ action: "edit", summary: `edited ${n.kind} ${n.id} (${fields.join(", ")}): ${next.description.slice(0, 80)}`, changes: [{ id, before: n, after: vouched(next) }] });
     if (!r.ok) return r;
     const warns: string[] = [];
-    if (n.untrusted && n.replaces) warns.push(`its file said it replaces ${n.replaces}, which you hadn't confirmed: it no longer does`);
+    if (n.untrusted && n.replaces && !recorded(n)) warns.push(`its file said it replaces ${n.replaces}, which you hadn't confirmed: it no longer does`);
     if (n.untrusted && n.approved) warns.push("the approval in its file wasn't given here: agents don't get it until you approve it");
     else if (n.kind === "brief" && n.approved && (fields.includes("description") || fields.includes("body"))) warns.push("its text changed, so its approval no longer matches: agents don't get it until you approve it again");
     return { ok: true, note: notes.get(id)!, entry: r.entry, ...(warns.length ? { warn: warns.join("; ") } : {}) };
@@ -553,8 +555,8 @@ export function openMemory(o: MemoryOptions) {
   const approvedNow = (n: Note) => !n.untrusted && !!n.approved && n.approved.fingerprint === fingerprint(n);
   /** The brief of that name the person's approval stands on: the newest approved. */
   const briefNow = (nm: string, scopes: Set<string>) => briefsNamed(nm, scopes).find(approvedNow);
-  /** The newest draft of an approved brief, waiting for the person's approval. */
-  const draftAfter = (ok: Note, all = briefsNamed(ok.name!, new Set([ok.scope]))) => all.find((n) => n.id !== ok.id && (!n.approved || !!n.untrusted) && (n.created > ok.created || n.replaces === ok.id));
+  /** The newest draft of an approved brief, waiting for the person's approval (again, if it was changed since). */
+  const draftAfter = (ok: Note, all = briefsNamed(ok.name!, new Set([ok.scope]))) => all.find((n) => n.id !== ok.id && (!n.approved || (!approvedNow(n) && !n.superseded_by)) && (n.created > ok.created || n.replaces === ok.id));
   /** A brief by name, exactly as the person approved it (a newer draft waits; it's said so). */
   function brief(name: string, scopes: Set<string>): R<{ note: Note; text: string }> {
     const nm = String(name).trim().toLowerCase();
