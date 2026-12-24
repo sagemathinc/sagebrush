@@ -20,8 +20,9 @@ the copy this host installed, `sagebrush` on the PATH, `~/.local/bin/sagebrush`.
 
 Where there's none, `kernel.start` is refused as `no_program`, with `data.offer` (`{version, size}`), and the page asks the
 person. On a yes, `kernel.install {start: true}` downloads the version this host names (`src/kernels/program.json`: its
-size and SHA-256, part of the host's own signed executable), checks it, and puts it in `<host folder>/agents/`, for this
-host only. Nothing is installed without that yes.
+size and SHA-256, packed and unpacked, part of the host's own signed executable), checks it, and puts it in `<host
+folder>/agents/`, for this host only. The host knows its copy by those bytes: anything else with that name is never run,
+replaced, or named by uninstall. When the pin moves to another version, the old one's `exe` entries go to `earlier`. Nothing is installed without that yes.
 
 The notebook's path is checked as every file's is ([files.md](files.md)): never the host's own folder. That keeps a
 mistaken path out. It doesn't confine the code, which can do whatever the person can.

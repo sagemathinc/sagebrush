@@ -4,40 +4,35 @@
 //   - The file comes from Sagebrush's release address. Its size and hash are checked while it's downloaded and at its end
 //     (release/upgrade.ts downloadVerified) before anything reads it.
 //   - It's unpacked with xz, or Python's lzma where there's no xz (macOS has none by default), run once as `--version`,
-//     which must say the pinned version, and then moved into place whole: <host folder>/agents/sagebrush-<version>/.
+//     which must say the pinned version, checked against the pin of what's unpacked (copy.ts), and then moved into place whole: <host folder>/agents/sagebrush-<version>/.
 //     Never system-wide, never over a sagebrush of the person's own, nor over anything else that has that name.
 import { spawn } from "node:child_process";
-import { accessSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentEnv } from "../agents/turn.ts";
-import { compareVersions, downloadVerified, platformKey, type FileEntry } from "../release/upgrade.ts";
+import { downloadVerified, platformKey } from "../release/upgrade.ts";
+import { EXE, know, placeOf, runsIn, sha256Of, TMP_FILES, TMP_RE, type Pinned } from "./copy.ts";
 import PINNED from "./program.json";
+import { startedAt } from "./started.ts";
 
-export type Pinned = { version: string; files: Record<string, FileEntry> };
 export const RELEASES = "https://get.sagebrush.space/releases";
-const DIR_RE = /^sagebrush-(\d+\.\d+\.\d+)$/, EXE = "sagebrush";
 
-/** A folder being unpacked: one left when the host ended meanwhile is removed at its next start. */
-const TMP_RE = /^\.install-sagebrush-\d+-\d+$/, TMP_FILES = ["sagebrush.xz", "sagebrush.xz.part", EXE];
-/** A program this user can run. */
-const runs = (p: string) => { try { accessSync(p, constants.X_OK); return lstatSync(p).isFile(); } catch { return false; } };
-/** `p` removed if it's a real folder with these files in it and nothing else; whether it's gone. */
-function removeOnly(p: string, names: string[]): boolean {
+/** Is what filled the folder `p` over? Its process, by its id and its start (`by`), isn't running any more. */
+function leftOver(p: string, pid: number): boolean {
+  let by: string | null = null;
+  try { by = readFileSync(join(p, "by"), "utf8"); } catch {}
+  const now = startedAt(pid);
+  if (now && by) return by !== now;
+  if (by === null && pid === process.pid) return true;
+  try { process.kill(pid, 0); return false; } catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; }
+}
+/** The folder `p` removed, if it's a real one with files of these names in it and nothing else. */
+function removeOnly(p: string, names: string[]) {
   try {
-    if (!lstatSync(p).isDirectory()) return false;
-    if (readdirSync(p).some((n) => !names.includes(n) || !lstatSync(join(p, n)).isFile())) return false;
+    if (!lstatSync(p).isDirectory() || readdirSync(p).some((n) => !names.includes(n) || !lstatSync(join(p, n)).isFile())) return;
     for (const n of names) rmSync(join(p, n), { force: true });
     rmdirSync(p);
-    return true;
-  } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT"; }
-}
-/** The host's own copy of the program, the newest if there are several; null: none. */
-export function ownCopy(dir: string): string | null {
-  let names: string[] = [];
-  try { names = readdirSync(join(dir, "agents")); } catch {}
-  const vs = names.map((n) => DIR_RE.exec(n)?.[1]).filter((v): v is string => !!v && runs(join(dir, "agents", `sagebrush-${v}`, EXE)));
-  const v = vs.sort((a, b) => compareVersions(b, a))[0];
-  return v ? join(dir, "agents", `sagebrush-${v}`, EXE) : null;
+  } catch {}
 }
 
 export type Install = { version: string; /** bytes to download, and here so far */ size: number; got: number; state: "none" | "installing" | "installed" | "failed"; error?: string };
@@ -63,20 +58,22 @@ function run(argv: string[], ms: number, out: number | "pipe" = "pipe"): Promise
 const UNLZMA = "import lzma, shutil, sys\nwith lzma.open(sys.argv[1]) as i: shutil.copyfileobj(i, sys.stdout.buffer)";
 
 export function notebookProgram(o: ProgramOptions) {
-  const pinned = o.pinned ?? (PINNED as Pinned), file = pinned.files[o.platform ?? platformKey()] as FileEntry | undefined;
-  const root = join(o.dir, "agents"), home = join(root, `sagebrush-${pinned.version}`), exe = join(home, EXE);
+  const pinned = o.pinned ?? (PINNED as Pinned), file = pinned.files[o.platform ?? platformKey()] as (typeof pinned.files)[string] | undefined;
+  const root = join(o.dir, "agents"), home = join(root, `sagebrush-${pinned.version}`);
+  know(pinned);
   let running: Promise<void> | null = null, tmp = "", error: string | undefined;
-  // (one host runs on a folder, so none of these is being filled now)
-  try { for (const n of readdirSync(root)) if (TMP_RE.test(n)) removeOnly(join(root, n), TMP_FILES); } catch {}
-  /** Room for it: its folder is there only with an earlier copy of the program in it (one that can't be run), which goes. */
-  const clear = () => { if (!removeOnly(home, [EXE])) throw new Error(`there's something else at ${home}: move it away, then try again`); };
+  // (folders being filled when their host ended; another host's download on this folder goes on)
+  try { for (const n of readdirSync(root)) { const m = TMP_RE.exec(n); if (m && leftOver(join(root, n), Number(m[1]))) removeOnly(join(root, n), TMP_FILES); } } catch {}
+  /** Its place is free, or has only the program itself (a copy that can't be run). */
+  const check = () => { if (placeOf(home) === "other") throw new Error(`there's something else at ${home}: move it away, then try again`); };
 
-  async function install(f: FileEntry) {
+  async function install(f: NonNullable<typeof file>) {
     // (said before the download, not after it)
-    if (existsSync(home) && (!lstatSync(home).isDirectory() || readdirSync(home).some((n) => n !== EXE))) clear();
+    check();
     tmp = join(root, `.install-sagebrush-${process.pid}-${Date.now()}`);
     try {
       mkdirSync(tmp, { recursive: true, mode: 0o700 });
+      writeFileSync(join(tmp, "by"), startedAt(process.pid) ?? "");
       const xz = join(tmp, "sagebrush.xz"), next = join(tmp, EXE);
       await downloadVerified(`${o.url ?? RELEASES}/v${pinned.version}/${f.name}`, f, xz);
       const unpack = async (argv: string[]) => { const fd = openSync(next, "w", 0o700); try { return await run(argv, 300_000, fd); } finally { closeSync(fd); } };
@@ -87,8 +84,12 @@ export function notebookProgram(o: ProgramOptions) {
       rmSync(xz);
       const v = await run([next, "--version"], 60_000);
       if (v.code !== 0 || /^sagebrush v?(\S+)(\s|$)/.exec(v.out)?.[1] !== pinned.version) throw new Error(`the new program doesn't run here: ${v.text.slice(-300) || `status ${v.code}`}`);
-      clear();
-      renameSync(tmp, home);
+      if (statSync(next).size !== f.exe.size || sha256Of(next) !== f.exe.sha256) throw new Error("what was unpacked isn't the program this host names");
+      rmSync(join(tmp, "by"));
+      check();
+      if (placeOf(home) === "own") removeOnly(home, [EXE]);
+      // (a folder only takes the place of an empty one: something put there meanwhile stays, and this fails)
+      try { renameSync(tmp, home); } catch (e) { check(); throw e; }
       o.log(`[notebooks] installed sagebrush ${pinned.version} in ${home}`);
     } finally { rmSync(tmp, { recursive: true, force: true }); tmp = ""; }
   }
@@ -100,11 +101,11 @@ export function notebookProgram(o: ProgramOptions) {
     /** How the installing goes; with `start`, it's begun (one at a time, and not again once it's there). */
     install(start: boolean): Install | null {
       if (!file) return null;
-      if (start && !running && !runs(exe)) {
+      if (start && !running && !runsIn(home)) {
         error = undefined;
         running = install(file).catch((e) => { error = (e as Error).message; o.log(`[notebooks] sagebrush ${pinned.version} wasn't installed: ${error}`); }).finally(() => { running = null; });
       }
-      const state = running ? "installing" : runs(exe) ? "installed" : error ? "failed" : "none";
+      const state = running ? "installing" : runsIn(home) ? "installed" : error ? "failed" : "none";
       return { version: pinned.version, size: file.size, got: state === "installed" ? file.size : got(file.size), state, ...(state === "failed" ? { error } : {}) };
     },
   };
