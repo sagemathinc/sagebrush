@@ -931,7 +931,7 @@ function replOf(p: PyPattern, repl: any): Repl {
   if (!literal) hashTemplate(repl);
   const source = templateSource(repl, b);
   // (one that can be written into is read at each match, after the subject's buffer is taken)
-  if (literal && p.isBytes && b !== undefined && typeOf(repl) !== T.bytes) return { literal: repl };
+  if (literal && p.isBytes && b !== undefined && typeOf(repl) !== T.bytes && !ownBuffer(repl)) return { literal: repl };
   if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, source) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)
