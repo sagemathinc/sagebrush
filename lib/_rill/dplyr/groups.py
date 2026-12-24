@@ -433,11 +433,17 @@ def group_by_steps(sess, call, args):
     return regroup(data, names)
 
 
+def _no_columns(names, call, verb):
+    # (dplyr 1.2.1 marks a single one alone: group-by-columns-not-there)
+    lines = "".join("\n%sColumn `%s` is not found." % ("" if len(names) > 1 else "✖ ", k) for k in names)
+    return RlangError("Must group by variables found in `.data`." + lines, call, verb)
+
+
 def _keys(sess, call, data, dots, names, verb):
     """(names, data): the grouping names `dots` add to `names` (a bare column, or a column made as mutate()
     makes it, which a later argument may name), and data with the made columns."""
     from ..values import Sym
-    made, plan = [], []
+    made, plan, gone = [], [], {}
     have = {k for k, _ in columns(data)}
 
     def symbol(name, e):
@@ -457,13 +463,14 @@ def _keys(sess, call, data, dots, names, verb):
             if col not in have:
                 if verb == "count":
                     raise NotSupported("count() by a column the data lacks")
-                raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
-                                 % col, call, verb)
+                gone[col] = None
             plan.append(col)
         else:
             plan.append(len(made))
             made.append((name, e))
             have.add(column_name(name, e))
+    if gone:
+        raise _no_columns(gone, call, verb)
     new = []
     if made:
         from .attach import mutate_columns
@@ -476,12 +483,11 @@ def _keys(sess, call, data, dots, names, verb):
     if made:
         # (a column made NULL is no longer there to group by)
         have = {k for k, _ in columns(data)}
-        for k in names:
-            if k not in have:
-                if verb == "count":
-                    raise NotSupported("count() by a column made NULL")
-                raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
-                                 % k, call, verb)
+        gone = [k for k in names if k not in have]
+        if gone:
+            if verb == "count":
+                raise NotSupported("count() by a column made NULL")
+            raise _no_columns(gone, call, verb)
     return names, data
 
 

@@ -106,7 +106,7 @@ def distinct_(sess, call, args):
         raise NotSupported("distinct() by NULL")
     lost = [e.name for name, e in dots if name is None and isinstance(e, Sym) and e.name not in have]
     if lost:
-        raise RlangError("Must use existing variables." + "".join("\n✖ `%s` not found in `.data`." % k for k in lost),
+        raise RlangError("Must use existing variables." + "".join("\n✖ `%s` not found in `.data`." % k for k in dict.fromkeys(lost)),
                          call, "distinct")
     out, chosen = data, have if not dots else [k for k in keys if k not in [n or getattr(e, "name", None) for n, e in dots]]
     if dots:

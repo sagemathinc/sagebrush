@@ -118,3 +118,24 @@ m(slice(ge, nope)); m(slice_max(ge, nope)); m(slice_min(ge, nope, n = 2)); m(sli
 library(dplyr, warn.conflicts = FALSE)
 k <- as_tibble(data.frame(x = 1:3)[, 0, drop = FALSE])
 mutate(k, a = n()); mutate(k, a = row_number()); summarise(k, a = n()); filter(k, row_number() > 1); arrange(k, n()); transmute(k, z = n()); mutate(data.frame(), a = n())
+#-- columns-not-there
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(print(x), error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(x = 1:2)
+m(group_by(d, p)); m(group_by(d, p, q)); m(group_by(d, p, q, x, r, p)); m(group_by(d, k = NULL, qq)); m(distinct(d, p, p)); m(distinct(d, p, x, q, p))
+#-- across-looks-up-by-name
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6); nm <- "y"
+mutate(d, across(x, ~ get(nm) + .x)); mutate(d, across(c(x, y), ~ get(cur_column()) * 2)); mutate(d, across(x, ~ get0(nm) + .x)); mutate(d, across(x, ~ if (exists(nm)) .x else 0L))
+mutate(d, across(x, function(v) get(nm) + v)); mutate(d, across(x, ~ sapply(1:3, function(i) get(nm)[i]))); mutate(d, across(x, function(v, u) get("v"))); mutate(d, z = across(x, ~ get(nm) + .x)$x)
+#-- across-looks-up-its-argument
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6); mutate(d, across(x, ~ get(".x")))
+#-- across-assigns-then-looks-up
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6); mutate(d, across(x, ~ { .x <- .x * 2; get(cur_column()) }))
+#-- across-argument-as-written
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6); label <- function(a) if (is.call(substitute(a))) "a call" else "a name"; mutate(d, across(x, ~ label(.x)))
+#-- across-argument-names-a-column
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = 4:6); mutate(d, across(x, ~ names(data.frame(.x + 1))))

@@ -10,7 +10,7 @@ from . import mem
 from .collate import key
 from .eval import DATASETS, PLAIN, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise, _missing_error, plain_call
 from .r_names import NAMES
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, InlineClosure, Lang, PathFrame,
                      check_name,
                      RBuiltin, RClosure, REnv, RList, RPairlist,
                      RVector, SpecialFrame, Sym, sym)
@@ -472,6 +472,14 @@ def _beyond(sess, name, mode, what, probe=False, start=0):
     return v if _matches(sess, v, mode) else _NOT_FOUND
 
 
+def inline(frame, name, inherits, what):
+    """Refuse name looked up in frame where that is a function written in across()'s call and R has no such frame
+    (dplyr 1.2.1: exists(".x") is FALSE in across(x, ~ exists(".x")), and get("y") gives the column)."""
+    f = getattr(frame, "closure", None)
+    if type(f) is InlineClosure and (not inherits or name in f.names):
+        raise NotSupported("%s() of the name of its argument in across()'s function" % what)
+
+
 def find(sess, frame, name, inherits, mode, what, probe=False):
     """name's value from frame (None is the global environment), up its parents with inherits; else _NOT_FOUND."""
     from .packages import DEFAULT
@@ -489,6 +497,7 @@ def find(sess, frame, name, inherits, mode, what, probe=False):
                     return _beyond(sess, name, mode, what, probe, n)
             raise NotSupported("%s() through base's or a package's environment" % what)
         bindings = sess.globals if frame is None else frame.bindings
+        inline(frame, name, inherits, what)
         if name in bindings:
             v = bindings[name]
             if v is MISSING:

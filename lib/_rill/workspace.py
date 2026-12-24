@@ -235,6 +235,7 @@ def _exists(sess, call, args):
             frame = envs._current(sess, "exists(mode =)")
         found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
         return RVector("logical", [found is not envs._NOT_FOUND])
+    envs.inline(sess.frame, n, inherits, "exists")
     found = n in _frame(sess) or inherits and (
         any(n in scope for scope, _ in sess.scopes)
         or envs.find(sess, sess.frame, n, True, "any", "exists", probe=True) is not envs._NOT_FOUND)

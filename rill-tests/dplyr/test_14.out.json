@@ -131,6 +131,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "# A tibble: 3 × 1\n      a\n  <int>\n1     3\n2     3\n3     3\n# A tibble: 3 × 1\n      a\n  <int>\n1     1\n2     2\n3     3\n# A tibble: 1 × 1\n      a\n  <int>\n1     3\n# A tibble: 2 × 0\n# A tibble: 3 × 0\n# A tibble: 3 × 1\n      z\n  <int>\n1     3\n2     3\n3     3\n[1] a\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "columns-not-there",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Must group by variables found in `.data`.\n✖ Column `p` is not found. \nMust group by variables found in `.data`.\nColumn `p` is not found.\nColumn `q` is not found. \nMust group by variables found in `.data`.\nColumn `p` is not found.\nColumn `q` is not found.\nColumn `r` is not found. \nℹ In argument: `qq`.\nCaused by error:\n! object 'qq' not found \nMust use existing variables.\n✖ `p` not found in `.data`. \nMust use existing variables.\n✖ `p` not found in `.data`.\n✖ `q` not found in `.data`. \n"
+  },
+  {
+   "id": "across-looks-up-by-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 5 4\n2 7 5\n3 9 6\n  x  y\n1 2  8\n2 4 10\n3 6 12\n  x y\n1 5 4\n2 7 5\n3 9 6\n  x y\n1 1 4\n2 2 5\n3 3 6\n  x y\n1 5 4\n2 7 5\n3 9 6\n  x y\n1 4 4\n2 5 5\n3 6 6\n  x y\n1 1 4\n2 2 5\n3 3 6\n  x y z\n1 1 4 5\n2 2 5 7\n3 3 6 9\n"
+  },
+  {
+   "id": "across-looks-up-its-argument",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `across(x, ~get(\".x\"))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `get()`:\n! object '.x' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "across-assigns-then-looks-up",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 2 4\n2 4 5\n3 6 6\n"
+  },
+  {
+   "id": "across-argument-as-written",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x y\n1 a name 4\n2 a name 5\n3 a name 6\n"
+  },
+  {
+   "id": "across-argument-names-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x y\n1 x...1 4\n2 x...1 5\n3 x...1 6\n"
   }
  ],
  "file": "rill-tests/dplyr/test_14.R",

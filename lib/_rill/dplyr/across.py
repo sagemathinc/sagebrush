@@ -20,7 +20,7 @@ from ..errors import stop_call
 from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
-from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
+from ..values import MISSING, NULL, InlineClosure, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
 from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
                    inner_group, jumps, outside, written_in)
@@ -236,8 +236,8 @@ def _data_of_column(e):
                                     _mentions(e, {"cur_column"}) or any(_data_of_column(a) for _, a in e.args))
 
 
-# (functions that read an argument as it is written, or look a variable up by its name: R puts the column's own name for
-# .x there, dplyr 1.2.1: across(x, ~ deparse(substitute(.x))) is "x", and across(x, ~ exists(".x")) FALSE)
+# (functions that read an argument as it is written: R puts the column's own name for .x there, dplyr 1.2.1: across(x,
+# ~ deparse(substitute(.x))) is "x"; and those that look a variable up by its name: envs.inline)
 _READ_WRITTEN = {"substitute", "quote", "bquote", "expression", "alist", "eval", "evalq", "with", "within", "subset",
                  "transform", "data.frame", "tibble", "~"}
 _LOOK_UP = {"exists", "get", "get0", "mget"}
@@ -257,22 +257,29 @@ def _by_name(sess, e, params):
     if fn == "ls":
         return True
     if fn in ("data.frame", "tibble"):
-        if any(n is None and isinstance(a, Sym) and a.name in params for n, a in e.args):
+        if any(n is None and _symbols(a) & params for n, a in e.args):
             return True
     elif fn in _READ_WRITTEN and any(_symbols(a) & params for a in args) or fn in ("eval", "evalq"):
         return True
-    if fn in _LOOK_UP:
-        texts = [a.data[0] for a in args if isinstance(a, RVector) and a.type == "character" and a.data]
-        if params & set(texts) or not texts and not any(_mentions(a, {"cur_column"}) for a in args):
-            return True
     if fn in ("dimnames", "colnames", "rownames") and any(_labelled(a, params) for a in args):
         return True
-    if fn is not None and any(isinstance(a, Sym) and a.name in params for a in args):
-        # (a function of the program's that reads its arguments as written)
-        f = sess._binding(fn, sess.frame)[0]
-        if isinstance(f, RClosure) and _symbols(f.definition.args[1][1]) & {"substitute", "match.call", "sys." + "call"}:
-            return True
+    if fn is not None and any(_symbols(a) & params for a in args) and \
+            _reads_written(sess, sess._binding(fn, sess.frame)[0], set()):
+        return True
     return any(_by_name(sess, a, params) for a in [e.fn] + args)
+
+
+def _reads_written(sess, f, seen):
+    """Whether f is a function of the program's that reads an argument as it is written, or hands its ... to one that
+    does or names its result by them."""
+    if not isinstance(f, RClosure) or id(f) in seen:
+        return False
+    seen.add(id(f))
+    used = _symbols(f.definition.args[1][1])
+    if used & {"substitute", "match.call", "sys." + "call"}:
+        return True
+    return "..." in used and any(k in _READ_WRITTEN or k in ("cbind", "rbind", "table") or
+                                 _reads_written(sess, sess._binding(k, f.enclosing)[0], seen) for k in used)
 
 
 def _labelled(e, params):
@@ -295,6 +302,9 @@ def _inline(sess, e, mask):
         raise NotSupported("a selection by the function's own argument in across()")
     if _by_name(sess, body, params):
         raise NotSupported("a function in across() that shows its argument's name")
+    if _symbols(body) & _LOOK_UP and any(name in params for name in _assigned(body, params)):
+        # (it assigned the column itself in R: across(x, ~ { .x <- .x * 2; get("x") }) is twice x)
+        raise NotSupported("across() of a function that assigns its argument and looks a variable up by its name")
     if len(_symbols(body) & params) > 1 and any(name in params for name in _assigned(body, params)):
         # (.x and . are one variable in R: across(x, ~ { .x <- .x * 2; . }))
         raise NotSupported("across() of a formula that assigns .x and reads it by another name")
@@ -314,19 +324,23 @@ def _single(e):
     return _calls(e, "~") or len(e.args[0][1].items) == 1 or any(e.args[0] is made.args[0] for made in _LAMBDA.values())
 
 
-def _lambda(sess, body, frame, form="function(..., .x = ..1, .y = ..2, . = ..1) NULL"):
+def _lambda(sess, body, frame, inline=False, form="function(..., .x = ..1, .y = ..2, . = ..1) NULL"):
     """rlang's function of a one-sided formula: .x, . and ..1 are its first argument, .y and ..2 its second."""
     if form not in _LAMBDA:
         from ..parse import parse
         _LAMBDA[form] = parse(form)[0]
     made = _LAMBDA[form]
-    return _closure(sess, Lang(made.fn, [made.args[0], (None, body)]), frame)
+    return _closure(sess, Lang(made.fn, [made.args[0], (None, body)]), frame, inline)
 
 
-def _closure(sess, e, frame):
+def _closure(sess, e, frame, inline=False):
     from ..args import Closure
     names = tuple(nm for nm, _ in e.args[0][1].items)
     sess.note_bindings(names)
+    if inline:
+        f = InlineClosure(e, Closure(*names), frame)
+        f.names = frozenset(names)
+        return f
     return RClosure(e, Closure(*names), frame)
 
 
@@ -347,10 +361,10 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
             # (the caller's own ... , not the formula's arguments)
             if _mentions(body, {"..1", "..2", ".y"}):
                 raise NotSupported("... with ..1 or .y in across()'s function")
-            return _lambda(sess, body, frame, "function(.x, . = .x) NULL")
-        return _lambda(sess, body, frame)
+            return _lambda(sess, body, frame, mask is not None, "function(.x, . = .x) NULL")
+        return _lambda(sess, body, frame, mask is not None)
     if _calls(e, "function"):
-        return _closure(sess, e, frame)
+        return _closure(sess, e, frame, mask is not None and _single(e))
     if _calls(e, "{"):
         # (dplyr evaluates it once, not in each group)
         raise NotSupported("across() with a block as .fns")

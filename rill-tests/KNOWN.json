@@ -2463,12 +2463,32 @@
   "rill-tests/dplyr/test_16.R#formula-that-looks-its-argument-up": {
    "class": "not-implemented",
    "reason": "dplyr writes the column in the place of .x (B)",
-   "sha256": "9e393f10f8d063b3e7d480c78e6929bf30461003dc81a38ac08a0eade2072c39"
+   "sha256": "e9a5990727c85bfe3b40bd9a76a63becc7dc90e1591b8e215b5e503f88ce233c"
   },
   "rill-tests/dplyr/test_16.R#group-walk-of-an-x": {
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/dplyr/test_14.R#across-looks-up-its-argument": {
+   "class": "not-implemented",
+   "reason": "get() of the name of its argument in a function written in across() (B)",
+   "sha256": "1cb27c87c954efeac943ab9dcf914b0788739f72f9539e1c24c891804db676ce"
+  },
+  "rill-tests/dplyr/test_14.R#across-assigns-then-looks-up": {
+   "class": "not-implemented",
+   "reason": "a function in across() that assigns its argument and looks a variable up by its name (B)",
+   "sha256": "41857a9e8d7847e69e138855dd83db32f7028e71889e89ba1e0f542ec5598eca"
+  },
+  "rill-tests/dplyr/test_14.R#across-argument-as-written": {
+   "class": "not-implemented",
+   "reason": "a function in across() that shows the name of its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_14.R#across-argument-names-a-column": {
+   "class": "not-implemented",
+   "reason": "a function in across() that shows the name of its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
   }
  },
  "format": 1

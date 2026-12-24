@@ -273,6 +273,12 @@ class RClosure:
         self.enclosing = enclosing
 
 
+class InlineClosure(RClosure):
+    """A function written in across()'s call, which dplyr computes as part of the verb's argument, the column's own name
+    in its argument's place: names, its arguments', which no variable has then (envs.find)."""
+    __slots__ = ("names",)
+
+
 class RBuiltin:
     """A reference to an implemented builtin, for use as a callback."""
     __slots__ = ("name",)
