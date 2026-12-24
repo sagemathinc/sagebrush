@@ -52,11 +52,33 @@ for (const [name, body] of Object.entries(CASES)) {
   check(plain.needMath === false && !plain.problems.length, "a document whose formulas KaTeX draws as written never asks for the fix-ups", kinds(plain));
 }
 
+// (a document's own math symbol from a symbol font: number theory's Tate-Shafarevich group, the wncy Cyrillic font's
+//  "58, inline, with subscripts and in a display; TeX Live draws the Cyrillic Sha there, Dec 19 2026)
+const SHA_PRE = "\\DeclareFontFamily{U}{wncy}{}\n\\DeclareFontShape{U}{wncy}{m}{n}{<->wncyr10}{}\n\\DeclareSymbolFont{cyrillic}{U}{wncy}{m}{n}\n\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"58}\n";
+const SHA_BODY = "The group $\\Sha$ and $\\Sha_E(\\mathbb{Q})[p]$ are finite, and $$\\dim\\Sha_E(K)[p]\\le r.$$";
+{
+  const r = doc(SHA_BODY, SHA_PRE), names = r.problems.map((p) => p.kind + ":" + p.name);
+  const g = doc("$\\Gamma$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{33}\n");
+  check(g.needMath === true, "before the chunk, a built-in's name declared as a symbol (\\Gamma) asks for the fix-ups, so it isn't drawn as the built-in in silence", kinds(g));
+  check(r.needMath === true && names.filter((n) => n === "mathcommand:Sha").length === 3 && !names.some((n) => /^precommand:Declare/.test(n)), "before the chunk, a \\DeclareMathSymbol's \\Sha: its declarations read, the symbol unknown, and the render asks for the fix-ups", names);
+}
+
 // ---- the source's cheap look (the worker fetches the chunk with KaTeX's when it says yes)
 {
-  const yes = ["$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
+  const yes = ["\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"58}", "$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
   const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{tabular}{c}"];
   check(yes.every(declaresMath) && !no.some(declaresMath), "declaresMath: yes for what the fix-ups are for, no for formulas KaTeX draws as written", { yes: yes.map(declaresMath), no: no.map(declaresMath) });
+}
+
+// (#18158: a TikZ node's text KaTeX can't typeset without the fix-ups asks for them, as a formula in the text does: a
+//  picture whose only such formula is a label, its first render without the chunk; the figures' chunk installed for it)
+installFigures(figures);
+const TIKZ_LABEL = "\\begin{tikzpicture}\\node at (0,0) {$\\mathds{1}$};\\end{tikzpicture}";
+{
+  const r = doc(TIKZ_LABEL);
+  check(r.needMath === true && r.problems.some((p) => p.kind === "not-rendered"), "before the chunk, a TikZ node's \\mathds{1}: not drawn, and the render asks for the fix-ups", { need: r.needMath, p: kinds(r) });
+  const ok = doc("\\begin{tikzpicture}\\node at (0,0) {$x^2$};\\end{tikzpicture}");
+  check(ok.needMath === false && !ok.problems.length, "a TikZ node's formula KaTeX draws as written never asks for the fix-ups", { need: ok.needMath, p: kinds(ok) });
 }
 
 // ---- the order: the math fix-ups last, after beamer's, PythonTeX's and the figures'; a failed one's notice kept
@@ -96,7 +118,6 @@ for (const [name, body] of Object.entries(CASES)) {
 
 // ---- the chunk installed: the same formulas drawn (the cache marked, so the earlier failure isn't reused)
 installMathfix(mathfix);
-installFigures(figures);
 for (const [name, body] of Object.entries(CASES)) {
   const r = doc(body);
   const h = html(r);
@@ -125,8 +146,64 @@ for (const [name, body] of Object.entries(CASES)) {
   check(!it.problems.length && /\[x\]/.test(vis(html(it))), "\\intertext then [x]: the next row's, not a row spacing", { p: kinds(it), h: vis(html(it)).slice(0, 200) });
   const ens = doc("$\\mbox{for \\ensuremath{x^2}}$");
   check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
+  // (a \DeclareMathSymbol from a symbol font: the slot's character, as an ordinary symbol, sub- and superscripts kept)
+  const sha = doc(SHA_BODY, SHA_PRE), shaH = html(sha);
+  check(!sha.needMath && !sha.problems.length && (shaH.match(/<span class="katex-html"[^>]*>(?:(?!<span class="katex">)[\s\S])*?\u0428/g) || []).length === 3 && !/color:#cc0000/.test(shaH), "with the fix-ups, \\Sha from the wncy font: the Cyrillic Sha in each of the three formulas, nothing said", { p: kinds(sha), n: (shaH.match(/\u0428/g) || []).length });
+  // (its slot written each way LaTeX takes: hexadecimal, octal, decimal, a character; the lower case "78)
+  const ways = ["\"58", "'130", "88", "`X"].map((w) => doc("$\\Sha_1$", SHA_PRE.replace('{"58}', "{" + w + "}")));
+  const low = doc("$\\sha$", SHA_PRE + "\\DeclareMathSymbol{\\sha}{\\mathord}{cyrillic}{\"78}\n");
+  check(ways.every((w) => !w.problems.length && html(w).includes("\u0428")) && !low.problems.length && html(low).includes("\u0448"), "a symbol's slot in hexadecimal, octal, decimal or as a character, and the lower case", ways.map((w) => kinds(w)).concat([kinds(low)]));
+  // (a symbol font in a text encoding (OT1, T1) or the math italic one (OML): letters and digits at their ASCII slots,
+  //  upright and italic as pdflatex draws them (cmr's "41 an upright A, cmm's "78 an italic x); another encoding's: unknown)
+  const enc = doc("$\\rA + \\rseven + \\ix + \\iB + \\sy$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareSymbolFont{myit}{OML}{cmm}{m}{it}\n\\DeclareSymbolFont{mysy}{OMS}{cmsy}{m}{n}\n\\DeclareMathSymbol{\\rA}{\\mathalpha}{myrm}{\"41}\n\\DeclareMathSymbol{\\rseven}{\\mathord}{myrm}{\"37}\n\\DeclareMathSymbol{\\ix}{\\mathord}{myit}{\"78}\n\\DeclareMathSymbol{\\iB}{\\mathord}{myit}{`B}\n\\DeclareMathSymbol{\\sy}{\\mathord}{mysy}{\"41}\n");
+  const encTex = (html(enc).match(/<annotation encoding="application\/x-tex">([^<]*)</) || [])[1] ?? "";
+  check([...new Set(enc.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name))].join() === "sy" && /mathrm\{A\}/.test(html(enc)) === false && /class="mord mathrm">A</.test(html(enc)) && /class="mord mathrm">7</.test(html(enc)) && /class="mord mathnormal">x</.test(html(enc)) && /class="mord mathnormal"[^>]*>B</.test(html(enc)), "OT1 and OML symbol fonts: their letters and digits upright and italic; an OMS slot still unknown", { p: kinds(enc), tex: encTex });
+  // (Codex on #19682, round 1. R and I: an OT1 cmr and an OML cmm symbol font; pdflatex's output for each, Dec 19 2026)
+  const R_ = "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n", I_ = "\\DeclareSymbolFont{myit}{OML}{cmm}{m}{it}\n";
+  const drawn = (r) => (html(r).match(/<span class="katex-html"[^>]*>(?:(?!<span class="katex">)[\s\S])*?\u0428/g) || []).length;
+  const said = (r) => [...new Set(r.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name))].sort().join();
+  // 1: a symbol as an unbraced script or argument
+  const unb = doc("$1+x_\\Sha+2$ $1+x^\\Sha+2$ $\\sqrt\\Sha$", SHA_PRE);
+  check(!unb.problems.length && drawn(unb) === 3 && !/katex-error|color:#cc0000/.test(html(unb)), "\\Sha as an unbraced subscript, superscript and \\sqrt argument: drawn, the formulas around it too", kinds(unb));
+  // 2 and 9: a name declared again at a slot not drawn, or a built-in's name at one: said, no earlier macro kept
+  const re1 = doc("$1+\\Gamma$", R_ + "\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{65}\n\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{0}\n");
+  const re2 = doc("$\\Sha$", SHA_PRE + "\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"42}\n");
+  const re3 = doc("$\\Gamma$", R_ + "\\DeclareMathSymbol{\\Gamma}{\\mathord}{myrm}{33}\n");
+  check(said(re1) === "Gamma" && !/>A</.test(html(re1)) && said(re2) === "Sha" && !html(re2).includes("\u0428") && said(re3) === "Gamma", "a symbol declared again at a slot the fix-ups don't draw, or a built-in's name at one: said, not an earlier glyph", [kinds(re1), kinds(re2), kinds(re3)]);
+  // 3: a symbol font declared again: its symbols follow it, as LaTeX's
+  const refont = doc("$\\Foo+\\Bar$", R_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myrm}{65}\n\\DeclareSymbolFont{myrm}{OML}{cmm}{m}{it}\n\\DeclareMathSymbol{\\Bar}{\\mathord}{myrm}{65}\n");
+  check(!refont.problems.length && (html(refont).match(/class="mord mathnormal">A</g) || []).length === 2 && !/mathrm">A</.test(html(refont)), "a symbol font declared again: the symbols already declared in it follow it (two italic A's)", kinds(refont));
+  // 4: a \mathop's limits above and below in a display, beside it in text
+  const op = doc("$$\\Foo_1^2$$ and $\\Foo_1^2$", R_ + "\\DeclareMathSymbol{\\Foo}{\\mathop}{myrm}{65}\n");
+  const opParts = html(op).split('<span class="katex">').slice(1);
+  check(!op.problems.length && opParts.length === 2 && opParts[0].includes("op-limits") && !opParts[1].includes("op-limits"), "a \\mathop symbol: limits above and below in a display, beside it in text", kinds(op));
+  // 5: \mathord keeps its own font under \mathbf, \mathalpha takes the alphabet's
+  const alpha = doc("$\\mathbf{\\Foo}+\\mathbf{\\Bar}$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{65}\n\\DeclareMathSymbol{\\Bar}{\\mathalpha}{myit}{65}\n");
+  check(!alpha.problems.length && /class="mord mathnormal">A</.test(html(alpha)) && /class="mord mathbf">A</.test(html(alpha)), "under \\mathbf, a \\mathord symbol keeps its italic A and a \\mathalpha one is bold", kinds(alpha));
+  // (round 2: an OT1 \mathalpha letter under a math alphabet; pdflatex: \mathbf{\Qa} and \mathbf\Qa bold (cmbx10),
+  //  \Qa, \mathbf of a \mathord one and \boldsymbol{\Qa} regular (cmr10))
+  const up = doc("$\\mathbf{\\Qa}$ $\\Qa$ $\\mathbf{\\Qb}$ $\\boldsymbol{\\Qa}$ $\\mathbf\\Qa$", R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n\\DeclareMathSymbol{\\Qb}{\\mathord}{myrm}{65}\n");
+  const upParts = html(up).split('<span class="katex">').slice(1).map((p) => (/class="mord (math[a-z]+)">A</.exec(p) || [])[1]);
+  check(!up.problems.length && upParts.join() === "mathbf,mathrm,mathrm,mathrm,mathbf", "an OT1 \\mathalpha letter: bold in \\mathbf, braced or not; upright regular alone, as a \\mathord under \\mathbf and under \\boldsymbol", upParts);
+  // 6: OML's digits are old-style figures KaTeX doesn't draw: said
+  const oml7 = doc("$\\Foo+7$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{\"37}\n");
+  check(said(oml7) === "Foo", "an OML digit (an old-style figure): said, not drawn as an ordinary 7", kinds(oml7));
+  // 7: the symbol font's series and shape
+  const ser = doc("$\\Foo+\\Bar$", "\\DeclareSymbolFont{myit}{OT1}{cmr}{m}{it}\n\\DeclareSymbolFont{mybf}{OT1}{cmr}{bx}{n}\n\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{65}\n\\DeclareMathSymbol{\\Bar}{\\mathord}{mybf}{65}\n");
+  check(!ser.problems.length && /class="mord mathit">A</.test(html(ser)) && /class="mord mathbf">A</.test(html(ser)), "an OT1 font's italic shape and bold series: an italic A and a bold A", kinds(ser));
+  // 8: symbol font names and slots as LaTeX takes them; a one-character command name
+  const names = ["cyr2", "wncy-letters"].map((n) => doc("$\\Sha$", SHA_PRE.replaceAll("cyrillic", n))).concat([doc("$\\Sha$", SHA_PRE.replace('{"58}', '{"0058}'))]);
+  const qm = doc("$\\?$", R_ + "\\DeclareMathSymbol{\\?}{\\mathord}{myrm}{65}\n");
+  check(names.every((r) => !r.problems.length && drawn(r) === 1) && !qm.problems.length && /mathrm">A</.test(html(qm)), "symbol font names with digits or a hyphen, a slot \"0058, and \\? as the command: drawn", names.map(kinds).concat([kinds(qm)]));
+  // (a slot the fix-ups don't know, or a font never declared: the command stays unknown, red and said, as before)
+  const other = doc("$\\Be$ and $\\Zz$", SHA_PRE + "\\DeclareMathSymbol{\\Be}{\\mathord}{cyrillic}{\"42}\n\\DeclareMathSymbol{\\Zz}{\\mathord}{nosuchfont}{\"58}\n");
+  check([...new Set(other.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name))].sort().join() === "Be,Zz", "a slot not in the fix-ups' table, or an undeclared symbol font: the command still unknown", kinds(other));
   const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
   check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
+  const tl = doc(TIKZ_LABEL);
+  check(!tl.needMath && !tl.problems.length && /tikz/.test(html(tl)) && !/placeholder/.test(html(tl)), "with the fix-ups, a TikZ node's \\mathds{1}: drawn, nothing said", { need: tl.needMath, p: kinds(tl) });
+  const still = doc("\\begin{tikzpicture}\\node at (0,0) {$\\nosuchcommandxyz$};\\end{tikzpicture}");
+  check(!still.needMath && still.problems.filter((p) => p.kind === "not-rendered").length === 1 && /placeholder">\[tikzpicture: /.test(html(still)), "with the fix-ups, a TikZ node KaTeX still can't typeset: said once, a placeholder, and the fix-ups not asked for again", { need: still.needMath, p: kinds(still) });
   // (Codex on #18087, round 2: an \ensuremath in nested text commands, fixed once; a [ after a \cmidrule is the row's)
   const cases2 = doc("\\[ f(x)=\\begin{cases} 1 & \\text{\\textbf{if \\ensuremath{x} is positive}} \\\\ -1 & \\text{\\textbf{if \\ensuremath{x} is negative}} \\end{cases} \\]", "\\usepackage{amsmath}\n");
   const cv = vis(html(cases2)).replace(/\s+/g, " ");
