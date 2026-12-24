@@ -53,9 +53,10 @@ let asked: { turn: string; close(): void } | null = null;
 export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: BoxParts) => MessageBox): void } {
   let paste: SmartPaste | null = null;
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
-  // (the text as the page set it: the plain box reads it back without its blank lines at the ends)
-  let as: string | null = null;
-  const typed = (v: string) => { as = null; keysShown(v); paste?.changed(); h.changed?.(v); };
+  // (the text as the page set it: the plain box reads it back without its blank lines at the ends. `ends`: those, still
+  //  the draft's when the person types in the plain box, which another editor then takes over)
+  let as: string | null = null, ends = ["", ""], wrote = false;
+  const typed = (v: string) => { wrote = true; if (!v.trim()) ends = ["", ""]; as = now === editor ? ends[0] + v + ends[1] : null; keysShown(v); paste?.changed(); h.changed?.(v); };
   let placeholder = "Message Claude…";
   const key = (e: KeyboardEvent): boolean => {
     if (e.key !== "Enter") return false;
@@ -81,7 +82,12 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
   let now: MessageBox = editor;
   const box = {
     get value() { return now.value; },
-    set value(v: string) { paste?.dismiss(); now.value = as = v; keysShown(v); },
+    set value(v: string) {
+      paste?.dismiss(); now.value = as = v; keysShown(v);
+      const plain = now === editor ? editor.value : v, at = plain.trim() === v.trim() && plain ? v.indexOf(plain) : -1;
+      wrote = false;
+      ends = at < 0 ? ["", ""] : [v.slice(0, at), v.slice(at + plain.length)];
+    },
     get field() { return now.field; },
     add(v: string) { if (now.add) { now.add(v); keysShown(v); } else box.value = v; },
     get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
@@ -95,6 +101,8 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
       paste?.dismiss();
       paste = null;
       editor.el.remove();
+      // (what was typed meanwhile was kept without them)
+      if (wrote && value !== was) h.changed?.(value);
     },
   };
   keysShown(box.value);
