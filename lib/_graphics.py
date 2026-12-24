@@ -3281,6 +3281,42 @@ class Panel:
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
 
+    def _grid_svg(self, P, xt, yt, lines, cid):
+        """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
+        the kind's ("major" or "minor") ticks of the axis a ("at", if any, gives the places), its color, alpha and
+        width the panel's unless given; clipped to the plot area (cid), dashed from the axis on"""
+        o, out = self.options, []
+        for a, ticks, log in (("x", xt, P.xlog), ("y", yt, P.ylog)):
+            lo, hi = sorted((P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi))
+            for kind in ("major", "minor"):
+                st = lines.get((a, kind))
+                if st is None:
+                    continue
+                d, at = [], [v for v, _ in ticks]
+                if kind == "minor":
+                    at = st["at"](lo, hi, at) if st.get("at") else [v for v, _ in self._minor_labels(a, at, lo, hi, log)]
+                    at = [v for v in at if lo <= v <= hi]
+                elif st.get("at"):
+                    at = st["at"](lo, hi, at)
+                for v in at:
+                    p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
+                    if p:
+                        d.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top + P.h), _fmt(P.top)) if a == "x" else
+                                 "M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + P.w)))
+                if not d:
+                    continue
+                color = st.get("color") or o.get("grid_color")
+                alpha = st["alpha"] if "alpha" in st else o.get("grid_alpha")
+                if alpha is None and not color:
+                    alpha = 0.15
+                out.append('<path d="%s" fill="none" stroke="%s"%s stroke-width="%s"%s%s%s/>' % (
+                    "".join(d), _esc(color or "currentColor"), ' stroke-opacity="%s"' % _fmt(alpha) if alpha is not None else "",
+                    _fmt(st["width"] if "width" in st else o.get("grid_width", 1)),
+                    ' stroke-dasharray="%s"' % _esc(st["dash"]) if st.get("dash") else "",
+                    ' stroke-dashoffset="%s"' % _fmt(st["offset"]) if st.get("dash") and st["offset"] else "",
+                    ' clip-path="url(#%s)"' % cid if st.get("clip", True) else ""))
+        return "".join(out)
+
     def _minor_labels(self, a, majors, lo, hi, log):
         # The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
         # (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale
@@ -3481,13 +3517,21 @@ class Panel:
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
-        if o.get("grid"):
-            g = []
-            for v, _ in xt:
+        gl = o.get("gridlines")
+        if o.get("grid") and gl is not None and not gl.get("plain"):
+            grid = self._grid_svg(P, xt, yt, gl, cid)
+            if not o.get("grid_above") and grid_z is None:
+                out.append(grid)
+        elif o.get("grid"):
+            g, gx, gy = [], [v for v, _ in xt], [v for v, _ in yt]
+            if gl is not None:  # (a plain grid of a log axis: where its lines are, a function of its view)
+                gx, gy = (f(min(u, w), max(u, w), v) if f else v for f, u, w, v in (
+                    (gl["x", "major"]["at"], xlo, xhi, gx), (gl["y", "major"]["at"], ylo, yhi, gy)))
+            for v in gx:
                 p = P.map(v, ylo, clamp=False)
                 if p:
                     g.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top), _fmt(P.top + ph)))
-            for v, _ in yt:
+            for v in gy:
                 p = P.map(xlo, v, clamp=False)
                 if p:
                     g.append("M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + pw)))
