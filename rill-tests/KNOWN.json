@@ -4009,6 +4009,26 @@
    "class": "not-implemented",
    "reason": "aggregate() whose FUN returns values of a class with a names() method (B)",
    "sha256": "94ed4716885f03063f66268b779032a295678fe3710f7501d88d5bd7c6909386"
+  },
+  "rill-tests/df/test_91.R#subset-of-a-formula-from-elsewhere-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) of a function's variable with a formula made elsewhere (B)",
+   "sha256": "ab7e1530a0f80360b4275ed5a80da221f19942d342f833a7c6d61028d6a226ae"
+  },
+  "rill-tests/df/test_91.R#subset-without-data-by-strings-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by strings without data (B)",
+   "sha256": "b44813f9ad0760ab3aae08e22e9f273181d46fda750072cc06e219a19682ecca"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-row-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a row's name (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a matrix of numbers (B)",
+   "sha256": "8900f60a1d41123a6106a6bc9ab5f1e9ed69af837ec5bed20eeb3d10063e17b1"
   }
  },
  "format": 1

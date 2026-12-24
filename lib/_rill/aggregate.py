@@ -10,7 +10,8 @@ aggregate(x, ...) dispatches on x as R's generic does, its other arguments reach
   joined by +, :, * or - (R groups by each variable, whatever the operator), or `.` (data's columns not on the left).
   In the variables data's
   columns come before the global variables, and with na.omit (or
-  na.exclude) a row missing any of them is dropped.  The left side's variables are aggregated by the right's.
+  na.exclude) a row missing any of them is dropped.  subset = is evaluated as a variable is and takes the rows
+  before that, by any index of rows (df/test_91).  The left side's variables are aggregated by the right's.
 - a data frame, aggregate.data.frame(x, by, FUN, ..., simplify = TRUE, drop = TRUE): each column is aggregated by
   `by`, a list of grouping vectors each as long as x, named by its tag or "Group.<i>".
 - an atomic vector or a factor, aggregate.default: as a data frame of one column, "x".
@@ -27,7 +28,7 @@ headed by the first result's names; of different lengths, or with simplify = FAL
 ?aggregate, rill-tests/df/test_41.R).  A string result of a builtin is reserved while it is kept, by its length.
 
 Refused: a factor column with a builtin FUN other than length or paste (Rill's summaries don't give a factor R's
-result yet), drop FALSE where a combination has no row, subset =, zero groups, a formula without grouping variables
+result yet), drop FALSE where a combination has no row, zero groups, a formula without grouping variables
 (the `~ 1` form) or without response columns.
 """
 
@@ -914,6 +915,105 @@ def _all_columns(lhs, rhs, columns):
     return all(isinstance(e, Sym) and (e.name in columns or e.name == ".") for e in parts)
 
 
+# (the functions subset = may call where the formula's environment isn't at hand, unless the program has its own)
+_OPERATORS = set("( ! & | == != < <= > >= + - * / ^ %% %/% %in% :".split())
+_PLAIN_CALLS = _OPERATORS | set("""c is.na is.element abs nchar startsWith endsWith
+    grepl which seq_len seq_along""".split())
+
+
+def _builtin(sess, name):
+    from .values import RBuiltin
+    own = _bound_function(sess, name)
+    return own is None or isinstance(own, RBuiltin) and own.name == name
+
+
+def _of_columns(sess, x, chosen, columns):
+    """Whether subset = reads data's columns, constants and R's own functions alone: then where it is evaluated makes
+    no difference (as _all_columns)."""
+    from .formula import LEXICAL_ENV
+    if chosen is MISSING or not isinstance(chosen, LazyArg):
+        return True
+    # (a function's own c() isn't seen from here; its own `>` is left aside)
+    calls = _OPERATORS if x.attrs.get(".Environment") is LEXICAL_ENV else _PLAIN_CALLS
+    todo = [chosen.expr]
+    while todo:
+        e = todo.pop()
+        if isinstance(e, Sym):
+            if columns is None or e.name not in columns:
+                return False
+        elif isinstance(e, Lang):
+            if not isinstance(e.fn, Sym) or e.fn.name not in calls or not _builtin(sess, e.fn.name):
+                return False
+            todo += [a for _, a in e.args]
+        elif not isinstance(e, RVector):
+            return False
+    return True
+
+
+def _chosen(sess, chosen, columns):
+    """The value of subset =, evaluated among data's columns: an index of rows, or NULL for every row."""
+    from .models import _eval_variable
+    if chosen is MISSING:
+        return NULL
+    if isinstance(chosen, LazyArg):
+        if chosen.expr is MISSING:
+            return NULL
+        try:
+            chosen = _eval_variable(sess, chosen.expr, columns)
+        except RError as err:
+            err.frames = [Shortened("aggregate ... eval"), "<Anonymous>", "model.frame.default", "eval", "eval"]
+            raise
+    if chosen is NULL:
+        return NULL
+    if not isinstance(chosen, RVector) or chosen.type not in ("logical", "integer", "double", "character"):
+        kind = {"complex": "complex", "list": "list"}.get(getattr(chosen, "type", None))
+        if isinstance(chosen, RList):
+            kind = "list"
+        elif isinstance(chosen, RClosure):
+            kind = "closure"
+        if kind is None:
+            raise NotSupported("aggregate() with this subset =")
+        raise _error("invalid subscript type '%s'" % kind, PLAIN,
+                     [Shortened("aggregate ... eval"), "<Anonymous>", "model.frame.default"])
+    if chosen.type != "logical" and "dim" in (chosen.attrs or {}):
+        raise NotSupported("aggregate() with a matrix as subset =")
+    return chosen
+
+
+def _rows_taken(chosen, data, n, matrix):
+    """The 0-based rows subset = takes, in its order, None for a row of NAs; matrix: the response is one, whose rows
+    end at the last (subset-past-the-end-of-a-matrix)."""
+    from .access import _positions
+    if chosen.type == "character":
+        # (row names, a part of one too where it is the only one: not taken here)
+        if data is NULL:
+            raise NotSupported("aggregate() with strings as subset = and no data")
+        from .rowcol import _names_of
+        names = _names_of(data, 0).data
+        where = {s: i for i, s in enumerate(names)}
+        for s in chosen.data:
+            if s and s not in where and any(m.startswith(s) for m in names):
+                raise NotSupported("aggregate() with a part of a row's name as subset =")
+        return [where.get(s) if s else None for s in chosen.data]
+    wrong = None
+    if chosen.type == "logical":
+        if matrix and len(chosen.data) > n:
+            wrong = "(subscript) logical subscript too long"
+    else:
+        if any(e is not None and abs(e) >= 2147483648 for e in chosen.data):
+            raise NotSupported("aggregate() with a row number this large as subset =")
+        if matrix and any(e is not None and e >= n + 1 for e in chosen.data):
+            wrong = "subscript out of bounds"
+    try:
+        if wrong:
+            raise RError(wrong, PLAIN)
+        at = _positions(RVector(chosen.type, chosen.data), RVector("logical", [None] * n), PLAIN)
+    except RError as err:
+        err.frames = [Shortened("aggregate ... eval"), "<Anonymous>", "model.frame.default"]
+        raise
+    return [i if i is not None and i < n else None for i in at]
+
+
 def _made_here(sess, call):
     """Whether the call's formula is written in the call itself: its environment is where aggregate() is called."""
     return (not sess.scopes and sess.data_columns is None and
@@ -936,8 +1036,6 @@ def _formula_method(sess, call, x, rest, depth=0):
     if len(x.args) != 2:
         raise _error("formula 'x' must have both left and right hand sides", head,
                      ["aggregate", "aggregate.formula"])
-    if "subset" in got:
-        raise NotSupported("aggregate(subset =)")
     data_arg = got.get("data", MISSING)
     try:
         data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
@@ -955,7 +1053,8 @@ def _formula_method(sess, call, x, rest, depth=0):
         raise NotSupported("aggregate() with this data =")
     columns = _columns(data) if data is not NULL else None
     lhs, rhs = x.args[0][1], x.args[1][1]
-    if not _all_columns(lhs, rhs, columns):
+    chosen = got.get("subset", MISSING)
+    if not (_all_columns(lhs, rhs, columns) and _of_columns(sess, x, chosen, columns)) and not _made_here(sess, call):
         _check_environment(sess, x, "aggregate")
     label = _label
     # (terms are told apart by structure: `log(g)` the column and log(g) the call are two, and so are g > 1 and
@@ -1033,21 +1132,36 @@ def _formula_method(sess, call, x, rest, depth=0):
             err.frames = [Shortened("aggregate ... eval"), "<Anonymous>", "model.frame.default", "eval", "eval"]
             raise
         _check_column(v, "a variable", not matrix and not values)
+        values.append(v)
+    # (R evaluates it after the variables, and before it compares their lengths: subset-is-evaluated-once)
+    chosen = _chosen(sess, chosen, columns)
+    for e, v in zip(left + right, values):
         if first is None:
             first = len(v.data)
         elif len(v.data) != first:
             raise _error("variable lengths differ (found for '%s')" % label(e), PLAIN,
                          [Shortened("aggregate ... aggregate.formula"), "eval", "eval", "<Anonymous>", "model.frame.default"])
-        values.append(v)
     n = first
     m = len(left)
     if matrix:
         t = max(("integer" if _factors().is_factor(v) else v.type for v in values[:m]), key=_RANK.get)
+    picked = []
+    if chosen is not NULL:
+        # (the rows taken outlive the reservation they are made in: they join the next one, then the copies below)
+        with mem.reserve(n + len(chosen.data), "list"):
+            at = _rows_taken(chosen, data, n, matrix)
+            n = len(at)
+            picked = [(n, v.type) for v in values]
+            with mem.reserve(0, "list", *picked):
+                take = lambda v, attrs: RVector(v.type, [None if i is None else v.data[i] for i in at], attrs)
+                values = [take(v, {a: take(w, None) if a == "names" else w for a, w in v.attrs.items()}
+                               if v.attrs else None) for v in values]
+            at = None
     # (each row's flag; the response's columns as one type; the rows kept, a copy of each variable.  The copies
     # outlive this reservation: their bytes join each of aggregate's own, while the rows are grouped and FUN runs)
     copies = mem.reserve(0, "list", *[(n, t) for _ in range(m if matrix else 0)], *[(n, v.type) for v in values])
-    held = 0
-    with mem.reserve(n, "logical", *[(n, t) for _ in range(m if matrix else 0)], *[(n, v.type) for v in values]):
+    held = copies.nbytes if picked else 0
+    with mem.reserve(n, "logical", *picked, *[(n, t) for _ in range(m if matrix else 0)], *[(n, v.type) for v in values]):
         if matrix:
             from .base import coerce_elt
             before = values[:m]
