@@ -3787,8 +3787,8 @@ function ffloordiv(a: number, b: number): number {
   return q < 0 || Object.is(q, -0) ? -0 : 0;
 }
 function fremainder(a: number, b: number): number {
-  // (of two NaNs, a negative one gives way, as in NumPy's)
-  if (a !== a) return b !== b && signBit(a) ? b : a;
+  // (of two NaNs, a negative one gives way, as in NumPy's; signBit raises where the engine loses their signs)
+  if (a !== a) return b !== b && NAN_SIGN_KEPT && signBit(a) ? b : a;
   if (b !== b) return b;
   if (b === 0 || a === Infinity || a === -Infinity) return INVALID_NAN[0];
   const mod = a % b;
