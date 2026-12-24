@@ -219,6 +219,39 @@ try {
   await click(".copy-code");
   await maybe(`window.__copied !== undefined`, 3000);
   ok("CC-copied", (await ev(`window.__copied`)) === `${long}\nprint(x)` && (await ev(`document.querySelector('.copy-code').title`)) === "Copied", "a click copies the block's text, exactly", await ev(`window.__copied`));
+  // ---- a long code block in a message: its first lines, "Show all" under it; Copy copies all of it; open through a redraw
+  {
+    const lines = Array.from({ length: 60 }, (_, i) => `print(${i})  # line ${i}`).join("\n");
+    await field();
+    await send("Input.insertText", { text: "```python\n" + lines + "\n```" });
+    await key("Enter", 8, "Enter", 13);
+    const L = `[...document.querySelectorAll('#log .user pre')].at(-1)`, B = `${L}.nextElementSibling`;
+    await maybe(`${L}?.textContent.includes("line 59") && document.querySelector('#stop').hidden`, 30000);
+    const look = () => ev(`(() => { const p = ${L}, b = ${B}; return { h: p.clientHeight, all: p.scrollHeight, words: b?.matches('button.code-more') ? b.textContent : null, open: b?.getAttribute('aria-expanded') }; })()`);
+    const shut = await look();
+    ok("FC-folded", shut.words === "Show all 60 lines" && shut.open === "false" && shut.h < 260 && shut.all > shut.h * 3, "60 lines of code in a message: the first few, and \"Show all 60 lines\"", shut);
+    ok("FC-short", await ev(`!document.querySelector('#log .user pre').nextElementSibling?.matches('.code-more')`), "…a short one has no such button");
+    await ev(`(window.__copied = undefined, ${L}.scrollIntoView({ block: "center" }), true)`);
+    await sleep(100);
+    const at = await ev(`(() => { const r = ${L}.getBoundingClientRect(); return [r.x + 30, r.y + 10]; })()`);
+    await mouse(at[0], at[1], "mouseMoved", { button: "none", clickCount: 0 });
+    await maybe(`!document.querySelector('.copy-code').hidden`, 3000);
+    await click(".copy-code");
+    await maybe(`window.__copied !== undefined`, 3000);
+    ok("FC-copy", (await ev(`window.__copied?.trimEnd()`)) === lines, "Copy on a folded block: all of its lines", await ev(`window.__copied?.length`));
+    await ev(`(${B}.click(), true)`);
+    const open = await look();
+    ok("FC-open", open.words === "Show less" && open.open === "true" && open.h === open.all && open.h > 700, "Show all: the whole of it", open);
+    await ev(`(${B}.click(), true)`);
+    const again = await ev(`(() => { const r = ${B}.getBoundingClientRect(), l = document.querySelector('#log').getBoundingClientRect(); return { top: r.top - l.top, h: l.height }; })()`);
+    ok("FC-less", (await look()).words === "Show all 60 lines" && again.top >= 0 && again.top < again.h, "Show less: folded again, still in sight", again);
+    // (find in the chat, for words in the lines not shown)
+    if (await ev(`document.querySelector('.sb-find').hidden`)) await click(".sb-find-btn");
+    await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = "line 55"; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    ok("FC-find", await maybe(`${B}.textContent === "Show less"`, 5000), "find in the chat, for words further down in it: opened", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+    await ESC();
+    await ev(`(document.querySelector('.copy-code').hidden = true, true)`);
+  }
   // (the scripted agent's tool output is a code block too)
   // (its output done and the turn waiting on the person: nothing scrolls under the pointer)
   await say("fix the failing tests", `!!document.querySelector('#log .attention.open') && [...document.querySelectorAll('#log pre.out')].some((p) => p.offsetHeight > 0)`);
