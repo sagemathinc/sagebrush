@@ -602,6 +602,12 @@ def _strict_base(B):
     return _nf_ring(B)
 
 
+def _is_residue(o):
+    """Whether o is an element of a finite field or Z/n (_sage_ff is loaded if there is one)."""
+    ff = _sys.modules.get("_sage_ff")
+    return ff is not None and isinstance(o, (ff.IntegerMod, ff.FiniteFieldElement))
+
+
 def _admit(B, o):
     """o as an element of B when Sage coerces it into B, else None.  Over
     the strict bases (_strict_base) that is an integer, a rational in
@@ -620,6 +626,8 @@ def _admit(B, o):
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
             return None
+        if k is not None and _is_residue(o):
+            return None  # (a residue is no real number: matrix(RR, [[1]])*GF(11)(3) was over RR)
         try:
             return B(o)
         except (TypeError, ValueError):

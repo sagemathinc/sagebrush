@@ -48,6 +48,7 @@ import { IdbOutputCache, MemoryOutputCache, carriedOutputs } from "./outcache";
 import { boardFromText, fromMermaid } from "./mermaid";
 import { localFollow } from "./local-follow";
 import { embedded, engineRef, exportHtml, fileOutputs } from "./export";
+import { explainRefusedPictures } from "./refused";
 import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
 import { BoardHistory, type HistoryModule } from "./history";
@@ -498,6 +499,7 @@ async function journalHistory(docId: string | null): Promise<BoardTimeTravel | n
 }
 const bench = q.has("items") || q.has("strokes");
 const file = !!embedded();
+if (file) explainRefusedPictures(document.body);
 // (whether this page holds the person's storage, which unconfined code could reach: Sagebrush's own board page, not a
 // downloaded file (its own origin) nor a sandboxed frame (no storage at all: reading it throws))
 // (?gate=0, for tests of the engine in a plain worker, the gate not theirs to test: only on an http: page of a loopback
@@ -1150,6 +1152,9 @@ function openTex(e: Entry, tab: boolean): boolean {
   return true;
 }
 function openEntry(e: Entry, how: "here" | "tab") {
+  // (a file: in the LaTeX editor or the code page, as the file panel opens one (openFile below); a gallery's LaTeX copy
+  //  is one, #18167. Neither: nothing to open it in here)
+  if (e.kind === "file") return void (openTex(e, how === "tab") || openCode(e, how === "tab"));
   const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)
