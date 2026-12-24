@@ -5793,6 +5793,9 @@ class MPolynomialIdeal:
             if self._ring._order._name in _sage_mpoly_more._DEGREE_FIRST:
                 D = _sage_mpoly_more._high_degree([g._leading()[0] for g in G], self._ring)
             return not _sage_mpoly_more.normal_form(f, G, D)._d
+        if self._ring._base is _sa().ZZ:
+            import _sage_mpoly_more
+            return _sage_mpoly_more.int_contains(f, self._groebner())
         return not self._residue(f)._d
 
     def __eq__(self, o):
@@ -5829,6 +5832,19 @@ class MPolynomialIdeal:
     def __le__(self, o):
         if hasattr(o, "_up"):
             return NotImplemented  # (an ideal of a quotient of the ring)
+        if isinstance(o, MPolynomialIdeal) and o._ring is not self._ring:
+            A, B = self._ring, o._ring
+            if A._base != B._base or tuple(A._names) != tuple(B._names):
+                # (as Sage: ideals over ZZ and QQ don't compare, either way; (2*x) and (x) are equal over QQ and
+                # not over ZZ, so an answer would depend on the presentation.  Global term orders among themselves
+                # don't matter)
+                raise TypeError("ideals of %r and %r are not compared by inclusion" % (A, B))
+            if A._order.is_global() != B._order.is_global():
+                # (an ideal of the polynomials and one of their localization: compared as the ideals their
+                # generators make among the polynomials, as Sage; whatever was computed before.  (x, y) is in
+                # (x + y^2, y + x^2) in the localization, not among the polynomials, which vanish at (-1, -1) too)
+                P = MPolynomialRing(A._base, None, tuple(A._names), "degrevlex")
+                return MPolynomialIdeal(P, [MPolynomial(P, g._d) for g in self._gens]) <= MPolynomialIdeal(P, [MPolynomial(P, g._d) for g in o._gens])
         return all(g in o for g in self._gens)
 
     def _here(self, J):
