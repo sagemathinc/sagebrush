@@ -186,7 +186,8 @@ check("indexed order", indexed_order)
 
 def collect_order(R):
     f, g = R.gens()
-    return [(h.polynomial(h) == h, R.has_coerce_map_from(h.polynomial(h).parent()),
+    # (f.polynomial(f) == f: design/sage-deviations.md, "Names, not places")
+    return [(h == f or h.polynomial(h) == h, R.has_coerce_map_from(h.polynomial(h).parent()),
              R(h.polynomial(h)) == h) for h in (f, g)]
 check("tower order", lambda: collect_order(W))
 check("prime tower", lambda: collect_order(GF(3)['m,n']))

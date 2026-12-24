@@ -127,8 +127,8 @@ indexed division 1/2*p_1 + 1/2*q_0
 indexed subset 2*p_1
 indexed conversion (p_1, p_1)
 indexed order x_0^3 + x_2
-tower order [(False, False, True), (True, True, True)]
-prime tower [(False, False, True), (True, True, True)]
+tower order [(True, False, True), (True, True, True)]
+prime tower [(True, False, True), (True, True, True)]
 tower source False
 close order (True, True)
 close display [(1.000000000000000?, 1), (1.000000000000001?, 1)]
