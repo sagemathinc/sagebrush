@@ -1649,6 +1649,21 @@
    "class": "not-implemented",
    "reason": "R draws a random number for a tie between elements that a later one passes, too: Rill refuses the row by name (A3: arrays; design/rill.md section 4)",
    "sha256": "d31a22e716b8178a13256f7f819d3389a0d8f0721e7a52a41efebd122c229e65"
+  },
+  "rill-tests/everyday/test_13.R#mended-own-print-factor-called": {
+   "class": "not-implemented",
+   "reason": "capture.output() of a value whose print method may call another method of the program's for a class of R's, or asks who called it: refused by name (A3: capture.output; design/rill.md section 4)",
+   "sha256": "b984ef41db1c8b6aaa260592323f33ae84b9862ae7e3f8b465aca8b06d5e5b29"
+  },
+  "rill-tests/everyday/test_13.R#mended-own-print-posixct-called": {
+   "class": "not-implemented",
+   "reason": "capture.output() of a value whose print method may call another method of the program's for a class of R's, or asks who called it: refused by name (A3: capture.output; design/rill.md section 4)",
+   "sha256": "a6c57823d256bac260bc397bfc152bd435e59f8ca67f6fde09eb332efd1cd6a7"
+  },
+  "rill-tests/everyday/test_13.R#mended-caller-by-another-name": {
+   "class": "not-implemented",
+   "reason": "capture.output() of a value whose print method may call another method of the program's for a class of R's, or asks who called it: refused by name (A3: capture.output; design/rill.md section 4)",
+   "sha256": "356aa1fd3bd7aeff1e8fec774361002ace111d56cb26c727581521c03987c1c5"
   }
  },
  "format": 1
