@@ -2215,7 +2215,7 @@ class DihedralGroup(_Named):
         n = int(self.order()) // 2
         if n <= 2:
             yield self.identity()
-            yield from reversed(self.gens())
+            yield from self.gens()
             if n == 2:
                 yield self.an_element()
             return
