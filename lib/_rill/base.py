@@ -2022,6 +2022,8 @@ def _lazy(module, name):
             from .ftables import ENTRIES
         elif module == "group":
             from .group import ENTRIES
+        elif module == "weighted":
+            from .weighted import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name]
@@ -2285,6 +2287,7 @@ sd_ = _lazy("stats", "sd")
 fivenum_ = _lazy("stats", "fivenum")
 IQR_ = _lazy("stats", "IQR")
 mad_ = _lazy("stats", "mad")
+weighted_mean_ = _lazy("weighted", "weighted.mean")
 summary_ = _lazy("stats", "summary")
 cor_ = _lazy("stats", "cor")
 cov_ = _lazy("stats", "cov")
@@ -2701,6 +2704,7 @@ FORMALS = {
     "fivenum": Closure("x", "na.rm", required=("x",)),
     "IQR": Closure("x", "na.rm", "type", required=("x",)),
     "mad": Closure("x", "center", "constant", "na.rm", "low", "high", required=("x",)),
+    "weighted.mean": Closure("x", "w", DOTS, "na.rm", required=("x",)),
     "summary": Closure("object", DOTS, required=("object",)),
     "cor": Closure("x", "y", "use", "method", required=("x",)),
     "cov": Closure("x", "y", "use", "method", required=("x",)),
@@ -3119,6 +3123,7 @@ BUILTINS["sd"] = sd_
 BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
+BUILTINS["weighted.mean"] = weighted_mean_
 BUILTINS["summary"] = summary_
 BUILTINS["abs"] = absolute
 # (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
@@ -3686,7 +3691,8 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "as.table": ("as.table", "as.table.default"), "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
            "pretty": ("pretty", "pretty.default"),
-           "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
+           "median": ("median", "median.default"), "weighted.mean": ("weighted.mean", "weighted.mean.default"),
+           "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),
            "model.matrix": ("model.matrix", "model.matrix.default")}
 # base's constants (values, not functions)

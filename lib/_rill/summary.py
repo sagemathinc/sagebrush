@@ -35,11 +35,11 @@ What R prints, observed:
   dates.summary, and mean keeps its class and units; after another value it
   counts as its numbers.
 - Factors: sum, prod, min, max and range dispatch on their first argument,
-  so a factor there is Summary.factor's error (an ordered factor's sum or
-  prod Summary.ordered's), its call the arguments' values with the factor as
-  its codes; an ordered factor's min, max and range are its extreme levels,
-  as Summary.ordered gives them; a factor's mean is NA with mean.default's
-  warning.
+  so a factor there is an error, shown without R's inner call; an ordered
+  factor's min, max and range are its extreme levels (sumfactor); a
+  factor's mean is NA with mean.default's warning.
+- Data frames: one that comes first makes every argument plain values, its
+  own as one vector (frame_summaries); after another value it is a list.
 - na.rm: sum, prod, min and max coerce it to one logical (na.rm = 1 and
   na.rm = "TRUE" drop NAs; a longer one, or one that coerces to NA, is an
   error); mean drops NAs only for one TRUE.
@@ -53,7 +53,7 @@ import itertools
 import math
 
 from . import mem
-from .eval import NotSupported, RError, method_call
+from .eval import PLAIN, NotSupported, RError, method_call
 from .values import NULL, RList, RVector, Sym, cplx_of, cplx_parts, has_class
 
 INT_MAX = 2147483647
@@ -284,111 +284,82 @@ def _top(vs):
     return max((v.type for v in vs), key=RANK.get, default="integer")
 
 
-def factor_summaries(sess, call, args, fn, others=("na.rm",)):
-    """A factor in a summary: Summary.factor's error with its call as factor_dispatch writes it, or, where that
-    can't (an ordered factor's min, max or range, a factor after the first argument), the Summary group's method
-    as factor_summary fits it; None when no factor is involved."""
-    from .factors import is_factor
-    if not any(is_factor(v) for _, v in args):
-        return None
-    from .sumfactor import factor_dispatch
-    try:
-        factor_dispatch(call, args, fn, others)
-    except NotSupported:
-        pass
-    if fn == "range" and _arg_named(args, "finite"):
-        # (with finite =, a factor first that factor_dispatch didn't answer is refused; otherwise range() doesn't
-        # dispatch on a factor at all, and a Date first is range.Date's: R 4.5.3, a factor as na.rm included)
-        dots = [v for name, v in args if name not in others]
-        if dots and is_factor(dots[0]):
-            raise NotSupported("range() of a factor with finite =")
-        return None
-    return factor_summary(sess, call, args, fn)
+def frames_memory(args):
+    """A reservation for the vectors frame_summaries() makes of the data frames among args, held while they are used."""
+    return mem.reserve(0, "list", *[(sum(len(c.data) for c in v.data), _top(v.data)) for _, v in args
+                                    if _is_frame(v) and len(v.data) > 1 and all(isinstance(c, RVector) for c in v.data)])
 
 
-def frame_summaries(call, args, fn, others=("na.rm",)):
-    """Summary.data.frame (R 4.5.3, #3149): with a data frame first, each argument as as.matrix makes it, a frame
-    of number-like columns as all its values (sum(data.frame(a = 1:2, b = 3:4)) is 10); a frame with any other
-    column is R's error from FUN. The arguments, rewritten; args itself when no frame comes first.
-    Refused (R does something else that Rill doesn't follow yet, #16668): complex or classed columns; other
-    arguments beside a frame that aren't plain numbers; frames with no rows or no columns; an argument named
-    before the frame or named other than na.rm or finite; an na.rm that isn't a plain TRUE or FALSE (R passes it on
-    through do.call, where names, lists and longer vectors change the result)."""
-    dots = [v for name, v in args if name not in others]
-    if not dots or not any(_is_frame(v) for v in dots):
-        return args
-    if not _is_frame(dots[0]):
-        return args
-    first = next(i for i, (name, v) in enumerate(args) if name not in others)
-    if first != 0 or any(name is not None and name not in others for name, _ in args):
-        raise NotSupported("%s() of a data frame with an argument named before it or other than %s"
-                           % (fn, " or ".join(others)))
-    for name, v in args:
-        if name in others and not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1
-                                   and v.data[0] is not None and not v.attrs):
-            raise NotSupported("%s() of a data frame with %s other than TRUE or FALSE" % (fn, name))
-    rank = {"logical": 0, "integer": 1, "double": 2}
-    total = 0
-    for name, v in args:
-        if name in others:
-            continue
-        if not _is_frame(v):
-            if isinstance(v, RVector) and v.type in rank and not (v.attrs and set(v.attrs) - {"names"}):
-                continue
-            raise NotSupported("%s() of a data frame beside this kind of value" % fn)
-        cols = v.data
-        if not cols or any(not isinstance(c, (RVector, RList)) or len(c.data) == 0 for c in cols):
-            raise NotSupported("%s() of a data frame with no rows or no columns" % fn)
+def frame_summaries(call, args, fn):
+    """sum, prod, min, max or range (fn) with a data frame among args: args with a data frame that comes first as one
+    vector of all its values, and the call later errors and warnings name; or R's error (R 4.5.3)."""
+    if not any(_is_frame(v) for _, v in args):
+        return args, call
+    vals = [(name, v) for name, v in args if name != "na.rm"]
+    if not vals or not _is_frame(vals[0][1]):
+        # (no method then: range() takes a list's elements; the others stop at the first argument of a type they lack,
+        # and min and max take strings but no complex numbers)
+        if fn != "range":
+            _na_rm(args, call)
+            wrong = ("character",) if fn in ("sum", "prod") else ("complex",)
+            for _, v in vals:
+                t = "list" if isinstance(v, RList) else v.type if isinstance(v, RVector) else None
+                if t is None and v is not NULL:
+                    raise NotSupported("%s() of this kind of value" % fn)
+                if t == "list" or t in wrong:
+                    raise RError("invalid 'type' (%s) of argument" % t, call)
+        return args, call
+    given = next((v for name, v in args if name == "na.rm"), None)
+    if given is not None and not (isinstance(given, RVector) and len(given.data) == 1 and not _has_names(given)):
+        # (a na.rm with names or of another length is one more value, and nothing is left out: na-rm-with-names; one
+        # without values doesn't count: na-rm-without-values)
+        if given is NULL or isinstance(given, (RVector, RList)) and not given.data:
+            return [(name, _frame_values(v, fn)) for name, v in vals], PLAIN
+        if not isinstance(given, RVector) or given.attrs and "class" in given.attrs:
+            raise NotSupported("%s() of a data frame with this na.rm" % fn)
+        return [(name, _frame_values(v, fn)) for name, v in vals] + [(None, RVector(given.type, given.data))], PLAIN
+    # (every argument but na.rm goes the data frame's way, range()'s finite = included, checked from left to right)
+    return [(name, v if name == "na.rm" else _frame_values(v, fn)) for name, v in args], PLAIN
+
+
+def _frame_values(v, fn):
+    """An argument of a data frame's summary as a plain vector: a data frame's values in the widest type of its columns,
+    which must be numbers, logicals or complex (?groupGeneric); a data frame without rows is not checked, R 4.5.3."""
+    if v is NULL:
+        raise RError("'data' must be of a vector type, was 'NULL'", PLAIN)
+    frame = _is_frame(v)
+    cols = v.data if frame else [v]
+    if frame and not (cols and v.attrs["row.names"].data):
+        return RVector("logical", [])
+    for c in cols:
+        cls = c.attrs["class"].data if isinstance(c, (RVector, RList)) and c.attrs and "class" in c.attrs else ()
+        if isinstance(c, RList) or isinstance(c, RVector) and (
+                c.type == "character" or "factor" in cls or frame and ("Date" in cls or "difftime" in cls)):
+            raise RError("only defined on a data frame with all numeric-alike variables", PLAIN)
+        if not isinstance(c, RVector) or not {"AsIs", "table", "Date", "difftime"}.issuperset(cls):
+            raise NotSupported("%s() of a data frame with this kind of value" % fn)
+    if len(cols) == 1:
+        return RVector(cols[0].type, cols[0].data)
+    from .base import coerce
+    kind = _top(cols)
+    # (the joined vector itself is in frames_memory())
+    with mem.reserve(max(len(c.data) for c in cols), kind):
+        out = []
         for c in cols:
-            if isinstance(c, RVector) and (c.type == "character" or is_factor_value(c)):
-                from .parse import parse
-                err = RError("only defined on a data frame with all numeric-alike variables",
-                             parse("FUN(X[[i]], ...)")[0])
-                err.frames = ["Summary.data.frame", "lapply", "FUN"]
-                raise err
-            if not isinstance(c, RVector) or c.type not in rank or (c.attrs and set(c.attrs) - {"names"}):
-                raise NotSupported("%s() of a data frame with this kind of column" % fn)
-        total += sum(len(c.data) for c in cols)
-    out = []
-    # (every frame's values held at once, as the summary holds them: one reservation for them all)
-    with mem.reserve(total, "double"):
-        for name, v in args:
-            if name in others or not _is_frame(v):
-                out.append((name, v))
-                continue
-            cols = v.data
-            t = max((c.type for c in cols), key=rank.get)
-            data = []
-            for c in cols:
-                if t == "double" and c.type != "double":
-                    data.extend(None if e is None else float(e) for e in c.data)
-                elif t == "integer" and c.type == "logical":
-                    data.extend(None if e is None else int(e) for e in c.data)
-                else:
-                    data.extend(c.data)
-            out.append((name, RVector(t, data)))
-    if fn in ("max", "min", "range"):
-        # (with nothing left to compare, R warns from the flattened call, min(NA, na.rm = TRUE): refused rather
-        # than warned with the frame's call; #16668)
-        na_rm = any(name == "na.rm" and v.data[0] for name, v in args)
-        if na_rm and not any(e is not None and e == e for name, v in out if name not in others for e in v.data):
-            raise NotSupported("%s() of a data frame with no values left to compare" % fn)
-    return out
+            out.extend(coerce(c, kind))
+        return RVector(kind, out)
+
+
+def _has_names(v):
+    """Whether names() gives v any but "": its names, or those of its one dimension."""
+    a = v.attrs or {}
+    own = a.get("names") or "dim" in a and len(a["dim"].data) == 1 and "dimnames" in a and a["dimnames"].data[0]
+    return bool(own) and own is not NULL and any(k != "" for k in own.data)
 
 
 def _is_frame(v):
-    from .values import RList
     cls = v.attrs.get("class") if isinstance(v, RList) and v.attrs else None
     return cls is not None and "data.frame" in cls.data
-
-
-def is_factor_value(v):
-    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
-    return cls is not None and "factor" in cls.data
-
-
-def _arg_named(args, name):
-    return any(n == name for n, _ in args)
 
 
 # ---------------------------------------------------------------- sum and prod
@@ -399,10 +370,10 @@ def _is_factor(v):
     return isinstance(v, RVector) and bool(v.attrs) and "class" in v.attrs and "factor" in v.attrs["class"].data
 
 
-def factor_summary(sess, call, args, name, skip=("na.rm",)):
+def factor_summary(sess, call, args, name):
     """R's Summary.factor and Summary.ordered when the first of the arguments (NULL among them) is a factor, in
     sumfactor (rill-more, imported only then); None when it isn't."""
-    vals = [(n, v) for n, v in args if n not in skip]
+    vals = [(n, v) for n, v in args if n != "na.rm"]
     if not vals or not _is_factor(vals[0][1]):
         return None
     from .sumfactor import summary
@@ -412,6 +383,10 @@ def factor_summary(sess, call, args, name, skip=("na.rm",)):
 def time_class(args):
     """The class R's Summary group dispatches on, of the first value among args (na.rm isn't one, NULL is), where it is
     "Date" or "difftime"; else None."""
+    if args and all(name == "na.rm" and getattr(v, "attrs", None) and "class" in v.attrs
+                    and list(v.attrs["class"].data) != ["AsIs"] for name, v in args):
+        # (errors of its class's methods, or its values: na-rm-alone; I()'s class has none, na-rm-alone-as-is)
+        raise NotSupported("a summary of nothing but na.rm with a class")
     for name, v in args:
         if name != "na.rm":
             if not isinstance(v, RVector) or not v.attrs or "class" not in v.attrs:
@@ -431,8 +406,13 @@ def sum_(sess, call, args):
 
 
 def _sum(sess, call, args):
-    factor_summaries(sess, call, args, "sum")
-    args = frame_summaries(call, args, "sum")
+    with frames_memory(args):
+        return _sum_held(sess, call, args)
+
+
+def _sum_held(sess, call, args):
+    factor_summary(sess, call, args, "sum")
+    args, call = frame_summaries(call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -565,8 +545,13 @@ def prod(sess, call, args):
     if time_class(args):
         from .dates import summary
         return summary(sess, call, args, "prod")
-    factor_summaries(sess, call, args, "prod")
-    args = frame_summaries(call, args, "prod")
+    with frames_memory(args):
+        return _prod_held(sess, call, args)
+
+
+def _prod_held(sess, call, args):
+    factor_summary(sess, call, args, "prod")
+    args, call = frame_summaries(call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -605,10 +590,15 @@ def options_changed(sess):
 
 
 def _extreme(sess, call, args, which):
-    f = factor_summaries(sess, call, args, which)
+    with frames_memory(args):
+        return _extreme_held(sess, call, args, which)
+
+
+def _extreme_held(sess, call, args, which):
+    f = factor_summary(sess, call, args, which)
     if f is not None:
         return f
-    args = frame_summaries(call, args, which)
+    args, call = frame_summaries(call, args, which)
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)
@@ -769,10 +759,6 @@ def mean(sess, call, args):
         trim = float(trim.data[0])
     if trim != trim:
         raise NotSupported("mean(trim = NaN)")
-    if x.attrs and any(has_class(x, c) for c in ("Date", "difftime")):
-        # (the mean of the numbers, of x's class and units, without its names, R 4.5.3)
-        out = mean(sess, call, [(name, RVector(x.type, x.data) if name == "x" else v) for name, v in args])
-        return RVector(out.type, out.data, {k: v for k, v in x.attrs.items() if k in ("class", "units")})
     # (a negative trim, -Inf included, trims nothing: mean(1:3, trim = -0.1) is 2, R 4.5.3)
     trim = max(trim, 0.0)
     data = x.data

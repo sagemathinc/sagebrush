@@ -1,0 +1,139 @@
+{
+ "cases": [
+  {
+   "id": "cut-equal-breaks-from-a-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'breaks' are not unique \n[1] <NA>    Range_3\nLevels: Range_1 Range_2 Range_3\n[1] NA  2\nE: 'breaks' are not unique \n"
+  },
+  {
+   "id": "cut-number-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(0.992,3.66666666667]\"         \"(3.66666666667,6.33333333333]\"\n[3] \"(6.33333333333,9.008]\"        \n[1] \"(0.99199999999999999289,5]\" \"(5,9.0079999999999991189]\" \n[1] \"(-1,250]\"   \"(250,500]\"  \"(500,750]\"  \"(750,1001]\"\n[1] \"(-5.012,-2.6]\" \"(-2.6,-0.2]\"   \"(-0.2,2.2]\"    \"(2.2,4.6]\"    \n[5] \"(4.6,7.012]\"  \n"
+  },
+  {
+   "id": "cut-number-constant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] (0.9995,1] (0.9995,1] (0.9995,1] (0.9995,1] (0.9995,1]\nLevels: (0.999,0.9995] (0.9995,1] (1,1.0005] (1.0005,1.001]\n[1] \"(-3.003,-3]\" \"(-3,-2.997]\"\n[1] \"(-0.001,-0.0005]\" \"(-0.0005,0]\"      \"(0,0.0005]\"       \"(0.0005,0.001]\"  \n[1] \"(1.998,1.999333]\"    \"(1.999333,2.000667]\" \"(2.000667,2.002]\"   \n[1] \"(0.999,1]\" \"(1,1.001]\"\n"
+  },
+  {
+   "id": "cut-number-invalid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid number of intervals \nE: invalid number of intervals \nE: invalid number of intervals \nE: 'from' must be a finite number \nE: number of intervals and length of 'labels' differ \nE: number of intervals and length of 'labels' differ \n"
+  },
+  {
+   "id": "cut-dig-lab-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(0.99,3.7]\" \"(3.7,6.3]\"  \"(6.3,9]\"   \n[1] \"(0.992,3.6666666667]\"        \"(3.6666666667,6.3333333333]\"\n[3] \"(6.3333333333,9.008]\"       \n[1] \"(0.992,3.666666666667]\"          \"(3.666666666667,6.333333333333]\"\n[3] \"(6.333333333333,9.008]\"         \n[1] \"(0.992,3.66667]\"   \"(3.66667,6.33333]\" \"(6.33333,9.008]\"  \n[1] \"(1,4]\" \"(4,6]\" \"(6,9]\"\n"
+  },
+  {
+   "id": "cut-infinite-breaks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(0,30]\"   \"(30,Inf]\"\n[1] \"(-Inf,30]\" \"(30, Inf]\"\n[1] \"(-Inf,30]\"\n[1] \"[-Inf,30)\" \"[30, Inf]\"\n[1] <NA>      (-Inf,30] (30, Inf]\nLevels: (-Inf,30] (30, Inf]\n"
+  },
+  {
+   "id": "cut-end-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[0.992,3.67]\" \"(3.67,6.33]\"  \"(6.33,9.01]\" \n[1] \"[0.992,3.67)\" \"[3.67,6.33)\"  \"[6.33,9.01]\" \n[1] \"Range_1\" \"Range_2\" \"Range_3\"\n"
+  },
+  {
+   "id": "diff-factor-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: a\n[1] \"a\" \"b\"\ncharacter(0)\nordered()\nLevels: a\n"
+  },
+  {
+   "id": "cut-range-thousandth",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(-0.00089999999999999997537,0.4500000000000000111]\"\n[2] \"(0.4500000000000000111,0.90090000000000003411]\"    \n[1] \"(-0.0012999999999999999403,0.6500000000000000222]\"\n[2] \"(0.6500000000000000222,1.3013000000000001233]\"    \n[1] \"(-0.0017999999999999999507,0.9000000000000000222]\"\n[2] \"(0.9000000000000000222,1.8018000000000000682]\"    \n"
+  },
+  {
+   "id": "cut-step",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(-0.00010000000000000000479,0.020000000000000000416]\"\n[2] \"(0.020000000000000000416,0.040000000000000000833]\"   \n[3] \"(0.040000000000000000833,0.05999999999999999778]\"    \n[4] \"(0.05999999999999999778,0.080000000000000001665]\"    \n[5] \"(0.080000000000000001665,0.10010000000000000842]\"    \n[1] \"(-0.00020000000000000000958,0.033333333333333332871]\"\n[2] \"(0.033333333333333332871,0.066666666666666665741]\"   \n[3] \"(0.066666666666666665741,0.10000000000000000555]\"    \n[4] \"(0.10000000000000000555,0.13333333333333333148]\"     \n[5] \"(0.13333333333333333148,0.16666666666666665741]\"     \n[6] \"(0.16666666666666665741,0.20020000000000001683]\"     \n[1] \"(-0.00020000000000000000958,0.028571428571428574006]\"\n[2] \"(0.028571428571428574006,0.057142857142857148012]\"   \n[3] \"(0.057142857142857148012,0.085714285714285715079]\"   \n[4] \"(0.085714285714285715079,0.11428571428571429602]\"    \n[5] \"(0.11428571428571429602,0.14285714285714287697]\"     \n[6] \"(0.14285714285714287697,0.17142857142857143016]\"     \n[7] \"(0.17142857142857143016,0.20020000000000001683]\"     \n"
+  },
+  {
+   "id": "cut-constant-thousandth",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(7.8401257940225486109,7.8479737677903385062]\"\n[2] \"(7.8479737677903385062,7.8558217415581284016]\"\n[1] \"(7.9751697313932554678,7.9831528842775325572]\"\n[2] \"(7.9831528842775325572,7.9911360371618096465]\"\n"
+  },
+  {
+   "id": "cut-constant-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(0.0999,0.09995]\" \"(0.09995,0.1]\"    \"(0.1,0.10005]\"    \"(0.10005,0.1001]\"\n[1] \"(-0.002002,-0.002]\" \"(-0.002,-0.001998]\"\n"
+  },
+  {
+   "id": "cut-both-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'from' must be a finite number \n"
+  },
+  {
+   "id": "cut-thirteen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Range_1\" \"Range_2\"\n"
+  },
+  {
+   "id": "cut-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Range_1\" \"Range_2\"\n[1] \"(1,1.00000000002]\" \"(1.00000000002,2]\"\n"
+  },
+  {
+   "id": "cut-negative-to-twelve",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(1,1.00000000002]\" \"(1.00000000002,2]\"\n"
+  },
+  {
+   "id": "cut-exponent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(1e-07,1e+05]\"  \"(1e+05,1e+100]\"\n"
+  },
+  {
+   "id": "cut-not-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'x' must be numeric \n"
+  },
+  {
+   "id": "cut-integer-range",
+   "status": 0,
+   "stderr": "Warning message:\nNAs produced by integer overflow \nWarning message:\nNAs produced by integer overflow \nWarning message:\nNAs produced by integer overflow \n",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \n[1] (-1.08e+09,-0.5] (-0.5,1.08e+09] \nLevels: (-1.08e+09,-0.5] (-0.5,1.08e+09]\n[1] (-1.08e+09,0] (0,1.08e+09] \nLevels: (-1.08e+09,0] (0,1.08e+09]\n"
+  },
+  {
+   "id": "cut-constant-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'from' must be a finite number \nE: 'to' must be a finite number \n[1] 1\n"
+  },
+  {
+   "id": "cut-one-infinity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \nE: 'to' must be a finite number \n"
+  },
+  {
+   "id": "cut-count-limit",
+   "status": 0,
+   "stderr": "Warning message:\nIn cut.default(1:10, 2147483647) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "E: 'length.out' must be a finite number \n"
+  }
+ ],
+ "file": "rill-tests/fac/test_16.R",
+ "format": "rill-out",
+ "v": 1
+}
