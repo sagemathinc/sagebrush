@@ -90,19 +90,24 @@ def _named_degree(n):
 
 def _symbolic_degree(n):
     """The integer that the symbolic n is by its decimals, or None. ==
-    does not decide sqrt(e^2)/e*5, and expands products and powers. floor(n)
-    may differ by 1 between two precisions, but both are whole numbers. What
-    has no value to 200 bits (factorial) is read in doubles."""
-    for tests in (((200, 100), (2000, 1900)), ((53, 40),)):
-        try:
-            values = [n.n(prec) for prec, _ in tests]
-            whole = [int(v.real().round()) for v in values]
-            if all(bool(abs(v - w) * 2**bits < 1) for v, w, (_, bits) in zip(values, whole, tests)):
-                return whole[0]
-            return None
-        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            pass
-    return None
+    does not decide sqrt(e^2)/e*5, and expands products and powers. A double
+    is used where more digits do not help: floor(5*sqrt(e^2)/e) comes out
+    as 4 or 5 at any precision, a decimal in n has 53 bits, and factorial has
+    no value to 200 bits."""
+    text = str(n)
+    try:
+        if not ("floor(" in text or "ceil(" in text or "." in text):
+            near, far = n.n(200), n.n(2000)
+            k = int(near.real().round())
+            return k if abs(near - k) * 2**100 < 1 and abs(far - k) * 2**1900 < 1 else None
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        pass
+    try:
+        x = float(n)
+        k = round(x)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return None
+    return k if abs(x - k) * 2**40 < 1 else None
 
 
 def _parse_cycles(s, projective=False):

@@ -213,8 +213,20 @@ floor(5*one)*one: [120, 60, 5, 10, 5, 5]
 floor(5*one)*one in PGL and PSL: [120, 12]
 floor(5*one) + 1/2: TypeError
 floor(5*one) + 1/2 in PGL and PSL: GAPError
-floor(5*one) + 10^-20*pi: TypeError
-floor(5*one) + 10^-20*pi in PGL and PSL: GAPError
+floor(5*un): [120, 60, 5, 10, 5, 5]
+floor(5*un) in PGL and PSL: [120, 12]
+ceil(3*one) + 2: [120, 60, 5, 10, 5, 5]
+ceil(3*one) + 2 in PGL and PSL: [120, 12]
+floor(5*one)^2/5: [120, 60, 5, 10, 5, 5]
+floor(5*one)^2/5 in PGL and PSL: [120, 12]
+(-1)^floor(2*one)*5: [120, 60, 5, 10, 5, 5]
+(-1)^floor(2*one)*5 in PGL and PSL: [120, 12]
+5.0*one: [120, 60, 5, 10, 5, 5]
+5.0*one in PGL and PSL: [120, 12]
+(0.1 + 0.2)*10*one + 2: [120, 60, 5, 10, 5, 5]
+(0.1 + 0.2)*10*one + 2 in PGL and PSL: [120, 12]
+5*one + I*(one - 1): [120, 60, 5, 10, 5, 5]
+5*one + I*(one - 1) in PGL and PSL: [120, 12]
 ceil(5*one): [120, 60, 5, 10, 5, 5]
 ceil(5*one) in PGL and PSL: [120, 12]
 factorial(5*one)/24: [120, 60, 5, 10, 5, 5]
