@@ -1,7 +1,42 @@
 {
+ "lib/_matlab_fileio.py :: _TsOptions.__init__ :: d = _ts_texts(v, \"Delimiter\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
+ "lib/_matlab_fileio.py :: _TsOptions.__init__ :: if key == \"delimiter\": #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
+ "lib/_matlab_fileio.py :: _TsScan.finish :: \"\"\"the end of a scan that has read as often as it was asked to: past the delimiter after the last field, where #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
+ "lib/_matlab_fileio.py :: _TsScan.next_row :: raise _err(\"textscan: blank lines between the data, with a delimiter given, are not supported in Sagebrush.\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
+ "lib/_matlab_fileio.py :: _TsScan.separator :: \"\"\"past the delimiter after a field, if there is one: (the position, whether there was)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
+ "lib/_matlab_fileio.py :: _TsScan.trailing :: raise _err(\"textscan: a line that ends with a delimiter after the format's last field is not supported in \" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
  "lib/_matlab_fileio.py :: sscanf_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "matched text that refuses nothing of a cap: MATLAB's own output-arity error (MATLAB:maxlhs) for more than sscanf's four outputs"
+ },
+ "lib/_matlab_fileio.py :: textscan_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: MATLAB's own output-arity error (MATLAB:maxlhs) for more than textscan's two outputs"
  }
 }
