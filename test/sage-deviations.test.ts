@@ -210,7 +210,7 @@ test("partial fractions over ZZ add up to the fraction (Sage 10.10's don't besid
     "Z.<z> = ZZ[]; R.<x> = QQ[]; A.<u> = AA[]",
     "for f in (z^3/((z - 1)*(2*z - 3)^2), z^4/((z - 1)*(2*z - 3)^2)):",
     "    q, p = f.partial_fraction_decomposition(); print(q, q + sum(p) == f)",
-    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(A(0)))",
+    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(AA['x'](0)))",
     "try: inverse_mod(x, [1, 0, 1])",
     "except TypeError: print('TypeError')",
   ].join("\n");

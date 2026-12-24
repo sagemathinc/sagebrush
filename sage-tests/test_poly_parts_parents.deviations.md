@@ -11,7 +11,7 @@ differences below are pinned in `test/sage-deviations.test.ts`. The rings:
 | `(z^4/((z - 1)*(2*z - 3)^2)).pfd()[0]` | `z + 3` | `0` | 1 |
 | `R(2).content()` | `AttributeError` | `1` | 2 |
 | `inverse_mod(u, 3)`, `power_mod(u, -1, 3)` | `NotImplementedError` | `0` | 3 |
-| `(x - 2).resultant(A(0))` | `ValueError` | `0` | 4 |
+| `(x - 2).resultant(AA['x'](0))` | `ValueError` | `0` | 4 |
 | `inverse_mod(x, [1, 0, 1])` | `0` | `TypeError` | 5 |
 
 1. The fractions are the same in both, and only with Sagebrush's polynomial
