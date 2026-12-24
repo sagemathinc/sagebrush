@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .dfops import CARRIED, _plainly, carried, error, renewed
-from .eval import LazyArg, NotSupported, RError, _LoopJump, ended
+from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
 from .factors import is_factor
 from .framecol import unique_columns
 from .frames import _is_time_column, class_last, is_df, nrow_of
@@ -472,6 +472,9 @@ def within(sess, call, args):
     if data is None or expr is None or not isinstance(data, RList) or \
             not frame and set(data.attrs or ()) != {"names"} or frame and set(data.attrs) - {"names", "class", "row.names", *CARRIED}:
         raise NotSupported("within() of this kind of value")
+    if isinstance(expr, _Promise):
+        # (lapply(frames, within, b <- a + 1): R evaluates it afresh among each frame's columns, never where it is written)
+        raise NotSupported("within() called by lapply() or another function's callback")
     if _jumps(expr):
         raise NotSupported("return, break or next inside within()")
     names = list(data.attrs["names"].data)

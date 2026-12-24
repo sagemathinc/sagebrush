@@ -155,7 +155,7 @@ def has_context(sess, loop, scope, i, scopes):
     on.exit() does (lang/test_6.R helper-eval-env); one at top level, in a function's own text or in eval() in the
     global environment only for what its text has (_needs_context; helper-no-context, helper-no-context-function,
     helper-eval-global).  One written in with(NULL, ...) in a function, whose expression runs in the function's own
-    environment, does (scopes: Session.scopes there; env/test_11.R with-in-function-null-late-break)."""
+    environment, does (scopes: Session.scopes there; env/test_13.R with-in-function-null-late-break)."""
     if _needs_context(loop):
         return True
     if scope is not None and scopes and type(scopes[-1][0]) is NullScope:

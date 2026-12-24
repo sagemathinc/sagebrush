@@ -1809,6 +1809,8 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
     ["invisible(lapply(list(data.frame(mpg = 0), data.frame(mpg = 30)), subset, mpg > 25))",
      "subset\\(\\) called by lapply\\(\\) or another function's callback"],
+    ["a <- 1; invisible(lapply(list(data.frame(a = 2)), within, b <- a))",
+     "within\\(\\) called by lapply\\(\\) or another function's callback"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
