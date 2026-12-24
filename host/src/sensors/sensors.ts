@@ -206,8 +206,9 @@ export function openSensors(o: SensorsOptions) {
   const running = new Set<string>();
   /** the process groups of runs under way (killed at stop) */
   const groups = new Set<number>();
-  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped) */
-  const queue: { s: Sensor; by?: "person"; sha: string }[] = [];
+  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped; the
+   *  person's runs the version approved as it starts). asked: the schedule's, and the person asked for one too */
+  const queue: { s: Sensor; by?: "person"; asked?: true; sha: string }[] = [];
   let active = 0, stopped = false;
   const live = () => st.sensors.filter((s) => s.state === "active" || s.state === "paused" || s.state === "pending");
 
@@ -249,9 +250,13 @@ export function openSensors(o: SensorsOptions) {
     saveSoon(); changed();
   }
   /** title: the version's that ran (a run under way when a new version is approved says the old title) */
-  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "") {
+  //  (held on disk before the run is recorded, so a host killed right after still sends it. If it can't be saved, a
+  //   script's is held in memory all the same, its run being over; a scheduled prompt's (`key`) isn't, and stays owed)
+  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string): boolean {
+    const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`;
+    if (!o.watches.wakeSaved(s.chat, text, key)) { if (key !== undefined) return false; o.watches.wake(s.chat, text); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
-    o.watches.wake(s.chat, `[sensor ${s.id} ${quote(title, 100)}] ${line}`);
+    return true;
   }
   // (why is the host's own text; what a script printed in it is quoted already)
   function failed(s: Sensor, why: string, title?: string) {
@@ -265,21 +270,28 @@ export function openSensors(o: SensorsOptions) {
     //  (a run owed under the new version is the new version's: left owed)
     if (s.approved?.sha !== sha) return;
     if (s.state === "ended" || (!by && s.state !== "active")) { s.due = false; saveSoon(); return; }
+    const v = approvedSpec(s);
+    const t0 = now();
+    if (v.ok && v.spec.kind === "prompt") {
+      // (a prompt's run is its wake: held on disk first, and only then no longer owed, so a host killed at any point
+      //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
+      //  sent again. If it can't be saved, it stays owed and is tried again next tick)
+      const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
+      const held = wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
+      if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
+      if (!by) s.due = false;
+      s.fails = 0;
+      record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(by ? { by } : {}) });
+      flush();
+      return;
+    }
     // (taken: no longer owed, on disk before it starts, so a host stopped mid-run doesn't run it again)
     // (if that can't be saved, it doesn't start: still owed, it's tried again next tick, never run twice)
     if (!by && s.due) { s.due = false; if (!flush()) { s.due = true; return; } }
-    const v = approvedSpec(s);
-    const t0 = now();
     if (!v.ok) {
       // (a copy that isn't what the person approved never runs: paused at once, said, approved again to run)
       record(s, { at: t0, ms: 0, exit: null, woke: false, error: v.why, ...(by ? { by } : {}) });
       if (s.state === "active") { s.state = "paused"; s.why = v.why; wakeOf(s, `didn't run: ${v.why}. It's paused; the person approves it again to run it.`); }
-      return;
-    }
-    if (v.spec.kind === "prompt") {
-      wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title);
-      s.fails = 0;
-      record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(by ? { by } : {}) });
       return;
     }
     const spec = v.spec, title = spec.title;
@@ -354,19 +366,33 @@ export function openSensors(o: SensorsOptions) {
     if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title);
     record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
   }
-  // (at most 4 at once; the rest wait their turn, none refused; a sensor already running isn't queued twice)
+  // (at most 4 at once; the rest wait their turn, none refused. A sensor already running isn't queued by its schedule (a
+  //  run due meanwhile stays owed); the person's "run it now" waits for that run to end, then runs what's approved now)
   function enqueue(s: Sensor, by?: "person") {
-    if (!s.approved || running.has(s.id)) return;
+    if (!s.approved || (!by && running.has(s.id))) return;
     // (one waiting run per sensor; one waiting under an approval since replaced gives way to this one)
     const i = queue.findIndex((q) => q.s.id === s.id);
-    if (i >= 0) { if (queue[i].sha === s.approved.sha) return; queue.splice(i, 1); }
+    if (i >= 0) {
+      const q = queue[i];
+      if (q.by) return;
+      if (q.sha === s.approved.sha) { if (by) q.asked = true; return; }
+      if (q.asked) { q.by = "person"; return; }
+      queue.splice(i, 1);
+    }
     queue.push({ s, by, sha: s.approved.sha });
     pump();
   }
   // (nothing starts while the person pauses: queued runs wait for the resume)
   function pump() {
-    while (active < LIMITS.concurrent && queue.length && !stopped && !o.watches.isPaused()) {
-      const { s, by, sha } = queue.shift()!;
+    while (active < LIMITS.concurrent && !stopped && !o.watches.isPaused()) {
+      // (never two runs of one sensor at once: the next whose sensor isn't running)
+      const i = queue.findIndex((q) => !running.has(q.s.id));
+      if (i < 0) break;
+      const [q] = queue.splice(i, 1), s = q.s;
+      // (the schedule's own waiting run is dropped if the sensor is paused, or has a new version, by then: one the person
+      //  asked for isn't, and runs what's approved now)
+      const by = q.by ?? (q.asked && (s.state !== "active" || s.approved?.sha !== q.sha) ? "person" as const : undefined);
+      const sha = by ? s.approved?.sha ?? q.sha : q.sha;
       // (a run waiting under an approval since replaced is dropped here, before it takes a slot)
       if (s.approved?.sha !== sha) continue;
       active++; running.add(s.id);
@@ -481,12 +507,13 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return { ok: true };
     },
-    /** The person runs an approved one now. */
-    runNow(id: string): boolean {
+    /** The person runs an approved one now: "started", or "queued" (it runs once this sensor's run under way ends, a
+     *  slot is free, or wake-ups are resumed); null: no such sensor. */
+    runNow(id: string): "started" | "queued" | null {
       const s = st.sensors.find((x) => x.id === id && x.approved && x.state !== "ended");
-      if (!s) return false;
+      if (!s || stopped) return null;
       enqueue(s, "person");
-      return true;
+      return queue.some((q) => q.s.id === id) ? "queued" : "started";
     },
     /** Proposals waiting for the person, with everything they approve: the whole spec and its sha. */
     pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt) }; }); },

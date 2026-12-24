@@ -140,8 +140,14 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       const look = async () => ({ label: me, local: localStorage.getItem(MARK), session: sessionStorage.getItem(MARK), idb: await idbMark(false), file: (await ws.stat(before)) ? dec((await ws.read(before)).content) : null, holder: await host.invoke("window_claim", { doc: before }) });
       if (me !== "main") {
         peer = true;
-        await ws.create(out, { content: JSON.stringify(await look()) });
+        // (each step said in the app's log: a second window that is never heard from was slow, stuck or failed here, or
+        // the first missed its file)
+        await log(`self-test: the second window (${me}) looks at what it sees`);
+        const seen = JSON.stringify(await look());
+        await log(`self-test: the second window (${me}) writes what it saw`);
+        await ws.create(out, { content: seen });
         await settled(m);
+        await log(`self-test: the second window (${me}) has written it to disk`);
       } else {
         await ws.create(before, { content: tok });
         await settled(m);
@@ -149,19 +155,20 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
         localStorage.setItem(MARK, tok);
         sessionStorage.setItem(MARK, tok);
         await idbMark(true);
-        let saw: any = null, label = "main";
+        let saw: any = null, label = "main", onDisk = "";
         if (control === "same") saw = await look();
         else {
           // (window_open's answer: {label, opened}, app/src-tauri/src/windows.rs)
           label = (await host.invoke("window_open", { at: "/" }))?.label;
           for (let i = 0; i < 600 && !(await ws.stat(out)); i++) await new Promise((r) => setTimeout(r, 100));
           if (await ws.stat(out)) saw = JSON.parse(dec((await ws.read(out)).content));
+          else onDisk = await wordOnDisk(host.invoke, out);
         }
         for (const p of [before, out]) if (await ws.stat(p)) { const t = await ws.remove(p); await ws.emptyTrash([t.path]); }
         await settled(m);
         const marks = saw ? ["local", "session", "idb"].filter((k) => saw[k] !== null) : [];
         ok = !!saw && saw.label === label && label !== "main" && !marks.length && saw.file === tok && saw.holder === "main";
-        line = `windows at ${location.origin}: ${!saw ? `no word from the second window (${label}) within 60 s` : `the second window (${saw.label}) ${marks.length ? `saw the first's marker in ${marks.join(", ")}` : "saw none of the first's markers (localStorage, sessionStorage, IndexedDB)"}, ${saw.file === tok ? "found the first's file on disk" : `found ${JSON.stringify(saw.file)} for the first's file`}, and was told ${saw.holder === "main" ? "the first window has it" : `${JSON.stringify(saw.holder)} has it`}; what it saw reached the first as another window's change`}`;
+        line = `windows at ${location.origin}: ${!saw ? `no word from the second window (${label}) within 60 s: ${onDisk}` : `the second window (${saw.label}) ${marks.length ? `saw the first's marker in ${marks.join(", ")}` : "saw none of the first's markers (localStorage, sessionStorage, IndexedDB)"}, ${saw.file === tok ? "found the first's file on disk" : `found ${JSON.stringify(saw.file)} for the first's file`}, and was told ${saw.holder === "main" ? "the first window has it" : `${JSON.stringify(saw.holder)} has it`}; what it saw reached the first as another window's change`}`;
       }
     } else if (mode === "signer") {
       // "signer:<origin>" (N1, app/src-tauri/src/signer.rs): who can reach the approvals window's signing command.  The
@@ -203,9 +210,15 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       line = `signer at ${location.origin}: this page's signing call ${sign}; a page's signer_open ${open}; an output frame's ${frameOut ?? "(no answer)"}; second window ${second}`;
     } else line = `no such mode ${JSON.stringify(mode)}`;
   } catch (e: any) { line = `${mode} at ${location.origin}: ${e?.message ?? e}`; }
-  // (the second window of "windows" reports through the first)
-  if (peer) return;
+  // (the second window of "windows" reports through the first; what stopped it is in the app's log)
+  if (peer) { if (line) await log(`self-test: the second window failed: ${line}`); return; }
   await host.invoke("selftest_report", { report: `${ok ? "ok" : "FAIL"} persist: ${line}`, ok });
+}
+
+/** Whether the other window's file `path`, which this window hasn't seen, is on disk: if so the app didn't bring another
+ * window's change in here (the app's fault); if not, the other window never wrote it. */
+export async function wordOnDisk(invoke: (c: string, a?: any) => Promise<any>, path: string): Promise<string> {
+  try { return (await invoke("disk_stat", { path })) ? "its file is on disk, but never reached this window" : "its file isn't on disk"; } catch (e: any) { return `whether its file is on disk isn't known (${e?.message ?? e})`; }
 }
 
 /**
