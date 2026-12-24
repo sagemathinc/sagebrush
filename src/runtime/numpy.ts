@@ -3765,28 +3765,34 @@ function diagView(a: NDArray, i: number, j: number): NDArray {
 type Bin = (x: number, y: number) => number;
 type CBin = (ar: number, ai: number, br: number, bi: number) => [number, number];
 
-// Python-semantics floor division and modulo for floats (as NumPy's
-// npy_divmod).  (C's `if (mod)` is true for a nan, which JS's is not: the
-// tests are `!== 0`, so an infinite or nan operand gives nan, not 0.)
-function fdivmod(a: number, b: number): [number, number] {
-  if (b === 0) return [a / b, a % b];
-  let mod = a % b;
+// The NaN of an invalid operation, as x86-64 (and so NumPy there) makes it: the sign bit set. Read from memory each
+// time: V8's compiled code makes a constant NaN, and that of x % 0, the positive one.
+const INVALID_NAN = new Float64Array(new BigUint64Array([0xfff8000000000000n]).buffer);
+
+// Python-semantics floor division and modulo for floats (as NumPy's npy_divmod).  (Two functions, not one that gives
+// a pair: V8 makes a NaN stored in a new array the positive one, now and then.)
+function ffloordiv(a: number, b: number): number {
+  if (a !== a) return a;
+  if (b !== b) return b;
+  if (b === 0) return a === 0 ? INVALID_NAN[0] : a / b;
+  if (a === Infinity || a === -Infinity) return INVALID_NAN[0];
+  const mod = a % b;
   let div = (a - mod) / b;
-  if (mod !== 0) {
-    if (b < 0 !== mod < 0) {
-      mod += b;
-      div -= 1;
-    }
-  } else mod = b < 0 ? -0 : 0;
-  let floordiv: number;
+  if (mod !== 0 && b < 0 !== mod < 0) div -= 1;
   if (div !== 0) {
-    floordiv = Math.floor(div);
-    if (div - floordiv > 0.5) floordiv += 1;
-  } else {
-    const q = a / b; // (its sign: copysign(0, a / b), -0.0 included)
-    floordiv = q < 0 || Object.is(q, -0) ? -0 : 0;
+    const floordiv = Math.floor(div);
+    return div - floordiv > 0.5 ? floordiv + 1 : floordiv;
   }
-  return [floordiv, mod];
+  const q = a / b; // (its sign: copysign(0, a / b), -0.0 included)
+  return q < 0 || Object.is(q, -0) ? -0 : 0;
+}
+function fremainder(a: number, b: number): number {
+  if (a !== a) return a;
+  if (b !== b) return b;
+  if (b === 0 || a === Infinity || a === -Infinity) return INVALID_NAN[0];
+  const mod = a % b;
+  if (mod === 0) return b < 0 ? -0 : 0;
+  return b < 0 !== mod < 0 ? mod + b : mod;
 }
 
 // (complex maximum/minimum (skip: fmax/fmin), as NumPy's loops: ordered by the real part, then the imaginary part; a
@@ -3805,8 +3811,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
   multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c] },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
-  floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
-  remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
+  floor_divide: { f: (x, y) => ffloordiv(x, y), int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
+  remainder: { f: (x, y) => fremainder(x, y), int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
@@ -5186,8 +5192,8 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
       if (a !== 0) scalarStatus("divide", label);
       scalarStatus("invalid", label);
     }
-    const [q, r] = fdivmod(a, b);
-    return tuple([pyScalarOf(D.float64, [q], 0), pyScalarOf(D.float64, [r], 0)]);
+    return tuple([pyScalarOf(D.float64, Float64Array.of(ffloordiv(a, b)), 0),
+      pyScalarOf(D.float64, Float64Array.of(fremainder(a, b)), 0)]);
   }
   const r = BIN[op].f(a, b);
   if (op === "power" && a === 0 && b < 0) scalarStatus("divide", label);
@@ -5195,7 +5201,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
   else if (op === "remainder" && b === 0) scalarStatus("invalid", label);
   else if ((op === "true_divide" || op === "floor_divide") && b === 0) scalarStatus(a === 0 ? "invalid" : "divide", label);
   else if (!Number.isFinite(r)) scalarStatus("over", label);
-  return pyScalarOf(D.float64, [r], 0);
+  return pyScalarOf(D.float64, r !== r ? Float64Array.of(r) : [r], 0);
 }
 
 const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
@@ -11986,7 +11992,8 @@ newBuiltinModule("_numpy", (m) => {
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
-          return pyScalarOf(rt, [v], 0);
+          // (a NaN not in a new array, which can lose its sign: ffloordiv)
+          return pyScalarOf(rt, v !== v ? Float64Array.of(v) : [v], 0);
         }
       }
     }
