@@ -501,6 +501,23 @@ await exitOf(server3);
   const code = await b.exited;
   const rec = JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8"));
   ok(code === 0 && rec.state === "clean", "SIGTERM: a clean exit, the disk-state record clean (the next start needs no reboot)");
+  // (stopped while it is still starting, its record armed already, and at the very moment it says that it serves: as clean
+  // a stop, so the next start needs no comparison and no reboot)
+  for (const at of ["armed", "Serving"]) {
+    const early = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+    let l = "", then = "";
+    const state = () => JSON.parse(readFileSync(recFile, "utf8")).state as string;
+    const stop = () => { then = `${state()}, ${/Serving/.test(l) ? "serving" : "starting"}`; early.kill("SIGTERM"); };
+    early.stdout.on("data", (d) => { l += d; if (at === "Serving" && !then && /Serving/.test(l)) stop(); });
+    early.stderr.on("data", (d) => (l += d));
+    for (const t = Date.now(); !then && !ended(early) && Date.now() - t < 60_000; ) {
+      if (at === "armed" && state() === "armed") stop();
+      else await new Promise((r) => setTimeout(r, 1));
+    }
+    if (!then) early.kill("SIGKILL");
+    await exitOf(early);
+    ok(then === (at === "armed" ? "armed, starting" : "armed, serving") && early.exitCode === 0 && state() === "clean", `SIGTERM ${at === "armed" ? "while the site starts" : 'as it says "Serving"'}: a clean exit, the disk-state record clean (${JSON.stringify([then, early.exitCode, early.signalCode, state(), l.slice(-300)])})`);
+  }
   writeFileSync(join(dir, "control.sock"), "not a socket");
   const c2 = await start();
   await c2.exited;

@@ -94,11 +94,14 @@ export const E2E_SCHEMA = [
   // it and its signature, so a device can check who stored a row (and one not kept now could never be added). The table before this one, e2e_volume_keys, replaced wraps in place; no client used it and nothing reads
   // or makes it now)
   "CREATE TABLE IF NOT EXISTS e2e_volume_wraps (vid TEXT NOT NULL, key_gen INTEGER NOT NULL, recipient_kind TEXT NOT NULL, recipient_id TEXT NOT NULL, alg INTEGER NOT NULL, commitment TEXT NOT NULL, sealed BLOB NOT NULL, signer TEXT NOT NULL, sig TEXT NOT NULL, generation TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (vid, key_gen, recipient_kind, recipient_id))",
+  // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
+  "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
 ];
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps"]);
-/** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept. */
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_volumes_gone"]);
+/** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
+ * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
 
 // (the fleet core's one crypto backend, installed once per isolate through the page's one way into the fleet core:
@@ -459,6 +462,7 @@ export class E2EStore {
       // (what was checked is still the stored head: a removal of the signer, or a new epoch or generation, in between
       // makes this PUT stale)
       if (this.storedSeq() !== st.seq) this.stale();
+      if (this.sql.exec("SELECT 1 AS x FROM e2e_volumes_gone WHERE vid = ?", vid).toArray().length) throw new SyncError("missing", "this volume was deleted", { reason: "deleted" });
       const out = { vid, key_gen: keyGen, recipient_kind: recipientKind, recipient_id: recipientId };
       // (one key generation is one key: a row committing to another is refused, whoever it is for)
       const known = this.sql.exec("SELECT DISTINCT commitment FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ?", vid, keyGen).toArray()[0] as Row | undefined;
@@ -478,6 +482,15 @@ export class E2EStore {
       this.sql.exec("INSERT INTO e2e_volume_wraps (vid, key_gen, recipient_kind, recipient_id, alg, commitment, sealed, signer, sig, generation, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vid, keyGen, recipientKind, recipientId, alg, commitment, sealed, signer, b.sig, st.generation, st.seq);
       return { ...out, generation: st.generation, seq: st.seq, stored: "new" as const };
     });
+  }
+
+  /** A volume was deleted with everything in it: its keys go, and one still being stored is refused. The caller's
+   * transaction holds both, and the PUT's own is before it or after it. An account with no chain has no keys. */
+  static volumeGone(sql: Sql, vid: string, now: number): void {
+    for (const s of E2E_SCHEMA) sql.exec(s);
+    sql.exec("DELETE FROM e2e_volumes_gone WHERE at <= ?", now - TOMBSTONE_MS);
+    sql.exec("INSERT INTO e2e_volumes_gone (vid, at) VALUES (?, ?) ON CONFLICT(vid) DO UPDATE SET at = excluded.at", vid, now);
+    sql.exec("DELETE FROM e2e_volume_wraps WHERE vid = ?", vid);
   }
 
   /** A volume's wrapped keys, in the order they were stored (none: an empty list). */
