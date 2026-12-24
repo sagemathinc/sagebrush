@@ -8,6 +8,7 @@ and set_text() read and change the legend's entry or title, as matplotlib's.
     print(ax.legend().get_texts()[0].get_text())   # a
 """
 
+from matplotlib import _WEIGHTS
 
 _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", "center_baseline")
 
@@ -16,9 +17,6 @@ _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", 
 _SCALINGS = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1.0, "large": 1.200, "x-large": 1.440,
              "xx-large": 1.728, "larger": 1.2, "smaller": 0.833, None: 1.0}
 _ALIASES = {"ha": "horizontalalignment", "va": "verticalalignment", "size": "fontsize", "c": "color"}
-# (font_manager's weight_dict)
-_WEIGHTS = {"ultralight": 100, "light": 200, "normal": 400, "regular": 400, "book": 400, "medium": 500, "roman": 500,
-            "semibold": 600, "demibold": 600, "demi": 600, "bold": 700, "heavy": 800, "extra bold": 800, "black": 900}
 
 
 def _font_weight(weight, warn=True):
@@ -120,6 +118,16 @@ def _font_size(size):
     return 1.0 if size < 1.0 else size
 
 
+def _alpha(alpha):
+    # (as matplotlib's Artist.set_alpha)
+    from numbers import Real
+    if alpha is not None and not isinstance(alpha, Real):
+        raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+    if alpha is not None and not 0 <= alpha <= 1:
+        raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
+    return alpha
+
+
 def _check_color(color):
     # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
     # xkcd: name) kept as given, as before)
@@ -168,6 +176,8 @@ class Text:
         if color is not None:
             _check_color(color)
         self._color = rcParams["text.color"] if color is None else color
+        # (none given and rcParams' text.color at its default: drawn in the page's text color, as ax.text's)
+        self._page_color = color is None and rcParams._given("text.color") is None
         self._visible = bool(visible)
         # (what an Axes draws it with, Axes.add_artist: its rotation in degrees, box, zorder (3), clipping, alpha and
         # coordinates (transData, or transAxes))
@@ -175,7 +185,7 @@ class Text:
         self._bbox = kwargs.pop("bbox", None)
         self._zorder = kwargs.pop("zorder", 3)
         self._clip_on = kwargs.pop("clip_on", False)
-        self._alpha = kwargs.pop("alpha", None)
+        self._alpha = _alpha(kwargs.pop("alpha", None))
         self._transform = kwargs.pop("transform", None)
         self._prim, self.axes = None, None
 
@@ -248,7 +258,20 @@ class Text:
     def set_color(self, color):
         self._own("color")
         _check_color(color)
-        self._color = color
+        self._color, self._page_color = color, False
+
+    def _drawn_color(self):
+        from _graphics import to_color
+        if self._page_color:
+            return None
+        if self._alpha is not None and not (isinstance(self._color, str) and self._color.lower() == "none"):
+            # (its alpha in place of the color's own, as matplotlib's)
+            from matplotlib.colors import to_rgba
+            try:
+                return to_color(tuple(to_rgba(self._color)[:3]))
+            except NotImplementedError:
+                pass
+        return to_color(self._color)
 
     def get_visible(self):
         return self._visible
@@ -274,12 +297,12 @@ class Text:
         return self._zorder
 
     def set_zorder(self, z):
-        self._zorder = z
+        self._zorder = z = 3 if z is None else z  # (None: matplotlib's texts', 3)
         if self._prim is not None:
             self._prim.options["zorder"] = z
 
     def get_transform(self):
-        return self._transform
+        return self._transform if self._transform is not None or self.axes is None else self.axes.transData
 
     def set_transform(self, t):
         self._transform = t
@@ -288,16 +311,16 @@ class Text:
         """As matplotlib's, when its Axes is drawn (Figure._predraw): what it draws, its string, position and
         rotation as they are now; a subclass may place it first."""
         if self._prim is not None:
-            from _graphics import to_color
             o = self._prim.options
             self._prim.x, self._prim.y = float(self._x), float(self._y)
             self._prim.string = self.get_text()
             o["rotation"] = self._rotation
             # (its color, alpha, visibility, size and alignment as they are now: set_color, set_visible, set_alpha
             # after it was added are drawn, as matplotlib's)
-            o["color"] = to_color(self._color)
+            o["color"] = self._drawn_color()
             o["alpha"] = None if self._alpha is None else float(self._alpha)
-            o["hidden"] = not self._visible
+            # (a text of '' draws nothing, as matplotlib's)
+            o["hidden"] = not self._visible or not self.get_text()
             o["fontsize"] = float(self._size) * _PT
             o["weight"] = "bold" if self._bold() else None
             o["horizontal_alignment"], o["vertical_alignment"] = self._ha, self._va
@@ -306,7 +329,7 @@ class Text:
         return self._alpha
 
     def set_alpha(self, alpha):
-        self._alpha = None if alpha is None else float(alpha)
+        self._alpha = _alpha(alpha)
 
     def __repr__(self):
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())

@@ -27,6 +27,8 @@ export type OpenModelOptions = {
   dir(chat: string): string;
   /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
   tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
+  /** the kept session was cut to its latest part: `left`, what the next turn starts from */
+  onTrim?: (chat: string, left: string) => void;
   /** the host's standing instructions to its agents, or what makes them for a model with these tools */
   standing: string | ((tools: ReadonlySet<string>) => string);
   hostName: string;
@@ -127,8 +129,10 @@ export class OpenModelDriver {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
-    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: trimSession(messages) })), { mode: 0o600 });
+    const kept = trimSession(messages);
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept })), { mode: 0o600 });
     renameSync(tmp, f);
+    if (kept !== messages) try { this.o.onTrim?.(chat, JSON.stringify(kept)); } catch {}
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
 

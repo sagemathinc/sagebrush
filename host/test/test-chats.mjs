@@ -784,7 +784,12 @@ C.stopAll();
     const r = await client.call("chat.set", { conversation: id, model: name });
     ok(r.result?.conversation?.model === want, `chat.set with Claude Code's alias "${name}": its line's exact ID, ${want}`, r);
   }
-  ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
+  // (its own turn: the one above lasts 1.5 s, and on a busy machine the calls since can take longer)
+  await client.call("chat.interrupt", { conversation: id });
+  const idle = async () => (await client.call("chat.list", {})).result.chats.find((c) => c.id === id)?.running === false;
+  for (let i = 0; i < 200 && !(await idle()); i++) await sleep(50);
+  const own = await client.call("chat.send", { conversation: id, id: "w3", text: "slow two" });
+  ok(own.result?.state === "started" && (await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt", own);
   ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
   client.close();
   C2.stopAll();

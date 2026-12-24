@@ -13,7 +13,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESCALATED, HEALTH_TITLE, MAX_NEW, collect, diffOf, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, ownerNote, passedIn, plan, readIssue, skipReason, sourceOf } from "./flake-quarantine.mjs";
+import { ESCALATED, HEALTH_TITLE, MAX_NEW, collect, diffOf, ghAsk, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, ownerNote, passedIn, plan, readAhead, readIssue, skipReason, sourceOf } from "./flake-quarantine.mjs";
 
 let checks = 0;
 const eq = (a, b, what = "") => (assert.deepEqual(a, b, what), checks++);
@@ -184,6 +184,55 @@ const TODAY = "2026-12-03";
       const g = two(), unread = [], waited = [];
       const found = quiet(() => collect(failing(g, times, message), REPO, SINCE, {}, at, { unread, pause: (ms) => waited.push(ms) }));
       eq([found.map((f) => f.test.name), unread, g.calls.filter((c) => c === "failed").length, waited], [names, left, asked, waits], `a run's jobs unreadable ${times} times: ${message.slice(-10)}`);
+    }
+  }
+  // (the runs and their jobs read ahead, some at a time: the same flakes; each read once, a question that failed there
+  // asked again by collect; other runs' jobs aren't read)
+  {
+    const g = fake({
+      runs: [...[1, 2, 3, 4, 5].map((i) => run(i, `batch/auto-${i}`, S(i), { run_attempt: 2 })), run(6, "fix-thing", S(6)), run(7, "batch/x", S(7), { status: "in_progress" })],
+      attempts: Object.fromEntries([1, 2, 3, 4, 5].map((i) => [i, [[job(i * 10 + 1, "rust (1/4)", "failure")], [job(i * 10 + 3, "rust (1/4)", "success")]]])),
+      trees: Object.fromEntries([1, 2, 3, 4, 5].map((i) => [S(i), `t${i}`])),
+      logs: Object.fromEntries([1, 2, 3, 4, 5].flatMap((i) => [[i * 10 + 1, rustLog(`a::t${i}`)], [i * 10 + 3, rustPass(`a::t${i}`)]])),
+    });
+    const plain = quiet(() => collect(g.gh, REPO, SINCE, {}, at));
+    eq(plain.map((f) => f.test.name), ["a::t1", "a::t2", "a::t3", "a::t4", "a::t5"]);
+    const calls = [...g.calls].sort();
+    g.calls.length = 0;
+    let now = 0, most = 0, failed = 0;
+    const ask = async (args) => {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 2));
+      now--;
+      if (/runs\/3\/attempts\/2/.test(args.at(-1))) { failed++; throw new Error("HTTP 502"); }
+      return g.gh(args);
+    };
+    const gh = await readAhead(g.gh, ask, REPO, SINCE, 3);
+    const ahead = g.calls.length;
+    eq(quiet(() => collect(gh, REPO, SINCE, {}, at)), plain, "read ahead: the same flakes");
+    eq([...g.calls].sort(), calls, "read ahead: each question answered once");
+    eq([ahead, most, failed], [11, 3, 1], "the two lists and nine of the ten attempts, three at a time");
+    // (a list unreadable, so nothing read ahead: collect asks for itself)
+    const none = await readAhead(g.gh, async () => { throw new Error("no"); }, REPO, SINCE);
+    eq(quiet(() => collect(none, REPO, SINCE, {}, at)), plain, "nothing read ahead");
+    // (a run on two pages: its jobs are asked for once, read ahead or not, and nothing is unread though a second
+    // question about them would fail)
+    {
+      const asked = new Map();
+      const twice = (args) => {
+        const path = args.at(-1);
+        if (/\/runs\?event=/.test(path)) { const [p] = JSON.parse(g.gh(args)); return JSON.stringify([p, { workflow_runs: p.workflow_runs.slice(-3) }, p]); }
+        asked.set(path, (asked.get(path) ?? 0) + 1);
+        if (/attempts/.test(path) && asked.get(path) > 1) throw new Error("HTTP 403");
+        return g.gh(args);
+      };
+      const unread = [];
+      eq(quiet(() => collect(twice, REPO, SINCE, {}, at, { unread })), plain, "a run on two pages: the same flakes");
+      eq([unread, [...asked].filter(([p, k]) => /attempts/.test(p) && k > 1)], [[], []], "...its jobs asked for once");
+      asked.clear();
+      const gh2 = await readAhead(twice, async (a) => twice(a), REPO, SINCE);
+      eq(quiet(() => collect(gh2, REPO, SINCE, {}, at, { unread })), plain, "a run on two pages, read ahead: the same flakes");
+      eq([unread, [...asked].filter(([p, k]) => /attempts/.test(p) && k > 1)], [[], []], "...its jobs asked for once");
     }
   }
   // (the train's change touching the test: its own bug, not a flake)
@@ -441,13 +490,16 @@ eq([listPrAction({ queued: true, approved: true }), listPrAction({ queued: true,
     process.env.PATH = `${dir}:${path}`;
     eq(ghWith("workflow-token")(["api", "x"]), "workflow-token");
     eq(ghWith("workflow-token", true)(["api", "x"]).toString(), "workflow-token", "raw: the same token");
+    eq(await ghAsk("workflow-token")(["api", "x"]), "workflow-token", "as a promise: the same token");
   } finally {
     process.env.PATH = path;
     rmSync(dir, { recursive: true, force: true });
   }
   const src = readFileSync(fileURLToPath(new URL("./flake-quarantine.mjs", import.meta.url)), "utf8");
   eq(src.match(/execFileSync\("gh"/g).length, 1, "gh only through ghWith");
-  ok(/collect\(gh, repo, since/.test(src) &&/const gh = ghWith\(process\.env\.GITHUB_TOKEN\);/.test(src), "collect: the workflow's token");
+  eq(src.match(/execFile\("gh"/g).length, 1, "...and ghAsk");
+  eq(src.match(/ghAsk\(process\.env\.\w+\)/g), ["ghAsk(process.env.GITHUB_TOKEN)"], "read ahead: the workflow's token");
+  ok(/collect\(await readAhead\(gh, ask, repo, since\), repo, since/.test(src) && /const gh = ghWith\(process\.env\.GITHUB_TOKEN\), /.test(src), "collect: the workflow's token");
   eq(src.match(/ghWith\(process\.env\.GH_TOKEN\)/g).length, 1, "the App's token once, in propose");
   ok(src.indexOf("ghWith(process.env.GH_TOKEN)") > src.indexOf("function propose("), "...in propose");
 }

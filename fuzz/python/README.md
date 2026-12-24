@@ -49,7 +49,14 @@ with each error handler, and a bytearray's changes in place. No files: it is com
 difference once, with a seed and the check, which is its own minimal program. The checks that differed are in
 `test/str_bytes_cases.py`.
 
-Next, in order: numbers, then containers, control flow, attributes and the standard library.
+### numbers (`gen/numbers.cjs`)
+
+int, bool, float and complex: 60 independent checks a program, compared by `lines.py --domain numbers`. The operations:
+every operator between drawn numbers of any two types (and of a wrong type at times), `pow` with a modulus, `divmod`,
+`round` with digits, the conversions, `to_bytes` and `from_bytes`, the methods of the four types, every function of
+`math` and `cmath`, sums, chained comparisons and `range`. A float is compared by its repr, so to the last bit.
+
+Next, in order: containers, control flow, attributes and the standard library.
 
 ## Running
 
