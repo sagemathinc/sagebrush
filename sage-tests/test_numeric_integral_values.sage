@@ -40,3 +40,11 @@ print(close(integrate(log(x), x, -1, 10).n(), 10*log(10) - 11 + I*pi, 3e-6), clo
 print(close(integrate(x/(exp(1.0*x) - 1), x, 0, oo).n(), pi^2/6), close(integrate(I*x*log(x + 1), x, 1, 2).n(), I*integrate(x*log(x + 1), x, 1, 2).n()))
 print(numerical_integral(sin(x)/x, -1, 1, algorithm='qng'), numerical_integral(sin(x)/x, -1, 1, max_points=1))
 print(close(numerical_integral(sin(x)/x, -1, 1, algorithm='qags')[0], 1.89216614073437), close(numerical_integral(x^2/(exp(x) + 1), 0, 2000)[0], 1.8030853547394137, 1e-13))
+
+# across the branch cuts of the inverse functions: Sage's values on them
+x = SR.var("x")
+for f in [arcsin(x), arccos(x), arctanh(x), arccosh(x), log(x), arcsin(x)*x, arccos(x) + exp(x), arcsin(2*x - 1)]:
+    for a, b in [(1, 2), (-3, -2), (3/2, 5/2), (-2, 2)]:
+        if not (f == arctanh(x) and (a, b) != (3/2, 5/2) and a != -3 or f == arccosh(x) and a == -2):
+            z = CDF(integrate(f, x, a, b).n())
+            print(f, a, b, "%.5f %.5f" % (z.real() + 0.0, z.imag() + 0.0))

@@ -566,6 +566,10 @@ def _quotient(a, b):
     return math.nan if a != a or not a else math.copysign(math.inf, a) * math.copysign(1.0, b)
 
 
+# where Sage's value on the real branch cut is not C's: above 1 (1) or below -1 (-1)
+_OTHER_SIDE = {"asin": 1, "acos": 1, "atanh": -1, "acosh": -1}
+
+
 class _DoubleMath:
     """math's functions on _Double: infinite past the doubles, NaN or the principal value outside the domain."""
 
@@ -597,7 +601,11 @@ class _DoubleMath:
             if not self._principal or not hasattr(cmath, name or ""):
                 raise NotImplementedError("%s of a complex number" % (name or "a function"))
             try:
-                return _Double(getattr(cmath, name)(*args), True)
+                z, x = getattr(cmath, name)(*args), complex(args[0])
+                if x.imag == 0 and name in _OTHER_SIDE and _OTHER_SIDE[name] * x.real > 1:
+                    # (on its cut the function has two limits: the one of arcsin(5/2).n(), as Sage)
+                    z = complex(-z.real, z.imag) if name == "acosh" else z.conjugate()
+                return _Double(z, True)
             except (OverflowError, ValueError):
                 return _Double(complex(math.nan, math.nan), True)
         return g
