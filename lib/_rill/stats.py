@@ -35,7 +35,7 @@ import math
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, method_call
-from .summary import _LD, _ld_first, _ld_mean
+from .summary import _LD, _ld_first, _ld_mean, _mean
 from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
 
 EPS = 2.220446049250313e-16
@@ -386,7 +386,7 @@ def _median_values(vals, typ):
     if n % 2:
         return typ, xs[half - 1]
     a, b = float(xs[half - 1]), float(xs[half])
-    return "double", _ld_mean(lambda: iter((a, b)), 2, typ == "double")
+    return "double", _mean(lambda: iter((a, b)), 2)
 
 
 def median(sess, call, args):
@@ -440,8 +440,8 @@ def _median_other(sess, x, na_rm):
         if n % 2:
             return RVector("complex", [xs[n // 2]])
         a, b = xs[n // 2 - 1], xs[n // 2]
-        return RVector("complex", [cplx_of(_ld_mean(lambda: iter((a.real, b.real)), 2),
-                                           _ld_mean(lambda: iter((a.imag, b.imag)), 2))])
+        return RVector("complex", [cplx_of(_mean(lambda: iter((a.real, b.real)), 2),
+                                           _mean(lambda: iter((a.imag, b.imag)), 2))])
 
 
 # ---------------------------------------------------------------- var and sd
@@ -991,7 +991,7 @@ def summary(sess, call, args):
         keep = [e for e in vals if not _missing(e)]
         nas = len(vals) - len(keep)
         q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
-        mean = _ld_mean(lambda: iter(keep), len(keep), obj.type == "double")
+        mean = (_mean if obj.type == "double" else _ld_mean)(lambda: iter(keep), len(keep))
         out = [q[0], q[1], q[2], mean, q[3], q[4]]
         if digits is not MISSING:
             d = _number(digits, "summary(digits =)")
@@ -1295,7 +1295,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
                 raise NotSupported("summary() of a data frame with this Date column")
             nas = len(col.data) - len(keep)
             q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, call)
-            mean = _ld_mean(lambda: iter(keep), len(keep), True)
+            mean = _mean(lambda: iter(keep), len(keep))
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
             vals = as_character(RVector("double", [q[0], q[1], q[2], mean, q[3], q[4]], {"class": col.attrs["class"]})).data \
                 + ([str(nas)] if nas else [])
@@ -1311,7 +1311,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             # (quantile.type is read only for a numeric column: R 4.5.3 ignores a bad one in a logical frame)
             t = 7 if qtype is MISSING else _type(qtype, method_call(call, "quantile.default"))
             q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
-            mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
+            mean = (_mean if col.type == "double" else _ld_mean)(lambda: iter(keep), len(keep))
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
             # (each value kept to 12 significant digits whatever the digits, R 4.5.3: at options(digits = 17)
             # 1.234567890123457 shows as 1.2345678901199999)

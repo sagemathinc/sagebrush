@@ -266,6 +266,7 @@
   "rill-tests/list/test_71.R",
   "rill-tests/mat/test_51.R",
   "rill-tests/vec/test_71.R",
+  "rill-tests/vec/test_90.R",
   "rill-tests/df/test_71.R",
   "rill-tests/df/test_8001.R",
   "rill-tests/str/test_51.R",
