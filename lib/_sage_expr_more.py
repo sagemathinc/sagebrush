@@ -1354,3 +1354,58 @@ def _irrational(v):
         if None not in cs and any(algebraic(k) != 0 for k in d.list(t)):
             return True
     return False
+
+
+_RADICAL = _re.compile(r"P\{n(\d+)/(\d+);\}\{n(\d+)/(\d+);\}")
+
+
+def _coprime_base(ns):
+    """Pairwise coprime integers > 1, by gcds alone, such that each of the integers ns > 0 is a product of powers of them."""
+    from math import gcd
+    base, todo = [], [n for n in ns if n > 1]
+    while todo:
+        n = todo.pop()
+        for i, b in enumerate(base):
+            g = gcd(n, b)
+            if g > 1:
+                del base[i]
+                todo += [m for m in (g, b // g, n // g) if m > 1] if n != b else [n]
+                break
+        else:
+            base.append(n)
+    return base
+
+
+def _split_radicals(e):
+    """e with the roots of its rational numbers written over coprime integers, sqrt(1/2) as sqrt(2)/2 and sqrt(6) beside
+    sqrt(2) as sqrt(2)*sqrt(3), or None when that changes nothing.  The engine's zero test takes the roots of different
+    numbers as independent, which they are only then.  (Every base is positive, so the roots are the real ones and the
+    product rule holds.)"""
+    roots = {tuple(map(int, m)) for m in _RADICAL.findall(e._s)}
+    if len(roots) < 2 and all(r[1] == 1 for r in roots):
+        return None
+    base = _coprime_base([n for r in roots for n in r[:2]])
+    new = {}
+    for a, b, k, n in roots:
+        if b == 1 and a in base:
+            continue
+        r, v = _expr(_Fraction(a, b)) ** _Fraction(k, n), _expr(1)
+        for q in base:
+            i = 0
+            while a % q == 0:
+                a, i = a // q, i + 1
+            while b % q == 0:
+                b, i = b // q, i - 1
+            if i:
+                v *= _expr(q) ** _Fraction(i * k, n)
+        new[r] = v
+    return e.subs(new) if new else None
+
+
+def _zero_by_radicals(e):
+    """Whether e is zero once its radicals are written over coprime integers (_split_radicals)."""
+    f = _split_radicals(e)
+    # (one that takes a nonzero value somewhere isn't: said at once, where the exact test's work grows with the roots)
+    if f is None or _call("zero_status", f._s)[0] == "0":
+        return False
+    return _call("is_zero", f._s)[0] == "1"
