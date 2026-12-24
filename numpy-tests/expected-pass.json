@@ -80,6 +80,7 @@
   "test_linalg_cholesky.py",
   "test_linalg_cholesky_nan.py",
   "test_linalg_qr.py",
+  "test_linalg_tensor_hermitian.py",
   "test_mask_index_audit_b1394.py",
   "test_matmul_audit_b2084.py",
   "test_matmul_axes_intersect1d.py",
