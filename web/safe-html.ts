@@ -31,6 +31,9 @@ export interface SafeOptions {
    * "click": each shown only when clicked (a document not written in this
    * browser: a remote picture can't be measured before it is decoded) */
   remote?: boolean | "click";
+  /** a picture with an address of the page's own (a file's path): its blob: URL and size if the page has it, else null
+   * (its alt text instead). Asked only for an address no rule here shows. */
+  picture?: (src: string) => Shown | null;
   /** the document's pictures' pixels (image-size.ts): the data: pictures shown here are counted in it; none, each on its own */
   pixels?: PixelBudget;
   /** an attachment that refers to a workspace image file ({"sagebrush/file": path}, image-store.ts): its blob: URL and
@@ -153,7 +156,9 @@ export function safeImage(src: string, o: SafeOptions = {}): string | null {
   }
   if (DATA_IMG.test(s)) return shownSize(s, o) ? s : null;
   if (o.remote !== false && /^https?:\/\/[^\s"'<>\\]+$/i.test(s)) return s;
-  return null;
+  if (/^https?:/i.test(s)) return null;
+  const own = o.picture?.(s);
+  return own && /^blob:/.test(own.url) && (o.pixels ?? new PixelBudget(Infinity)).take(own, "own\n" + s) === null ? own.url : null;
 }
 
 

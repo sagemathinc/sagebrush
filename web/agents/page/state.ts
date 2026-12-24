@@ -67,6 +67,8 @@ export type HostAgents = {
   remove(id: string): void;
   /** saves a file attached to a chat there, on its host: its path as the agent reads it */
   attach(id: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** a picture attached to a chat there, by the path its agent has: a name for it and its bytes; null for any other path */
+  picture(id: string, path: string): { key: string; read(): Promise<Uint8Array> } | null;
   /** files are being attached to a chat (a new one there isn't let go meanwhile), or no more */
   attaching(id: string, on: boolean): void;
 };

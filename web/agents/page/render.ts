@@ -15,9 +15,12 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
+import { mdWanted } from "./md-composer";
+import * as pictures from "./pictures";
+import type { Shown } from "./pictures";
 import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { typesetChat, type MathModule } from "../chat-macros";
+import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
@@ -44,11 +47,27 @@ export function typeset(el: Element, thread?: Thread) {
   load().then((m) => m.typeset(el)).catch(() => {});
 }
 
+let boxKey: string | null = null;
+/** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
+ *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
+ *  formulas are typeset again when what's defined has changed. */
+export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
+  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
+  mathModule.then((m) => {
+    const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
+    const key = JSON.stringify(macros), all = key !== boxKey && box();
+    boxKey = key;
+    if (all || el) m.typeset(all || el!, { macros, tex: (s) => chatTex(s, macros) });
+    if (all && el && !all.contains(el)) m.typeset(el, { macros, tex: (s) => chatTex(s, macros) });
+  }).catch(() => {});
+}
+
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string): string {
-  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, picture?: (src: string) => Shown | null): string {
+  return markdown(src, { texParens: true, remote: "click", ...(picture ? { picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
 let headerFor = "";
@@ -108,7 +127,11 @@ export function renderThread() {
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
-      const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
+      const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
+        const x = rendered.get(eid);
+        if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
+      });
       for (const f of hooks.entryNode) f(node, thread);
       if (r) r.node.replaceWith(node);
       r = { node, key };
@@ -170,14 +193,17 @@ function unsentOf(e: UserEntry): Unsent {
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
 }
 function userNode(e: UserEntry): HTMLElement {
-  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, unsentOf(e)), () => userMarkdown(e));
+  const see = (s: string) => md(s, mdWanted() ? pictures.shown : undefined);
+  return e.marker ? viewUserNode(e, see) : withCopy(viewUserNode(e, see, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    md,
+    md: (s: string) => md(s),
+    // (the person's own words within it: with the pictures they attached. An agent's show none of these)
+    ...(mdWanted() ? { said: (s: string) => md(s, pictures.shown) } : {}),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
