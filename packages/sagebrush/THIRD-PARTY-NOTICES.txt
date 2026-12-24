@@ -221,6 +221,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
 `searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
 `numpy/_core/src/npysort/binsearch.cpp`;
+`gradient`, `cov` and `corrcoef` in `lib/numpy/__init__.py`, from `numpy/lib/_function_base_impl.py`, and `ediff1d`,
+from `numpy/lib/_arraysetops_impl.py`;
 and the
 size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
@@ -362,11 +364,19 @@ IN THE SOFTWARE.
 
 ### SciPy (BSD 3-Clause)
 
+The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
+and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
+1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
+ordering and numerical factorization routines are independent implementations.
+
 The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations.
+kernels are replaced by Python and NumPy implementations. `upfirdn` in
+`_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
+which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
+Motorola, Inc, under the same BSD 3-Clause terms.
 
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`

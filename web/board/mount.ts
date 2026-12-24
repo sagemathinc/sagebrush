@@ -47,6 +47,7 @@ import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped,
 import type { DocEntry } from "../docsearch";
 import { BoardCodes } from "./codes";
 import { overCap, sameOutputs } from "./preview";
+import { PICTURE_REFUSED } from "./refused";
 import { sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { PixelBudget } from "../image-size";
 import { loadRemotePicture } from "../safe-html";
@@ -156,7 +157,7 @@ export interface BoardHost {
   /** the board as one HTML file (Download as HTML); with `python`, the file
    * carries the code's engine, so its code runs without the network; with
    * `outputs`, the slow items' outputs computed here (BoardCode.carry()) */
-  exportHtml?(d: BoardDoc, o?: { python?: boolean; outputs?: CachedOutputs[]; carried?: () => void }): Promise<string>;
+  exportHtml?(d: BoardDoc, o?: { python?: boolean; outputs?: CachedOutputs[]; carried?: (site?: string) => void }): Promise<string>;
   /** an edit made on this page changed the board's title (never a change from elsewhere, nor a load): the board page
    * renames its file to follow (William's B2) */
   titleEdited?(title: string): void;
@@ -1187,6 +1188,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (fonts that came after notes were measured, KaTeX's among them: the
   // notes measured again, or their text would overflow them)
   if (document.fonts) on(document.fonts, "loadingdone", () => { heights.clear(); relayout(); });
+  // (and when a picture of a downloaded file is refused: its line takes another height, in an item drawn yet or not)
+  on(document, PICTURE_REFUSED, () => { heights.clear(); relayout(); });
 
   /** Show a document from the start: the whole board, or the page and step in the address (#N, #pP, #pP-N). */
   async function load(d: BoardDoc, stored = false) {
@@ -2084,13 +2087,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const a = document.createElement("a");
       const x = await toExport(outputs);
       const d = engine === undefined ? x.d : engine ? { ...x.d, engine } : (({ engine: _e, ...rest }) => rest)(x.d);
-      let carried = false;
-      a.href = URL.createObjectURL(new Blob([await host.exportHtml!(await images.inline(d as BoardDoc), { python, outputs: x.outputs, carried: () => { carried = true; } })], { type: "text/html" }));
+      let carried = false, far: string | undefined;
+      a.href = URL.createObjectURL(new Blob([await host.exportHtml!(await images.inline(d as BoardDoc), { python, outputs: x.outputs, carried: (site) => { carried = true; far = site; } })], { type: "text/html" }));
       a.download = fileName().replace(/\.board\.json$/, ".html");
       a.click();
       // (the app's engine not confirmed on sagebrush.space, unpublished or not checkable alike: the file carries it,
-      // larger, so that its code runs)
-      if (carried) { const size = host.exportPython?.(d as BoardDoc); say(`**Downloaded in offline mode${size ? ` (about ${size} larger)` : ""}:** this app couldn't confirm that sagebrush.space has its version of Sagebrush, so the file carries it, and its code runs.`); }
+      // larger, so that its code runs; or this site's address is one a downloaded file can't fetch from)
+      if (carried) { const size = host.exportPython?.(d as BoardDoc); say(`**Downloaded in offline mode${size ? ` (about ${size} larger)` : ""}:** ${far ? `a downloaded file can't fetch Sagebrush from this address (${far})` : "this app couldn't confirm that sagebrush.space has its version of Sagebrush"}, so the file carries it, and its code runs.`); }
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
       fail(e);

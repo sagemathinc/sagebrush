@@ -25,3 +25,11 @@ test("binCall: a malformed request is an error record, never a trap", (t) => {
   // code 2: the header
   assert.equal(r[6] | (r[7] << 8), 2);
 });
+
+test("subresultants agree with Sylvester minors over ZZ, QQ and finite fields", () => {
+  const cases = join(__dirname, "..", "..", "test", "subresultants.py");
+  const r = spawnSync(process.execPath, [CLI, "--sage", cases], { encoding: "utf8", timeout: 600000 });
+  assert.ifError(r.error);
+  assert.equal(r.status, 0, (r.stdout + r.stderr).slice(-2000));
+  assert.match(r.stdout, /^ok subresultants/m);
+});

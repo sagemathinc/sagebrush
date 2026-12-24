@@ -145,7 +145,7 @@ export class OpenModelDriver {
     for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
   }
 
-  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string, handing?: () => void): Turn {
     const ac = new AbortController();
     const steers: Steer[] = [];
     let finish!: (o: string) => void, began = false;
@@ -178,7 +178,7 @@ export class OpenModelDriver {
       began = true;
       emit({ type: "turn_started" });
       this.unwinding.add(t);
-      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
+      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model, handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
     };
     if (before) void before.then(begin, begin); else begin();
     return {
@@ -192,7 +192,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: () => void): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one)
     let went: Steer[] = [];
     const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
@@ -246,6 +246,7 @@ export class OpenModelDriver {
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
     let text = handover + prompt;
+    handing?.();
     try {
       for (;;) {
         runs++;
