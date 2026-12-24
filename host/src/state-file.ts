@@ -61,7 +61,12 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
 
 /** Write a state file at the format's current version, atomically (see the top of this file). */
 export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
-  const text = JSON.stringify({ v: f.version, data });
+  writeFileAtomic(path, JSON.stringify({ v: f.version, data }));
+}
+
+/** Write a text file atomically, as a state file is written (mode 0600, every byte, flushed, renamed in, the folder
+ *  flushed): a crash leaves the old file or the new one, never a part. */
+export function writeFileAtomic(path: string, text: string): void {
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(tmp, "wx", 0o600);
   // (every byte written before the rename: a short write (a full disk, a file-size limit) fails, never installs a part)
