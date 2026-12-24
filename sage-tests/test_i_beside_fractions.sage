@@ -27,3 +27,13 @@ for b in (complex(1, 2), complex(1, 0)):
 for B in (K, L, QQ, AA, QQbar):
     s = B['y'].gen()
     print([n/d for n in (-1, -s, -s/2, s - 1, 2*s) for d in (s + 3, s^2)])
+# over QQbar (and I^2 over AA)
+S.<r,t> = QQbar[]
+y = QQbar['y'].gen()
+for f in (1/y, y/(y + 1), y, 1/r, r/t):
+    for c in (I, 1 + 2*I, I^2, QQbar(I)):
+        print(f, c, T(lambda: f + c), T(lambda: c + f), T(lambda: f*c), T(lambda: c*f))
+        print(T(lambda: f - c), T(lambda: c - f), T(lambda: f/c), T(lambda: c/f), f == c, c == f)
+print(sum([1/y, I]), sum([I, 1/y]), sum([1/r, I]), prod([I, 1/y, I]), I in [1/y, 1/r], I in [y/y*I, 1/y], I in [I*(r/r)])
+f = 1/AA['y'].gen()
+print(T(lambda: f + I^2), T(lambda: I^2*f))

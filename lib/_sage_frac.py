@@ -348,7 +348,7 @@ def _over(p, T):
 
 def _own_i(o, B):
     """The built-in a + b*I beside polynomials over B, or their fractions:
-    the rational number a if b is 0 (and B has it), a + b*i in a number field B that has a
+    the rational number a if b is 0 (and B has it), a + b*i in QQbar or a number field B that has a
     root i of -1, else None (no common parent); another operand itself."""
     if not getattr(o, "_gaussian", False):
         return o
@@ -359,7 +359,9 @@ def _own_i(o, B):
         from _sage_ffmat_nf import _i_scalar
         o = _i_scalar(B, o)
         return None if getattr(o, "_s", None) else o
-    return o if B is _sa().QQbar or B is _sa().SR else None
+    if B is _sa().QQbar:
+        return B(o)
+    return o if B is _sa().SR else None
 
 
 def _meet_fraction(a, b):

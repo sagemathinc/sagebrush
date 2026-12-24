@@ -1008,6 +1008,12 @@ def _meet_i(c, f):
     return None if i is None else (R(f), R(i))
 
 
+def _over_qqbar(f):
+    """f is a polynomial in one variable over QQbar."""
+    import sage_all as sa
+    return type(f).__name__ == "Polynomial_ff" and f.base_ring() is sa.QQbar
+
+
 def _gaussian_hash(a, b):
     """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
     return hash(("I", a, b))
@@ -1082,8 +1088,8 @@ class Expression:
             return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
-        if self._gaussian and op != "pow" and type(other).__name__ == "Polynomial_nf":
-            # (y over a number field with a root i of -1: i + y, a polynomial, as y + I)
+        if self._gaussian and op != "pow" and (type(other).__name__ == "Polynomial_nf" or _over_qqbar(other)):
+            # (y over QQbar or a number field with a root i of -1: i + y, a polynomial, as y + I)
             m = _meet_i(self, other)
             if m is not None:
                 a, b = m if rev else m[::-1]
@@ -1304,13 +1310,13 @@ class Expression:
         return self._rel(_DUNDER_REL[op], other, left=True)
 
     def __eq__(self, o):
-        return self._rel("==", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") else self._is_constant(o)
+        return self._rel("==", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") and not _over_qqbar(o) else self._is_constant(o)
 
     def __ne__(self, o):
-        return self._rel("!=", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") else not self._is_constant(o)
+        return self._rel("!=", o) if not self._gaussian or type(o).__name__ not in ("Polynomial", "Polynomial_nf") and not _over_qqbar(o) else not self._is_constant(o)
 
     def _is_constant(self, f):
-        # (a + b*I beside a polynomial over a number field, ZZ or QQ: True or False, no relation)
+        # (a + b*I beside a polynomial over a number field, QQbar, ZZ or QQ: True or False, no relation)
         m = _meet_i(self, f)
         return m is not None and m[0] == m[1]
 
