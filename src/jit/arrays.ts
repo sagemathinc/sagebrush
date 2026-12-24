@@ -352,8 +352,8 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
   if (typeof value === "object") {
     const shape = H.bshape(value.shape, view.shape);
     if (shape.length !== view.ndim || shape.some((x, k) => x !== view.shape[k])) bail("shapes that do not broadcast");
-    // (a source in the same memory is read whole first, as NumPy reads it; TypedArray.set does that by itself)
-    const v = value.data.buffer === d.buffer && !(m === 1 && step === 1 && n > 16 && value.data === d && value.strides[value.ndim - 1] === 1 && value.shape[value.ndim - 1] === n) ? H.copy(value) : value as NDArray;
+    // (a source in the same memory is read whole first, as NumPy reads it; TypedArray.set does that by itself, the loop over bools below doesn't)
+    const v = value.data.buffer === d.buffer && !(m === 1 && step === 1 && n > 16 && value.data === d && value.dt !== D.bool && value.strides[value.ndim - 1] === 1 && value.shape[value.ndim - 1] === n) ? H.copy(value) : value as NDArray;
     e = v.data;
     r = v.offset;
     truth = v.dt === D.bool;
