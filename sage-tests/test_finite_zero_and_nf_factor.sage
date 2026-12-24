@@ -19,3 +19,34 @@ for K in (QuadraticField(-1, 'I'), QuadraticField(2, 'b'), CyclotomicField(5), N
 for S in (GF(5), GF(2), GF(25, 'a'), Zmod(6), GF(next_prime(2^70)), GF(101^2, 'a')):
     z, o = S(0), S(1)
     print(S, [z == t for t in (float(0), float(-0.0), complex(0), float(5), float('nan'), RDF(0), CC(0))], [t == z for t in (float(0), complex(0), float(6))], [z != t for t in (float(0), complex(0), float(1))], [o == t for t in (float(1), float(0), complex(1), complex(0))], z in [float(0)], hash(z) == hash(float(0)))
+# (defining polynomials whose integral model is scaled, over QQ)
+t = polygen(QQ,'t')
+def go(s, f):
+    try: print(s, f())
+    except Exception as e: print(s, type(e).__name__, str(e)[:80])
+for m in [2*t^2-3, t^2+1/3, 3*t^2-t+1, t^3-1/2, 2*t^3+t+1, t^2-2]:
+    K = NumberField(m,'a'); a = K.gen(); R1 = PolynomialRing(K,1,'g'); g = R1.gen(0)
+    R2 = PolynomialRing(K,2,'x,y'); x,y = R2.gens()
+    U = PolynomialRing(K,'u'); u = U.gen()
+    print(m)
+    go('A', lambda: (g^2+4*a*g+a^2).factor())
+    go('B', lambda: (2*g+a).factor())
+    go('C', lambda: ((g-a)*(g+a+1)*(2*g+1/3)).factor())
+    go('D', lambda: ((x-a*y)*(x+a*y+1)).factor())
+    go('E', lambda: ((x-a*y)^2*(a*x+y)).factor())
+    go('F', lambda: (a*x*y+a).factor())
+    go('G', lambda: ((u-a)*(u+a+1)*(2*u+1/3)).factor())
+    go('H', lambda: (x^2-a*y^2).factor())
+    go('I', lambda: ((x-a*y)*(x+1)).gcd((x-a*y)*(y+a)))
+    go('J', lambda: ((x-a*y)*(x+1)).lcm((x-a*y)))
+# (a finite field over a subfield)
+Fs = []
+for n, (q, r) in enumerate([(25,5),(16,4),(9,3),(49,7),(64,8)]):
+    try: Fs.append(GF(q,'a').over(GF(r) if r in (5,3,7) else GF(r,'c')))
+    except Exception as e: print(q, r, type(e).__name__)
+for F in Fs:
+    print(F)
+    for z in (F(0), F(1), F.gen()):
+        for w in (float(0), complex(0), float(-0.0), float(1), complex(1), float('nan'), float('inf'), 0, 1, QQ(0), RR(0), CC(0), 'a', None):
+            go(repr(w), lambda: (z==w, w==z, z!=w, w!=z))
+    go('Q', lambda: (PolynomialRing(F,'u,v')(0)==complex(0),))

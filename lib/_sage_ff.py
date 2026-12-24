@@ -4102,6 +4102,8 @@ class RingExtensionElement_ff:
         return RingExtensionElement_ff(self._L, self._x ** e)
 
     def __eq__(self, o):
+        if type(o) in (float, complex):
+            return self._x == o  # (the zeros alone, as for the field's own elements)
         y = self._L._lift(o)
         return y is not None and self._x == y
 
