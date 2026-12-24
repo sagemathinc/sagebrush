@@ -105,9 +105,9 @@ def _exp_float(log_value):
     return _to_float(m << k) if k >= 0 else m / (1 << (_BITS - k))
 
 
-def _to_float(value):
+def _to_float(value, bits=_BITS):
     try:
-        return value / _ONE
+        return value / (1 << bits)
     except OverflowError:
         return -math.inf if value < 0 else math.inf
 
@@ -429,7 +429,8 @@ def f_density(a, b, x, log_p):
         value = _f_log_density(a and a << more, b and b << more, n, d, bits)
         if abs(value) < limit:
             raise NotSupported("the log of an F density this close to 1")
-    return value / (1 << bits)
+    # (-Inf past the doubles, as next to x = 0 for df1 = Inf, where it is about -df2/(2x): test_15.R, d15-df-log-far)
+    return _to_float(value, bits)
 
 
 def _quantile_target(p, lower, log_p):

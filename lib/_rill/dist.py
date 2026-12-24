@@ -597,7 +597,7 @@ def _log_rate_less(rate, x, u):
 
 def dexp(x, rate, log_):
     """The largest error found against mpmath (rill-tests/sample-dist.py) is 2.0 ulps, for rates of 1e-3 to 1e3 and rate x to 650, and
-    3.6 for a large rate and rate x past 700; of its log 2.5, for any rate, also next to 1 and next to rate x = log(rate)."""
+    3.6 for a large rate and rate x past 700; of its log 2.6, for any rate, also next to 1 and next to rate x = log(rate)."""
     if _bad_rate(rate) or math.isinf(rate) or rate == 0 and x == INF:
         return NAN
     if x < 0 or rate == 0 or x == INF:
