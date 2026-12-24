@@ -1215,7 +1215,8 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok keeps a
     # numpy.matrix, the only subclass here)
-    r = _np.array(object, _array_dtype(dtype), copy, ndmin, _array_order(order))
+    dt = _array_dtype(dtype)
+    r = _np.array(_matrices_in(object, dt), dt, copy, ndmin, _array_order(order))
     return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
 
 
@@ -1224,7 +1225,8 @@ def asarray(a, dtype=None, order=None, *, copy=None, like=None):
         raise NotImplementedError("asarray(like=) is not supported")
     if dtype is None and order is None:
         return _np.asarray(a, None, copy)
-    return _np.asarray(a, _array_dtype(dtype), copy, _array_order(order))
+    dt = _array_dtype(dtype)
+    return _np.asarray(_matrices_in(a, dt), dt, copy, _array_order(order))
 
 
 def asanyarray(a, dtype=None, order=None, *, copy=None, like=None):
@@ -1238,6 +1240,16 @@ def _unmatrix(x):
     if isinstance(x, _matrix_type):
         return x._a
     return type(x)([_unmatrix(v) for v in x]) if type(x) in (list, tuple) and _np._holds_matrix(x, True) else x
+
+
+def _matrices_in(x, dt):
+    # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
+    # don't, the matrices themselves)
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and _dtype_of(dt).kind == "O":
+        u = _unmatrix(x)
+        if _np.array(u, dt, True, 0, "K").ndim > _np.array(x, dt, True, 0, "K").ndim:
+            return u
+    return x
 
 
 # (numpy.matrix is numpy._matrix's, loaded by its first use. Until then nothing is a matrix: isinstance(x, ()) is False)
@@ -10996,7 +11008,7 @@ trapezoid = _keeps_matrix(trapezoid, lambda r, args, kw: _no_matrix("trapezoid (
     args, kw, 1, "x") is not None else _along(3, -1)(r, args, kw))
 _AxisConcatenator.__getitem__ = _keeps_matrix(_AxisConcatenator.__getitem__, nested=True)
 vectorize.__call__ = _keeps_matrix(vectorize.__call__, lambda r, args, kw: tuple([
-    _as_matrix(x) if x.ndim == 2 else x for x in r]) if isinstance(r, tuple) else _as_matrix(r) if getattr(r, "ndim", 0) == 2 else r)
+    _as_matrix(x) if x.ndim >= 2 else x for x in r]) if isinstance(r, tuple) else _as_matrix(r) if getattr(r, "ndim", 0) >= 2 else r)
 del _n
 
 # (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the

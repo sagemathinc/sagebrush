@@ -36,6 +36,8 @@ cases = {
 "creation": ["np.matrix('nan 1')", "np.matrix('1 2, 3 4')", "np.matrix([[[1, 2]]])", "np.asmatrix(np.zeros((2, 1, 2)))", "np.asmatrix(m) is m", "np.asmatrix(a).A.base is a or np.shares_memory(np.asmatrix(a).A, a)",
  "p = np.asmatrix(np.arange(6).reshape(2, 3).T); np.asarray(p, np.float64, order='F', copy=False)", "p = np.asmatrix(np.arange(6).reshape(2, 3).T); np.array(p, np.float64, order='F', copy=False)", "np.asarray(m, float, copy=False)", "np.asarray(m, copy=False)", "np.asarray(m, float)",
  "np.asarray(np.poly1d([1, 2]), copy=False)", "np.array(np.poly1d([1, 2]), copy=False)", "np.asarray(np.poly1d([1, 2]), float, copy=False)", "np.asarray(np.poly1d([1, 2]), float)", "p = np.poly1d([1, 2]); np.array(p) is p.coeffs"],
+"object arrays": ["np.%s(%s, dtype=object)" % (g, x) for g in ("array", "asarray") for x in ("[m, m]", "(m,)", "[[m], [m]]", "[m, a]", "[a, m]", "[m[0], m[1]]", "[m, 3]", "[m, m[0]]", "[m, None]")] + ["np.array([m, m], 'O', ndmin=4)"],
+"vectorize": ["np.vectorize(str)([m, m])", "np.vectorize(lambda x: x + 1)([m])", "np.vectorize(lambda x: x + 1, otypes='d')([m, m])", "np.vectorize(lambda x: x + 1, cache=True)(m)", "np.vectorize(lambda x: (x, 2 * x))(m)", "np.vectorize(lambda x, y: x * y)(m, v)", "np.vectorize(lambda x, y: x * y)(m, np.ones((2, 2, 2)))", "np.vectorize(lambda x, y: x * y, excluded=[1])([m, m], 3)", "np.vectorize(lambda x: x.sum(), signature='(n)->()')(m)", "np.vectorize(lambda x: 2 * x, signature='(n)->(n)')(m)"],
 "asfortranarray": ["f = np.asfortranarray(np.array(%s)%s); (f, f.flags.f_contiguous, f.flags.owndata)" % (d, k) for d in ("[['a', 'b'], ['c', 'd']]", "[[1, 'b'], ['c', None]], dtype=object") for k in ("", "[:, ::-1]", ".T[::-1]")],
 }
 for group in cases.values():
