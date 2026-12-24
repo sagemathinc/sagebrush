@@ -121,8 +121,8 @@ def ran(make, call, room):
     return _rill.run_cell(call), mem.open_bytes()
 rest = 'f <- textConnection(paste0(strrep("a", 600000), " b")); invisible(scan(f, "", n = 1, quiet = TRUE))'
 print(*ran(rest, 'stopifnot(readLines(f) == "b")', 2200000))
-line = 'f <- textConnection(paste0("b ", strrep("a", 600000))); invisible(scan(f, "", n = 1, quiet = TRUE))'
-print(*ran(line, 'x <- readLines(f)', 500000))
+line = 'f <- textConnection(paste0("b ", strrep("a", 3000000))); invisible(scan(f, "", n = 1, quiet = TRUE))'
+print(*ran(line, 'x <- readLines(f)', 2200000))
 for room in (5000000, 1 << 30):
     print(*ran('w <- rep(list(0), 20000)', 'r <- scan(text = "", what = w, quiet = TRUE)', room))
 `;
