@@ -1659,6 +1659,31 @@
    "class": "not-implemented",
    "reason": "max() of a string and a number after options() and a function that may have written a value: the digits it uses are not known (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/group/test_6.R#difftime-of-a-flag": {
+   "class": "not-implemented",
+   "reason": "difftime() of a logical vector without its second argument in aggregate() (B)",
+   "sha256": "96b50270430f71af68ec88acb2dc93e2bc82e5ed056c00651a5065d3f967c610"
+  },
+  "rill-tests/group/test_6.R#factor-without-an-argument": {
+   "class": "not-implemented",
+   "reason": "a function without all its arguments for a factor in aggregate() (B)",
+   "sha256": "a06730853c0fa24c6387ced9029ce9382d490543e86913c7e81fcca04ee55d35"
+  },
+  "rill-tests/group/test_6.R#sweep-by-a-name": {
+   "class": "not-implemented",
+   "reason": "sweep() by a name and without STATS in aggregate() (B)",
+   "sha256": "b1d52714e9576b79d1ccc1c908fc2e79370e52496b294ceb0448b864d1c32a14"
+  },
+  "rill-tests/group/test_6.R#findinterval-with-two-flags": {
+   "class": "not-implemented",
+   "reason": "findInterval() without vec and a wrong checkSorted in aggregate() (B)",
+   "sha256": "b8489addb8c0ba8b9d43f6c135c930323226a12c93c38227ce8f65141dc4f14d"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-and-a-loop": {
+   "class": "not-implemented",
+   "reason": "the digits that count for max() after options() and a loop (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
   }
  },
  "format": 1

@@ -527,6 +527,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "c E: unused argument (3) \nstart stop   Group.1  x\n1       1 bc\n2       2 ef\nx a fixed   Group.1   x\n1       1 xay\n2       2 xay\n"
+  },
+  {
+   "id": "repeated-argument-of-round",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1\n[1] 0\n[1] 1\n[1] 0\n[1] 1\n"
+  },
+  {
+   "id": "difftime-of-a-flag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"do not know how to convert 'time1' to class “POSIXct”\"\n[1] 0\n"
+  },
+  {
+   "id": "factor-without-an-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no applicable method for 'units<-' applied to an object of class \\\"factor\\\"\"\n"
+  },
+  {
+   "id": "sweep-by-a-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'x' must have named dimnames\"\n"
+  },
+  {
+   "id": "findinterval-with-two-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
   }
  ],
  "file": "rill-tests/group/test_6.R",

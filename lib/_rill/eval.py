@@ -1713,6 +1713,10 @@ class Session:
             raise RError("%d argument%s passed to '%s' which requires %d" %
                          (n, "" if n == 1 else "s", name, CONTROL_ARITY[name]), e)
         if name in ("if", "for", "while", "repeat"):
+            if self.unwritten and name != "if":
+                # (max("3.141", pi) after options(digits = 3) is "3.141" once a loop has run, R 4.5.3:
+                # vec/test_84's text-after-options-and-a-loop)
+                self.printed_options |= self.unwritten
             if name == "for":
                 if not isinstance(args[0][1], Sym):
                     raise RError("non-symbol loop variable", e)

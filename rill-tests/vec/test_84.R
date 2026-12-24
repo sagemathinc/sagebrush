@@ -90,3 +90,7 @@ options(scipen = 10); max("0", 100000); max("0", 100000)
 options(digits = 3, scipen = 0); options(digits = 4); x <- sort(sqrt(c(2, 3))[1:2]); x[2] <- 5; names(x) <- c("a", "b"); cat(max("0", x[["a"]]), "\n"); min("9", x[["a"]])
 #-- text-right-after-options-and-what-writes
 options(digits = 3); x <- tryCatch(stop("a"), error = function(e) 1); y <- as.character(1.5); max("0", pi)
+#-- text-after-options-and-a-loop
+options(digits = 3); for (i in 1:2) y <- i; max("3.141", pi)
+#-- text-after-options-and-a-loop-that-agrees
+options(digits = 3); for (i in 1:2) y <- i; max("9", pi)

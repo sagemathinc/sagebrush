@@ -437,6 +437,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
     fun_call = Lang(sym("FUN"), [(None, xi), (None, sym("..."))])
     as_call = MadeCall(sym(name), fun_call.args)
     runs, given = range(len(extra)) if name != "warning" else (), ()
+    early = False
     if sig is not None and name != "warning":
         # (before an error in the arguments' names or number R evaluates those without a place alone, or, for a function
         # not written in R, all: fun-with-arguments-too-many)
@@ -451,12 +452,13 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
         except RError:
             if name in _ODD_UNUSED and len(extra) > 1:
                 raise NotSupported("aggregate(FUN = %s) with these arguments" % name)
-            if isinstance(sig, Closure):
+            if isinstance(sig, Closure) and name not in ("log", "round", "signif"):
                 runs = ()
         else:
-            if any(r not in given for r in getattr(sig, "required", ())):
+            early = any(r not in given for r in getattr(sig, "required", ()))
+            if early:
                 try:
-                    runs = _missing(sess, name, sig, given, xcols[0].type, starts[1] - starts[0], xcols[0].data[rows[0]])
+                    runs = _missing(sess, name, sig, given, "factor" if xcols[0].attrs else xcols[0].type, starts[1] - starts[0], xcols[0].data[rows[0]])
                 except RError as err:
                     if err.call is None and not getattr(err, "callless", False):
                         err.call = fun_call
@@ -467,7 +469,11 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
                 first = [j - 1 for j in _argument_order(name, sig, given, len(given)) if j]
                 runs = first + [j for j in runs if j not in first]
     for i in runs:
-        extra[i] = (extra[i][0], force_arg(sess, extra[i][1]))
+        extra[i] = v = (extra[i][0], force_arg(sess, extra[i][1]))
+        if early and not (isinstance(v[1], RVector) and len(v[1].data) == 1 and not v[1].attrs and
+                          (name != "sweep" or v[1].type in ("integer", "double"))):
+            # (R may look at its value before it misses the other one)
+            raise NotSupported("aggregate(FUN = %s) without all its arguments" % name)
         if name == "substr" and given and "stop" not in given and getattr(extra[i][1], "type", None) == "character":
             # (it makes the start a number before the error: the-arguments-before-a-missing-one)
             _whole(sess, extra[i][1], fun_call)
@@ -530,6 +536,8 @@ def _missing(sess, name, sig, given, kind, size, first):
         refused = any(k in given for k in ("length", "angle", "code"))
     elif name == "gl":
         # (R looks at its number of levels first: gl-without-its-second-argument)
+        if kind == "factor":
+            raise NotSupported("aggregate(FUN = gl) of a factor")
         if size > 1:
             sess.warn("first element used of 'length.out' argument", PLAIN)
         n = _whole(sess, RVector(kind, [first]), PLAIN)
@@ -537,7 +545,7 @@ def _missing(sess, name, sig, given, kind, size, first):
             raise plain_error("argument must be coercible to non-negative integer")
     elif name == "difftime":
         # (it reads a string as a time first)
-        refused = kind == "character"
+        refused = kind not in ("integer", "double")
     elif name == "sweep":
         refused = absent != "MARGIN" and "check.margin" in given
     elif name in ("rect", "regmatches<-"):

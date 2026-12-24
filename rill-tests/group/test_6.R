@@ -437,3 +437,15 @@ aggregate(1:2, list(1:2), arrows)
 #-- fun-substr-with-arguments-too-many
 a <- function(...) tryCatch(aggregate(c("abc", "def"), list(1:2), ...), error = function(e) cat("E:", conditionMessage(e), "\n")); r <- function(k, v) { cat(k, ""); v }
 a(substr, r("a", 1), r("b", 2), r("c", 3)); a(substr, stop = r("stop", 3), start = r("start", 2)); a(gsub, r("a", "a"), r("x", "xay"), fixed = r("fixed", TRUE))
+#-- repeated-argument-of-round
+v <- 0; tryCatch(aggregate(1:2, list(1:2), round, digits = { v <- 1; 2 }, digits = 3), error = function(e) 0); v
+v <- 0; tryCatch(aggregate(1:2, list(1:2), signif, digits = { v <- 1; 2 }, digits = 3), error = function(e) 0); v
+v <- 0; tryCatch(aggregate(1:2, list(1:2), log, base = { v <- 1; 2 }, base = 3), error = function(e) 0); v
+#-- difftime-of-a-flag
+v <- 0; tryCatch(aggregate(c(TRUE, FALSE), list(1:2), difftime, tz = { v <- 1; "UTC" }), error = conditionMessage); v
+#-- factor-without-an-argument
+tryCatch(aggregate(factor(c("a", "b")), list(1:2), "units<-"), error = conditionMessage)
+#-- sweep-by-a-name
+tryCatch(aggregate(1:2, list(1:2), sweep, MARGIN = "a"), error = conditionMessage)
+#-- findinterval-with-two-flags
+tryCatch(aggregate(1:2, list(1:2), findInterval, checkSorted = 1:2), error = conditionMessage)
