@@ -473,15 +473,20 @@ def test_gc_wall_time():
 
 def test_gc_wall_time_smoke():
     """The same cases in real time, a smoke check only: the end states are
-    asserted as above, and the pass times against a generous 4x bound (the
-    budget, one entry and 0.03 s of the pass's own work, times four), so a
-    shared runner's scheduling can't fail it; the exact bound is the injected
-    clock's, above."""
+    asserted as above, and each case's median pass against a generous 4x bound
+    (the budget, one entry and 0.03 s of the pass's own work, times four), so
+    one pass that a shared runner stops for a moment (0.4616 s beside passes
+    of 0.06, Dec 24 2026) can't fail it; the exact bound, for every pass, is
+    the injected clock's, above."""
     t1, t2, t3, (PER, BUDGET, ALIVE) = _gc_time_cases(False)
     bound = 4 * (BUDGET + PER + 0.03)
-    assert max(t1 + t2 + t3) <= bound, (max(t1), max(t2), max(t3), bound)
-    print("gc under real time (smoke): passes of at most %.3f s (4x bound %.3f; case 3 %.3f s), %d, %d and %d passes: ok"
-          % (max(t1 + t2), bound, max(t3), len(t1), len(t2), len(t3)))
+    # (the lower one of two: case 3 goes in the file system's order and may take only two passes)
+    mid = [sorted(t)[(len(t) - 1) // 2] for t in (t1, t2, t3)]
+    # (7 and 9 passes; where the real clock doesn't stop a pass, 2)
+    assert len(t1) > 2 and len(t2) > 2, (len(t1), len(t2))
+    assert max(mid) <= bound, (mid, max(t1), max(t2), max(t3), bound)
+    print("gc under real time (smoke): median passes of %.3f, %.3f and %.3f s (4x bound %.3f; the longest %.3f s), %d, %d and %d passes: ok"
+          % (*mid, bound, max(t1 + t2 + t3), len(t1), len(t2), len(t3)))
 
 
 def test_gc_no_fetch_after_the_last_entry():
