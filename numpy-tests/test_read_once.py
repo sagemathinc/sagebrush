@@ -190,3 +190,6 @@ for args in ((x.T, wide(x[:, :1], x.shape)), (wide(np.arange(3), (2, 3)),), (wid
     show("order", lambda: (lambda r: (r.tolist(), r.strides))(np.vectorize(lambda *v: tick(), otypes="i")(*args)))
 show("order, broadcast here", lambda: np.vectorize(lambda *v: tick(), otypes="i")(y[0].T, np.arange(3)))
 print(np.eye(5, 3, k=4, order="F").tolist())
+for d in (object, "O", "object", np.object_, np.dtype(object)):
+    show(("arange", str(d)), lambda: [(np.arange(*a, dtype=d).tolist(), np.arange(*a, dtype=d).dtype) for a in ((3,), (1, 4), (1, 9, 3), (0.5, 3))])
+show("eye beyond", lambda: [np.eye(5, 3, k=k, order="F").tolist() for k in (3, 4, -5)])

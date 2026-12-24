@@ -1973,7 +1973,7 @@ function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType |
 }
 // (whether the data holds a sequence of a class of its own, for the walk above to read once, before anything else does)
 function holdsSeqs(x: any): boolean {
-  let seen: Set<any> | null = null;
+  let seen: Set<any> | null = null, polled = 0;
   const holds = (v: any, depth: number): boolean => {
     if (v === null || typeof v !== "object" || v instanceof Obj.FloatBox || v instanceof Obj.PrimBox) return false;
     if (!Array.isArray(v)) return seqLike(v);
@@ -1982,6 +1982,7 @@ function holdsSeqs(x: any): boolean {
     if (!plain && ownIter(v)) return true;
     if (depth >= MAX_DIMS) return false;
     for (let i = 0; i < v.length; i++) {
+      if ((++polled & 4095) === 0) O.pollInterrupt();
       const it = v[i];
       if (it === null || typeof it !== "object") continue;
       if (Array.isArray(it)) {

@@ -1704,7 +1704,7 @@ _NoValue = _NoValueType()
 
 
 _OBJECT = _QUICK_DTYPES[object]
-_OBJECTS = frozenset([object, "O", "object", _dtype_of(object)])
+_OBJECTS = frozenset([object, "O", "object", object_, _dtype_of(object)])
 
 
 def arange(start=_NoValue, stop=_NoValue, step=None, dtype=None, *, device=None, like=None):
