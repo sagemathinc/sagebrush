@@ -1186,9 +1186,10 @@ def _two(sess, call, x, y, use, method, cor):
     data frame beside another value: R's errors, else refused."""
     if y is NULL and not _is_frame(x):
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
-    from .dfops import as_matrix, refuse_own_format
     for v in (x, y):
-        if _is_frame(v):
+        # (dfops is loaded only for a column that may be shown as strings, not before the check for missing values)
+        if _is_frame(v) and any(c.type == "character" or c.attrs and "class" in c.attrs for c in v.data):
+            from .dfops import refuse_own_format
             refuse_own_format(sess, v)
     _need_numeric(x, "x", cor, call)
     if y is not NULL:
@@ -1200,6 +1201,7 @@ def _two(sess, call, x, y, use, method, cor):
         # (the matrix of the result must fit before x is copied)
         with mem.reserve(len(x.data) ** 2, "double"):
             pass
+        from .dfops import as_matrix
         return _matrix(sess, call, as_matrix(sess, x), use, method, cor)
     for v in (x, y):
         if _is_frame(v) or _is_matrix(v):
