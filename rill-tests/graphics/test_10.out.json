@@ -83,6 +83,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2.48e+306 2.48e+306 2.48e+306 2.48e+306\n[1] Inf Inf Inf Inf\n[1] 1.2e+307 1.2e+307 1.2e+307 1.2e+307\n[1] Inf Inf Inf Inf\n"
+  },
+  {
+   "id": "window-largest-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  9.60000000000000e-01  2.04000000000000e+00 1.38440000000000e+308\n[4] 1.79769313486232e+308\n[1] FALSE  TRUE\n[1]   9.60000000000000e-01   2.04000000000000e+00 -1.79769313486232e+308\n[4] -1.38440000000000e+308\n[1]  TRUE FALSE\n[1]   9.60000000000000e-01   2.04000000000000e+00 -1.79769313486232e+308\n[4] -1.17640000000000e+308\n[1]  TRUE FALSE\n[1]  9.6000e-01  2.0400e+00 1.6992e+308 1.7208e+308\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "arrows-shortest-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "drawn\ndrawn\n"
+  },
+  {
+   "id": "arrows-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "drawn\n"
   }
  ],
  "file": "rill-tests/graphics/test_10.R",

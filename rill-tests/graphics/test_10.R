@@ -46,3 +46,13 @@ print(par("cra")); print(par("cin")); par(mar = rep(1, 4)); print(par("mai")); p
 #-- margins-overflow
 par(mar = rep(1.24e307, 4)); print(par("mai")); par(mar = rep(1.25e307, 4)); print(par("mai"))
 par(mai = rep(2.4e306, 4)); print(par("mar")); par(mai = rep(2.6e306, 4)); print(par("mar"))
+#-- window-largest-double
+for (r in list(c(1.4e308, 1.79e308), c(-1.4e308, -1.79e308), c(-1.79e308, -1.2e308), c(1.7e308, 1.72e308))) {
+  plot(r); print(par("usr"), digits = 15); print(par("usr")[3:4] == c(-1, 1) * .Machine$double.xmax) }
+#-- arrows-shortest-log
+plot(c(1, 1000), 1:2, log = "x"); d <- 3.24 / par("pin")[1]
+arrows(500, 1.5, 500 * 10^(0.001001 * d), 1.5); arrows(2, 1.5, 2 * 10^(0.001001 * d), 1.5); cat("drawn\n")
+plot(1:2, c(1, 1000), log = "y"); d <- 3.24 / par("pin")[2]
+arrows(1.5, 20, 1.5, 20 * 10^(0.001001 * d)); cat("drawn\n")
+#-- arrows-exact
+plot(1:2); par(usr = c(0, par("pin")[1], 0, 1)); arrows(0, 0.5, 0.001, 0.5); cat("drawn\n")

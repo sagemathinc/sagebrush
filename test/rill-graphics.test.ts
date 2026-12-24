@@ -262,13 +262,30 @@ graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page
 def items(src, kind):
     figures(src)
     return [i for i in pages[-1].items if i[0] == kind]
-titles = lambda size: [[i[1][0], i[2], round(i[3] * 14.4, 1), i[6], i[7]] for i in items(
+def out(i):
+    # (points from the plot region to the baseline; a main title's place is found when it is drawn)
+    page = pages[-1]
+    return page.line_in * 72 * (graphics._main_line(page, i[1][0], page.cex * i[6]) if i[3] is None else i[3])
+titles = lambda size: [[i[1][0], i[2], round(out(i), 1), i[6], i[7]] for i in items(
     'plot(1:3); title(main = "M", sub = "S", xlab = "X", ylab = "Y", cex.main = %s)' % size, "mtext")]
 columns = items('matplot(cbind(1:2, 2:1, 2:3), type = "o", col = c("red", "blue", "green"), lty = 1, pch = 0)', "xy")
-block = [items('plot(1:3); title(main = "%s")' % t, "mtext")[0][3] * 14.4 for t in ("A", r"A\\nB", r"A\\nB\\nC")]
+block = [out(items('plot(1:3); title(main = "%s")' % t, "mtext")[0]) for t in ("A", r"A\\nB", r"A\\nB\\nC")]
 wide = [graphics._drawn_ticks(*(items("plot(c(%s))" % w, "xy") and pages[-1].usr[2:])) for w in ("0, 1.2e308", "0, 3e307", "-4e307, 9e307")]
-print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns], [round(b) for b in block], wide]))
+def above(before, size):
+    # (the same, read from the page: from the frame's upper side to the text)
+    svg = figures("%s; plot(1:3, main = 'UNIQ', cex.main = %s)" % (before, size))[-1][0]
+    frame = re.search(r'<rect x="[^"]*" y="([^"]*)"[^>]*fill="none"', svg)
+    return float(frame[1]) - float(re.search(r'<text[^>]* y="([^"]*)"[^>]*>UNIQ<', svg)[1])
+import re
+margins = [[round(above(b, k), 1) for k in (1, 2)] for b in (
+    "par(mar = c(5, 4, 1, 2))", "par(mar = c(5, 4, 2, 2))", "par(mar = c(5, 4, 8, 2))", "par(mex = 2)", "par(mfrow = c(2, 2))")]
+print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns], [round(b) for b in block], wide, margins]))
 `);
+  // (a main title above the plot region with margins of 1, 2 and 8 lines, mex = 2 and four plots on a page, at sizes 1 and 2,
+  // in points of R 4.5.3's pdf(). In a layout R rounds the text to 10 and 20 points; Rill draws 9.96 and 19.92)
+  const above = [[2.89, -1.42], [10.09, 5.78], [53.29, 48.98], [54.73, 50.42], [20.91, 17.32]];
+  above.forEach((row, k) => row.forEach((want, i) => assert.ok(Math.abs(got[5][k][i] - want) <= 0.1, `${got[5][k]} for ${row}`)));
+  got.pop();
   // (side, points from the plot to the baseline, size and font, in R 4.5.3's pdf(): a main title of 6 points is 27.4 out
   // and one of 24 points 20.9; sub, xlab and ylab are on mtext()'s lines 4, 3 and 3)
   assert.deepEqual(got, [
@@ -539,8 +556,13 @@ for w in ("0, 10", "-5, 1", "100, 110"):
     ticks.append(row)
 wide = figures("plot(c(0, 1.6e308, 8e307))")[0][0]
 import re
-print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide]))
+# (a given tick outside by exactly 2^-23 of the width: R's PDF output has the tick and no label; at 1.19e-7 it has both)
+edge = [re.findall(">(LO|MID|HI)<", figures(
+    'plot(1:2); par(usr = c(0, 1, 0, 1)); axis(3, at = c(-%s, 0.5, 1 + %s), labels = c("LO", "MID", "HI"))' % (d, d))[0][0])
+    for d in ("2^-23", "1.19e-7")]
+print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide, edge]))
 `);
+  assert.deepEqual(got[4], [["MID"], ["LO", "MID", "HI"]]);
   assert.deepEqual(got[0], [[2, 2, 1, 1], [2, 2, 1, 1], [2, 2, 1, 1]], "a given tick is drawn up to 2^-23 of the window outside it");
   assert.deepEqual(got[1], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
     ["#4d4d4d", "#5a5a5a", "#666666", "#707070", "#7a7a7a", "#828282", "#8a8a8a", "#919191", "#989898", "#9f9f9f", "#a5a5a5", "#ababab",
@@ -602,8 +624,13 @@ for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3,
     at = ", ".join(repr(0.2 * cex * i) for i in range(6))
     exact.append([len(segments(plot + 'par(usr = c(0, %r, 0, %r)); lines(%s, type = "b")' % (w, h, xy))[0])
                   for xy in ("c(%s), rep(0.5, 6)" % at, "rep(0.5, 6), c(%s)" % at)])
-print(json.dumps([limits, even, exact]))
+# (a repeated point, and short segments where the numbers are large: the first and the last have no segment)
+large = [len(segments(src)[0]) for src in (
+    'plot(1:2, type = "n"); lines(c(1e16, 1e16), c(1, 1), type = "b")',
+    'plot(c(0, 0.0374, 1), c(1e12, 1e12, 1e12 + 3), type = "b")', 'plot(c(0, 1e308, 1.01e308), c(1, 2, 2), type = "b")')]
+print(json.dumps([limits, even, exact, large]))
 `);
+  assert.deepEqual(got[3], [0, 1, 1]);
   // (R 4.5.3's pdf(): none at 1 - 1e-6 and 1 - 1e-9 times two gaps, one at 1 + 1e-9 and 1 + 1e-6)
   assert.deepEqual(got[0], Array(12).fill([0, 0, 1, 1]));
   // (exactly two gaps apart: R draws 16, 13 and 16 of these 26, by its rounding; design/rill.md, section 14)
