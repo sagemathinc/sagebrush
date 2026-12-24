@@ -2374,9 +2374,18 @@ class SymbolicFunction:
             sage: f(x) = x^2
             sage: f.integral(x), f.integral(x, 0, 3)
             (x |--> 1/3*x^3, 9)
+            sage: f.integral(x, a=0, b=3)  # sagebrush only
+            9
         """
-        from _sage_expr import integrate
-        definite = len(args) >= 3 or (args and isinstance(args[0], (tuple, list)))
+        from _sage_expr import _int_options, integrate
+        # (algorithm and hold by keyword only, and a bound by position is not
+        # completed by one by keyword)
+        if len(args) > 3:
+            raise TypeError("integral() takes from 1 to 3 positional arguments but %d were given" % len(args))
+        if len(args) == 2:
+            raise TypeError("only one endpoint was given!")
+        v, a = _int_options(args, kw)[:2]
+        definite = a is not None or isinstance(v, (tuple, list)) and len(v) == 3
         if self._vec:
             from _sage_matrix import Vector
             r = Vector(integrate(e, *args, **kw) for e in self._expr)

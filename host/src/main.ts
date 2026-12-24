@@ -49,6 +49,7 @@ import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts
 import { readConfig, relayTokenFile } from "./release/service.ts";
 import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
+import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
@@ -149,7 +150,10 @@ export function startHost(o: HostOptions) {
     throw new Error(`${agentName(k)} isn't installed here (or the one on the PATH is older than ${MIN_VERSION[k]}): the host is installing its pinned version now; send again in a minute`);
   };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
-  const accounts = accountChoice(o.dir, log);
+  const accounts = accountChoice(o.dir, log, {
+    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
+    changed: () => transport?.notify("accounts.changed", {}),
+  });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
   const hostStrict = () => !!o.openModels?.strict;
@@ -237,7 +241,7 @@ export function startHost(o: HostOptions) {
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
-  // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status for the page)
+  // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
@@ -282,11 +286,12 @@ export function startHost(o: HostOptions) {
       augment,
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
-      onRemove: (chat) => { memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onRemove: (chat) => { accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work));
+    registerAccountVerbs(verbs, accounts, log);
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
@@ -344,13 +349,14 @@ export function startHost(o: HostOptions) {
         pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
         onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
+      verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
         name: "host.upgrade",
         params: (raw) => {
           const p = obj(raw), when = str(p, "when", { max: 8, def: "idle" });
           if (when !== "idle" && when !== "now") throw new VerbError(ERR.BAD_PARAMS, "when: idle or now");
           for (const k of ["rollback", "cancel"]) if (p[k] !== undefined && typeof p[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`);
-          return { when: when as "idle" | "now", rollback: p.rollback === true, cancel: p.cancel === true };
+          return { when: when as "idle" | "now", rollback: p.rollback === true, cancel: p.cancel === true, ...(p.version === undefined ? {} : { expect: str(p, "version", { max: 60 }) }) };
         },
         handler: (p) => admin!.upgrade(p),
       });

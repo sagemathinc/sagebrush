@@ -149,10 +149,12 @@ def _render(fmt, y, mo, d, h, mi, s, dow, doy):
         if c is None:
             out.append(n)
         elif c == "y":
+            # (the Gregorian year: negative before the common era and never 0, where u counts 1 BCE as year 0)
+            g = y - 1 if y <= 0 else y
             if n == 2:
-                out.append("%02d" % (abs(y) % 100))
+                out.append("%02d" % (abs(g) % 100))
             else:
-                out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
+                out.append(("-" if g < 0 else "") + str(abs(g)).zfill(n))
         elif c == "u":
             # (the ISO year: never cut to two digits, uu included)
             out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
@@ -276,8 +278,10 @@ def _parse(fmt, text):
         if c is None:
             pat.append(_re.escape(n))
         elif (c == "y" and n == 4) or (c == "u" and n in (2, 4)):
-            pat.append("(\\d{4})")
-            groups.append(("y", n))
+            # (written with its sign: y before the common era, u before year 0; past four digits all are read where
+            # no other field follows)
+            pat.append("(-?\\d{4%s})" % ("," if idx + 1 == len(toks) or toks[idx + 1][0] is None else ""))
+            groups.append(("y", -n if c == "y" else n))
         elif c == "M" and n == 2 or c in "dHms" and n == 2:
             pat.append("(\\d{2})")
             groups.append((c, n))
@@ -315,7 +319,7 @@ def _parse(fmt, text):
         else:
             v = int(g)
             if c == "y":
-                y = v
+                y = v + 1 if n < 0 and v < 0 else v
             elif c == "M":
                 mo = v
             elif c == "d":
@@ -364,7 +368,7 @@ def _input_pattern(fmt, fraction):
             continue
         if c in "yu":
             f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
-                ("y1" if c == "y" and n == 1 else "y", ("-?" if end and c == "u" else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
+                ("y1" if c == "y" and n == 1 else "y", "-?" + ("\\d{%d,}" if end else "\\d{%d}") % n)
         elif c in "MdHhms" and n <= 2:
             # (one digit is enough where something else than a field follows)
             f, r = c, "\\d{1,2}" if end else "\\d{2}"
@@ -400,7 +404,12 @@ def _input_pattern(fmt, fraction):
     return _re.compile("".join(pat), _re.IGNORECASE), groups
 
 
-def _read_input(pattern, groups, text, pivot, today):
+def _year_read(g, gregorian):
+    """a year's text as the ISO year: y's -1 is 1 BCE, year 0"""
+    return int(g) + (gregorian and int(g) < 0)
+
+
+def _read_input(pattern, groups, text, pivot, today, gregorian=False):
     """the milliseconds of text in an input format, or None when it is not in it or names no date"""
     from decimal import Decimal as _Decimal
     m = pattern.fullmatch(text.strip())
@@ -408,12 +417,12 @@ def _read_input(pattern, groups, text, pivot, today):
         return None
     got = {f: g for f, g in zip(groups, m.groups()) if f and g is not None}
     if "y1" in got:
-        # (y alone: two digits are a year in the hundred years from the pivot, as with yy)
-        got["yy" if len(got["y1"]) == 2 else "y"] = got["y1"]
+        # (y alone: two digits without a sign are a year in the hundred years from the pivot, as with yy)
+        got["yy" if len(got["y1"]) == 2 and got["y1"].isdigit() else "y"] = got["y1"]
     if not {"y", "yy", "M", "Mname", "d", "D"} & set(got):
         y, mo, d = today
     else:
-        y = int(got["y"]) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
+        y = _year_read(got["y"], gregorian) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
         mo = int(got["M"]) if "M" in got else 1
         if "Mname" in got:
             mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
@@ -477,7 +486,7 @@ def _datetime_text(v, infmt, opts, fmt, keep):
     for k, f in enumerate(formats):
         # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
         pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
-        got = [_read_input(pattern, groups, texts[j], pivot, today) for j in known]
+        got = [_read_input(pattern, groups, texts[j], pivot, today, any(c == "y" for c, _ in _tokens(f))) for j in known]
         used = f
         reads.append(got)
         if None not in got or infmt is not None:
@@ -521,7 +530,7 @@ def _days_in_month_one(y, m):
         np.array([y]), np.array([m]), np.array([1]))[0]
 
 
-_TEXT_DEFAULTS = ("yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
+_TEXT_DEFAULTS = ("uuuu-MM-dd", "uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
                   "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm:ss.SSS")
 
 
@@ -548,7 +557,7 @@ def _from_text(t, v):
         # ISO layout would make that a guess, so there the ISO formats don't stand in for it)
         swapped = "yyyy-dd-MM" in fmt.replace("uuuu", "yyyy")
         for f in _TEXT_DEFAULTS:
-            if not (swapped and f.startswith("yyyy")):
+            if not (swapped and f.startswith("uuuu")):
                 got = [_parse(f, x) for x in texts]
                 if None not in got:
                     vals = got
@@ -795,10 +804,9 @@ def _g5(x):
 
 
 def _dur_text(ms, fmt):
-    if ms != ms:
-        return "NaN"
-    if ms in (float("inf"), float("-inf")):
-        return ("-" if ms < 0 else "") + "Inf"
+    if ms != ms or ms in (float("inf"), float("-inf")):
+        # (a unit format names its unit after these too: seconds(NaN) is NaN sec)
+        return ("NaN" if ms != ms else "-Inf" if ms < 0 else "Inf") + (" " + _UNITS[fmt][2] if fmt in _UNITS else "")
     if fmt in _UNITS:
         size, one, many = _UNITS[fmt]
         x = ms / size

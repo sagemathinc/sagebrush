@@ -741,7 +741,7 @@ class Vector(_FixedLength):
                 return r
         if _poly_scalar(other):
             return NotImplemented
-        if getattr(type(other), "_milp_vector", False):
+        if getattr(type(other), "_milp_vector", False) or type(other).__name__ == "ndarray":
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
@@ -773,7 +773,7 @@ class Vector(_FixedLength):
                 return r
         if _poly_scalar(other):
             return NotImplemented
-        if getattr(type(other), "_milp_vector", False):
+        if getattr(type(other), "_milp_vector", False) or type(other).__name__ == "ndarray":
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
@@ -815,6 +815,8 @@ class Vector(_FixedLength):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        if type(other).__name__ == "ndarray":
+            return NotImplemented
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -892,6 +894,8 @@ class Vector(_FixedLength):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        if type(other).__name__ == "ndarray":
+            raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), type(other)))
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r
@@ -4007,6 +4011,21 @@ class Matrix:
         if self.nrows() != self.ncols():
             raise ValueError("self must be a square matrix")
         return self._out(sum(self._rows[i][i] for i in range(self.nrows())))
+
+    def norm(self, p=2):
+        """The p-norm, in RDF, for p = 1, 2 (the largest singular value), Infinity or 'frob'.
+
+        EXAMPLES::
+
+            sage: A = matrix([[1, 2], [3, -4]]); [A.norm(p) for p in (1, Infinity, 'frob')], norm(matrix([[3, 4]]))
+            ([6.0, 7.0, 5.477225575051661], 5.0)
+            sage: matrix(SR, [[x, 1]]).norm()
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert x to a number
+        """
+        from _sage_rdf import _matrix_norm
+        return _matrix_norm(self, p)
 
     # ---- eigenvalues and eigenvectors (exact: QQ and QQbar)
     def _eigen_factors(self):
@@ -7547,7 +7566,10 @@ class ComplexNumber(complex):
 
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
-        return str(self) if not spec else complex.__format__(self, spec)
+        if not spec:
+            return str(self)
+        from _sage_real import _complex_format
+        return _complex_format(self, spec)
 
     def prec(self):
         """The precision, in bits: 53, as for every element of CC.
