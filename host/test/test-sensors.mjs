@@ -102,6 +102,41 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   ok(delivered.length === 2, "…so nothing runs at once");
   ok(ss.runs(p.sensor.id).length === 2 && ss.runs(p.sensor.id)[0].by === "person" && !ss.runs(p.sensor.id)[1].by && ss.runs("s00000000") === null, "its runs, the last first", ss.runs(p.sensor.id));
   delivered.pop();
+  // (paused by the person, then a new version approved: that starts it, as the page says before they approve)
+  {
+    const { ws: w2, ss: s2 } = harness("suspend-new"), q = s2.propose("c1", spec);
+    s2.approve(q.sensor.id, s2.pending()[0].sha); s2.suspend(q.sensor.id);
+    s2.propose("c1", { ...spec, script: "echo again" }, q.sensor.id);
+    ok(q.sensor.state === "paused", "a new version proposed for one the person paused: still paused");
+    ok(s2.approve(q.sensor.id, s2.pending()[0].sha).ok && q.sensor.state === "active" && q.sensor.next > t, "…approved: it runs, on the new version's schedule");
+    s2.stop(); w2.stop?.();
+  }
+  // (all four slots taken: a scheduled run waiting for one is let go by the pause, for good; one the person asked for isn't)
+  {
+    const { ws: w2, ss: s2 } = harness("suspend-queued"), gate = join(work, "gate"), slow = [];
+    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: `while [ ! -e "$SB_WORK/gate" ]; do sleep 0.05; done` }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
+    const mk = (n) => { const q = s2.propose("c1", { ...spec, title: n, script: `echo x >> "$SB_WORK/${n}.out"` }); s2.approve(q.sensor.id, s2.pending()[0].sha); return q.sensor; };
+    const a = mk("let-go"), b = mk("asked-too");
+    for (const s of slow) s2.runNow(s.id);
+    t = Math.max(a.next, b.next); s2.tick();
+    ok(a.due && b.due && !a.runs.length && s2.runNow(b.id) === "queued", "four runs under way: two more wait for a slot");
+    s2.suspend(a.id); s2.suspend(b.id); s2.resume(a.id);
+    for (const s of slow) s2.suspend(s.id);
+    writeFileSync(gate, ""); await s2.idle(); await settle();
+    ok(!existsSync(join(work, "let-go.out")) && !a.runs.length && a.next > t, "…paused and resumed before one was free: the run it owed doesn't happen", a.runs);
+    ok(readFileSync(join(work, "asked-too.out"), "utf8") === "x\n" && b.runs.length === 1 && b.runs[0].by === "person" && b.state === "paused", "…one the person asked for does, once", b.runs);
+    s2.stop(); w2.stop?.();
+  }
+  // (two of its times three minutes apart, by a clock change: a pause between them doesn't let the second run)
+  {
+    const was = t; t = Date.parse("2026-03-08T06:50:00Z");
+    const { ws: w2, ss: s2 } = harness("suspend-gap"), q = s2.propose("c1", { kind: "prompt", title: "p", prompt: "look", schedule: { kind: "daily", times: ["01:57", "03:00"], timezone: "America/New_York" } });
+    s2.approve(q.sensor.id, s2.pending()[0].sha);
+    t = Date.parse("2026-03-08T06:57:00Z"); await due(s2);
+    t += 60_000; s2.suspend(q.sensor.id); t += 60_000; s2.resume(q.sensor.id);
+    ok(q.sensor.runs.length === 1 && q.sensor.next === Date.parse("2026-03-09T05:57:00Z"), "paused and resumed: the next run as far from the last as without the pause", new Date(q.sensor.next));
+    s2.stop(); w2.stop?.(); t = was;
+  }
   // (a new version: the approved one keeps running until the person approves it)
   const v2 = ss.propose("c1", { ...spec, script: "echo v2" }, p.sensor.id);
   ok(v2.ok && p.sensor.state === "active" && p.sensor.proposal && ss.pending().length === 1, "a new version proposed: waiting, the approved one still active");
