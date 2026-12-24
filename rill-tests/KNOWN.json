@@ -370,6 +370,16 @@
    "reason": "setting a class before \"lm\": refused (A4)",
    "sha256": "57c1075c1194cd8bcbd78ab717e0d83eb6a72360ba8a3fef2e46ae473c91cf1c"
   },
+  "rill-tests/lm/test_901.R#mp5-exclude-own-refused": {
+   "class": "not-implemented",
+   "reason": "a na.exclude method of the program's own: refused (A4)",
+   "sha256": "aaf58e1ee12b58aaaffb4bf404a9755d6055c9511a721b476040a49026cc2c61"
+  },
+  "rill-tests/lm/test_901.R#mp5-omit-own-refused": {
+   "class": "not-implemented",
+   "reason": "a na.omit method of the program's own: refused (A4)",
+   "sha256": "22d8370ae03cc0a3cbb3719efdad9776067aad9ec7164a2b203c7c9719960853"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

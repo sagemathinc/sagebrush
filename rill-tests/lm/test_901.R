@@ -358,3 +358,43 @@ o <- structure(list(coefficients = 1, residuals = 3), class = "mine"); coef.defa
 print(vapply(list(o), coef, 1)); print(rapply(list(1, 2), function(x) coef(o), how = "unlist")); print(Reduce(function(a, b) coef(b), list(o, o)))
 print(length(Filter(function(z) coef(z) > 50, list(o)))); print(outer(1, 1, function(a, b) coef(o))); k <- coef; print(k(o)); print(sapply(list(a = o), k))
 print(sapply(list(o), coef, complete = FALSE)); print(local(coef(o))); print(eval(quote(coef(o))))
+#-- mp5-masked-action
+d <- data.frame(x = 1:5, y = c(1, NA, 2, 6, 4)); e <- list(na.exclude = "na.omit", d = d)
+print(with(e, length(resid(lm(y ~ x, d, na.action = na.exclude))))); print(with(e, class(lm(y ~ x, d, na.action = "na.exclude")$na.action)))
+local({ na.omit <- "na.exclude"; print(class(lm(y ~ x, d, na.action = na.omit)$na.action)) }); print(class(lm(y ~ x, d, na.action = na.exclude)$na.action))
+d$na.exclude <- 1; print(class(lm(y ~ x, d, na.action = na.exclude)$na.action))
+#-- mp5-action-order
+y <- c(1, NA, 3, 4); x <- 1:4; z <- lm(y ~ x, na.action = { y <- 1:4; "na.exclude" }); print(fitted(z)); print(y)
+lm(y ~ zz, na.action = { cat("not read\n"); "na.omit" })
+#-- mp5-action-length
+y <- c(1, NA, 2); x <- 1:2; cat(tryCatch(lm(y ~ x, na.action = { cat("read\n"); "na.omit" }), error = conditionMessage), "\n")
+#-- mp5-action-forwarded
+d <- data.frame(x = 1:5, y = c(1, NA, 2, 6, 4)); f <- function(...) length(resid(lm(y ~ x, d, ...)))
+print(c(f(), f(na.action = na.exclude), f(na.action = na.omit), f(na.action = "na.exclude"))); a <- na.exclude; print(f(na.action = a))
+print(sapply(list(na.omit, na.exclude), function(a) length(resid(lm(y ~ x, d, na.action = a))))); print(lm(y ~ x, d, na.action = na.exclude)$call)
+#-- mp5-rank-zero
+d <- data.frame(x = 0, y = c(1, NA, 2, 6, 4)); z <- lm(y ~ x - 1, d, na.action = na.exclude); s <- summary(z)
+print(c(length(resid(z)), length(resid(s)))); print(names(s)); print(is.null(rownames(s$coefficients))); print(s)
+#-- mp5-no-object
+m <- lm(mpg ~ wt, data = mtcars); coef.lm <- function(x, ...) length(x$residuals); print(coef(x = m)); print(coefficients(x = m))
+fitted.lm <- function(m, ...) "own"; print(fitted.values(m = m)); coef.foo <- function(object, ...) c(missing(object), names(list(...)))
+p <- structure(list(coefficients = 3), class = "foo"); print(coef(y = p, x = 2)); g <- function(...) coef(...); print(g(x = p)); cat(tryCatch(coef(complete = TRUE, x = p), error = conditionMessage), "\n")
+residuals.numeric <- function(x, type, ...) c(x, type); print(resid(type = 4, x = 2)); coef.default <- function(x, ...) "mine"; print(coef(y = "a"))
+#-- mp5-no-object-error
+m <- lm(mpg ~ wt, data = mtcars); e <- function(x) cat(tryCatch(x, error = conditionMessage), "\n")
+e(coef(x = m)); e(residuals(x = m)); e(deviance(x = m)); e(fitted(x = m)); e(coef()); e(resid(x = stop("read"))); coef.foo <- function(x, ...) NextMethod()
+e(coef(x = structure(list(coefficients = 3), class = "foo")))
+#-- mp5-default-no-type
+m <- lm(mpg ~ wt, data = mtcars); print(length(resid(summary(m), t = 1, ty = 2))); print(residuals(list(residuals = 3), t = "x", type = stop("not read")))
+residuals.foo <- function(object, ...) NextMethod(); print(residuals(structure(list(residuals = 3), class = "foo"), t = 1, ty = 2)); cat(tryCatch(resid(m, t = "working", ty = "working"), error = conditionMessage), "\n")
+#-- mp5-environment-null
+e <- new.env(); e$fitted.values <- NULL; e$fitted <- 42; print(fitted(e)); e$fitted.values <- 7; print(fitted(e))
+p <- new.env(); assign("fitted.values", 5, p); f <- new.env(parent = p); f$fitted <- 6; print(fitted(f))
+#-- mp5-exclude-function
+x <- na.exclude(c(a = 1, b = NA, c = 3)); print(attributes(x)); print(length(x)); print(na.exclude(1:3)); d <- data.frame(x = c(1, NA, 3), y = c("a", "b", NA))
+print(na.exclude(d)); print(attributes(na.exclude(d))); print(class(attr(na.exclude(airquality), "na.action"))); print(sapply(list(c(1, NA), 1:3), function(v) length(na.exclude(v))))
+cat(tryCatch(na.exclude(), error = conditionMessage), "\n")
+#-- mp5-exclude-own-refused
+na.exclude.default <- function(object, ...) "mine"; print(na.exclude(data.frame(x = 1))); print(na.exclude(1))
+#-- mp5-omit-own-refused
+na.omit.numeric <- function(object, ...) "mine"; print(na.omit("a")); print(na.omit(1:2))

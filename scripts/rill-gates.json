@@ -2474,6 +2474,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:na.exclude": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:anyDuplicated": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

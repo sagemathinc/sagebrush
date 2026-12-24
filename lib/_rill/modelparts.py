@@ -10,7 +10,7 @@ called first, for a class R gives a value itself too (coef.list, residuals.lm).
 
 from .args import Closure, match
 from .eval import Callback, LazyArg, NotSupported, RError, _condition, _DefaultCall, _Promise, force_arg
-from .values import MISSING, NULL, RBuiltin, RClosure, REnv, RList, RVector
+from .values import MISSING, NULL, RBuiltin, RClosure, REnv, RList, RVector, SpecialFrame
 
 # the classes R 4.5.3 has a method of its own for, by generic (their names as .S3methods() lists them); Rill has lm's
 # alone, and an lm's coefficients and fitted values are any object's (help(coef): "for the default (used for lm, etc)")
@@ -53,7 +53,10 @@ def _component(sess, obj, name, call):
 
 def _has(sess, obj, name):
     if isinstance(obj, REnv):
-        return _component(sess, obj, name, None) is not NULL
+        # (a variable that is NULL is there, "mp5-environment-null")
+        if isinstance(obj.frame, SpecialFrame):
+            return _component(sess, obj, name, None) is not NULL
+        return sess._bindings(obj.frame).get(name) is not None
     names = obj.attrs.get("names") if isinstance(obj, RList) and obj.attrs else None
     return names is not None and name in names.data
 
@@ -270,15 +273,20 @@ def _enter(sess, generic, cls, f, classes, call, args, inside=False):
 
 def _function(generic):
     def run(sess, call, args):
-        obj = next(v for name, v in args if name == "object")
-        obj = force_arg(sess, obj)
-        own = _own_or_users(sess, generic, call, args, obj)
+        given = next((v for name, v in args if name == "object"), None)
+        # (without an object the class is that of the first argument there is, whose method may have other names for its
+        # own: "mp5-no-object"; R's own methods need the object)
+        obj = force_arg(sess, args[0][1] if given is None and args else given) if args else NULL
+        own = _own_or_users(sess, generic, call, args, obj) if args else None
         if isinstance(own, Callback):
             return own
+        if given is None:
+            raise RError('argument "object" is missing, with no default', call)
         if own is not None and own != "lm":
             raise NotSupported("%s() of an object of class \"%s\"" % (generic, own))
         extra = MISSING
-        if generic in _EXTRA:
+        # (the default residuals have no type, whatever is given as one: "mp5-default-no-type")
+        if generic == "coef" or generic == "residuals" and own == "lm":
             # (the argument the method for R's own objects has after object, by its name, its beginning or its place)
             plan = match(call, Closure("object", _EXTRA[generic], "..."), call.fn.name)
             extra = next((v for formal, (_, v) in zip(plan, args) if formal == _EXTRA[generic]), MISSING)
