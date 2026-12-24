@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "dot-formula-is-the-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  b\n1 7 15\n2 7 15\n  a  b\n1 7 15\n2 7 15\n   a  b\n1 34 78\n2 34 78\n  a  b\n1 6 10\n2 6 10\n  a  b\n1 9 17\n2 9 17\n  a  b\n1 9 17\n2 9 17\n   a b\n1 11 3\n2 11 4\n   a  b\n1 34 78\n2 34 78\n"
+  },
+  {
+   "id": "dot-formula-in-other-places",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b a_f b_f\n1 1 3   7  15\n2 2 4   7  15\n  a b  z\n1 1 3 22\n2 2 4 22\n  a  b\n1 7 15\n# A tibble: 2 × 2\n      k     a\n  <dbl> <dbl>\n1     1     7\n2     2     9\n  a b\n1 1 3\n2 2 4\n[1] a b\n<0 rows> (or 0-length row.names)\n  b\n1 3\n2 4\n"
+  },
+  {
+   "id": "dot-function-of-another-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 8\n2 4 8\n  a  b\n1 6 14\n2 6 14\n  a b\n1 4 8\n2 4 8\n"
+  },
+  {
+   "id": "dot-function-named-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  b\n1 7 15\n2 7 15\n  a b\n1 4 8\n2 4 8\n"
+  },
+  {
+   "id": "dot-formula-called-as-it-stands",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 8\n2 4 8\n  a b\n1 4 8\n2 4 8\n  a b\n1 4 8\n2 4 8\n  a  b\n1 7 15\n2 7 15\n"
+  },
+  {
+   "id": "dot-without-a-dot-of-its-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 8\n2 4 8\n  a  b\n1 7 15\n2 7 15\n     a    b\n1 -0.5 -0.5\n2  0.5  0.5\n"
+  },
+  {
+   "id": "dot-formula-error",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `across(a, ~.x %>% sum(., \"z\"))`.\nCaused by error in `across()`:\n! Can't compute column `a`.\nCaused by error in `sum()`:\n! invalid 'type' (character) of argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dot-formula-assigns-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 7\n2 7\n"
+  },
+  {
+   "id": "dot-formula-quotes-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a\n1 1 a\n2 2 a\n"
+  },
+  {
+   "id": "dot-of-an-inner-pipe",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n[1] 8\n[1] 12\n[1] 6\n"
+  },
+  {
+   "id": "dot-in-a-function-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "dot-alone-at-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "dot-alone-at-the-left-bound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "dot-alone-as-across-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 4 8\n2 4 8\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_15.R",
+ "format": "rill-out",
+ "v": 1
+}
