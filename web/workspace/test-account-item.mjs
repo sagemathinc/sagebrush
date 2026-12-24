@@ -478,7 +478,7 @@ try {
       check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, its targets 24 px or spaced as 24 (WCAG 2.5.8), the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
     }
   }
-  // (at 560 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush its S beside it up to 960 px; the default board's
+  // (at 560 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush its S beside it up to 1024 px; the default board's
   //  wide bar, its narrowest, signed out (its widest account), the whole bar in the window, Sign in uncovered, #6267)
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 640, deviceScaleFactor: 2, mobile: true });
   mode = "out";
@@ -490,9 +490,9 @@ try {
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(400);
   const pageBar = () => ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
   const at560 = await pageBar();
-  await send("Emulation.setDeviceMetricsOverride", { width: 960, height: 640, deviceScaleFactor: 2, mobile: true }); await sleep(200);
-  const at960 = await pageBar();
-  check(at560.pages && at560.item === "none" && at560.fit && at560.home === "S" && at960.pages && at960.item === "none" && at960.fit && at960.home === "Sagebrush", "…at 560 px the bar as on wide screens: the page picker on it, ⤢; no Page item in ⋯; Sagebrush is its S, whole from 960 px", { at560, at960 });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1024, height: 640, deviceScaleFactor: 2, mobile: true }); await sleep(200);
+  const at1024 = await pageBar();
+  check(at560.pages && at560.item === "none" && at560.fit && at560.home === "S" && at1024.pages && at1024.item === "none" && at1024.fit && at1024.home === "Sagebrush", "…at 560 px the bar as on wide screens: the page picker on it, ⤢; no Page item in ⋯; Sagebrush is its S, whole from 1024 px", { at560, at1024 });
   // (a short window, the early-alpha notice taking the board's foot: each of the bar's menus, narrow (445 px, ⋯ with Show
   //  everything in it) and wide, kept above the board's foot, every item in it reachable (the menu scrolled to it, not
   //  the board; nothing over it); the board clips what is past its foot, #6267's review)

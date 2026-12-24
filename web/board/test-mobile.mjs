@@ -232,27 +232,27 @@ try {
     q("pgsel").replaceChildren(...["1. West", "2. Introduction to geometry", "3. A sequence diagram of how the two of them talk, with its notes"].map((x) => new Option(x))); q("sharebtn").hidden = false;
     window.__bar = (pages, paused) => { q("pages").hidden = !pages; q("runpaused").hidden = !paused; return Math.max(...[...top.querySelectorAll("*")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().right)); };
     return 1; })()`);
-  // (again with every letter a little wider: a system font may be, and a bar that just fits here goes past the edge there)
-  for (const wide of [0, 0.35]) {
-  await ev(`(document.querySelector("[data-sbb=top]").style.letterSpacing = "${wide}px", [...document.querySelectorAll("[data-sbb=top] :is(button, a, select, span, b)")].forEach((e) => { e.style.letterSpacing = "inherit"; }), 1)`);
+  // (again with every letter a little wider, and in a wide font: a system font may be, and a bar that just fits here goes
+  //  past the edge there; with the longest name shown, the page menu still has room to be pressed)
+  for (const [wide, font, what] of [[0, "", ""], [0.35, "", ", its letters wider"], [0.35, "DejaVu Sans, Verdana, sans-serif", ", in a wide font"]]) {
+  await ev(`(document.querySelector("[data-sbb=top]").style.fontFamily = "${font}", document.querySelector("[data-sbb=top]").style.letterSpacing = "${wide}px", [...document.querySelectorAll("[data-sbb=top] :is(button, a, select, span, b)")].forEach((e) => { e.style.letterSpacing = "inherit"; e.style.fontFamily = "inherit"; }), 1)`);
   const over = [];
-  for (const w of [280, 320, 360, 400, 440, 459, 460, 480, 500, 520, 540, 559, 560, 580, 600, 601, 620, 659, 660, 700, 768, 800, 830, 900, 959, 960, 1024, 1100]) {
+  for (const w of [280, 320, 360, 400, 440, 459, 460, 480, 500, 520, 540, 559, 560, 580, 600, 601, 620, 659, 660, 700, 768, 800, 830, 900, 959, 960, 1023, 1024, 1100]) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
     for (const [pages, paused] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const r = await ev(`window.__bar(${pages}, ${paused})`); if (r > w) over.push(`${w}${pages ? " pages" : ""}${paused ? " paused" : ""}: ${Math.round(r)}`); }
   }
-  check(!over.length, `the top bar, signed out, ends inside the window at every width${wide ? ", in a wide font" : ""}: ` + over.join(", "));
-  }
-  // the longest name shown, the menu still has room to be pressed
+  check(!over.length, `the top bar, signed out, ends inside the window at every width${what}: ` + over.join(", "));
   await ev(`(() => { const s = document.querySelector("[data-sbb=pgsel]"); s.selectedIndex = 2; return 1; })()`);
   const thin = [];
-  for (const w of [560, 601, 660, 700, 830, 900, 959, 960, 1024]) {
+  for (const w of [560, 601, 660, 700, 830, 900, 959, 960, 1023, 1024, 1100]) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
     const r = await ev(`[window.__bar(1, 1), document.querySelector("[data-sbb=pgsel]").getBoundingClientRect().width].map(Math.round)`);
     if (r[0] > w || r[1] < 44) thin.push([w, ...r].join(" "));
   }
-  check(!thin.length, "the page menu, its page's name long, gives way and can still be pressed: " + thin.join(", "));
+  check(!thin.length, `the page menu, its page's name long, gives way and can still be pressed${what}: (window, bar's end, menu) ` + thin.join(", "));
+  }
   // File > Rename at every such width: the name's input is there, focused, and what is typed is the board's name
-  for (const [w, pages, paused] of [[320, 0, 1], [460, 0, 1], [500, 1, 0], [559, 0, 1], [559, 1, 1], [601, 1, 1], [700, 1, 1], [830, 0, 1], [959, 1, 1], [960, 1, 1], [1099, 1, 1], [1100, 1, 1], [1280, 1, 0]]) {
+  for (const [w, pages, paused] of [[320, 0, 1], [460, 0, 1], [500, 1, 0], [559, 0, 1], [559, 1, 1], [601, 1, 1], [700, 1, 1], [830, 0, 1], [959, 1, 1], [1023, 1, 1], [1024, 1, 1], [1099, 1, 1], [1100, 1, 1], [1280, 1, 0]]) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
     await ev(`window.__bar(${pages}, ${paused})`);
     await ev(`(document.querySelector("[data-sbb=rename]").click(), 1)`);

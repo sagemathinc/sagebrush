@@ -466,10 +466,10 @@
 @media (max-width: 600px) { [data-sbb=home] { font-size: 17px; } }
 /* (up to 660 px, not 600: with Share the plain bar, signed out, is about 613 px in a wide system font) */
 @media (max-width: 659.98px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } }
-/* (a bar with a page menu or a paused board's Run, up to 960 px: its labels short, as on a phone, else its account ends
+/* (a bar with a page menu or a paused board's Run, up to 1024 px: its labels short, as on a phone, else its account ends
    past the window's edge, on a tablet held upright too: paused, with pages and signed out, it is 850 px wide and the
-   page's name) */
-@media (max-width: 959.98px) {
+   page's name. Not 960: a wide system font left the page menu 38 px there) */
+@media (max-width: 1023.98px) {
   [data-sbb=top]:has([data-sbb=pages]:not([hidden]), [data-sbb=runpaused]:not([hidden])) :is(.sbb-wide, [data-sbb=edit] .lbl, [data-sbb=pgprev], [data-sbb=pgnext], [data-sbb=help]) { display: none; }
 }
 /* (the page menu, as wide as its longest page's name, gives way before anything else in the bar) */
