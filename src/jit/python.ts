@@ -690,12 +690,14 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         ["neg", "abs", "inv", "cmp", "add", "sub", "mul", "div", "fdiv", "mod", "pow", "band", "bor", "bxor", "shl", "shr"].includes(i.op)) {
       if (ts.some(hasRational)) return refuse("a Rational and an array in one operation");
       const op = i.op === "cmp" ? String(i.imm) : i.op;
+      const inplace = i.flavor?.endsWith("inplace"), number = inSage(i) ? "sage" : "py";
       const resolve = (args: Ty[]) => {
         const r = elementwise(op, args), a = args[0];
-        if (!i.flavor?.endsWith("inplace")) return r;
+        if (!inplace) return r;
         // b += a changes b itself, for everyone who has it. A number that
         // becomes an array is a new one.
-        if (a.k !== "arr") { i.flavor = inSage(i) ? "sage" : "py"; return r; }
+        i.flavor = a.k === "arr" ? "inplace" : number;
+        if (a.k !== "arr") return r;
         if (r.ty.k !== "arr" || tyKey(r.ty) !== tyKey(a)) return refuse(`${plain(a)} can't hold the result of the operation in place`);
         return r;
       };
