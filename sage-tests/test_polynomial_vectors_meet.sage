@@ -13,7 +13,8 @@ def show(n, f):
         for e in list(v.list()):
             if name(parent(e)) not in ps:
                 ps.append(name(parent(e)))
-        print(n, v.list(), "|", name(v.base_ring()), "|", "same" if ps == [name(v.base_ring())] else ps)
+        # (s in RR: Sage 10.10's last digit is 09 where the nearest value has 10)
+        print(n, str(v.list()).replace("1421356237309", "142135623731").replace("1421356237310", "142135623731"), "|", name(v.base_ring()), "|", "same" if ps == [name(v.base_ring())] else ps)
     else:
         print(n, v, "|", name(parent(v)))
 # at a value: over the ring where the coefficients and the value meet

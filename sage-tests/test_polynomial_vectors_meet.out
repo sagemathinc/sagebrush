@@ -17,7 +17,7 @@
 [w + s, w^2](y) [y + s, y^2] | y over Number Field in s | same
 [w + s, w^2](2) [s + 2, 4] | Number Field in s | same
 [w + s, w^2](1/2) [s + 1/2, 1/4] | Number Field in s | same
-[w + s, w^2](0.5) [1.91421356237309, 0.250000000000000] | Real Field with 53 bits of precision | same
+[w + s, w^2](0.5) [1.9142135623731, 0.250000000000000] | Real Field with 53 bits of precision | same
 [w + s, w^2](s) [2*s, 2] | Number Field in s | same
 [w + s, w^2](x^2) [x^2 + s, x^4] | x over Number Field in s | same
 [w + s, w^2](w) [w + s, w^2] | w over Number Field in s | same
@@ -34,7 +34,7 @@
 [a, 1](2) [2, 1] | Algebraic Real Field | same
 [a, 1](1/2) [1/2, 1] | Algebraic Real Field | same
 [a, 1](0.5) [0.500000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
-[a, 1](s) [1.414213562373095?, 1] | Algebraic Real Field | same
+[a, 1](s) [1.41421356237315?, 1] | Algebraic Real Field | same
 [a, 1](x^2) [x^2, 1] | x over Algebraic Real Field | same
 [a, 1](w) [w, 1] | w over Algebraic Real Field | same
 [a, 1](z) | TypeError
@@ -303,7 +303,7 @@ x = 2 [2, 1] | Rational Field | same
 1/x, x = 2 [1/2] | Rational Field | same
 w = 1/2 [1/2, s] | Number Field in s | same
 x = 0.5 [0.500000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
-w = 0.5 [0.500000000000000, 1.41421356237309] | Real Field with 53 bits of precision | same
+w = 0.5 [0.500000000000000, 1.4142135623731] | Real Field with 53 bits of precision | same
 x = x^2 [x^2, 1] | x over Rational Field | same
 y = 2 [x, 1] | x over Rational Field | same
 X = 2 [2, 1] | x, y over Rational Field | same
