@@ -277,9 +277,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 23 2026: 8,518 B / 3,770 B (Node v26's zlib,
+  //  moved out of the main group). Dec 23 2026: 8,457 B / 3,765 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 8582, gzip: 3834 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8521, gzip: 3829 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },

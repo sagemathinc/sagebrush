@@ -37,7 +37,7 @@ class Natbib {
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
-        if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
+        if (/^(setcitestyle|citestyle|bibpunct|biboptions)$/.test(cs)) d.set = true; else if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
         else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
@@ -73,6 +73,8 @@ class Natbib {
       supBr: br, supSep: comma ? "," : ";", br: br || (num ? "[]" : "()"), sep: comma ? ", " : "; ", aysep: aas ? " " : ", ", dot: false, citep: rmp, noted: raised };
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay;
+    // (\natexlab{a}'s letter dropped, unless \setcitestyle or its like, not followed here, may ask for authors and years)
+    nat.drop = !nat.ay && !doc.set;
   }
   // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
   //  shown only where a citation prints that part: one the reader never sees is never run)
@@ -161,12 +163,6 @@ class Natbib {
     const [bo, bc] = [...br].map((c) => (plain ? c : esc(c)));
     return bo + this.preNote(r, plain) + parts + note + bc;
   }
-  // (a list cited by number: its years without BibTeX's letters, \natexlab{a}, in the labels and the entries, as pdflatex sets it)
-  natLetters(ns) {
-    const out = [];
-    for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") k = this.arg(ns, k)[1]; else out.push(n.kids ? Object.assign({}, n, { kids: this.natLetters(n.kids) }) : n); }
-    return out;
-  }
   // (a label with an author and a year, its parts: natbib's, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}, the
   //  short form before its "(", the year inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none, or
   //  {}: the short); apalike's, [Jones et~al., 1990], at its first comma with a space after; chicago's and others',
@@ -178,7 +174,7 @@ class Natbib {
     if (solid.length === 1 && solid[0].t === "g") return this.ayLabel(solid[0].kids);
     const text = (ns) => this.str(ns).replace(/[{}~\s]/g, ""), cs = this.csName(solid[0]), args = [];
     // (\natexlab{a}, its argument in its place, the .bbl's \providecommand{\natexlab}[1]{#1})
-    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") continue; out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
+    const unlab = (ns) => { const out = []; for (let k = 0; k < ns.length; k++) { const n = ns[k]; if (this.csName(n) === "natexlab") { if (this.nat?.drop) k = this.arg(ns, k)[1]; continue; } out.push(n.t === "g" ? Object.assign({}, n, { kids: unlab(n.kids) }) : n); } return out; };
     const parts = (short, year, long = null) => { year = unlab(year); return { short, year, long: long && text(long) ? long : null, y: text(year) }; };
     while (args.length < 4 && solid[args.length + 1]?.t === "g") args.push(solid[args.length + 1].kids);
     if (cs === "citeauthoryear" && args.length > 2) return parts(args[1], args.slice(2).flat(), args[0]);

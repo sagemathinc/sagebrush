@@ -973,7 +973,7 @@ export class Machine extends CoreMachine {
         if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
       }
       if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
+      if (env === "document") { this.setS("sb:indoc", 1, true); if (this.getS("sb:natalt")) this.setS("m:natexlab", this.getS("m:sb@natexlab"), true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
         // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
         if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
       DOC_NAMES?.begun(this, env);
@@ -1141,10 +1141,10 @@ export class Machine extends CoreMachine {
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
     //  and after it: loaded again, natbib defines nothing)
     const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
-    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, "natexlab"]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
-    // (\natexlab{a}, the letter BibTeX gives a year: the renderer's, which drops it where natbib cites by number; the .bbl's
-    //  own \providecommand{\natexlab}[1]{#1} then changes nothing)
-    P.prim("sb@natexlab", function (t) { this.emit(t); });
+    const natAlts = (m) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of NAT_ALT) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (\natexlab{a}, the letter BibTeX gives a year: natbib defines it at \begin{document}, over the document's own; the
+    //  renderer's, which drops the letter where natbib cites by number)
+    P.prim("sb@natexlab", function () { this.emit(this.csTok("natexlab")); });
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") }); this.setS("sb:natbib", "1", true); natAlts(this); }
