@@ -1360,7 +1360,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const mLost = batch(lostDoc, 1, [[1, pid(40, L), [], "lostbytes"]]);
   const lr = await s1.ask(mLost);
   ok(lr?.code === "busy", "an answer lost after the commit");
+  const told = s2.next((m) => m.t === "changed" && m.doc === lostDoc && m.by_device === dev1);
   const again = await s1.ask(batch(lostDoc, 1, [[1, pid(40, L), [], "lostbytes"]]));
+  ok(again?.batch?.head?.seq >= 1 && (await told)?.head?.seq === again.batch.head.seq, "the resend tells the account's other sockets `changed`: the lost commit told nobody");
   ik = await acctA.inspect({ doc: lostDoc });
   ok(again?.batch?.new === 0 && Number(ik?.doc?.bytes) === before + chargeOf(mLost, 1), "the resend's answer carries the document's total, so the account's bytes include the lost commit");
   // CORR-321-3: on an account with nothing else pending, the alarm is armed by the pin itself, and
@@ -2590,11 +2592,16 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok((await post(st7, "/api/sync/v1/enable", {})).status === 200, "(T7: sync on, storage_bytes 1 MiB)");
   const s3 = await socket(st7);
   await hello(s3, dev1);
+  const s3b = await socket(st7);
+  await hello(s3b, dev2);
   const mT3 = batch(LOSE, 1, [[1, pid(1, "clientT3LO"), [], "x".repeat(300)]], { kind: "board" });
+  const toldT3 = s3b.next((m) => m.t === "changed" && m.doc === LOSE);
   const lostT3 = await s3.ask(mT3);
   const bh = await acctT7.budget();
   ok(lostT3?.code === "busy" && bh.holds === 1 && bh.held === holdOf(mT3) && bh.documents === META + clientsC("clientT3LO", "session:" + dev1, pid(1, "clientT3LO")), "a batch whose answer is lost keeps its whole charge held against the budget (" + holdOf(mT3) + " B, beside the new document's 4 KiB): " + JSON.stringify(bh));
   ok(await until(async () => { const b = await acctT7.budget(); return b.holds === 0 && b.held === 0 && b.documents === META + chargeOf(mT3, 1); }), "once its attempt can no longer commit, the alarm asks the document: its total (meta + the batch's charge) replaces the hold");
+  ok((await toldT3)?.head?.seq === 1, "…and tells the account's other sockets `changed`, though its device never sent it again");
+  s3b.ws.close();
   s3.ws.close();
   // T3: the purge gives the claim back
   ok((await del(st3, T3)).status === 202 && (await until(async () => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(T3)).first())?.state === "purged")), "(T3: Delete my synced data)");
