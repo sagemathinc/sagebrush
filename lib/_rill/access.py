@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, plain_error
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched, user_marked
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched, user_marked
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -267,7 +267,7 @@ def _index_factor(sess, call, args):
             err.frames = ["["]
             raise err
     if len(subs) > 1:
-        raise RError("incorrect number of dimensions", call)
+        raise _default_error(RError("incorrect number of dimensions", call), call)
     out = _factor_elements(sess, call, x, subs[0] if subs else MISSING)
     if drop is MISSING:
         return out
@@ -283,31 +283,49 @@ def _index_factor(sess, call, args):
         return factor(sess, call, [("x", out), *([("exclude", NULL)] if keep_na else [])])
 
 
+def _default_error(err, call):
+    """A subscript's error with the call R's header and "Calls:" name, the default method's
+    (access/test_5.R drop-factor-error-extra-subscript, drop-factor-error-negative-first)."""
+    from .eval import method_call
+    if err.call is call and call is not None:
+        err.call, err.frames = method_call(call, "[.default"), ["[", "[.factor", "NextMethod"]
+    return err
+
+
 def _factor_elements(sess, call, x, sub):
     """The factor x at the subscript sub, with all of its levels."""
-    if x.type != "integer":
-        # (a factor divided by an ordered one: drop-float-backed-factor)
-        raise plain_error('adding class "factor" to an invalid object')
     if sub is MISSING:
+        _integer_codes(x)
         # (f[] keeps every attribute, the class last: S3-attribute-order)
         attrs = dict(x.attrs)
         attrs["class"] = attrs.pop("class")
         return RVector(x.type, x.data, attrs)
     # (subscripts of no use: S1-other-types, C5-index-types)
-    kinds = ((RList, "list"), (Sym, "symbol"), (Lang, "language"), (RClosure, "closure"), (REnv, "environment"))
+    kinds = ((RList, "list"), (Sym, "symbol"), (Lang, "language"), (RClosure, "closure"), (REnv, "environment"),
+             (RBuiltin, "builtin"), (RExpr, "expression"))
     kind = next((word for cls, word in kinds if isinstance(sub, cls)), None)
     if isinstance(sub, RVector) and sub.type == "complex":
         kind = "complex"
     if kind is not None:
-        raise RError("invalid subscript type '%s'" % kind, call)
+        raise _default_error(RError("invalid subscript type '%s'" % kind, call), call)
     # (the codes are chosen as an integer vector's elements, with its names; a subscript counts by its bare elements, a
     # factor by its codes: S1-other-types)
     names = _names(x)
     codes = RVector(x.type, x.data, {"names": names} if names is not None else None)
-    got = index(sess, call, [(None, codes), (None, RVector(sub.type, sub.data) if isinstance(sub, RVector) else sub)])
+    try:
+        got = index(sess, call, [(None, codes), (None, RVector(sub.type, sub.data) if isinstance(sub, RVector) else sub)])
+    except RError as err:
+        raise _default_error(err, call)
+    _integer_codes(x)   # (after the subscript's own errors: r4-factor-of-doubles)
     attrs = dict(got.attrs or {})
     attrs.update((k, x.attrs[k]) for k in ("contrasts", "levels", "class") if k in x.attrs)  # (S3-attribute-order)
     return RVector(got.type, got.data, attrs)
+
+
+def _integer_codes(x):
+    if x.type != "integer":
+        # (a factor divided by an ordered one: drop-float-backed-factor)
+        raise plain_error('adding class "factor" to an invalid object')
 
 
 def _matrix_index(x, subscripts, call):

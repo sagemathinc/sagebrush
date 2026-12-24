@@ -186,8 +186,9 @@ def _reservation(n, x, levels, labels, exclude):
     tables += [texts, d[id(x if own else levels)], d[id(x)]] + ([k] if own else [])
     held += 64 * k + mem.ELEMENT_BYTES["integer"] * texts
     if labels is not MISSING and k > 1 and _count(labels) == 1:
-        # (one label written once for each level)
-        held += k * (mem.ELEMENT_BYTES["character"] + _label_bytes(labels))
+        # (one label written once for each level, each with a quarter's room to spare while it is written)
+        one = _label_bytes(labels)
+        held += k * (mem.ELEMENT_BYTES["character"] + one) + one // 4
     sizes = [_table_bytes(m) for m in tables]
     # (a table that grows is held beside the one twice as large that takes its place)
     return mem.reserve(n, "integer", extra_bytes=held + sum(sizes) + max(sizes) // 2)
@@ -207,12 +208,11 @@ def _label_bytes(v):
         texts = v.data
     elif isinstance(v, Sym):
         texts = [v.name]
-    elif isinstance(v, (RExpr, Lang)):
-        from .listops import strings_of
-        texts = strings_of(v)
-    elif isinstance(v, RList):
-        from .listops import text_room
-        return text_room(v)[0]
+    elif isinstance(v, (RExpr, Lang, RList)):
+        # (its one text itself, which text_room() counts only when it is made anew: list("part") holds it)
+        from .listops import strings_of, text_room
+        with mem.hold(sum(text_room(v))):
+            texts = strings_of(v)
     else:
         return mem.ELEMENT_BYTES["character"] + mem.text_extra(v) if isinstance(v, RVector) else 0
     return max((len(t) if t.isascii() else 4 * len(t) for t in texts if t is not None), default=0)
@@ -236,9 +236,21 @@ def _limit(sess, nmax):
     return m + 1 if m > 1 else None
 
 
-def _no_limit(nmax, what):
-    if isinstance(nmax, RVector) and nmax.data and nmax.data[0] is not None:
-        raise NotSupported("factor() of %s with nmax =" % what)
+def _too_many(x, most):
+    """Whether the list x has more than most distinct elements (r4-nmax-list)."""
+    found, count, looks = {}, 0, 0
+    for e in x.data:
+        first = e.data[0] if isinstance(e, RVector) and e.data else None
+        alike = found.setdefault((type(e), getattr(e, "type", None), None if first != first else first), [])
+        looks += len(alike)
+        if looks > 100000:
+            raise NotSupported("factor(nmax =) of a list of so many alike elements")
+        if not any(_same(e, g) for g in alike):
+            alike.append(e)
+            count += 1
+            if count > most:
+                return True
+    return False
 
 
 def _check_count(x, side, most):
@@ -289,7 +301,14 @@ def _own_levels(sess, x, nmax):
     if x is not NULL and not isinstance(x, _VECTORS):
         raise plain_error("unique() applies only to vectors")
     if is_df(x):
-        _no_limit(nmax, "a data frame")
+        col = x.data[0] if len(x.data) == 1 else NULL
+        if col is not NULL and not is_factor(col) and len(col):
+            # (one column is limited as a vector is, more aren't: r4-nmax-frame)
+            most = _limit(sess, nmax)
+            if most is not None and not isinstance(col, RVector):
+                raise NotSupported("factor(nmax =) of a data frame of this kind of column")
+            if most is not None:
+                _check_count(col, _side(col), most)
         raise plain_error("cannot xtfrm data frames")
     if x is NULL or not x.data and not is_factor(x):
         # (no value of nmax matters: F-odd-values-empty)
@@ -304,12 +323,20 @@ def _own_levels(sess, x, nmax):
             del codes
         side = _side(x)
         return side, _increasing(side, x)
-    if x.attrs and "dim" in x.attrs:
-        _no_limit(nmax, "a matrix, an array or a table")
     most = _limit(sess, nmax)
+    dim = x.attrs.get("dim") if x.attrs else None
+    matrix = dim is not None and len(dim.data) > 1 and "class" not in x.attrs
+    if matrix:
+        # (nmax must be positive, but limits nothing in a matrix or an array: r4-nmax-dims)
+        most = None
     if isinstance(x, (RList, RExpr)):
+        if x.attrs and "class" in x.attrs:
+            raise NotSupported("factor() of a list with a class")
         if len(x.data) > 1:
-            _no_limit(nmax, "a list")
+            if most is not None and len(x.data) > most and _too_many(x, most):
+                raise plain_error("hash table is full")
+            if matrix and all(_same(x.data[0], e) for e in x.data[1:]):
+                raise NotSupported("factor() of a matrix of equal lists")
             if not all(_same(x.data[0], e) for e in x.data[1:]):
                 # (the message ends with a line break of its own: A7-list, fr2-expression-values)
                 raise plain_error("unimplemented type '%s' in 'orderVector1'\n" % x.type)
@@ -431,6 +458,12 @@ def factor(sess, call, args, force_ordered=False):
             key, out = _compared(entries, excluded)
             out = dict.fromkeys(out[e] for e in excluded.distinct)
             kept = [e for e in entries.items if key[e] not in out]
+
+        dim = levels.attrs.get("dim") if isinstance(levels, RVector) and _class(levels) == ["table"] else None
+        if dim is not None and levels.type != "character" and (len(dim.data) > 1 or len(kept) == 1):
+            # (chosen from a table, elements are a table only where several are left of one with one extent: others are
+            # bare numbers, compared by value, TRUE with 1: r4-table-levels, r4-table-levels-dims)
+            entries.by_value = True
 
         # their labels
         if labels is MISSING:

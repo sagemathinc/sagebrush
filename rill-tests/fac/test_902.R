@@ -19,10 +19,15 @@ e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
 tryCatch(suppressWarnings(see(factor(NULL))), error = e)
 tryCatch(suppressWarnings(see(ordered(NULL))), error = e)
 #-- A2-encoding
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(as.integer(factor(x)))), error = e)
-tryCatch(suppressWarnings(see(nlevels(factor(x)))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+x <- c("caf\u00e9", "cafe", "caf\u00e9", "\u00e9t\u00e9")
+y <- c("caf\u00e9", "cafe\u0301", "\u4e2d")
+go(as.integer(factor(x)))
+go(nlevels(factor(x)))
+go(as.integer(factor(y, levels = y[2:1])))
+go(nlevels(factor(y, levels = y)))
 #-- A2-na-strings
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -132,10 +137,15 @@ tryCatch(suppressWarnings(see(factor(I(c("b", "a"))))), error = e)
 tryCatch(suppressWarnings(see(factor(I(100000L), levels = 1e5))), error = e)
 tryCatch(suppressWarnings(see(factor(noquote(c("b", "a"))))), error = e)
 #-- A6-codes-double
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- suppressWarnings(factor(c("a", "b")) / ordered("a"))
+go(typeof(f))
+go(factor(f))
+go(factor(f, levels = "a"))
+f <- suppressWarnings(factor(c("a", "b")) + ordered("a"))
+go(factor(f))
 #-- A6-codes-not-integer
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -151,26 +161,37 @@ tryCatch(suppressWarnings(see(typeof(f + 0))), error = e)
 tryCatch(suppressWarnings(f <- factor(c("a", "b"))), error = e)
 tryCatch(suppressWarnings(see({f <- unclass(f); f[1] <- 1.5; f})), error = e)
 #-- A6-codes-outside
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- tryCatch(structure(c(1L, 3L), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(c(1L, 0L), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(c(3L, 1L, NA), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f, exclude = NULL))
 #-- A6-codes-outside-more
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f, levels = "a"))), error = e)
-tryCatch(suppressWarnings(see(factor(f, levels = c("b", "a")))), error = e)
-tryCatch(suppressWarnings(see(as.character(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- tryCatch(structure(c(-1L, 1L), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(c(5L, 4L), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(c(2L, 0L, 1L), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(c(3L, 3L), levels = c("a", "b"), class = "factor"), error = e)
+go(factor(f))
+go(factor(f, levels = "a"))
+go(factor(f, levels = c("b", "a")))
+go(as.character(f))
+go(factor(f, exclude = NULL))
 #-- A6-dup-levels
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- tryCatch(structure(1:3, levels = c("a", "b", "a"), class = "factor"), error = e)
+go(factor(f))
 #-- A6-factor-unused
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -179,11 +200,15 @@ tryCatch(suppressWarnings(see(factor(f))), error = e)
 tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
 tryCatch(suppressWarnings(see(ordered(f))), error = e)
 #-- A6-levels-kinds
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- tryCatch(structure(1:2, levels = c(10, 5), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(1:2, levels = list("b", "a"), class = "factor"), error = e)
+go(factor(f))
+f <- tryCatch(structure(1:2, levels = NULL, class = "factor"), error = e)
+go(factor(f))
 #-- A6-na-code
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -200,10 +225,13 @@ tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
 tryCatch(suppressWarnings(see(factor(f, exclude = "a"))), error = e)
 tryCatch(suppressWarnings(see(factor(f, exclude = character(0)))), error = e)
 #-- A6-na-level-and-code
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- factor(c("a", "zz", NA), levels = c("a", NA), exclude = NULL)
+go(f)
+go(factor(f))
+go(factor(f, exclude = NULL))
 #-- A6-na-level-first
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -212,11 +240,14 @@ tryCatch(suppressWarnings(see(f)), error = e)
 tryCatch(suppressWarnings(see(factor(f))), error = e)
 tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
 #-- A6-na-level-unused
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = NULL))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- factor(c("a", "a"), levels = c("a", NA), exclude = NULL)
+go(factor(f))
+go(factor(f, exclude = NULL))
+f <- factor(c("a", "zz"), levels = c("a", "b", NA), exclude = NULL)
+go(factor(f, exclude = NULL))
 #-- A6-ordered
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -225,10 +256,12 @@ tryCatch(suppressWarnings(see(factor(o))), error = e)
 tryCatch(suppressWarnings(see(ordered(o))), error = e)
 tryCatch(suppressWarnings(see(factor(o, ordered = FALSE))), error = e)
 #-- A6-own-class
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(o))), error = e)
-tryCatch(suppressWarnings(see(ordered(o))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+o <- structure(c(2L, 1L), levels = c("a", "b", "c"), class = c("own", "factor"))
+go(factor(o))
+go(ordered(o))
 #-- A7-data-frame
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -277,13 +310,13 @@ tryCatch(suppressWarnings(see(typeof(factor("a")))), error = e)
 tryCatch(suppressWarnings(see(typeof(factor(c(1.5))))), error = e)
 tryCatch(suppressWarnings(see(oldClass(ordered("a")))), error = e)
 #-- A8-factor-attributes
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(f <- factor(c("b", "a"))), error = e)
-tryCatch(suppressWarnings(see(factor(f))), error = e)
-tryCatch(suppressWarnings(see(names(attributes(f)))), error = e)
-tryCatch(suppressWarnings(see(names(attributes(factor(f))))), error = e)
-tryCatch(suppressWarnings(see(class(factor(g)))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- factor(c("b", "a"))
+go(factor(f))
+go(names(attributes(f)))
+go(names(attributes(factor(f))))
 #-- A8-names
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -302,26 +335,38 @@ tryCatch(suppressWarnings(see(factor(c(k = 1+1i)))), error = e)
 tryCatch(suppressWarnings(see(factor(c(a = "x"), levels = "q"))), error = e)
 tryCatch(suppressWarnings(see(factor(array(1:8, c(2, 2, 2))))), error = e)
 #-- A9-as-character
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(as.character.zz <- function(x, ...) paste0("t", unclass(x) %% 2)), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+as.character.zz <- function(x, ...) paste0("t", unclass(x) %% 2)
+z <- structure(c(3, 1, 2), class = "zz")
+go(factor(z))
+go(factor(1:3, levels = z))
+go(factor(c("t1", "t0"), levels = z[2:3]))
+go(factor(1:3, labels = z))
 #-- A9-levels-method
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(levels.zz <- function(x, ...) c("q", "p")), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+levels.zz <- function(x, ...) c("q", "p")
+z <- structure(c(2, 1), class = "zz")
+go(factor(z))
+go(factor(c("p", "q"), levels = z))
 #-- A9-methods
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(as.character.zz <- function(x, ...) { cat("as.character\n"); paste0("t", unclass(x)) }), error = e)
-tryCatch(suppressWarnings(unique.zz <- function(x, ...) { cat("unique\n"); structure(unique(unclass(x)), class = "zz") }), error = e)
-tryCatch(suppressWarnings(xtfrm.zz <- function(x, ...) { cat("xtfrm\n"); -unclass(x) }), error = e)
-tryCatch(suppressWarnings("[.zz" <- function(x, ...) { cat("subset\n"); structure(unclass(x)[...], class = "zz") }), error = e)
-tryCatch(suppressWarnings(levels.zz <- function(x, ...) { cat("levels\n"); NULL }), error = e)
-tryCatch(suppressWarnings(length.zz <- function(x, ...) { cat("length\n"); length(unclass(x)) }), error = e)
-tryCatch(suppressWarnings(names.zz <- function(x, ...) { cat("names\n"); NULL }), error = e)
-tryCatch(suppressWarnings(is.na.zz <- function(x, ...) { cat("is.na\n"); is.na(unclass(x)) }), error = e)
-tryCatch(suppressWarnings(z <- structure(c(1, 3, 2, 3), class = "zz")), error = e)
-tryCatch(suppressWarnings(see(r)), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+as.character.zz <- function(x, ...) { cat("as.character\n"); paste0("t", unclass(x)) }
+unique.zz <- function(x, ...) { cat("unique\n"); structure(unique(unclass(x)), class = "zz") }
+xtfrm.zz <- function(x, ...) { cat("xtfrm\n"); -unclass(x) }
+`[.zz` <- function(x, ...) { cat("subset\n"); structure(unclass(x)[...], class = "zz") }
+levels.zz <- function(x, ...) { cat("levels\n"); NULL }
+length.zz <- function(x, ...) { cat("length\n"); length(unclass(x)) }
+names.zz <- function(x, ...) { cat("names\n"); NULL }
+is.na.zz <- function(x, ...) { cat("is.na\n"); is.na(unclass(x)) }
+z <- structure(c(1, 3, 2, 3), class = "zz")
+r <- tryCatch(factor(z), error = e)
+go(r)
 #-- B-date
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -385,8 +430,9 @@ tryCatch(suppressWarnings(see(factor("a", levels = g))), error = e)
 tryCatch(suppressWarnings(see(factor("a", levels = quote(a)))), error = e)
 tryCatch(suppressWarnings(see(factor("a", levels = new.env()))), error = e)
 #-- B-grid-types
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(for (i in names(X)) for (j in names(E)) cat(i, j, tryCatch(as.integer(factor(X[[i]], levels = E[[j]], exclude = NULL)), error = function(e) conditionMessage(e)), "\n")), error = e)
+X <- list(int = 1:2, dbl = c(1, 2.5), str = c("1", "TRUE"), lgl = c(TRUE, NA), cpl = c(1i, 1), big = 100000L, nan = c(NaN, 1), fac = factor(c("2", "1")), date = as.Date(1), asis = I(1:2), tab = table(c("a", "b", "b")), lst = list(1, "a"), null = NULL)
+E <- c(X, list(one = 1, text = "1970-01-02", one5 = "1e+05", d1 = as.Date(2), t1 = table("x"), empty = character(0), na = NA))
+for (i in names(X)) for (j in names(E)) cat(i, j, tryCatch(suppressWarnings(as.integer(factor(X[[i]], levels = E[[j]], exclude = NULL))), error = function(e, ...) conditionMessage(e)), "\n")
 #-- B-integer-against-double
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -428,17 +474,19 @@ see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); p
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
 tryCatch(suppressWarnings(see(factor(3, levels = 1:12))), error = e)
 #-- B-match-date-time
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(match("1970-01-01", p))), error = e)
-tryCatch(suppressWarnings(see(match("1970-01-01 00:00:00", p))), error = e)
-tryCatch(suppressWarnings(see(match("1970-01-01 01:00:00", p))), error = e)
-tryCatch(suppressWarnings(see(match(as.character(p), p))), error = e)
-tryCatch(suppressWarnings(see(match("1970-01-01", p[1]))), error = e)
-tryCatch(suppressWarnings(see(match("1970-01-01 00:00:00", p[1]))), error = e)
-tryCatch(suppressWarnings(see(match("0", p))), error = e)
-tryCatch(suppressWarnings(see(match("1970-01-02", as.Date(1)))), error = e)
-tryCatch(suppressWarnings(see(as.character(p))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+p <- structure(c(0, 3600), class = c("POSIXct", "POSIXt"), tzone = "UTC")
+go(match("1970-01-01", p))
+go(match("1970-01-01 00:00:00", p))
+go(match("1970-01-01 01:00:00", p))
+go(match(as.character(p), p))
+go(match("1970-01-01", p[1]))
+go(match("1970-01-01 00:00:00", p[1]))
+go(match("0", p))
+go(match("1970-01-02", as.Date(1)))
+go(as.character(p))
 #-- B-match-text
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -517,26 +565,31 @@ tryCatch(suppressWarnings(see(factor(c(TRUE, FALSE), levels = c(1, 0)))), error 
 tryCatch(suppressWarnings(see(factor(c(TRUE, FALSE), levels = c("T", "F")))), error = e)
 tryCatch(suppressWarnings(see(factor(c(1, 0), levels = c(TRUE, FALSE)))), error = e)
 #-- B-posixct
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(p, levels = p))), error = e)
-tryCatch(suppressWarnings(see(factor(p, levels = as.character(p)))), error = e)
-tryCatch(suppressWarnings(see(factor(p, levels = as.POSIXlt(p)))), error = e)
-tryCatch(suppressWarnings(see(factor(c("1970-01-01", "1970-01-01 01:00:00"), levels = c(p[1], q[1])))), error = e)
-tryCatch(suppressWarnings(see(factor(c("1970-01-01 00:00:00", "1970-01-01 01:00:00"), levels = c(p[1], q[1])))), error = e)
-tryCatch(suppressWarnings(see(factor(c("1970-01-01 00:00:00", "0", "3600"), levels = p[1]))), error = e)
-tryCatch(suppressWarnings(see(factor(c("1970-01-01", "0", "3600"), levels = p[1]))), error = e)
-tryCatch(suppressWarnings(see(factor(p, exclude = as.POSIXlt(p[1])))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+p <- structure(c(0, 3600), class = c("POSIXct", "POSIXt"), tzone = "UTC")
+q <- p + 3600
+go(factor(p, levels = p))
+go(factor(p, levels = as.character(p)))
+go(factor(p, levels = as.POSIXlt(p)))
+go(factor(c("1970-01-01", "1970-01-01 01:00:00"), levels = c(p[1], q[1])))
+go(factor(c("1970-01-01 00:00:00", "1970-01-01 01:00:00"), levels = c(p[1], q[1])))
+go(factor(c("1970-01-01 00:00:00", "0", "3600"), levels = p[1]))
+go(factor(c("1970-01-01", "0", "3600"), levels = p[1]))
+go(factor(p, exclude = as.POSIXlt(p[1])))
 #-- B-posixct-number
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(c("0", "3600", "0.5"), levels = p))), error = e)
-tryCatch(suppressWarnings(see(factor(c(0, 3600, 0.5), levels = p))), error = e)
-tryCatch(suppressWarnings(see(factor(c(0L, 3600L), levels = p))), error = e)
-tryCatch(suppressWarnings(see(factor("a", levels = p, exclude = 0))), error = e)
-tryCatch(suppressWarnings(see(factor("a", levels = p, exclude = "1970-01-01"))), error = e)
-tryCatch(suppressWarnings(see(factor("a", levels = p, exclude = p[1]))), error = e)
-tryCatch(suppressWarnings(see(factor(c("0", "3600"), exclude = p[1]))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+p <- structure(c(0, 3600), class = c("POSIXct", "POSIXt"), tzone = "UTC")
+go(factor(c("0", "3600", "0.5"), levels = p))
+go(factor(c(0, 3600, 0.5), levels = p))
+go(factor(c(0L, 3600L), levels = p))
+go(factor("a", levels = p, exclude = 0))
+go(factor("a", levels = p, exclude = "1970-01-01"))
+go(factor("a", levels = p, exclude = p[1]))
+go(factor(c("0", "3600"), exclude = p[1]))
 #-- C-as-many
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -544,10 +597,15 @@ tryCatch(suppressWarnings(see(factor(c("a", "b"), labels = c("x", "y")))), error
 tryCatch(suppressWarnings(see(factor(c("a", "b"), levels = c("b", "a"), labels = c("x", "y")))), error = e)
 tryCatch(suppressWarnings(see(factor(c("a", "b", "c"), c("a", "b"), c("x", "y")))), error = e)
 #-- C-class-method
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(as.character.zz <- function(x, ...) paste0("t", unclass(x))), error = e)
-tryCatch(suppressWarnings("[.zz" <- function(x, ...) structure(unclass(x)[...], class = "zz")), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+as.character.zz <- function(x, ...) paste0("t", unclass(x))
+`[.zz` <- function(x, ...) structure(unclass(x)[...], class = "zz")
+z <- structure(c(5, 6), class = "zz")
+go(factor(c("a", "b"), labels = z))
+go(factor("a", labels = z[2]))
+go(factor(c("a", "b"), labels = z[1]))
 #-- C-default-text
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -695,11 +753,13 @@ tryCatch(suppressWarnings(see(factor("a", exclude = g))), error = e)
 tryCatch(suppressWarnings(see(factor("a", exclude = quote(a)))), error = e)
 tryCatch(suppressWarnings(see(factor("a", exclude = new.env()))), error = e)
 #-- D-grid-default-levels
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(for (i in names(X)) for (j in names(E)) cat(i, j, tryCatch(paste0("[", levels(factor(X[[i]], exclude = E[[j]])), "]"), error = function(e) conditionMessage(e)), "\n")), error = e)
+X <- list(int = 1:2, dbl = c(1, 2.5), str = c("1", "TRUE"), lgl = c(TRUE, NA), cpl = c(1i, 1), big = 100000L, nan = c(NaN, 1), fac = factor(c("2", "1")), date = as.Date(1), asis = I(1:2), tab = table(c("a", "b", "b")), lst = list(1, "a"), null = NULL)
+E <- c(X, list(one = 1, text = "1970-01-02", one5 = "1e+05", d1 = as.Date(2), t1 = table("x"), empty = character(0), na = NA))
+for (i in names(X)) for (j in names(E)) cat(i, j, tryCatch(suppressWarnings(paste0("[", levels(factor(X[[i]], exclude = E[[j]])), "]")), error = function(e, ...) conditionMessage(e)), "\n")
 #-- D-grid-given-levels
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(for (i in names(X)) { cat(i, ":"); for (j in names(E)) { r <- tryCatch(length(levels(factor("q", levels = X[[i]], exclude = E[[j]]))), error = function(e) conditionMessage(e)); if (!identical(r, 2L)) cat("", j) }; cat("\n") }), error = e)
+X <- list(int = 1:2, dbl = c(1, 2.5), str = c("1", "TRUE"), lgl = c(TRUE, NA), cpl = c(1i, 1), big = 100000L, nan = c(NaN, 1), fac = factor(c("2", "1")), date = as.Date(1), asis = I(1:2), tab = table(c("a", "b", "b")), lst = list(1, "a"), null = NULL)
+E <- c(X, list(one = 1, text = "1970-01-02", one5 = "1e+05", d1 = as.Date(2), t1 = table("x"), empty = character(0), na = NA))
+for (i in names(X)) for (j in names(E)) cat(i, j, tryCatch(suppressWarnings(levels(factor("q", levels = X[[i]], exclude = E[[j]]))), error = function(e, ...) conditionMessage(e)), "\n")
 #-- D-levels-factor
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -722,17 +782,19 @@ tryCatch(suppressWarnings(see(factor(c(TRUE, FALSE), exclude = 1))), error = e)
 tryCatch(suppressWarnings(see(factor(c(TRUE, FALSE), exclude = 5))), error = e)
 tryCatch(suppressWarnings(see(factor(c(TRUE, FALSE), exclude = "1"))), error = e)
 #-- D-na-on-factor
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(f <- structure(c(1L, NA, 2L), levels = c("a", "b"), class = "factor")), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = "a"))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = character(0)))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = c("a", NA)))), error = e)
-tryCatch(suppressWarnings(see(factor(f, exclude = factor("a")))), error = e)
-tryCatch(suppressWarnings(see(factor(g, exclude = "a"))), error = e)
-tryCatch(suppressWarnings(see(factor(g, exclude = "zz"))), error = e)
-tryCatch(suppressWarnings(see(factor(g, levels = c("a", NA)))), error = e)
-tryCatch(suppressWarnings(see(factor(g, levels = c("a", NA), exclude = NULL))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+f <- factor(c("a", NA, "b"))
+g <- factor(c("a", NA, "b"), exclude = NULL)
+go(factor(f, exclude = "a"))
+go(factor(f, exclude = character(0)))
+go(factor(f, exclude = c("a", NA)))
+go(factor(f, exclude = factor("a")))
+go(factor(g, exclude = "a"))
+go(factor(g, exclude = "zz"))
+go(factor(g, levels = c("a", NA)))
+go(factor(g, levels = c("a", NA), exclude = NULL))
 #-- D-na-text
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -757,21 +819,25 @@ tryCatch(suppressWarnings(see(factor(c(1.5, 2.5), exclude = 1.5))), error = e)
 tryCatch(suppressWarnings(see(factor(1:3, exclude = TRUE))), error = e)
 tryCatch(suppressWarnings(see(factor(c(1.5, 2), exclude = 2L))), error = e)
 #-- D-posixct
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(p, exclude = p[1]))), error = e)
-tryCatch(suppressWarnings(see(factor(p, exclude = as.Date(0)))), error = e)
-tryCatch(suppressWarnings(see(factor(p, exclude = 0))), error = e)
-tryCatch(suppressWarnings(see(factor(p, levels = p[1]))), error = e)
-tryCatch(suppressWarnings(see(factor(p, levels = p[1], exclude = 0))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+p <- structure(c(0, 3600), class = c("POSIXct", "POSIXt"), tzone = "UTC")
+go(factor(p, exclude = p[1]))
+go(factor(p, exclude = as.Date(0)))
+go(factor(p, exclude = 0))
+go(factor(p, levels = p[1]))
+go(factor(p, levels = p[1], exclude = 0))
 #-- D-posixct-text
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(see(factor(p, exclude = "1970-01-01"))), error = e)
-tryCatch(suppressWarnings(see(factor(p, exclude = "1970-01-01 00:00:00"))), error = e)
-tryCatch(suppressWarnings(see(factor(p, exclude = "1970-01-01 01:00:00"))), error = e)
-tryCatch(suppressWarnings(see(factor(p, exclude = as.Date(0)))), error = e)
-tryCatch(suppressWarnings(see(factor(p, levels = as.Date(0)))), error = e)
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+p <- structure(c(0, 3600), class = c("POSIXct", "POSIXt"), tzone = "UTC")
+go(factor(p, exclude = "1970-01-01"))
+go(factor(p, exclude = "1970-01-01 00:00:00"))
+go(factor(p, exclude = "1970-01-01 01:00:00"))
+go(factor(p, exclude = as.Date(1)))
+go(factor(p, levels = as.Date(0)))
 #-- D-strings
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -901,9 +967,9 @@ tryCatch(suppressWarnings(see(nlevels(factor(as.character(1:4), nmax = 2)))), er
 tryCatch(suppressWarnings(see(nlevels(factor(c(a = 1L, b = 2L, c = 3L, d = 4L), nmax = 2)))), error = e)
 tryCatch(suppressWarnings(see(nlevels(factor(structure(1:4, names = letters[1:4]), nmax = 2)))), error = e)
 #-- F-known-sorted-long
-see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(s <- function(x, ...) tryCatch(nlevels(factor(x, nmax = 2)), error = function(e) conditionMessage(e))), error = e)
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
+s <- function(x, ...) tryCatch(nlevels(factor(x, nmax = 2)), error = function(e, ...) conditionMessage(e))
+for (v in list(c(4, 1, 3, 2), rep(c(5, 1, 3, 2), 20), rep(1:3, 30), rep(c(2, 1), 40), rep(c("d", "a", "c", "b"), 20), c(a = 4, b = 1, c = 3, d = 2))) print(s(v))
 #-- F-levels-given
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -926,20 +992,20 @@ tryCatch(suppressWarnings(see(nlevels(factor(c(3L, 1L, 2L, 2L, 1L), nmax = 2))))
 tryCatch(suppressWarnings(see(nlevels(factor(c(3L, 1L, 2L, NA), nmax = 2)))), error = e)
 tryCatch(suppressWarnings(see(nlevels(factor(c("d", "a", "b", "c"), nmax = 2)))), error = e)
 #-- F-limit-large
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e) if (conditionMessage(e) == "hash table is full") FALSE else NA)), error = e)
-tryCatch(suppressWarnings(bis <- function(m, g, ...) { lo <- 1; hi <- 9000; if (ok(g(hi), m)) return(NA); while (hi - lo > 1) { k <- (lo + hi) %/% 2; if (ok(g(k), m)) lo <- k else hi <- k }; hi }), error = e)
+ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e, ...) if (conditionMessage(e) == "hash table is full") FALSE else NA)
+g <- function(k, ...) c(2, 1, if (k > 2) 3:k)
+for (m in c(2, 3, 5, 17, 100, 1000)) cat(m, ok(g(m), m), ok(g(m + 1), m), ok(g(m + 2), m), ok(g(2 * m + 3), m), "\n")
 #-- F-limit-length
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e) if (conditionMessage(e) == "hash table is full") FALSE else NA)), error = e)
+ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e, ...) if (conditionMessage(e) == "hash table is full") FALSE else NA)
+for (k in c(1, 10, 1000)) for (m in 2:4) cat(k, m, ok(rep(c(3, 1, 2), k), m), ok(rep(c(3, 1, 2, 4), k), m), ok(rep(c(3, 1, 2, 5, 4), k), m), "\n")
 #-- F-limit-small
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
 tryCatch(suppressWarnings(ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e) if (conditionMessage(e) == "hash table is full") FALSE else NA)), error = e)
 tryCatch(suppressWarnings(for (m in 2:40) { r <- sapply(1:80, function(n, ...) ok(c(n, seq_len(n - 1)), m)); cat(m, "first fail", which(!r)[1], "pass after fail", which(r & seq_along(r) > which(!r)[1]), "\n") }), error = e)
 #-- F-limit-types
-e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
-tryCatch(suppressWarnings(ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e) if (conditionMessage(e) == "hash table is full") FALSE else NA)), error = e)
-tryCatch(suppressWarnings(ff <- function(g, m, ...) which(!sapply(1:80, function(n, ...) ok(g(n), m)))[1]), error = e)
+ok <- function(x, m, ...) tryCatch({factor(x, nmax = m); TRUE}, error = function(e, ...) if (conditionMessage(e) == "hash table is full") FALSE else NA)
+G <- list(chr = function(n, ...) paste0("k", c(2, 1, 3:9)[seq_len(n)]), int = function(n, ...) c(2L, 1L, 3:9)[seq_len(n)], dbl = function(n, ...) c(2, 1, 3:9)[seq_len(n)] / 2, cpl = function(n, ...) complex(real = c(2, 1, 3:9)[seq_len(n)], imaginary = 1), lgl = function(n, ...) rep(c(TRUE, FALSE, NA), 3)[seq_len(n)], lst = function(n, ...) as.list(c(2, 1, 3:9)[seq_len(n)]))
+for (k in names(G)) for (m in 1:3) cat(k, m, sapply(1:7, function(n, ...) ok(G[[k]](n), m)), "\n")
 #-- F-logical
 see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
 e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
@@ -1071,3 +1137,11 @@ e <- function(e) cat("error: ", conditionMessage(e), "\n", sep = "")
 tryCatch(suppressWarnings(print(factor(1:60))), error = e)
 tryCatch(suppressWarnings(print(ordered(1:60))), error = e)
 tryCatch(suppressWarnings(print(factor(1:3, levels = 1:200))), error = e)
+#-- A8-factor-attributes-own
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
+see <- function(x, ...) { print(typeof(x)); print(class(x)); print(levels(x)); print(names(x)); print(dim(x)); print(if (is.factor(x)) as.integer(x) else x) }
+go <- function(x, ...) tryCatch(suppressWarnings(see(x)), error = e)
+g <- structure(c(q = 2L, r = 1L), levels = c("a", "b", "c"), class = c("own", "factor"), note = "n", contrasts = "contr.sum")
+go(class(factor(g)))
+go(names(attributes(factor(g))))
+go(names(factor(g)))

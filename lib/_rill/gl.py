@@ -11,13 +11,16 @@ import math
 from . import mem
 from .eval import PLAIN, NotSupported, RError, _condition
 from .factors import is_factor, labels_of, make
+from .frames import is_df
 from .onneed import needed, on_need, value
-from .values import MISSING, NULL, Lang, RClosure, REnv, RExpr, RList, RVector, Sym, cplx_parts, has_class
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, cplx_parts, has_class
 
 # (the largest integer of R, help page base/integer; nothing larger was recorded)
 LARGEST = 2 ** 31 - 1
 # (the largest k recorded with levels: gl(2, 3e9, 3) is 1 1 1)
 LARGEST_K = 3 * 10 ** 9
+# (n * k: beyond it R has an answer or an error by a rule no case shows)
+LARGEST_PATTERN = 2 ** 33
 BAD_N = "argument must be coercible to non-negative integer"
 BAD_K = "invalid 'times' value"
 BAD_LENGTH = "invalid 'length.out' value"
@@ -55,7 +58,7 @@ def _no_number(x):
 
 def _levels_count(sess, n, call):
     """n as the number it holds, not cut yet; None for several values, which are _several's."""
-    several = isinstance(n, RVector) and len(n.data) > 1
+    several = isinstance(n, (RVector, RList, RExpr)) and len(n.data) > 1
     if n is NULL or isinstance(n, REnv) or several or isinstance(n, RVector) and not n.data:
         # [n-types, n-types-more, n-long]
         sess.warn("first element used of 'length.out' argument", PLAIN)
@@ -73,13 +76,50 @@ def _levels_count(sess, n, call):
     return x
 
 
-def _several(n, k, call):
-    """The error of an n of several values, recorded for numbers from 1 on and one number k [n-long]."""
-    first = n.data[0]
-    if n.type not in ("integer", "double") or _classed(n) or _no_number(first) or not 1 <= first <= LARGEST or not (
-            isinstance(k, RVector) and k.type in ("integer", "double") and len(k.data) == 1 and not _classed(k)):
-        raise NotSupported("gl() with several values of n, but for numbers from 1 on and one number k")
+def _several(sess, n, k, call):
+    """The error of an n of several values.  The first counts, and is looked at before k [n-long, r4-gl-several-n]; k's
+    error is of its "value" for each kind of k but a factor, dates or a time difference [r4-gl-several-k]."""
+    if isinstance(n, (RList, RExpr)) and (is_df(n) or not _classed(n)):
+        raise RError(BAD_N, call)       # (whatever it holds)
+    if not isinstance(n, RVector) or _classed(n) and not _counted(n):
+        raise NotSupported("gl(n =) of several values of this kind")
+    x = None if n.type == "complex" and n.data[0] is None else _number(sess, RVector(n.type, n.data[:1]), "n", call)
+    if _no_number(x) or x < 0:
+        raise RError(BAD_N, call)
+    _whole(x, "n")
+    _no_vector(k, call)
+    plain = isinstance(k, (RList, RExpr)) and (is_df(k) or not _classed(k))
+    if k is not NULL and not plain and (not isinstance(k, RVector) or _classed(k) and not _counted(k)):
+        raise NotSupported("gl() with several values of n and this kind of k")
+    size = 0 if k is NULL else len(k)
+    if not size:
+        raise RError(BAD_K, call)
+    # (k is repeated by n, as rep(k, times = n) is (help page base/rep): each value of k as often as n's value at its
+    # place says; that is an error, or as long as the levels, or an error later [r4-gl-several-repeated])
+    from .access import _to
+    with mem.reserve(size, "double", (size, "integer")):
+        counts = _to(RVector(n.type, n.data), "double", PLAIN, sess, call) if size == len(n.data) else [None]
+        valid = not any(_no_number(c) or c <= -1 for c in counts)
+        total = sum(map(int, counts)) if valid else None
+    if not valid:
+        own = is_factor(k) or has_class(k, "Date") or has_class(k, "difftime")
+        raise RError("invalid 'times' argument" if own else BAD_K, call)
+    if total in (1, int(x)):
+        raise NotSupported("gl() with several values of n that repeat k to as many as the levels")
     raise RError(BAD_K, call)
+
+
+def _counted(v):
+    """Whether v's class is one whose values count by their numbers or strings [r4-gl-several-n, r4-gl-several-k]."""
+    return any(has_class(v, c) for c in ("Date", "difftime", "factor", "AsIs", "noquote", "table"))
+
+
+def _no_vector(k, call):
+    """The error of a k that is an environment or a function [r4-gl-times-kinds]."""
+    kinds = ((REnv, "environment"), (RClosure, "closure"), (RBuiltin, "builtin"))
+    for cls, word in kinds:
+        if isinstance(k, cls):
+            raise RError("attempt to replicate an object of type '%s'" % word, call)
 
 
 def _one_number(v):
@@ -91,6 +131,7 @@ def _one_number(v):
 def _group_size(sess, k, n, call):
     """k as the number it holds, not cut yet; None or not finite only without levels, where R takes any [k-negative,
     k-na]."""
+    _no_vector(k, call)
     if not n:
         if not (isinstance(k, RVector) and k.type in ("logical", "integer", "double") and len(k.data) == 1
                 and not (k.attrs and "class" in k.attrs)):
@@ -168,14 +209,6 @@ def _refuse_repeated(levels, call):
         seen.add(label)
 
 
-def _ordered(v, call):
-    """ordered as a condition [ordered-values]."""
-    odd = v.data != [1j] if isinstance(v, RVector) and v.type == "complex" else isinstance(v, REnv)
-    if odd or is_factor(v) and labels_of(v) != ["TRUE"]:
-        raise NotSupported("gl(ordered =) of this kind of value")
-    return _condition(v, call)
-
-
 def _gl(sess, call, args):
     """Reads each argument when its turn comes: what is wrong with one is raised before the next is evaluated
     [lazy-wrong-n, lazy-wrong-k, lazy-wrong-length, lazy-wrong-labels, two-wrong]."""
@@ -185,7 +218,7 @@ def _gl(sess, call, args):
     count = None if x is None else _whole(x, "n")
     k = yield from needed(given, "k", "gl", call)
     if x is None:
-        _several(n, k, call)
+        _several(sess, n, k, call)
     y = _group_size(sess, k, count, call)
     if "length" in given:
         size = _given_length(sess, (yield from value(given["length"], "gl")), call)
@@ -198,6 +231,8 @@ def _gl(sess, call, args):
     size = _whole(size, "a length")
     # (without levels k isn't used)
     group = _whole(y, "k", LARGEST_K) if count else 0
+    if count * group > LARGEST_PATTERN:
+        raise NotSupported("gl() with n * k above 2^33")
     levels, texts = None, 0
     if "labels" in given:
         labels = yield from value(given["labels"], "gl")
@@ -212,7 +247,7 @@ def _gl(sess, call, args):
         with mem.reserve(2 * m, "character", extra_bytes=texts + made):
             levels = list(_levels(sess, labels, call))
             _refuse_repeated(levels, call)
-    ordered = "ordered" in given and _ordered((yield from value(given["ordered"], "gl")), call)
+    ordered = "ordered" in given and _condition((yield from value(given["ordered"], "gl")), call)
     # (the levels some element has: as many as there are groups begun, n at most)
     used = min(count, -(-size // group)) if group else 0
     if levels is not None and used > len(levels):

@@ -214,7 +214,7 @@
    "id": "labels-own-class",
    "status": 0,
    "stderr": "",
-   "stdout": ""
+   "stdout": "[1] 1 2\n[1] \"<1>\" \"<2>\"\n[1] \"levels\" \"class\" \n[1] 1 1 2\n[1] \"<1>\" \"<2>\"\n[1] \"levels\" \"class\" \n[1] 1 1\n[1] \"<7>\"\n[1] \"levels\" \"class\" \n"
   },
   {
    "id": "labels-default",

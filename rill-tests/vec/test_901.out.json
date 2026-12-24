@@ -94,19 +94,19 @@
    "id": "own-replacement-method",
    "status": 0,
    "stderr": "",
-   "stdout": ""
+   "stdout": "own method, value of type character length 2 \n[1] \"a\" \"b\"\n[1] TRUE\nown method, value of type NULL length 0 \nown method, value of type integer length 2 \n[1] 1 2\n"
   },
   {
    "id": "own-as-character",
    "status": 0,
    "stderr": "",
-   "stdout": ""
+   "stdout": "own as.character\n<1> <2> \n  3   4 \n[1] \"integer\"\n[1] \"<1>\" \"<2>\"\n[1] \"names\"\nown as.character\n$`<1>`\n[1] 1\n\n$`<2>`\n[1] \"a\"\n\n[1] \"list\"\n[1] \"<1>\" \"<2>\"\n[1] \"names\"\n"
   },
   {
    "id": "own-length",
    "status": 0,
    "stderr": "",
-   "stdout": ""
+   "stdout": "error: 'names' attribute [3] must be the same length as the vector [2]\nNULL\n[1] \"NULL\"\nNULL\nNULL\n   a    b <NA> \n   1    2    3 \n[1] \"integer\"\n[1] \"a\" \"b\" NA \n[1] \"names\"\n"
   },
   {
    "id": "lazy-order",

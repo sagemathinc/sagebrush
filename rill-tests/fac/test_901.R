@@ -302,8 +302,13 @@ look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(a
 tryCatch(look(gl(3, 1, labels = list(A = 1:2, B = 3))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = list(A = "a"))), error = function(e) paste("error:", conditionMessage(e)))
 #-- labels-own-class
+e <- function(e, ...) cat("error: ", conditionMessage(e), "\n", sep = "")
 look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
 as.character.recA <- function(x, ...) paste0("<", unclass(x), ">")
+v <- structure(1:2, class = "recA")
+tryCatch(look(gl(2, 1, labels = v)), error = e)
+tryCatch(look(gl(2, 2, 3, labels = v)), error = e)
+tryCatch(look(gl(1, 2, labels = structure(7, class = "recA"))), error = e)
 #-- labels-default
 tryCatch(levels(gl(12, 1)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(tail(levels(gl(100000, 1)), 2), error = function(e) paste("error:", conditionMessage(e)))
