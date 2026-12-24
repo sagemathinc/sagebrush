@@ -16,7 +16,7 @@ const CELL_CSS = `
 .sbnb .cell .me-c :is(h5, h6) { line-height: inherit; } .sbnb .cell .me-c h5 { font-size: .83em; margin: 1.67em 0; } .sbnb .cell .me-c h6 { font-size: .67em; margin: 2.33em 0; }
 .sbnb .cell .me-c :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c > :last-child { margin-bottom: .5em; }
 .sbnb .cell .me-c :is(ul, ol) { padding-left: 40px; } .sbnb .cell .me-c .me-li > p { margin: 0; } .sbnb .cell .me-c .me-loose > li { margin: 0; } .sbnb .cell .me-c .me-loose > li > .me-li > p, .sbnb .cell .me-c .me-loose > li > .me-li > p:last-child { margin: .5em 0; }
-.sbnb .cell .me-c li.me-task { list-style: inherit; } .sbnb .cell .me-c li.me-task > .me-li > p:first-child { text-indent: 23.9px; } .sbnb .cell .me-c .me-ck { left: 4px; top: 3px; margin: 3px 3px 3px 0; width: 13px; height: 13px; }
+.sbnb .cell .me-c li.me-task { list-style: inherit; } .sbnb .cell .me-c li.me-task > .me-li > p:first-child { text-indent: 20px; } .sbnb .cell .me-c li.me-task > .me-li > p:first-child::before { content: "\\a0"; } .sbnb .cell .me-c .me-ck { left: 4px; top: 3px; margin: 3px 3px 3px 0; width: 13px; height: 13px; }
 .sbnb .cell .me-c li.me-done > .me-li > p:first-child { color: inherit; }
 .sbnb .cell .me-c :not(pre) > code { font: .92em ui-monospace, Menlo, monospace; background: var(--code); padding: 1px 5px; }
 .sbnb .cell .me-c blockquote { padding-left: 12px; }
