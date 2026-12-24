@@ -1,7 +1,8 @@
 # Ported from CPython 3.14.10 Lib/random.py (PSF License; see cdn/LICENSE-CPython.txt): see NOTICE.md. The changes,
 # marked "(Sagebrush: ...)": in a reactive notebook's cell, the module's generator starts from the cell's seed, and a
 # generator made or reseeded without a seed draws its seed from it; choices() loops over a range and truncates with int;
-# and what few programs need of os, itertools and _collections_abc is imported at its first use,
+# and what few programs need is imported at its first use: names of os, itertools, bisect and _collections_abc, and the
+# longer distributions' code (_random_more; the methods keep their signatures and docstrings),
 # an int's __index__ isn't asked, and the module's functions are set in a loop.
 # Left out: the timing test, the hook after os.fork, and the command line (there is no fork or argparse here).
 """Random variable generators.
@@ -61,7 +62,6 @@ from math import sqrt as _sqrt, acos as _acos, cos as _cos, sin as _sin
 from math import tau as TWOPI, floor as _floor, isfinite as _isfinite
 from math import lgamma as _lgamma, fabs as _fabs, log2 as _log2
 from _operator import index as _index
-from bisect import bisect as _bisect
 import _random
 
 __all__ = [
@@ -104,7 +104,7 @@ _sha512 = None
 
 # (Sagebrush: imported at their first use, as they take ten times as long to load as this module, which most programs
 # import for functions that need none of them. random._urandom and the others are still there to read or replace)
-_LATER = {"_urandom": ("os", "urandom"), "_Sequence": ("_collections_abc", "Sequence"),
+_LATER = {"_bisect": ("bisect", "bisect"), "_urandom": ("os", "urandom"), "_Sequence": ("_collections_abc", "Sequence"),
           "_accumulate": ("itertools", "accumulate"), "_repeat": ("itertools", "repeat")}
 
 
@@ -482,12 +482,14 @@ class Random(_random.Random):
             if len(cum_counts) != n:
                 raise ValueError('The number of counts does not match the population')
             total = cum_counts.pop() if cum_counts else 0
-            if not isinstance(total, int):
+            # (Sagebrush: NumPy's integers are ints here, not in CPython; one
+            # among the counts makes the total one)
+            if not isinstance(total, int) or getattr(type(total), '_pyjs_numpy_scalar', False):
                 raise TypeError('Counts must be integers')
             if total < 0:
                 raise ValueError('Counts must be non-negative')
             selections = self.sample(range(total), k=k)
-            bisect = _bisect
+            bisect = _later("_bisect")
             return [population[bisect(cum_counts, s)] for s in selections]
         randbelow = self._randbelow
         if not 0 <= k <= n:
@@ -533,7 +535,7 @@ class Random(_random.Random):
             try:
                 cum_weights = list(_later("_accumulate")(weights))
             except TypeError:
-                if not isinstance(weights, int):
+                if not isinstance(weights, int) or getattr(type(weights), '_pyjs_numpy_scalar', False):
                     raise
                 k = weights
                 raise TypeError(
@@ -548,7 +550,7 @@ class Random(_random.Random):
             raise ValueError('Total of weights must be greater than zero')
         if not _isfinite(total):
             raise ValueError('Total of weights must be finite')
-        bisect = _bisect
+        bisect = _later("_bisect")
         hi = n - 1
         return [population[bisect(cum_weights, random() * total, 0, hi)]
                 for i in _times(k)]
@@ -581,16 +583,8 @@ class Random(_random.Random):
             Var[X] = (low**2 + high**2 + mode**2 - low*high - low*mode - high*mode) / 18
 
         """
-        u = self.random()
-        try:
-            c = 0.5 if mode is None else (mode - low) / (high - low)
-        except ZeroDivisionError:
-            return low
-        if u > c:
-            u = 1.0 - u
-            c = 1.0 - c
-            low, high = high, low
-        return low + (high - low) * _sqrt(u * c)
+        import _random_more
+        return _random_more.triangular(self, low, high, mode)
 
     def normalvariate(self, mu=0.0, sigma=1.0):
         """Normal distribution.
@@ -598,20 +592,8 @@ class Random(_random.Random):
         mu is the mean, and sigma is the standard deviation.
 
         """
-        # Uses Kinderman and Monahan method. Reference: Kinderman,
-        # A.J. and Monahan, J.F., "Computer generation of random
-        # variables using the ratio of uniform deviates", ACM Trans
-        # Math Software, 3, (1977), pp257-260.
-
-        random = self.random
-        while True:
-            u1 = random()
-            u2 = 1.0 - random()
-            z = NV_MAGICCONST * (u1 - 0.5) / u2
-            zz = z * z / 4.0
-            if zz <= -_log(u2):
-                break
-        return mu + z * sigma
+        import _random_more
+        return _random_more.normalvariate(self, mu, sigma)
 
     def gauss(self, mu=0.0, sigma=1.0):
         """Gaussian distribution.
@@ -690,38 +672,8 @@ class Random(_random.Random):
         to a uniform random angle over the range 0 to 2*pi.
 
         """
-        # Based upon an algorithm published in: Fisher, N.I.,
-        # "Statistical Analysis of Circular Data", Cambridge
-        # University Press, 1993.
-
-        # Thanks to Magnus Kessler for a correction to the
-        # implementation of step 4.
-
-        random = self.random
-        if kappa <= 1e-6:
-            return TWOPI * random()
-
-        s = 0.5 / kappa
-        r = s + _sqrt(1.0 + s * s)
-
-        while True:
-            u1 = random()
-            z = _cos(_pi * u1)
-
-            d = z / (r + z)
-            u2 = random()
-            if u2 < 1.0 - d * d or u2 <= (1.0 - d) * _exp(d):
-                break
-
-        q = 1.0 / r
-        f = (q + z) / (1.0 + q * z)
-        u3 = random()
-        if u3 > 0.5:
-            theta = (mu + _acos(f)) % TWOPI
-        else:
-            theta = (mu - _acos(f)) % TWOPI
-
-        return theta
+        import _random_more
+        return _random_more.vonmisesvariate(self, mu, kappa)
 
     def gammavariate(self, alpha, beta):
         """Gamma distribution.  Not the gamma function!
@@ -740,57 +692,8 @@ class Random(_random.Random):
             Var[X] = alpha * beta ** 2
 
         """
-
-        # Warning: a few older sources define the gamma distribution in terms
-        # of alpha > -1.0
-        if alpha <= 0.0 or beta <= 0.0:
-            raise ValueError('gammavariate: alpha and beta must be > 0.0')
-
-        random = self.random
-        if alpha > 1.0:
-
-            # Uses R.C.H. Cheng, "The generation of Gamma
-            # variables with non-integral shape parameters",
-            # Applied Statistics, (1977), 26, No. 1, p71-74
-
-            ainv = _sqrt(2.0 * alpha - 1.0)
-            bbb = alpha - LOG4
-            ccc = alpha + ainv
-
-            while True:
-                u1 = random()
-                if not 1e-7 < u1 < 0.9999999:
-                    continue
-                u2 = 1.0 - random()
-                v = _log(u1 / (1.0 - u1)) / ainv
-                x = alpha * _exp(v)
-                z = u1 * u1 * u2
-                r = bbb + ccc * v - x
-                if r + SG_MAGICCONST - 4.5 * z >= 0.0 or r >= _log(z):
-                    return x * beta
-
-        elif alpha == 1.0:
-            # expovariate(1/beta)
-            return -_log(1.0 - random()) * beta
-
-        else:
-            # alpha is between 0 and 1 (exclusive)
-            # Uses ALGORITHM GS of Statistical Computing - Kennedy & Gentle
-            while True:
-                u = random()
-                b = (_e + alpha) / _e
-                p = b * u
-                if p <= 1.0:
-                    x = p ** (1.0 / alpha)
-                else:
-                    x = -_log((b - p) / alpha)
-                u1 = random()
-                if p > 1.0:
-                    if u1 <= x ** (alpha - 1.0):
-                        break
-                elif u1 <= _exp(-x):
-                    break
-            return x * beta
+        import _random_more
+        return _random_more.gammavariate(self, alpha, beta)
 
     def betavariate(self, alpha, beta):
         """Beta distribution.
@@ -804,25 +707,8 @@ class Random(_random.Random):
             Var[X] = alpha * beta / ((alpha + beta)**2 * (alpha + beta + 1))
 
         """
-        ## See
-        ## http://mail.python.org/pipermail/python-bugs-list/2001-January/003752.html
-        ## for Ivan Frohne's insightful analysis of why the original implementation:
-        ##
-        ##    def betavariate(self, alpha, beta):
-        ##        # Discrete Event Simulation in C, pp 87-88.
-        ##
-        ##        y = self.expovariate(alpha)
-        ##        z = self.expovariate(1.0/beta)
-        ##        return z/(y+z)
-        ##
-        ## was dead wrong, and how it probably got that way.
-
-        # This version due to Janne Sinkkonen, and matches all the std
-        # texts (e.g., Knuth Vol 2 Ed 3 pg 134 "the beta distribution").
-        y = self.gammavariate(alpha, 1.0)
-        if y:
-            return y / (y + self.gammavariate(beta, 1.0))
-        return 0.0
+        import _random_more
+        return _random_more.betavariate(self, alpha, beta)
 
     def paretovariate(self, alpha):
         """Pareto distribution.  alpha is the shape parameter."""
@@ -867,86 +753,8 @@ class Random(_random.Random):
             Var[X] = n * p * (1 - p)
 
         """
-        # Error check inputs and handle edge cases
-        if n < 0:
-            raise ValueError("n must be non-negative")
-        if p <= 0.0 or p >= 1.0:
-            if p == 0.0:
-                return 0
-            if p == 1.0:
-                return n
-            raise ValueError("p must be in the range 0.0 <= p <= 1.0")
-
-        random = self.random
-
-        # Fast path for a common case
-        if n == 1:
-            return _index(random() < p)
-
-        # Exploit symmetry to establish:  p <= 0.5
-        if p > 0.5:
-            return n - self.binomialvariate(n, 1.0 - p)
-
-        if n * p < 10.0:
-            # BG: Geometric method by Devroye with running time of O(np).
-            # https://dl.acm.org/doi/pdf/10.1145/42372.42381
-            x = y = 0
-            c = _log2(1.0 - p)
-            if not c:
-                return x
-            while True:
-                try:
-                    y += _floor(_log2(random()) / c) + 1
-                except ValueError:
-                    # Reject case where random() returned 0.0
-                    continue
-                if y > n:
-                    return x
-                x += 1
-
-        # BTRS: Transformed rejection with squeeze method by Wolfgang Hörmann
-        # https://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.47.8407&rep=rep1&type=pdf
-        assert n*p >= 10.0 and p <= 0.5
-
-        setup_complete = False
-        spq = _sqrt(n * p * (1.0 - p))  # Standard deviation of the distribution
-        b = 1.15 + 2.53 * spq
-        a = -0.0873 + 0.0248 * b + 0.01 * p
-        c = n * p + 0.5
-        vr = 0.92 - 4.2 / b
-
-        while True:
-
-            u = random()
-            u -= 0.5
-            us = 0.5 - _fabs(u)
-            try:
-                k = _floor((2.0 * a / us + b) * u + c)
-            except ZeroDivisionError:
-                # Reject case where random() returned 0.0
-                continue
-            if k < 0 or k > n:
-                continue
-            v = random()
-
-            # The early-out "squeeze" test substantially reduces
-            # the number of acceptance condition evaluations.
-            if us >= 0.07 and v <= vr:
-                return k
-
-            if not setup_complete:
-                alpha = (2.83 + 5.1 / b) * spq
-                lpq = _log(p / (1.0 - p))
-                m = _floor((n + 1) * p)         # Mode of the distribution
-                h = _lgamma(m + 1) + _lgamma(n - m + 1)
-                setup_complete = True           # Only needs to be done once
-
-            # Acceptance-rejection test.
-            # Note, the original paper erroneously omits the call to log(v)
-            # when comparing to the log of the rescaled binomial distribution.
-            v *= alpha / (a / (us * us) + b)
-            if _log(v) <= h - _lgamma(k + 1) - _lgamma(n - k + 1) + (k - m) * lpq:
-                return k
+        import _random_more
+        return _random_more.binomialvariate(self, n, p)
 
 
 ## ------------------------------------------------------------------

@@ -597,6 +597,40 @@ for c in (B, G0, G1, G2, G3, G4, G5, G6, G7, C1, CN1):
         print(c.__name__, label, outcome(go))
     print(c.__name__, outcome(lambda: x.__getstate__() if c is not G1 and c is not G6 and c is not G7 else None))
 
+print("# object's own __getstate__ however it is reached, protocols 0 and 1, __new__ and bound methods")
+class A1(B):
+    __getstate__ = object.__getstate__
+class A2(B):
+    __slots__ = ("x",)
+class A3(random.Random):
+    def __getnewargs_ex__(self):
+        return (), {"z": 1}
+
+    def __init__(self, *a, **k):
+        super().__init__(3)
+HOWS = [("copy", copy.copy), ("deepcopy", copy.deepcopy)] + [(p, lambda x, p=p: pickle.loads(pickle.dumps(x, p))) for p in range(pickle.HIGHEST_PROTOCOL + 1)]
+def set_on(x, f):
+    x.__getstate__ = f
+    return x
+for name, make in (("A1", lambda: A1(1)), ("A2", lambda: A2(1)), ("A3", lambda: A3()), ("own", lambda: (lambda x: set_on(x, object.__getstate__.__get__(x)))(G0(1))),
+                   ("another's", lambda: set_on(G0(1), object.__getstate__.__get__(G0(2)))), ("given", lambda: set_on(G0(1), lambda: {"q": 1}))):
+    print(name, [outcome(lambda: how(make()).random()) for label, how in HOWS])
+print(outcome(lambda: A1(1).__getstate__()), outcome(lambda: set_on(G0(1), lambda: {"q": 1}).__reduce_ex__(2)[2]))
+for p in ("reduce", 0, 1):
+    f, a = G0(1).__reduce__() if p == "reduce" else G0(1).__reduce_ex__(p)
+    print(f.__name__, a[:2], type(a[2]) is B, end="; ")
+print(outcome(lambda: B(1).__reduce__()))
+NEWS = (random.Random, B, random.SystemRandom, int, str, float, dict, list, tuple, set, object, type, bytes, bool)
+print([(type(t.__new__).__name__, t.__new__.__name__, t.__new__.__self__.__name__) for t in NEWS])
+print([(t.__new__.__reduce__()[1], [how(t.__new__) is t.__new__ for label, how in HOWS]) for t in (B, int, object)])
+for m in ("random", "getrandbits", "getstate", "gauss", "uniform"):
+    r = random.Random(123)
+    f = copy.deepcopy(getattr(r, m))
+    a = {"getrandbits": (40,), "uniform": (0, 1)}.get(m, ())
+    print(m, f.__self__ is r, crc(repr(f(*a))), r.random())
+l, d = [], {}
+print(copy.deepcopy(l.append)(1), l, copy.deepcopy(d.setdefault)("k", 2), d, copy.deepcopy([l.append, l])[0].__self__ is l)
+
 print("# names and docs")
 print(outcome(lambda: B.random(3)), outcome(lambda: B.__new__(int)), outcome(lambda: B.__new__(3)), outcome(lambda: B.__new__()))
 print(outcome(lambda: setattr(B(1), "x", 1)), outcome(lambda: B(1).x), outcome(lambda: B(1).__dict__), outcome(lambda: vars(B(1))), outcome(lambda: B(1) + 1), outcome(lambda: B(1)()), outcome(lambda: len(B(1))))

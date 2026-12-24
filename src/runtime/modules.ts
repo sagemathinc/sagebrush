@@ -2400,7 +2400,8 @@ newBuiltinModule("_random", (m) => {
     const mt = new Uint32Array(624);
     for (let i = 0; i < 624; i++) {
       const x = unbox(st[i]);
-      if (!O.isPyInt(x)) raise(T.TypeError, "an integer is required");
+      // (a NumPy integer, an int only here, is refused as there)
+      if (!O.isPyInt(x) || lookupType(typeOf(st[i]), "_pyjs_numpy_scalar") === true) raise(T.TypeError, "an integer is required");
       const w = BigInt(x);
       if (w < 0n) raise(T.OverflowError, "can't convert negative value to unsigned int");
       if (w >= 1n << 64n) raise(T.OverflowError, "Python int too large to convert to C unsigned long");

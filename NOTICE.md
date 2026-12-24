@@ -102,8 +102,9 @@ Copyright (c) 2001 Python Software Foundation. See
   unchanged).
 - `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
   reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
-  `int`, and `os`, `itertools` and `_collections_abc` are imported at first use, each change marked, without its timing
-  test, fork hook and command line;
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
   `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
   (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a

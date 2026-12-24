@@ -52,7 +52,8 @@ export function allocator(owner: PyType, f: (cls: any, ...args: any[]) => any, k
     if (!isType(cls)) raise(T.TypeError, `${tpName(owner)}.__new__(X): X is not a type object (${typeName(cls)})`);
     if (!cls.$mro.includes(owner)) raise(T.TypeError, `${tpName(owner)}.__new__(${tpName(cls)}): ${tpName(cls)} is not a subtype of ${tpName(owner)}`);
   };
-  const nw: any = pyfn(function __new__(cls: any, ...args: any[]) {
+  // (a builtin_function_or_method whose __self__ is the type, as CPython's tp_new_wrapper)
+  const nw: any = builtin(function __new__(cls: any, ...args: any[]) {
     if (cls === undefined) raise(T.TypeError, `${tpName(owner)}.__new__(): not enough arguments`);
     check(cls);
     return f(cls, ...args);
@@ -93,6 +94,7 @@ const tpName = (c: PyType): string => (c === undefined ? "" : (c as any).$cType 
 
 const object = objectType("object", [], new Map(), "builtins");
 T.object = object;
+objectNew.$newOf = object; // (its __self__; no $allocator, whose check it hasn't)
 object.$dict.set("__init__", objectInit);
 object.$dict.set("__new__", objectNew);
 object.$dict.set("__setattr__", objectSetattr);
@@ -513,7 +515,7 @@ const typeCallM = method(type, "__call__", (c: any, ...args: any[]) => construct
 typeCallM.$kw = (pos: any[], names: string[], values: any[]) => constructPlainKw(pos[0], pos.slice(1), names, values);
 hooks.typeCall = typeCallM;
 // type.__new__(mcls, name, bases, ns, **kw)
-const typeNew = pyfn(function __new__(mcls: any, ...args: any[]) {
+const typeNew = builtin(function __new__(mcls: any, ...args: any[]) {
   if (args.length === 1 && mcls === type) return typeOf(args[0]);
   if (args.length !== 3) raise(T.TypeError, "type() takes 1 or 3 arguments");
   return typeNewImpl(mcls, args[0], args[1], args[2], new Map());
@@ -522,6 +524,7 @@ typeNew.$kw = (pos: any[], names: string[], values: any[]) => {
   if (pos.length !== 4) raise(T.TypeError, "type.__new__() takes exactly 3 arguments");
   return typeNewImpl(pos[0], pos[1], pos[2], pos[3], new Map(names.map((n, i) => [n, values[i]])));
 };
+typeNew.$newOf = type;
 type.$dict.set("__new__", typeNew);
 function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, any>): PyType {
   if (!isType(mcls) || !mcls.$mro.includes(type)) raise(T.TypeError, `type.__new__(X): X is not a type object (${typeName(mcls)})`);
@@ -1033,7 +1036,10 @@ callSlot(method(bfType, "__call__", (f: any, ...a: any[]) => f(...a)));
 
 // (pickled as CPython's: by name, getattr(obj, name) when bound)
 const builtinGetattr = () => getattr(hooks.importModule("builtins"), "getattr");
-method(bfType, "__reduce__", (f: any) => (f.$self !== undefined ? tuple([builtinGetattr(), tuple([f.$self, f.__name__ ?? f.name])]) : f.__qualname__ ?? f.__name__ ?? f.name));
+// (a type's __new__ is bound to the type: pickled as getattr(type, "__new__"))
+const newOf = (f: any) => f.$allocator ?? f.$newOf;
+getset(bfType, "__self__", (f) => newOf(f) ?? raise(T.AttributeError, "'builtin_function_or_method' object has no attribute '__self__'"));
+method(bfType, "__reduce__", (f: any) => (newOf(f) !== undefined ? tuple([builtinGetattr(), tuple([newOf(f), "__new__"])]) : f.$self !== undefined ? tuple([builtinGetattr(), tuple([f.$self, f.__name__ ?? f.name])]) : f.__qualname__ ?? f.__name__ ?? f.name));
 // A builtin type's method, unbound (typeOf): method_descriptor, or a slot's
 // wrapper_descriptor, as CPython's; pickled as getattr(type, name)
 for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descriptor", "slot wrapper"]] as const) {
@@ -6119,9 +6125,6 @@ T.GenericAlias = genericAliasType;
   const reduceNewobj = (self: any) => {
     const cls = typeOf(self);
     if (cls.$ctor === null && cls.$module === "builtins" && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${cls.$name}' object`);
-    // (a type whose state no attribute holds, _random.Random and its subclasses (hidesState): without a __getstate__ or
-    // __getnewargs__ of the class's own it would come back unseeded, CPython's object_getstate_default's refusal)
-    if (hidesState(cls) && lookupType(cls, "__getstate__") === objectGetstate && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${typeName(self)}' object`);
     let args: any[] = [];
     let kwargs: PyDict | null = null;
     const isTuple = (value: any): value is any[] => Array.isArray(value) && (value as any).$t === true;
@@ -6142,7 +6145,11 @@ T.GenericAlias = genericAliasType;
         args = result;
       }
     }
-    const state = stateOf(self);
+    const getstate = getattr(self, "__getstate__");
+    // (a type whose state no attribute holds, _random.Random and its subclasses: with object's own __getstate__,
+    // however it is reached, and no __getnewargs__ it would come back unseeded: CPython's object_getstate refuses)
+    if (cls.$jsBase?.$joins === true && gna === undefined && lookupType(cls, "__getnewargs__") === undefined && getstate?.$self === self && isOwnSlot(getstate.$func, objectGetstate)) raise(T.TypeError, `cannot pickle '${typeName(self)}' object`);
+    const state = callObj(getstate, []);
     const listitems = Array.isArray(self) && !(self as any).$t ? O.iter(self) : null;
     const dictitems = self instanceof PyDict ? O.iter(callObj(getattr(self, "items"), [])) : null;
     if (kwargs !== null && kwargs.$m.size) {
@@ -6150,15 +6157,11 @@ T.GenericAlias = genericAliasType;
     }
     return tuple([getattr(copyreg(), "__newobj__"), tuple([cls, ...args]), state, listitems, dictitems]);
   };
-  // (protocols 0 and 1 give copyreg's (class, base, base(self)), whose last can't be pickled when the base is
-  // _random.Random, whatever __getstate__ the class has: CPython's refusal, which names that base)
-  const hidesState = (cls: any): boolean => cls.$jsBase?.$joins === true;
-  const objectReduce = method(object, "__reduce__", (self: any) => hidesState(typeOf(self)) ? raise(T.TypeError, "cannot pickle 'Random' object") : callObj(getattr(copyreg(), "_reduce_ex"), [self, 0]));
+  const objectReduce = method(object, "__reduce__", (self: any) => callObj(getattr(copyreg(), "_reduce_ex"), [self, 0]));
   method(object, "__reduce_ex__", (self: any, proto: any = 0) => {
     const r = lookupType(typeOf(self), "__reduce__");
     if (r !== objectReduce) return callObj(getattr(self, "__reduce__"), []);
     if (Number(proto) >= 2) return reduceNewobj(self);
-    if (hidesState(typeOf(self))) return callObj(objectReduce, [self]);
     return callObj(getattr(copyreg(), "_reduce_ex"), [self, proto]);
   });
 }

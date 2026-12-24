@@ -819,7 +819,7 @@ export function abstractCheck(cls: PyType, excess: boolean): void {
   const what = names.length === 1 ? `abstract method '${names[0]}'` : `abstract methods ${names.map((n) => `'${n}'`).join(", ")}`;
   raise(T.TypeError, `Can't instantiate abstract class ${cls.$qualname ?? cls.$name} without an implementation for ${what}`);
 }
-export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
+export const objectNew = builtin(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
   if (cls.$ctor === null) raise(T.TypeError, `object.__new__(${(cls as any).$tpName ?? cls.$name}) is not safe, use ${(cls as any).$tpName ?? cls.$name}.__new__()`);
@@ -832,7 +832,7 @@ objectNew.$static = true; // (a builtin __new__ is static: never bound to an ins
 // it makes only the type's subtypes ("dict.__new__(object): object is not a
 // subtype of dict", as CPython's), through the next __new__ in its MRO
 function inheritedNew(owner: PyType): any {
-  const nw: any = pyfn(function __new__(cls: any, ...args: any[]) {
+  const nw: any = builtin(function __new__(cls: any, ...args: any[]) {
     if (cls === undefined) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
     if (!isType(cls)) raise(T.TypeError, `${owner.$name}.__new__(X): X is not a type object (${typeName(cls)})`);
     if (!cls.$mro.includes(owner)) raise(T.TypeError, `${owner.$name}.__new__(${cls.$name}): ${cls.$name} is not a subtype of ${owner.$name}`);

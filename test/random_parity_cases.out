@@ -1579,6 +1579,23 @@ CN1 3 TypeError: cannot pickle 'CN1' object
 CN1 4 TypeError: cannot pickle 'CN1' object
 CN1 5 TypeError: cannot pickle 'CN1' object
 CN1 None
+# object's own __getstate__ however it is reached, protocols 0 and 1, __new__ and bound methods
+A1 ["TypeError: cannot pickle 'A1' object", "TypeError: cannot pickle 'A1' object", "TypeError: cannot pickle 'Random' object", "TypeError: cannot pickle 'Random' object", "TypeError: cannot pickle 'A1' object", "TypeError: cannot pickle 'A1' object", "TypeError: cannot pickle 'A1' object", "TypeError: cannot pickle 'A1' object"]
+A2 ["TypeError: cannot pickle 'A2' object", "TypeError: cannot pickle 'A2' object", 'TypeError: a class that defines __slots__ without defining __getstate__ cannot be pickled', 'TypeError: a class that defines __slots__ without defining __getstate__ cannot be pickled', "TypeError: cannot pickle 'A2' object", "TypeError: cannot pickle 'A2' object", "TypeError: cannot pickle 'A2' object", "TypeError: cannot pickle 'A2' object"]
+A3 ['0.23796462709189137', '0.23796462709189137', '0.23796462709189137', '0.23796462709189137', '0.23796462709189137', '0.23796462709189137', '0.23796462709189137', '0.23796462709189137']
+own ["TypeError: cannot pickle 'G0' object", "TypeError: cannot pickle 'G0' object", "TypeError: cannot pickle 'Random' object", "TypeError: cannot pickle 'Random' object", "TypeError: cannot pickle 'G0' object", "TypeError: cannot pickle 'G0' object", "TypeError: cannot pickle 'G0' object", "TypeError: cannot pickle 'G0' object"]
+another's ['0.0', '0.0', "TypeError: cannot pickle 'Random' object", "TypeError: cannot pickle 'Random' object", '0.0', '0.0', '0.0', '0.0']
+given ['0.0', '0.0', "TypeError: cannot pickle 'Random' object", "TypeError: cannot pickle 'Random' object", '0.0', '0.0', '0.0', '0.0']
+None {'q': 1}
+_reconstructor (<class '__main__.G0'>, <class '_random.Random'>) True; _reconstructor (<class '__main__.G0'>, <class '_random.Random'>) True; _reconstructor (<class '__main__.G0'>, <class '_random.Random'>) True; TypeError: cannot pickle 'Random' object
+[('builtin_function_or_method', '__new__', 'Random'), ('builtin_function_or_method', '__new__', 'Random'), ('builtin_function_or_method', '__new__', 'Random'), ('builtin_function_or_method', '__new__', 'int'), ('builtin_function_or_method', '__new__', 'str'), ('builtin_function_or_method', '__new__', 'float'), ('builtin_function_or_method', '__new__', 'dict'), ('builtin_function_or_method', '__new__', 'list'), ('builtin_function_or_method', '__new__', 'tuple'), ('builtin_function_or_method', '__new__', 'set'), ('builtin_function_or_method', '__new__', 'object'), ('builtin_function_or_method', '__new__', 'type'), ('builtin_function_or_method', '__new__', 'bytes'), ('builtin_function_or_method', '__new__', 'bool')]
+[((<class '_random.Random'>, '__new__'), [True, True, True, True, True, True, True, True]), ((<class 'int'>, '__new__'), [True, True, True, True, True, True, True, True]), ((<class 'object'>, '__new__'), [True, True, True, True, True, True, True, True])]
+random True 3812513789 0.08718667752263232
+getrandbits True 1394741212 0.08718667752263232
+getstate False 3110313140 0.052363598850944326
+gauss False 3025979250 0.052363598850944326
+uniform False 3812513789 0.052363598850944326
+None [1] 2 {'k': 2} True
 # names and docs
 TypeError: descriptor 'random' for '_random.Random' objects doesn't apply to a 'int' object TypeError: _random.Random.__new__(int): int is not a subtype of _random.Random TypeError: _random.Random.__new__(X): X is not a type object (int) TypeError: _random.Random.__new__(): not enough arguments
 AttributeError: '_random.Random' object has no attribute 'x' and no __dict__ for setting new attributes AttributeError: '_random.Random' object has no attribute 'x' AttributeError: '_random.Random' object has no attribute '__dict__' TypeError: vars() argument must have __dict__ attribute TypeError: unsupported operand type(s) for +: '_random.Random' and 'int' TypeError: '_random.Random' object is not callable TypeError: object of type '_random.Random' has no len()

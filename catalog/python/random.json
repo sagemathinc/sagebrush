@@ -125,7 +125,7 @@
   {
     "name": "random.SystemRandom",
     "kind": "class",
-    "signature": "()",
+    "signature": "(x=None)",
     "summary": "A generator over the operating system's randomness (os.urandom): no seed, no state.",
     "examples": [
       {
@@ -244,7 +244,7 @@
   {
     "name": "random.getrandbits",
     "kind": "function",
-    "signature": "(k)",
+    "signature": "(k, /)",
     "summary": "A random int of k bits.",
     "examples": [
       {

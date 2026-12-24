@@ -110,6 +110,50 @@ module 'random' has no attribute 'nothing'
 `);
 });
 
+// (NumPy's integers and bools are ints only here: what the module refuses of them is CPython 3.14.10's with NumPy 2.5.1)
+test("NumPy's scalars as counts, state words and a misplaced k are refused as in CPython; as weights, k and sizes they are taken", () => {
+  assert.equal(run(`import random, numpy as np
+def out(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+v = np.int64(1)
+R = lambda: random.Random(12)
+for c in ([v, v, v], np.array([1, 1, 1]), [1, 1, v], [v, 1, 1], [np.uint8(1)] * 3, [np.True_] * 3, [True] * 3):
+    print(out(lambda: R().sample("abc", 2, counts=c)))
+r = R()
+for t in (np.int64, np.uint32, np.uint64, np.bool_, bool):
+    print(out(lambda: r.setstate((3, (t(1),) * 624 + (0,), None))), r.random() == R().random())
+    r = R()
+print(out(lambda: R().setstate((3, (1,) * 624 + (v,), None))))
+print([out(lambda: R().choices("abc", w)).endswith(" object is not iterable") for w in (v, np.float64(2), np.True_)], out(lambda: R().choices("abc", 2)))
+r = random.Random(1)
+print(r.choices("abc", k=v), r.choices("abc", np.array([1, 2, 3]), k=3), r.choices("abc", [v, v, v], k=3), r.sample(range(9), v), r.randrange(np.int64(9)), r.randbytes(np.int64(2)), r.binomialvariate(np.int64(20), .5))`), `TypeError: Counts must be integers
+TypeError: Counts must be integers
+TypeError: Counts must be integers
+TypeError: Counts must be integers
+TypeError: Counts must be integers
+TypeError: Counts must be integers
+['b', 'c']
+TypeError: an integer is required True
+TypeError: an integer is required True
+TypeError: an integer is required True
+TypeError: an integer is required True
+None False
+None
+[True, True, True] TypeError: The number of choices must be a keyword argument: k=2
+['a'] ['c', 'c', 'b'] ['b', 'b', 'b'] [3] 1 b'\\xe4|' 10
+`);
+});
+
+test("import random loads neither _random_more nor bisect; the distributions kept there load it at their first call", () => {
+  assert.equal(run(`import sys
+import random
+print([m for m in ("_random_more", "bisect") if m in sys.modules])
+r = random.Random(5)
+r.random(), r.gauss(), r.expovariate(), r.shuffle([1, 2]), r.sample(range(9), 2), r.choices("abc", k=2)
+print("_random_more" in sys.modules, r.triangular(), "_random_more" in sys.modules)`), "[]\nFalse 0.23791381281164023 True\n");
+});
+
 // (the recording's provenance: CI's CPython, when it is 3.14.10, prints the committed .out)
 test("random_parity_cases.out is what CPython 3.14.10 prints", (t) => {
   const v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
