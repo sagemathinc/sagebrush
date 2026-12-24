@@ -341,9 +341,9 @@ def _common_series_ring(A, B):
 def _laurent_common_ring(L, W):
     """The common ring for a Laurent series ring over L and a power series ring over W, as Sage's
     coercion finds it: with polynomials in L or W only when it is L, or the two have the same
-    variables, or L's are the last of W's (QQ['b'] and QQ['a,b']); else None."""
+    variables, or L's are the last of W's (QQ['b'] and QQ['a,b']), or both are series in one variable; else None."""
     l, w = _vars(L), _vars(W)
-    if l == w or l and _is_poly_ring(W) and w[-len(l):] == l:
+    if l == w or l and _is_poly_ring(W) and w[-len(l):] == l or _s._series_base(L) and _s._series_base(W) and L._name == W._name:
         return common_ring(L, W)
     try:
         T = common_ring(L, W)
