@@ -6,8 +6,11 @@
 // \corref, \cortext, \sep, keyword and acknowledgments were unknown.
 //   bun web/latex/test-latex-frontmatter.mjs
 import katex from "katex";
-import { setKatex, installFrontmatter } from "./engine/render.mjs";
+import { setKatex, installTables, installFrontmatter, installNatbib, installJournals } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { Engine, declaresFrontmatter } from "./engine/pipeline.mjs";
+import * as natbibCode from "./engine/natbib.mjs";
+import * as journalsCode from "./engine/journals.mjs";
 import * as frontmatterCode from "./engine/frontmatter.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -32,7 +35,7 @@ const ART = doc("{article}", "\\title{T}\\author{A}\\author{B}\\date{D}\n\\begin
   const r = new Engine().update(REV), a = new Engine().update(ART);
   check("before install: a revtex document needs the front matter chunk, an article doesn't", r.needFrontmatter === true && !a.needFrontmatter, { rev: r.needFrontmatter, art: a.needFrontmatter });
   check("before install: unchanged, the article's title block (only the last author) and \\affiliation unknown", r.problems.some((p) => p.kind === "command" && p.name === "affiliation"), r.problems);
-  check("the preload sees the class in the text, with options and spaces", declaresFrontmatter("\\documentclass[aps, prl]{ revtex4-2 }") && declaresFrontmatter("\\documentclass{aastex631}") && declaresFrontmatter("\\documentclass[preprint,12pt]{elsarticle}") && !declaresFrontmatter("\\documentclass{article}") && !declaresFrontmatter("\\documentclass{revtex4}"), null);
+  check("the preload sees the class in the text, with options and spaces", declaresFrontmatter("\\documentclass[aps, prl]{ revtex4-2 }") && declaresFrontmatter("\\documentclass{aastex631}") && declaresFrontmatter("\\documentclass[conference]{IEEEtran}") && declaresFrontmatter("\\documentclass[preprint,12pt]{elsarticle}") && !declaresFrontmatter("\\documentclass{article}") && !declaresFrontmatter("\\documentclass{revtex4}"), null);
 }
 const artBefore = html(ART), art2Before = html(ART2), art2Problems = JSON.stringify(new Engine().update(ART2).problems);
 installFrontmatter(frontmatterCode);
@@ -54,6 +57,22 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   // (the review's documents: TeX 'A∗ and B†', 'X', '∗ N', '† E')
   const c4 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\thanks{N}\\author{B}\\email{E}\\affiliation{X}\\maketitle");
   check("revtex: \\thanks and \\email marked on the authors they follow, no stray mark before the title", c4.startsWith("T A ^∗ and B ^† X ∗ N † E"), c4);
+  const pc = t1("[aps,prb]{revtex4-2}", "\\providecommand{\\affiliation}[1]{}\\title{T}\\author{A}\\affiliation{X}\\maketitle");
+  check("revtex: a \\providecommand of the class's \\affiliation is nothing", pc.startsWith("T A X"), pc);
+  const jr = t1("[aps,prb]{revtex4-2}", "\\providecommand{\\prl}{PRL}\\title{T}\\author{A}\\maketitle \\prl, \\nat.");
+  check("revtex: its journals, over a \\providecommand", jr.includes("Phys. Rev. Lett., Nature (London)."), jr);
+  installJournals(journalsCode);
+  const mn = t1("{mnras}", "A \\prl, \\apj, \\nat."), oth = t1("{IEEEtran}", "A \\prl.");
+  check("mnras: its own journals, not revtex's list; another class has none", mn.includes("Phys. Rev. Lett., ApJ, Nature.") && oth.includes("\\prl"), [mn, oth]);
+  // (elsarticle's title block at its front matter's end, its abstract typeset before it: longnamesfirst's first citation)
+  installNatbib(natbibCode);
+  const lnf = (abs) => t1("[authoryear,longnamesfirst]{elsarticle}", "\\begin{frontmatter}" + abs + "\\title{On \\citet{a}}\\author{A}\\address{X}\\end{frontmatter}See \\citet{a}.\\begin{thebibliography}{9}\\bibitem[Ann(2000)Ann and Al]{a} A.\\end{thebibliography}");
+  const sq = (s) => s.replace(/\( /g, "(").replace(/ \)/g, ")");
+  const l1 = lnf(""), l2 = lnf("\\begin{abstract}Abs \\citet{a}\\end{abstract}");
+  check("elsarticle: longnamesfirst, the title's citation first", sq(l1).startsWith("On Ann and Al (2000) A X See Ann (2000)."), l1);
+  check("elsarticle: longnamesfirst, the abstract's citation before the title's", sq(l2).startsWith("On Ann (2000) A X Abstract Abs Ann and Al (2000) See Ann (2000)."), l2);
+  const oa = t1("{article}", "\\providecommand{\\affiliation}[1]{(#1)}\\affiliation{X}");
+  check("an article's own \\affiliation is its own", oa.startsWith("(X)"), oa);
   const c5 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\affiliation{X}\\altaffiliation{Y}\\maketitle");
   check("revtex: \\altaffiliation after an affiliation marks it, the note the place alone", c5.startsWith("T A X ^∗ ∗ Y"), c5);
   const c6 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\email[Contact: ]{E}\\author{B}\\altaffiliation[Now at ]{Y}\\affiliation{X}\\maketitle");
@@ -158,6 +177,55 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
   check("elsarticle: printed by the frontmatter environment", items("elsarticle", "\\begin{frontmatter}\\title{T}\\author{A}" + ABS + "\\end{frontmatter} B") === "shown", null);
 }
 
+// ---- IEEEtran's author blocks (issue #17903): each a line of its own in the modes that set the authors as a table, as
+//      pdflatex prints them ("|" between lines, "||" between columns, "//" between rows); in a journal the class itself
+//      runs them together. Each expected text is pdflatex's
+{
+  const R = String.raw, N = (n, a) => R`\IEEEauthorblockN{${n}}` + (a ? R`\IEEEauthorblockA{${a}}` : ""), one = N("Alice Ames", "North"), two = N("Alice Ames", R`North\\Oslo`) + R`\and` + N("Bob Bond", "South");
+  const lb = (n, s) => R`\newcommand` + "{\\" + n + R`}{\end{@IEEEauthorhalign}\hfill\mbox{}${s}\begin{@IEEEauthorhalign}}`;
+  // (@ a letter where these are read, else pdflatex reads \end{@IEEEauthorhalign} as another environment's end)
+  const NL = R`\makeatletter` + lb("linebreakand", R`\par\mbox{}\hfill`) + lb("lbspace", R`\\\vspace{12mm}\hspace{4cm}`) + lb("lbopt", R`\\[12mm]`) + R`\makeatother` + "\n";
+  const run = (opts, author, cls = "IEEEtran") => new Engine().update(R`\documentclass[${opts}]{${cls}}` + "\n" + NL + R`\begin{document}\title{T}\author{${author}}\maketitle` + "\nBody.\n" + R`\end{document}`);
+  const text = (r) => { const h = /<div class="author">([\s\S]*?)<\/div>/.exec(r.chunks.join(""))?.[1] ?? ""; return h.replace(/(<\/span>)?<span style="[^"]*">(<span class="hsp"[^>]*><\/span>)?<span class="auth">/g, "//").replace(/<\/span><span class="auth">/g, "||").replace(/<span style="display:block[^>]*>/g, "|").replace(/<br>/g, "|").replace(/<[^>]*>/g, "").replace(/^\|/, "").replace(/(\|\||\/\/)\|/g, "$1"); };
+  const mark = R`\IEEEauthorrefmark`, marks = N(R`A${mark}{1} B${mark}{2}${mark}{10}`, R`${mark}{1}North`) + R`\IEEEauthorblockA{${mark}{2}South}`, member = R`Alice, \IEEEmembership{Member}`;
+  for (const [n, o, a, want] of [
+    ["one", "conference", one, "Alice Ames|North"], ["two", "conference", two, "Alice Ames|North|Oslo||Bob Bond|South"],
+    ["four", "conference", [1, 2, 3, 4].map((k) => N("A" + k, R`D${k}\\C${k}`)).join(R`\and `), "A1|D1|C1||A2|D2|C2||A3|D3|C3||A4|D4|C4"],
+    ["linebreakand", "conference", N("Al", "One") + R`\and` + N("Bo", "Two") + R`\linebreakand` + N("Cy", "Three") + R`\and` + N("Di", "Four"), "Al|One||Bo|Two//Cy|Three||Di|Four"],
+    ["linebreakand-vspace", "conference", N("Al", "One") + R`\lbspace` + N("Bo", "Two"), "Al|One//Bo|Two"],
+    ["linebreakand-three", "conference", N("Al", "One") + R`\linebreakand` + N("Bo", "Two") + R`\lbopt` + N("Cy", "Three"), "Al|One//Bo|Two//Cy|Three"],
+    ["transmag-list", "transmag", R`Al${mark}{1,2} Bo${mark}{01}`, "Al1,2 Bo01"], ["mark-5000", "conference", R`Al${mark}{5000}`, "Almmmmm"], ["mark-first-number", "conference", R`Al${mark}{1,2}`, "Al\u2217"],
+    ["options", "10pt, conference, a4paper", two, "Alice Ames|North|Oslo||Bob Bond|South"], ["compsoc", "conference,compsoc", one, "Alice Ames|North"], ["transmag", "journal,transmag", N(R`Al${mark}{2}`, "One"), "Al2|One"], ["peerreviewca", "peerreviewca", one, "Alice Ames|North"],
+    ["marks", "conference", marks, "A\u2217 B\u2020x|\u2217North|\u2020South"], ["member-conference", "conference", member, "Alice, "], ["member-peerreviewca", "conference,peerreviewca", N(R`Al\IEEEmembership{MM}`), "AlMM"], ["member-journal", "journal", member, "Alice, Member"],
+    ["journal", "journal", one, "Alice AmesNorth"], ["no-option", "", one, "Alice AmesNorth"], ["peerreview", "conference,peerreview", one, "Alice AmesNorth"], ["technote", "conference,technote", one, "Alice AmesNorth"],
+  ]) { const r = run(o, a), got = text(r), said = r.problems.filter((p) => p.kind === "command" || p.kind === "environment"); check("ieee-authors-" + n, got === want && !said.length, [got, said.map((p) => p.name)]); }
+  // (the affiliation is smaller, the marks raised, a membership italic; \thanks's notes have no marks in this class)
+  { const h = run("journal", R`Al${mark}{1}, \IEEEmembership{MM}\thanks{Note.}`).chunks.join(""), c = run("conference", one).chunks.join("");
+    check("ieee-authors-style", /font-size:\.9em">North</.test(c) && h.includes("Al<sup>\u2217</sup>, <span class=\"it\">MM</span></span></div>") && h.includes('<div class="thanks"><div>Note.</div></div>'), [h, c]);
+  }
+  // (a row's own space, as pdflatex moves it: down 12mm, and from the left margin 4cm in; centered by the usual \hfill)
+  { const h = (a) => run("conference", N("Al", "One") + a + N("Bo", "Two")).chunks.join(""), a = h(R`\lbspace`), b = h(R`\lbopt`), c = h(R`\linebreakand`);
+    check("ieee-authors-row-space", a.includes('<span style="display:block;margin-top:34.14pt;text-align:left"><span class="hsp" style="width:113.81pt"></span><span class="auth">') && b.includes("margin-top:34.14pt;text-align:left") && c.includes('<span style="display:block"><span class="auth">'), [a, b, c]);
+  }
+  // (\IEEEoverridecommandlockouts keeps a conference's memberships and its title's notes)
+  for (const [n, pre, want] of [["locked", "", false], ["open", R`\IEEEoverridecommandlockouts`, true]]) {
+    const h = new Engine().update(R`\documentclass[conference]{IEEEtran}` + pre + R`\begin{document}\title{T}\author{Alice, \IEEEmembership{Member}\thanks{Note.}}\maketitle Body\end{document}`).chunks.join("");
+    check("ieee-authors-lockouts-" + n, h.includes('Alice, <span class="it">Member</span>') === want && h.includes("Note.") === want && !h.includes("\u0001"), h);
+  }
+  // (another class doesn't have them: undefined there, said as before)
+  { const said = run("", one, "article").problems.filter((p) => p.kind === "command").map((p) => p.name).join(); check("ieee-authors-article-unknown", said === "IEEEauthorblockN,IEEEauthorblockA", said); }
+  // (the title's notes, as pdflatex: a \footnote in a title's field isn't printed, a \footnotemark there neither; the text's
+  //  are numbered from 1; after \maketitle an override comes too late, and a membership is locked in the text too)
+  { const D = (opt, pre, title, author, body) => new Engine().update(R`\documentclass[${opt}]{IEEEtran}` + pre + R`\begin{document}\title{${title}}\author{${author}}\maketitle ` + body + R`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    for (const [n, a, want] of [
+      ["journal", ["journal", "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnotemark`, R`x\footnote{c}`], "T Al Bo x 1 tb 1 c"],
+      ["conference", ["conference", "", R`T\footnote{fa}`, R`Al\thanks{tb}`, R`x\footnote{c}`], "T Al x 1 1 c"],
+      ["open", ["conference", R`\IEEEoverridecommandlockouts`, R`T\footnote{fa}`, R`Al\thanks{tb}\IEEEmembership{M}`, R`x\footnote{c}`], "T Al M x 1 tb 1 c"],
+      ["late", ["conference", "", "T", R`Alice, \IEEEmembership{Member}\thanks{First}`, R`\IEEEoverridecommandlockouts Body.`], "T Alice, Body."],
+      ["text", ["conference", "", "T", "Alice", R`Alice, \IEEEmembership{Member}.`], "T Alice Alice, ."],
+    ]) { const got = D(...a); check("ieee-notes-" + n, got === want, [got, want]); }
+  }
+}
 // ---- installed for the worker's life: the next document, an article, renders exactly as before
 {
   const e = new Engine(); html(REV, e);

@@ -19,7 +19,7 @@
 // Tests only: on a loopback page (127.0.0.1, localhost), never an entry's own origin (p-<k>.sagebrushusercontent.com or
 // .dev), a test may give the hub's fetch and the host connection as globalThis.__SAGEBRUSH_TEST_COCALC__ = {fetch,
 // connect} before the page script runs (web/test-cocalc-entry-page.mjs), as the preview mocks are bound to their hosts.
-import { openSession } from "./session.js";
+import { openSession, readFragment } from "./session.js";
 import { CocalcProjectStore } from "./store.js";
 import { isCocalcEntry, trustBar } from "./trust-bar.js";
 import { connect as defaultConnect } from "./connect.js";
@@ -70,6 +70,13 @@ export function sharedStorage(win) {
 }
 // (the session as the store sees it in M1: the same object, its caps.write false)
 const readOnlyView = (session) => Object.create(session, { caps: { value: Object.freeze({ ...(session.caps ?? {}), write: false }) } });
+// (whether leaving the page now would be asked about: its beforeunload listeners, as the browser runs them)
+const leaveAsks = (win) => {
+  if (typeof win.dispatchEvent !== "function") return false;
+  const ev = new Event("beforeunload", { cancelable: true });
+  win.dispatchEvent(ev);
+  return ev.defaultPrevented;
+};
 
 /**
  * Step 1: the session started at once (its landing fragment read and removed synchronously, in this call), or null
@@ -91,7 +98,35 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
   ready.catch(() => {});
-  return { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name) };
+  const entry = { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name), atRisk: null, signingOut: null, signedOut: false };
+  // (a landing link opened in this tab while the page is already open (pasted into the address bar, #6243): only the
+  //  fragment changes, so the page is loaded again and lands as from any link: the code read, removed and exchanged at
+  //  load, and nowhere else. With something here that would be lost, the page asks first; to stay, the link goes from
+  //  the address bar. A re-auth's link is for the tab that waits for it, never this one's to open. A sign-out under way
+  //  ends first: done, it loads the page again itself, once it has cleared what it must; refused, the link is next)
+  let asked = 0, asking = true;
+  // (once accepted here, the browser asks nothing more. Listening before the page's own listeners are added: Chromium runs
+  //  the window's in that order, capturing or not)
+  win.addEventListener?.("beforeunload", (e) => { if (!asking) e.stopImmediatePropagation(); });
+  win.addEventListener?.("hashchange", async () => {
+    const link = readFragment(win.location.hash), n = ++asked;
+    if (!link || link.reauth) return;
+    let risk = false;
+    do {
+      await entry.signingOut?.();
+      if (n === asked && !entry.signedOut) risk = await entry.atRisk?.();
+      // (a later fragment meanwhile decides)
+      if (n !== asked || entry.signedOut) return;
+    } while (entry.signingOut?.());
+    // (what the browser itself would ask about counts too, and is asked here, once: its own prompt, cancelled, would
+    //  leave the link in the address bar, where the same link again changes nothing)
+    risk = leaveAsks(win) || risk;
+    if (!risk || win.confirm("Open the notebook from this link here? What you changed or ran on this page and isn't saved will be lost. To keep it, cancel and download the notebook first.")) {
+      asking = false;
+      win.location.reload();
+    } else win.history.replaceState(null, "", win.location.pathname + win.location.search);
+  });
+  return entry;
 }
 
 /**
@@ -99,6 +134,7 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
  * o.shown(path) whether the page still shows that file (a reopen on reconnect is skipped once another notebook is shown,
  * #6278; the page's open is then given {reopen: true} to check it again holding its navigation lease);
+ * o.other(path) whether another notebook is shown than that file ("" when the session names none, or before it is known);
  * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
  * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.flushWait how long a reconnect waits for o.flushEdits (ms, tests); o.createStore(opts) the store (tests); with writes on
  * (o.writes, ENTRY_WRITES by default): o.notebook the page's notebook (on, snapshot, applyRemote), o.dialogRoot where the
@@ -106,7 +142,11 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
  * o.historyAfter the TimeTravel menu item, o.hostLog the optional source of history records
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, shown = () => true, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, flushWait = RECONNECT_FLUSH_MS, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, historyAfter = null, hostLog = undefined, dialogRoot = root, kv = undefined, confirm = undefined }) {
+export async function finishCocalcEntry(entry, { open, shown = () => true, other = (path) => path !== "" && !shown(path), root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, flushWait = RECONNECT_FLUSH_MS, createStore = (o) => new CocalcProjectStore(o), writes = ENTRY_WRITES, notebook = null, historyAfter = null, hostLog = undefined, dialogRoot = root, kv = undefined, confirm = undefined }) {
+  const elsewhere = (path) => { try { return !!other(path); } catch { return false; } };
+  // (startCocalcEntry's hashchange: whether loading the page again could lose something. With no file of the project's
+  //  open, a landing that named none or failed, that is a notebook opened since (File > New))
+  entry.atRisk = async () => elsewhere("");
   let r;
   try {
     r = await entry.ready;
@@ -123,7 +163,17 @@ export async function finishCocalcEntry(entry, { open, shown = () => true, root,
     // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
     const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
-    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut });
+    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, files: writes ? files : null, onDownload, flushEdits, lockEdits, onSignedOut: (...a) => { entry.signedOut = true; return onSignedOut(...a); } });
+    entry.signingOut = bar.signingOut;
+    // (with a file open: another notebook shown than this file's, changes or results not in the project, or edits whose
+    //  flush, as sign-out's, failed or didn't end in time)
+    if (store) entry.atRisk = async () => {
+      let flushed = true, timer;
+      if (elsewhere(path)) return true;
+      if (flushEdits) flushed = await Promise.race([Promise.resolve().then(flushEdits).then(() => true, () => false), new Promise((r) => { timer = setTimeout(r, flushWait, false); })]);
+      clearTimeout(timer);
+      return !flushed || store.unsynced();
+    };
     if (store) {
       if (writes) store.historyStatus = bar.setHistory;
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
