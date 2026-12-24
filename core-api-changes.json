@@ -978,6 +978,13 @@
    "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
    "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
    "pr": 23647
+  },
+  {
+   "name": "scipy.linalg.eigvals",
+   "old": "(a, b=, overwrite_a=, check_finite=, homogeneous_eigvals=)",
+   "new": "(a, b=, overwrite_a=, overwrite_b=, check_finite=, homogeneous_eigvals=)",
+   "reason": "SciPy 1.18.1's own signature: overwrite_b is its fourth parameter. The recorded one left it out, so check_finite was read from the fourth place, where SciPy reads overwrite_b. By keyword nothing changes.",
+   "pr": 19780
   }
  ]
 }
