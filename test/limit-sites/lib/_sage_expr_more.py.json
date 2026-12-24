@@ -224,11 +224,6 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
- "lib/_sage_expr_more.py :: _taylor_beyond :: raise NotImplementedError(\"taylor in several variables at infinity is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
- },
  "lib/_sage_expr_more.py :: _zero3 :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",

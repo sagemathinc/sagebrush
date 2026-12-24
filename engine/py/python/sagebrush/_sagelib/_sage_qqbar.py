@@ -588,6 +588,8 @@ class _AlgebraicField(_ParentMethods):
             ((s, t), (u, v))
         """
         import _sage_poly
+        if isinstance(names, list):
+            return _sage_poly._bracket_ring(self, names)
         return _sage_poly.PolynomialRing(self, names)
 
     def __call__(self, x=0):
@@ -785,6 +787,11 @@ AA = _AlgebraicRealField()
 # The most digits _rounded asks for: nf.complex_roots refuses more than
 # 100000, and _roots asks it for 5 more
 _ROUND_MAX_DIGITS = 99995
+
+
+# (the elements of the real and complex fields of a fixed precision)
+_INEXACT_FIELD = frozenset(("RealNumber", "_RealLiteral", "_RealDigits", "_RealBig", "RealDoubleElement", "RealNumberMP", "_RealLiteralMP",
+                            "ComplexNumber", "ComplexDoubleElement", "ComplexNumberMP", "_WideComplex"))
 
 
 class AlgebraicNumber:
@@ -1103,6 +1110,19 @@ class AlgebraicNumber:
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
+    def _inexact_binop(self, o, op, rev):
+        """self op o for an element o of a real or complex field of fixed
+        precision, in that field, as Sage coerces (the complex field of o's
+        precision for an element of QQbar and a real o)."""
+        P = o.parent()
+        if not isinstance(self, AlgebraicReal) and not hasattr(P, "_R") and "Complex" not in repr(P):
+            sa = _sa_mod()
+            P = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
+            o = P(o)
+        a = P(self)
+        a, b = (o, a) if rev else (a, o)
+        return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b
+
     def _inexact_symbolic(self, o, op, rev):
         """self op o (o op self when rev) for an inexact number o of SR, as
         Sage's SR(self) op o: rounded to o's field, except that adding or
@@ -1134,6 +1154,8 @@ class AlgebraicNumber:
         return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
 
     def _binop(self, o, op, rev=False):
+        if type(o).__name__ in _INEXACT_FIELD:
+            return self._inexact_binop(o, op, rev)
         r = self._inexact_symbolic(o, op, rev)
         if r is not NotImplemented:
             return r
@@ -1749,12 +1771,44 @@ class AlgebraicNumber:
         """
         return type(self) is not AlgebraicReal or self >= 0
 
+
+class AlgebraicReal(AlgebraicNumber):
+    """A real algebraic number (an element of AA).
+
+    EXAMPLES::
+
+        sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
+        (True, Algebraic Real Field)
+    """
+    __slots__ = ()
+
+    def parent(self):
+        """AA.
+
+        EXAMPLES::
+
+            sage: AA(3).sqrt().parent()
+            Algebraic Real Field
+        """
+        return AA
+
     def __round__(self, n=None):
         if n is not None:
             return round(float(self), n)
-        # the nearest integer, halves away from 0 (as Sage), exactly
-        h = AlgebraicReal(None, [_F(1, 2)], None)
-        return (self + h).floor() if self >= 0 else -((-self + h).floor())
+        # the nearest integer, a half to the even one (as Sage), exactly
+        if self._is_rational():
+            return _sa().Integer(round(self._q()))
+        return (self + AlgebraicReal(None, [_F(1, 2)], None)).floor()
+
+    def round(self):
+        """The nearest integer, a half to the even one (real).
+
+        EXAMPLES::
+
+            sage: [AA(t).round() for t in [1/2, 3/2, 5/2, -1/2, -7/3]], AA(2).sqrt().round(), (-AA(3).sqrt()).round()
+            ([0, 2, 2, 0, -2], 1, -2)
+        """
+        return self.__round__()
 
     def floor(self):
         """The greatest integer at most self (real).
@@ -1789,26 +1843,15 @@ class AlgebraicNumber:
         """
         return -((-self).floor())
 
-
-class AlgebraicReal(AlgebraicNumber):
-    """A real algebraic number (an element of AA).
-
-    EXAMPLES::
-
-        sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
-        (True, Algebraic Real Field)
-    """
-    __slots__ = ()
-
-    def parent(self):
-        """AA.
+    def trunc(self):
+        """The nearest integer toward 0.
 
         EXAMPLES::
 
-            sage: AA(3).sqrt().parent()
-            Algebraic Real Field
+            sage: AA(5/2).trunc(), (-AA(2).sqrt()).trunc()
+            (2, -1)
         """
-        return AA
+        return self.floor() if self >= 0 else self.ceil()
 
 
 def _int_root(n, k):

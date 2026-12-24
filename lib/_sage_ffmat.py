@@ -607,10 +607,13 @@ def _strict_base(B):
     return _nf_ring(B)
 
 
-def _is_residue(o):
-    """Whether o is an element of a finite field or Z/n (_sage_ff is loaded if there is one)."""
-    ff = _sys.modules.get("_sage_ff")
-    return ff is not None and isinstance(o, (ff.IntegerMod, ff.FiniteFieldElement))
+def _residue(o):
+    """Whether o is an element of GF(q) or Z/n (_mod_ring): one has no map to
+    a ring of characteristic 0."""
+    if isinstance(o, (int, float, complex, _F)):
+        return False
+    par = getattr(o, "parent", None)
+    return callable(par) and not isinstance(o, type) and _mod_ring(par())
 
 
 def _admit(B, o):
@@ -631,8 +634,9 @@ def _admit(B, o):
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
             return None
-        if k is not None and _is_residue(o):
-            return None  # (a residue is no real number: matrix(RR, [[1]])*GF(11)(3) was over RR)
+        if k is not None and _residue(o):
+            # (B(o) lifts it: GF(7)(3)*vector(RR, [1, 2]) was (3.0, 6.0))
+            return None
         try:
             return B(o)
         except (TypeError, ValueError):
@@ -1266,7 +1270,7 @@ def _shape(x):
         return ("matrix", x._base, x._rows, x.ncols())
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
-    if isinstance(x, _sage_matrix.Vector) and not isinstance(x, _sage_matrix.SeriesVector):
+    if isinstance(x, _sage_matrix.Vector) and not x._over_ring:
         return ("vector", x.base_ring(), (x,), list.__len__(x))
     S = _scalar_parent(x)
     if S is not None or type(x) is float:
@@ -1294,6 +1298,8 @@ def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
+    if getattr(y, "_over_ring", False):
+        return y.__eq__(x) if isinstance(x, list) or type(x).__name__ == "FFVector" else False
     groups = _sys.modules.get("_sage_groups")
     if groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
@@ -1323,6 +1329,8 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
+        if R is _sa().SR and type(b[1]).__name__.startswith("NumberField") and not _loose(x):
+            return _symbolic_scalar(rows, y)
         P = _vector_pushout(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
@@ -1358,6 +1366,53 @@ def _coerced_eq(x, y):
     if P is _sa().SR:
         return all(_symbolic_equal(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
+
+
+def _symbolic_scalar(rows, y):
+    """Whether the square symbolic matrix with these rows is y times the
+    identity, for y in a number field: never without an embedding of the
+    field (Sage has no common parent then), and only when its entries are
+    0 and roots of y's minimal polynomial.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); a == matrix(SR, 2, [1, 2, 3, 4]), K(3) == matrix(SR, 1, [3])
+        (False, True)
+        sage: L.<c> = NumberField(polygen(QQ)^3 - 2); L(1) == matrix(SR, 1, [1])
+        False
+        sage: matrix(SR, 1, [sqrt(2)]) == a, matrix(SR, 1, [-sqrt(2)]) == a
+        (True, False)
+    """
+    K = y.parent()
+    if getattr(K, "_emb", None) is None and getattr(K, "_cyclotomic_order", None) is None:
+        return False
+    f = y.minpoly()
+    if f.degree() == 1:
+        y = -f[0]
+        return all(bool(e == (y if i == j else 0)) for i, r in enumerate(rows) for j, e in enumerate(r))
+    for i, r in enumerate(rows):
+        for j, e in enumerate(r):
+            if i != j and not bool(e == 0):
+                return False
+            if i == j:
+                v = 0
+                for k in range(f.degree(), -1, -1):
+                    v = v * e + f[k]
+                if not bool(v == 0):
+                    return False
+    if not rows:
+        return True
+    try:
+        # (every diagonal entry is a root of f, as y is: equal, or as far apart as two roots)
+        CC = _sa().CC
+        zs = [complex(z) for z in f.roots(CC, multiplicities=False)]
+        gap = min(abs(u - v) for i, u in enumerate(zs) for v in zs[:i])
+        ds = [abs(complex(CC(r[i])) - complex(CC(_sa().SR(y)))) for i, r in enumerate(rows)]
+        if all(d < gap / 4 or d > gap * 3 / 4 for d in ds):
+            return all(d < gap / 4 for d in ds)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        pass
+    raise NotImplementedError("comparing %s, an element of %s, with a symbolic matrix whose diagonal may be it is not available in sagebrush yet" % (y, K))
 
 
 def _matrix_hash(rows, ncols):
@@ -1405,7 +1460,7 @@ def _vec_base(v):
     if isinstance(v, FFVector):
         return v._base
     import _sage_matrix
-    if isinstance(v, _sage_matrix.Vector) and not isinstance(v, _sage_matrix.SeriesVector):
+    if isinstance(v, _sage_matrix.Vector) and not v._over_ring:
         return v.base_ring()
     return None
 
@@ -1418,6 +1473,9 @@ def _vector_op(u, v, op):
     "unsupported operand parent(s)" naming the vector spaces (the base
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
+    if getattr(u, "_over_ring", False) or getattr(v, "_over_ring", False):
+        import _sage_vectors
+        return _sage_vectors.vector_op(u, v, op)
     if _nf_ring(_vec_base(u)) or _nf_ring(_vec_base(v)):
         u, v, r = _nf()._nf_vector_op(u, v, op)
         if r is not None:
@@ -1934,6 +1992,8 @@ class FFVector:
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
+                if type(o).__name__ == "FractionFieldElement":
+                    return o * self
                 return _nf()._plain([a * o for a in self._e])
             return NotImplemented
         return self._kept(FFVector(self._base, [a * c for a in self._e]))
@@ -2036,7 +2096,7 @@ class FFVector:
             ...
             ArithmeticError: degrees (2 and 1) must be the same
         """
-        if _vec_base(o) is None:
+        if _vec_base(o) is None and not getattr(o, "_over_ring", False):
             raise TypeError("Cannot convert %s to sage.modules.free_module_element.FreeModuleElement" % type(o).__name__)
         return _vector_op(self, o, "dot")
 
@@ -2316,6 +2376,12 @@ def _ff_index(k, n):
     if not -n <= k < n:
         raise IndexError("matrix index out of range")
     return k
+
+
+def _inexact_parent_of(F):
+    """Whether F is one of the inexact fields RR, CC, RDF, CDF, RealField(p), ComplexField(p)."""
+    is_exact = getattr(F, "is_exact", None)
+    return is_exact is not None and not is_exact()
 
 
 def _binary_extension(base):
@@ -3566,6 +3632,10 @@ class FFMatrix:
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             from _sage_ffmat_more import _matrix_divide
             return _matrix_divide(self, o)
+        if _inexact_parent_of(self._base):
+            # (an exact 0 over RR, CC, RDF: its own ring's error, as Sage, not infinities)
+            import _sage_matrix
+            _sage_matrix._refuse_exact_zero(o)
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")

@@ -12,19 +12,20 @@ from fractions import Fraction as _Fraction
 
 # ------------------------------------------------------------------ ellipsis
 
-def _is_real(v):
-    return isinstance(v, float)
+def _common_values(vals):
+    if all(type(v) is int for v in vals):
+        return vals
+    from _sage_range import common_values
+    return common_values(vals)
 
 
-def _segment(start, end, step):
-    # start, start + step, ... up to end, inclusive when it is hit
-    if step == 0:
-        raise ValueError("step must not be zero")
-    out, x = [], start
-    while (x <= end) if step > 0 else (x >= end):
-        out.append(x)
-        x = x + step
-    return out
+def _steps(start, end, step, include_endpoint, tolerance=1e-5):
+    # (integers here; the rest of the rules, for every other ring, in _sage_range)
+    if type(start) is type(end) is type(step) is int and step:
+        yield from range(start, end + (0 if not include_endpoint else 1 if step > 0 else -1), step)
+        return
+    from _sage_range import steps
+    yield from steps(start, end, step, include_endpoint, tolerance)
 
 
 def _ellipsis(args, step, infinite):
@@ -36,16 +37,14 @@ def _ellipsis(args, step, infinite):
     a lone start; later segments inherit the step (so [1..3, 7, 10..13]
     continues by 1 after 10, not by 10 - 7); an empty segment contributes
     nothing.
-    Returns (values, (start, step) of an infinite tail, or None)."""
+    A generator of the values, as they are needed; infinite allows `a..`."""
     args = list(args)
-    vals = [a for a in args if a is not Ellipsis]
-    if any(_is_real(a) for a in vals) or _is_real(step):
-        args = [a if a is Ellipsis else RealNumber(a) for a in args]
-        if step is not None:
-            step = RealNumber(step)
+    vals = _common_values([a for a in args if a is not Ellipsis] + [1 if step is None else step])
+    cur = vals.pop()
+    vals = iter(vals)
+    args = [a if a is Ellipsis else next(vals) for a in args]
     n = len(args)
     out = []
-    cur = 1 if step is None else step
     hit = False
     first = True  # no Ellipsis processed yet (constant state: no rescan of the prefix)
     i = 0
@@ -72,15 +71,25 @@ def _ellipsis(args, step, infinite):
                 raise IndexError("Ellipsis range must have an endpoint, use (n..) for infinite sequence.")
             if shared and hit:
                 start = start + cur
-            return out, (start, cur)
+            yield from out
+            while True:
+                yield start
+                start = start + cur
+        # (the plain values before start are final here)
+        yield from out
+        out = []
         end = args[i + 1]
-        seg = _segment(start, end, cur)
-        if shared and hit and seg:
-            seg = seg[1:]
-        out.extend(seg)
-        hit = bool(seg) and seg[-1] == end or (shared and hit and not seg and start == end)
+        seg = _steps(start, end, cur, True)
+        last = next(seg, None) if shared and hit else None
+        # (the shared endpoint, the first value here, is not repeated)
+        hit = last is not None and start == end
+        for last in seg:
+            yield last
+            hit = None
+        if hit is None:
+            hit = bool(last == end)
         i += 2
-    return out, None
+    yield from out
 
 
 def ellipsis_range(*args, step=None):
@@ -90,8 +99,25 @@ def ellipsis_range(*args, step=None):
 
         sage: [1..5], [1, 3..11], [10, 8..0]
         ([1, 2, 3, 4, 5], [1, 3, 5, 7, 9, 11], [10, 8, 6, 4, 2, 0])
+
+    The values are in the common parent of the endpoints and the step, and
+    an inexact endpoint is hit up to a tolerance, as for srange::
+
+        sage: [0..0.3, step=0.1], [parent(t) for t in [0..1, step=1/2]]
+        ([0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000], [Rational Field, Rational Field, Rational Field])
+        sage: [1..2, [1..3]]
+        [1, 2, [1, 2, 3]]
+        sage: [0..oo]
+        Traceback (most recent call last):
+        ...
+        OverflowError: cannot convert float infinity to integer
     """
-    return _ellipsis(args, step, False)[0]
+    if step is None and args[-2:-1] == (Ellipsis,) and len(args) in (3, 4) and type(args[0]) is type(args[-1]) is int:
+        # ([a..b] and [a,b..c] in the integers)
+        d = 1 if len(args) == 3 else args[1] - args[0] if type(args[1]) is int else 0
+        if d:
+            return list(range(args[0], args[-1] + (1 if d > 0 else -1), d))
+    return list(_ellipsis(args, step, False))
 
 
 def ellipsis_iter(*args, step=None):
@@ -102,15 +128,9 @@ def ellipsis_iter(*args, step=None):
         sage: list((1..4))
         [1, 2, 3, 4]
     """
-    out, tail = _ellipsis(args, step, True)
-
     def gen():
-        yield from out
-        if tail is not None:
-            x, st = tail
-            while True:
-                yield x
-                x = x + st
+        # (checked when the iteration starts, as Sage's)
+        yield from _ellipsis(args, step, True)
     return gen()
 
 
@@ -597,6 +617,14 @@ class RealNumber(float):
                 return _negative_real_log(_rr_mp()(self), base)
             import _sage_matrix
             return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
+        if base is not None and (isinstance(base, (int, _Fraction, float)) or type(base).__name__ in ("AlgebraicReal", "RealNumberMP")) \
+                and float.__float__(self) >= 0 and (float.__float__(self) in (0.0, _INF) or base <= 0 or base == 1 or base == _INF):
+            # (log_1(1) is NaN, log_1(2) +infinity: _sage_real._log_base_edge)
+            r = _rr_mp()(self).log(base)
+            if type(r).__name__ == "RealNumberMP":
+                return _rr_from_mp(r)
+            import _sage_matrix
+            return _sage_matrix.ComplexNumber(complex(r))
         if base is None and float.__float__(self) == 0:
             # (log(+-0) is -infinity, as MPFR's)
             return RealNumber(-_INF)

@@ -27,6 +27,12 @@ import sys as _sys
 from _parents import FactorizationOrder as _FactorizationOrder
 
 
+def _container(b):
+    """Whether b is a sequence, a vector or a matrix, not a scalar."""
+    return (isinstance(b, (list, tuple, dict, str)) or getattr(b, "_is_ffmatrix", False)
+            or type(b).__name__ in ("FFVector", "Matrix", "SeriesVector", "FractionVector"))
+
+
 def _inexact_polynomial(x):
     """Whether x is a polynomial over RR, CC, ... (_sage_rpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_rpoly")
@@ -656,6 +662,9 @@ class Polynomial_nf:
         # an element of a cyclotomic field inside R's does)
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
             return None
+        # (nor does a vector or a matrix, which K(b) reads as coordinates)
+        if _container(b):
+            return None
         try:
             return Polynomial_nf(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -818,25 +827,21 @@ class Polynomial_nf:
 
     def __rtruediv__(self, b):
         _refuse_inexact(self, b, "/", True)
-        # (another number field's element is refused, as the other operations;
-        # anything else by the ring's conversion, as before: u / L['u'].gen()
-        # with u a series over QQ is 1, in the fraction field)
-        import _sage_nf
-        if _sage_nf._is_container(b):
-            return NotImplemented
-        from _sage_poly import Polynomial
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
-            return NotImplemented  # (y/(a*x), for y of QQ['y']: the conversion renames y)
-        # (nor anything over another number field, a series over K say: its
-        # rational coefficients would convert, as master never did)
-        try:
-            k = b.parent().base_ring()
-        except Exception:
-            k = None
-        if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField") and not _is_zero_elt(b):
+        if type(b).__name__ == "Series":
+            # by the coercion rule, not the ring's conversion (which reads a series as a
+            # polynomial): in the series variable the quotient is a series over the number field,
+            # in another variable it is refused, as Sage. (QQ[['s']].gen()/K['t'].gen() was 1)
+            S, K = b._R, self._ring._base
+            sa = _sa()
+            if S._name != self._ring._name or not (S._base is K or S._base is sa.QQ or S._base is sa.ZZ):
+                return NotImplemented
+            b = b._over(K)
+            return b / b._R(self)
+        b = self._coerce(b)
+        if b is None:
             return NotImplemented
         import _sage_frac
-        return _sage_frac.FractionFieldElement(self._ring(b), self)
+        return _sage_frac.FractionFieldElement(b, self)
 
     def __eq__(self, b):
         if _inexact_number(b):

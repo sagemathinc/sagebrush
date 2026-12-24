@@ -4,13 +4,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEllipsis, preparse, stripLiterals } from "../src/sagepre";
 
-// Sage's ellipsis ranges ([a..b], (a..b), [a,b..c; s]) in one pass: the same text as the rewrite it replaces, which
-// searched again from the start for each `..` and scanned across the source for each one's block, so (number of `..`)
-// x (length): minutes for a 1 MiB .sage file that a workspace preparses when its room is entered.
+// Sage's ellipsis ranges ([a..b], (a..b), [a,b..c; s]) in one pass: the same text as a plain rewrite that scans across
+// the source for each `..`'s block, so (number of `..`) x (length): minutes for a 1 MiB .sage file that a workspace
+// preparses when its room is entered.
 
-// The rewrite as it was, the oracle: each eligible `..` (not part of `...`), left to right, rewrites the innermost (
-// or [ around it (brackets of any kind counted; a { or an unclosed one leaves it), its whole text.
-function oldParseEllipsis(code: string): string {
+// The oracle: each eligible `..` (not part of `...`) belongs to the innermost ( or [ around it (brackets of any kind
+// counted; a { or an unclosed one leaves it); those blocks are rewritten from the rightmost, which holds no other, each
+// one's text a placeholder in the ones around it.
+function slowParseEllipsis(code: string): string {
   const OPEN = "([{", CLOSE = ")]}";
   const containingBlock = (code: string, i: number): [number, number] | null => {
     let depth = 0, s = i;
@@ -36,6 +37,7 @@ function oldParseEllipsis(code: string): string {
     if (e >= code.length) return null;
     return [s, e + 1];
   };
+  const starts = new Set<number>();
   let ix = code.indexOf("..");
   while (ix !== -1) {
     if (code[ix + 2] === "." || code[ix - 1] === ".") {
@@ -43,24 +45,28 @@ function oldParseEllipsis(code: string): string {
       continue;
     }
     const b = containingBlock(code, ix);
-    if (!b) {
-      ix = code.indexOf("..", ix + 2);
-      continue;
-    }
-    const [s, e] = b;
-    let args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-    args = args.replace(/;\s*/, ", step=");
-    code = `${code.slice(0, s)}(ellipsis_${code[s] === "[" ? "range" : "iter"}(${args}))${code.slice(e)}`;
-    ix = code.indexOf("..");
+    if (b) starts.add(b[0]);
+    ix = code.indexOf("..", ix + 2);
   }
+  const made: string[] = [];
+  for (const s of [...starts].sort((a, b) => b - a)) {
+    let e = s + 1;
+    for (let depth = 0; depth || !CLOSE.includes(code[e]); e++) depth += OPEN.includes(code[e]) ? 1 : CLOSE.includes(code[e]) ? -1 : 0;
+    e++;
+    let args = code.slice(s + 1, e - 1).replace(/(?<!\.)\.\.(?!\.)/g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
+    args = args.replace(/;\s*/, ", step=");
+    made.push(`(ellipsis_${code[s] === "[" ? "range" : "iter"}(${args}))`);
+    code = `${code.slice(0, s)}\x01${made.length - 1}\x01${code.slice(e)}`;
+  }
+  for (let k = made.length - 1; k >= 0; k--) code = code.replace(`\x01${k}\x01`, () => made[k]);
   return code;
 }
 
-test("ellipsis ranges: the same text as the old rewrite, on Sage programs and generated code", () => {
+test("ellipsis ranges: the same text as the plain rewrite, on Sage programs and generated code", () => {
   let n = 0;
   const check = (src: string, label: string) => {
     n++;
-    assert.equal(parseEllipsis(src), oldParseEllipsis(src), label + ": " + JSON.stringify(src).slice(0, 200));
+    assert.equal(parseEllipsis(src), slowParseEllipsis(src), label + ": " + JSON.stringify(src).slice(0, 200));
   };
   for (const [src, want] of [
     ["[1..5]", "(ellipsis_range(1,Ellipsis,5))"],
@@ -68,7 +74,9 @@ test("ellipsis ranges: the same text as the old rewrite, on Sage programs and ge
     ["(1..10)", "(ellipsis_iter(1,Ellipsis,10))"],
     ["[1..10; 2]", "(ellipsis_range(1,Ellipsis,10, step=2))"],
     ["[(1..2)..3]", "(ellipsis_range((ellipsis_iter(1,Ellipsis,2)),Ellipsis,3))"],
-    ["[1..2, (3..4)]", "(ellipsis_range(1,Ellipsis,2, (3,Ellipsis,4)))"],
+    ["[1..2, (3..4)]", "(ellipsis_range(1,Ellipsis,2, (ellipsis_iter(3,Ellipsis,4))))"],
+    ["[1, ..., 2..3]", "(ellipsis_range(1, ..., 2,Ellipsis,3))"],
+    ["[[1..2; 1], 3..4; 2]", "(ellipsis_range((ellipsis_range(1,Ellipsis,2, step=1)), 3,Ellipsis,4, step=2))"],
     ["{1..2}", "{1..2}"],
     ["x...y", "x...y"],
   ]) assert.equal(parseEllipsis(src), want, src);
@@ -100,7 +108,7 @@ test("ellipsis ranges: the same text as the old rewrite, on Sage programs and ge
 
 // The shapes that took minutes (1 MiB each, a fraction of a second on an idle machine). Linear now, so a 1 MiB file
 // costs about 4 times a 256 KiB one: up to 7.4 times measured, as caches and garbage collection make the larger
-// size dearer per byte. The old rewrite's cost grew 16 times, and the bound, 12 times, sits between. Each run also
+// size dearer per byte. A quadratic rewrite's cost grows 16 times, and the bound, 12 times, sits between. Each run also
 // has a ceiling, 10 s of CPU time, many times what any shape takes; a regression fails at its first run over it.
 // Measured so that a loaded runner can't fail it (#2276):
 // - CPU time, not wall-clock time: another process on the runner takes the CPU away, not this process's CPU time;
@@ -141,7 +149,7 @@ test("ellipsis ranges: linear in the file's length", () => {
   const tooDeep = "[".repeat(201) + "1..2" + "]".repeat(201);
   assert.equal(parseEllipsis(tooDeep), tooDeep);
   const deepest = "[".repeat(200) + "1..2" + "]".repeat(200);
-  assert.equal(parseEllipsis(deepest), oldParseEllipsis(deepest));
+  assert.equal(parseEllipsis(deepest), slowParseEllipsis(deepest));
   // (and the whole preparser on the shape that took minutes, under the ceiling: its other passes grow faster than
   // linearly per byte between 256 KiB and 1 MiB, caches and garbage collection, 8 to 10 times, so a ratio would be
   // too close to its bound)

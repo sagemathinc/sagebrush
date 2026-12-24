@@ -551,7 +551,7 @@ class RationalValueMethods:
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
         if self._K._n > 2:
-            return _algebraic(self).floor()
+            return _sa().AA(_algebraic(self)).floor()  # (QQbar's elements have no floor, as in Sage)
         return _sa().floor(_sa().SR(self))
 
     def ceil(self):

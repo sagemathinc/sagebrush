@@ -109,6 +109,11 @@
   "owner": "Sage arithmetic",
   "reason": "Sage conversion to a signed C integer."
  },
+ "lib/sage_all.py :: _ContinuedFraction._no_arithmetic :: raise TypeError(\"unsupported operand type(s): a continued fraction and %s; use their value()\" % type(o).__name__) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a TypeError for arithmetic on a tuple of quotients, not a cap"
+ },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",

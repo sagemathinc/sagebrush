@@ -488,6 +488,11 @@
   "owner": "Sage kernel",
   "reason": "a special function's RR or CC value past the doubles: Sage's have MPFR's exponents and sagebrush's hold doubles, so it is refused, never a double's overflowed infinity or underflowed 0; an unsupported case, not a resource cap"
  },
+ "lib/_sage_expr.py :: _special_function.f :: raise NotImplementedError(\"%s(%s): the value in CC, past the double range, is not available in sagebrush yet\" % (name, args[0])) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "gamma, erf, erfc, erfi or E1 of an element of CC whose value leaves the doubles: CC holds doubles in Sagebrush, so the value is refused, never a zero or an infinity; an unsupported case, not a cap"
+ },
  "lib/_sage_expr.py :: _struct_sign :: def _struct_sign(s, _limit=200): #0": {
   "class": "coverage",
   "owner": "Sage kernel",

@@ -5736,25 +5736,49 @@ def sqrt(x):
     return r
 
 
-def srange(start, stop=None, step=1):
-    """range() that also accepts Rationals.
+def _srange_args(start, end, step, universe, coerce):
+    if end is None:
+        start, end = 0, start
+    if not coerce:
+        return [start, end, step]
+    if universe is not None:
+        return [universe(v) for v in (start, end, step)]
+    from _sage_lang import _common_values
+    return _common_values([start, end, step])
+
+
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """The list start, start + step, ... of numbers before end, in their
+    common parent (or in universe).
 
     EXAMPLES::
 
         sage: srange(5), srange(1, 10, 3), srange(0, 1, 1/4)
         ([0, 1, 2, 3, 4], [1, 4, 7], [0, 1/4, 1/2, 3/4])
+        sage: srange(0, 1, 1/4, include_endpoint=True), srange(1, 4, universe=RDF)
+        ([0, 1/4, 1/2, 3/4, 1], [1.0, 2.0, 3.0])
+
+    In an inexact ring the end is hit when the number of steps to it is
+    within endpoint_tolerance of an integer::
+
+        sage: len(srange(0, 1, 0.1)), srange(0, 0.3, 0.1, include_endpoint=True)[-1]
+        (10, 0.300000000000000)
+
+    With coerce=False the numbers stay in the rings they come in (universe
+    is not used then either)::
+
+        sage: [parent(t) for t in srange(1, 2, 1/2, coerce=False)]
+        [Integer Ring, Rational Field]
     """
-    if stop is None:
-        start, stop = 0, start
-    out = []
-    x = start
-    while (x < stop) if step > 0 else (x > stop):
-        out.append(x)
-        x = x + step
-    return out
+    if type(start) is type(step) is int and step and universe is None and (end is None or type(end) is int):
+        if end is None:
+            start, end = 0, start
+        return list(range(start, end + (0 if not include_endpoint else 1 if step > 0 else -1), step))
+    from _sage_lang import _steps
+    return list(_steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance))
 
 
-def xsrange(start, stop=None, step=1):
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.
 
     EXAMPLES::
@@ -5762,14 +5786,8 @@ def xsrange(start, stop=None, step=1):
         sage: list(xsrange(10, 20)), list(xsrange(11, 31, 2)), list(xsrange(5)), list(xsrange(10, 0, -3))
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
-    if stop is None:
-        start, stop = 0, start
-    if step == 0:
-        raise ValueError("step must not be 0")
-    x = start
-    while (x < stop) if step > 0 else (x > stop):
-        yield x
-        x = x + step
+    from _sage_lang import _steps
+    yield from _steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance)
 
 
 def prod(x, z=None, recursion_cutoff=5):
@@ -5870,7 +5888,7 @@ def _prod_stream(it, z):
     return r
 
 
-def continued_fraction(x, nterms=20):
+def continued_fraction(x, value=None):
     """The continued fraction of x: finite for a rational, and for an exact
     real number the lazy sequence of its partial quotients, each one
     certified (a float never decides a quotient: SAGE-541-1).  A quadratic
@@ -5904,7 +5922,19 @@ def continued_fraction(x, nterms=20):
         [31, 2, 1, 1, 3, 1, 44, 1, 89, 1]
         sage: continued_fraction(e)[:24], continued_fraction((1 + sqrt(5))/2)[:4]
         ([2; 1, 2, 1, 1, 4, 1, 1, 6, 1, 1, 8, 1, 1, 10, 1, 1, 12, 1, 1, 14, 1, 1, 16], [1; 1, 2])
+
+    An inexact real number stands for the simplest rational number that
+    rounds to it, whatever its size (an integer for itself), as in Sage::
+
+        sage: continued_fraction(0.1), continued_fraction(RR(10^-13)), continued_fraction(RR(pi))
+        ([0; 10], [0; 10000000000000], [3; 7, 15, 1, 292, 1, 1, 1, 2, 1, 3, 1, 14, 3])
+        sage: continued_fraction(AA(2).sqrt()).convergent(4), continued_fraction(1/2) == (0, 2)
+        (41/29, False)
+        sage: continued_fraction(0.1 + 0), continued_fraction(RR(10^-20) + 0).value()
+        ([0; 10], 1/99999999999999997962)
     """
+    if isinstance(x, (_ContinuedFraction, _ContinuedFractionReal)):
+        return x
     if isinstance(x, (list, tuple)):
         qs = [_cf_int(a, "an integer quotient") for a in x]
         if not qs:
@@ -5915,6 +5945,7 @@ def continued_fraction(x, nterms=20):
             # the canonical form, as Sage's: [..., a, 1] is [..., a + 1]
             qs[-2] += 1
             qs.pop()
+        # (its value is the quotients', whatever value says, as in Sage)
         return _ContinuedFraction(qs)
     a = __import__("_sage_real")._embedded_value(x)
     if a is None:
@@ -5930,6 +5961,17 @@ def continued_fraction(x, nterms=20):
         if q is None:
             return c
         x = q
+    elif not isinstance(x, (int, _Fraction)):
+        from _sage_real import _simplest_real
+        v = RealNumber(x) if type(x) is float or type(x).__name__ == "RealDoubleElement" else x
+        if not isinstance(v, RealNumber) and type(v).__name__ not in ("RealNumberMP", "_RealLiteralMP"):
+            raise TypeError("the continued fraction of %s is not available" % (x,))
+        x = _simplest_real(v, plain=True)  # (ValueError for an infinity or NaN)
+        q = v.exact_rational()
+        if q.denominator() == 1 or v.parent()(x) != v:
+            # (a literal's simplest rational follows its digits and can round
+            # to a neighbour, as 1e-20's does: its exact value then, as Sage)
+            x = q
     if isinstance(x, (int, _Fraction)):
         f = _Fraction(x)
         out = []
@@ -5938,17 +5980,8 @@ def continued_fraction(x, nterms=20):
             out.append(a)
             f -= a
             if f == 0:
-                return _ContinuedFraction(out, x)
+                return _ContinuedFraction(out)
             f = 1 / f
-    out = []
-    for _ in range(nterms):
-        a = _math.floor(x)
-        out.append(a)
-        x -= a
-        if x < 1e-12:
-            break
-        x = 1 / x
-    return _ContinuedFraction(out)
 
 
 # limits of an infinite continued fraction (the hardening review's HARD-1D1-1..3):
@@ -6031,35 +6064,81 @@ def _cf_negative_convergent(n, part):
 def _cf_convergent(qs, n):
     """The n-th convergent of the partial quotients qs[0..n]."""
     h0, h1, k0, k1 = 1, qs[0], 0, 1
-    for a in qs[1:n + 1]:
+    for a in tuple(qs)[1:n + 1]:
         h0, h1, k0, k1 = h1, a * h1 + h0, k1, a * k1 + k0
     return _q(_Fraction(h1, k1))
 
 
-class _ContinuedFraction(tuple):
+def _cf_compare(a, b, order=None):
+    from _sage_nt_more import cf_compare
+    return cf_compare(a, b, order)
+
+
+class _CFOrder:
+    # the order and equality of continued fractions, by value
+    def __eq__(self, o):
+        c = _cf_compare(self, o)
+        return NotImplemented if c is None else c == 0
+
+    def __ne__(self, o):
+        c = _cf_compare(self, o)
+        return NotImplemented if c is None else c != 0
+
+    def __lt__(self, o):
+        c = _cf_compare(self, o, "<")
+        return NotImplemented if c is None else c < 0
+
+    def __le__(self, o):
+        c = _cf_compare(self, o, "<=")
+        return NotImplemented if c is None else c <= 0
+
+    def __gt__(self, o):
+        c = _cf_compare(self, o, ">")
+        return NotImplemented if c is None else c > 0
+
+    def __ge__(self, o):
+        c = _cf_compare(self, o, ">=")
+        return NotImplemented if c is None else c >= 0
+
+
+class _ContinuedFraction(_CFOrder, tuple):
     """Partial quotients, printed as Sage prints a continued fraction.
     Immutable, as Sage's (CORR-1D1-4: a list that could be changed
     disagreed with its cached value)."""
     _latex_container = True  # (latex() writes it as a tuple, as before; not yet as Sage writes it)
-
-    def __new__(cls, qs=(), value=None):
-        obj = tuple.__new__(cls, qs)
-        obj._value = value
-        return obj
 
     def __repr__(self):
         return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in self[1:]) if len(self) > 1 else ""))
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return _ContinuedFraction(tuple.__getitem__(self, i))
+            # (canonical, as Sage's: the first two quotients of [1; 1, 2] are [2])
+            return continued_fraction(tuple.__getitem__(self, i))
         i = _cf_int(i)
         if i < 0:
             raise ValueError("n (=%d) should be positive" % i)
         return tuple.__getitem__(self, i)
 
+    def __eq__(self, o):
+        c = _cf_compare(self, o)
+        # (not NotImplemented: a tuple would then compare its items)
+        return c == 0
+
+    def __ne__(self, o):
+        return not self == o
+
+    __hash__ = tuple.__hash__
+
+    def _no_arithmetic(self, o):
+        # (a tuple's + and * would join or repeat the quotients)
+        raise TypeError("unsupported operand type(s): a continued fraction and %s; use their value()" % type(o).__name__)
+
+    __add__ = __radd__ = __mul__ = __rmul__ = _no_arithmetic
+
     def quotient(self, n):
-        return self[n]
+        n = _cf_int(n)
+        # (past the end an infinite quotient, as Sage's)
+        return self[n] if n < len(self) else infinity
 
     def convergent(self, n):
         n = _cf_int(n)
@@ -6083,10 +6162,11 @@ class _ContinuedFraction(tuple):
         return self.convergent(n).denominator()
 
     def value(self):
-        return self._value if self._value is not None else self.convergent(len(self) - 1)
+        # (a rational, an integer's too, as Sage)
+        return QQ(self.convergent(len(self) - 1))
 
 
-class _ContinuedFractionReal:
+class _ContinuedFractionReal(_CFOrder):
     """The continued fraction of an exact irrational real number: its
     partial quotients, computed on demand and each certified.
 
@@ -6113,6 +6193,9 @@ class _ContinuedFractionReal:
 
     def value(self):
         return self._x
+
+    def __hash__(self):
+        return hash((self.quotient(0), self.quotient(1), self.quotient(2)))
 
     def __len__(self):
         raise ValueError("the length is infinite!")
@@ -6233,6 +6316,9 @@ class _ContinuedFractionReal:
     def _algebraic(self):
         # (the number in AA, its minimal polynomial's coefficients), or None
         if not hasattr(self, "_aa"):
+            if type(self._x).__name__ == "AlgebraicReal":
+                self._aa = (self._x, [_Fraction(c) for c in self._x.minpoly().list()])
+                return self._aa
             if hasattr(self._x, "_s"):
                 if len(self._x._s) > _CF_MAX_EXPR_CHARS:
                     raise NotImplementedError("the continued fraction of an expression of more than %d characters" % _CF_MAX_EXPR_CHARS)

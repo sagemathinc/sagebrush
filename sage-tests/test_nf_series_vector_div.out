@@ -1,0 +1,313 @@
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (t^-1, 2*t^-1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (1 + O(t^2), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (t^-1, 2*t^-1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (1 + O(t^2), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (t^-1, 2*t^-1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (1 + O(t^2), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (t^-1, 2*t^-1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Rational Field True
+2 | (1/2, 1) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (1 + O(t^2), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Rational Field True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (t^-1, 2*t^-1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (1 + O(t^2), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (t^-1, 2*t^-1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20), 2 - 2*t + 2*t^2 - 2*t^3 + 2*t^4 - 2*t^5 + 2*t^6 - 2*t^7 + 2*t^8 - 2*t^9 + 2*t^10 - 2*t^11 + 2*t^12 - 2*t^13 + 2*t^14 - 2*t^15 + 2*t^16 - 2*t^17 + 2*t^18 - 2*t^19 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (1 - t^2 + t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + O(t^20), 2 - 2*t^2 + 2*t^4 - 2*t^6 + 2*t^8 - 2*t^10 + 2*t^12 - 2*t^14 + 2*t^16 - 2*t^18 + O(t^20)) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2, 1) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t | (1 + O(t^2), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | (t - t^2 + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+2 | (1/2*t + O(t^3), 0) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | (1 + 6*t + t^2 + 6*t^3 + t^4 + 6*t^5 + t^6 + 6*t^7 + t^8 + 6*t^9 + t^10 + 6*t^11 + t^12 + 6*t^13 + t^14 + 6*t^15 + t^16 + 6*t^17 + t^18 + 6*t^19 + O(t^20), 2 + 5*t + 2*t^2 + 5*t^3 + 2*t^4 + 5*t^5 + 2*t^6 + 5*t^7 + 2*t^8 + 5*t^9 + 2*t^10 + 5*t^11 + 2*t^12 + 5*t^13 + 2*t^14 + 5*t^15 + 2*t^16 + 5*t^17 + 2*t^18 + 5*t^19 + O(t^20)) | Laurent Series Ring in t over Finite Field of size 7 True
+t^2 + 1 | (1 + 6*t^2 + t^4 + 6*t^6 + t^8 + 6*t^10 + t^12 + 6*t^14 + t^16 + 6*t^18 + O(t^20), 2 + 5*t^2 + 2*t^4 + 5*t^6 + 2*t^8 + 5*t^10 + 2*t^12 + 5*t^14 + 2*t^16 + 5*t^18 + O(t^20)) | Laurent Series Ring in t over Finite Field of size 7 True
+2 | (4, 1) | Laurent Series Ring in t over Finite Field of size 7 True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | (t + 6*t^2 + O(t^3), 0) | Laurent Series Ring in t over Finite Field of size 7 True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Finite Field of size 7 True
+2 | (4*t + O(t^3), 0) | Laurent Series Ring in t over Finite Field of size 7 True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | (1 + 6*t + t^2 + 6*t^3 + t^4 + 6*t^5 + t^6 + 6*t^7 + t^8 + 6*t^9 + t^10 + 6*t^11 + t^12 + 6*t^13 + t^14 + 6*t^15 + t^16 + 6*t^17 + t^18 + 6*t^19 + O(t^20), 2 + 5*t + 2*t^2 + 5*t^3 + 2*t^4 + 5*t^5 + 2*t^6 + 5*t^7 + 2*t^8 + 5*t^9 + 2*t^10 + 5*t^11 + 2*t^12 + 5*t^13 + 2*t^14 + 5*t^15 + 2*t^16 + 5*t^17 + 2*t^18 + 5*t^19 + O(t^20)) | Laurent Series Ring in t over Finite Field of size 7 True
+t^2 + 1 | (1 + 6*t^2 + t^4 + 6*t^6 + t^8 + 6*t^10 + t^12 + 6*t^14 + t^16 + 6*t^18 + O(t^20), 2 + 5*t^2 + 2*t^4 + 5*t^6 + 2*t^8 + 5*t^10 + 2*t^12 + 5*t^14 + 2*t^16 + 5*t^18 + O(t^20)) | Laurent Series Ring in t over Finite Field of size 7 True
+2 | (4, 1) | Laurent Series Ring in t over Finite Field of size 7 True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | (t + 6*t^2 + O(t^3), 0) | Laurent Series Ring in t over Finite Field of size 7 True
+t^2 + 1 | (t + O(t^3), 0) | Laurent Series Ring in t over Finite Field of size 7 True
+2 | (4*t + O(t^3), 0) | Laurent Series Ring in t over Finite Field of size 7 True
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+t | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+t + 1 | TypeError
+t^2 + 1 | TypeError
+2 | TypeError
+0 | ZeroDivisionError
+(1 + O(t^20), 2 + O(t^20))

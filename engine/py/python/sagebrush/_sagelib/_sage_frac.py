@@ -219,6 +219,90 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+def _no_map(o, R):
+    """Whether o, a series, a polynomial or a fraction, has no canonical map
+    into Frac(R) though R(o) converts it: another variable (R(o) renames it),
+    or another characteristic, also a scalar's (GF(7)(3), a rational over
+    QQbar).  An element of R's base ring has one."""
+    if type(o).__name__ == "Series":
+        # (the series' own ring decides: a fraction in its variable expands)
+        return True
+    fraction = isinstance(o, FractionFieldElement)
+    if isinstance(o, (int, _F)):
+        return False
+    if not fraction and not type(o).__name__.startswith(("Polynomial", "MPolynomial")):
+        try:
+            q = R.base_ring().characteristic()
+            if isinstance(o, float) or hasattr(o, "_op"):
+                # (no floats and no symbolic expressions in characteristic p)
+                return q != 0
+            k = o.parent()
+            p = 1 if q == 0 or k is _sa().ZZ or k is R.base_ring() else k.characteristic()
+        except (AttributeError, TypeError, ValueError):
+            return False
+        return p == 0 or p > 1 and p % q != 0
+    try:
+        P = o._num.parent() if fraction else o.parent()
+        if P is R:
+            return False
+        while P.variable_name() != R.variable_name():
+            # (1/x of Frac(ZZ[x]) or Frac(QQ[x]) maps into Frac(QQ[x][y]): by the
+            # coefficient ring, or the ring that is the fraction field of)
+            if o.parent() == R.base_ring():
+                return False
+            R = R.base_ring()
+            R = R.ring() if type(R).__name__ == "_FractionField" else R
+            if R is _sa().SR:
+                # (X of QQ[X, Y] is a symbol there: X*(1/t) = X/t; SR[u] and characteristic p have no map to SR)
+                return P.characteristic() != 0 or P.base_ring() is R
+            if not type(R).__name__.startswith(("PolynomialRing", "_TowerRing")):
+                return True
+        k = P.base_ring()
+        p, q = k.characteristic(), R.base_ring().characteristic()
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return q != 0 and k is not _sa().ZZ and (p == 0 or p % q != 0)
+
+
+def _times_vector(f, v):
+    """f*v entry by entry for a fraction f and v, a vector over ZZ, QQ, GF(q),
+    Z/n or a number field, over a fraction field (v was read as a polynomial's coefficients); NotImplemented
+    over RR, CC, ..., since there are no fractions over them here.
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); v = vector(GF(5), [1, 7])
+        sage: (1/x)*v, v*(1/x), v/x
+        ((1/x, 2/x), (1/x, 2/x), (1/x, 2/x))
+        sage: (1/ZZ['t'].gen())*v
+        (1/t, 2/t)
+    """
+    import _sage_ffmat, sage_all
+    B, R = v.base_ring(), f._num.parent()
+    if B is _sa().SR and not R.characteristic():
+        from _sage_matrix import _sr_operand, _symbolic_entry
+        if _sr_operand(v):
+            # (over SR, as Sage; a vector of polynomials says SR too, and goes on entry by entry)
+            return _symbolic_entry(f) * v
+    if B is _sa().SR or _sage_ffmat._inexact_parent_of(B):
+        return NotImplemented
+    k, lift = R.base_ring(), None
+    if B is _sa().ZZ or B is k:
+        pass
+    elif B.is_field() and (k is _sa().ZZ or k is _sa().QQ and B.characteristic() == 0):
+        # (1/x over ZZ or QQ, and v over a larger field: over that field)
+        S = lift = sage_all.PolynomialRing(B, R.variable_name())
+        f = FractionFieldElement(S(f._num), S(f._den))
+    elif not isinstance(f*B(1), type(f)):
+        return NotImplemented
+    from _sage_vectors import ring_vector
+    z = f - f
+    if lift is not None:
+        # (as constant polynomials: an element of a relative extension meets no fraction itself)
+        return ring_vector([f*lift(a) for a in v], z.parent())
+    return ring_vector([f*a for a in v], (z + B(0) if B is not _sa().ZZ and B is not _sa().QQ else z).parent())
+
+
 def _tower(x):
     """Whether x is made of polynomials over a polynomial ring (_sage_tower),
     which have their own coercion."""
@@ -406,6 +490,11 @@ def _meet_quotient(a, b):
     return a, Q(_over(b, Q._R) if S is not None else Q._R(C(b)))
 
 
+def _relative_base(k):
+    """The field a relative extension k is over, else None."""
+    return k.base_field() if type(k).__name__ == "NumberField_relative" else None
+
+
 def _foreign_nf_operand(o, R):
     """Whether o is another number field's element, or something nonzero over
     one (a zero series or polynomial converts, as on master), while R is over
@@ -424,7 +513,9 @@ def _foreign_nf_operand(o, R):
     if _sage_nf._is_container(o):
         return True
     if isinstance(o, _sage_nf.NumberFieldElement):
-        return o._K is not k
+        return o._K is not k and o._K is not _relative_base(k)
+    if type(o).__name__ in ("_RelativeElement", "_TowerElement"):
+        return o.parent() is not k
     try:
         kb = o.parent().base_ring()
     except Exception:
@@ -600,9 +691,15 @@ class FractionFieldElement:
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
     def _coerce(self, o):
+        R = self._num.parent()
+        if _no_map(o, R):
+            # (Frac(QQ[t]) and QQ[u] have no common parent, as Sage: u was
+            # renamed to t)
+            if isinstance(o, FractionFieldElement) and not _no_map(self, o._num.parent()):
+                return o  # (self is the one that maps: 1/x + 1/y in Frac(QQ[x][y]))
+            return None
         if isinstance(o, FractionFieldElement):
             return o
-        R = self._num.parent()
         from _sage_poly import Polynomial, QQ
         if _over_zz(R) and isinstance(o, Polynomial) and o._ring._base is QQ:
             # a polynomial over QQ: the sum is in Frac(QQ[x]), as Sage
@@ -611,7 +708,11 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
+        if (_foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str))
+                or type(o).__name__ in ("FFVector", "Matrix") or getattr(o, "_is_ffmatrix", False)
+                or (type(o).__name__ == "IntegerMod_int" and R.characteristic() == 0)):
+            # (nor a sequence or a vector, whose entries R(o) takes for coefficients,
+            # nor a residue, which R(o) lifts to an integer)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -642,12 +743,16 @@ class FractionFieldElement:
         return (-self) + o
 
     def __mul__(self, o):
+        if type(o).__name__ in ("FFVector", "Vector"):
+            return _times_vector(self, o)
         self, o = _pair(self, o, "*")
         if o is None:
             return NotImplemented
         return FractionFieldElement(self._num * o._num, self._den * o._den)
 
     def __rmul__(self, o):
+        if type(o).__name__ in ("FFVector", "Vector"):
+            return _times_vector(self, o)
         self, o = _pair(self, o, "*", True)
         return self.__mul__(o)
 
@@ -678,7 +783,7 @@ class FractionFieldElement:
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         x = o
-        if isinstance(o, QuotientElement):
+        if isinstance(o, QuotientElement) and type(o).__name__ not in ("_RelativeElement", "_TowerElement"):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
@@ -1779,6 +1884,8 @@ class QuotientElement:
         return self._divide(o, True)
 
     def __eq__(self, o):
+        if isinstance(o, FractionFieldElement) and type(self).__name__ in ("_RelativeElement", "_TowerElement"):
+            return o == self  # (an element r of a relative extension L is one of Frac(L[t]): r/1 == r)
         x = o
         self, o = _pair(self, o, "==")
         if o is None:

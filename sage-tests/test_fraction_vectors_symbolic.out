@@ -1,0 +1,100 @@
+ZZ f + s -> (t0 + 1/x, x + 1) | Vector space of dimension 2 over Symbolic Ring
+ZZ s + f -> (t0 + 1/x, x + 1) | Vector space of dimension 2 over Symbolic Ring
+ZZ f - n -> (1/x - 1, x - 2) | Vector space of dimension 2 over Symbolic Ring
+ZZ n - f -> (-1/x + 1, -x + 2) | Vector space of dimension 2 over Symbolic Ring
+ZZ f*s -> x + t0/x | Symbolic Ring
+ZZ s*f -> x + t0/x | Symbolic Ring
+ZZ dot -> x + t0/x | Symbolic Ring
+ZZ each -> (t0/x, x) | Vector space of dimension 2 over Symbolic Ring
+ZZ f*t0 -> (t0/x, t0*x) | Vector space of dimension 2 over Symbolic Ring
+ZZ t0*f -> (t0/x, t0*x) | Vector space of dimension 2 over Symbolic Ring
+ZZ f/t0 -> (1/(t0*x), x/t0) | Vector space of dimension 2 over Symbolic Ring
+ZZ f*pi -> (pi/x, pi*x) | Vector space of dimension 2 over Symbolic Ring
+ZZ f*SR(2) -> (2/x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+ZZ f/SR(0) -> ZeroDivisionError
+ZZ f + s of 3 -> TypeError
+ZZ M*f -> (x + t0/x, x + 1/x) | Vector space of dimension 2 over Symbolic Ring
+ZZ f*M -> (x + t0/x, x + 1/x) | Vector space of dimension 2 over Symbolic Ring
+QQ f + s -> (t0 + 1/x, 2) | Vector space of dimension 2 over Symbolic Ring
+QQ s + f -> (t0 + 1/x, 2) | Vector space of dimension 2 over Symbolic Ring
+QQ f - n -> (1/x - 1, -1) | Vector space of dimension 2 over Symbolic Ring
+QQ n - f -> (-1/x + 1, 1) | Vector space of dimension 2 over Symbolic Ring
+QQ f*s -> t0/x + 1 | Symbolic Ring
+QQ s*f -> t0/x + 1 | Symbolic Ring
+QQ dot -> t0/x + 1 | Symbolic Ring
+QQ each -> (t0/x, 1) | Vector space of dimension 2 over Symbolic Ring
+QQ f*t0 -> (t0/x, t0) | Vector space of dimension 2 over Symbolic Ring
+QQ t0*f -> (t0/x, t0) | Vector space of dimension 2 over Symbolic Ring
+QQ f/t0 -> (1/(t0*x), 1/t0) | Vector space of dimension 2 over Symbolic Ring
+QQ f*pi -> (pi/x, pi) | Vector space of dimension 2 over Symbolic Ring
+QQ f*SR(2) -> (2/x, 2) | Vector space of dimension 2 over Symbolic Ring
+QQ f/SR(0) -> ZeroDivisionError
+QQ f + s of 3 -> TypeError
+QQ M*f -> (t0/x + 1, 1/x + 1) | Vector space of dimension 2 over Symbolic Ring
+QQ f*M -> (t0/x + 1, 1/x + 1) | Vector space of dimension 2 over Symbolic Ring
+Frac f + s -> (t0 + x, 2) | Vector space of dimension 2 over Symbolic Ring
+Frac s + f -> (t0 + x, 2) | Vector space of dimension 2 over Symbolic Ring
+Frac f - n -> (x - 1, -1) | Vector space of dimension 2 over Symbolic Ring
+Frac n - f -> (-x + 1, 1) | Vector space of dimension 2 over Symbolic Ring
+Frac f*s -> t0*x + 1 | Symbolic Ring
+Frac s*f -> t0*x + 1 | Symbolic Ring
+Frac dot -> t0*x + 1 | Symbolic Ring
+Frac each -> (t0*x, 1) | Vector space of dimension 2 over Symbolic Ring
+Frac f*t0 -> (t0*x, t0) | Vector space of dimension 2 over Symbolic Ring
+Frac t0*f -> (t0*x, t0) | Vector space of dimension 2 over Symbolic Ring
+Frac f/t0 -> (x/t0, 1/t0) | Vector space of dimension 2 over Symbolic Ring
+Frac f*pi -> (pi*x, pi) | Vector space of dimension 2 over Symbolic Ring
+Frac f*SR(2) -> (2*x, 2) | Vector space of dimension 2 over Symbolic Ring
+Frac f/SR(0) -> ZeroDivisionError
+Frac f + s of 3 -> TypeError
+Frac M*f -> (t0*x + 1, x + 1) | Vector space of dimension 2 over Symbolic Ring
+Frac f*M -> (t0*x + 1, x + 1) | Vector space of dimension 2 over Symbolic Ring
+GF(5) f + s -> TypeError
+GF(5) s + f -> TypeError
+GF(5) f - n -> TypeError
+GF(5) n - f -> TypeError
+GF(5) f*s -> TypeError
+GF(5) s*f -> TypeError
+GF(5) dot -> TypeError
+GF(5) each -> TypeError
+GF(5) f*t0 -> TypeError
+GF(5) t0*f -> TypeError
+GF(5) f/t0 -> TypeError
+GF(5) f*pi -> TypeError
+GF(5) f*SR(2) -> TypeError
+GF(5) f/SR(0) -> TypeError
+GF(5) f + s of 3 -> TypeError
+GF(5) M*f -> TypeError
+GF(5) f*M -> TypeError
+n*1/X -> (1/x, 2/x) | Vector space of dimension 2 over Symbolic Ring
+1/X*n -> (1/x, 2/x) | Vector space of dimension 2 over Symbolic Ring
+s/1/X -> (t0*x, x) | Vector space of dimension 2 over Symbolic Ring
+n*1/Y -> (1/x, 2/x) | Vector space of dimension 2 over Symbolic Ring
+1/Y*n -> (1/x, 2/x) | Vector space of dimension 2 over Symbolic Ring
+s/1/Y -> (t0*x, x) | Vector space of dimension 2 over Symbolic Ring
+n*Y/1 -> (x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+Y/1*n -> (x, 2*x) | Vector space of dimension 2 over Symbolic Ring
+s/Y/1 -> (t0/x, 1/x) | Vector space of dimension 2 over Symbolic Ring
+n*GF(5) -> TypeError
+GF(5)*n -> TypeError
+s/GF(5) -> TypeError
+series -> TypeError
+cross -> (1, 2*t0 - 3/x, -t0 + 1/x) | Vector space of dimension 3 over Symbolic Ring
+cross -> (-1, -2*t0 + 3/x, t0 - 1/x) | Vector space of dimension 3 over Symbolic Ring
+dot, sizes -> ArithmeticError
+t (t + 1, 1) t + 1 1 4
+t (t + 1, 1) t + 1 1 4
+t (t^3 - t^2 - t + 1, t^2 - 2*t + 1) t^3 - t^2 - t + 1 1 16
+t (t + 1, 1) t + 1 1 4
+z (z + 1, 1) z + 1 1 4
+z (z + 1, 1) z + 1 1 4
+z (z^3 - z^2 - z + 1, z^2 - 2*z + 1) z^3 - z^2 - z + 1 1 16
+z (z + 1, 1) z + 1 1 4
+u TypeError
+u TypeError
+u TypeError
+u TypeError
+0 (1, 0) 1 1 1
+0 (1, 0) 1 1 1
+0 (t^2, 0) t^2 1 9
+0 (1, 0) 1 1 1

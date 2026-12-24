@@ -1186,7 +1186,7 @@ def _solve_full(f, *args, **kw):
 
 
 def _taylor_beyond(f, points, n):
-    """f's Taylor polynomial at infinity (one variable, in powers of 1/x), or
+    """f's Taylor polynomial at infinity (in powers of 1/x), or
     in several variables, to total degree n: with x = a + t*x' and so on, the
     polynomial in t to order n, at t = 1."""
     taken = set(f._names())
@@ -1199,15 +1199,14 @@ def _taylor_beyond(f, points, n):
     infinite = [_E._INFINITIES.get(repr(a)) for _, a in points]
     if len({v for v, _ in points}) != len(points):
         raise ValueError("taylor: a variable is given twice")
-    if len(points) == 1:
-        sign = infinite[0]
-        if sign not in (1, -1):
-            raise NotImplementedError("taylor at an unsigned infinity is not available in sagebrush yet")
-        # (t = 1/x or -1/x goes to 0 from the right)
-        x = Expression(_sym_s(points[0][0]))
-        return f.subs({x: sign / t}).taylor(t, 0, n).subs({t: sign / x})
-    if any(i is not None for i in infinite):
-        raise NotImplementedError("taylor in several variables at infinity is not available in sagebrush yet")
+    for (v, a), sign in zip(points, infinite):
+        if sign is not None:
+            if sign not in (1, -1):
+                raise NotImplementedError("taylor at an unsigned infinity is not available in sagebrush yet")
+            # (t = 1/x or -1/x goes to 0 from the right)
+            x = Expression(_sym_s(v))
+            ps = [(tn, _E._expr(0)) if w == v else (w, b) for w, b in points]
+            return f.subs({x: sign / t}).taylor(*ps, n).subs({t: sign / x})
     xs = [(Expression(_sym_s(v)), a) for v, a in points]
     g = f.subs({x: a + t * x for x, a in xs}).taylor(t, 0, n).subs({t: 1})
     return g.subs({x: x - a for x, a in xs if not a.is_trivial_zero()})

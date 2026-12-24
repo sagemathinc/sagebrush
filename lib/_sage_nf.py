@@ -1737,6 +1737,13 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+def _not_scalar(x):
+    """Whether x is a sequence, matrix or polynomial: K(x) may convert it,
+    but arithmetic and == do not."""
+    return (isinstance(x, (list, tuple, dict, str)) or type(x).__name__ in ("Matrix", "FractionFieldElement", "MPolynomial")
+            or getattr(x, "_is_ffmatrix", False))
+
+
 _NO_BASE = object()
 
 
@@ -1993,6 +2000,12 @@ class NumberFieldElement(_RationalValue):
             if other.degree() > 0:
                 return False
             other = other[0]
+        elif _is_nf_polynomial(other):
+            # (a constant, also from b*QQ['t'](3), is its value)
+            return other.degree() <= 0 and other.base_ring() == self._K and self == other[0]
+        elif type(other).__name__ == "FractionFieldElement" and _is_nf_polynomial(other._num):
+            # (b*t/t in K(t) is b)
+            return other._den.degree() == 0 and self * other._den[0] == other._num
         if type(other).__name__ == "FractionFieldElement":
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
@@ -2091,6 +2104,8 @@ class NumberFieldElement(_RationalValue):
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_expression(other) or _nf_embedded(self._K) and _is_algebraic(other):
             # (the two meet in SR, AA or QQbar, or nowhere)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if _not_scalar(other):
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
