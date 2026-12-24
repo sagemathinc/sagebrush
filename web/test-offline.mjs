@@ -158,11 +158,20 @@ for (const [what, len] of [["longer", +5], ["shorter", -5]]) {
 await send("Target.createTarget", { url });
 const two = await Promise.all([api({ offline: "fetch", build, items: "all" }, 600000), (async () => { await sleep(500); return api({ offline: "fetch", build, items: ["sage"] }, 600000); })()]);
 ok(two[0].last?.job && two[0].last.job === two[1].last?.job, "D: a second fetch while one runs joins it (one job id): " + JSON.stringify([two[0].last?.job, two[1].last?.job]));
-ok(two[0].last?.done === true && two[0].last.items.length === inv.items.length, "D: download all completes: every item " + JSON.stringify({ done: two[0].last?.done, items: two[0].last?.items?.length, of: inv.items.length, failed: two[0].last?.failed }));
+// Download all covers the visible catalog. Build totals also include
+// hidden modes, which the service worker omits from its inventory.
+const visible = inv.items.filter(it => !it.hidden);
+ok(two[0].last?.done === true && two[0].last.items.length === visible.length && visible.every(it => two[0].last.items.includes(it.id)),
+  "D: download all completes for every visible item: " + JSON.stringify(two[0].last));
 const progress = two[0].got.filter((m) => m.filesDone !== undefined && !m.done && !m.failed);
 ok(progress.length >= 1 && progress.length <= Math.ceil((two[0].got.length + 4) / 1), "D: progress messages were sent (at most 4 a second)");
 st = (await api({ offline: "status", build }, 10000)).last;
-ok(st.present.length === inv.totals.files && st.verified.length >= inv.totals.files, `B: after download all, every LAZY file is present and verified: ${st.present.length}/${inv.totals.files}` + (st.present.length < inv.totals.files ? ` (not present: ${JSON.stringify((await (await fetch(`http://127.0.0.1:${port}/offline-inventory.json`)).json()).lazy?.filter?.((p) => !st.present.includes(p)) ?? "(no list)")})` : ""));
+const hidden = new Set(inv.items.filter(it => it.hidden).flatMap(it => itemUrls(it.id)));
+const wanted = LAZYU.filter(u => !hidden.has(u)).map(u => u.slice(1).split("?")[0]);
+const missing = wanted.filter(p => !st.present.includes(p) || !st.verified.includes(p));
+ok(st.present.length === wanted.length && !missing.length, "B: every visible lazy file present and verified, missing: " + JSON.stringify(missing));
+const jit = pathsOf("mod-jit");
+ok(jit.length === 1 && itemUrls("modules").includes(jit[0]) && st.verified.includes(jit[0].slice(1)), "JIT compiler verified with Other Python modules");
 ok(st.present.includes("sagebrush-plotly.js"), "Plotly: explicit download all fetches the lazy renderer");
 
 // (the MyST documents item, the coordinator's ruling (a): download all fetched the renderer; removing the item removes
