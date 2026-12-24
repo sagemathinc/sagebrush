@@ -1,552 +1,463 @@
-"""merge() of two data frames (design/rill.md §4), in rill-more: imported at its first call.  What it returns,
-prints and refuses is R 4.5.3's (rill-tests/df/test_12.R), not its source; its whole peak is reserved before
-anything is built (§8.5), in two steps: the rows' keys, then the result, once its size is known.
+"""merge() of two data frames, in rill-more: imported at its first call.  What it returns and refuses is R 4.5.3's as
+black-box output shows it (rill-tests/df/test_12.R, test_76.R, test_84.R) and as the help page (?merge) says.
 
-merge(x, y, by = intersect(names(x), names(y)), by.x = by, by.y = by, all = FALSE, all.x = all, all.y = all,
-sort = TRUE, suffixes = c(".x", ".y")), as merge.data.frame:
+- Keys.  One key column is matched as match() matches it (?merge); several are matched as one text per row, their
+  as.character() texts joined by a carriage return.  Where that text would match rows whose values differ (0.1 + 0.2
+  and 0.3, NA and "NA", a return inside a string) merge() is refused.
+- Rows.  Matched rows go by their key's first appearance in x, for each row of x its rows of y; then x's unmatched
+  rows (all.x), then y's (all.y).  Rows of one key, and the unmatched rows, keep their own order: ?merge promises
+  none, and R 4.5.3's differs from 9 rows on (design/rill.md section 14).  sort = TRUE then sorts stably: by the
+  result's key columns when unmatched rows were added, else by what was matched (a factor's labels, several keys'
+  joined text).
+- Columns.  The keys from x (y's unmatched ones added as rbind() adds rows), the rest of x, the rest of y.
 
-- by, by.x and by.y name the key columns (names, positions, or a logical per column).  A row of x and a row of y
-  match when their keys are equal: numbers (and logicals) by value, strings exactly; NA matches NA and NaN NaN.
-  With several keys R matches their values joined as text instead: numbers that print alike match, a missing
-  string matches "NA", and a carriage return inside a key can match across keys.  Rill never copies those false
-  matches: it refuses where R's text would match otherwise.
-  With no key columns, every row of x is paired with every row of y, x's varying fastest.
-- the result has a row per matching pair, each row of x with its matches in y's order; with all.x, then each row of x
-  without a match (y's columns NA); with all.y, then each row of y without one (x's columns NA, the keys y's).
-  sort = TRUE orders the rows by the keys, the first key first (numbers by value, strings by R's collation, NA
-  and NaN last, as equals), keeping that order among equal keys.  (R leaves the order of sort = FALSE unspecified; Rill's is
-  the one above.)
-- its columns: the keys (named by.x), x's other columns, then y's; a name in both x's and y's other columns gets
-  suffixes[1] in x and suffixes[2] in y, and a column of y named as one of the keys gets suffixes[2].  A key column
-  takes y's type where y's rows without a match make it wider (an integer key with a double one, as c()).
+Refused: other classes than data.frame, no key columns with no rows (R gives a matrix), a key column given twice, a
+column without a name, a factor with NA as a level as a key."""
 
-A factor key matches by its labels and is x's factor in the result (_refactored); a Date key alone matches and sorts by
-its days.
-
-Refused: a time difference as a key, a Date beside another key, a key that is a number in one
-data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position, incomparables,
-no.dups = FALSE, names left duplicated after the suffixes, and data frames with a repeated column name.
-
-Memory: the plan (names, key positions, the result's names) is reserved a column at a time before it is built, and
-its bytes join the two later reservations; the result's reservation counts its automatic row names and each row's
-pair of indices even without output columns.
-"""
-
+import collections
+import contextlib
 import itertools
-import math
 
-from . import mem
-from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
+from . import collate, mem
+from .dates import text_of
+from .dfbind import _Column
+from .dfops import CARRIED
+from .eval import NotSupported, RError, method_call, plain_error
+from .factors import is_factor, labels_of, levels_of
+from .frames import (_auto_rows, _column_ok, _flag, _is_date_column, _is_time_column, _take, class_last, is_df, make_df,
+                     make_unique, nrow_of, unique_bytes)
+from .values import NULL, RList, RVector
+from .vecops import _both_labels, _common, _incomparable_keys, _key
 
-_RANK = {"logical": 0, "integer": 1, "double": 2}
-# a name's bytes per character (UCS-4, the widest storage of a string)
-NAME_CHAR_BYTES = 4
-# (a row's key while the rows are matched: its tuple and its entry in y's table of keys, beyond the key values
-# themselves, at most a double each; measured on the CLI's engine and CPython's tracemalloc, and pinned in
-# test/rill.test.ts)
-KEY_ROW_BYTES = 160
-# (a column while merge() is planned: its name in copies and sets, its position in lists and sets, its suffixed name;
-# then its column object in the result.  Measured under CPython's tracemalloc at about 250 bytes, with 5,000 key
-# columns a side, and pinned in test/rill.test.ts)
-PLAN_COL_BYTES = 320
-# (a result row while it is ordered: its pair of row indices and its sort key's tuple, beyond the key values)
-PAIR_BYTES = 128
-# (a distinct string's entry in the table of its collation key, beyond the key itself)
-MADE_KEY_BYTES = 64
+# (the position that stands for the row names among a frame's columns, and the name of their column in the result:
+# "the name "row.names" or the number 0 specifies the row names", "an extra character column called Row.names", ?merge)
+_ROWS = -1
+_ROW_NAMES = "Row.names"
+_NUMBERS = ("logical", "integer", "double")
 
 
-def _factors():
-    from . import factors
-    return factors
+def _frame(v):
+    if not (isinstance(v, RList) and is_df(v)) or list(v.attrs["class"].data) != ["data.frame"]:
+        raise NotSupported("merge() of anything but two plain data frames")
+    if set(v.attrs) - {"names", "class", "row.names", *CARRIED}:
+        raise NotSupported("merge() of a data frame with other attributes")
+    if any(not _column_ok(c) and not _is_time_column(c) for c in v.data):
+        raise NotSupported("merge() of a data frame with a column of this kind")
+    return v
 
 
-def _arg(args, formal, default=MISSING):
-    for name, v in args:
-        if name == formal:
-            return v
-    return default
+# ---------------------------------------------------------------- the arguments
+
+def _not_unique(bad):
+    # (test_87.R edge3-163 to edge3-169)
+    return plain_error("'by' must specify %s" % ("a uniquely valid column" if bad == 1 else "uniquely valid columns"))
 
 
-def _error(message, call, frames):
-    err = RError(message, call)
-    err.frames = frames
-    return err
-
-
-def _flag(v, what, default):
-    if v is MISSING:
-        return default
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
-        return v.data[0]
-    raise NotSupported("merge(%s =) other than TRUE or FALSE" % what)
-
-
-def _fix_by(by, df, which):
-    """The key columns' positions in df."""
-    names = df.attrs["names"].data
-    call = PLAIN
-    frames = ["merge", "merge.data.frame", "fix.by"]
+def _by(by, names):
+    """The positions of the columns by names, _ROWS for the row names (test_12.R merge-error-by*, merge-by-flags).
+    Nothing as long as by is built before by is known to be no longer than names."""
     if by is NULL:
         return []
-    if not isinstance(by, RVector) or (by.attrs and set(by.attrs) != {"names"}):
-        raise NotSupported("merge(by =) of this kind of value")
+    if isinstance(by, RList) and not by.attrs or \
+            isinstance(by, RVector) and by.type in ("complex", "raw") and not by.attrs:
+        # (an empty one too: test_89.R by-empty-of-a-wrong-type)
+        raise plain_error("'by' must specify one or more columns as numbers, names or logical")
+    if not isinstance(by, RVector) or by.attrs and set(by.attrs) != {"names"}:
+        raise NotSupported("merge(by =) of this kind")
+    data = by.data
+    if not len(data) and by.type != "logical":
+        return []
     if by.type == "character":
-        if "row.names" in by.data:
-            raise NotSupported('merge(by = "row.names")')
-        where = {}
-        for j, n in enumerate(names):
-            where[n] = j if n not in where else None
-        at = [None if s is None else where.get(s) for s in by.data]
-        if None in at:
-            raise _error("'by' must specify a uniquely valid column" if at.count(None) == 1 else
-                         "'by' must specify uniquely valid columns", call, frames)
-    elif by.type in ("integer", "double"):
-        if 0 in by.data:
-            raise NotSupported("merge(by = 0), by the row names")
-        if any(e is None or e != e or not 1 <= e <= len(names) for e in by.data):
-            raise _error("'by' must match numbers of columns", call, frames)
-        if any(e != int(e) for e in by.data):
-            # (R truncates a fractional position)
-            raise NotSupported("merge(by =) of a fractional column position")
-        at = [int(e) - 1 for e in by.data]
+        # ("it must correspond uniquely to a named column in the input", ?merge; "row.names" is the row names' and such
+        # a column's: by-row-names-beside-such-a-column)
+        times = collections.Counter(names)
+        times["row.names"] += 1
+        bad = sum(1 for s in data if times.get(s) != 1)
+        if bad:
+            raise _not_unique(bad)
     elif by.type == "logical":
-        if len(by.data) != len(names):
-            raise _error("'by' must match number of columns", call, frames)
-        if any(e is None for e in by.data):
-            raise NotSupported("merge(by =) with NA")
-        at = [j for j, e in enumerate(by.data) if e]
+        if len(data) != len(names):
+            raise plain_error("'by' must match number of columns")
+        bad = sum(1 for e in data if e is None)
+        if bad:
+            raise _not_unique(bad)
+    elif by.type in _NUMBERS:
+        if any(e is not None and (e < 0 or e > len(names)) for e in data):
+            raise plain_error("'by' must match numbers of columns")
+        if any(e is None or e != e for e in data):
+            # (by-missing-number)
+            raise plain_error("missing value where TRUE/FALSE needed")
+        if any(e != int(e) for e in data):
+            raise NotSupported("merge(by =) with a number that isn't whole")
     else:
-        raise NotSupported("merge(by =) of this kind of value")
-    if len(set(at)) != len(at):
-        raise NotSupported("merge(by =) naming a column twice")
-    return at
-
-
-def _check(df):
-    from .frames import _column_ok, _is_time_column
-    names = df.attrs["names"].data
-    if len(set(names)) != len(names):
-        raise NotSupported("merge() of a data frame with a repeated column name")
-    for col in df.data:
-        if not _column_ok(col) and not _is_time_column(col):
-            raise NotSupported("merge() of a data frame with a column of this kind")
-
-
-def _key_kind(v):
-    if _factors().is_factor(v):
-        # (matched and sorted by its labels: _factor_keys)
-        return "string"
-    if has_class(v, "Date"):
-        return "date"
-    if v.attrs and "class" in v.attrs:
-        raise NotSupported("merge() by a key of this kind")
-    if v.type in _RANK:
-        return "number"
-    if v.type == "character":
-        return "string"
-    raise NotSupported("merge() by a key of this kind")
-
-
-def _hashable(e, kind):
-    """A key value as matching compares it: NA and NaN apart, numbers by value."""
-    if e is None:
-        return None
-    if kind == "number" and e != e:
-        return "NaN"
-    if kind == "date":
-        # (two Dates match when they print as the same day: a fraction of a day plays no part, R 4.5.3)
-        if e != e or math.isinf(e):
-            raise NotSupported("merge() by a Date that is NaN or infinite")
-        return math.floor(e)
-    return e
-
-
-def merge(sess, call, args):
-    """merge(x, y, ...): see the module's docstring."""
-    from .frames import is_df
-    x, y = _arg(args, "x"), _arg(args, "y")
-    for v, what in ((x, "x"), (y, "y")):
-        if not is_df(v):
-            raise NotSupported("merge() of %s that isn't a data frame" % what)
-    # (the plan, each made a column at a time: the names, the keys' positions, the result's names; kept while the
-    # rows are matched and the result is made, its bytes joining their reservations)
-    held = (len(x.data) + len(y.data)) * PLAN_COL_BYTES + NAME_CHAR_BYTES * _name_chars(x, y, _arg(args, "suffixes"))
-    with mem.reserve(0, "list", extra_bytes=held):
-        x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
-    all_x, all_y, order = flags
-    if "date" in kinds and len(bx) > 1:
-        raise NotSupported("merge() by several keys, one of them a Date")
-    own = [y.data[j] for j in by_]
-    x, y, factors = _factor_keys(x, y, bx, by_)
-    if bx:
-        pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
-    else:
-        pairs = None
-    if (order and len(bx) > 1 and _by_text(pairs) and pairs[4] > 1 and sess.options.get("scipen", 0)
-            and any(x.data[i].type == "double" or y.data[j].type == "double" for i, j in zip(bx, by_))):
-        # (R writes the numbers of joined keys as as.character does under options(scipen), which Rill's text
-        # doesn't follow yet: refused, never sorted by other text; a result of one row or none has no order)
-        raise NotSupported("merge() sorting several keys with numbers under options(scipen)")
-    # (Dates sort by their values, the fraction of a day included)
-    return _result(x, y, bx, by_, ["number" if k == "date" else k for k in kinds], pairs, order, names, held, factors,
-                   own)
-
-
-def _factor_keys(x, y, bx, by_):
-    """x and y with their factor keys as strings, and for each key whose column of x is a factor (its levels, whether
-    it is ordered, y's column), else None: the result's key is a factor again (_refactored)."""
-    fa = _factors()
-    out, factors = [], [None] * len(bx)
-    for df, at in ((x, bx), (y, by_)):
-        cols = list(df.data)
-        for k, c in enumerate(at):
-            v = df.data[c]
-            if not fa.is_factor(v):
-                continue
-            if None in fa.levels_of(v):
-                raise NotSupported("merge() by a factor with an NA level")
-            if df is x:
-                factors[k] = (list(fa.levels_of(v)), "ordered" in v.attrs["class"].data, y.data[by_[k]])
-            cols[c] = RVector("character", list(fa.labels_of(v)))
-        out.append(RList(cols, df.attrs))
-    return out[0], out[1], factors
-
-
-def _refactored(values, factor, rows):
-    """The key column's strings as x's factor.  When rows of y without a match are kept, y's levels that x lacks, used
-    or not, come after x's (of y's strings, those kept, as they come), and it is ordered only if y's isn't an
-    unordered factor (R 4.5.3, rill-tests/merge/)."""
-    fa = _factors()
-    levels, ordered, other = factor
-    if any(a is None for a, _ in rows):
-        if fa.is_factor(other):
-            more = fa.levels_of(other)
-            ordered = ordered and "ordered" in other.attrs["class"].data
+        raise NotSupported("merge(by =) of this kind")
+    # (more than the columns and the row names: one of them twice)
+    if len(data) <= len(names) + 1:
+        if by.type == "character":
+            at = {s: j for j, s in enumerate(names)}
+            out = [at.get(s, _ROWS) for s in data]
+        elif by.type == "logical":
+            out = [j for j, e in enumerate(data) if e]
         else:
-            more = [other.data[b] for a, b in rows if a is None and other.data[b] is not None]
-        levels = list(dict.fromkeys(itertools.chain(levels, more)))
-    code = {s: k + 1 for k, s in enumerate(levels)}
-    return fa.make([None if e is None else code[e] for e in values], levels, ordered)
+            out = [int(e) - 1 for e in data]
+        if len(set(out)) == len(out):
+            return out
+    raise NotSupported("merge() by a column given twice")
 
 
-def _name_chars(x, y, suffixes):
-    """A bound on the characters of the result's names, counted before any is made: every name with the longer
-    suffix (a suffixed name is new text, kept until the result is made)."""
-    longest = 2
-    if isinstance(suffixes, RVector) and suffixes.type == "character":
-        longest = max([len(e) for e in suffixes.data[:2] if e is not None] + [0])
-    total = 0
-    for df in (x, y):
-        for n in df.attrs["names"].data:
-            total += (len(n) if n is not None else 2) + longest
-    return total
-
-
-def _plan(call, args, x, y):
-    _check(x)
-    _check(y)
-    if _arg(args, "incomparables", NULL) is not NULL:
-        raise NotSupported("merge(incomparables =)")
-    if not _flag(_arg(args, "no.dups"), "no.dups", True):
-        raise NotSupported("merge(no.dups = FALSE)")
-    extra = [n for n, _ in args if n not in ("x", "y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort",
-                                             "suffixes", "no.dups", "incomparables")]
-    if extra:
-        raise NotSupported("merge() with arguments for another method")
-    xnames, ynames = list(x.attrs["names"].data), list(y.attrs["names"].data)
-    by = _arg(args, "by")
-    if by is MISSING:
-        by = RVector("character", [n for n in xnames if n in ynames])
-    by_x, by_y = _arg(args, "by.x", by), _arg(args, "by.y", by)
-    bx, by_ = _fix_by(by_x, x, "x"), _fix_by(by_y, y, "y")
-    if len(bx) != len(by_):
-        raise _error("'by.x' and 'by.y' specify different numbers of columns", Lang(sym("merge.data.frame"), call.args),
-                     ["merge", "merge.data.frame"])
-    every = _flag(_arg(args, "all"), "all", False)
-    all_x = _flag(_arg(args, "all.x"), "all.x", every)
-    all_y = _flag(_arg(args, "all.y"), "all.y", every)
-    order = _flag(_arg(args, "sort"), "sort", True)
-    suffixes = _arg(args, "suffixes")
-    if suffixes is MISSING:
-        suffixes = (".x", ".y")
-    elif (isinstance(suffixes, RVector) and suffixes.type == "character" and len(suffixes.data) == 2
-          and None not in suffixes.data):
-        suffixes = tuple(suffixes.data)
-    else:
+def _suffixes(v):
+    if v is None:
+        return ".x", ".y"
+    if not isinstance(v, RVector) or v.type != "character" or len(v.data) != 2 or None in v.data:
         raise NotSupported("merge(suffixes =) other than two strings")
-    kinds = []
-    for i, j in zip(bx, by_):
-        kx, ky = _key_kind(x.data[i]), _key_kind(y.data[j])
-        if kx != ky:
-            raise NotSupported("merge() by a key that is a number in one data frame and a string in the other")
-        kinds.append(kx)
-    names = _names(xnames, ynames, bx, by_, suffixes)
-    return x, y, bx, by_, kinds, names, (all_x, all_y, order)
+    return tuple(v.data)
 
 
-def _names(xnames, ynames, bx, by_, suffixes):
-    """The result's names: the keys (x's), x's other columns, then y's, suffixed where they clash."""
-    sx, sy = set(bx), set(by_)
-    keys = [xnames[i] for i in bx]
-    xr = [n for i, n in enumerate(xnames) if i not in sx]
-    yr = [n for j, n in enumerate(ynames) if j not in sy]
-    inx, iny = set(xr) | set(keys), set(yr)
-    out = keys + [n + suffixes[0] if n in iny else n for n in xr] + \
-        [n + suffixes[1] if n in inx else n for n in yr]
-    if len(set(out)) != len(out):
-        raise NotSupported("merge() whose result's names stay duplicated after the suffixes")
+def _names(keys, rest_x, rest_y, suffixes, no_dups, unique=True):
+    """The names of the columns of x and of y that aren't keys: those they share with a suffix each; with none shared,
+    y's repeated ones numbered (unique; not without keys); then, with no.dups, the first column of y named as a key
+    with y's suffix (?merge; test_12.R merge-by-xy; test_89.R repeated-names-in-y, suffixed-name-is-a-key)."""
+    shared = set(rest_x) & set(rest_y)
+    if shared:
+        rest_x = [s + suffixes[0] if s in shared else s for s in rest_x]
+        rest_y = [s + suffixes[1] if s in shared else s for s in rest_y]
+    elif unique:
+        rest_y = make_unique(rest_y)
+    if no_dups:
+        # (the first of that name alone: suffixed-name-is-a-key)
+        first = {s: j for j, s in reversed(list(enumerate(rest_y)))}
+        rest_y = list(rest_y)
+        for j in {first[k] for k in keys if k in first}:
+            rest_y[j] += suffixes[1]
+    return rest_x, rest_y
+
+
+# (what merge() holds for each column of x and of y beside its values: its positions, its name in the sets of names, its
+# vectors.  240 bytes, measured with 5,000 key columns a side: test/rill.test.ts, merge() holds no more than it reserves)
+_PLAN_BYTES = 512
+
+
+def _new_names(keys, rest_x, rest_y, suffixes, no_dups):
+    """A reservation for the text of the names that _names() makes, counted before one is made."""
+    shared, lengths = set(rest_x) & set(rest_y), {len(k) for k in keys} if no_dups else ()
+    n, total, last = 0, 0, len(suffixes[1])
+    for s in rest_x:
+        if s in shared:
+            n, total = n + 1, total + len(s) + len(suffixes[0])
+    for s in rest_y:
+        size = len(s)
+        if s in shared:
+            size += last
+            n, total = n + 1, total + size
+        # (one as long as a key may be that key's name, and get the suffix once more)
+        if size in lengths:
+            n, total = n + 1, total + size + last
+    numbered = 0
+    if not shared and len(set(rest_y)) < len(rest_y):
+        longest = max(map(len, rest_y))
+        # (a numbered name can be a key's too)
+        numbered = unique_bytes(len(rest_y), longest) + (4 * (longest + last + 8) * len(rest_y) if no_dups else 0)
+    wide = 1 if all(s.isascii() for s in itertools.chain(rest_x, rest_y, suffixes)) else 4
+    return mem.reserve(0, "character", (2 * n, "character"), extra_bytes=wide * total + numbered)
+
+
+# (the copies of a repeated name's text that the warning makes: quoted, joined, in the message and in the condition)
+_WARNING_COPIES = 6
+
+
+def _warn_repeated(sess, names):
+    """R's warning about names given again: each one after its first is listed, v, v for a name given three times
+    (repeated-names-warning-*)."""
+    seen, twice = set(), []
+    for s in names:
+        if s in seen:
+            twice.append(s)
+        seen.add(s)
+    if not twice:
+        return
+    # (the quotes make every text 2 bytes a character at least)
+    wide = 2 if all(s.isascii() for s in twice) else 4
+    with mem.reserve(0, "character", (2 * len(twice), "character"),
+                     extra_bytes=_WARNING_COPIES * wide * sum(len(s) + 4 for s in twice)):
+        quoted = ", ".join("\u2018%s\u2019" % s for s in twice)
+        sess.warn("column name%s %s duplicated in the result" % (("s", quoted + " are") if len(twice) > 1 else
+                                                                 ("", quoted + " is")), None, caller=False)
+
+
+# ---------------------------------------------------------------- matching
+
+def _column(df, j):
+    if j == _ROWS:
+        return RVector("character", [str(r) for r in df.attrs["row.names"].data])
+    c = df.data[j]
+    if c.attrs and "names" in c.attrs:
+        c = RVector(c.type, c.data, {k: a for k, a in c.attrs.items() if k != "names"} or None)
+    return c
+
+
+def _one_key(a, b, inc):
+    """What the rows of x and of y are matched by with one key column, None for a value that can't be matched."""
+    if any(_is_time_column(c) and not _is_date_column(c) for c in (a, b)):
+        raise NotSupported("merge() by a time difference")
+    p, q = _both_labels(a, b)
+    t, ps, qs = _common(p, q)
+    keys = [[_key(e, t) for e in v] for v in (ps, qs)]
+    for v, ks in zip((p, q), keys):
+        # (match("0.3", c(0.1 + 0.2, 0.3)) finds the first alone: which row of the other R takes then isn't fitted)
+        if t == "character" and v.type == "double" and len({_key(e, v.type) for e in v.data}) != len(set(ks)):
+            raise NotSupported("merge() of strings and numbers that have the same text")
+    if inc is not None:
+        if not isinstance(inc, RVector) or set(inc.attrs or ()) - {"names"}:
+            raise NotSupported("merge(incomparables =) of this kind")
+        # (as the type of x's key, where match() takes the type both have together: 2.7 is 2 for whole numbers in x and
+        # doubles in y, but not the other way round, incomparables-of-another-type)
+        if p.type == "logical" and t == "integer" and inc.type == "double" and \
+                any(e is not None and e == e and not e.is_integer() for e in inc.data):
+            # (R excludes FALSE too then: incomparables-a-fraction-beside-a-logical-key)
+            raise NotSupported("merge(incomparables =) of a fraction beside logical and integer keys")
+        bad = _incomparable_keys(inc, p.type)
+        out = [_key(e, p.type) in bad for e in p.data]
+        if len(bad) > 1:
+            # (R 4.5.3 still matches some of them, by their order: 5 for c(1L, 5L) on both sides, none for c(5L, 1L);
+            # refused as in match())
+            there = set(keys[1])
+            if any(o and k in there for o, k in zip(out, keys[0])):
+                raise NotSupported("merge() of a value among two or more incomparables")
+        keys[0] = [None if o else k for o, k in zip(out, keys[0])]
+    return keys
+
+
+def _texts(a, b):
+    """Two key columns, among several, as (texts, values) each: as.character() of the type they have together (TRUE
+    beside 1 is "1", test_12.R merge-composite-logical-number), NA as "NA", and the values those texts stand for."""
+    if _is_date_column(a) and _is_date_column(b):
+        # (two Dates match by their day alone, with one key too: test_84.R hold2-78, several-keys-dates-by-day)
+        both = [text_of(c) for c in (a, b)]
+        return [(["NA" if s is None else s for s in v], v) for v in both]
+    if _is_time_column(a) or _is_time_column(b):
+        raise NotSupported("merge() by several columns, one a time difference or a date beside another kind")
+    a, b = (RVector("character", labels_of(c)) if is_factor(c) else c for c in (a, b))
+    if (a.type == "character") != (b.type == "character"):
+        raise NotSupported("merge() by several columns, one with strings in one data frame and numbers in the other")
+    from .base import coerce_elt
+    t, *both = _common(a, b)
+    return [(["NA" if e is None else coerce_elt(e, t, "character") for e in v], [_key(e, t) for e in v]) for v in both]
+
+
+def _joined_texts(parts):
+    """A reservation for the rows' joined texts, their characters counted in the parts' texts."""
+    lists = [side[0] for p in parts for side in p]
+    wide = 1 if all(s.isascii() for v in lists for s in v) else 4
+    return mem.reserve(0, "character", extra_bytes=wide * sum(len(s) + 1 for v in lists for s in v))
+
+
+def _several_keys(parts):
+    """The rows' joined texts, x's and y's; refused where a text of both stands for different values."""
+    keys, values = [], []
+    for side in (0, 1):
+        # (the return: test_12.R merge-composite-cr, where "a\rb", "c" matches "a", "b\rc"; no space: a "a", "b c" isn't
+        # an "a b", "c", several-keys-separator)
+        keys.append(["\r".join(row) for row in zip(*(p[side][0] for p in parts))])
+        values.append(zip(*(p[side][1] for p in parts)))
+    shared, first = set(keys[0]) & set(keys[1]), {}
+    for k, v in itertools.chain(zip(keys[0], values[0]), zip(keys[1], values[1])):
+        if k in shared and first.setdefault(k, v) != v:
+            raise NotSupported("merge() by several columns whose values differ and have the same text")
+    return keys
+
+
+def _matched(kx, ky):
+    """(the matched rows of x in order, their partners in y by key, x's rows without a match, y's)."""
+    there = set(ky)
+    there.discard(None)
+    code = {}
+    for k in kx:
+        if k in there and k not in code:
+            code[k] = len(code) + 1
+    cx, cy = [code.get(k, 0) for k in kx], [code.get(k, 0) for k in ky]
+    ox, oy = (sorted(range(len(c)), key=c.__getitem__) for c in (cx, cy))
+    partners = {}
+    for j in oy:
+        if cy[j]:
+            partners.setdefault(ky[j], []).append(j)
+    return [i for i in ox if cx[i]], partners, [i for i in ox if not cx[i]], [j for j in oy if not cy[j]]
+
+
+# ---------------------------------------------------------------- the result
+
+def _ranks(v):
+    """Each element's place among v's distinct values: strings by R's collation, a factor by its codes, NA and NaN
+    last and alike (test_12.R merge-na-nan-joins, merge-composite-na-nan-next-key)."""
+    values = {e for e in v.data if e is not None and e == e}
+    if v.type == "character":
+        with collate.Sorting(lambda extra: mem.reserve(0, "character", (2 * len(values), "integer"), extra_bytes=extra),
+                             values) as key:
+            place = {}
+            for _, same in itertools.groupby(sorted(((key(s), s) for s in values), key=lambda p: p[0]), lambda p: p[0]):
+                n = len(place)
+                place.update((s, n) for _, s in same)
+    else:
+        place = {e: k for k, e in enumerate(sorted(values))}
+    return [place.get(e, len(place)) for e in v.data]
+
+
+def _of_x(c, rows):
+    """x's column c, no key, at rows, None for a row that only y has: a missing value there, and in a factor with NA
+    among its levels that level, as its own missing values become then (y's stay missing values:
+    test_89.R factor-with-an-na-level)."""
+    out = _take(c, rows)
+    if is_factor(c) and None in rows and None in levels_of(c):
+        code = list(levels_of(c)).index(None) + 1
+        out = RVector(out.type, [code if e is None else e for e in out.data], out.attrs)
     return out
 
 
-def _pairs(x, y, bx, by_, kinds, all_x, all_y, held):
-    """The result's rows as (x's row, y's row) pairs, None where a side has no row: the matches, each row of x with
-    its matches in y's order, then x's rows without one (all.x), then y's (all.y)."""
-    from .frames import nrow_of
+def _same_named(columns, names, rows):
+    """Refuses a column of x whose name an earlier one has, before rows that only y has are added, unless it keeps its
+    type: R's added rows go by the names, and the later column gets the earlier one's type (a 2 beside "p" becomes
+    "2"; same-names-of-two-types).  rows: x's in the result; with none a wider type isn't kept either (-without-rows,
+    -no-row-kept)."""
+    first = {}
+    for c, s in zip(columns, names):
+        d = first.setdefault(s, c)
+        if d is not c and (set(c.attrs or ()) | set(d.attrs or ())) - {"names"} or d.type != c.type and \
+                not (rows and d.type in _NUMBERS and c.type in _NUMBERS and _NUMBERS.index(d.type) < _NUMBERS.index(c.type)):
+            raise NotSupported("merge() adding rows below two columns of one name and of different types")
+
+
+def _bound_rows(sess, a, b):
+    """y's unmatched keys b below the keys a, as rbind() puts them (the first with rows gives the type and class)."""
+    if not len(a.data):
+        return b
+    if is_factor(a) and not is_factor(b) and b.type != "character":
+        raise NotSupported("merge() adding values that aren't strings to a factor")
+    col = _Column(a, [b], len(a.data) + len(b.data))
+    col.put(sess, 0, a)
+    col.put(sess, len(a.data), b)
+    return col.result()
+
+
+def _reservation(rows, x, y, keys):
+    """The result's cells in their widest storage, twice for the keys (put together, then sorted), its row names, and
+    4 integers a row (its row of x and of y, its place in the order, its row name) and one a key (_ranks)."""
+    columns = len(x.data) + len(y.data)
+    levels = sum(len(levels_of(c)) for c in (*x.data, *y.data) if is_factor(c))
+    return mem.reserve(rows * columns, "character", (rows * 2 * keys, "character"), (rows * (4 + keys), "integer"),
+                       (levels, "character"), (2 * columns, "character"))
+
+
+def _cross(x, y, suffixes):
+    """Every row of x beside every row of y, x's running fastest (test_12.R merge-cross)."""
     nx, ny = nrow_of(x), nrow_of(y)
-    k = len(bx)
-    # (each row's key, its values at most a double each, and y's table of them)
-    with mem.reserve(0, "list", (k * (nx + ny), "double"), *([(k * (nx + ny), "character")] if k > 1 else []),
-                     extra_bytes=(nx + ny) * KEY_ROW_BYTES + held):
-        if k > 1:
-            _composite_check(x, y, bx, by_, kinds)
-        ykeys = {}
-        for j in range(ny):
-            key = tuple(_hashable(y.data[c].data[j], kd) for c, kd in zip(by_, kinds))
-            ykeys.setdefault(key, []).append(j)
-        count = 0
-        hit = []
-        for i in range(nx):
-            key = tuple(_hashable(x.data[c].data[i], kd) for c, kd in zip(bx, kinds))
-            m = ykeys.get(key)
-            hit.append(m)
-            count += len(m) if m else 0
-        if all_x:
-            count += sum(1 for m in hit if not m)
-        used = set()
-        for m in hit:
-            if m:
-                used.update(m)
-        if all_y:
-            count += ny - len(used)
-    # (the pairs: built within the result's reservation, once their number is known)
-    return nx, ny, hit, used, count, all_x, all_y
+    if not nx or not ny:
+        raise NotSupported("merge() without key columns of a data frame without rows")
+    n = nx * ny
+    with _new_names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False), _reservation(n, x, y, 0):
+        nms = _names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False, unique=False)
+        xi, yi = list(range(nx)) * ny, [j for j in range(ny) for _ in range(nx)]
+        cols = [_take(c, xi) for c in x.data] + [_take(c, yi) for c in y.data]
+        # (the class before the row names, as without sort: test_86.R holdc-99)
+        return make_df(cols, [*nms[0], *nms[1]], _auto_rows(n))
 
 
-def _composite_check(x, y, bx, by_, kinds):
-    """R matches two or more keys by their values joined as text (as.character, joined by a carriage return), not
-    by the values: numbers that print alike match, a string with a carriage return can match across keys, and a
-    missing string matches "NA".  Rill matches by the values, and refuses where R's text would match otherwise."""
-    for i, j, kd in zip(bx, by_, kinds):
-        cx, cy = x.data[i], y.data[j]
-        if kd == "string":
-            seen_na = seen_text = False
-            for e in itertools.chain(cx.data, cy.data):
-                if e is None:
-                    seen_na = True
-                elif e == "NA":
-                    seen_text = True
-                elif "\r" in e:
-                    raise NotSupported("merge() by several keys, one of them a string with a carriage return")
-            if seen_na and seen_text:
-                raise NotSupported('merge() by several keys, one of them both NA and "NA"')
-            continue
-        text = {}
-        for c in (cx, cy):
-            for e in c.data:
-                if e is None or (c.type == "double" and e != e):
-                    continue
-                # (at 15 significant digits whatever the type: 1000000L meets 1000000 + 2^-32, R 4.5.3)
-                t = "%.15g" % float(e)
-                if text.setdefault(t, e) != e:
-                    raise NotSupported("merge() by several keys, one of them numbers that print alike but differ")
+def merge(sess, call, args):
+    given = dict(args)
+    x, y = _frame(given["x"]), _frame(given["y"])
+    nx, ny = x.attrs["names"].data, y.attrs["names"].data
+    if None in nx or None in ny or "" in nx or "" in ny:
+        # (R names some of the unnamed columns Var.1, Var.2, ... in the result)
+        raise NotSupported("merge() of a data frame with a missing or empty column name")
+    with mem.reserve(len(nx) + len(ny), "list", extra_bytes=_PLAN_BYTES * (len(nx) + len(ny))):
+        return _merged(sess, call, given, x, y, list(nx), list(ny))
 
 
-def _joined_chars(df, at):
-    """A bound on the characters of every row's joined keys, counted without building them: a string's length, a
-    number's widest text (25), NA's and NaN's, and a separator each."""
-    total = 0
-    for c in at:
-        col = df.data[c]
-        if col.type == "character":
-            total += sum(3 if e is None else len(e) for e in col.data)
+def _merged(sess, call, given, x, y, nx, ny):
+    by = given.get("by")
+    if by is None:
+        common = set(ny)
+        by = RVector("character", [s for s in dict.fromkeys(nx) if s in common])
+    # (by.x first, as its error shows: by-x-checked-first-*)
+    bx, by_ = _by(given.get("by.x", by), nx), _by(given.get("by.y", by), ny)
+    if len(bx) != len(by_):
+        err = RError("'by.x' and 'by.y' specify different numbers of columns", method_call(call, "merge.data.frame"))
+        err.frames = ["merge", "merge.data.frame"]
+        raise err
+    every = _flag(given["all"], "merge(all =)") if "all" in given else False
+    all_x, all_y = (_flag(given[k], "merge(%s =)" % k) if k in given else every for k in ("all.x", "all.y"))
+    sort = _flag(given["sort"], "merge(sort =)") if "sort" in given else True
+    no_dups = _flag(given["no.dups"], "merge(no.dups =)") if "no.dups" in given else True
+    suffixes = _suffixes(given.get("suffixes"))
+    if not bx:
+        return _cross(x, y, suffixes)
+    inc = given.get("incomparables", NULL)
+    if inc is not NULL and len(bx) > 1:
+        # (FALSE too: incomparables-false-several-keys)
+        err = RError("'incomparables' is supported only for merging on a single column",
+                     method_call(call, "merge.data.frame"))
+        err.frames = ["merge", "merge.data.frame"]
+        raise err
+    if isinstance(inc, RVector) and inc.type == "logical" and list(inc.data) == [False]:
+        # ("For historical reasons, FALSE is equivalent to NULL", ?match)
+        inc = NULL
+
+    if any(j != _ROWS and is_factor(f.data[j]) and None in levels_of(f.data[j])
+           for f, at in ((x, bx), (y, by_)) for j in at):
+        raise NotSupported("merge() by a factor that has NA as a level")
+    keys = [_ROW_NAMES if j == _ROWS else nx[j] for j in bx]
+    left, right = ([j for j in range(len(names)) if j not in at] for names, at in ((nx, set(bx)), (ny, set(by_))))
+    rest = [nx[j] for j in left], [ny[j] for j in right]
+    with _new_names(keys, *rest, suffixes, no_dups):
+        return _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right,
+                       _names(keys, *rest, suffixes, no_dups))
+
+
+def _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, named):
+    """merge()'s rows and columns, its arguments read: keys at bx and by_, the other columns at left and right."""
+    m, n = nrow_of(x), nrow_of(y)
+    # (the matching's peak: each key column's text and value, the joined texts (their characters: _joined_texts), the
+    # codes, positions and partners, and incomparables' values)
+    extra = sum(mem.text_extra(f.data[j]) for f, at in ((x, bx), (y, by_)) for j in at if j != _ROWS)
+    with mem.reserve((m + n) * len(bx), "character", ((m + n) * len(bx), "character"), (m + n, "character"),
+                     (6 * (m + n), "integer"), (2 * len(inc.data) if isinstance(inc, RVector) else 0, "character"),
+                     extra_bytes=2 * extra), contextlib.ExitStack() as held:
+        xs, ys = [_column(x, j) for j in bx], [_column(y, j) for j in by_]
+        if len(bx) > 1:
+            parts = [_texts(a, b) for a, b in zip(xs, ys)]
+            held.enter_context(_joined_texts(parts))
+            kx, ky = _several_keys(parts)
         else:
-            total += 25 * len(col.data)
-        total += len(col.data)
-    return total
-
-
-def _part(col, e):
-    """A key value's text as R writes it in a joined key (NA, NaN, as.character)."""
-    from .base import coerce_elt
-    if e is None:
-        return "NA"
-    if col.type == "double" and e != e:
-        return "NaN"
-    return coerce_elt(e, col.type, "character")
-
-
-def _joined(df, at, types, row):
-    """A row's keys as R joins several of them to match and sort: each in the type both data frames' keys share
-    (TRUE as 1 beside a number), as as.character writes it (NA, NaN), joined by a carriage return."""
-    from .base import coerce_elt
-    parts = []
-    for c, t in zip(at, types):
-        col = df.data[c]
-        e = col.data[row]
-        if e is None:
-            parts.append("NA")
-        elif col.type == "double" and e != e:
-            parts.append("NaN")
-        else:
-            parts.append(coerce_elt(coerce_elt(e, col.type, t), t, "character"))
-    return "\r".join(parts)
-
-
-def _sort_key(values, kinds, skey, made):
-    """A row's keys as sort = TRUE orders them: numbers by value, strings by R's collation, NA and NaN last and
-    equal, so the next key decides, then the rows' own order (R 4.5.3: x's keys 2, NaN, NA sort 2, NaN, NA; NA,
-    NaN, 1 sort 1, NA, NaN; with a second key, NA and NaN in the first are ordered by the second).
-    A string's collation key is made once (made: by string), however many rows share it."""
-    out = []
-    for e, kd in zip(values, kinds):
-        if e is None:
-            out.append((2,))
-        elif kd == "number" and e != e:
-            out.append((2,))
-        elif kd == "number":
-            out.append((0, e))
-        else:
-            k = made.get(e)
-            if k is None:
-                k = made[e] = skey(e)
-            out.append((0, k))
-    return tuple(out)
-
-
-def _by_text(pairs):
-    """Whether several keys sort by their values joined as text: unless an unmatched row is kept (all.x or all.y
-    and a row without a match), when R sorts by the keys' values; with none, all = TRUE sorts as an inner join."""
-    if pairs is None:
-        return False
-    nx, ny, hit, used, _, all_x, all_y = pairs
-    return not ((all_x and not all(hit)) or (all_y and len(used) < ny))
-
-
-def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors, own):
-    """The merged frame; own: y's key columns as they were given, a factor still one."""
-    from .collate import Sorting
-    from .base import coerce_elt
-    from .frames import _auto_rows, class_last, make_df, nrow_of
-    nx, ny = nrow_of(x), nrow_of(y)
-    if pairs is None:
-        count = nx * ny
-    else:
-        nx, ny, hit, used, count, all_x, all_y = pairs
-    xr = [i for i in range(len(x.data)) if i not in set(bx)]
-    yr = [j for j in range(len(y.data)) if j not in set(by_)]
-    cols = [x.data[i] for i in bx] + [x.data[i] for i in xr] + [y.data[j] for j in yr]
-    k = len(bx)
-    shared = [max(x.data[i].type, y.data[j].type, key=lambda t: _RANK.get(t, 9)) for i, j in zip(bx, by_)]
-    # (the strings sort = TRUE collates, read once to size their keys: a string key's values, or with several keys
-    # each row's keys joined as R joins them)
-    if not order or pairs is None:
-        strings = ()
-    elif k > 1 and _by_text(pairs):
-        # (each part of each row's joined keys, the strings themselves, never joined to be measured: their keys'
-        # bytes bound the joined text's, a header and separators each)
-        strings = (e if col.type == "character" else _part(col, e)
-                   for df, at in ((x, bx), (y, by_)) for c in at for col in (df.data[c],) for e in col.data)
-    else:
-        strings = (s for i, j, kd in zip(bx, by_, kinds) if kd == "string"
-                   for col in (x.data[i], y.data[j]) for s in col.data if s is not None)
-    held += (nx + ny) * KEY_ROW_BYTES if pairs is not None else 0
-    # (a string key's collation keys are made once per distinct string, their table an entry each)
-    if order and pairs is not None and k > 1 and _by_text(pairs):
-        # (each input row's joined keys, a string, and its entry in the table of collation keys)
-        held += (nx + ny) * (mem.ELEMENT_BYTES["character"] + MADE_KEY_BYTES) + NAME_CHAR_BYTES * (
-            _joined_chars(x, bx) + _joined_chars(y, by_))
-    elif order and pairs is not None:
-        held += (nx + ny) * MADE_KEY_BYTES * sum(1 for kd in kinds if kd == "string")
-    # (the result's columns, a cell each; each row's pair of indices, its automatic row name and, to sort them, its
-    # keys; the plan, x's rows' matches and y's matched rows, still held)
-    with Sorting(lambda extra: mem.reserve(count, "integer", *[(count, c.type) for c in cols], (count * k, "double"),
-                                           extra_bytes=count * PAIR_BYTES + len(cols) * PLAN_COL_BYTES + held
-                                           + extra), strings) as skey:
-        if pairs is None:
-            if not count:
-                # (R 4.5.3 gives a matrix with a row.names attribute, not a data frame: refused)
-                raise NotSupported("merge() of no keys with no rows")
-            rows = [(i, j) for j in range(ny) for i in range(nx)]
-        else:
-            rows = [(i, j) for i in range(nx) if hit[i] for j in hit[i]]
-            if all_x:
-                rows.extend((i, None) for i in range(nx) if not hit[i])
-            if all_y:
-                rows.extend((None, j) for j in range(ny) if j not in used)
-        keycols = []
-        # (when y's rows without a match are the only ones, the key columns are y's own, their type, class and
-        # levels: no row of x's is there to join them to, R 4.5.3)
-        only_y = bool(rows) and all(a is None for a, _ in rows)
-        for i, j in zip(bx, by_) if not only_y else ():
-            cx, cy = x.data[i], y.data[j]
-            t = cx.type
-            if any(a is None for a, _ in rows) and _RANK.get(cy.type, 0) > _RANK.get(t, 0):
-                t = cy.type
-            keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
-                                       else coerce_elt(cy.data[b], cy.type, t) for a, b in rows],
-                                   {"class": cx.attrs["class"]} if has_class(cx, "Date") else None))
-        if only_y:
-            keycols = [_take(c, [b for _, b in rows]) for c in own]
-            factors = [c if _factors().is_factor(c) else None for c in own]
-        else:
-            keycols = [c if f is None else _refactored(c.data, f, rows)
-                       for c, f in zip(keycols, factors)]
-        if order and k > 1 and _by_text(pairs):
-            # (several keys sort by their values joined as text, collated: 10 before 2 before 9; when all.x or all.y
-            # keeps an unmatched row R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
-            xt = [_joined(x, bx, shared, i) for i in range(nx)]
-            yt = [_joined(y, by_, shared, j) for j in range(ny)]
-            made = {}
-            sk = []
-            for a, b in rows:
-                text = xt[a] if a is not None else yt[b]
-                key = made.get(text)
-                if key is None:
-                    key = made[text] = skey(text)
-                sk.append(key)
-            xt = yt = made = None
-        elif order and k:
-            made = {}
-            # (a factor sorts by its labels, but by its levels when a row without a match is kept, as several keys
-            # sort by their values then, R 4.5.3)
-            text = _by_text(pairs)
-            by_level = [f is not None and not text for f in factors]
-            keys = [c if f is None or level else RVector("character", _factors().labels_of(c))
-                    for c, f, level in zip(keycols, factors, by_level)]
-            kd = ["number" if level else k for k, level in zip(kinds, by_level)]
-            sk = [_sort_key([c.data[r] for c in keys], kd, skey, made) for r in range(len(rows))]
-            made = None
-        if order and k:
-            perm = sorted(range(len(rows)), key=sk.__getitem__)
-            sk = None
-            rows = [rows[r] for r in perm]
-            keycols = [RVector(c.type, [c.data[r] for r in perm], c.attrs) for c in keycols]
-        out = keycols
-        for i in xr:
-            out.append(_take(x.data[i], [a for a, _ in rows]))
-        for j in yr:
-            out.append(_take(y.data[j], [b for _, b in rows]))
-        # (sorted, the class goes last, behind the row names: R 4.5.3)
-        made = make_df(out, names, _auto_rows(len(rows)))
-        return class_last(made) if order and pairs is not None else made
-
-
-def _take(col, at):
-    """The column's cells at these rows, NA where there is none; a factor, a Date or a time difference stays one."""
-    attrs = {a: col.attrs[a] for a in ("levels", "class", "units") if a in col.attrs} if col.attrs and "class" in col.attrs \
-        else None
-    return RVector(col.type, [None if r is None else col.data[r] for r in at], attrs)
+            kx, ky = _one_key(xs[0], ys[0], None if inc is NULL else inc)
+        matched, partners, alone_x, alone_y = _matched(kx, ky)
+        alone_x, alone_y = alone_x if all_x else [], alone_y if all_y else []
+        rows = sum(len(partners[kx[i]]) for i in matched) + len(alone_x) + len(alone_y)
+        with _reservation(rows, x, y, len(bx)):
+            xi = [i for i in matched for _ in partners[kx[i]]] + alone_x
+            yi = [j for i in matched for j in partners[kx[i]]] + [None] * len(alone_x) + alone_y
+            cols = [_take(c, xi) for c in xs]
+            if alone_y:
+                _same_named([*xs, *(x.data[j] for j in left)], [*keys, *named[0]], len(xi))
+                cols = [_bound_rows(sess, c, _take(d, alone_y)) for c, d in zip(cols, ys)]
+            order = range(rows)
+            if sort:
+                # (test_12.R merge-composite-outer-*, test_76.R merge-1: with unmatched rows by the columns, else by the
+                # labels or the joined text)
+                if alone_x or alone_y:
+                    by_what = cols
+                elif len(bx) > 1:
+                    by_what = [RVector("character", [kx[i] for i in xi])]
+                else:
+                    by_what = [RVector("character", labels_of(cols[0])) if is_factor(cols[0]) else cols[0]]
+                order = list(order)
+                for v in reversed(by_what):
+                    order.sort(key=_ranks(v).__getitem__)
+                cols = [_take(c, order) for c in cols]
+            xi += [None] * len(alone_y)
+            xi, yi = [xi[k] for k in order], [yi[k] for k in order]
+            cols += [_of_x(x.data[j], xi) for j in left] + [_take(y.data[j], yi) for j in right]
+            names = [*keys, *named[0], *named[1]]
+            _warn_repeated(sess, names)
+            out = make_df(cols, names, _auto_rows(rows))
+            return class_last(out) if sort else out  # (test_86.R holdc-99, holdc-100)
 
 
 ENTRIES = {"merge": merge}

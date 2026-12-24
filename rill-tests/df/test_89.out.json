@@ -1,0 +1,361 @@
+{
+ "cases": [
+  {
+   "id": "unsorted-by-first-in-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k  i  j\n1  2  1  2\n2  2  1  6\n3  2  3  2\n4  2  3  6\n5  1  2  1\n6  1  2  4\n7  1  5  1\n8  1  5  4\n9  3  4  5\n10 9  6 NA\n11 7  7 NA\n12 8 NA  3\n13 6 NA  7\n   k  i  j\n1  1  2  1\n2  1  2  4\n3  1  5  1\n4  1  5  4\n5  2  1  2\n6  2  1  6\n7  2  3  2\n8  2  3  6\n9  3  4  5\n10 6 NA  7\n11 7  7 NA\n12 8 NA  3\n13 9  6 NA\n"
+  },
+  {
+   "id": "several-keys-joined-text-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a b i.x i.y\n1   a 1   4   4\n2   A 1   5   5\n3   a 2   2   2\n4 a b c   1   1\n5 a.b c   3   3\n6  ab a   6   6\n    a b i.x i.y\n1   a 1   4   4\n2   a 2   2   2\n3   A 1   5   5\n4 a b c   1  NA\n5 a.b c   3   3\n6  ab a   6   6\n"
+  },
+  {
+   "id": "several-keys-na-as-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b i.x i.y\n1   MA 1   1   1\n2 <NA> 1   3   3\n3   NB 1   2   2\n4   nz 1   4   4\n     a b i.x i.y\n1   MA 1   1  NA\n2   NB 1   2   2\n3   nz 1   4   4\n4 <NA> 1   3   3\n"
+  },
+  {
+   "id": "date-key-order-by-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            k i j\n1  -768-02-04 4 4\n2  2020-01-01 3 2\n3  2020-01-01 3 3\n4  2020-01-01 2 2\n5  2020-01-01 2 3\n6 10183-09-21 1 1\n7        <NA> 5 5\n"
+  },
+  {
+   "id": "factor-key-order-by-label-or-code",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k i.x i.y\n1 a   1   1\n2 b   2   2\n  k i.x i.y\n1 b   2  NA\n2 a   1   1\n"
+  },
+  {
+   "id": "row-names-key-as-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Row.names  a  b\n1          1  1  1\n2         10 10 10\n3         11 11 11\n4          2  2  2\n5          3  3  3\n6          4  4  4\n7          5  5  5\n8          6  6  6\n9          7  7  7\n10         8  8  8\n11         9  9  9\n'data.frame':\t2 obs. of  3 variables:\n $ Row.names: chr  \"p\" \"q\"\n $ a.x      : int  1 2\n $ a.y      : int  NA 2\n  k z a\n1 q 1 2\n"
+  },
+  {
+   "id": "incomparable-one-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k i j\n1  1 2 1\n2 NA 1 2\n  k i j\n1 1 2 1\n   k  i  j\n1  1  2  1\n2  2  3 NA\n3  3 NA  3\n4 NA  1 NA\n5 NA NA  2\n   k i j\n1 NA 1 2\n"
+  },
+  {
+   "id": "incomparable-several-keys",
+   "status": 1,
+   "stderr": "Error in merge.data.frame(x, x, incomparables = NA) : \n  'incomparables' is supported only for merging on a single column\nCalls: merge -> merge.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "no-dups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"id\"   \"v\"    \"id.y\"\n[1] \"id\" \"v\"  \"id\"\n"
+  },
+  {
+   "id": "repeated-names-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"id\"    \"v.x.x\" \"v.y.x\" \"v.x.y\" \"v.y.y\"\n[1] \"id\"  \"v.x\" \"v.y\" \"v.x\" \"v.y\"\n"
+  },
+  {
+   "id": "by-empty-logical",
+   "status": 1,
+   "stderr": "Error: 'by' must match number of columns\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-list",
+   "status": 1,
+   "stderr": "Error: 'by' must specify one or more columns as numbers, names or logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "incomparables-false-several-keys",
+   "status": 1,
+   "stderr": "Error in merge.data.frame(x, x, incomparables = FALSE) : \n  'incomparables' is supported only for merging on a single column\nCalls: merge -> merge.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "incomparables-false-one-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a i.x i.y\n1 FALSE   2   2\n2  TRUE   1   1\n3    NA   3   3\n      a i.x i.y\n1 FALSE   2   2\n2  TRUE   1   1\n3    NA   3   3\n"
+  },
+  {
+   "id": "incomparables-without-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a.x b.x a.y b.y\n1   1   1   1   1\n"
+  },
+  {
+   "id": "repeated-names-warning-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column name ‘id’ is duplicated in the result \n[1] \"id\" \"v\"  \"id\"\n"
+  },
+  {
+   "id": "repeated-names-warning-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column names ‘v’, ‘w’ are duplicated in the result \n[1] \"k\" \"v\" \"w\" \"v\" \"w\"\n"
+  },
+  {
+   "id": "repeated-names-warning-one-name-three-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column names ‘v’, ‘v’ are duplicated in the result \n[1] \"k\" \"v\" \"v\" \"v\"\n"
+  },
+  {
+   "id": "repeated-names-warning-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "column names ‘v’, ‘w’, ‘v’ are duplicated in the result \n[1] \"k\" \"v\" \"w\" \"v\" \"w\" \"v\"\n"
+  },
+  {
+   "id": "repeated-names-warning-not-without-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\" \"v\" \"v\" \"z\"\n"
+  },
+  {
+   "id": "several-keys-dates-by-day",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           k j v w\n1 2020-01-01 1 1 1\n2 2020-01-01 1 2 1\n"
+  },
+  {
+   "id": "several-keys-separator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a   b i.x i.y\n1   a b c   1   1\n2 a b   c   2   2\n"
+  },
+  {
+   "id": "by-logical-one-na",
+   "status": 1,
+   "stderr": "Error: 'by' must specify a uniquely valid column\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-logical-two-na",
+   "status": 1,
+   "stderr": "Error: 'by' must specify uniquely valid columns\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-x-checked-first-name",
+   "status": 1,
+   "stderr": "Error: 'by' must specify a uniquely valid column\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-x-checked-first-number",
+   "status": 1,
+   "stderr": "Error: 'by' must match numbers of columns\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "repeated-names-in-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v v.1\n1 1 2   3\n  k v v.2 v.1 v.3\n1 1 2   3   4   5\n  k v v.1\n1 1 2   3\n  k v w z\n1 1 0 3 4\n[1] \"k\"   \"v.x\" \"v.y\" \"w\"   \"w\"  \n[1] \"k\"   \"w\"   \"w\"   \"v\"   \"v.1\"\n[1] \"k\"   \"v.1\" \"v\"   \"v.1\"\n[1] \"k\" \"z\" \"v\" \"v\"\n"
+  },
+  {
+   "id": "suffixed-name-is-a-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v.y v.x v.y.y\n1   1   2     3\n  v.1 v v.1.y\n1   1 2     4\n  a a.y a.1\n1 1   3   4\n  a b a.y b.y\n1 1 1   3   4\n[1] \"v.y\" \"v.x\" \"v.y\"\n[1] \"v.x\" \"v.x\" \"v.y\"\n[1] \"v.y\"   \"v.x\"   \"v.y.y\" \"v.y\"  \n[1] \"v.y.y\" \"v.y\"   \"v.x\"   \"v.y.y\"\n"
+  },
+  {
+   "id": "another-column-named-as-the-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v k v\n1 2 1 3\n  v k v.x v.y\n1 2 1   3   8\n  v  k  v\n1 2  1  3\n2 5 NA NA\n  v v v\n1 5 1 6\n  Row.names Row.names.x Row.names.y\n1         1           1           1\n  Row.names Row.names a\n1         1         1 1\n  Row.names a Row.names.y\n1         1 1           1\n  Row.names a z\n1         1 1 2\n"
+  },
+  {
+   "id": "by-row-names-beside-such-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must specify a uniquely valid column \n'by' must specify a uniquely valid column \n'by' must specify a uniquely valid column \n'by' must specify uniquely valid columns \n  Row.names row.names.x row.names.y\n1         1           1           1\n  row.names\n1         1\n"
+  },
+  {
+   "id": "by-missing-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must match numbers of columns \n'by' must match numbers of columns \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "by-empty-of-a-wrong-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must specify one or more columns as numbers, names or logical \n'by' must specify one or more columns as numbers, names or logical \n'by' must specify one or more columns as numbers, names or logical \n'by' must specify one or more columns as numbers, names or logical \n[1] 9\n[1] 9\n"
+  },
+  {
+   "id": "factor-with-an-na-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" NA \n  k    v\n1 1    a\n2 2 <NA>\n3 3    b\n4 4 <NA>\n5 5 <NA>\n[1] 1 3 2 3 3\n  k    v\n1 1    a\n2 2 <NA>\n3 3    b\n4 4 <NA>\n5 5 <NA>\n[1]  1  3  2 NA NA\n[1] NA  3  2\n[1] 3 3 2\n[1]  1 NA  2\n[1] 1 3 2 3 3\n[1]  1 NA  2\n"
+  },
+  {
+   "id": "factor-with-an-na-level-as-a-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k i.x i.y\n1    a   1   1\n2    b   3   3\n3 <NA>   2   2\n"
+  },
+  {
+   "id": "column-without-a-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k Var.2\n1 1     2\n"
+  },
+  {
+   "id": "incomparables-vectors-that-exclude-one-or-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4\n[1] 2 3 4\n[1] 1 2 3 4\n[1] 2 3 4\n[1] 1 2 3 4\n[1] 1 2 3 4\n[1] 1 2 3 4\n  k\n1 1\n2 2\n3 3\n4 3\n5 4\n[1] \"1\"    \"b\"    \"TRUE\" NA    \n[1] \"1\"    \"a\"    \"b\"    \"TRUE\"\n[1] \"1\"    \"a\"    \"b\"    \"TRUE\" NA    \n"
+  },
+  {
+   "id": "incomparables-several-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "incomparables-several-values-one-of-them-a-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 4\n"
+  },
+  {
+   "id": "incomparables-of-another-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 4\n[1] \"a\"    \"b\"    \"TRUE\" NA    \n[1] \"1\" \"a\" \"b\" NA \n[1] FALSE    NA\n[1] TRUE   NA\n[1] b c\nLevels: a b c\n[1] a b c\nLevels: a b c\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n[1] \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "incomparables-as-the-key-of-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n[1] 1 2 3 4\n[1] 1 3 4\n[1] 1 2 3 4\n[1] 2 3 4\n[1] 2 3 4\n[1] 2 3 4\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] 1 3 4\n[1] \"1\" \"3\" \"4\"\n[1] 2 3 4\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"3\" \"4\"\nlogical(0)\n[1] TRUE\ninteger(0)\n[1] k\n<0 rows> (or 0-length row.names)\n   k\n1 NA\n"
+  },
+  {
+   "id": "same-names-that-keep-their-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k: num  1 2\n $ v: int  2 NA\n $ v: num  3.5 NA\n'data.frame':\t2 obs. of  3 variables:\n $ k: num  1 2\n $ v: chr  \"p\" NA\n $ v: chr  \"q\" NA\n'data.frame':\t1 obs. of  3 variables:\n $ k: num 1\n $ v: chr \"p\"\n $ v: num 2\n'data.frame':\t3 obs. of  4 variables:\n $ k  : int  1 2 3\n $ v.x: num  0 0 NA\n $ v.y: chr  NA \"p\" \"p\"\n $ v.y: num  NA 2 2\n'data.frame':\t2 obs. of  4 variables:\n $ k  : num  1 2\n $ v.y: chr  \"p\" NA\n $ v.x: num  1 NA\n $ v.y: num  5 5\n"
+  },
+  {
+   "id": "same-names-of-two-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k: num  1 2\n $ v: chr  \"p\" NA\n $ v: chr  \"2\" NA\n"
+  },
+  {
+   "id": "same-names-of-two-types-without-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "same-names-of-one-type-without-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "same-names-of-two-types-after-the-suffix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  4 variables:\n $ k  : num  1 2\n $ a.x: chr  \"p\" NA\n $ a.x: chr  \"2\" NA\n $ a.y: num  NA 1\n"
+  },
+  {
+   "id": "same-names-of-the-key-and-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ k: chr  \"a\" \"b\"\n $ k: chr  \"5\" NA\n"
+  },
+  {
+   "id": "same-names-of-the-row-names-and-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ Row.names: chr  \"1\" \"2\"\n $ Row.names: chr  \"1\" NA\n $ a        : int  1 2\n"
+  },
+  {
+   "id": "same-names-of-two-factors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\" \"a\"\n"
+  },
+  {
+   "id": "shared-name-that-is-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\"   \"v.x\" \"v.x\" \"v.y\" \"v.y\"\n[1] \"k\"   \"v.x\" \"v.y\" \"v.y\"\n[1] \"k\"   \"v.x\" \"v.x\" \"v.y\"\n"
+  },
+  {
+   "id": "by-nan",
+   "status": 1,
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-with-an-na-level-not-the-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 2 2\n[1] 2 1 3 1 1\n"
+  },
+  {
+   "id": "incomparables-a-fraction-beside-a-logical-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "incomparables-a-fraction-beside-logical-and-double-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      k\n1 FALSE\n      k\n1 FALSE\n      k\n1 FALSE\n"
+  },
+  {
+   "id": "incomparables-row-of-y-without-a-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k  i j\n1 2  2 2\n2 3 NA 3\n"
+  },
+  {
+   "id": "incomparables-text-beside-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 4\n"
+  },
+  {
+   "id": "same-names-of-two-types-no-row-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "same-names-of-the-key-and-a-column-no-row-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ k: int  2 3\n $ k: logi  NA NA\n"
+  },
+  {
+   "id": "same-names-of-two-types-a-row-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k: int  1 2\n $ v: int  5 NA\n $ v: num  2.5 NA\n'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "incomparables-true-row-of-y-without-a-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k\n<0 rows> (or 0-length row.names)\n"
+  }
+ ],
+ "file": "rill-tests/df/test_89.R",
+ "format": "rill-out",
+ "v": 1
+}

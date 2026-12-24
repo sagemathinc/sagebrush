@@ -138,42 +138,37 @@
   "rill-tests/df/test_12.R#merge-composite-print-alike": {
    "class": "r-inexact",
    "reason": "R matches several keys by their printed text, so 0.1 + 0.2 meets 0.3: Rill matches values and refuses where the text would differ",
-   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_12.R#merge-composite-na-text": {
    "class": "r-inexact",
    "reason": "R matches several keys by their printed text, so NA meets \"NA\": Rill matches values and refuses where the text would differ",
-   "sha256": "6c0f5aa25f3587f6afbabe5991f79d753526ce6c8e0de71050a3c3374ce66aff"
-  },
-  "rill-tests/df/test_12.R#merge-by-row-names": {
-   "class": "not-implemented",
-   "reason": "merge(by = 0), by the row names (A3: merge and aggregate)",
-   "sha256": "edb546fa956d06b296cebf6a827065bfc6854f075ae0a153f2b2c437e512e95a"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_12.R#merge-composite-int-double": {
    "class": "r-inexact",
    "reason": "R matches several keys by their printed text, so 1000000L meets 1000000 + 2^-32: Rill matches values and refuses where the text would differ",
-   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_12.R#merge-cross-empty": {
    "class": "not-implemented",
    "reason": "merge() of no keys with no rows: R gives a matrix with a row.names attribute, refused (A3: merge and aggregate)",
-   "sha256": "de41bf7fec9aa0d729ddc836c15ba2f16e68c1aeaf784fc90ccbd0ae787f2391"
+   "sha256": "7c593abcf63b41f88d5992ea138089415eb9a831a6194faf4971df664be277f6"
   },
   "rill-tests/df/test_12.R#merge-composite-cr": {
    "class": "r-inexact",
    "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
-   "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_84.R#merge-tied-rows": {
    "class": "layout-undocumented",
-   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14)",
    "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
   },
   "rill-tests/df/test_84.R#merge-tied-rows-unsorted": {
    "class": "layout-undocumented",
-   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
-   "sha256": "5f32725bbbdbd054be880bdd74061f8306a1695efb3891a7a51687e31888f83a"
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14)",
+   "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
   },
   "rill-tests/distributions/test_3.R#dist3-42": {
    "class": "r-inexact",
@@ -2614,6 +2609,86 @@
    "class": "r-inexact",
    "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): the last digit of median()",
    "sha256": "734597a329a8a1b3ba52e09a098c34a6f6f45523584ae966dc88f53e80aeebcd"
+  },
+  "rill-tests/df/test_89.R#factor-with-an-na-level-as-a-key": {
+   "class": "not-implemented",
+   "reason": "merge() by a factor that has NA as a level is refused (B)",
+   "sha256": "77834924ca07880d7909db6e2b6d8fd6b557b6fc75ca12484324ab6d5e5ffd8e"
+  },
+  "rill-tests/df/test_89.R#column-without-a-name": {
+   "class": "not-implemented",
+   "reason": "merge() of a data frame with an empty column name is refused: R names some of them Var.2 (B)",
+   "sha256": "261faaa644582798be4596cddb1554603456d6a2e760c8e5c171fca79e5b4882"
+  },
+  "rill-tests/df/test_89.R#incomparables-text-beside-numbers": {
+   "class": "not-implemented",
+   "reason": "incomparables that are text beside numeric keys are refused, as in match() (B)",
+   "sha256": "e93b5a6ff23237e1c697ab69142b941d4d99874fb41a7b7adc8f54aff0573c20"
+  },
+  "rill-tests/df/test_89.R#incomparables-several-values": {
+   "class": "not-implemented",
+   "reason": "two or more incomparables, one of them a key of both sides: refused, as in match() (B)",
+   "sha256": "301e4340ce094561e9d462862567cbc38ab421043fa21d1882927115435e4a30"
+  },
+  "rill-tests/df/test_89.R#incomparables-several-values-one-of-them-a-key": {
+   "class": "not-implemented",
+   "reason": "two or more incomparables, one of them a key of both sides: refused, as in match() (B)",
+   "sha256": "301e4340ce094561e9d462862567cbc38ab421043fa21d1882927115435e4a30"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-after-the-suffix": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-key-and-a-column": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-row-names-and-a-column": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-factors": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first, levels too (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-without-rows": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#incomparables-a-fraction-beside-a-logical-key": {
+   "class": "not-implemented",
+   "reason": "incomparables with a fraction beside a logical and a whole-number key are refused: R excludes FALSE too (B)",
+   "sha256": "17e4b4ec5b0ff27a669598d5b03ea2f56933f7b6635fa5d58068568202550a92"
+  },
+  "rill-tests/df/test_89.R#incomparables-row-of-y-without-a-match": {
+   "class": "r-inexact",
+   "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
+   "sha256": "5c14ee8221ea7ae6453711bf4d1f7ebb3397841d56ff45c2167baa5a110e1a69"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-no-row-kept": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-key-and-a-column-no-row-kept": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#incomparables-true-row-of-y-without-a-match": {
+   "class": "r-inexact",
+   "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
+   "sha256": "6b9577f38c2379b7a0b679f0ccd87640e22f7038de37ee283b57999be57ad0fd"
   }
  },
  "format": 1
