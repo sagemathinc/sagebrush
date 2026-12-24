@@ -46,12 +46,15 @@ const MESSAGE = "BroadcastChannelOnMessage", emptied = (why) => why.split(",").s
 //  empties its whole cache; with one some 100 ms, over a second now and then on a busy runner.  SOON is what the Agents page's
 //  chats give their open, workspace/agent-chat/thread-store.ts)
 const WAIT = 9000, SOON = 4000;
-// (`run` once, or again, up to three times, while the left page went with Chrome's whole cache, which says nothing of the message)
+// (`run` once, or again, up to three times, while the left page went with Chrome's whole cache, or, before any message, for
+//  an event of its database that came to it frozen: neither says anything of the message)
+const ITSELF = "IgnoreEventAndEvict";
 const conclusive = async (what, run) => {
   for (let i = 0; ; i++) {
     const r = await run(i);
-    if (i === 2 || r.why.includes(MESSAGE) || !emptied(r.why)) return r;
-    console.log(`again ${what}: Chrome emptied its cache`);
+    const itself = r.why.includes(ITSELF) && r.said === 0;
+    if (i === 2 || r.why.includes(MESSAGE) || !(emptied(r.why) || itself)) return r;
+    console.log(`again ${what}: Chrome ${itself ? "dropped the page by itself" : "emptied its cache"}`);
   }
 };
 // (let go by the message; or, with the cache emptied each time, one was sent at least)
@@ -110,14 +113,15 @@ try {
   const WS = JSON.parse(await (async () => { const t = await tab(); await t.go("/full"); const s = await t.ev(`openWorkspaceDb("full").then((d) => JSON.stringify(schema(d)))`); await t.close(); return s; })());
   ok(WS[0] >= 11 && WS[1].includes("entries"), `(the workspace's schema: version ${WS[0]}, ${WS[1].length} stores)`);
 
-  // the first creation, left unfinished; left as it is asked for (its upgrade not begun: on "pagehide")
+  // the first creation, left unfinished; left as it is asked for (on "pagehide": its upgrade not begun, or, if Chrome still
+  // begins it before it freezes the page, held: finished, it would keep nobody waiting)
   for (const [name, open, full] of [["ws", "openWorkspaceDb", WS], ["nb", "openNotebooks", [1, ["files", "notebooks", "pendingHistory"]]]]) for (const queued of [false, true]) {
     const what = name + (queued ? "-queued" : "-held"), store = name === "ws" ? "meta" : "files";
     const r = await conclusive(what, async (i) => {
       const db = what + i, t = await tab(), r = {};
       at = `${what}: left while it is created`;
       await t.go("/a");
-      if (queued) await t.ev(`addEventListener("pagehide", () => start(${open}("${db}"))); 1`);
+      if (queued) await t.ev(`window.hold = true; addEventListener("pagehide", () => start(${open}("${db}"))); 1`);
       else {
         await t.ev(`window.hold = true; start(${open}("${db}"))`);
         ok(await t.until("held === 1"), `(${what}: its creation is held unfinished)`);
@@ -155,7 +159,7 @@ try {
         await t.go("/early");
         Object.assign(r, await t.ev(`seen(__sbChatsEarly).then((s) => ({ ms: s.ms, said, read: s.db }))`));
       } else {
-        await t.ev(`{ const early = ${JSON.stringify(EARLY)}; addEventListener("pagehide", () => (0, eval)(early)); } 1`);
+        await t.ev(`{ window.hold = true; const early = ${JSON.stringify(EARLY)}; addEventListener("pagehide", () => (0, eval)(early)); } 1`);
         await t.go("/b");
       }
       // (with the store's own deadline: past it the page keeps its chats elsewhere)
