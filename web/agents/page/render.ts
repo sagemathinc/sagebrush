@@ -155,7 +155,7 @@ export function renderThread() {
         const x = rendered.get(eid);
         if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
       });
-      for (const f of hooks.entryNode) f(node, thread);
+      for (const f of hooks.entryNode) f(node, thread, entry);
       if (r) replaceTurn(r.node, node);
       r = { node, key };
       rendered.set(eid, r);

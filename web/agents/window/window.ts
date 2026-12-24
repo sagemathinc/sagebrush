@@ -19,6 +19,27 @@ export const ago = (at: number) => (Date.now() - at < 60_000 ? "just now" : `${s
 export const when = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "numeric", minute: "2-digit" });
 export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** What doesn't show in a text, as the computer counts it (host/src/checks/checks.ts); and the two line separators, which
+ *  end a comment in JavaScript and show as nothing here. */
+export const HIDDEN_SRC = "\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u115F\\u1160\\u3164\\uFFA0\\u2800";
+export const HIDDEN = new RegExp(`[${HIDDEN_SRC}\\u2028\\u2029]`, "gu");
+/** A text's parts: as it is, or a character that doesn't show, by its name. */
+export function written(text: string): { text: string; hidden?: true }[] {
+  const out: { text: string; hidden?: true }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(HIDDEN)) {
+    // (a line's end as Windows writes it)
+    if (m[0] === "\r" && text[m.index! + 1] === "\n") continue;
+    if (m.index! > at) out.push({ text: text.slice(at, m.index) });
+    out.push({ text: `U+${m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`, hidden: true });
+    at = m.index! + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+/** A text shown whole, in its parts (each with its class): what doesn't show in it marked by its name. */
+export const whole = (parts: [string, string][]): Node[] => parts.flatMap(([cls, t]) => written(t).map((w) => (w.hidden ? el("mark", "", { title: "A character that doesn't show" }, w.text) : el("span", cls, {}, w.text))));
+
 export type WindowOptions = {
   label: string;
   /** all that is drawn now, in one string: it's drawn again when that is another one */

@@ -675,6 +675,7 @@ function panel(id: string) {
     acts.replaceChildren(
       el("button", { type: "button", className: "primary", textContent: `New chat on ${r.name}`, onclick: () => { d.close(); void create(id); } }),
       ...(l.link.client ? [] : [el("button", { type: "button", textContent: "Reconnect now", onclick: () => { void openLink(r, l.link).then(ask); draw(); } })]),
+      ...hooks.hostPanel.map((b) => el("button", { type: "button", textContent: b.label, onclick: () => { d.close(); b.run(id); } })),
       el("button", { type: "button", textContent: "Forget this host", onclick: () => void forget(l, d) }),
       el("button", { type: "button", textContent: "Close", onclick: () => d.close() }),
     );

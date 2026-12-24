@@ -1,0 +1,30 @@
+.win .mem-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.win .mem-tools input[type="search"] { flex: 1 1 180px; min-width: 0; }
+.win :is(.mem-tools, .mem-field) :is(input:not([type="checkbox"]), select, textarea) { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; max-width: 100%; }
+.win .mem-tools label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.win .mem-row { display: flex; align-items: baseline; gap: 10px; width: calc(100% + 16px); min-height: 34px; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.win .mem-row:hover { background: var(--side); }
+.win .mem-kind { flex: none; width: 62px; color: var(--muted); font-size: 12.5px; }
+.win .mem-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .mem-when { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.win .mem-open { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 4px -8px; padding: 0 8px; }
+.win .mem-open .mem-row { margin: 0 -8px; }
+.win .mem-open .mem-t { white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+.win .mem-more { padding: 0 0 10px 72px; }
+.win .mem-more p { margin: 2px 0 8px; }
+.win .mem-text { max-height: 40vh; overflow-y: auto; white-space: break-spaces; overflow-wrap: anywhere; padding: 8px 10px; background: var(--code); border-radius: 8px; margin: 2px 0 6px; }
+.win :is(.mem-text, .mem-t) mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; font-size: 12px; }
+.win .mem-facts, .win .mem-none { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.win .mem-none { margin: 8px 0; }
+.win .mem-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.win .mem-field { display: block; margin: 8px 0; }
+.win .mem-field > span { display: block; color: var(--muted); font-size: 13px; margin-bottom: 3px; }
+.win .mem-field :is(input, textarea) { width: 100%; }
+.win .mem-field textarea { resize: vertical; }
+.win .mem-picks { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.win .mem-log { border-top: 1px solid var(--line); padding: 10px 0; }
+.win .mem-log:first-child { border-top: 0; }
+.win .mem-log > div:first-child { display: flex; align-items: baseline; gap: 10px; }
+.win .mem-log del { color: var(--muted); }
+.win .mem-log ins { text-decoration: none; }
+@media (max-width: 600px) { .win .mem-row { flex-wrap: wrap; min-height: 40px; } .win .mem-t { flex-basis: 60%; } .win .mem-when { max-width: 100%; margin-left: 72px; } .win .mem-more { padding-left: 0; } }
