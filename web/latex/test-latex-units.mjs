@@ -3908,21 +3908,30 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
 {
   const run = (pre, b) => new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }).chunks.join("");
   const p = (set, skip) => "\\makeatletter\\newlength{\\gap}" + set + "\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{" + skip + "}{}}\\makeatother";
-  for (const [set, skip, runin] of [["\\setlength{\\gap}{-1em}", "\\gap", true], ["\\setlength{\\gap}{1em}", "\\gap", false], ["\\setlength{\\gap}{1em}", "-\\gap", true],
-    ["\\setlength{\\gap}{-1em}", "-\\gap", false], ["\\setlength{\\gap}{0pt}", "\\gap", true], ["\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false], ["\\newcommand{\\sg}[1]{}\\expandafter\\setlength\\csname gap\\endcsname{1em}", "\\gap", false], ["\\setlength{\\gap}{4pt}", ".5\\gap plus 1pt", false]]) {
+  const set1 = (v) => "\\setlength{\\gap}{" + v + "}";
+  for (const [set, skip, runin] of [[set1("-1em"), "\\gap", true], [set1("1em"), "\\gap", false], [set1("1em"), "-\\gap", true], [set1("0pt"), "\\gap", true],
+    [set1("-1em"), "-\\gap", false], [set1("-1em"), "\\gap\\relax", true], [set1("-1em"), "-\\gap\\relax", false], [set1("-2pt plus 1pt"), ".5\\gap", true],
+    // (set again by what the preview may not read, or by a sum, whose sign can hang on TeX's rounding or the font: as before, by its text)
+    [set1("-1em") + "\\expandafter\\setlength\\csname gap\\endcsname{1em}", "\\gap", false], [set1("-1em") + "\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false],
+    [set1("-1em") + "\\newdimen\\other\\other=1em\\let\\gap\\other", "\\gap", false], [set1("\\textwidth") + "\\addtolength{\\gap}{-350pt}", "\\gap", false],
+    [set1("1ex") + "\\addtolength{\\gap}{-4.3pt}", "\\gap", false], [set1("\\dimexpr1pt-1pt/3*3\\relax"), "\\gap", false], ["\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false]]) {
     const h = run(p(set, skip), "\\p{Title} Body.");
     check("heading-afterskip-by-a-length " + set + " " + skip, h.includes('class="runin"') === runin && h.includes("Title") && h.includes("Body."), h.slice(0, 300));
   }
   check("heading-afterskip-asks-for-the-lengths", gapFirst.needLengths === true && gapFirst.chunks.join("").includes("Title</h5>") && !new Engine().update(gapDoc, { cold: true }).needLengths, gapFirst.chunks);
   // (a length that isn't known: as before, a heading of its own)
   check("heading-afterskip-by-an-unread-length", !run(p("", "\\skip0"), "\\p{Title} Body.").includes('class="runin"'));
-  // (its value where the heading is, not where it was defined)
-  const late = run(p("\\setlength{\\gap}{0pt}", "\\gap"), "\\p{One} Body. \\setlength{\\gap}{2pt}\\p{Two} Text.");
-  check("heading-afterskip-by-a-length-as-it-stands", late.split('class="runin"').length === 2 && late.indexOf("One") > late.indexOf('class="runin"'), late.slice(0, 400));
+  // (only from where it is set, and in its group; the heading's definition over lines ended by %)
+  const late = run("\\makeatletter\\newlength{\\gap}\\newcommand\\p{\\@startsection{paragraph}{4}{\\z@}%\n  {1ex}%\n  {\\gap}%\n  {\\bfseries}}\\makeatother", "\\p{One} Body.\n\n{\\setlength{\\gap}{-2pt}\\p{Two} Text.\n\n}\\p{Three} End.");
+  check("heading-afterskip-by-a-length-as-it-stands", late.split('class="runin"').length === 2 && /class="runin"[^]*?Two/.test(late) && late.indexOf("Three</span></h5>") > 0, late.slice(0, 600));
   // (a formula in it set as in the title, once, whatever references the title has)
   const nr = run("", "\\section{See \\ref{a} and \\emph{the} $\\frac{w}{7}\\neq\\cite{tr}$}\\label{s}X \\nameref{s} Y\\section{End <}\\label{a}\\section{In \\nameref{a}}\\label{n}V \\nameref{n} W\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}");
   const t = /X (<a[^>]*>[^]*?<\/a>) Y/.exec(nr)?.[1] ?? "";
   check("nameref-title-with-a-ref-and-a-formula-once", t.split('class="katex"').length === 2 && t.split("<mfrac").length === 2 && /See 2 and /.test(t) && t.includes(">the</span>") && t.includes("[1]") && !/[\u0001\u0002]|<a [^]*<a /.test(t), t);
+  // (a link in the title: the copy is one link; a note's formula and an equation's \tag as the title has them)
+  const ln = run("\\usepackage{amsmath}", "\\hypertarget{spot}{Here}\\begin{equation}y\\tag{$q^2$}\\label{a}\\end{equation}\\section{See \\ref{a} and \\protect\\hyperlink{spot}{here}, \\cite[$\\frac{1}{2}$]{tr} then more}\\label{b}X \\nameref{b} Y\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}");
+  const lc = /X (<a[^]*?<\/a>) Y/.exec(ln)?.[1] ?? "";
+  check("nameref-title-with-a-link-one-link", lc.split("<a ").length === 2 && lc.includes("then more") && lc.includes("<mfrac>") && lc.includes("<msup>") && !/[\u0001\u0002]/.test(lc), lc);
   check("nameref-title-with-a-nameref-escaped", /V <a[^>]*>In End &lt;<\/a> W/.test(nr), nr.slice(-900));
 }
 

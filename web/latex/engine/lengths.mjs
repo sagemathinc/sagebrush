@@ -131,12 +131,18 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const T = t.match(/\\[A-Za-z@]+|\s+|[^]/gu) ?? [], s = this.scan((k) => (/^\s/.test(T[k] ?? "") ? " " : T[k]), ctx), e = s.expr(0, true, 1);
     return e && s.sp(e[0]) >= T.length ? e[1] : null;
   };
-  // (a heading's afterskip given by a length of the document's: run in where it isn't above zero. As before for one that
-  //  isn't read, or that no assignment read here has set: a command not read may have, and 0 would be a guess)
+  // (a heading's afterskip given by a length of the document's, \gap, -\gap or .5\gap: run in where it isn't above zero.
+  //  Only where nothing can have made it another than the one read: its text names it in its declaration, in one \setlength
+  //  to a number and a unit, met by now, and in \@startsection's arguments, and nowhere else. Any other, as before)
   proto.gapRunin = function (s, ctx, was) {
-    const own = (s.match(/\\[A-Za-z@]+/g) ?? []).filter((n) => this.lenNames.has(n));
-    const x = own.length && own.every((n) => ctx.lens?.[n] || this.lensG?.[n]) ? this.len(s, ctx) : null;
-    return !x || x.bad ? was : (x.pt || 0) + 10 * (x.em || 0) + 345 * (x.line || 0) + 550 * (x.page || 0) <= 0;
+    const [, g, f, nm] = /^\s*([-+\s]*)(\d*\.?\d*)\s*(\\[A-Za-z@]+)\s*(?:\\relax\s*)?$/.exec(s) ?? [];
+    if (!this.lenNames.has(nm) || !(ctx.lens?.[nm] || this.lensG?.[nm])) return was;
+    const text = this.opts.src?.() ?? "", N = nm.slice(1) + "(?![A-Za-z@])", all = (re, t = text.replace(/(?<!\\)%.*\n?/g, "")) => [...t.matchAll(new RegExp(re, "g"))];
+    const set = all("\\\\setlength\\s*(?:\\{\\s*\\\\" + N + "\\s*\\}|\\\\" + N + ")\\s*\\{\\s*([-+]?)\\s*(\\d+\\.?\\d*|\\.\\d+)\\s*(?:pt|em|ex|mm|cm|in|bp|pc)(?![a-z])(?:\\s*(?:plus|minus)[^{}\\\\]*)?\\s*\\}");
+    const known = all("\\\\new(?:length|dimen|skip)\\s*\\{?\\s*\\\\" + N).length + all("\\\\@startsection(?:\\s*\\{[^{}]*\\}){4}\\s*\\{[^{}]*\\\\" + N).length;
+    if (set.length !== 1 || all(N, text).length !== known + 1) return was;
+    const x = +set[0][2] * (f ? +f : 1);
+    return x && !(x > 0.001) ? was : x === 0 || (set[0][1] === "-") !== (g.split("-").length % 2 === 0);
   };
   // (an argument's text for CSS: of a named length or a sum, its parts')
   proto.dimText = function (s, ctx, abs) {

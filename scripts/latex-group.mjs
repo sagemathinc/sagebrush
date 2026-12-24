@@ -303,16 +303,16 @@ export const LATEX_LAZY_CAPS = {
   NATBIB: { label: "the LaTeX natbib chunk", raw: 8566, gzip: 3838 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
-  // (reference names: Dec 24 2026: 3,437 / 1,621 measured + 64, with formulas kept in a title \nameref copies)
-  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3501, gzip: 1685 },
+  // (reference names: Dec 24 2026: 3,553 / 1,672 measured + 64, with formulas kept in a title \nameref copies)
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3617, gzip: 1736 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
   //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
   TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
-  //  Dec 24 2026: 6,892 / 3,233 measured + 64, with a heading's afterskip by a length)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6956, gzip: 3297 },
+  //  Dec 24 2026: 7,420 / 3,529 measured + 64, with a heading's afterskip by a length)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 7484, gzip: 3593 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
