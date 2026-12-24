@@ -23,6 +23,7 @@ setExtKnown((name) => {
 import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
+import { symbolCommands } from "./mathsymbols.mjs";
 import { isTikzError, TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
@@ -2210,6 +2211,8 @@ const CMDS = {
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
   begin: function (nodes, i) { return i; }, end: function (nodes, i) { return i; },
 };
+// (a document's own math symbols and font declarations: \DeclareSymbolFont, \DeclareMathSymbol (mathsymbols.mjs))
+Object.assign(CMDS, symbolCommands(() => mathfix));
 // (a title command after the title, in a class whose \maketitle ends them (titleOff): its words, set as text; the AMS
 //  classes' \date still takes its own, and prints nothing)
 for (const k of ["title", "author", "date", "keywords", "subjclass"]) { const f = CMDS[k]; CMDS[k] = function (nodes, i, ...a) { return this.titleOff() && !(k === "date" && this.ams()) ? i : f.call(this, nodes, i, ...a); }; }
