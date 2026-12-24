@@ -1,0 +1,523 @@
+{
+ "cases": [
+  {
+   "id": "with-in-function-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-in-function-column-over-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 7\n"
+  },
+  {
+   "id": "with-in-function-formal-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 20 30\n"
+  },
+  {
+   "id": "with-in-function-formal-default-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "with-in-function-local-hidden",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "with-in-function-assign-stays-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   2 100\n"
+  },
+  {
+   "id": "with-in-function-assign-local-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "with-in-function-super-assign-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] FALSE\n"
+  },
+  {
+   "id": "with-in-function-super-assign-new",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-in-function-super-assign-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 9\n"
+  },
+  {
+   "id": "with-in-function-argument-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-in-function-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "with-in-function-dots-same-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n"
+  },
+  {
+   "id": "with-in-function-dots-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n"
+  },
+  {
+   "id": "with-in-function-return-ends-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "with-in-function-return-early",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"big !\"\n[1] \"small !\"\n"
+  },
+  {
+   "id": "with-in-function-loop-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-missing-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "with-in-function-missing-column-named-as-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-in-function-error-caught-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad 1\"\n"
+  },
+  {
+   "id": "with-in-function-error-caught-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad 1\"\n"
+  },
+  {
+   "id": "with-in-function-sapply-over-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 5\n"
+  },
+  {
+   "id": "with-in-function-sapply-split",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        4         6         8 \n12.682731  6.439265  3.946454 \n"
+  },
+  {
+   "id": "with-in-function-lapply-split",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$setosa\n[1] 5.0060000 0.1053856\n\n$versicolor\n[1] 5.9360000 0.1977527\n\n$virginica\n[1] 6.5880000 0.2746501\n\n"
+  },
+  {
+   "id": "with-in-function-sapply-index-and-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6\n"
+  },
+  {
+   "id": "with-in-function-sapply-inside-with-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 9\n"
+  },
+  {
+   "id": "with-in-function-sapply-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "with-in-function-local-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n"
+  },
+  {
+   "id": "with-in-function-local-function-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11 12\n"
+  },
+  {
+   "id": "with-in-function-local-function-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-tapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n2 3 \n"
+  },
+  {
+   "id": "with-in-function-data-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-in-function-cat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "with-in-function-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-in-function-assignment-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 4\n3 3 6\n"
+  },
+  {
+   "id": "with-in-function-data-frame-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 4\n3 3 6\n"
+  },
+  {
+   "id": "with-in-function-column-added",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2 3\n"
+  },
+  {
+   "id": "with-in-function-enclosing-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "with-in-function-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-nested-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "with-in-function-nested-super-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] FALSE\n"
+  },
+  {
+   "id": "with-in-function-formal-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-recursion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "with-in-function-recursion-factorial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 120\n"
+  },
+  {
+   "id": "with-in-function-dots-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-alias",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-in-function-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-in-function-part-assigned-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 9\n"
+  },
+  {
+   "id": "with-in-function-part-assigned-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 9 3\n"
+  },
+  {
+   "id": "with-in-function-on-exit-of-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n[1] 1\n"
+  },
+  {
+   "id": "with-in-function-match-arg-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"u 1\"\n"
+  },
+  {
+   "id": "with-in-function-substitute-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"q + r 1\"\n"
+  },
+  {
+   "id": "with-in-function-column-named-as-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "with-in-function-function-in-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "with-in-function-local-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 20\n"
+  },
+  {
+   "id": "with-in-function-loop-around",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mzz\"\n"
+  },
+  {
+   "id": "with-in-function-while-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "with-in-function-loop-super-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-default-from-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-in-function-default-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-in-function-in-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-in-eval",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n3 7 \n"
+  },
+  {
+   "id": "with-in-function-two-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 6\n"
+  },
+  {
+   "id": "with-in-function-apply-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 8\n\n"
+  },
+  {
+   "id": "with-in-function-map",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  gear        m\n3    3 16.10667\n4    4 24.53333\n5    5 21.38000\n"
+  },
+  {
+   "id": "with-in-function-reduce",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-in-function-forced-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "with-in-function-null-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "with-in-function-null-assigns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-null-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "with-in-function-null-super-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "with-in-function-null-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "with-in-function-null-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-in-function-null-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-in-function-null-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-null-assign-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "with-in-function-null-around-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "with-in-function-null-inside-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-null-as-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-in-function-null-late-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "with-in-function-super-assign-nearest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12  1\n"
+  },
+  {
+   "id": "with-in-function-function-as-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "with-in-function-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 2 1.0\n2 4 2.5\n3 7 4.0\n"
+  },
+  {
+   "id": "with-in-function-formal-and-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2 above 2\"\n"
+  },
+  {
+   "id": "with-in-function-generic-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "with-in-function-in-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x z\n1 1 7\n2 2 8\n  q   z\n1 1 104\n2 2 105\n"
+  }
+ ],
+ "file": "rill-tests/env/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

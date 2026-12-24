@@ -275,6 +275,9 @@ def match_arg(sess, call):
     else:
         frame = sess.frame
         formal = args["arg"]
+        if sess.scopes:
+            # (R 4.5.3 finds no choices there: f <- function(d, type = c("u", "v")) with(d, match.arg(type)) is an error)
+            raise NotSupported("match.arg() without choices inside with() or a dplyr verb")
         if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
                 sess._in_eval():
             raise NotSupported("match.arg() without choices outside a function's own formal")
@@ -420,6 +423,9 @@ def closure_special(sess, name, call, konts):
         # (a closure in R: its arguments' errors and call-less warnings are under its call, R 4.5.3)
         return sess._resume(Callback(ifelse(sess, call), frame_call=getattr(call, "written", call),
                                      frame_names=("ifelse",)), None, konts)
+    if name in ("Recall", "match.call") and sess.frame is not None and sess.scopes:
+        # (what runs there is the evaluation of the data's expression, not the function: errors in R 4.5.3)
+        raise NotSupported("%s() inside with() or a dplyr verb" % name)
     if name == "Recall":
         if sess._in_eval():
             err = RError("'Recall' called from outside a closure", call)

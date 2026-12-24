@@ -725,8 +725,15 @@ class Session:
         if name in SYNTAX_CALLS:
             self.shadowed.add(name)
         own = self._own_scopes()
+        if not own:
+            # (with(NULL, ...): the environment around it)
+            frame = self._assignment_frame(name, superassign)
+            self._bindings(frame)[name] = val
+            if frame is not None:
+                frame.missing.discard(name)
+            return
         if not superassign:
-            (own[-1] if own else self.globals)[name] = val
+            own[-1][name] = val
             return
         for i in range(len(own) - 1, -1, -1):
             scope = own[i]
@@ -742,7 +749,7 @@ class Session:
             if home is not None:
                 home.missing.discard(name)
         else:
-            home = None if own and name in self.globals else self._past_global(name)
+            home = None if name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
 
     def _own_scopes(self):
@@ -1968,7 +1975,7 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "within", "transform", "subset") and self.frame is not None:
+        if name in ("within", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
