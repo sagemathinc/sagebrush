@@ -234,7 +234,7 @@ try {
     const classic = await ways();
     ok(classic.header === "Hosts" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
     // (a self-hosted site that serves its own relay: the host is to come through it)
-    meAnswer = () => Response.json({ account_id: "a", relay: "self" }, { headers: { "cache-control": "no-store" } });
+    meAnswer = () => Response.json({ relay: "self" }, { headers: { "cache-control": "no-store" } });
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
     await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd")`, 5000);
     const own = await P.ev(`document.querySelector("dialog[open] .sb-hosts-add").textContent`);
