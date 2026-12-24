@@ -30,9 +30,11 @@ const TIME_LIMIT_MS = 2500;
 const MAX_EVENTS = 3000000;
 const PMARK = 16;
 // (natbib loaded: whether by number, and its settings defined; and its \natexlab, a macro that drops its argument by number:
-//  Machine's sb@setcitestyle)
-const natLoad = (m, num, els) => { m.setS("sb:natnum", num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
-const natLab = (m) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }));
+//  Machine's sb@setcitestyle. Only where the renderer's citations are by number too, sb:natref, the options' mode: it doesn't
+//  follow \setcitestyle and its like, and prints REVTeX's, acmart's and achemso's labels as they are, and "[Doe, 2001]" for
+//  both of an author's papers of a year would tell them apart no more)
+const natLoad = (m, num, els) => { for (const k of ["sb:natnum", "sb:natref"]) m.setS(k, num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+const natLab = (m) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") && m.getS("sb:natref") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }));
 const SAGE_MAX_CODE = 65536;   // UTF-8 bytes of one \sage / \sageplot argument (plan r4 section 8: 64 KiB per item)
 // source positions, for keeping the source and the preview in sync: each line of the main file that yields a token
 // marks its start offset ({k: "pos", at, ep}). ep is the pipeline's run (setPosEpoch): the incremental layer reuses
@@ -1076,9 +1078,8 @@ export class Machine extends CoreMachine {
         //  and \citealt and the rest undefined there, said so: without the mark they'd have no author, year or number)
         if (!off) {
           this.setS("sb:natbib", "1", true);
-          // (by number or not, as pdflatex sets \natexlab{a} under each: rmp's authors and years, aip's and sor's if asked)
-          const has = (o) => lastClassOpt(co, o) !== null;
-          natLoad(this, cls === "elsarticle" || cls === "achemso" ? !has("authoryear") : cls === "acmart" ? true : /^revtex/.test(cls) && !has("rmp") && !(has("author-year") && (has("aip") || (cls === "revtex4-2" && has("sor")))), cls === "elsarticle");
+          // (elsarticle's citations are numbers unless [authoryear]; the others' are their labels here, letters kept)
+          { const els = cls === "elsarticle"; natLoad(this, els && lastClassOpt(co, "authoryear") === null, els); }
           if (cls === "elsarticle" || /^aastex/.test(cls)) natAlts(this);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: this.passed("natbib", ["numbers", ...pass].join(",")) });
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });
@@ -1153,12 +1154,12 @@ export class Machine extends CoreMachine {
     //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
     //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
     //  doesn't. The settings then go to the renderer as they were)
-    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature|acmnumeric)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|copernicus|chicago|nlinproc|acmauthoryear)$/;   // ([1]: by number)
+    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
     for (const [nm, args] of [["setcitestyle", 1], ["citestyle", 1], ["bibpunct", 6], ["biboptions", 1]]) P.prim("sb@" + nm, function () {
       const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: args }, () => this.readArgRaw()), g = nm !== "setcitestyle", x = this.toks2str(this.expanded(a[nm === "bibpunct" ? 3 : 0]));
       let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
-      else if (nm === "citestyle") { const s = (this.getS("sb:cls") === "acmart" || !/^acm/.test(x)) && NAT_STYLES.exec(x); v = s ? !!s[1] : null; }
+      else if (nm === "citestyle") { const s = NAT_STYLES.exec(x); v = s ? !!s[1] : null; }
       else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (!g && /^(numbers|super)$/.test(o)) v = true;
       // (elsarticle's \biboptions: natbib's options, before the document and any of the others)
       if (nm === "biboptions") { if (v === false && !this.getS("sb:indoc") && !this.getS("sb:natset")) this.setS("sb:natnum", "", true); }
