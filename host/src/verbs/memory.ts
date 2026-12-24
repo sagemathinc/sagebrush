@@ -2,6 +2,7 @@
 // device of the person's (the transport checks that first), so these act as the person.
 //   memory.list {archived?, after?, max?}       -> {notes, more}      (by id; a page at most max notes and about
 //                                                                      4 MiB; archived ones only when asked)
+//   memory.search {query, max?}                 -> {notes}            (the current ones that match, best first)
 //   memory.write {kind, description, body?, scope?, replaces?, name?, triggers?, checks?, pr?, private?, pinned?}
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
 //   memory.edit {id, description?, body?, triggers?, checks?, pr?, private?}
@@ -62,6 +63,11 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
       }
       return { notes, more: notes.length < all.length };
     },
+  });
+  t.register({
+    name: "memory.search",
+    params: (raw) => { const o = obj(raw); only(o, [], ["query", "max"]); return { query: str(o, "query", { max: 2000 }), max: int0(o, "max", 20, 100) }; },
+    handler: (p) => ({ notes: p.query.trim() ? mem.search(p.query, new Set(mem.all().map((n) => n.scope)), { limit: p.max, replaced: false }).filter((x) => x.s > 0).map((x) => x.n) : [] }),
   });
   t.register({
     name: "memory.write",

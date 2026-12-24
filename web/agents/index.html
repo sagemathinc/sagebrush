@@ -38,7 +38,7 @@
   nav.side .side-split { flex: 0 0 9px; margin: -2px 0; cursor: row-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
   nav.side .side-split::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--line); }
   nav.side .side-split:hover::before, nav.side .side-split:focus-visible::before, nav.side .side-split.drag::before { background: var(--muted); }
-  nav.side #side-agents:not(.open) + .side-split, nav.side .side-split:has(+ #side-files:not(.open)) { display: none; }
+  nav.side #side-agents:not(.open) ~ .side-split, nav.side .side-split:has(+ #side-files:not(.open)) { display: none; }
   nav.side #side-agents .sec-b { overflow: auto; }
   nav.side #side-files.open { flex: 1 1 auto; }
   nav.side #side-files .sec-b { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
@@ -865,6 +865,16 @@
   .hnb-warn[hidden] { display: none; }
   .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   /* ==== end of the next UI's file views ==== */
+  /* the message board (page/board.ts; its own styles come with it, board/view.ts) */
+  #side-board { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
+  #side-board[hidden], #board-page { display: none; }
+  #side-board:hover { background: #e8e5db; }
+  #side-board.on { background: #e2ded2; color: var(--ink); }
+  #side-board .bcount { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 18px; text-align: center; letter-spacing: 0; }
+  #side-board .bcount[hidden] { display: none; }
+  body.board-on main, body.board-on #artifacts, body.board-on #sep-pane, body.board-on #home { display: none !important; }
+  body.ui-next.board-on nav.side .brand #brand { background: none; }
+  body.board-on #board-page { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
 </style>
 </head>
 <body class="agents-host">
@@ -881,6 +891,8 @@
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Agents</button></div>
       <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
     </section>
+    <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
+    <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Files</button></div>
@@ -977,6 +989,7 @@
   <div class="sep" id="sep-pane" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the artifact pane" aria-controls="artifacts"></div>
   <aside id="artifacts" aria-label="Artifacts"></aside>
   <!-- (the next UI's Home with no file open (A7): the files' own place, empty: what Sagebrush is, and where to start) -->
+  <section id="board-page" aria-label="Board"></section>
   <section id="home" aria-label="Home">
     <button id="home-side" class="sb-side-toggle" type="button" aria-controls="chats"></button>
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>

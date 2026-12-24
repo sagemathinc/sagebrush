@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { algorithmPlugins } from "./latex/algorithm-build.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { UPDATE_MAX_BYTES } from "../src/output-cost";
 import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
@@ -149,6 +150,8 @@ const STARTS: Record<string, string[]> = {
   // but a python session given limits does at its start, and the sage
   // group's fetch would cost it ~0.3 s: kept in core, plan-coldstart-limits)
   py: ["-c", "import json, re, math, fractions, collections, random, itertools, functools, _limits"],
+  // Record ipywidgets here for its precompiled code and the shared _interact in core.
+  // Outside MODE_FAMILIES.sci it gets its own mod-ipywidgets group, fetched on import.
   // Leave the separate scipy.io package to compile on import, like other on-demand packages.
   sci: ["-c", "import numpy, matplotlib.pyplot, scipy, k3d, ipywidgets"],
   sage: ["--sage", "-c", "pass"],
@@ -676,7 +679,19 @@ mkdirSync(join(DIST, "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(DIST, "runner", "index.html"));
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's CPython, GNU R and GNU Octave)
 mkdirSync(join(DIST, "fallback"), { recursive: true });
-copyFileSync(join(here, "fallback", "index.html"), join(DIST, "fallback", "index.html"));
+// (with Sagebrush's own widget modules inlined (lib/ipywidgets and its helpers): the Python
+//  (CPython) runtime's widgets, drawn by the page; inlined so the frame fetches nothing more, its CSP unchanged)
+{
+  const page = readFileSync(join(here, "fallback", "index.html"), "utf8");
+  const MARK = "/*SB:widget-modules*/{}";
+  if (page.split(MARK).length !== 2) throw new Error("web/fallback/index.html: the widget modules' mark isn't there exactly once");
+  const libDir = join(here, "..", "lib");
+  const files = ["_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
+  const modules = Object.fromEntries(files.map((file) => [file, readFileSync(join(libDir, file), "utf8")]));
+  // (as a JSON literal: no </script> can end the page's script early)
+  const json = JSON.stringify(modules).replace(/</g, "\\u003c");
+  writeFileSync(join(DIST, "fallback", "index.html"), page.replace("/*SB:update-max*/0", String(UPDATE_MAX_BYTES)).replace(MARK, () => json));
+}
 // The optional Octave distribution is prepared separately (scripts/vendor-octave.mjs).
 // Ordinary builds stay offline.
 {
@@ -821,6 +836,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const e = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "md-editor.ts")], outdir: join(DIST, ".agents-om"), naming: "md-editor.js", target: "browser", format: "esm", minify: true });
   if (!e.success) { for (const l of e.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's Markdown editor (agents/md-editor.js)", e]);
+  // (the message board of the person's computers, the next UI's: a file of its own, fetched when it's first opened)
+  const bd = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "board", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "board.js", target: "browser", format: "esm", minify: true });
+  if (!bd.success) { for (const l of bd.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's message board (agents/board.js)", bd]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
   //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
   //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
@@ -1088,6 +1107,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
   copyFileSync(join(DIST, ".agents-om", "md-editor.js"), join(DIST, "agents", "md-editor.js"));
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
+  copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1119,7 +1139,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

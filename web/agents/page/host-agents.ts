@@ -27,7 +27,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
 import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
-import { draftsPending, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
+import { draftsPending, dropOwnEarly, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
 import { renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
@@ -918,8 +918,9 @@ if (typeof window !== "undefined" && uiNext()) {
   const changed = () => { sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
-  window.addEventListener(HOSTS_FORGOTTEN, () => {
+  window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
+    if ((e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; setOpening(null);
     out = true;
     try { sync(); } finally { out = false; }
