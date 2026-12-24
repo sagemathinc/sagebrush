@@ -614,7 +614,8 @@ function settings(chat: string, begun?: Choice, no = "") {
   const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", `This chat's agent on ${l.record.name}`), body = el("div", { className: "hcs" });
   const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void) => {
     const sel = el("select", {}, ...opts.map((o) => el("option", { value: o.v, textContent: o.t, selected: o.v === v })));
-    sel.onchange = () => { f(sel.value); draw(); };
+    // (another one chosen: what was said of the last choice is past, and what's left on an open model's key is asked again)
+    sel.onchange = () => { f(sel.value); no = ""; draw(); if (c.agent === "open") void look(); };
     return el("label", { className: "hcs-row" }, el("span", { textContent: label }), sel);
   };
   const draw = (pressed?: string) => {
