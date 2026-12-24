@@ -37,9 +37,9 @@ export function renderHeader() {
   if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
+  sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
   if (on) {
     whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : on.state === "wait" ? `on ${on.host}: connecting…` : `on ${on.host}: not connected`);
-    sayPlace(current().id, on.state, on.host);
   } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {

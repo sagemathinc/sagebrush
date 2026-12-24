@@ -1,50 +1,78 @@
 // The Agents page: what a screen reader is told of the chat shown, in few words, as it happens: its agent answered,
 // failed or stopped, asks something, or its host is gone or back. (The answer itself is in the page, to be read there.)
+// What a chat has as it's opened, or while it's still being read, is there to be read: nothing of it is said; nor is
+// what happens in it while Home or the board is shown.
 import { errorLine } from "../../workspace/agent-chat/events";
 import type { Thread, Turn } from "../../workspace/agent-chat/events";
+import { boardPlace, fileMode } from "./home";
 import { hooks } from "./hooks";
 import { agentName } from "./session";
 
-let line: HTMLElement | null = null, saidAt = 0;
-/** Said politely: after what is being read, in the order it comes ("" takes the last words away, so that the same words
- *  again are said again). */
-export function say(text: string) {
-  if (!line) {
-    line = document.createElement("div");
-    line.id = "said"; line.className = "vh";
-    line.setAttribute("role", "status");
-    document.body.append(line);
-    // (a region is read as it changes, so it's there before its first words)
-    if (text) { setTimeout(() => say(text), 100); return; }
+let log: HTMLElement | null = null;
+/** Said politely, after what is being read: a line of its own for each, so the same words again are said again. */
+function say(text: string) {
+  if (fileMode || boardPlace.on) return;
+  if (!log) {
+    log = document.createElement("div");
+    log.id = "said"; log.className = "vh";
+    log.setAttribute("role", "log");
+    log.setAttribute("aria-label", "What happened");
+    document.body.append(log);
+    // (lines are read as they come, so it's there before its first)
+    setTimeout(() => say(text), 100);
+    return;
   }
-  // (two things at once: both)
-  const more = text && line.textContent && Date.now() - saidAt < 1000 ? `${line.textContent} ` : "";
-  if (text) saidAt = Date.now();
-  if (line.textContent !== more + text) line.textContent = more + text;
+  const line = document.createElement("div");
+  line.textContent = text;
+  log.append(line);
+  while (log.children.length > 8) log.firstChild!.remove();
 }
 
 const stop = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
-let at = { chat: "", waits: false, had: false, turn: "", ran: false, asked: new Set<string>() };
-/** The chat shown was drawn: what is new in it since the last time. One just shown says nothing: it's there to be read. */
+/** Whether a chat is still being read (its kept copy, then its host's): host-agents.ts. */
+let reading = (_chat: string) => false;
+export const sayWhileReading = (f: typeof reading) => { reading = f; };
+
+/** What was known of the chat shown when it was last drawn: its messages and turns (a turn's: whether it ran), and the
+ *  permission prompts of its turns. */
+let chat = "", entries = new Map<string, boolean>(), prompts = new Set<string>(), shownAt = 0;
 function drawn(thread: Thread) {
-  const t = thread.entries.findLast((e): e is Turn => e.kind === "turn"), last = thread.entries.at(-1);
-  const runs = !!t && !t.outcome, waits = runs || (last?.kind === "user" && !last.marker && last.mode !== "note");
-  const open = runs ? Object.values(t.attention).filter((a) => a.state === "open") : [];
-  const same = at.chat === thread.id, was = at, agent = t?.agent || agentName();
-  at = { chat: thread.id, waits, had: thread.entries.length > 0, turn: t?.turn_id ?? "", ran: runs, asked: new Set(open.map((a) => a.id)) };
-  if (!same) return say("");
-  if (runs && was.turn !== t.turn_id) say("");
-  for (const a of open) if (!was.asked.has(a.id)) say(stop(`${agent} asks: ${a.title}`));
-  if (t?.outcome && !t.left && (was.turn === t.turn_id ? was.ran : was.waits || was.had)) {
-    say(t.error ? stop(errorLine(t.error.code, t.error.message, true)) : t.outcome === "error" ? `${agent}: this turn ended with an error.` : t.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
-  }
+  const was = entries, asked = prompts;
+  // (a new chat's own id, once its host has made it: the same chat)
+  const same = chat === thread.id, moved = !same && thread.entries.some((e) => e.kind === "user" && was.has(e.id));
+  if (!same && !moved) { log?.replaceChildren(); shownAt = Date.now(); }
+  chat = thread.id; entries = new Map(); prompts = new Set();
+  const quiet = !moved && (!same || reading(thread.id));
+  // (after the last one known; a chat that had none, one just begun here: what was since it's shown)
+  const last = thread.entries.findLastIndex((e) => was.has(e.kind === "turn" ? e.turn_id : e.id));
+  thread.entries.forEach((e, i) => {
+    if (e.kind !== "turn") { entries.set(e.id, false); return; }
+    const agent = e.agent || agentName(), runs = !e.outcome, before = was.get(e.turn_id);
+    entries.set(e.turn_id, runs);
+    const now = before ?? (last < 0 ? !was.size && e.started >= shownAt : i > last);
+    if (runs) for (const a of Object.values(e.attention)) if (a.state === "open") {
+      const k = `${e.turn_id}/${a.id}`;
+      prompts.add(k);
+      if (!quiet && !asked.has(k)) say(stop(`${agent} asks: ${a.title}`));
+    }
+    if (quiet || runs || e.left || !now) return;
+    say(e.error ? stop(errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
+  });
 }
 hooks.threadRender.push(drawn);
 
-let place = { chat: "", gone: false };
-/** How the shown chat's host is reached, as the header says it: a loss is said, and that it's back. */
-export function sayPlace(chat: string, state: string, host: string) {
-  const same = place.chat === chat, gone = state === "on" ? false : state === "wait" ? same && place.gone : true;
-  if (same && gone !== place.gone) say(`${host}: ${gone ? "not connected" : "connected again"}.`);
-  place = { chat, gone };
+let asking = { chat: "", ids: new Set<string>() };
+/** What the shown chat's host's agent asks, each with its id, and what is said of it: the new ones. */
+export function sayAsks(id: string, all: { id: string; text: string }[]) {
+  const was = asking, quiet = was.chat !== id || reading(id);
+  asking = { chat: id, ids: new Set(all.map((q) => q.id)) };
+  if (!quiet) for (const q of all) if (!was.ids.has(q.id)) say(stop(q.text));
+}
+
+/** How the shown chat's host is reached, as the header says it: a loss is said, and that it's back. "": it has none. */
+let place: { chat: string; gone?: boolean } = { chat: "" };
+export function sayPlace(id: string, state: string, host: string) {
+  const was = place.chat === id ? place.gone : undefined, gone = state === "on" ? false : state === "wait" ? was : true;
+  if (was !== undefined && gone !== was) say(`${host}: ${gone ? "not connected" : "connected again"}.`);
+  place = { chat: id, gone };
 }
