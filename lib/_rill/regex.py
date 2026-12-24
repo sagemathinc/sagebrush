@@ -9,7 +9,8 @@ engine backtracks, takes the first way that matches, and can't be interrupted. S
 - in the default dialect, which takes the longest match, the first way is always as long as the longest: decided
   for all texts (rxsame.py), not guessed.
 
-Everything else is refused.
+Where one of the two fails, Rill's own matcher runs (rxfollow.py) if only the place of the match is asked for, not what
+its groups hold (_follows).  Everything else is refused.
 """
 
 from .eval import NotSupported, RError
@@ -136,7 +137,7 @@ class _Parser:
     def __init__(self, p, perl, fold, extra, what):
         self.p, self.perl, self.fold, self.extra, self.what = p, perl, fold, extra, what
         self.i = self.groups = self.depth = self.refers = 0
-        self.classes = self.guarded = False
+        self.classes = self.guarded = self.followed = False
 
     def refuse(self, why):
         raise NotSupported("%s with %s in a regular expression" % (self.what, why))
@@ -922,6 +923,8 @@ def _emit(node, perl, begin):
 class Regex:
     """A pattern ready to run on the texts it was made for."""
 
+    keeps = False  # (whether it keeps memory of its own from one text to the next)
+
     def __init__(self, tree, groups, perl, wide):
         import re
         self.groups, self.perl, self.wide = groups, perl, wide
@@ -983,6 +986,8 @@ class Regex:
     def pieces(self, s):
         """strsplit()'s pieces of s, as (start, end): each search is of the rest of the text, as a text of its own."""
         at, n = 0, len(s)
+        # (asked once: Sagebrush's own Python reads the whole string for isascii(), each time)
+        refused = self.wide and s.isascii()
         while at < n:
             if self.fresh and at:
                 m, base = self.first.search(s[at:]), at
@@ -993,10 +998,12 @@ class Regex:
                 return
             b, e = base + m.start(), base + m.end()
             if e == at:
-                if self.wide and s.isascii():
+                if refused:
                     # (R 4.5.3: strsplit(c("\u00e9", "ab"), "^")[[2]] is "" "", not "a" "b")
                     raise NotSupported("strsplit() at an empty match, where some of the text isn't ASCII")
-                yield at, at + 1  # (an empty match here cuts one character)
+                # (an empty match here cuts one character; of one past U+FFFF R 4.5.3 gives "" in the default dialect:
+                # rill-tests/str/test_806.R)
+                yield at, at + (self.perl or s[at] <= "\uffff")
                 at += 1
             else:
                 yield at, b
@@ -1036,6 +1043,43 @@ class _Guarded:
         return m
 
 
+class Followed(Regex):
+    """The same for Rill's own matcher."""
+
+    keeps = True
+
+    def __init__(self, perl, wide, follower, stack):
+        self.groups, self.perl, self.wide, self.stack = 0, perl, wide, stack
+        self.cut = self.fresh = False
+        self.first = self.rest = follower
+
+    def guard(self):
+        self.first.guarded = True
+
+
+def _follower(tree, perl, texts, share, what):
+    """Rill's own matcher for tree, and what it keeps, in bytes."""
+    from .rxfollow import HELD_BYTES, Follower, text_bytes
+    return (Follower(_uncaptured(tree), perl, share, what),
+            HELD_BYTES // share + max((text_bytes(s) for s in texts if s), default=100))
+
+
+def _follows(tree, fn, perl):
+    """Whether Rill's own matcher can run the pattern of tree, whose groups nothing asks about."""
+    ats = {n[1] for n in _walk(tree) if n[0] == "at"}
+    if fn == "strsplit" and ats or fn in ("gsub", "gregexpr") and not perl and ats & _WORDS:
+        return False  # (each search is of the rest of the text as a text of its own: Follower.search has the whole one)
+    for n in _walk(tree):
+        if n[0] == "look" or n[0] == "rep" and (n[4] and not perl or n[3] != 1 and perl and _empty(n[1])):
+            return False  # (perl's repeats of what can match nothing are left out here)
+    from .rxread import readable  # (loaded only where it is needed)
+    try:
+        readable(tree)
+    except _Costly:
+        return False
+    return True
+
+
 def _ambiguous(tree):
     """Whether what a group holds could depend on the order ways are tried in, beyond each repeat taking all it can."""
     c = _Cost(tree)
@@ -1066,12 +1110,14 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
     if _compiled(tree) > COMPILED_MAX if perl else _long(tree) > LONGEST:
         raise NotSupported("%s with a regular expression this large" % what)
     hard = "%s with a regular expression that could take too long, or match in more than one way" % what
+    whole = _uncaptured(tree)
+    placed = not perl and fn not in ("grepl", "grep")  # (those ask only whether there is a match, not which)
     try:
         if not perl and _odd_empty(tree):
             raise NotSupported("%s with this choice between assertions" % what)
         if not perl and _deep_braces(tree):
             raise NotSupported("%s with {} inside repeats of repeats" % what)
-        if not perl and fn not in ("grepl", "grep"):  # (those ask only whether there is a match, not which)
+        if placed:
             varies = [n for n in _walk(tree) if n[0] == "alt" or n[0] == "rep" and (n[2] != n[3] or n[4])]
             if any(n[0] == "rep" and n[4] for n in varies):
                 if len(varies) > 1 or not _plain_lazy(tree, varies[0]):
@@ -1080,7 +1126,7 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
                 # (the longer branch first, where their lengths are fixed: Mr|Mrs as Mrs|Mr)
                 tree = _longer_first(tree if groups else _uncaptured(tree))
                 if not always_longest(tree, share):
-                    raise NotSupported(hard)
+                    raise _Costly()
             if groups and parser.groups and _ambiguous(tree):
                 raise NotSupported(hard)
         if fn == "regexec" and any(n[0] == "group" and n[2] and _width(n[1]) == 0 for n in _walk(tree)) and any(
@@ -1090,7 +1136,12 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
         if groups and _skipped(tree):
             raise NotSupported("%s with a group that a repeat around it can pass over" % what)
         _Cost(tree)
-        if not perl and fn not in ("grepl", "grep") and _width(tree) is None and two_ways(tree, share):
+    except _Costly:
+        if groups and parser.groups or not _follows(whole, fn, perl):
+            raise NotSupported(hard) from None
+        tree, parser.followed = whole, True
+    try:
+        if placed and _width(tree) is None and two_ways(tree, share):
             if any(n[0] == "rep" and n[4] for n in _walk(tree)):
                 raise NotSupported(hard)
             parser.guarded = True
@@ -1164,7 +1215,17 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
         tree == ("at", "start") or tree[0] == "cat" and tree[1][:1] == [("at", "start")])
     # (these count their matches before they build the result)
     passes = 2 if fn in ("sub", "gsub", "strsplit", "gregexpr") else 1
-    rx = Regex(tree, parser.groups if groups else 0, perl, not perl and not ascii_only)
+    wide = not perl and not ascii_only
+
+    def followed():
+        follower, stack = _follower(tree, perl, texts, share, what)
+        rx = Followed(perl, wide, follower, stack)
+        if parser.guarded:
+            rx.guard()
+        return rx
+    if parser.followed:
+        return followed()
+    rx = Regex(tree, parser.groups if groups else 0, perl, wide)
     cost = _Cost(tree)
     # (from a place other than the start of the text no other match of an anchored pattern starts)
     guarded = parser.guarded and not anchored
@@ -1182,6 +1243,8 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
             stack = max(stack, cost.stack)
             rx.guard(what, cost.each + CALL, BUDGET - work)
     except _Costly:
+        if not (groups and parser.groups) and _follows(_uncaptured(tree), fn, perl):
+            return followed()
         raise NotSupported("%s with this regular expression on text this long" % what) from None
     # (where each search is of a copy of the rest: strsplit's of a pattern that sees where the text starts, and
     # every search but the first in the default dialect with a word boundary)

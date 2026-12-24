@@ -2,9 +2,10 @@
 empty arguments (args.py), and the text of an "unused argument" error."""
 
 from . import mem
-from .args import Closure, match
-from .eval import (EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, _T_F_DISTRIBUTIONS, Callback, EnvFrame, NotSupported,
-                   RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits, _Literal, _Promise, MaskScope)
+from .args import Closure, Primitive, match
+from .eval import (EMPTY_DOT, MATCH_EMPTY, PRIMITIVES_WITH_CLOSURE_MATCHING, SUBSCRIPTS, _T_F_DISTRIBUTIONS,
+                   Callback, EnvFrame, NotSupported, RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits,
+                   _Literal, _Promise, MaskScope)
 from .values import MISSING, NULL, HiddenCall, Lang, RClosure, RList, RVector, ShownCall, Sym, lgl, sym
 
 # (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
@@ -12,8 +13,16 @@ from .values import MISSING, NULL, HiddenCall, Lang, RClosure, RList, RVector, S
 EMPTY_FIRST = {"array", "outer", "setNames", "library", "require"} | _T_F_DISTRIBUTIONS
 # (R counts a named empty argument in nargs(), which these answer by: diag(x = , 3) is 1 by 1, diag(3) 3 by 3)
 COUNT_ARGS = {"diag", "seq"}
-# (the primitives that match as closures do here too, R 4.5.3: f <- function(...) round(...); f(1.23, digits = , 1) is 1.2)
-MATCH_EMPTY = {"log", "rep", "round", "signif"}
+# (those that go on without their first: matrix(, 1, 2) is NA NA, apply/test_44.R builtin-empty-first)
+FIRST_DEFAULT = {"factor", "matrix"}
+# (the builtins without formals here, and those with a `...` or more after the first, that read every argument
+# they are given: apply/test_44.R builtin-empty-evaluated)
+EVALUATE_EMPTY = {"c", "+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!", ":", "attr",
+                  "sprintf", "structure"}
+
+# (these do something else with one, which isn't fitted: seq() and diag() count it, the others' formals here aren't all of R's
+# or miss it later)
+REFUSE_EMPTY = COUNT_ARGS | {"all.equal", "expression", "levels", "prettyNum"}
 
 
 # ---------------------------------------------------------------- arguments
@@ -52,7 +61,7 @@ def show_unused(sess, err, args):
         from .fmt import deparse_symbol
         shown, alist = [], False
         for tag, a in (args[i] for i in err.unused):
-            empty = a is MISSING or a is EMPTY_DOT
+            empty = a is MISSING or a is EMPTY_DOT or isinstance(a, _Promise) and a.expr is EMPTY_DOT
             alist = alist or empty
             text = "" if empty else _deparse_plain(sess.evaluate(a)) if isinstance(a, _Promise) else _deparse_one_line(a)
             shown.append(text if tag is None else "%s = %s" % (deparse_symbol(tag), text))
@@ -112,34 +121,95 @@ def supplied(args, plan):
     return [args[i] for i in keep], [plan[i] for i in keep]
 
 
-def named_empty(name, e, sig, args, plan):
-    """The call, arguments and plan of builtin `name` given a named empty argument."""
+def left_out(name, e, args, plan):
+    """The call, arguments and plan of `name`, one of the functions that call a function on parts of a value, with the
+    empty arguments for its formals left out and those for its `...` as they are passed on (eval.APPLY_FAMILY)."""
+    keep = [i for i, (_, v) in enumerate(args) if plan[i] is None or not _is_empty(v)]
+    args = [(args[i][0], EMPTY_DOT if _is_empty(args[i][1]) else args[i][1]) for i in keep]
+    shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
+    call = _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+    return call, args, [plan[i] for i in keep]
+
+
+def passed_empty(sess, name, e, args, own):
+    """The call and arguments of builtin `name` where an empty argument reached it through a `...`, that of the program's own
+    function or of one like sapply() (sapply(x, `[`, , 1)): what the call written out with it takes (apply/test_44.R
+    builtin-empty-*).  own: the builtin reads its arguments unevaluated and does with an empty one what it does."""
+    empty = [_is_empty(v) or type(v) is _Promise and v.expr is EMPTY_DOT for _, v in args]
+    # (for `[` and `[[` a subscript that takes everything, builtin-empty-subscript)
+    args = [(tag, v if not gone else MISSING if name in SUBSCRIPTS else EMPTY_DOT) for (tag, v), gone in zip(args, empty)]
+    sig = sess.formals.get(name)
+    if name in REFUSE_EMPTY or sig is None and not own and name not in (*SUBSCRIPTS, *EVALUATE_EMPTY, "%in%"):
+        named = name in COUNT_ARGS and all(tag is not None for (tag, _), gone in zip(args, empty) if gone)
+        raise NotSupported("%s() with %s" % (name, "a named empty argument" if named else "an empty argument passed on"))
+    # (whether the arguments are evaluated before their number is looked at: builtin-empty-evaluated-first)
+    return _with_args(name, e, args), args, isinstance(sig, Primitive) or name in ("crossprod", "tcrossprod")
+
+
+def _with_args(name, e, args):
+    """The call e with args for its arguments, shown as it was."""
+    shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
+    return _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+
+
+def absent_as_empty(sess, name, args):
+    """The arguments of builtin `name`, one of MATCH_EMPTY, those written as a formal of the running function that was itself
+    left out as empty ones: (function(x, d) round(x, d))(1.26) is 1 (apply/test_44.R formal-left-out).  rep() evaluates
+    its first argument whatever it is."""
+    if not any(type(v) is Sym and sess._leads_to_missing(v.name, sess.frame) for _, v in args):
+        return args
+    from .methcall import has_methods
+    if has_methods(sess, name):
+        if name == "rep":
+            # (its method gets the argument as it is: method-formal-left-out)
+            return args
+        raise NotSupported("%s() with an argument left out where it has a method of the program's own" % name)
+    # (log() leaves out only a named one: sapply(3:4, function(x, d) log(x, d)) is d's error, log-formal-left-out)
+    return [(tag, EMPTY_DOT if type(v) is Sym and (i or name != "rep") and (tag is not None or name != "log") and
+             sess._leads_to_missing(v.name, sess.frame) else v) for i, (tag, v) in enumerate(args)]
+
+
+def empty_left_out(sess, name, e, sig, args, plan, own):
+    """The call, arguments and plan of builtin `name`, matched, without the empty arguments for its formals.  One matched by
+    name leaves its formal to an argument matched by position (args.match), one matched by position takes it: rep(x, times
+    = , 2) is rep(x, 2), rep(x, , 2) is rep(x, length.out = 2) (apply/test_44.R builtin-empty-named, builtin-empty-formal)."""
     if name in COUNT_ARGS:
         raise NotSupported("%s() with a named empty argument" % name)
-    if name in PRIMITIVES_WITH_CLOSURE_MATCHING and name not in MATCH_EMPTY:
+    if name in PRIMITIVES_WITH_CLOSURE_MATCHING and name not in MATCH_EMPTY or name in EVALUATE_EMPTY:
         # (these evaluate the empty argument: f <- function(...) sum(...); f(1, na.rm = , 2) is an error, R 4.5.3)
         return e, args, plan
     if not isinstance(sig, Closure):
         return e, args, plan
     first = sig.formals[0]
-    kept, kept_plan = supplied(args, plan)
     if name == "rep" and _is_empty(args[0][1]):
         # (rep() evaluates the argument written first, whatever its name, being what it dispatches on: f <-
         # function(...) rep(...); f(times = , 1:2) is an error)
         return e, args, plan
-    if name not in EMPTY_FIRST and plan.count(first) > kept_plan.count(first):
+    if name not in EMPTY_FIRST and plan.count(first) > 1:
         # (R dispatches on the empty argument, so on the default method, whatever replaced it: f <-
         # function(...) format(...); f(x = , factor("a")) is "1")
         raise NotSupported("%s() with an empty %s = and a value for it" % (name, first))
-    # (an empty argument no other replaced is one left out, R 4.5.3: f <- function(...) paste(...);
-    # f("a", sep = , "b") is "a b"; the first keeps its error)
-    keep = [i for i, (tag, v) in enumerate(kept) if tag is None or kept_plan[i] in (None, first) or not _is_empty(v)]
+    from .methcall import has_methods
+    if any(tag is None and _is_empty(v) for tag, v in args) and has_methods(sess, name):
+        # (a method of the program's own may count or place its arguments otherwise: refusal, not recorded)
+        raise NotSupported("%s() with an empty argument passed on where it has a method of the program's own" % name)
+    keep, given = [], any(p == first and not _is_empty(v) for (_, v), p in zip(args, plan))
+    for i, (tag, v) in enumerate(args):
+        if not _is_empty(v):
+            keep.append(i)
+        elif plan[i] is None and first != "..." and (not own or name in ("aggregate", "sweep")):
+            # (one for the `...` of a function that has a first argument of its own may never be read; head() and
+            # tail() have their n there, builtin-empty-head)
+            if name not in ("head", "tail") or tag != "n" and (tag is not None or i + 1 < len(args)):
+                raise NotSupported("%s() with an empty argument passed on" % name)
+        elif plan[i] is None or own and name != "outer" and plan[i] == first and not given:
+            keep.append(i)
+        elif plan[i] == first and (first not in sig.required or name == "sort") and name not in EMPTY_FIRST | FIRST_DEFAULT:
+            raise NotSupported("%s() with an empty first argument passed on" % name)
     if len(keep) == len(args):
         return e, args, plan
-    args, plan = [kept[i] for i in keep], [kept_plan[i] for i in keep]
-    if isinstance(e, _AliasCall):
-        return _AliasCall(name, args, e.alias, e.shown), args, plan
-    return ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else e), args, plan
+    args, plan = [args[i] for i in keep], [plan[i] for i in keep]
+    return _with_args(name, e, args), args, plan
 
 
 # ---------------------------------------------------------------- functions of the running call

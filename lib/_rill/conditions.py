@@ -375,11 +375,30 @@ def _handler_call(sess, function, condition, expr=ANONYMOUS, shown=ANONYMOUS):
     return _call(sess, function, [(None, condition, expr)], shown)
 
 
+def _muffle_startup(sess, node, classes):
+    """What suppressPackageStartupMessages() does with a condition of the program's own of class packageStartupMessage,
+    where it is before the next handler from node on: the innermost muffleMessage restart, message()'s, is invoked;
+    without one the condition goes on (R 4.5.3)."""
+    if not sess.suppress_startup or "packageStartupMessage" not in classes:
+        return
+    from .library import suppressed
+    r = _muffling(sess)
+    if r is not None and suppressed(sess, node, classes):
+        if r.function is not None:
+            raise NotSupported("suppressPackageStartupMessages() with a muffleMessage restart of the program's own")
+        raise Exit(r.token, ())
+
+
+def _muffling(sess):
+    return next((r for r in _restarts(sess) if r.name == "muffleMessage"), None)
+
+
 def _signal(sess, condition, classes, muffle=None, err=None, shown=ANONYMOUS):
     """Steps offering condition to the handlers established: an exiting one leaves these, a calling one is called, and
     they end when none is left.  muffle: the token of the muffleWarning restart, which suppressWarnings() uses; err: the
     condition's RError, which goes on to an exiting handler itself; shown: a calling handler's call."""
     outer, run = sess.handlers, sess.run
+    _muffle_startup(sess, outer, classes)
     node = _next(outer, classes)
     try:
         while node is not None:
@@ -398,6 +417,7 @@ def _signal(sess, condition, classes, muffle=None, err=None, shown=ANONYMOUS):
                     raise NotSupported("withCallingHandlers() with a handler that isn't a function")
                 sess.handlers = rest
                 yield _handler_call(sess, h.function, condition, shown=shown)
+            _muffle_startup(sess, rest, classes)
             node = _next(rest, classes)
     finally:
         if sess.run is run:
@@ -476,8 +496,9 @@ def _muffled(sess, name, condition, classes, names, depth):
 
 
 def handled(sess, classes):
-    """Whether a handler established takes a condition of these classes."""
-    return sess.handlers is not None and _next(sess.handlers, classes) is not None
+    """Whether a handler established, or suppressPackageStartupMessages(), may take a condition of these classes."""
+    return sess.handlers is not None and _next(sess.handlers, classes) is not None or \
+        bool(sess.suppress_startup) and "packageStartupMessage" in classes
 
 
 def exits(sess, classes):
@@ -487,7 +508,7 @@ def exits(sess, classes):
 
 
 def refuse_message(sess):
-    if handled(sess, ("packageStartupMessage",) + MESSAGE):
+    if sess.handlers is not None and _next(sess.handlers, ("packageStartupMessage",) + MESSAGE) is not None:
         raise NotSupported("a handler for a message of R's own")
 
 
@@ -1069,6 +1090,8 @@ def stop_condition(sess, call, args, condition):
     """stop(condition)'s error."""
     if len(args) > 1:
         sess.warn("additional arguments ignored in stop()", call if _plain(call) else ANONYMOUS)
+    if sess.suppress_startup and "packageStartupMessage" in classes_of(condition) and _muffling(sess) is not None:
+        raise NotSupported("stop() of a packageStartupMessage in a handler of a message")
     err = as_error(condition, *asked(sess, condition))
     err.depth = 1
     err.frames = own_frame(call)

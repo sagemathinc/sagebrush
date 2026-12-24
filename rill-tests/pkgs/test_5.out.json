@@ -1,0 +1,451 @@
+{
+ "cases": [
+  {
+   "id": "partial-names-order",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In library(log = FALSE, char = FALSE, quiet = TRUE, pack = stats) :\n  partial argument match of 'pack' to 'package'\n2: In library(log = FALSE, char = FALSE, quiet = TRUE, pack = stats) :\n  partial argument match of 'char' to 'character.only'\n3: In library(log = FALSE, char = FALSE, quiet = TRUE, pack = stats) :\n  partial argument match of 'log' to 'logical.return'\n4: In library(log = FALSE, char = FALSE, quiet = TRUE, pack = stats) :\n  partial argument match of 'quiet' to 'quietly'\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "partial-names-before-evaluation",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In library(stats, char = { :\n  partial argument match of 'char' to 'character.only'\n2: In library(stats, char = { : in it\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "partial-names-dots",
+   "status": 0,
+   "stderr": "Warning message:\nIn library(...) : partial argument match of 'quiet' to 'quietly'\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "partial-names-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "partial-names-suppress",
+   "status": 0,
+   "stderr": "Warning message:\nIn suppressPackageStartupMessages(ex = 1) :\n  partial argument match of 'ex' to 'expr'\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "numbers-as-flags",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\n",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "package-factor-and-string-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: there is no package called ‘nopkg’ \n[1] TRUE\nE: there is no package called ‘nopkg’ \n"
+  },
+  {
+   "id": "frames-library",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n[1] TRUE\n[1] 2\n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "frames-require",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 4\n[1] 2\n[1] 2\n[1] 7\n"
+  },
+  {
+   "id": "frames-suppress",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 5\n"
+  },
+  {
+   "id": "name-error-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'package' must be of length 1 \nE: invalid package name \nE: the condition has length > 1 \nE: the condition has length > 1 \n"
+  },
+  {
+   "id": "require-character-0-line",
+   "status": 0,
+   "stderr": "character(0)\nFailed with error:  ‘'package' must be of length 1’\nFailed with error:  ‘'package' must be of length 1’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "new-package-order",
+   "status": 0,
+   "stderr": "logical package:tibble\nconflicts package:tibble\n",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "new-package-order-require",
+   "status": 0,
+   "stderr": "package package:stats\nquietly package:stats\nLoading required package: tibble\nconflicts package:tibble\n",
+   "stdout": ""
+  },
+  {
+   "id": "new-package-usable",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] TRUE\n[1] 1 2\n"
+  },
+  {
+   "id": "new-package-usable-conflicts",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "logical-return-error-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\" \"package:stats\"\n"
+  },
+  {
+   "id": "logical-return-jumps-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"back\"\n[1] \"package:dplyr\" \"package:stats\"\n[1] 1\n[1] \"package:tibble\" \"package:dplyr\"  \"package:stats\" \n"
+  },
+  {
+   "id": "conflicts-error-not-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: conflicts package:stats \n[1] \"package:stats\"\nE: object 'no_such_flag' not found package:stats \n[1] \"package:stats\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "conflicts-jumps-not-attached",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] \"back\"\n[1] \"package:stats\"\n[1] \"back\"\n[1] \"package:stats\"\n[1] 1\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-error-require",
+   "status": 0,
+   "stderr": "Loading required package: tibble\nFailed with error:  ‘conflicts’\nLoading required package: tibble\n",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n[1] TRUE\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "conflicts-error-require-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-error-takes-position-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:tibble\" \"package:stats\" \n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "conflicts-error-takes-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:tibble\" \"package:stats\" \n[1] FALSE\n"
+  },
+  {
+   "id": "library-inside-library",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:tibble\" \"package:dplyr\"  \"package:stats\" \n"
+  },
+  {
+   "id": "library-inside-logical-return",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"  \"package:tibble\" \"package:stats\" \n"
+  },
+  {
+   "id": "require-inside-require",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nLoading required package: tibble\n\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:tibble\" \"package:dplyr\"  \"package:stats\" \n"
+  },
+  {
+   "id": "quietly-keeps-the-text",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "quietly-keeps-the-text-require",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "require-new-package",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-new-package-no-conflicts",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "not-given-conflicts",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-given-conflicts-require",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-given-conflicts-dots",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-given-own-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-of-the-caller",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-given-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument \"a\" is missing, with no default \n[1] \"package:stats\"\nE: argument \"a\" is missing, with no default \n[1] \"package:tibble\"\nE: argument \"a\" is missing, with no default \nE: argument \"a\" is missing, with no default \nE: argument \"a\" is missing, with no default \nE: argument \"a\" is missing, with no default \n"
+  },
+  {
+   "id": "attached-under-the-name-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\nE: invalid package name \n[1] TRUE\n"
+  },
+  {
+   "id": "suppress-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "suppress-error-inside",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "E: w \nE: argument \"expr\" is missing, with no default \n"
+  },
+  {
+   "id": "quietly-attaches-the-package",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:tibble\" \"package:stats\" \n"
+  },
+  {
+   "id": "quietly-attaches-the-package-recursion",
+   "status": 0,
+   "stderr": "Loading required package: tibble\n",
+   "stdout": "[1] \"package:tibble\"   \"package:stats\"    \"package:graphics\"\n"
+  },
+  {
+   "id": "quietly-attaches-conflicts-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:tibble\" \"package:stats\" \n"
+  },
+  {
+   "id": "quietly-attaches-conflicts-unforced-line",
+   "status": 0,
+   "stderr": "Loading required package: tibble\n",
+   "stdout": "[1] \"package:tibble\" \"package:stats\" \n"
+  },
+  {
+   "id": "quietly-attaches-text-once",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\nLoading required package: dplyr\n",
+   "stdout": "[1] \"package:dplyr\" \"package:stats\"\n"
+  },
+  {
+   "id": "quietly-attaches-under-the-name",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nThe following object is masked from package:nopkg:\n\n    a\n\n",
+   "stdout": "[1] TRUE\n[1] \"package:nopkg\" \"package:stats\"\n[1] FALSE\n[1] \"package:NA\"    \"package:nopkg\"\n"
+  },
+  {
+   "id": "logical-return-attaches-under-the-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: there is no package called ‘nopkg’ \n[1] \"package:nopkg\" \"package:stats\"\n"
+  },
+  {
+   "id": "not-given-default-chain",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-chain-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-chain-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-chain-require",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-chain-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "not-given-default-chain-passed-on",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-of-itself",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-default-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument \"w\" is missing, with no default \n[1] \"package:stats\"\nE: argument \"p\" is missing, with no default \n"
+  },
+  {
+   "id": "not-given-assigned",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-evaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-dots-evaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-dots-element",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "not-given-dots-element-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "given-by-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "conflicts-error-takes-list-keeps-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"  \"package:tibble\" \"package:stats\" \n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "conflicts-error-keeps-a-saved-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:stats\"\n[1] FALSE\n[1] 3\n"
+  },
+  {
+   "id": "failed-line-between-warnings",
+   "status": 0,
+   "stderr": "Loading required package: \nFailed with error:  ‘invalid package name’\nIn addition: Warning message:\nIn f() : a\nWarning message:\nIn f() : b\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "failed-quietly-keeps-the-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : a\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "not-given-dots-element-without-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"try-error\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "conflicts-error-full-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "conflicts-error-saved-function-in-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:stats\"\n[1] 2\n[1] 1 2\n[1] 1\n[1] 4\n"
+  },
+  {
+   "id": "argument-evaluated-in-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "package-evaluated-in-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "do-call-not-given",
+   "status": 0,
+   "stderr": "\nAttaching package: ‘dplyr’\n\nThe following objects are masked from ‘package:stats’:\n\n    filter, lag\n\nThe following objects are masked from ‘package:base’:\n\n    intersect, setdiff, setequal, union\n\n",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "do-call-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:dplyr\"\n"
+  },
+  {
+   "id": "conflicts-error-saved-function-then-another-package",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "conflicts-error-saved-functions-of-two-packages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1\n[1] \"package:stats\"\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

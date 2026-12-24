@@ -334,10 +334,10 @@ def summary_lm(sess, obj, call=None):
             rows.append(names[col]); est.append(b); se.append(s); tv.append(t)
             pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
         f = fit.data
-        # (R's sums and mean in extended precision: with y near 1e15 the fitted values' spread survives)
+        # (R's sums in extended precision: with y near 1e15 the fitted values' spread survives; the mean: summary._mean)
         if intercept:
             from . import summary
-            m = summary._ld_mean(lambda: iter(f), len(f))
+            m = summary._mean(lambda: iter(f), len(f))
             # (products, not ** 2, which raises where R's square is Inf)
             mss = _ld_sum((v - m) * (v - m) for v in f)
         else:
@@ -347,10 +347,10 @@ def summary_lm(sess, obj, call=None):
         r2 = _div(mss, mss + rss) if numdf else 0.0
         if rdf:
             from .stats import _var
-            from .summary import _ld_mean
+            from .summary import _mean
             # (no weights, rank or intercept in it, and no warning when both sides are 0 or Inf, or for a single value, whose
             # variance is NA: rill-tests/lm/test_5.R)
-            centre, spread = _ld_mean(lambda: iter(f), len(f)), _var(f, False)
+            centre, spread = _mean(lambda: iter(f), len(f)), _var(f, False)
             if spread is not None and resvar < PERFECT_FIT * (centre * centre + spread):
                 sess.warn("essentially perfect fit: summary may be unreliable", method_call(call, "summary.lm"))
         df_int = 1 if intercept else 0

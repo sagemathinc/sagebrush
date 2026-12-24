@@ -1,7 +1,7 @@
 """The calls of the user's own methods (s3.py) and replacement functions (replace.py) as the evaluator enters them,
 loaded at the first one, or at the first builtin call whose arguments could be a method's."""
 
-from .eval import PLAIN, UNFORCED, NotSupported, ValuesCall, _DefaultCall, _Entry, _Literal, _Promise
+from .eval import EMPTY_DOT, PLAIN, UNFORCED, NotSupported, ValuesCall, _DefaultCall, _Entry, _Literal, _Promise
 from .values import MISSING, NULL, Lang, RClosure, RList, RVector, ShownCall, SpecialFrame, Sym, sym, written_args
 
 
@@ -132,6 +132,9 @@ def unmatched(sess, name, e, err, konts):
     if name in LAZY:
         konts.append(("method_or", name, e, err, at))
         return args[at][1]
+    if any(a is EMPTY_DOT for _, a in args):
+        # (evaluated, an empty argument passed on would be an error of its own)
+        return None
     konts.append(("args", e, _Unmatched(err), [], 1, None, list(range(len(args)))))
     return args[0][1]
 

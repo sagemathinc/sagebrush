@@ -85,11 +85,6 @@
    "reason": "complex division with a subnormal part (B)",
    "sha256": "b212b34d4552aedc403eda953b20079b0e0dafc9a274f4a0428df07259c7863d"
   },
-  "rill-tests/closures/test_1.R#apply-zero-extent": {
-   "class": "not-implemented",
-   "reason": "The zero-extent array callback rules (A3).",
-   "sha256": "61b037aefd7c8a8e693ac6d0fe5714550ae86d526d3cfe1acede6729d10a957a"
-  },
   "rill-tests/df/test_11.R#agg-factor-mean": {
    "class": "not-implemented",
    "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
@@ -138,42 +133,37 @@
   "rill-tests/df/test_12.R#merge-composite-print-alike": {
    "class": "r-inexact",
    "reason": "R matches several keys by their printed text, so 0.1 + 0.2 meets 0.3: Rill matches values and refuses where the text would differ",
-   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_12.R#merge-composite-na-text": {
    "class": "r-inexact",
    "reason": "R matches several keys by their printed text, so NA meets \"NA\": Rill matches values and refuses where the text would differ",
-   "sha256": "6c0f5aa25f3587f6afbabe5991f79d753526ce6c8e0de71050a3c3374ce66aff"
-  },
-  "rill-tests/df/test_12.R#merge-by-row-names": {
-   "class": "not-implemented",
-   "reason": "merge(by = 0), by the row names (A3: merge and aggregate)",
-   "sha256": "edb546fa956d06b296cebf6a827065bfc6854f075ae0a153f2b2c437e512e95a"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_12.R#merge-composite-int-double": {
    "class": "r-inexact",
    "reason": "R matches several keys by their printed text, so 1000000L meets 1000000 + 2^-32: Rill matches values and refuses where the text would differ",
-   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_12.R#merge-cross-empty": {
    "class": "not-implemented",
    "reason": "merge() of no keys with no rows: R gives a matrix with a row.names attribute, refused (A3: merge and aggregate)",
-   "sha256": "de41bf7fec9aa0d729ddc836c15ba2f16e68c1aeaf784fc90ccbd0ae787f2391"
+   "sha256": "7c593abcf63b41f88d5992ea138089415eb9a831a6194faf4971df664be277f6"
   },
   "rill-tests/df/test_12.R#merge-composite-cr": {
    "class": "r-inexact",
    "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
-   "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
+   "sha256": "5238dd541374b8367aa30643da70402a71de199509715a77f09848b39c9fe01f"
   },
   "rill-tests/df/test_84.R#merge-tied-rows": {
    "class": "layout-undocumented",
-   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14)",
    "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
   },
   "rill-tests/df/test_84.R#merge-tied-rows-unsorted": {
    "class": "layout-undocumented",
-   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
-   "sha256": "5f32725bbbdbd054be880bdd74061f8306a1695efb3891a7a51687e31888f83a"
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14)",
+   "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
   },
   "rill-tests/distributions/test_3.R#dist3-42": {
    "class": "r-inexact",
@@ -2474,6 +2464,281 @@
    "class": "not-implemented",
    "reason": "lm(weights =) and lm(subset =), which Rill refuses (A3)",
    "sha256": "f5e13e644dbd968a187f2abf0638369992a970e1cfa5e7a07751ddf1a6c72c5b"
+  },
+  "rill-tests/files/test_7.R#scan-changed-before-carriage-return-ends": {
+   "class": "not-implemented",
+   "reason": "scan() refuses to read on in a file with a carriage return that was changed while it was read (A3: files)",
+   "sha256": "fac36737c1983d9f1470e833d030ff19d9c6b4147ebdccf2c1dc33491f75d0c0"
+  },
+  "rill-tests/files/test_7.R#scan-long-error-not-ascii": {
+   "class": "not-implemented",
+   "reason": "scan()'s error for a field over 999 bytes is refused for characters that aren't ASCII: where R cuts them isn't measured (A3: files)",
+   "sha256": "fa28bf93f8bcf0c49ffcee0b202739fea9c3b26018962e77fa0c67644de0ac4e"
+  },
+  "rill-tests/files/test_7.R#scan-newline-sep-attribute": {
+   "class": "not-implemented",
+   "reason": "scan(sep =) takes a newline only as exactly \"\\n\"; another value that begins with one is refused (A3: files)",
+   "sha256": "a89aae00f833f4120ce51c3d58e78ec9937bca960a524550b59f420fe0a0b593"
+  },
+  "rill-tests/files/test_7.R#scan-newline-sep-second-element": {
+   "class": "not-implemented",
+   "reason": "scan(sep =) takes a newline only as exactly \"\\n\"; another value that begins with one is refused (A3: files)",
+   "sha256": "a89aae00f833f4120ce51c3d58e78ec9937bca960a524550b59f420fe0a0b593"
+  },
+  "rill-tests/files/test_7.R#scan-error-before-non-ascii": {
+   "class": "not-implemented",
+   "reason": "scan()'s error before a non-ASCII character of a connection is refused: R leaves part of that character (A3: files)",
+   "sha256": "26d0a17937e5a1222d7a72028ce3cdf1ea6d987133a4b0437b88ef6b0a4b77b6"
+  },
+  "rill-tests/str/test_805.R#follow-first-start-passed-over": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_805.R#follow-perl-gives-up": {
+   "class": "r-inexact",
+   "reason": "a deliberate deviation: R's perl engine gives up on this pattern and says there is no match, with a warning; Rill finds the match (design/rill.md §14)",
+   "sha256": "d77ef2c8007df375dc27efdb07a58a8dda2330f028c1cd4146e69d36ff6c93d8"
+  },
+  "rill-tests/pkgs/test_3.R#suppress-library-missing": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on with a function of its own; Rill's ends at the function called, the message the same (design/rill.md §14)",
+   "sha256": "8f4b9cbbb90af8a1fbab69dd96d143201c9a9ef6f5f3f7476589f22144b4cf1e"
+  },
+  "rill-tests/pkgs/test_3.R#suppress-missing-expr": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on with a function of its own; Rill's ends at the function called, the message the same (design/rill.md §14)",
+   "sha256": "9806456ae547f4e1169aa2d650f760d8292a55daaa45003907329339ced1bf03"
+  },
+  "rill-tests/dplyr/test_7795.R#set-union-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "343e0afe98895103e1dce035ccf6e2fedf523856c2afbab9a699b0357a935657"
+  },
+  "rill-tests/dplyr/test_7795.R#set-union-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "905cc9368d93cd0d65a2e3a576d204495d0171e206e9869e961a43aacfff9052"
+  },
+  "rill-tests/dplyr/test_7795.R#set-intersect-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "b4aed7a470c615b254fae192099d132da92c073d75130428a178fe2428bfa724"
+  },
+  "rill-tests/dplyr/test_7795.R#set-intersect-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "89c2634f4bfdef0113b845cfce2b4e67dc6ffe79d0fd334ede93b6c4916742ec"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setdiff-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "78eec5a41b6395ea4e074f94d14d13d523f2fb35eb7a71094b82e73d1ebdf855"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setdiff-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "9b720c0b1781299ae78000389004388c5f95c9df5f3a321af4c6f7c0752c7605"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setequal-data-frames": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "a444989f186537d4c87477a7780cefdd3d59132be12fd9a9cd6a85fcd7b2a261"
+  },
+  "rill-tests/dplyr/test_7795.R#set-setequal-three": {
+   "class": "not-implemented",
+   "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
+   "sha256": "b5e19a2db37de109280c0f3f4d44a7806e3274f07c7d2386003d8dfd7650f85a"
+  },
+  "rill-tests/dplyr/test_7795.R#later-lead": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "98c790eb942c87f6fc54f8429678cf5e65fcec040495a7551f160396b987302f"
+  },
+  "rill-tests/dplyr/test_7795.R#later-if-else-in-try": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "f43d2d81febdd5a750009ca13d9fe84d7047577d4a671feec745f68a626a23a4"
+  },
+  "rill-tests/dplyr/test_7795.R#later-case-when-in-mutate": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "6062377b1e73a2ae42e98b5b03572b97dba3a2602fef9643cd8c36ed75fa62e4"
+  },
+  "rill-tests/dplyr/test_7795.R#later-left-join": {
+   "class": "not-implemented",
+   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
+   "sha256": "d5a4658b3a7d28fda831a8649c30eedacaced1489c1c5db568fbb95391dfcab8"
+  },
+  "rill-tests/vec/test_3.R#mean-two-pass": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0 for 1/3, 3000000000000001 for 3000000000000000.5",
+   "sha256": "a112a8cf45c78a053e35d75f9ef20d682cdfe85a8c566c29819005df0270b5b6"
+  },
+  "rill-tests/vec/test_3.R#mean-complex-na": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 3000000000000001 for 3000000000000000.5",
+   "sha256": "17c728336e90fbc4fec24147455075681ddd91619202c1f14437d814bc6e901a"
+  },
+  "rill-tests/vec/test_3.R#mean-complex-correction-joint": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0.33365885416666669 for 1/3",
+   "sha256": "befba8db3a90666fb0b475f8e417ae7411acc64fc5eee2635560abac1e4da590"
+  },
+  "rill-tests/vec/test_90.R#mean-cancelling": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0.66666666666666663 for 1/3",
+   "sha256": "e8e7c398b80514538fd708e135785fb0e934e8ee087bf2725218d4283be32175"
+  },
+  "rill-tests/vec/test_90.R#mean-trim-cancelling": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0.66666666666666663 for 1/3",
+   "sha256": "e8e7c398b80514538fd708e135785fb0e934e8ee087bf2725218d4283be32175"
+  },
+  "rill-tests/vec/test_90.R#mean-cancelling-small": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 3.3357e-17 for 3.3333e-17",
+   "sha256": "d0915aa542c0fa7b552b6fee74b20af92c198b008e4cab6f7fab88bd4e07ba8c"
+  },
+  "rill-tests/vec/test_90.R#mean-long-centred": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 1.28e-15 for 7.29e-15",
+   "sha256": "dab657030dd8be0761b21e95246935c05503b52341649a3b97f1a546c4c85f1f"
+  },
+  "rill-tests/vec/test_90.R#mean-limits-cancelling": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 1.08 for 0.6, 0 for 0.25",
+   "sha256": "3754bb4de49b5b2512574debe4414e00b29fefcbe8ea45dc1876fc046036185c"
+  },
+  "rill-tests/vec/test_3.R#mean-integer-one-pass": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0 for 1/3, its last value, of doubles",
+   "sha256": "2b84d525098b10bb584ccd95d9049e4ad24d417665c80dbbd529930912ee0c12"
+  },
+  "rill-tests/vec/test_90.R#mean-last-digit": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): its last digit is another one",
+   "sha256": "666ace2c4675398b5abca4880fb8e8b9d6ad79a835152a3a22f7408e18d4e275"
+  },
+  "rill-tests/vec/test_90.R#mean-trim-last-digit": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): its last digit is another one",
+   "sha256": "8567756b214e0284c5bfce530cce1ceeec25a404d9508d7763e204aa725af8ac"
+  },
+  "rill-tests/vec/test_90.R#mean-largest-double": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): Inf for three, six and seven copies of the largest double",
+   "sha256": "84af9caf724f9dbfe6ff3b3be5053e693ed2a0cbc0e4f50aa74c231475fd5e3d"
+  },
+  "rill-tests/vec/test_90.R#mean-overflow-cancelling": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0 for 0.2",
+   "sha256": "f6d39e4e950db2941a4feed096ec259ced7711c7dc4eaec68b9a4ddc7f5b2428"
+  },
+  "rill-tests/vec/test_90.R#mean-in-summary": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 1 for 1/3 in summary()",
+   "sha256": "85d7f55187a608667ecba5d7a545ffa9236f171058269482cf7f679d56581b37"
+  },
+  "rill-tests/vec/test_90.R#mean-in-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): the last digit of median()",
+   "sha256": "734597a329a8a1b3ba52e09a098c34a6f6f45523584ae966dc88f53e80aeebcd"
+  },
+  "rill-tests/df/test_89.R#factor-with-an-na-level-as-a-key": {
+   "class": "not-implemented",
+   "reason": "merge() by a factor that has NA as a level is refused (B)",
+   "sha256": "77834924ca07880d7909db6e2b6d8fd6b557b6fc75ca12484324ab6d5e5ffd8e"
+  },
+  "rill-tests/df/test_89.R#column-without-a-name": {
+   "class": "not-implemented",
+   "reason": "merge() of a data frame with an empty column name is refused: R names some of them Var.2 (B)",
+   "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/df/test_89.R#incomparables-text-beside-numbers": {
+   "class": "not-implemented",
+   "reason": "incomparables that are text beside numeric keys are refused, as in match() (B)",
+   "sha256": "e93b5a6ff23237e1c697ab69142b941d4d99874fb41a7b7adc8f54aff0573c20"
+  },
+  "rill-tests/df/test_89.R#incomparables-several-values": {
+   "class": "not-implemented",
+   "reason": "two or more incomparables, one of them a key of both sides: refused, as in match() (B)",
+   "sha256": "301e4340ce094561e9d462862567cbc38ab421043fa21d1882927115435e4a30"
+  },
+  "rill-tests/df/test_89.R#incomparables-several-values-one-of-them-a-key": {
+   "class": "not-implemented",
+   "reason": "two or more incomparables, one of them a key of both sides: refused, as in match() (B)",
+   "sha256": "301e4340ce094561e9d462862567cbc38ab421043fa21d1882927115435e4a30"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-after-the-suffix": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-key-and-a-column": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-row-names-and-a-column": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-factors": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first, levels too (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-without-rows": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#incomparables-a-fraction-beside-a-logical-key": {
+   "class": "not-implemented",
+   "reason": "incomparables with a fraction beside a logical and a whole-number key are refused: R excludes FALSE too (B)",
+   "sha256": "17e4b4ec5b0ff27a669598d5b03ea2f56933f7b6635fa5d58068568202550a92"
+  },
+  "rill-tests/df/test_89.R#incomparables-row-of-y-without-a-match": {
+   "class": "r-inexact",
+   "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
+   "sha256": "5c14ee8221ea7ae6453711bf4d1f7ebb3397841d56ff45c2167baa5a110e1a69"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-no-row-kept": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-key-and-a-column-no-row-kept": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#incomparables-true-row-of-y-without-a-match": {
+   "class": "r-inexact",
+   "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
+   "sha256": "6b9577f38c2379b7a0b679f0ccd87640e22f7038de37ee283b57999be57ad0fd"
+  },
+  "rill-tests/arith/test_32.R#long-number-sample": {
+   "class": "not-implemented",
+   "reason": "sample() of a number written in a string of more than 400 characters: refused in words, since R's nearest double there isn't known beyond the lengths compared (A3: random numbers)",
+   "sha256": "cd810ada405b36010cf945cb66314bef034a264f58899e2f8a344de3a74595f5"
+  },
+  "rill-tests/df/test_89.R#empty-name-left": {
+   "class": "not-implemented",
+   "reason": "merge() that leaves a column without a name, which R calls Var.N (B)",
+   "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/df/test_89.R#empty-name-and-row-names": {
+   "class": "not-implemented",
+   "reason": "merge() by the row names of a data frame with an empty column name (B)",
+   "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
   }
  },
  "format": 1
