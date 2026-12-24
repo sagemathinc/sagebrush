@@ -1021,7 +1021,13 @@ def _meet_nested(R, S):
     base = _meet_ring(B, U.base_ring() if same else S)
     if base is None:
         return None
-    return base[y] if N is R and (U is S or not same) else base[y].fraction_field()
+    if N is R and (U is S or not same):
+        return base[y]
+    try:
+        return base[y].fraction_field()
+    except TypeError:
+        # (over RR['x'])
+        raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
 
 
 def _beside_constants(R, S):
@@ -1509,8 +1515,15 @@ def _degrees_differ(R, S, x, y):
     """Whether two entries of the vectors or matrices x and y, over R and S,
     have different degrees as polynomials: they are then unequal over every
     ring where R and S meet, also one that isn't available."""
-    deg = lambda e: e.degree() if type(e).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact", "MPolynomial") else 0
-    return "_FractionField" not in (type(R).__name__, type(S).__name__) and any(max(deg(u), 0) != max(deg(v), 0) for u, v in zip(x, y))
+    names = ("Polynomial", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "_TowerPolynomial")
+
+    def deg(e):
+        # (0 for a constant and for 0; a fraction's is the same for every form of it)
+        if hasattr(e, "_den"):
+            a, b = e._num, e._den
+            return a.degree() - b.degree() if a and type(a).__name__ in names and type(b).__name__ in names else 0
+        return max(e.degree(), 0) if type(e).__name__ in names else 0
+    return any(deg(u) != deg(v) for u, v in zip(x, y))
 
 
 def _compare_over(R, S):

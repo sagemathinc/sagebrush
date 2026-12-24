@@ -1717,6 +1717,9 @@ class Matrix:
             [4 2]
             [2 0]
         """
+        if self._poly is not None and (args or kw) and self._rows and self.ncols():
+            v = list(_mp()._called(Vector([x for r in self._rows for x in r]), args, kw))
+            return _sa().matrix([v[i:i + self.ncols()] for i in range(0, len(v), self.ncols())])
         from _sage_expr import _expr
         rows = []
         for r in self._rows:

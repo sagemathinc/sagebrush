@@ -1582,3 +1582,306 @@ ZZ[x][y] (1, 1) == over GF(5) | True
 QQ[x][y] (y, 1) == over K | True
 QQ[x][y] (y, 2) == over K | False
 ZZ[x][y] (1, 1) == over K | True
+m a*t subs [('a', '3'), ('t', '2')] | [7] | Symbolic Ring
+m a*t call [('a', '3'), ('t', '2')] | [7] | Symbolic Ring
+m a*t subs [('a', '3')] | [3*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t call [('a', '3')] | [3*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t subs [('t', '2')] | [2*a + 1] | Symbolic Ring
+m a*t call [('t', '2')] | [2*a + 1] | Symbolic Ring
+m a*t subs [('t', 'a')] | [a^2 + 1] | Symbolic Ring
+m a*t call [('t', 'a')] | [a^2 + 1] | Symbolic Ring
+m a*t subs [('q', '5')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t call [('q', '5')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t subs [('x', '2'), ('y', '3')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t call [('x', '2'), ('y', '3')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t subs [('x', '2')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t call [('x', '2')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t subs [('y', '3')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t call [('y', '3')] | [a*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t subs [('a', '3'), ('u', '1')] | [3*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+m a*t call [('a', '3'), ('u', '1')] | [3*t + 1] | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a subs [('a', '3'), ('t', '2')] | (2, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('a', '3'), ('t', '2')] | (2, 3) | Symbolic Ring
+v t, a subs [('a', '3')] | (t, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('a', '3')] | (t, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a subs [('t', '2')] | (2, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('t', '2')] | (2, a) | Symbolic Ring
+v t, a subs [('t', 'a')] | (a, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('t', 'a')] | (a, a) | Symbolic Ring
+v t, a subs [('q', '5')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('q', '5')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a subs [('x', '2'), ('y', '3')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('x', '2'), ('y', '3')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a subs [('x', '2')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('x', '2')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a subs [('y', '3')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('y', '3')] | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a subs [('a', '3'), ('u', '1')] | (t, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, a call [('a', '3'), ('u', '1')] | (t, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v a/t subs [('a', '3'), ('t', '2')] | (3/2, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('a', '3'), ('t', '2')] | (3/2, 1) | Symbolic Ring
+v a/t subs [('a', '3')] | (3/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('a', '3')] | (3/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t subs [('t', '2')] | (1/2*a, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('t', '2')] | (1/2*a, 1) | Symbolic Ring
+v a/t subs [('t', 'a')] | (1, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('t', 'a')] | (1, 1) | Symbolic Ring
+v a/t subs [('q', '5')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('q', '5')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t subs [('x', '2'), ('y', '3')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('x', '2'), ('y', '3')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t subs [('x', '2')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('x', '2')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t subs [('y', '3')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('y', '3')] | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t subs [('a', '3'), ('u', '1')] | (3/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t call [('a', '3'), ('u', '1')] | (3/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m x*y subs [('a', '3'), ('t', '2')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('a', '3'), ('t', '2')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('a', '3')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('a', '3')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('t', '2')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('t', '2')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('t', 'a')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('t', 'a')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('q', '5')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('q', '5')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('x', '2'), ('y', '3')] | [7] | Rational Field
+m x*y call [('x', '2'), ('y', '3')] | [7] | Rational Field
+m x*y subs [('x', '2')] | [2*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('x', '2')] | [2*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('y', '3')] | [3*x + 1] | Univariate Polynomial Ring in x over Rational Field
+m x*y call [('y', '3')] | [3*x + 1] | Univariate Polynomial Ring in x over Rational Field
+m x*y subs [('a', '3'), ('u', '1')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x*y call [('a', '3'), ('u', '1')] | [x*y + 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('a', '3'), ('t', '2')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('a', '3'), ('t', '2')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('a', '3')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('a', '3')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('t', '2')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('t', '2')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('t', 'a')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('t', 'a')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('q', '5')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('q', '5')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('x', '2'), ('y', '3')] | (7, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('x', '2'), ('y', '3')] | (7, 2) | Rational Field
+v x*y subs [('x', '2')] | (2*y + 1, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('x', '2')] | (2*y + 1, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('y', '3')] | (3*x + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('y', '3')] | (3*x + 1, x) | Univariate Polynomial Ring in x over Rational Field
+v x*y subs [('a', '3'), ('u', '1')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x*y call [('a', '3'), ('u', '1')] | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('a', '3'), ('t', '2')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('a', '3'), ('t', '2')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('a', '3')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('a', '3')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('t', '2')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('t', '2')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('t', 'a')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('t', 'a')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('q', '5')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('q', '5')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('x', '2'), ('y', '3')] | (2/3, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('x', '2'), ('y', '3')] | (2/3, 1) | Rational Field
+v x/y subs [('x', '2')] | (2/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('x', '2')] | (2/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('y', '3')] | (1/3*x, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('y', '3')] | (1/3*x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x/y subs [('a', '3'), ('u', '1')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y call [('a', '3'), ('u', '1')] | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m T subs [('a', '3'), ('t', '2')] | [2*a   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('a', '3'), ('t', '2')] | [2*a   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('a', '3')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('a', '3')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('t', '2')] | [2*a   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('t', '2')] | [2*a   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('t', 'a')] | [a^2   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('t', 'a')] | [a^2   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('q', '5')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('q', '5')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('x', '2'), ('y', '3')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('x', '2'), ('y', '3')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('x', '2')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('x', '2')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('y', '3')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('y', '3')] | [a*t   u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T subs [('a', '3'), ('u', '1')] | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T call [('a', '3'), ('u', '1')] | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m x*y (2) | [2*x + 1       x] | Univariate Polynomial Ring in x over Rational Field
+m x*y (2, 3) | [7] | Rational Field
+v x*y (2, 3) | (7, 3) | Rational Field
+m a*t (2) | [2*a + 1       a] | Symbolic Ring
+v T (a, 3) | (a^2 + 3, 1) | Symbolic Ring
+v T t=a | (u + a^2, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+subs TypeError
+call TypeError
+(t, 2*t)/t | True True False False True True
+(t, 2*t)/t == Integer Ring [1, 2] | True
+(t, 2*t)/t == Integer Ring [0, 0] | False
+(t, 2*t)/t == Rational Field [1, 2] | True
+(t, 2*t)/t == Rational Field [0, 0] | False
+(t, 2*t)/t == Symbolic Ring [1, 2] | True
+(t, 2*t)/t == Symbolic Ring [0, 0] | False
+(t, 2*t)/t == Real Field with 53 bits of precision [1, 2] | True
+(t, 2*t)/t == Real Field with 53 bits of precision [0, 0] | False
+(t, 2*t)/t == Complex Field with 53 bits of precision [1, 2] | True
+(t, 2*t)/t == Complex Field with 53 bits of precision [0, 0] | False
+(t, 2*t)/t == Finite Field of size 5 [1, 2] | False
+(t, 2*t)/t == Finite Field of size 5 [0, 0] | False
+1/t - 1/t | True True False False True True
+1/t - 1/t == Integer Ring [1, 2] | False
+1/t - 1/t == Integer Ring [0, 0] | True
+1/t - 1/t == Rational Field [1, 2] | False
+1/t - 1/t == Rational Field [0, 0] | True
+1/t - 1/t == Symbolic Ring [1, 2] | False
+1/t - 1/t == Symbolic Ring [0, 0] | True
+1/t - 1/t == Real Field with 53 bits of precision [1, 2] | False
+1/t - 1/t == Real Field with 53 bits of precision [0, 0] | True
+1/t - 1/t == Complex Field with 53 bits of precision [1, 2] | False
+1/t - 1/t == Complex Field with 53 bits of precision [0, 0] | True
+1/t - 1/t == Finite Field of size 5 [1, 2] | False
+1/t - 1/t == Finite Field of size 5 [0, 0] | False
+(a*t, t)/t | True True False False True True
+(a*t, t)/t == Integer Ring [1, 2] | False
+(a*t, t)/t == Integer Ring [0, 0] | False
+(a*t, t)/t == Rational Field [1, 2] | False
+(a*t, t)/t == Rational Field [0, 0] | False
+(a*t, t)/t == Symbolic Ring [1, 2] | False
+(a*t, t)/t == Symbolic Ring [0, 0] | False
+(a*t, t)/t == Real Field with 53 bits of precision [1, 2] | False
+(a*t, t)/t == Real Field with 53 bits of precision [0, 0] | False
+(a*t, t)/t == Complex Field with 53 bits of precision [1, 2] | False
+(a*t, t)/t == Complex Field with 53 bits of precision [0, 0] | False
+(a*t, t)/t == Finite Field of size 5 [1, 2] | False
+(a*t, t)/t == Finite Field of size 5 [0, 0] | False
+(1-t^2, 1+t)/(1+t) | True True False False True True
+(1-t^2, 1+t)/(1+t) == Integer Ring [1, 2] | False
+(1-t^2, 1+t)/(1+t) == Integer Ring [0, 0] | False
+(1-t^2, 1+t)/(1+t) == Rational Field [1, 2] | False
+(1-t^2, 1+t)/(1+t) == Rational Field [0, 0] | False
+(1-t^2, 1+t)/(1+t) == Symbolic Ring [1, 2] | False
+(1-t^2, 1+t)/(1+t) == Symbolic Ring [0, 0] | False
+(1-t^2, 1+t)/(1+t) == Real Field with 53 bits of precision [1, 2] | False
+(1-t^2, 1+t)/(1+t) == Real Field with 53 bits of precision [0, 0] | False
+(1-t^2, 1+t)/(1+t) == Complex Field with 53 bits of precision [1, 2] | False
+(1-t^2, 1+t)/(1+t) == Complex Field with 53 bits of precision [0, 0] | False
+(1-t^2, 1+t)/(1+t) == Finite Field of size 5 [1, 2] | False
+(1-t^2, 1+t)/(1+t) == Finite Field of size 5 [0, 0] | False
+(T, 2*T)/T | True True False False True True
+(T, 2*T)/T == Integer Ring [1, 2] | True
+(T, 2*T)/T == Integer Ring [0, 0] | False
+(T, 2*T)/T == Rational Field [1, 2] | True
+(T, 2*T)/T == Rational Field [0, 0] | False
+(T, 2*T)/T == Symbolic Ring [1, 2] | True
+(T, 2*T)/T == Symbolic Ring [0, 0] | False
+(T, 2*T)/T == Real Field with 53 bits of precision [1, 2] | True
+(T, 2*T)/T == Real Field with 53 bits of precision [0, 0] | False
+(T, 2*T)/T == Complex Field with 53 bits of precision [1, 2] | True
+(T, 2*T)/T == Complex Field with 53 bits of precision [0, 0] | False
+(T, 2*T)/T == Finite Field of size 5 [1, 2] | False
+(T, 2*T)/T == Finite Field of size 5 [0, 0] | False
+(y, 2*y)/y | True True False False True True
+(y, 2*y)/y == Integer Ring [1, 2] | True
+(y, 2*y)/y == Integer Ring [0, 0] | False
+(y, 2*y)/y == Rational Field [1, 2] | True
+(y, 2*y)/y == Rational Field [0, 0] | False
+(y, 2*y)/y == Symbolic Ring [1, 2] | True
+(y, 2*y)/y == Symbolic Ring [0, 0] | False
+(y, 2*y)/y == Real Field with 53 bits of precision [1, 2] | True
+(y, 2*y)/y == Real Field with 53 bits of precision [0, 0] | False
+(y, 2*y)/y == Complex Field with 53 bits of precision [1, 2] | True
+(y, 2*y)/y == Complex Field with 53 bits of precision [0, 0] | False
+(y, 2*y)/y == Finite Field of size 5 [1, 2] | False
+(y, 2*y)/y == Finite Field of size 5 [0, 0] | False
+(x*y, 2*x)/x | True True False False True True
+(x*y, 2*x)/x == Integer Ring [1, 2] | False
+(x*y, 2*x)/x == Integer Ring [0, 0] | False
+(x*y, 2*x)/x == Rational Field [1, 2] | False
+(x*y, 2*x)/x == Rational Field [0, 0] | False
+(x*y, 2*x)/x == Symbolic Ring [1, 2] | False
+(x*y, 2*x)/x == Symbolic Ring [0, 0] | False
+(x*y, 2*x)/x == Real Field with 53 bits of precision [1, 2] | False
+(x*y, 2*x)/x == Real Field with 53 bits of precision [0, 0] | False
+(x*y, 2*x)/x == Complex Field with 53 bits of precision [1, 2] | False
+(x*y, 2*x)/x == Complex Field with 53 bits of precision [0, 0] | False
+(x*y, 2*x)/x == Finite Field of size 5 [1, 2] | False
+(x*y, 2*x)/x == Finite Field of size 5 [0, 0] | False
+t True True True False True False
+T True True True False True False
+y True True True False True False
+X m(v) | [X Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+X m(2, 1, v) | [X]
+[Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+X m(1, 2, v) | [X Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+X m(v, ncols=1) | [X]
+[Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+X m(2, 2, 4) | [X Y]
+[Y X] | Multivariate Polynomial Ring in X, Y over Rational Field
+X m(v)*v | (X^2 + Y^2) | Multivariate Polynomial Ring in X, Y over Rational Field
+True
+X/Y m(v) | [X/Y   Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+X/Y m(2, 1, v) | [X/Y]
+[  Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+X/Y m(1, 2, v) | [X/Y   Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+X/Y m(v, ncols=1) | [X/Y]
+[  Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+X/Y m(2, 2, 4) | [X/Y   Y]
+[  Y X/Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+X/Y m(v)*v | ((Y^4 + X^2)/Y^2) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+True
+T m(v) | [t u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+T m(2, 1, v) | [t]
+[u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+T m(1, 2, v) | [t u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+T m(v, ncols=1) | [t]
+[u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+T m(2, 2, 4) | [t u]
+[u t] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+T m(v)*v | (t^2 + u^2) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+True
+y m(v) | [y x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y m(2, 1, v) | [y]
+[x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y m(1, 2, v) | [y x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y m(v, ncols=1) | [y]
+[x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y m(2, 2, 4) | [y x]
+[x y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y m(v)*v | (y^2 + x^2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+True
+t m(v) | [t a] | Univariate Polynomial Ring in t over Symbolic Ring
+t m(2, 1, v) | [t]
+[a] | Univariate Polynomial Ring in t over Symbolic Ring
+t m(1, 2, v) | [t a] | Univariate Polynomial Ring in t over Symbolic Ring
+t m(v, ncols=1) | [t]
+[a] | Univariate Polynomial Ring in t over Symbolic Ring
+t m(2, 2, 4) | [t a]
+[a t] | Univariate Polynomial Ring in t over Symbolic Ring
+t m(v)*v | (t^2 + a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+True
+F m(v) | [y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+F m(2, 1, v) | [y]
+[1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+F m(1, 2, v) | [y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+F m(v, ncols=1) | [y]
+[1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+F m(2, 2, 4) | [y 1]
+[1 y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+F m(v)*v | (y^2 + 1) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
+True
+G m(v) | [X 1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+G m(2, 1, v) | [X]
+[1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+G m(1, 2, v) | [X 1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+G m(v, ncols=1) | [X]
+[1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+G m(2, 2, 4) | [X 1]
+[1 X] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+G m(v)*v | (X^2 + 1) | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+True
+False False True 0
+Real Field with 53 bits of precision False False False False True
+Complex Field with 53 bits of precision False False False False True
+Real Double Field False False False False True
+Complex Double Field False False False False True

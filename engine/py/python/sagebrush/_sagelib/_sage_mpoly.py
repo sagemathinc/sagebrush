@@ -559,7 +559,7 @@ class MPolynomialRing_(_ParentMethods):
             sage: GF(7)['x,y'].characteristic()
             7
         """
-        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else self._base.characteristic()
+        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else 0 if self._base is _sa().SR else self._base.characteristic()
 
     def is_field(self, proof=True):
         """False, unless there are no variables (then the ring is its base).
@@ -1196,6 +1196,8 @@ class MPolynomial:
     """
 
     __slots__ = ("_ring", "_dd", "_lt", "_b")
+
+    _sb_ring_element = True  # (an entry of a matrix, never one of its rows)
 
     def __init__(self, ring, d):
         dom = ring._dom
@@ -3303,8 +3305,12 @@ def _evaluate(f, vals):
                 pw[i][k] = v ** k if k else 1
         return pw[i][k]
     total = None
+    # (over SR a coefficient beside a variable that stays is a constant of R)
+    inside = R._base is _sa().SR and any(isinstance(v, MPolynomial) and v._ring is R and any(e[i] for e in f._d) for i, v in enumerate(vals))
+    if inside:
+        vals = [v if isinstance(v, MPolynomial) and v._ring is R else MPolynomial(R, {(0,) * R._n: _sa().SR(v)}) for v in vals]
     for e, c in f._terms():
-        t = dom._out(c)
+        t = dom._out(c) if not inside else MPolynomial(R, {(0,) * R._n: c})
         for i, k in enumerate(e):
             if k:
                 t = t * power(i, k)

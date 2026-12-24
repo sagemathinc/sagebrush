@@ -404,6 +404,11 @@
   "owner": "Sage kernel",
   "reason": "polynomials over polynomials beside a ring in other variables, or fractions of them beside polynomials in several: Sage nests or flattens them in a ring sagebrush has not; missing, not a cap"
  },
+ "lib/_sage_ffmat.py :: _meet_nested :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #2": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over polynomials beside a ring in other variables, or fractions of them beside polynomials in several: Sage nests or flattens them in a ring sagebrush has not; missing, not a cap"
+ },
  "lib/_sage_ffmat.py :: _meet_rings_over_sr :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

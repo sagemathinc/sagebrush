@@ -192,3 +192,33 @@ for n, r in [('QQ', QQ), ('ZZ', ZZ), ('GF(5)', GF(5)), ('K', QuadraticField(2))]
     truth('QQ[x][y] (y, 1) == over ' + n, lambda: vector([y, 1]) == vector([u, 1]))
     truth('QQ[x][y] (y, 2) == over ' + n, lambda: vector([y, 2]) == vector([u, 1]))
     truth('ZZ[x][y] (1, 1) == over ' + n, lambda: vector([ZZ['x']['y'].gen()^0, 1]) == vector([u^0, 1]))
+
+# Values for the variables of the coefficients too, by name, in a dict or in turn.
+t = SR['t'].gen(); a = SR.var('a'); T, U = SR['t, u'].gens(); x = QQ['x'].gen(); y = QQ['x']['y'].gen(); X, Y = QQ['X, Y'].gens()
+Ta = (vector([T, 1])*a)[0]
+for n, o in [('m a*t', matrix([[a*t + 1]])), ('v t, a', vector([t, a])), ('v a/t', vector([a/t, 1])), ('m x*y', matrix([[x*y + 1]])), ('v x*y', vector([x*y + 1, x])), ('v x/y', vector([x/y, 1])), ('m T', matrix([[Ta, U]]))]:
+    for k in [dict(t=2, a=3), dict(a=3), dict(t=2), dict(t=a), dict(q=5), dict(x=2, y=3), dict(x=2), dict(y=3), dict(u=1, a=3)]:
+        show('%s subs %s' % (n, sorted((i, str(j)) for i, j in k.items())), lambda: o.subs(**k))
+        show('%s call %s' % (n, sorted((i, str(j)) for i, j in k.items())), lambda: o(**k))
+show('m x*y (2)', lambda: matrix([[x*y + 1, x]])(2)); show('m x*y (2, 3)', lambda: matrix([[x*y + 1]])(2, 3)); show('v x*y (2, 3)', lambda: vector([x*y + 1, x])(2, 3))
+show('m a*t (2)', lambda: matrix([[a*t + 1, a]])(2)); show('v T (a, 3)', lambda: vector([Ta + U, 1])(a, 3)); show('v T t=a', lambda: vector([Ta + U, 1]).subs(t=a))
+for n, f in [('subs', lambda: vector([t, a]).subs(2, 3)), ('call', lambda: vector([t, a])(2, 3))]:
+    try: print(n, f())
+    except TypeError as e: print(n, type(e).__name__)
+
+# Fractions over SR aren't reduced: t/t equals 1.
+for n, u, w in [('(t, 2*t)/t', vector([t, 2*t])/t, [1, 2]), ('1/t - 1/t', vector([1/t - 1/t, 0]), [0, 0]), ('(a*t, t)/t', vector([a*t, t])/t, [a, 1]), ('(1-t^2, 1+t)/(1+t)', vector([1 - t^2, 1 + t])/(1 + t), [1 - t, 1]), ('(T, 2*T)/T', vector([T, 2*T])/T, [1, 2]), ('(y, 2*y)/y', vector([y, 2*y])/y, [1, 2]), ('(x*y, 2*x)/x', vector([x*y, 2*x])/x, [y, 2])]:
+    print(n, '|', u == vector(w), vector(w) == u, u != vector(w), u == vector([w[1], w[0] + 1]), matrix([u]) == matrix([w]), matrix([w]) == matrix([u]))
+    for B in (ZZ, QQ, SR, RR, CC, GF(5)):
+        for w2 in ([1, 2], [0, 0]): truth('%s == %s %s' % (n, B, w2), lambda: u == vector(B, w2))
+for n, m in [('t', matrix([[1/t]])*matrix([[t]])), ('T', matrix([[1/T]])*matrix([[T]])), ('y', matrix([[1/y]])*matrix([[y]]))]:
+    print(n, m == identity_matrix(1), identity_matrix(1) == m, m == 1, m == 2, m == identity_matrix(RR, 1), m != 1)
+
+# A polynomial, also in several variables, is an entry and not a row.
+for n, p, q in [('X', X, Y), ('X/Y', X/Y, Y), ('T', T, U), ('y', y, x), ('t', t, a), ('F', GF(5)['x']['y'].gen(), 1), ('G', GF(5)['X, Y'].gen(0), 1)]:
+    v = vector([p, q])
+    for k, f in [('m(v)', lambda: matrix(v)), ('m(2, 1, v)', lambda: matrix(2, 1, [p, q])), ('m(1, 2, v)', lambda: matrix(1, 2, v)), ('m(v, ncols=1)', lambda: matrix(v, ncols=1)), ('m(2, 2, 4)', lambda: matrix(2, 2, [p, q, q, p])), ('m(v)*v', lambda: matrix(v)*v)]:
+        show('%s %s' % (n, k), f)
+    print(matrix(v) == matrix([[p, q]]))
+print(vector([1/(1 + t), 2]) == vector([1, 2]), vector([(2 + t)/(1 + t), 2]) == vector([1, 2]), vector([(2 + 2*t)/(1 + t), 2]) == vector([2, 2]), SR['t, u'].characteristic())
+for B in (RR, CC, RDF, CDF): print(B, vector([1/y, 1]) == vector(B, [1, 1]), vector([x/y, x])/x == vector(B, [1, 1]), vector([x*y/x, 1]) == vector(B, [1, 1]), vector([y/(y + 1), 1]) == vector(B, [1, 1]), vector(B, [1, 1]) == vector([(y + 1)/(y + 1), 1]))

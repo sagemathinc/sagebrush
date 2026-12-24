@@ -170,6 +170,7 @@ def _several(x):
 class _TowerPolynomial:
     """Coefficients in ascending degree, with no trailing zeros."""
     __slots__ = ("_ring", "_c")
+    _sb_ring_element = True  # (an entry of a matrix, never one of its rows)
 
     def __init__(self, R, coeffs):
         self._ring = R

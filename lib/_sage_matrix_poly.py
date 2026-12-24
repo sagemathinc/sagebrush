@@ -484,22 +484,46 @@ def _substituted(P, xs, args, kw):
     if not hasattr(R, "variable_name") or type(R).__name__ == "MPolynomialRing_":
         names = list(map(str, R.gens())) if hasattr(R, "gens") else list(kw)
         kw = {k: v for k, v in kw.items() if k in names}
+        if values:
+            args, kw = (), dict({k: v for k, v in values.items() if k in names}, **kw)
         return [x.subs(*args, **kw) for x in xs] if args or kw else list(xs)
     name = R.variable_name()
     if args and not isinstance(args[0], dict):
-        values[name] = args[0]
+        # (more values go to the variables of the coefficients, as Sage's f(y, x) over QQ['x']['y'])
+        names = [name] + (list(map(str, _ffmat()._numerators(R.base_ring()).gens())) if type(R).__name__ == "_TowerRing" and R.base_ring() is not _sa().SR else [])
+        if len(args) > len(names) or 1 < len(args) != len(names):
+            raise TypeError("expected at most 1 value for %s, got %d" % (name, len(args)))
+        values.update(zip(names, args))
     values.update(kw)
-    if name not in values:
+    values = {k: v for k, v in values.items() if k == name or _is_inner_name(R.base_ring(), k)}
+    if not values:
         return list(xs)
-    return [_value(x, (values[name],)) for x in xs]
+    return [_value(x, (values[name],)) if len(values) == 1 and name in values else _value(x, (), values) for x in xs]
 
 
-def _value(x, args):
-    """The polynomial or fraction of polynomials x at args, a quotient of
-    integers in QQ (1/t at t = 3 was the float 1/3)."""
+def _is_inner_name(B, name):
+    """Whether name is a variable of the coefficients B of a ring of
+    polynomials: of QQ['x'] in QQ['x']['y'], any of SR.
+
+    EXAMPLES::
+
+        sage: t = SR['t'].gen(); a = SR.var('a'); m = matrix([[a*t + 1]]); m.subs(t=2, a=3), m.subs(a=3), m.subs(b=3), vector([t, a])(t=2, a=3)
+        ([7], [3*t + 1], [a*t + 1], (2, 3))
+        sage: x = QQ['x'].gen(); y = QQ['x']['y'].gen(); matrix([[x*y + 1]]).subs(x=2, y=3), vector([x*y, x]).subs(x=2)
+        ([7], (2*y, 2))
+    """
+    if B is _sa().SR:
+        return True
+    N = _ffmat()._numerators(B)
+    return type(N).__name__ in _ffmat()._POLYNOMIAL_RINGS and (name in map(str, N.gens()) or _is_inner_name(N.base_ring(), name))
+
+
+def _value(x, args, kw={}):
+    """The polynomial or fraction of polynomials x at args or names, a quotient
+    of integers in QQ (1/t at t = 3 was the float 1/3)."""
     if not hasattr(x, "_den"):
-        return x(*args)
-    a, b = x._num(*args), x._den(*args)
+        return x(*args, **kw)
+    a, b = x._num(*args, **kw), x._den(*args, **kw)
     return _sa().QQ(a) / b if isinstance(a, int) and isinstance(b, int) else a / b
 
 
@@ -541,9 +565,14 @@ def _called(v, args, kw):
     P = v._ring
     if args and isinstance(args[0], dict):
         args, kw = (), dict({str(k): c for k, c in args[0].items()}, **kw)
+    N = _ffmat()._numerators(P)
     if not kw:
+        if len(args) > 1 and type(N).__name__ != "MPolynomialRing_":
+            return _sa().vector(_substituted(P, list(v), args, kw))
         return _values(P, list(v), args) if args else v
-    names = [str(g) for g in _ffmat()._numerators(P).gens()]
+    names = [str(g) for g in N.gens()]
+    if len(names) == 1 and any(k != names[0] and _is_inner_name(N.base_ring(), k) for k in kw):
+        return _sa().vector(_substituted(P, list(v), args, kw))
     given = [n for n in names if n in kw]
     if args or not given:
         return _values(P, list(v), args) if args else Vector(list(v))
@@ -586,6 +615,12 @@ def _coefficient(x):
     None."""
     if hasattr(x, "_den"):
         a, b = _coefficient(x._num), _coefficient(x._den)
+        if b is None and _over_sr(x):
+            # (over SR a fraction isn't reduced: 2*t/t is the constant 2)
+            a, b = (dict(p.dict()) for p in (x._num, x._den))
+            k = next(iter(b))
+            c = _sa().SR(a.get(k, 0)) / b[k]
+            return c if all(_ffmat()._symbolic_equal(a.get(i, 0), c * b.get(i, 0)) for i in {*a, *b}) else None
         return None if a is None or b is None else a / b if not isinstance(b, int) else _sa().QQ(a) / b
     c = x.constant_coefficient()
     if type(x).__name__ == "MPolynomial":
