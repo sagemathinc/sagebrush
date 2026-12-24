@@ -23,7 +23,8 @@ jobs:
   detect:
     if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # (an hourly run takes 3 min; one by hand over the 48 hours it had missed was cut off at 20, Dec 24 2026)
+    timeout-minutes: 45
     environment: wasm-pins
     steps:
       - id: app
