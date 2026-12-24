@@ -3497,7 +3497,8 @@ def _bin_integer(x):
 def _hc_args(args, name="histcounts"):
     """histcounts' and discretize's data, and its edges (given, or chosen as histogram's)"""
     X = args[0]
-    data = [v for v in _vec(X) if v == v]
+    # (automatic bins cover the finite values: Inf is counted only where an edge given is Inf)
+    data = [v for v in _vec(X) if math.isfinite(v)]
     rest = list(args[1:])
     edges = nbins = last = None
     if rest and not _m._istext(rest[0]):
