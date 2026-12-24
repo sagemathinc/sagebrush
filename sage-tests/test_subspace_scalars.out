@@ -68,3 +68,66 @@ Ring of integers modulo 2147483648 True 1 entries must be a list of length 3
 Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
 Ring of integers modulo 2147483648 True 4 entries must be a list of length 3
 Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1.0, 0.0) True
+(True, True, True) (1.0, 0.0) True
+(True, True, True) (1.0, 0.0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (x, 0) True
+(True, True, True) (x, 0) True
+(True, True, True) (x, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+0 0 10 0 7/2 [1, 2]
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, 1, 'TypeError', 'TypeError']
+[False, False, 1, 'TypeError', 'TypeError']
+c + 1

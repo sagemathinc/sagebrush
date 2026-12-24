@@ -5473,10 +5473,9 @@ def sum(*args, **kw):
         (k, n)
         1/2*n^2 + 1/2*n
     """
-    import builtins
     if len(args) >= 4:
         return symbolic_sum(*args, **kw)
-    return builtins.sum(*args, **kw)
+    return add(*args, **kw)
 
 
 # bernoulli(n) from the engine (engine/bigint exact.rs, the table its zeta
@@ -5841,8 +5840,35 @@ def prod(x, z=None, recursion_cutoff=5):
     return r if z is None else z * r
 
 
-# Sage exposes Python's sum as add, separately from its symbolic sum.
-from builtins import sum as add
+def add(x, /, start=None):
+    """Python's sum, which Sage has as add too, separately from its symbolic sum.
+
+    EXAMPLES::
+
+        sage: add([1, 2, 3]), add([1, 2], 10), add([])
+        (6, 13, 0)
+        sage: v = vector([1, 2]); add([v]) is v, v + 0 is v
+        (True, False)
+    """
+    from builtins import sum
+    if start is not None:
+        return sum(x, start)
+    if isinstance(x, (list, tuple)):
+        if not (x and getattr(type(x[0]), "_sb_vector", False)):
+            return sum(x)
+    elif isinstance(x, range):
+        return sum(x)
+    # The sum of vectors starts from the first of them: 0 + v is a copy of v
+    # here, whether 0 is Sage's integer or the int from which Python starts.
+    it = iter(x)
+    for first in it:
+        if getattr(type(first), "_sb_vector", False):
+            return sum(it, first)
+        from itertools import chain
+        return sum(chain((first,), it))
+    return 0
+
+
 from functools import reduce
 mul = prod
 

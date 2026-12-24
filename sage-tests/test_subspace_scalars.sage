@@ -23,3 +23,24 @@ for B in (GF(7), GF(2147483629), GF(2147483647), GF(2147483659), GF(9, 'a'), Zmo
         for X in ([1], (1, 2), [1, 2, 3, 4], vector(QQ, [1, 2])):
             try: S(X)
             except TypeError as e: print(B, S is V, len(X), e)
+# v + 0 is a new mutable vector (changing it leaves v as it was); sum([v]) is v itself
+R.<x> = QQ[]
+for v in (vector([1, 2]), vector(QQ, [1, 1/2]), vector(GF(7), [1, 2]), vector(GF(9, 'b'), [1, 2]), vector(RDF, [1, 2]), vector(SR, [1, x]), vector(R, [x, 2]), vector(Zmod(6), [1, 2]), vector(K, [1, a]),
+          matrix(QQ, [[1, 2]]).row_space().basis()[0], matrix(GF(7), [[1, 2]]).row_space().basis()[0], (GF(7)^2).basis()[0]):
+    old = str(v)
+    for w in (v + 0, 0 + v, sum([v], 0)):
+        same = w == v, str(w.parent()) == str(v.parent()), w.is_mutable()
+        w[1] = 0; print(same, w, str(v) == old)
+    print([f([v]) is v for f in (sum, add)], sum(u for u in [v]) is v, sum([v, v]) == 2*v, sum([v, v]).is_mutable())
+print(sum([]), sum(()), sum(i for i in range(5)), sum(i for i in []), add([1/2, 3]), sum([[1], [2]], []))
+# a vector of a basis is no element of a finite field: only a vector over the prime field converts, by its coordinates
+F = GF(4, 'c')
+M = matrix([[1, 1]])
+for S in (M.row_space(), M.right_kernel(), M.change_ring(QQ).row_space(), M.change_ring(QQ).right_kernel(), QQ^2, matrix(K, [[1, 1]]).row_space(), matrix(SR, [[1, 1]]).right_kernel(), matrix(GF(7), [[1, 1]]).row_space(), GF(7)^2,
+          matrix(GF(2), [[1, 1]]).row_space(), matrix(GF(2), [[1, 1]]).right_kernel(), GF(2)^2, identity_matrix(GF(2), 2).row_space()):
+    v = S.basis()[0]; r = [v in GF(25, 'd'), v in GF(2)] + ([v in F] if v.base_ring() is not GF(2) else [])
+    for G in (F, GF(25, 'd'), GF(2)):
+        try: r.append(G(v))
+        except TypeError: r.append('TypeError')
+    print(r)
+print(F(vector(GF(2), [1, 1])))

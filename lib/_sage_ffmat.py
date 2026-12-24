@@ -1627,6 +1627,8 @@ class FFVector:
 
     __slots__ = ("_base", "_e", "_space", "_immutable")
 
+    _sb_vector = True  # (marks the vector classes, subclasses too, for modules that don't import them)
+
     def __init__(self, base, entries):
         self._base = base
         self._immutable = False
@@ -1806,7 +1808,7 @@ class FFVector:
     # a vector, as in Sage)
     def __add__(self, o):
         if isinstance(o, int) and o == 0:
-            return self
+            return self.__copy__()
         if _vec_base(o) is None:
             return NotImplemented
         return self._kept(_vector_op(self, o, "+"), o)
@@ -1821,7 +1823,7 @@ class FFVector:
 
     def __radd__(self, o):
         if isinstance(o, int) and o == 0:
-            return self
+            return self.__copy__()
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(o, self, "+")

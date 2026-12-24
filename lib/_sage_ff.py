@@ -2872,11 +2872,12 @@ class FiniteField_ext(_ParentMethods):
             return self._make([int(x)])
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
-        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "base_ring"):
+        if getattr(type(x), "_sb_vector", False):
             # (a vector is its coordinates over the prime field: Sage's
-            # conversion takes one of GF(p)^n only, not a vector over ZZ or
-            # of another length; audit B1903 #10)
-            if x.base_ring() is not self._prime_field or len(x) != self._n:
+            # conversion takes one of GF(p)^n only, not a vector over ZZ, of
+            # another length or of a proper subspace; audit B1903 #10)
+            S = x._space
+            if S is not None and S.dimension() < len(x) or x.base_ring() is not self._prime_field or len(x) != self._n:
                 raise TypeError("unable to convert %r to %r" % (x, self))
             return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):

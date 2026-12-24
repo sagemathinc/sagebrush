@@ -411,6 +411,7 @@ class Vector(list):
     # as an element of QQ when read (no copy of the vector)
     _ring = None
     _space = None
+    _sb_vector = True  # (marks the vector classes, subclasses too, for modules that don't import them)
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
@@ -497,9 +498,15 @@ class Vector(list):
                 w._space = self._space
         return w
 
+    def _plus_zero(self):
+        # (a new mutable vector: changing v + 0 must not change v)
+        w = Vector(list.__iter__(self))
+        w._ring, w._space = self._ring, self._space
+        return w
+
     def __radd__(self, other):
         if isinstance(other, int) and other == 0:
-            return self
+            return self._plus_zero()
         return NotImplemented
 
     def __add__(self, other):
@@ -508,7 +515,7 @@ class Vector(list):
         if getattr(type(other), "_milp_vector", False):
             return NotImplemented
         if isinstance(other, int) and other == 0:
-            return self
+            return self._plus_zero()
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
