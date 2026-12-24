@@ -228,6 +228,12 @@ def _running(sess, frame):
                                               for konts in reversed(sess.stacks) for k in reversed(konts))
 
 
+# (what a promise's or ..1's error is raised under: the innermost function running, the promise's forcing included, not
+# the one the promise was made in: R 4.5.3, g <- function(x) x; f <- function(x = x) g(x); f() is "Error in g(x)",
+# rill-tests/closures/test_7803.R)
+_INNERMOST = ("promise already under evaluation", "the ... list contains fewer than ")
+
+
 def call_context(sess, err, konts):
     err.contextualized = True
     err.scipen = sess.options["scipen"]
@@ -238,6 +244,8 @@ def call_context(sess, err, konts):
                 '" is missing, with no default')):
             # (a missing argument is its own function's: R 4.5.3)
             err.call = _handling_call(konts)
+        if err.call is None and err.message.startswith(_INNERMOST) and not sess._in_eval():
+            err.call = context_call(sess) or callback_call(sess)
         if err.call is None and sess._in_eval():
             from .evalenv import own_context
             err.call = own_context(sess).call

@@ -67,6 +67,7 @@ const REFUSED: [string, string, string][] = [
  ["simpleError(stop(\"a\"))\n", "", "Error: a\n"],
  ["sapply(\"a\", stop)\n", "", "Error: a\n"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); r\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
+ ["force(1); names(formals(force)); body(force)\n", "[1] 1\n[1] \"x\"\n", "doesn't support body() of one of R's own functions"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); deparse(r)\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); list(r)\n", "[1] 3\n[[1]]\n", "doesn't support showing a function made from a call with a fourth part"],
  ["z <- quote(function(x) x); z[[4]] <- 1; r <- eval(z); r(3); bquote(g(.(r)))\n", "[1] 3\n", "doesn't support showing a function made from a call with a fourth part"],

@@ -27,8 +27,8 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .eval import Callback, LazyArg, NotSupported, RError, Shortened
-from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
+from .eval import Callback, EnvFrame, LazyArg, NotSupported, RError, Shortened
+from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1183,6 +1183,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_environment(sess, v)
         return
     if isinstance(v, RClosure):
+        if v.enclosing is BASE_CODE:
+            raise NotSupported("printing one of R's own functions")
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
         fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
@@ -2414,7 +2416,6 @@ levels_assign_ = _lazy("group", "levels<-")
 sys_nframe_ = _lazy("sysframes", "sys.nframe")
 sys_on_exit_ = _lazy("sysframes", "sys.on.exit")
 identity_ = _lazy("sysframes", "identity")
-force_ = _lazy("sysframes", "force")
 callCC_ = _lazy("sysframes", "callCC")
 Tailcall_ = _lazy("sysframes", "Tailcall")
 Exec_ = _lazy("sysframes", "Exec")
@@ -2810,7 +2811,6 @@ FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", requir
 FORMALS["sys.nframe"] = Closure()
 FORMALS["sys.on.exit"] = Closure()
 FORMALS["identity"] = Closure("x")
-FORMALS["force"] = Closure("x")
 FORMALS["callCC"] = Closure("f")
 FORMALS["Tailcall"] = Closure(DOTS)
 FORMALS["Exec"] = Closure("expr", "envir")
@@ -2915,7 +2915,6 @@ BUILTINS["eapply"] = eapply_
 BUILTINS["sys.nframe"] = sys_nframe_
 BUILTINS["sys.on.exit"] = sys_on_exit_
 BUILTINS["identity"] = identity_
-BUILTINS["force"] = force_
 BUILTINS["callCC"] = callCC_
 BUILTINS["Tailcall"] = Tailcall_
 BUILTINS["Exec"] = Exec_
@@ -3652,7 +3651,7 @@ TABLE_BUILTINS = frozenset((
     "union", "setdiff", "intersect", "is.element", "row", "col", "upper.tri", "lower.tri",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "str", "identity", "force", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
     # (bars for counts, the midpoints R 4.5.3 returns, or plot.table for a one-way table)
     "barplot", "plot"))
 
@@ -3665,8 +3664,7 @@ ARRAY_BUILTINS = frozenset((
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
     "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
-    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity",
-    "force"))
+    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
@@ -3680,6 +3678,12 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
+# force(x) is the function of x whose value is x (?force): a function written in R, not a builtin, so a call of it is
+# called, matched, forced and named as any other (R 4.5.3, rill-tests/closures/test_7802.R).  Its environment is base's:
+# one that binds nothing here and that Rill doesn't show, so printing force is refused, as R prints more than its code.
+BASE_CODE = EnvFrame(None, None)
+FORCE = RClosure(Lang(sym("function"), [(None, Formals([("x", MISSING)])), (None, sym("x"))]), Closure("x"), BASE_CODE)
+VALUES["force"] = FORCE
 VALUES["LETTERS"] = LETTERS
 VALUES["month.name"] = MONTH_NAME
 VALUES["month.abb"] = MONTH_ABB

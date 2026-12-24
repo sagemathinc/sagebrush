@@ -1,4 +1,4 @@
-"""Rill's function-call frames as values (R-80): sys.nframe, sys.on.exit, identity, force, callCC, and the tail
+"""Rill's function-call frames as values (R-80): sys.nframe, sys.on.exit, identity, callCC, and the tail
 calls Tailcall and Exec, as R 4.5.3 gives them (rill-tests/closures/test_7.R to test_11.R).
 
 sys.nframe() counts R's frames from the evaluator's continuation stacks.  A builtin that is a closure in R has
@@ -6,7 +6,7 @@ frames of its own there, which Rill doesn't make: the ones counted below were ea
 what a function called through them answers; through any other, the number is refused, never guessed."""
 
 from .envs import _current, _frame
-from .eval import (SYNTAX_CALLS, Callback, LazyArg, NotSupported, RError, _AliasCall, _InEnvironment, _Literal,
+from .eval import (SYNTAX_CALLS, Callback, LazyArg, NotSupported, RError, _AliasCall, _InEnvironment, _Literal, _aliased,
                    _missing_error, _Promise, _ReturnJump, UNFORCED)
 from .values import (HIDDEN, HIDDEN_CALL, MISSING, NULL, ExitFunction, Lang, RBuiltin, RClosure, REnv, RVector, Sym,
                      chr_, sym)
@@ -138,20 +138,14 @@ def on_exit(sess, call, args):
 
 def identity(sess, call, args):
     """identity(x): x, as visible as it is, forced in identity's own frame."""
-    return Callback(_identity("identity", call, args), preserve_visibility=True, frame_call=call,
-                    frame_names=("identity",), depth=1)
+    return Callback(_identity(call, args), preserve_visibility=True, frame_call=call, frame_names=("identity",),
+                    depth=1)
 
 
-def force(sess, call, args):
-    """force(x): x evaluated now and given back, the same as identity(x) (?force; R 4.5.3)."""
-    return Callback(_identity("force", call, args), preserve_visibility=True, frame_call=call,
-                    frame_names=("force",), depth=1)
-
-
-def _identity(name, call, args):
+def _identity(call, args):
     if not args:
         err = RError('argument "x" is missing, with no default', call)
-        err.frames = [name]
+        err.frames = list(_aliased(call, ("identity",)))
         raise err
     x = args[0][1]
     # (aggregate(x, by, identity) calls it with a value)
@@ -361,5 +355,4 @@ def _exec(sess, call, args):
     return (yield _Invocation(target, expr, frame, True))
 
 
-ENTRIES = {"sys.nframe": nframe, "sys.on.exit": on_exit, "identity": identity, "force": force,
-           "callCC": callcc, "Tailcall": tailcall, "Exec": exec_}
+ENTRIES = {"sys.nframe": nframe, "sys.on.exit": on_exit, "identity": identity, "callCC": callcc, "Tailcall": tailcall, "Exec": exec_}

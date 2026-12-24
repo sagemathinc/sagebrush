@@ -224,6 +224,11 @@
    "out_sha256": "bae94f2737fa4de16815e5d1c868347803915e27a23ca8f4947a881f970f2c08",
    "r_sha256": "0a9607a3383be58293a9d9d926428dcdc0a2ae1e10465f930be67d02e26464cd"
   },
+  "rill-tests/closures/test_7803.R": {
+   "cases": 44,
+   "out_sha256": "2b2f4c994da671a4a00008d8b6940e8c340fbc6ec38f6a7dd2345b843928cfe2",
+   "r_sha256": "069d3d139953787ffc114dc930b7ee902d6e3e794385b62f03105eff0e2ed70c"
+  },
   "rill-tests/closures/test_8.R": {
    "cases": 9,
    "out_sha256": "0be54d30d653b827d6a61f679ce9347246be0431ba479befc4c697912dc4979d",

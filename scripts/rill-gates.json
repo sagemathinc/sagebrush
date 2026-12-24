@@ -706,6 +706,10 @@
    "decision": "internal",
    "why": "a constant R value"
   },
+  "value:force": {
+   "decision": "internal",
+   "why": "function(x) x (base.py): no host effect"
+  },
   "value:letters": {
    "decision": "internal",
    "why": "a constant R value"
@@ -2347,10 +2351,6 @@
    "why": "returns the current R function's own exit expressions (sysframes.py): no host effect"
   },
   "builtin:identity": {
-   "decision": "internal",
-   "why": "returns its argument (sysframes.py): no host effect"
-  },
-  "builtin:force": {
    "decision": "internal",
    "why": "returns its argument (sysframes.py): no host effect"
   },

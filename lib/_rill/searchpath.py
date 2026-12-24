@@ -180,7 +180,9 @@ def _conflicts(sess, entry, k):
             label += " (pos = %d)" % (j + 2)
         found.append((label, hits(names_of(other.frame, maps[j]), maps[j])))
     found.append(("package:datasets", sorted((n for n in kinds if n in DATASETS and not kinds[n]), key=key)))
-    found.append(("package:base", sorted((n for n in kinds if n in BASE and kinds[n] == (n not in maps[-1])), key=key)))
+    # (what base holds as a value is one, but force: base.py)
+    base = {n for n, v in maps[-1].items() if not isinstance(v, RClosure)}
+    found.append(("package:base", sorted((n for n in kinds if n in BASE and kinds[n] == (n not in base)), key=key)))
     for label, names in found:
         if names:
             sess.write_message("%s masked from %s:\n\n    %s\n\n" % (_plural(names), label, ", ".join(names)))
