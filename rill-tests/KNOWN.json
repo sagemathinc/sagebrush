@@ -1915,11 +1915,6 @@
    "reason": "the range of no value, dispatched on a named argument (B)",
    "sha256": "d58f790aa2b16fe9280312a63f964432daa19762ec293f095eb0b2eecc044e2b"
   },
-  "rill-tests/env/test_12.R#with-an-element-named-like-syntax": {
-   "class": "not-implemented",
-   "reason": "with() of data with a function named like syntax: refused (B)",
-   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
-  },
   "rill-tests/math/test_33.R#zapsmall-data-frame-refused": {
    "class": "not-implemented",
    "reason": "zapsmall() of a data frame: refused (B)",
