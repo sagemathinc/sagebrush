@@ -47,3 +47,10 @@ for o in ("lex", "degrevlex", "neglex", "negdegrevlex", "negdeglex"):
             T("%s %s: %s" % (o, g, n), lambda: f.is_unit())
         T("%s %s: (1+x)" % (o, g), lambda: (Q(1) in Q.ideal(1 + a), Q.ideal(1 + a) == Q.ideal(1)))
         T("%s %s: x/y, 1/x, x/2" % (o, g), lambda: a/b); T("%s %s: 1/x" % (o, g), lambda: ~a); T("%s %s: (x+xy)/x" % (o, g), lambda: (a + a*b)/a*a == a + a*b)
+print("--- local term orders: a quotient is in normal form, as every element")
+for o in ("lex", "neglex", "negdegrevlex", "negdeglex"):
+    R = PolynomialRing(ZZ, 'x,y', order=o); x, y = R.gens()
+    for g in ([x - y], [x^2 - y^2], [x*y], [x^2 + x*y - y^2]):
+        Q = R.quotient(g); a = Q(x); b = Q(y)
+        for n, f in (("2x/2", lambda: Q(2*x)/Q(2)), ("x/1", lambda: a/Q(1)), ("~(-1)*x", lambda: ~Q(-1)*a), ("(x*(1-y))/(1-y)", lambda: Q(x*(1 - y))/Q(1 - y)), ("y/(-1)", lambda: b/Q(-1))):
+            T("%s %s: %s" % (o, g, n), lambda: (lambda c: (c, c == a or c == b or c == -a or c == -b, c == c + Q(0), c - (c + Q(0))))(f()))

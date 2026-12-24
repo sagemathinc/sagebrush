@@ -15,3 +15,6 @@ for o in ("neglex", "negdegrevlex", "negdeglex"):
     for f in (lambda: ~a, lambda: Q(1)/a):
         try: print(f())
         except NotImplementedError as e: print(type(e).__name__, e)
+R = PolynomialRing(ZZ, 'x,y', order='neglex'); x, y = R.gens()
+Q = R.quotient([x^2*(1 + x)]); u = ~Q(1 + x)
+print(u, u*Q(1 + x) == 1)

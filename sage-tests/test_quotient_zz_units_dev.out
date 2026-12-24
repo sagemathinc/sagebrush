@@ -10,3 +10,4 @@ NotImplementedError a quotient in a local term order that is no polynomial, as 1
 negdeglex 1 - xbar 1 xbar - xbar*ybar xbar
 NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
 NotImplementedError a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet
+1 - xbar True

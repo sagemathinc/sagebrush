@@ -106,7 +106,9 @@ def lift_quotient(Q, a, b):
     R = Q._R
     if not R._order.is_global():
         S = _m.MPolynomialRing(R._base, None, tuple(R._names), "degrevlex")
-        c = _lift(S, _m.MPolynomialIdeal(S, [_m.MPolynomial(S, g._d) for g in Q._I._gens]), _m.MPolynomial(S, a._d), _m.MPolynomial(S, b._d))
+        # (over the standard basis, which generates the same ideal of the localization: (x^2) for x^2*(1 + x),
+        # where 1 - x is the inverse of 1 + x)
+        c = _lift(S, _m.MPolynomialIdeal(S, [_m.MPolynomial(S, g._d) for g in Q._I._groebner()]), _m.MPolynomial(S, a._d), _m.MPolynomial(S, b._d))
         if c is not None:
             return _m.MPolynomial(R, c._d)
         whole = _whole(Q, b)
@@ -171,7 +173,7 @@ def divide(a, b):
     c = lift_quotient(a._Q, a._f, b._f) if b._f._d or not a._f._d else None
     if c is None:
         raise ArithmeticError("Division failed. The numerator is not a multiple of the denominator.")
-    return type(a)(a._Q, c)
+    return a._Q(c)  # (reduced in the quotient's own order: c may come from another one)
 
 
 def is_unit(a):
@@ -185,7 +187,7 @@ def inverse(a):
     c = lift_quotient(a._Q, a._Q._R(1), a._f)
     if c is None:
         raise ArithmeticError("element is non-invertible")
-    return type(a)(a._Q, c)
+    return a._Q(c)
 
 
 class QuotientIdeal:
