@@ -187,8 +187,12 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
   const list = Array(20000).fill(1), base = open(nb(`{"output_type":"display_data","metadata":{},"data":{"x":${J(list)}}}`)), out = base.cells[0].outputs[0], plain = toIpynb(base);
   for (const numbers of [Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`["data",${" ".repeat(i)}"x"]`, J(list)])), "x".repeat(1e5)]) {
     out.metadata = { sagebrush: { numbers } };
-    const s = performance.now(), w = toIpynb(base), ms = performance.now() - s;
-    check(w === plain && ms < 1500, "a great many notes that aren't ours: soon done", ms);
+    // (counted, not timed: each note looked at has its path read)
+    const parse = JSON.parse;
+    let read = 0, w;
+    JSON.parse = (text, ...more) => { if (Object.hasOwn(numbers, text)) read++; return parse(text, ...more); };
+    try { w = toIpynb(base); } finally { JSON.parse = parse; }
+    check(w === plain && read > 0 && read <= 101, "a great many notes that aren't ours: a hundred and one looked at, at most", read);
   }
   // (the notebook's own numbers, once for the export, not once for each cell)
   const big = open(nb("").replace("NaN", `NaN, ${J("x".repeat(50))}`)), md = big.metadata;
@@ -215,6 +219,36 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
     }
   }
 }
+// (nbformat 3: a short key's value is the one kept, its numbers too, whichever comes first; #22850, #22851. The metadata
+// wanted is nbformat 5.10.4's)
+{
+  const N = "9007199254740993", many = Array.from({ length: 100 }, (_, i) => `"n${i}":${N}`).join();
+  for (const [md, want] of [
+    ['"image/png":{"m":Infinity},"png":{"m":NaN}', '{"image/png":{"m":NaN}}'],
+    ['"png":{"m":NaN},"image/png":{"m":Infinity}', '{"image/png":{"m":NaN}}'],
+    [`"image/png":{"m":${N}},"png":{"m":1}`, '{"image/png":{"m":1}}'],
+    [`"image/png":{"m":${N}},"png":{"m":9007199254740992}`, '{"image/png":{"m":9007199254740992}}'],
+    [`"png":{"m":NaN},${many}`, `{${many},"image/png":{"m":NaN}}`],
+    [`"image/png":{"m":Infinity},${many},"png":{"m":NaN}`, `{"image/png":{"m":NaN},${many}}`],
+    [`"png":{"m":NaN},"a\\"],{b":["}",{"png":${N}}],${many}`, `{"a\\"],{b":["}",{"png":${N}}],${many},"image/png":{"m":NaN}}`],
+  ]) {
+    const t = `{"nbformat":3,"nbformat_minor":0,"metadata":{},"worksheets":[{"cells":[{"cell_type":"code","language":"python","input":"x","metadata":{},"outputs":[{"output_type":"display_data","text":"t","metadata":{${md}}}]}]}]}`;
+    for (const [how, d] of [["read", open(t)], ["written", { mode: "python", ...fromNbformat(parseNotebook(t)) }]])
+      same(stringifyExact(parseExact(toIpynb(clone(d))).cells[0].outputs[0].metadata), want, `nbformat 3, ${how}: ${md.slice(0, 60)}`);
+  }
+}
+// (a file's `sagebrush` that isn't Sagebrush's: kept as it is, the notebook's (#22849) and, with a run time, a cell's)
+for (const sb of ["9007199254740993", "NaN", '"x"', "{}", "null", "[1,NaN]", "0", "false", '{"own":NaN}']) for (const more of ["", ',"k":9007199254740993']) {
+  const t = (n) => `{"cells":[{"cell_type":"code","id":"a","metadata":{"sagebrush":${sb}${more}},"source":[],"execution_count":null,"outputs":[]}],"metadata":{"sagebrush":${n}${more},"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`;
+  const doc = clone(open(t(sb))), text = (v) => stringifyExact(v.metadata.sagebrush);
+  const w = parseExact(toIpynb(doc)), x = parseExact((await exported(doc)).s);
+  same([text(w), text(x), text(w.cells[0])], [sb, sb, sb], `the notebook's sagebrush ${sb}${more}`);
+  doc.cells[0].ms = 7;
+  same(text(parseExact(toIpynb(doc)).cells[0]), sb === '{"own":NaN}' ? '{"own":NaN,"ms":7}' : sb, `a cell's sagebrush ${sb}${more}, run`);
+  same(text(parseExact(toIpynb({ ...doc, mode: "cpython" }))), sb === '{"own":NaN}' ? '{"own":NaN,"mode":"cpython"}' : '{"mode":"cpython"}', `the notebook's sagebrush ${sb}${more}, a runtime chosen`);
+}
+// (Sagebrush's own note of a runtime goes with it)
+same("sagebrush" in JSON.parse(toIpynb(open('{"cells":[],"metadata":{"sagebrush":{"mode":"cpython"},"kernelspec":{"name":"python3","language":"python"}},"nbformat":4,"nbformat_minor":5}').mode === "cpython" ? { mode: "python", cells: [], metadata: { sagebrush: { mode: "cpython" } } } : { cells: [] })).metadata, false, "no runtime left: no note");
 // the Share dialog's "what changed", from a published file with such numbers
 {
   const t = file("NaN"), bytes = (s) => new TextEncoder().encode(s), was = globalThis.fetch;

@@ -34,7 +34,10 @@ export type Host = {
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;
   flush?: () => Promise<void>;
-  /** Whether it holds edits not saved (a save refused: the file changed elsewhere since), which leaving would drop. */
+  /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
+   *  it, flush says: rejected, something isn't saved.) */
+  leave?: () => Promise<boolean>;
+  /** Whether text here isn't in its file, now. */
   unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
@@ -60,6 +63,34 @@ export function paneShell(pane: HTMLElement) {
   return { head: $(".pane-head", pane), body: $(".pane-body", pane), bar: $(".pane-bar", pane) };
 }
 
+/** The bar of a host that could neither save nor keep a copy as its thread (or Home) was closed. */
+const notClosed = (threadId: string, h: Host, why: string): Bar => ({
+  kind: "refused",
+  text: why,
+  actions: [
+    { label: "Try again", run: () => void closePaneOf(threadId) },
+    // (the one rescue that needs no storage: the frozen content, downloaded)
+    ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
+    {
+      label: "Close without keeping",
+      run: () =>
+        void (async () => {
+          await h.dispose?.();
+          if (hosts.get(h.key) === h) hosts.delete(h.key);
+          h.el.remove();
+          await closePaneOf(threadId);
+        })(),
+    },
+  ],
+});
+/** A host that wouldn't go with its thread, as it is, to tab `id` of another (Home): its text stays the person's. */
+export function moveHost(h: Host, to: string, id: string) {
+  hosts.delete(h.key);
+  h.key = hostKey(to, id);
+  hosts.set(h.key, h);
+  if (h.bar?.kind === "refused") h.bar = notClosed(to, h, h.bar.text);
+}
+
 /** Close every host of a thread: each saves, or keeps what it couldn't save as a copy, then goes (notebooks stopped,
  * editors destroyed). One that could do neither stays, shown, with its own bar: Try again, or Close without keeping.
  * True when all have gone. */
@@ -76,25 +107,7 @@ export async function releaseHosts(threadId: string | null): Promise<boolean> {
         return;
       }
       kept = [k, h];
-      h.bar = {
-        kind: "refused",
-        text: r.why,
-        actions: [
-          { label: "Try again", run: () => void closePaneOf(threadId) },
-          // (the one rescue that needs no storage: the frozen content, downloaded)
-          ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
-          {
-            label: "Close without keeping",
-            run: () =>
-              void (async () => {
-                await h.dispose?.();
-                if (hosts.get(k) === h) hosts.delete(k);
-                h.el.remove();
-                await closePaneOf(threadId);
-              })(),
-          },
-        ],
-      };
+      h.bar = notClosed(threadId, h, r.why);
     }),
   );
   if (!kept) return true;
@@ -380,7 +393,7 @@ export function renderArtifacts() {
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        return `<span class="tab-wrap${on}${pv}"${drag}${x.location?.startsWith("machine:") ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)

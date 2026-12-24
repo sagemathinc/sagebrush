@@ -25,6 +25,7 @@
 // and said; a write the browser's storage refuses (full) is said, and nothing of the volume's is taken as removed.
 import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
+import { pageDevice } from "./cloud-device";
 import type { Core, Repo } from "./cloud-core";
 import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { passphraseProblem } from "./cloud-mount";
@@ -196,7 +197,7 @@ export class MyFiles {
 
   constructor(h: MyFilesHost) {
     this.h = h;
-    this.client = h.client ?? new CloudClient("", { fetch: timedFetch });
+    this.client = h.client ?? new CloudClient("", { fetch: timedFetch, device: pageDevice });
     this.store = h.store ?? (typeof localStorage === "undefined" ? null : { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
   }
 
@@ -241,6 +242,8 @@ export class MyFiles {
     let own: string | null | undefined;
     try { own = await this.client.ownVolume(); }
     catch (e) {
+      // (an account with a key chain, in a browser that isn't one of its devices: said, with what to do, and tried again)
+      if (e instanceof CloudError && (e.code === "device" || e.code === "removed") && !bound) { this.set({ state: "error", message: e.message }); this.retryStart(); return this.view; }
       if (e instanceof CloudError && (e.status === 404 || e.status === 401 || (e.status === 403 && e.code !== "account")) && !bound) { this.set({ state: "unavailable" }); return this.view; }
       if (!bound) { this.set({ state: "offline", message: e instanceof Error ? e.message : String(e) }); this.retryStart(); return this.view; }
     }
