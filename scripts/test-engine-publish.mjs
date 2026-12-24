@@ -160,6 +160,29 @@ test("publish: two engines sharing lib objects, at once: both whole, each shared
   }
   assert.deepEqual([...seen].sort(), [200, 412, 429], "the orders tried include both kinds of meeting");
 });
+// (a publisher from before this one, still under way as the workflow changes: it writes without a condition and stops at the
+// first answer that isn't 200.  It may fail, with no manifest; the one beside it never does)
+test("publish: beside an older publisher sharing lib objects: this engine is whole; the older one's is whole or not served", async () => {
+  const shared = Object.fromEntries([..."abcdefgh"].map((c) => [`lib/${c}.chunk`, c.repeat(9)]));
+  const a = engineDir({ ...FILES, ...shared, "worker.js": "one" }), b = engineDir({ ...FILES, ...shared, "worker.js": "two" }, OTHER);
+  let stopped = 0;
+  const older = async (s3) => {
+    const put = async (k, bytes) => { const r = await s3.put(k, bytes); if (r.status !== 200) throw new Error(`PUT ${k}: ${r.status}`); };
+    const lib = Object.keys(b.man.files).filter((f) => f.startsWith("lib/")), want = [];
+    for (const f of lib) if ((await s3.head(f)).status === 404) want.push(f);
+    for (const f of want) await put(f, readFileSync(join(b.dir, f)));
+    for (const f of Object.keys(b.man.files)) if (!f.startsWith("lib/tzdata/")) await put(`engine/${OTHER}/${f}`, readFileSync(join(b.dir, f)));
+    await put(`engine/${OTHER}/manifest.json`, readFileSync(join(b.dir, "manifest.json")));
+  };
+  for (let seed = 1; seed <= 200; seed++) {
+    const t = busyS3(seed);
+    const [, old] = await Promise.allSettled([publishEngine({ dir: a.dir, s3: t.s3, log: quiet, sleep: nap }).catch((e) => assert.fail(`${seed}: ${e.message}`)), older(t.s3)]).then((rs) => { if (rs[0].status === "rejected") throw rs[0].reason; return rs; });
+    if (old.status === "rejected") { stopped++; assert.match(old.reason.message, /^PUT lib\/.*: 429$/); }
+    assert.equal(t.objects.has(`engine/${OTHER}/manifest.json`), old.status === "fulfilled");
+    for (const { man } of old.status === "fulfilled" ? [a, b] : [a]) for (const f of Object.keys(man.files)) assert.equal(sha(t.objects.get(f.startsWith("lib/tzdata/") ? f : `engine/${man.id}/${f}`)), man.files[f].sha256, `${seed} ${f}`);
+  }
+  assert.ok(stopped > 0, "the orders tried include the older one stopped by a 429: why the workflow runs its own commit's publisher");
+});
 test("publish: the same engine again, right after: nothing written; its manifest is the last thing the first one wrote", async () => {
   const { dir } = engineDir(FILES), t = busyS3(7);
   await publishEngine({ dir, s3: t.s3, log: quiet, sleep: nap });
