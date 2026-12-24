@@ -1128,7 +1128,7 @@ class Expression:
         if op in ("==", "!=") and type(other).__name__ in ("FractionFieldElement", "Polynomial_ff"):
             if type(other).__name__ == "FractionFieldElement" and other._over_symbols():
                 return NotImplemented
-            c = _algebraic_constant(other)
+            c = _unwritten_constant(other)
             if c is not None and not self.is_relational() and not self._names():
                 return bool(c == self) == (op == "==")
         try:
@@ -3540,8 +3540,8 @@ def _coefficient(c):
     return _expr(mid) + (delta if positive else -delta), True
 
 
-def _algebraic_constant(v):
-    """The value of v, a constant polynomial or fraction over AA or QQbar; else None."""
+def _unwritten_constant(v):
+    """The value of v, a constant polynomial or fraction over AA or QQbar, if _coefficient has no form for it; else None."""
     if type(v).__name__ == "FractionFieldElement":
         if type(v._num).__name__ != "Polynomial_ff" or v._num.degree() > 0 or v._den.degree() > 0:
             return None
@@ -3550,7 +3550,7 @@ def _algebraic_constant(v):
         c = v[0]
     else:
         return None
-    return c if _algebraic(c) else None
+    return c if _algebraic(c) and c._symbolic_() is None and len(c._minpoly_coeffs()) != 3 else None
 
 
 def _algebraic_mpoly(v, xs):
