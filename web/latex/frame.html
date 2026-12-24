@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>LaTeX — Sagebrush</title>
+<script>try { const t = localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="stylesheet" id="sb-katex" href="/katex/katex.min.css">
+<link rel="modulepreload" href="/sagebrush-latex.js">
+<style>
+  /* (the notebook page's own colours and menu, which the editor's page is drawn with there: web/index.html) */
+  :root {
+    --scheme: light; color-scheme: light;
+    --bg: #fbfaf7; --fg: #1f2421; --muted: #5d645f; --line: #d4d4cb; --cell: #ffffff;
+    --accent: #4a6b49; --accent2: #8aa37b; --on-accent: #ffffff; --err: #b3261e; --code: #f3f2ec; --edbg: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --scheme: dark; color-scheme: dark;
+    --bg: #161917; --fg: #e4e6e1; --muted: #a3aba4; --line: #39403a; --cell: #1d211e; --accent: #9cc28f; --accent2: #6f8f63; --on-accent: #10140f; --err: #ff8a80; --code: #222723; --edbg: #1d211e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --scheme: dark; color-scheme: dark;
+      --bg: #161917; --fg: #e4e6e1; --muted: #a3aba4; --line: #39403a; --cell: #1d211e; --accent: #9cc28f; --accent2: #6f8f63; --on-accent: #10140f; --err: #ff8a80; --code: #222723; --edbg: #1d211e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .sb-caret { display: inline-block; width: .38em; height: .38em; margin: 0 .15em 0 .55em; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: translateY(-.22em) rotate(45deg); vertical-align: middle; }
+  .menu { position: absolute; z-index: 41; min-width: 210px; background: var(--cell); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .menu button, .menu a { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 18px; border: 0; border-radius: 5px; background: none; padding: 5px 10px; text-align: left; font-size: 14px; color: var(--fg); text-decoration: none; }
+  .menu button:hover, .menu button:focus, .menu a:hover, .menu a:focus { background: var(--code); outline: none; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .menu .danger { color: var(--err); }
+  .menu[hidden], .menu [hidden] { display: none; }
+  /* an open panel: checked */
+  .menu button[aria-pressed="true"]::after, .menu button[aria-checked="true"]::after { content: "✓"; color: var(--accent); }
+  .menu kbd { font-size: 11px; color: var(--muted); }
+  .menu .note { padding: 5px 10px; color: var(--muted); font-size: 12px; max-width: 340px; }
+</style>
+</head>
+<body>
+<script type="module" src="/sagebrush-latex-frame.js"></script>
+</body>
+</html>

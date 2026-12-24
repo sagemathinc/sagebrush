@@ -11,6 +11,9 @@ import { toast } from "./dom";
 import { md } from "./render";
 import type { Released } from "./files";
 
+// (the LaTeX editor, in builds that have it: web/build.ts's define)
+declare const __SB_LATEX__: boolean | undefined;
+
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
@@ -37,6 +40,21 @@ export function placeHead(o: { name: string; place: string; path: string; addres
 /** A place's file's address, as shown and copied (null: the place has none). */
 export const placeAddress = (loc: FileLocation, path: string) => addressOf(loc, path);
 
+/** A file read to be shown: what this browser keeps of it first (locations.ts recent), then the place's if that's
+ *  another. `give` is called once or twice; rejects if neither could be had, or the place says it can't be read (unless
+ *  the place is only out of reach, and there's a kept one). */
+async function readToShow(loc: FileLocation, path: string, give: (r: { bytes: Uint8Array; version: string }) => void): Promise<void> {
+  const k = (await loc.recent?.(path).catch(() => null)) ?? null;
+  if (k) {
+    give(k);
+    try {
+      const v = (await loc.versions([path]))[0];
+      if (v && !("missing" in v) && v.version === k.version) return;
+    } catch (e) { if ((e as { code?: string })?.code === "offline") return; throw e; }
+  }
+  give(await loc.read(path));
+}
+
 type FileHost = { text: () => string; flush: () => Promise<void>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 
 // A .tex of another place in the pane: the LaTeX editor's own page, /?tex=<fid>&place=1&embed=1, in a frame of this
@@ -46,72 +64,179 @@ type FileHost = { text: () => string; flush: () => Promise<void>; release: () =>
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
 const TEX_CLOSE_MS = 30_000;
+/** how long an answer about a file of the place stands before the place is asked again, where nothing says it changed */
+const STANDS_MS = 2_000;
+const TEX_PAGE = "/tex-frame";
+
+// The editor's page takes a moment to load however small the file, so one is kept ready, out of sight: loaded when the
+// page has nothing else to do, given the next .tex opened (its hello answered then), and another made after it. Moving a
+// loaded frame to where it's shown needs moveBefore (elsewhere a move loads the frame again): a browser without it
+// loads a page for each file, as does a file opened before the kept one is ready.
+type TexFrame = { frame: HTMLIFrameElement; fid: string; asked: unknown[]; stop(): void };
+let spare: { f: TexFrame; at: HTMLElement } | null = null, spareWanted = false;
+const canMove = typeof Element !== "undefined" && "moveBefore" in Element.prototype;
+function texFrame(): TexFrame {
+  const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const frame = document.createElement("iframe");
+  frame.className = "tex-frame";
+  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+  // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
+  //  in the frame's own buttons)
+  frame.src = `${TEX_PAGE}?tex=${fid}&place=1&embed=1&view=both`;
+  // (what it asks before a file is given to it: hello, once)
+  const asked: unknown[] = [];
+  const on = (e: MessageEvent) => { if (e.source === frame.contentWindow && e.origin === location.origin && e.data?.t === "place" && e.data.fid === fid && e.data.op === "hello") asked.push(e.data.id); };
+  addEventListener("message", on);
+  return { frame, fid, asked, stop: () => removeEventListener("message", on) };
+}
+/** Keep an editor's page ready, from when the page is next idle on (host-files.ts: once a host is paired here). */
+export function keepTexReady() {
+  spareWanted = true;
+  if (!canMove || spare || !__SB_LATEX__) return;
+  const make = () => {
+    if (spare || !spareWanted) return;
+    const at = el("div", "tex-spare");
+    at.setAttribute("aria-hidden", "true");
+    at.inert = true;
+    at.style.cssText = "position:fixed;left:-20000px;top:0;width:900px;height:700px;visibility:hidden";
+    const f = texFrame();
+    f.frame.tabIndex = -1;
+    at.append(f.frame);
+    document.body.append(at);
+    spare = { f, at };
+  };
+  // (Safari has no requestIdleCallback)
+  setTimeout(() => (globalThis.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 0)))(make, { timeout: 5_000 }), 1_000);
+}
+/** An editor's page in `host`: the one kept ready, if it has loaded and can be moved there; else a new one. */
+function texFrameIn(host: HTMLElement): TexFrame {
+  const s = spare;
+  if (s && s.f.asked.length && host.isConnected) {
+    try {
+      (host as unknown as { moveBefore(n: Node, before: Node | null): void }).moveBefore(s.f.frame, null);
+      spare = null;
+      s.at.remove();
+      s.f.frame.removeAttribute("tabindex");
+      keepTexReady();
+      return s.f;
+    } catch { /* (loaded afresh) */ }
+  }
+  const f = texFrame();
+  host.append(f.frame);
+  if (spareWanted) keepTexReady();
+  return f;
+}
+
 export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
   const writing = new Set<Promise<unknown>>();
   const loc = o.loc;
-  const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const folder = folderOf(o.path);
   const ok = (p: unknown): p is string => typeof p === "string" && p.startsWith("/") && !p.split("/").some((x) => x === "." || x === "..");
   const inside = (p: unknown): p is string => ok(p) && (p === o.path || p.startsWith(folder === "/" ? "/" : folder + "/"));
   const beside = (p: unknown): p is string => inside(p) && p.slice(0, p.lastIndexOf("/")) === (folder === "/" ? "" : folder);
   const host = el("div", "tex-host");
   box.append(host);
-  const frame = document.createElement("iframe");
-  frame.className = "tex-frame";
+  const { frame, fid, asked, stop } = texFrameIn(host);
   frame.title = o.path.split("/").pop()!;
-  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-  // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
-  //  in the frame's own buttons)
-  frame.src = `/?tex=${fid}&place=1&latex=1&embed=1&view=both`;
-  host.append(frame);
-  // (typed in the frame's page: said at once, before its own save)
-  frame.addEventListener("load", () => { try { frame.contentDocument?.addEventListener("input", (e) => { if ((e.target as Element | null)?.closest?.(".tex-src, .tex-main")) o.edited?.(); }, true); } catch {} });
+  // (typed in the frame's page: said at once, before its own save; one kept ready has loaded already)
+  const typing = () => { try { frame.contentDocument?.addEventListener("input", (e) => { if ((e.target as Element | null)?.closest?.(".tex-src, .tex-main")) o.edited?.(); }, true); } catch {} };
+  if (asked.length) typing(); else frame.addEventListener("load", typing);
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);
+  const changed = (path: string) => { if (alive) frame.contentWindow?.postMessage({ t: "place-changed", fid, path }, location.origin); };
   const missing = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found" || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));
+  // (what the frame is told of the place's files stands for a moment, or until the place says something changed: the
+  //  editor looks at a file several times as it opens, and each look needn't cross the network)
+  const stands = new Map<string, { at: number; v: Promise<unknown> }>();
+  let since = 0; // (counted at each change, ours or another's: an answer from before one is never kept after it)
+  const askAgain = () => { since++; stands.clear(); };
+  const standing = <T>(k: string, f: () => Promise<T>): Promise<T> => {
+    const s = stands.get(k);
+    if (s && performance.now() - s.at < STANDS_MS) return s.v as Promise<T>;
+    const n = { at: performance.now(), v: f() };
+    stands.set(k, n);
+    n.v.then(() => { n.at = performance.now(); }, () => { if (stands.get(k) === n) stands.delete(k); });
+    return n.v;
+  };
+  const listing = (dir: string) => standing("list " + dir, () => loc.list(dir));
   /** the entry at `p` in its folder's listing (a folder or a file), or null */
-  // (a listing that fails, the place away, says nothing about the file: thrown, never read as "it's gone")
-  const entryAt = async (p: string) => (await loc.list(folderOf(p))).find((e) => e.path === p) ?? null;
+  const entryAt = async (p: string) => (await listing(folderOf(p))).find((e) => e.path === p) ?? null;
+  // (a file this browser keeps (locations.ts recent) is given as kept the first time, the place asked meanwhile: another
+  //  version there, or none, and the frame is told it changed, and asks again)
+  const lookedAt = new Set<string>();
+  type Now = { bytes: Uint8Array; version: string; sha256: string };
+  const versionNow = async (p: string, k: Now): Promise<Now | null> => {
+    const v = (await loc.versions([p]))[0];
+    if (!v || "missing" in v) return null;
+    return v.version === k.version ? k : loc.read(p);
+  };
+  /** the file as the place has it, or as this browser keeps it (above); null: not there */
+  const fileAt = (p: string): Promise<Now | null> => standing("file " + p, async () => {
+    const k = (await loc.recent?.(p).catch(() => null)) ?? null;
+    const first = !lookedAt.has(p);
+    lookedAt.add(p);
+    if (k && first) {
+      const from = since;
+      void versionNow(p, k).then((v) => {
+        if (v?.version === k.version) return;
+        if (since === from) stands.set("file " + p, { at: performance.now(), v: Promise.resolve(v) });
+        changed(p);
+      }, () => {});
+      return k;
+    }
+    // (compared, and sent only if it's another; the place out of reach: as it was last)
+    if (k) return versionNow(p, k).catch((e) => { if ((e as { code?: string })?.code === "offline") return k; throw e; });
+    const e = await entryAt(p);
+    if (!e || e.kind === "folder") return null;
+    try { return await loc.read(p); } catch (err) { if (missing(err)) return null; throw err; }
+  });
   const ops: Record<string, (d: any) => Promise<unknown>> = {
     hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [] }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
-      try { const r = await loc.read(d.path); return { bytes: r.bytes, etag: r.sha256 }; } catch (e) { if (missing(e) || !(await entryAt(d.path))) return null; throw e; }
+      const r = await fileAt(d.path);
+      return r && { bytes: r.bytes, etag: r.sha256 };
     },
     stat: async (d) => {
       if (!inside(d.path)) return null;
-      const e = await entryAt(d.path);
-      if (!e) return null;
-      if (e.kind === "folder") return { kind: "dir" };
       // (its version as the place's etag: the sha a write is based on, so a change there is a conflict, never written over)
-      const r = await loc.read(d.path);
-      return { etag: r.sha256, size: r.bytes.length, kind: "file" };
+      const r = await fileAt(d.path);
+      if (r) return { etag: r.sha256, size: r.bytes.length, kind: "file" };
+      return (await entryAt(d.path))?.kind === "folder" ? { kind: "dir" } : null;
     },
     write: async (d) => {
       if (!beside(d.path) || !(d.bytes instanceof Uint8Array)) throw new Error("not beside this document");
       if (!loc.writable()) throw new Error(`${loc.label} is read only here`);
-      if (d.create === true) {
-        try { await loc.create(d.path, d.bytes); } catch (e) { if ((e as { code?: string }).code === "exists" || /exist/i.test(String((e as Error)?.message ?? e))) return { exists: true }; throw e; }
-        return { etag: (await loc.read(d.path)).sha256 };
-      }
-      let base = typeof d.etag === "string" ? d.etag : undefined;
-      if (base === undefined) {
-        try { base = (await loc.read(d.path)).sha256; } catch (e) { if (!missing(e) && (await entryAt(d.path))) throw e; if (!alive) throw new Error("this document was closed"); await loc.create(d.path, d.bytes); return { etag: (await loc.read(d.path)).sha256 }; }
-      }
-      const r = await loc.writeIfUnchanged(d.path, d.bytes, base);
-      if ("ok" in r) return { etag: r.sha256 };
-      if ("conflict" in r) return { conflict: true };
-      // (gone meanwhile: made again, but never by a page let go (its file renamed, or closed))
-      if (!alive) throw new Error("this document was closed");
-      await loc.create(d.path, d.bytes);
-      return { etag: (await loc.read(d.path)).sha256 };
+      // (asked again after this, whatever it answers)
+      askAgain();
+      try { return await writeAt(d); } finally { askAgain(); }
     },
-    list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await loc.list(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
+    list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await listing(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
     act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
+  };
+  const writeAt = async (d: any): Promise<unknown> => {
+    if (d.create === true) {
+      try { await loc.create(d.path, d.bytes); } catch (e) { if ((e as { code?: string }).code === "exists" || /exist/i.test(String((e as Error)?.message ?? e))) return { exists: true }; throw e; }
+      return { etag: (await loc.read(d.path)).sha256 };
+    }
+    let base = typeof d.etag === "string" ? d.etag : undefined;
+    if (base === undefined) {
+      try { base = (await loc.read(d.path)).sha256; } catch (e) { if (!missing(e) && (await entryAt(d.path))) throw e; if (!alive) throw new Error("this document was closed"); await loc.create(d.path, d.bytes); return { etag: (await loc.read(d.path)).sha256 }; }
+    }
+    const r = await loc.writeIfUnchanged(d.path, d.bytes, base);
+    if ("ok" in r) return { etag: r.sha256 };
+    if ("conflict" in r) return { conflict: true };
+    // (gone meanwhile: made again, but never by a page let go (its file renamed, or closed))
+    if (!alive) throw new Error("this document was closed");
+    await loc.create(d.path, d.bytes);
+    return { etag: (await loc.read(d.path)).sha256 };
   };
   const onMessage = (e: MessageEvent) => {
     const d = e.data;
     if (!alive || e.source !== frame.contentWindow || e.origin !== location.origin || d?.t !== "place" || d.fid !== fid || !Object.hasOwn(ops, d.op)) return;
+    answer(d);
+  };
+  const answer = (d: any) => {
     // (the document written: the person edited it)
     if (d.op === "write" && d.path === o.path) o.edited?.();
     const p = ops[d.op](d);
@@ -119,9 +244,11 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     p.then((value) => reply(d.id, { value }), (err) => reply(d.id, { error: String((err as Error)?.message ?? err).slice(0, 300), ...((err as any)?.code ? { code: String((err as any).code) } : {}) }));
   };
   addEventListener("message", onMessage);
+  stop();
+  for (const id of asked) answer({ op: "hello", id });
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
-  const unwatch = loc.onChange(() => { if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); });
+  const unwatch = loc.onChange(() => { askAgain(); if (loc.status() === "online") changed(folder); });
   const mayClose = (): Promise<boolean> => new Promise((done) => {
     const w = frame.contentWindow;
     if (!w || !frame.contentDocument?.querySelector(".tex-page .tex-main")) return done(true);
@@ -175,13 +302,14 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
   addEventListener("message", onMessage);
   const read = async () => {
     try {
-      const r = await o.loc.read(o.path);
-      if (!alive) return;
-      if (r.version === version) return o.say("Shown live from the file: edits here aren't saved");
-      version = r.version;
-      text = new TextDecoder().decode(r.bytes);
-      o.say("Shown live from the file: edits here aren't saved");
-      post();
+      await readToShow(o.loc, o.path, (r) => {
+        if (!alive) return;
+        if (r.version === version) return o.say("Shown live from the file: edits here aren't saved");
+        version = r.version;
+        text = new TextDecoder().decode(r.bytes);
+        o.say("Shown live from the file: edits here aren't saved");
+        post();
+      });
     } catch (e) { if (alive) o.say(`Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`); }
   };
   o.say("Reading…");
@@ -202,9 +330,10 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
     const n = ++drawing;
-    let r: { bytes: Uint8Array };
-    try { r = await o.loc.read(o.path); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } return; }
-    if (!alive || n !== drawing || (bytes && same(bytes, r.bytes))) return;
+    try { await readToShow(o.loc, o.path, (r) => { if (n === drawing) show(r); }); } catch (e) { if (alive && n === drawing) { bytes = null; o.head.say(""); box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } }
+  };
+  const show = (r: { bytes: Uint8Array }) => {
+    if (!alive || (bytes && same(bytes, r.bytes))) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const view = el("div", "place-view host-file");

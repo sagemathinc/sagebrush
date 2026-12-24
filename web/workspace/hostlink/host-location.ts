@@ -14,6 +14,7 @@
 // - The host's Trash: listed at "trash:" (outside the home folder's own paths, so it hides no folder), one entry per
 //   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import type { FileCache } from "../file-cache";
 import type { Reply } from "./host-client";
 
 /** The host's connection, as this location needs it (the page shares one per host with its chats). */
@@ -32,6 +33,8 @@ export const WATCH_MAX = 40;
 export const RETRY_MIN_MS = 5_000, RETRY_MAX_MS = 60_000;
 /** what one read of a file may total (a text file's editor; bigger files aren't opened here) */
 export const READ_MAX = 64 << 20;
+/** a kept file this big is compared with the host's before it's read again (a smaller one is as quick to read) */
+export const COMPARE_MIN = 32 << 10;
 /** what one save may carry (the host's own limit for one call) */
 export const WRITE_MAX = 8 << 20;
 
@@ -66,6 +69,8 @@ export type HostLocationOptions = {
   label: string;
   /** the address name agents use for this host (host/src/address.ts placeOf) */
   place: string;
+  /** the host's files this browser read lately, kept in it (file-cache.ts); none: every open reads from the host */
+  cache?: FileCache;
 };
 
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
@@ -166,6 +171,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return id && !id.startsWith(".") ? id : null;
   };
 
+  const keep = (p: string, bytes: Uint8Array, etag: string) => { if (!closed) o.cache?.put(o.id, pathOf(p) ?? p, { bytes, version: etag, sha256: etag }); };
+  const unkeep = (p: string) => o.cache?.drop(o.id, pathOf(p) ?? p);
+
   return {
     id: `machine:${o.id}`,
     label: o.label,
@@ -203,6 +211,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     //  host compares; the file's bytes are never hashed in the page)
     async read(p) {
       const path = await abs(p);
+      // (a bigger file kept here, and the host's version still that one: not sent again)
+      const had = await o.cache?.get(o.id, pathOf(p)!);
+      if (had && had.bytes.length >= COMPARE_MIN && (await stat(p)).etag === had.version) return had;
       // (in slices of the host's own size; the same version from first to last, or read again once)
       for (let attempt = 0; attempt < 2; attempt++) {
         const parts: Uint8Array[] = [];
@@ -219,10 +230,13 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         if (!same) continue;
         const bytes = new Uint8Array(total);
         let at = 0; for (const b of parts) { bytes.set(b, at); at += b.length; }
+        keep(p, bytes, etag!);
         return { bytes, version: etag!, sha256: etag! };
       }
       throw new HostFileError(`${p} kept changing while it was read`, "conflict");
     },
+
+    ...(o.cache ? { recent: async (p: string) => (pathOf(p) === null ? null : o.cache!.get(o.id, pathOf(p)!)) } : {}),
 
     async versions(paths) {
       const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
@@ -232,7 +246,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         try { out.push({ path: p, version: (await stat(p)).etag }); }
         // (gone: no such file, or a file where a folder of its path was. A refusal (a permission, for now) isn't gone:
         //  it's an error the person reads, and the file is read again once it can be)
-        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "not_a_folder") out.push({ path: p, missing: true }); else throw e; }
+        catch (e) { const why = (e as HostFileError).reason; if (why === "not_found" || why === "not_a_folder") { unkeep(p); out.push({ path: p, missing: true }); } else throw e; }
       }
       return out;
     },
@@ -246,23 +260,27 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       // (a conflict with no version now: the file isn't there)
       if (r.conflict) return r.etag ? { conflict: true, current: { version: r.etag, sha256: r.etag } } : { missing: true };
       if (typeof r.etag !== "string") throw new HostFileError("the host didn't say what it wrote");
+      keep(p, bytes, r.etag);
       tell();
       return { ok: true, version: r.etag, sha256: r.etag };
     },
 
     async create(p, bytes) {
       if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a host in one go (${bytes.length} bytes)`, "too_large");
-      await call("fs.write", { path: await abs(p), data: b64(bytes), create: true });
+      const w = await call<{ etag?: string }>("fs.write", { path: await abs(p), data: b64(bytes), create: true });
+      if (typeof w?.etag === "string" && w.etag) keep(p, bytes, w.etag);
       tell();
       return entryOf(p);
     },
     async rename(from, to) {
       await call("fs.rename", { from: await abs(from), to: await abs(to) });
+      unkeep(from); unkeep(to);
       tell();
       return entryOf(to);
     },
     async trash(p) {
       const r = await call<{ id: string; path: string }>("fs.trash", { path: await abs(p) });
+      unkeep(p);
       tell();
       // (what went, as the Trash lists it: its kind and size)
       let it: TrashItem | undefined;

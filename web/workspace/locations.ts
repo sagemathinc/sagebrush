@@ -71,6 +71,9 @@ export interface FileLocation {
 
   list(dir: string): Promise<LocationEntry[]>;
   read(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** the file as this browser last read or wrote it there, kept here (file-cache.ts): shown at once, then compared with
+   *  versions(); null: not kept. Never what the place has now. */
+  recent?(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string } | null>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** each path's version now, or missing */

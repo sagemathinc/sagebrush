@@ -6,19 +6,24 @@ import { forgetPlaces } from "../../workspace/files-tree";
 import { registerLocation } from "../../workspace/locations";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { fileCache } from "../../workspace/file-cache";
 import { hostLocation } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, onOurs, ourHosts } from "./host-live";
+import { keepTexReady } from "./place-views";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf } from "./home";
 
 type Mounted = { key: string; off: () => void; close: () => void };
 const mounted = new Map<string, Mounted>();
+// (the hosts' files this browser read lately, kept in it so they open at once; a forgotten host's are forgotten)
+const cache = fileCache();
 // (a record is mounted as it is: a host renamed, or paired again with new ways in, is mounted afresh)
 const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? "", r.port ?? 0]);
 
 export function syncHostFiles() {
   const now = new Map((ourHosts() ?? []).map((r) => [r.id, r]));
+  void cache.keepOnly(new Set(now.keys()));
   for (const [id, m] of mounted) {
     const r = now.get(id);
     if (r && keyOf(r) === m.key) continue;
@@ -27,11 +32,12 @@ export function syncHostFiles() {
   }
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;
-    const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name) });
+    const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name), cache });
     let off: () => void;
     try { off = registerLocation(loc); } catch (e) { console.warn("host files:", e); loc.close(); continue; }
     mounted.set(id, { key: keyOf(r), off, close: () => loc.close() });
   }
+  if (mounted.size) keepTexReady();
 }
 
 if (typeof window !== "undefined" && uiNext()) {

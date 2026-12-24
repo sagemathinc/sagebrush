@@ -58,6 +58,8 @@ const LATEX_BUNDLES = [
   ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"],
   ["engine/beamer.mjs", "sagebrush-latex-beamer.js"],
   ["bib.ts", "sagebrush-latex-bib.js"],
+  ["frame.ts", "sagebrush-latex-frame.js"],
+  ["sandbox.ts", "sagebrush-latex-sandbox.js"],
   ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
@@ -547,6 +549,7 @@ let appHash = "";
 // The LaTeX editor's page and its engine worker (only in a LaTeX build): loaded only when a .tex file is opened.
 // Every LaTeX-owned output is named sagebrush-latex* (the deploy's PROD check relies on that name).
 for (const f of readdirSync(DIST)) if (f.startsWith("sagebrush-latex")) rmSync(join(DIST, f));
+rmSync(join(DIST, "tex-frame.html"), { force: true });
 if (LATEX) {
   // (the comments, comments.ts: a chunk of their own, fetched only when someone comments or a document has comments;
   // a document's live comments, comments-doc.ts with their core, another, so the frozen text's chunk stays small;
@@ -562,6 +565,8 @@ if (LATEX) {
     builds.push([`the LaTeX editor (${name})`, r]);
     if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   }
+  // (the editor's own page, for a place's .tex in the Agents page's pane: /tex-frame, frame.ts)
+  copyFileSync(join(here, "latex", "frame.html"), join(DIST, "tex-frame.html"));
   // (for the asset budget gate, scripts/site-asset-budget.mjs: every bundle's inputs, by output, outside dist)
   if (!OUT_DIR) mkdirSync(join(here, "..", "build"), { recursive: true });
   if (!OUT_DIR) writeFileSync(join(here, "..", "build", "latex-metafile.json"), JSON.stringify(Object.fromEntries(builds.map(([what, r]) => [what, Object.keys(r.metafile?.inputs ?? {})])), null, 0) + "\n");
@@ -1258,6 +1263,8 @@ if (hasSite) {
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
 if (hasSite) for (const f of readdirSync(join(siteDir, "public"))) if (f.startsWith("sagebrush-latex")) rmSync(join(siteDir, "public", f));
 if (hasSite && LATEX) for (const [, f] of LATEX_BUNDLES) copyFileSync(join(DIST, f), join(siteDir, "public", f));
+if (hasSite) rmSync(join(siteDir, "public", "tex-frame.html"), { force: true });
+if (hasSite && LATEX) copyFileSync(join(DIST, "tex-frame.html"), join(siteDir, "public", "tex-frame.html"));
 // (the library's chunks)
 if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: true });
 if (hasSite) cpSync(join(DIST, "lib"), join(siteDir, "public", "lib"), { recursive: true });
