@@ -38,6 +38,7 @@ test("Stop reaches np.convolve's loops", () => {
   stopsWithin(5e6, ones(20000), x => SG.convolve(x, ones(20000), ones(39999)));
   stopsWithin(5e6, ones(400000), x => SG.convolve(x, ones(60), ones(400059)));
   stopsWithin(4.4e6, ones(3000), x => SG.convolve(x, ones(3000), ones(5999)), 4510000);
+  stopsWithin(5e6, ones(1e7), x => SG.exactProducts(x, ones(3)));
   stopsWithin(5e6, ones(20000), x => SG.convolveComplex(x, ones(20000), ones(39998)));
 });
 
@@ -52,4 +53,8 @@ test("Stop reaches the filters' loops within one row", () => {
   stopsWithin(1.2e6, ones(2 * n), x => SG.sosfiltComplex(ones(12).fill(0.1), x, ones(4), n));
   stopsWithin(2e5, ones(n), x => SG.runningMedian(x, 5, ones(n)));
   stopsWithin(5e6, ones(20000), x => SG.upfirdn(ones(5000), x, ones(15001), false, 20000, 4999, 15001, 1, 1));
+  // (outputs that reach no sample: the flag set at the first read stops the loop before the last output's store)
+  const n1 = 1e7 + 1, out = new Float64Array(n1).fill(7);
+  stopsWithin(0, ones(2), x => SG.upfirdn(ones(1), x, out, false, 2, 0, n1, 1e7, 1), 1);
+  assert.ok(out[4.4e6] === 7 && out[4e6] === 0, "the sparse outputs stop within 2**22 of them");
 });

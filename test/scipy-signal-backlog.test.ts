@@ -102,7 +102,7 @@ test("each backlog fix has a row that fails without it", () => {
     ["21052 s.conv", "scipy/signal/_filter.py", "info.min <= int(fill) <= info.max", "info.min <= fill <= info.max"],
     ["21052 s.conv", "scipy/signal/_filter.py", "if not np.can_cast(fill.dtype, dtype):", "if False:"],
     ["21052 s.conv", "scipy/signal/_filter.py", 'if dtype.kind != "c":\n        _discard_imag(np.complex128(0))', "if True:\n        _discard_imag(np.complex128(0))"],
-    ["21052 s.upf", "scipy/signal/_filter.py", "cval = _discard_imag(cval)", "raise TypeError"],
+    ["21052 s.upf", "scipy/signal/_filter.py", "return _discard_imag(cval)", "raise TypeError"],
     ["21053 ", "scipy/signal/_design.py", "np.argsort(-(1 / roots).imag)", "np.argsort(roots.imag)"],
     ["2 ", "scipy/signal/_filter.py", "return np.asarray(fill).astype(dtype)", "return _fill_item(fill.item(), dtype)"],
     ["2 ", "scipy/signal/_filter.py", 'if dtype.kind == "u" and isinstance(fill, np.generic)', "if False and isinstance(fill, np.generic)"],

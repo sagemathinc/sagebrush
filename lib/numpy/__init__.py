@@ -8153,7 +8153,10 @@ def _convolve(a, v, mode, correlation):
         a, v = v, a
     n, m = a.size, v.size
     dt = result_type(a, v)
-    r = _np._convolve_full(a.astype(dt), v.astype(dt))
+    # (the operands' dense copies, made while a and v are held, then the result with them)
+    _np._admit_work(2 * (n + m) * dt.itemsize, "numpy.convolve")
+    a, v = a.astype(dt), v.astype(dt)
+    r = _np._convolve_full(a, v)
     if r is None:
         # (bool, float16, object, or integers whose exact sums pass 2**53)
         av, vv = a.tolist(), v.tolist()

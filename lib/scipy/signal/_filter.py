@@ -497,8 +497,12 @@ def medfilt(volume, kernel_size=None):
     sizes = tuple(map(operator.index, kernel_size))
     if any(k < 0 for k in sizes):
         raise ValueError("negative dimensions are not allowed")
+    sliding = volume.ndim == 1 and volume.size and sizes[0] > 1
+    if sliding:
+        # (the padded copy, the result, and the kernel's two index arrays and its window of doubles)
+        _admit_work((2 * volume.size + sizes[0]) * volume.itemsize + 16 * sizes[0], "scipy.signal.medfilt")
     padded = np.pad(volume, [(k // 2, k // 2) for k in sizes])
-    if volume.ndim == 1 and volume.size and sizes[0] > 1:
+    if sliding:
         return _running_median(padded, sizes[0])  # (padded: a dense copy)
     out = np.empty_like(volume)
     for i in _indices(volume.shape):
@@ -603,10 +607,15 @@ def lfilter(b, a, x, axis=-1, zi=None):
             name = "parameter zi" if fir else "zi"
             raise ValueError(f"Unexpected shape for {name}: expected {tuple(shape)}, found {zi.shape}.")
         zi = np.broadcast_to(zi, tuple(shape))
-    state = np.zeros(shape, dtype) if zi is None else zi.astype(dtype).copy()
-    # (dense copies, filtered in place)
-    _admit_work((2 * x.size + state.size) * dtype.itemsize, "scipy.signal.lfilter")
-    state = np.array(np.moveaxis(state, axis, -1), order="C")
+    last = axis % x.ndim == x.ndim - 1
+    # (dense copies with the axis last, filtered in place, and the results' own copies: C-ordered as SciPy's; an FIR
+    # filter's rows are convolved one at a time, their results left as views, as apply_along_axis leaves them)
+    held = x.size + math.prod(shape)
+    held += 4 * (x.shape[axis] + n + 1) if fir else 0 if last else held
+    _admit_work((held + 4 * (n + 1)) * dtype.itemsize, "scipy.signal.lfilter")
+    state = np.zeros(shape[:axis % x.ndim] + shape[axis % x.ndim + 1:] + [n], dtype)
+    if zi is not None:
+        state[...] = np.moveaxis(zi, axis, -1)
     x = np.array(np.moveaxis(x, axis, -1), dtype=dtype, order="C")
     if fir and 0 in x.shape[:-1]:
         raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
@@ -621,7 +630,10 @@ def lfilter(b, a, x, axis=-1, zi=None):
             z[:] = full[len(row) :]
         row[:] = full[: len(row)]
     y = np.moveaxis(x, -1, axis)
-    return y if zi is None else (y, np.moveaxis(state, -1, axis))
+    if fir:
+        return y if zi is None else (y, np.moveaxis(state, -1, axis))
+    y = np.ascontiguousarray(y)
+    return y if zi is None else (y, np.ascontiguousarray(np.moveaxis(state, -1, axis)))
 
 
 def lfiltic(b, a, y, x=None):
@@ -962,25 +974,25 @@ def sosfilt(sos, x, axis=-1, zi=None):
     dtype = np.result_type(*inputs)
     if dtype.char not in "fdgFDGO":
         raise NotImplementedError(f"input type '{dtype}' not supported")
-    if dtype.kind == "O":
-        raise TypeError("No matching signature found")
     if zi is not None:
-        zi = np.asarray(zi, dtype=dtype)
-        zi = np.copy(zi)
+        zi = np.asarray(zi)
         if zi.shape != x_zi_shape:
             raise ValueError(
                 f"Invalid zi shape. With axis={axis!r}, an input with shape {x.shape!r}, and an sos array with {n_sections} sections, zi must have shape {x_zi_shape!r}, got {zi.shape!r}."
             )
         return_zi = True
     else:
-        zi = np.zeros(x_zi_shape, dtype=dtype)
         return_zi = False
+    if dtype.kind == "O":
+        raise TypeError("No matching signature found")
+    # (dense copies: the signal, the states as made and with their axes last, the sections)
+    _admit_work((x.size + 2 * _prod(x_zi_shape) + sos.size) * dtype.itemsize, "scipy.signal.sosfilt")
+    zi = np.zeros(x_zi_shape, dtype=dtype) if zi is None else np.array(zi, dtype)
     axis = axis % x.ndim
-    x = np.moveaxis(x, axis, -1)
+    x = np.array(np.moveaxis(x, axis, -1), dtype, order="C")
     zi = np.moveaxis(zi, (0, axis + 1), (-2, -1))
     x_shape, zi_shape = (x.shape, zi.shape)
     x = np.reshape(x, (-1, x.shape[-1]))
-    x = np.array(x, dtype, order="C")
     zi = np.ascontiguousarray(np.reshape(zi, (-1, n_sections, 2)))
     _sosfilt(np.array(sos, dtype, order="C"), x, zi)
     x = x.reshape(x_shape)
@@ -1386,42 +1398,39 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
     dtype = np.result_type(h, x, np.float32)
-    if dtype.kind == "O":
-        raise TypeError("No matching signature found")
-    if np.ndim(cval):
-        if isinstance(cval, np.ndarray):
-            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-        raise TypeError("must be real number, not " + type(cval).__name__)
-    if cval is None or isinstance(cval, str):
-        raise TypeError("must be real number, not " + type(cval).__name__)
-    if dtype.kind != "c" and isinstance(cval, np.ndarray) and cval.dtype.kind in "SU":
-        cval = float(cval.item())
-    if dtype.kind != "c" and isinstance(cval, np.complexfloating):
-        cval = _discard_imag(cval)
-    elif dtype.kind != "c" and isinstance(cval, complex):
-        raise TypeError("must be real number, not complex")
-    elif dtype.kind != "c" and np.iscomplexobj(cval):
-        raise TypeError("float() argument must be a string or a real number, not 'complex'")
-    h = h.astype(dtype)
-    x = np.moveaxis(x.astype(dtype), axis, -1)
-    n = _output_len(len(h), x.shape[-1], up, down)
-    nx = x.shape[-1]
-    if up >= 2**63 or n >= 2**63:
+    # (SciPy pads h to a multiple of up; these are that array's refusals, before the other arguments')
+    held = -(-len(h) // up) * up
+    if held >= 2**63:
         raise ValueError("Maximum allowed dimension exceeded")
+    if held * dtype.itemsize >= 2**63:
+        raise ValueError(
+            "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size."
+        )
     if down >= 2**63:
         raise OverflowError("Python int too large to convert to C long")
-    if n > 1 and nx * up + len(h) > 2**53:
-        raise ValueError("Maximum allowed dimension exceeded")  # (positions stay exact in a double)
+    nx = x.shape[axis]
+    n = _output_len(len(h), nx, up, down)
+    if dtype.kind == "O":
+        raise TypeError("No matching signature found")
+    cval = _pad_value(cval, dtype)
     # Extend each row by the samples the filter reaches past its ends.
     before = max(0, (len(h) - 1) // up)
     after = max(0, (n - 1) * down // up + 1 - nx)
     width = before + nx + after
-    count = math.prod(x.shape[:-1])
-    _admit_work(count * (width + max(n, 0)) * dtype.itemsize, "scipy.signal.upfirdn")
+    count = x.size // nx if nx else math.prod(np.moveaxis(x, axis, -1).shape[:-1])
+    results = count * max(n, 0)
+    _admit_work(
+        (count * width + results * (1 if axis % x.ndim == x.ndim - 1 else 2) + len(h)) * dtype.itemsize,
+        "scipy.signal.upfirdn",
+    )
+    if n > 1 and nx * up + len(h) > 2**53:
+        raise MemoryError("scipy.signal.upfirdn: the upsampled signal has more than 2**53 samples")
+    h = h.astype(dtype)
+    x = np.moveaxis(x, axis, -1)
     ext = np.empty(x.shape[:-1] + (width,), dtype=dtype)
     ext[..., before : before + nx] = x
-    for ij in _indices(x.shape[:-1]):
-        row = x[ij]
+    for ij in _indices(x.shape[:-1]) if before or after else ():
+        row = ext[ij + (slice(before, before + nx),)]
         for j in range(before):
             ext[ij + (j,)] = _sample(row, j - before, mode, cval)
         for j in range(nx, nx + after):
@@ -1429,7 +1438,33 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     # (one output ends at position 0, and one sample is reached by any large step alike)
     if n < 2:
         down = 1
-    return np.moveaxis(_upfirdn(h, ext, before, n, min(up, 2**53 - 1), down), -1, axis)
+    out = _upfirdn(h, ext, before, n, min(up, 2**53 - 1), down)
+    return np.ascontiguousarray(np.moveaxis(out, -1, axis))
+
+
+def _pad_value(cval, dtype):
+    """The cval of upfirdn as a number of the result's kind, converted as SciPy's compiled loops convert it."""
+    if isinstance(cval, np.ndarray):
+        if cval.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        value = cval.item()
+        if dtype.kind != "c":
+            if isinstance(value, complex):
+                raise TypeError("float() argument must be a string or a real number, not 'complex'")
+            return float(value)
+        if cval.dtype.kind in "SU":
+            raise TypeError(f"Unable to convert {cval.dtype!r} to complex")
+        if value is None:
+            raise TypeError("complex() argument must be a string or a number, not NoneType")
+        return complex(value)
+    if dtype.kind == "c" and isinstance(cval, complex):
+        return cval
+    if isinstance(cval, np.complexfloating):
+        return _discard_imag(cval)
+    if isinstance(cval, (str, bytes)) or not (hasattr(cval, "__float__") or hasattr(cval, "__index__")):
+        name = "numpy.str_" if isinstance(cval, np.str_) else type(cval).__name__
+        raise TypeError("must be real number, not " + name)
+    return float(cval)
 
 
 def convolve1d(x, coeffs, axis, mode, cval=0):

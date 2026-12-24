@@ -69,10 +69,15 @@ export function convolveComplex(a: Numbers, v: Numbers, out: Floats): void {
 
 // Whether every partial sum of the integer convolution is exact in a double
 export function exactProducts(a: Numbers, v: Numbers): boolean {
-  let p = 0, q = 0;
-  for (let i = 0; i < a.length; i++) p = Math.max(p, Math.abs(a[i]));
-  for (let i = 0; i < v.length; i++) q = Math.max(q, Math.abs(v[i]));
-  return p * q * Math.min(a.length, v.length) < 2 ** 53;
+  const largest = (x: Numbers) => {
+    let p = 0;
+    for (let i = 0; i < x.length;) {
+      pollInterrupt();
+      for (const stop = Math.min(x.length, i + POLL); i < stop; i++) p = Math.max(p, Math.abs(x[i]));
+    }
+    return p;
+  };
+  return largest(a) * largest(v) * Math.min(a.length, v.length) < 2 ** 53;
 }
 
 // Direct form II transposed, on rows of length `len` in place. b and a have
@@ -209,7 +214,7 @@ export function upfirdn(h: Floats, x: Floats, out: Floats, cplx: boolean, len: n
   for (let r = 0; r < rows; r++)
     for (let i = 0; i < n; i++) {
       const end = i * down, first = Math.floor((end - taps) / up) + 1, stop = Math.floor(end / up);
-      if ((work += (stop - first + 1) * w * w) > POLL) work = 0, pollInterrupt();
+      if ((work += 1 + Math.max(0, stop - first + 1) * w * w) > POLL) work = 0, pollInterrupt();
       let re = 0, im = 0, p = (end - first * up) * w, q = (r * len + lead + first) * w;
       for (let j = first; j <= stop; j++, p -= up * w, q += w) {
         if (cplx) {
