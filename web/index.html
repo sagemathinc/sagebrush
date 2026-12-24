@@ -517,7 +517,7 @@
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     header, footer, .bar, #copybar, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
     /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
-    #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn { display: none !important; }
+    #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn, #sbcorner { display: none !important; }
     body.wsfiles { padding-left: 0 !important; }
     main { max-width: none; padding: 0; }
     #printhead { display: block; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
@@ -2208,7 +2208,10 @@ function restoreNotebookView(view) {
   const cs = nb.cells(), selected = cs.find((c) => c.id === view.selected);
   if (selected) nb.select(selected);
   const at = cs.findIndex((c) => c.id === view.cell);
-  if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
+  // (left at its top: at its top again. Its first cell kept where it was would scroll the page when the toolbar takes
+  // another row as the notebook opens (Run stale shown), and Run all move from under a press)
+  if (view.frac === 0) restoreFraction(nb, 0);
+  else if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
   else if (Number.isFinite(view.frac)) restoreFraction(nb, view.frac);
 }
 addEventListener("scroll", () => notebookView?.changed(), { passive: true });
@@ -2233,7 +2236,9 @@ function sayNotLeft(err) {
   statusEl.textContent = m;
   wsBrowser?.say(m);
 }
-addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); } });
+addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); }
+  // (an opening another took the place of: what the person asked for last is shown, nothing went wrong)
+  else if (ev.reason?.navWon) ev.preventDefault(); });
 // (closing the page while notebooks left have saves still being written,
 // or not kept: the browser asks first, they are only here; the shown
 // one's own saves don't count.  The listener is there only meanwhile: a
