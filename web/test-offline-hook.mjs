@@ -263,7 +263,7 @@ await listenStops();
   ok(r.last?.done === true, "N15: the background job completes once the budget is back: " + J(r.last?.done ?? r.last));
   ok(await until(async () => (await hook()).budgetUsed === 0, 10000), "N15: every lease is released after");
 }
-// (the file cap: 346 tzdata files, the budget held: exactly MAX_JOB_FILES wait, the ninth isn't started; released, the
+// (the file cap: the 16 tzdata files, the budget held: exactly MAX_JOB_FILES wait, the ninth isn't started; released, the
 // whole catalog item completes with no budget failure)
 {
   const tz = itemPaths("tzdata");

@@ -251,6 +251,18 @@
    "status": 1,
    "stderr": "Error in f(times = , 1:2, 3) : argument is missing, with no default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "missing-symbol-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] 0 4 5\n"
+  },
+  {
+   "id": "missing-symbol-default-dots-cycle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n"
   }
  ],
  "file": "rill-tests/closures/test_7.R",
