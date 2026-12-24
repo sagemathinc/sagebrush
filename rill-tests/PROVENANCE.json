@@ -70,6 +70,21 @@
    "out_sha256": "571c7e1a1c2cb1f109ac8a345a7310e9afa04130e7e9c818fe789864f2f3bfa9",
    "r_sha256": "412cf066bd2723b2d683b730062ae6239c338bbf1e4e001ab833278d356a1b8b"
   },
+  "rill-tests/apply/test_42.R": {
+   "cases": 125,
+   "out_sha256": "2ff8a7ceb3def6390b908d75c7663177324621ad4fdeacc9f8e58aaad9959e6a",
+   "r_sha256": "e3a3b844c7020b71047f908bb4741383e9de371a17576083cd5e050142cc2c43"
+  },
+  "rill-tests/apply/test_43.R": {
+   "cases": 32,
+   "out_sha256": "bbdba7379012535d6721650147d0c599287ba182d481a5dbef383bff3d796a76",
+   "r_sha256": "54a8cb0d01f8403125f5d810a7b9f0fcbb263d75e5f6ed0b600363456cc8952c"
+  },
+  "rill-tests/apply/test_44.R": {
+   "cases": 38,
+   "out_sha256": "0129f3e907cd1f1d4cf93320e809882835bf7c64be0986db77f80a23f052b33c",
+   "r_sha256": "20f4c69a0b0bda674cdf52b6de37e996fbe2f7eb2dd276d6fcc045bfc989c031"
+  },
   "rill-tests/apply/test_9.R": {
    "cases": 26,
    "out_sha256": "25e8cbfbb17df4f51e5d7e603988237056ca94fa11fb5addfb9f213b1acb18f3",

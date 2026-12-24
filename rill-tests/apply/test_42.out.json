@@ -1,0 +1,757 @@
+{
+ "cases": [
+  {
+   "id": "vapply-use-names-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 1 \na b \n1 1 \na b \n1 1 \na b \n1 1 \na b \n1 1 \na b \n1 1 \na b \n1 1 \n"
+  },
+  {
+   "id": "vapply-use-names-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 1 1\n[1] 1 1\n"
+  },
+  {
+   "id": "vapply-use-names-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 1 \n[1] 1 1\n"
+  },
+  {
+   "id": "vapply-use-names-invalid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \n"
+  },
+  {
+   "id": "vapply-use-names-no-names-needed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'USE.NAMES' value \ninvalid 'USE.NAMES' value \n"
+  },
+  {
+   "id": "vapply-template-before-use-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'FUN.VALUE' must be a vector \n'FUN.VALUE' must be a vector \n'FUN.VALUE' must be a vector \ninvalid 'USE.NAMES' value \n"
+  },
+  {
+   "id": "vapply-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "V\nU\na \n1 \n"
+  },
+  {
+   "id": "vapply-use-names-before-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'USE.NAMES' value \n"
+  },
+  {
+   "id": "sapply-use-names-accepted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 1 \na b \n1 1 \na b \n1 1 \n[1] 1 1\n[1] 1 1\n"
+  },
+  {
+   "id": "sapply-use-names-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "sapply-use-names-na-not-needed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nx \n1 \n[1] 1\nlist()\n"
+  },
+  {
+   "id": "sapply-use-names-na-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "sapply-use-names-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \ninvalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "sapply-use-names-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'length = 2' in coercion to 'logical(1)' \n'length = 3' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "sapply-use-names-checked-for-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "sapply-flag-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "U\nS\na \n1 \n"
+  },
+  {
+   "id": "sapply-use-names-after-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "call\nU\nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "names-win",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y \n1 1 \nx y \n1 1 \n"
+  },
+  {
+   "id": "sapply-skips-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 102\n"
+  },
+  {
+   "id": "do-call-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A\nQ\nW\nE\n[1] 1\n"
+  },
+  {
+   "id": "do-call-order-tagged",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A\nQ\nW\n[1] 1\n"
+  },
+  {
+   "id": "do-call-order-bad-args",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A\nsecond argument must be a list \n"
+  },
+  {
+   "id": "do-call-order-bad-quote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A\nQ\nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "do-call-order-bad-what",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A\nQ\nW\nE\n'what' must be a function or character string \n"
+  },
+  {
+   "id": "do-call-both-wrong",
+   "status": 0,
+   "stderr": "",
+   "stdout": "second argument must be a list \n"
+  },
+  {
+   "id": "do-call-args-before-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "second argument must be a list \n"
+  },
+  {
+   "id": "do-call-what-before-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'what' must be a function or character string \n'what' must be a function or character string \n"
+  },
+  {
+   "id": "do-call-bad-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'envir' must be an environment \n'envir' must be an environment \n"
+  },
+  {
+   "id": "do-call-empty-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to use zero-length variable name \nattempt to use zero-length variable name \nsecond argument must be a list \n"
+  },
+  {
+   "id": "do-call-empty-name-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'envir' must be an environment \n"
+  },
+  {
+   "id": "flag-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \nargument is of length zero \nargument is not interpretable as logical \nargument is not interpretable as logical \nthe condition has length > 1 \nthe condition has length > 1 \n"
+  },
+  {
+   "id": "reduce-accumulate-accepted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 6\n[1] 1 3 6\n[1] 1 3 6\n[1] 6\n[1] 6\n"
+  },
+  {
+   "id": "reduce-accumulate-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid argument type \ninvalid argument type \ninvalid argument type \ninvalid argument type \ninvalid argument type \ninvalid argument type \ninvalid argument type \n"
+  },
+  {
+   "id": "reduce-accumulate-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "reduce-accumulate-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is of length zero \nargument is of length zero \nargument is of length zero \nthe condition has length > 1 \n"
+  },
+  {
+   "id": "reduce-accumulate-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "‘!’ not meaningful for factors \nmissing value where TRUE/FALSE needed \n'!' is not meaningful for ordered factors \nmissing value where TRUE/FALSE needed \n‘!’ not meaningful for factors \nthe condition has length > 1 \n‘!’ not meaningful for factors \nargument is of length zero \n"
+  },
+  {
+   "id": "reduce-accumulate-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unary ! not defined for \"Date\" objects \nunary '!' not defined for \"difftime\" objects \n"
+  },
+  {
+   "id": "reduce-simplify-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 6\n[1] 1 3 6\n[1] 1 3 6\n"
+  },
+  {
+   "id": "reduce-simplify-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 3\n\n[[3]]\n[1] 6\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] 3\n\n[[3]]\n[1] 6\n\n"
+  },
+  {
+   "id": "reduce-simplify-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "reduce-simplify-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'y' type in 'x && y' \ninvalid 'y' type in 'x && y' \ninvalid 'y' type in 'x && y' \ninvalid 'y' type in 'x && y' \ninvalid 'y' type in 'x && y' \n"
+  },
+  {
+   "id": "reduce-simplify-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "reduce-simplify-by-position",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 0\n\n[[2]]\n[1] 1\n\n[[3]]\n[1] 3\n\n[[4]]\n[1] 6\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] 3\n\n[[3]]\n[1] 6\n\n[[1]]\n[1] 6\n\n[[2]]\n[1] 5\n\n[[3]]\n[1] 3\n\n"
+  },
+  {
+   "id": "reduce-simplify-not-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1 2\n\n[[3]]\n[1] 1 2 3\n\nNULL\n"
+  },
+  {
+   "id": "reduce-simplify-no-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nlist()\n"
+  },
+  {
+   "id": "reduce-simplify-language-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n[[1]]\n[1] 1\n\n[[2]]\nf(x)\n\n"
+  },
+  {
+   "id": "reduce-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X\nF\nR\nA\ncall\nS\n[1] 1 3\n"
+  },
+  {
+   "id": "reduce-order-init",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X\nF\nA\nR\nI\ncall\ncall\nS\n[1] 5 6 8\n"
+  },
+  {
+   "id": "reduce-tagged-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "reduce-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b c\"\n[1] a\nLevels: a b\nNULL\n[1] \"z\"\n"
+  },
+  {
+   "id": "reduce-factor-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b a\nLevels: a b\n[1] a z\nLevels: a b z\n"
+  },
+  {
+   "id": "reduce-ordered-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n"
+  },
+  {
+   "id": "reduce-factor-paste-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"     \"a b\"   \"a b c\"\n"
+  },
+  {
+   "id": "reduce-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2021-01-01\"\n[1] \"2020-01-01\" \"2021-01-01\"\n[1] 18262 18628\n"
+  },
+  {
+   "id": "filter-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "filter-past-end-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   b <NA> <NA> \n   2   NA   NA \n"
+  },
+  {
+   "id": "filter-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x z \na a \nLevels: a b\nfactor()\nLevels: a b\n[1] b    <NA>\nLevels: a b\n[1] a\nLevels: a b\n[1] b\nLevels: a b\nx y \na b \nLevels: a b\nfactor()\nLevels: \n"
+  },
+  {
+   "id": "filter-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           q \n\"2021-01-01\" \nDate of length 0\n[1] \"2021-01-01\" NA          \n"
+  },
+  {
+   "id": "filter-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\ncharacter(0)\n[1]  2  4 NA NA\n"
+  },
+  {
+   "id": "apply-no-dim-before-margin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE \nTRUE \nTRUE \ns \n"
+  },
+  {
+   "id": "apply-fun-before-simplify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F\nS\n[1] 4 6\n"
+  },
+  {
+   "id": "apply-x-before-margin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X\nM\n[1] 4 6\n"
+  },
+  {
+   "id": "apply-null-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\nNULL\n\n\n"
+  },
+  {
+   "id": "apply-list-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "apply-no-rows-called-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\ncall\nnumeric(0)\n[1] \"\" \"\"\ncall\ninteger(0)\n[1] FALSE FALSE\ncall\ncharacter(0)\n[1] 0\ncall\n     [,1] [,2]\n"
+  },
+  {
+   "id": "apply-no-rows-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nlist()\nnamed numeric(0)\nfactor()\nLevels: a\nDate of length 0\nnumeric(0)\n"
+  },
+  {
+   "id": "apply-no-rows-both-margins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"a\" \"b\"\n\n\n$dim\n[1] 2 0\n\n$dimnames\n$dimnames[[1]]\n[1] \"a\" \"b\"\n\n$dimnames[[2]]\nNULL\n\n\n$dim\n[1] 0 2\n\nNULL\n"
+  },
+  {
+   "id": "apply-no-rows-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n0 0 \nnumeric(0)\ncall\nnumeric(0)\ncall\n[1] 1 1\n[1] 0 0\n"
+  },
+  {
+   "id": "apply-no-rows-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\na b \n0 0 \n"
+  },
+  {
+   "id": "apply-cells-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    2\n[2,]   10   20\n\n, , 2\n\n     [,1] [,2]\n[1,]    3    4\n[2,]   30   40\n\n, , 3\n\n     [,1] [,2]\n[1,]    5    6\n[2,]   50   60\n\n, , 1\n\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]   10   30   50\n\n, , 2\n\n     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]   20   40   60\n\n"
+  },
+  {
+   "id": "apply-cells-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , p\n\n  r s\na 1 3\nb 2 2\n\n, , q\n\n  r s\na 2 4\nb 2 2\n\n$dim\n[1] 2 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"p\" \"q\"\n\n$dimnames[[3]]\nNULL\n\n\n$dim\n[1] 2 2 2\n\n$dim\n[1] 2 1 2\n\n"
+  },
+  {
+   "id": "outer-partial-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\n     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\n     [,1]  [,2] \n[1,] \"1-1\" \"1-2\"\n[2,] \"2-1\" \"2-2\"\n'(paste)' is not a function, character or symbol \n     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\nobject 'nofun' of mode 'function' was not found \n"
+  },
+  {
+   "id": "outer-tagged-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\n"
+  },
+  {
+   "id": "outer-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    2\n"
+  },
+  {
+   "id": "outer-promise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\n"
+  },
+  {
+   "id": "outer-skips-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\n"
+  },
+  {
+   "id": "outer-own-function-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    3\n[2,]    5    6\n  [,1] [,2]\nx    7    8\ny   10   11\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n"
+  },
+  {
+   "id": "outer-own-function-found",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n     [,1] [,2]\n[1,]    2    3\n[2,]    3    4\n"
+  },
+  {
+   "id": "outer-own-function-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x z x z \n1 3 1 3 \ny y w w \n2 2 5 5 \n  y w\nx 1 1\nz 3 3\nin\nK\n     [,1] [,2]\n[1,]    5    5\n[2,]   10   10\n"
+  },
+  {
+   "id": "outer-own-function-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dims [product 4] do not match the length of object [1] \nno \nunused argument (Y) \nattempt to set an attribute on NULL \n"
+  },
+  {
+   "id": "outer-own-function-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    0   -1   -2\n[2,]    1    0   -1\n     [,1] [,2] [,3]\n[1,]    2    3    4\n[2,]    3    4    5\n     [,1] [,2] [,3]\n[1,]    0   -1   -2\n[2,]    1    0   -1\n     [,1] [,2] [,3]\n[1,]    0   -1   -2\n[2,]    1    0   -1\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n"
+  },
+  {
+   "id": "outer-own-function-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n"
+  },
+  {
+   "id": "outer-own-function-masks-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n"
+  },
+  {
+   "id": "outer-extra-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    4    8\n[1] 1 2 1 2\n[1] 9\n[1] 3 3 4 4\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n     [,1] [,2]\n[1,]    4    5\n[2,]    5    7\n     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "outer-unused-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (k = 3) \nunused argument (3) \nunused argument (Y) \nunused arguments (X, Y) \n"
+  },
+  {
+   "id": "outer-result-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dims [product 4] do not match the length of object [1] \ndims [product 4] do not match the length of object [8] \ndims [product 4] do not match the length of object [0] \ndims [product 4] do not match the length of object [1] \n     [,1]\n[1,]    7\ndims [product 8] do not match the length of object [1] \n"
+  },
+  {
+   "id": "outer-result-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    2    3    4\n[2,]    3    4    5\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n$levels\n[1] \"1\" \"2\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 2 2\n\n$class\n[1] \"k\"\n\n$foo\n[1] 1\n\n$dim\n[1] 2 2\n\n$dim\n[1] 2 2 2\n\n$foo\n[1] 1\n\n"
+  },
+  {
+   "id": "outer-result-not-a-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to set an attribute on NULL \ninvalid first argument, must be vector (list or atomic) \ninvalid first argument, must be vector (list or atomic) \ninvalid first argument, must be vector (list or atomic) \n"
+  },
+  {
+   "id": "outer-no-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "called\ninteger(0)\ninteger(0)\n     [,1] [,2]\ncalled\ninteger(0)\ninteger(0)\n    \n[1,]\n[2,]\ncalled\nNULL\ninteger(0)\ndims [product 0] do not match the length of object [1] \ncalled\ninteger(0)\nNULL\n    \n[1,]\n[2,]\ncalled\nnamed numeric(0)\ninteger(0)\n     [,1] [,2]\n"
+  },
+  {
+   "id": "outer-classed-operands",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y x y \nu v u v \nLevels: u v\n  [,1]  [,2] \nx \"u 1\" \"u 2\"\ny \"v 1\" \"v 2\"\n[1] \"2020-01-01\" \"2020-01-01\" \"2020-02-01\" \"2020-02-01\"\n      [,1]  [,2]\n[1,] 18262 18293\n[2,] 18263 18294\nTime differences in hours\n[1] 1 2 1 2\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n"
+  },
+  {
+   "id": "outer-matrix-operands",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n\n, , 1\n\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    3    4\n[2,]    6    8\n\nNULL\n, , 1, 1\n\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n, , 1, 2\n\n     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n\n[1] 1 2 3 4 1 2 3 4\nx x x x y y y y \n1 1 1 1 2 2 2 2 \n, , x\n\n  [,1] [,2]\na    1    3\nb    2    4\n\n, , y\n\n  [,1] [,2]\na    2    6\nb    4    8\n\n$levels\n[1] \"1\" \"2\" \"3\" \"4\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 2 2 2\n\nattempt to set an attribute on NULL \n, , 1\n\n     [,1] [,2]\n[1,]    6    7\n\n, , 2\n\n     [,1] [,2]\n[1,]    7    9\n\n"
+  },
+  {
+   "id": "outer-matrix-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 2 2 2\n\n$dimnames\n$dimnames$r\n[1] \"a\" \"b\"\n\n$dimnames$s\n[1] \"c\" \"d\"\n\n$dimnames[[3]]\nNULL\n\n\n$dim\n[1] 2 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames$r\nNULL\n\n$dimnames$s\n[1] \"c\" \"d\"\n\n\n$dim\n[1] 2 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\nNULL\n\n$dimnames[[3]]\nNULL\n\n\n"
+  },
+  {
+   "id": "outer-one-extent-operands",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 1 2 \n2 1 2 1 \nu u v v \n1 1 1 1 \n   \n    u v\n  1 3 3\n  2 2 2\n"
+  },
+  {
+   "id": "outer-own-function-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "X\nY\nF\ncall\n     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\nx \ny \n"
+  },
+  {
+   "id": "outer-not-a-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to replicate an object of type 'symbol' \nattempt to replicate an object of type 'symbol' \nattempt to replicate an object of type 'language' \nobject 'nofun' of mode 'function' was not found \n"
+  },
+  {
+   "id": "outer-own-function-fails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no \nobject 'undefined_x' not found \nthe condition has length > 1 \nW w \n     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n"
+  },
+  {
+   "id": "eapply-use-names-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] 1\n\n$b\n[1] 1\n\n$b\n[1] 1\n\n$b\n[1] 1\n\n$b\n[1] 1\n\n$b\n[1] 1\n\n$b\n[1] 1\n\n$b\n[1] 1\n\n"
+  },
+  {
+   "id": "eapply-use-names-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "eapply-all-names-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n[1] 2\n[1] 2\n[1] 2\n[1] 2\n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "eapply-all-names-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "eapply-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F\nE\nA\nU\n[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "eapply-env-before-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument must be an environment \n"
+  },
+  {
+   "id": "eapply-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "use of NULL environment is defunct \n'3' is not a function, character or symbol \nuse of NULL environment is defunct \n"
+  },
+  {
+   "id": "vapply-use-names-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] 1 1\n[1] 1 1\n[1] 1 1\n"
+  },
+  {
+   "id": "vapply-fun-value-not-a-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'FUN.VALUE' must be a vector \n'FUN.VALUE' must be a vector \n'FUN.VALUE' must be a vector \n'FUN.VALUE' must be a vector \n'FUN.VALUE' must be a vector \n"
+  },
+  {
+   "id": "eapply-flags-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n[1] 1\n[1] 1\n[1] \"b\"\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "sapply-use-names-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 1 \n[1] 1 1\nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "sapply-simplify-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 1 2\n\n[1] 1 2\n[[1]]\n[1] 1 2 3\n\n[[2]]\nf(x)\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\nlist()\n"
+  },
+  {
+   "id": "reduce-simplify-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 6\n[[1]]\n[1] 1\n\n[[2]]\n[1] 3\n\n[[3]]\n[1] 6\n\nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "reduce-accumulate-na-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "reduce-simplify-call-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n[1] 2\n"
+  },
+  {
+   "id": "reduce-simplify-environment-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "reduce-expression-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(a, 5, b, \"u\")\nexpression(b, 5, a)\nexpression(1L, k = a, m = 2)\nexpression(a, 1L, 18262)\nexpression(a, f(), 3)\nexpression(a, 5)\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n"
+  },
+  {
+   "id": "reduce-factor-level-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b a\nLevels: b a c\n[1] a b\nLevels: c a b\n[1] a a\nLevels: c a\n"
+  },
+  {
+   "id": "filter-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F\nargument \"x\" is missing, with no default \nobject 'nofun' of mode 'function' was not found \n'1:3' is not a function, character or symbol \nargument \"f\" is missing, with no default \nargument \"f\" is missing, with no default \n"
+  },
+  {
+   "id": "do-call-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"args\" is missing, with no default \nargument \"args\" is missing, with no default \nargument \"args\" is missing, with no default \nsecond argument must be a list \nargument \"what\" is missing, with no default \nmissing value where TRUE/FALSE needed \nA\nQ\nargument \"what\" is missing, with no default \n"
+  },
+  {
+   "id": "apply-titles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   C\n    x y\n  a 1 4\n  b 2 5\n   C\nR   x y\n  a 1 4\n  b 2 5\n  c 3 6\n   C\nR   x y\n  p 1 1\n  q 2 2\n  r 3 3\n   R\n    a b c\n  x 1 2 3\n  y 4 5 6\n  z 1 1 1\n   R\nC   a b c\n  y 4 5 6\n  x 1 2 3\n, , C = e\n\n   A\n    a b\n  c 1 2\n  d 3 4\n  z 1 1\n\n, , C = f\n\n   A\n    a b\n  c 5 6\n  d 7 8\n  z 1 1\n\n, , C = e\n\n   A\nB   a b\n  c 1 2\n  d 3 4\n\n, , C = f\n\n   A\nB   a b\n  c 5 6\n  d 7 8\n\n"
+  },
+  {
+   "id": "outer-classed-operator-extra",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (1) \nunused arguments (c(1, 2), \"u\") \nK\nunused arguments (1:3, NULL) \noperator needs one or two arguments \noperator needs one or two arguments \n"
+  },
+  {
+   "id": "outer-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to replicate an object of type 'environment' \nattempt to replicate an object of type 'environment' \n"
+  },
+  {
+   "id": "outer-empty-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to replicate an object of type 'environment' \nattempt to replicate an object of type 'environment' \nattempt to replicate an object of type 'symbol' \nattempt to replicate an object of type 'language' \nattempt to replicate an object of type 'symbol' \n"
+  },
+  {
+   "id": "outer-in-extra",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (1) \nK\nunused argument (2) \nunused arguments (c(1, 2), k = \"u\") \nunused argument (Y) \n      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE  TRUE\nunused argument (Y) \nunused argument (Y) \nunused arguments (X, Y) \n"
+  },
+  {
+   "id": "apply-titles-no-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      B\nA      p q r\n  [1,] 1 3 5\n  [2,] 2 4 6\n      B\nA      p q r\n  [1,] 1 1 1\n  [2,] 2 2 2\n  [3,] 3 3 3\n   B\n    p q r\n  g 1 1 1\n  h 2 2 2\n      A\n       [,1] [,2]\n  [1,]    1    1\n  [2,]    2    2\n  [3,]    3    3\n   A\nB   [,1] [,2]\n  p    1    2\n  q    3    4\n  r    5    6\n$dim\n[1] 2 2 3\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames$A\nNULL\n\n$dimnames$B\n[1] \"p\" \"q\" \"r\"\n\n\n      B\nA      [,1] [,2]\n  [1,]    1    3\n  [2,]    2    4\n"
+  },
+  {
+   "id": "apply-titles-three-extents",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      D\nA      s t\n  [1,] 1 1\n  [2,] 2 2\n      D\nA      s t\n  [1,] 1 1\n  [2,] 2 2\n  [3,] 3 3\n      D\nA      s  t\n  [1,] 1  7\n  [2,] 2  8\n  [3,] 3  9\n  [4,] 4 10\n  [5,] 5 11\n  [6,] 6 12\n   D\n    s t\n  g 1 1\n  h 2 2\n      A\n       [,1] [,2]\n  [1,]    1    1\n  [2,]    2    2\n  [3,]    3    3\n   A\nB   [,1] [,2]\n  g    1    1\n  h    2    2\n  i    3    3\n   A\n    [,1] [,2]\n  g    1    1\n  h    2    2\n, , D = s\n\n      B\nA      p q r\n  [1,] 1 3 5\n  [2,] 2 4 6\n\n, , D = t\n\n      B\nA      p  q  r\n  [1,] 7  9 11\n  [2,] 8 10 12\n\n, , D = s\n\n   A\nB   [,1] [,2]\n  p    1    2\n  q    3    4\n  r    5    6\n\n, , D = t\n\n   A\nB   [,1] [,2]\n  p    7    8\n  q    9   10\n  r   11   12\n\n$dim\n[1] 3 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames$A\nNULL\n\n$dimnames$D\n[1] \"s\" \"t\"\n\n\n      B\nA      p q\n  [1,] 1 1\n  [2,] 2 2\n      B\nA      p q\n  [1,] 1 1\n  [2,] 2 2\n  [3,] 3 3\n      B\nA      p q\n  [1,] 1 3\n  [2,] 2 4\n  [3,] 5 7\n  [4,] 6 8\n      D\n       [,1] [,2]\n  [1,]    1    1\n  [2,]    2    2\n   D\nA   [,1] [,2]\n  g    1    1\n  h    2    2\n      A\nB      a b\n  [1,] 1 1\n  [2,] 2 2\n"
+  },
+  {
+   "id": "apply-titles-names-differ",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      B\nA      p q\n  [1,] 1 1\n  [2,] 2 2\n      B\nA      p q\n  [1,] 1 1\n  [2,] 2 2\n      B\nA      p q\n  [1,] 1 1\n  [2,] 2 2\n      B\n       p q\n  [1,] 1 1\n  [2,] 2 2\n"
+  },
+  {
+   "id": "reduce-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \nargument \"x\" is missing, with no default \nargument \"x\" is missing, with no default \nNULL\n[1] 4\nI\n[1] 1 2\nX\nargument \"f\" is missing, with no default \nX\nargument \"f\" is missing, with no default \nargument \"f\" is missing, with no default \n"
+  }
+ ],
+ "file": "rill-tests/apply/test_42.R",
+ "format": "rill-out",
+ "v": 1
+}

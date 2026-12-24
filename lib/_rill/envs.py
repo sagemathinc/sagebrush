@@ -1293,24 +1293,29 @@ def _as_list_value(x, args):
 
 
 def eapply(sess, call, args):
-    from .apply import _args, _condition, _force, _invoke, _target
+    from .apply import _args, _first_true, _force, _invoke, _target
     # (frame_call: an error a promise raises without a call is under eapply()'s, as R names it)
-    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call,
+    return Callback(_eapply(sess, call, args, _args, _first_true, _force, _invoke, _target), frame_call=call,
                     depth=1)
 
 
-def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
+def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
     vals, extra = _args(args, ("env", "FUN", "all.names", "USE.NAMES"))
     # (FUN is matched before env is forced, R 4.5.3: eapply(stop("x"), 3) is the non-function error, and a quoted
     # name is looked up before env's own effects)
-    target = yield from _target(sess, vals["FUN"], call)
-    env = yield from _force(vals["env"], call)
+    from .apply import _given
+    target = yield from _target(sess, _given(vals, "FUN", call), call)
+    env = yield from _force(_given(vals, "env", call), call)
+    if env is NULL:
+        raise RError("use of NULL environment is defunct", call)
     if not isinstance(env, REnv):
         raise RError("argument must be an environment", call)
     from .apply import FUN_ARGS
     frame = _frame(sess, env, call, "eapply()")
-    every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
-    use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
+    # (each flag's first element, and anything that doesn't read as TRUE is false: apply/test_42.R eapply-all-names-*,
+    # eapply-use-names-*)
+    every = _first_true((yield from _force(vals["all.names"], call))) is True if "all.names" in vals else False
+    use = _first_true((yield from _force(vals["USE.NAMES"], call))) is True if "USE.NAMES" in vals else True
     total, count = _count(sess, frame, every, "eapply()")
     # (the result, its names, the values taken first, and order()'s list of every binding and chains)
     with mem.reserve(count, "list", (count, "character"), (count, "list"), *order_temps(total)):
