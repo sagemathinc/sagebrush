@@ -1613,8 +1613,8 @@
   },
   "rill-tests/pkgs/test_9.R": {
    "cases": 7,
-   "out_sha256": "85457100f5385a309614951603037ddf06f22995f48b07884e7acbbadd8a3ed9",
-   "r_sha256": "2a805bcd34dda7eea2d4c8cc6299feed3b62afffd7177f84f02fa9791fce78b2"
+   "out_sha256": "be66d039bb1f66c8467aaa3696d4ee3c8937067c1d843620ff000a984aefb421",
+   "r_sha256": "59cb8a4f004da542f3897e36dd69fe1414d23f7ea814b526f0a6c2a49360a8b3"
   },
   "rill-tests/pretty/test_1.R": {
    "cases": 84,

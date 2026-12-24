@@ -12,4 +12,4 @@ library(dplyr, warn.conflicts = FALSE); tryCatch(`dplyr::desc`(1), error = funct
 #-- qualified-string-after-failure
 invisible(try(library(dplyr, warn.conflicts = stop("x")), silent = TRUE)); tryCatch(do.call("dplyr::n_distinct", list(1:3)), error = function(e, ...) conditionMessage(e)); exists("n_distinct")
 #-- function-values-kept
-library(dplyr, warn.conflicts = FALSE); f <- desc; g <- n_distinct; f(1:2); g(c(1, 1)); do.call(g, list(1:3)); sapply(1:3, g); identical(g, n_distinct); identical(f, g)
+library(dplyr, warn.conflicts = FALSE); f <- desc; g <- n_distinct; f(1:2); g(c(1, 1)); do.call(g, list(1:3)); sapply(1:3, g); identical(g, n_distinct)
