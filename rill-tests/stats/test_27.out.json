@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "use-forwarded-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "rm \n2 \n2 \n2 \nNA \nmissing value where TRUE/FALSE needed \n<na.rm> <x> argument \"y\" is missing, with no default \n<na.rm> <x> -1 \nrm \nargument \"x\" is missing, with no default \n2 \n2 \n"
+  },
+  {
+   "id": "use-forwarded-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA \n2 \ninvalid 'use' argument \nargument is of length zero \nuse \nNA \ndefault \nargument \"use\" is missing, with no default \nargument \"use\" is missing, with no default \n<x> <y> -1 \nargument \"use\" is missing, with no default \nargument \"use\" is missing, with no default \nargument \"na.rm\" is missing, with no default \nargument \"method\" is missing, with no default \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_27.R",
+ "format": "rill-out",
+ "v": 1
+}

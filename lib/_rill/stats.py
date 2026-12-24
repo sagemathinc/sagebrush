@@ -38,7 +38,7 @@ import fractions
 import math
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, method_call, plain_error
+from .eval import PLAIN, LazyArg, NotSupported, RError, method_call, plain_error
 from .summary import _ld_mean
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
@@ -1121,7 +1121,8 @@ def _pair(sess, call, xs, ys, missing, use, method, cor):
 
 def var(sess, call, args):
     use = _arg(args, "use")
-    if use is MISSING:
+    # (a LazyArg: a use = that wasn't given to the caller either, eval.Session._var_plan)
+    if use is MISSING or isinstance(use, LazyArg):
         use = "na.or.complete" if _na_rm(args) else "everything"
     else:
         use = _use(use, call)

@@ -1302,6 +1302,16 @@ class Session:
                     expanded.append((tag, arg))
             return expanded
 
+    def _var_plan(self, args, plan):
+        """var's plan without a use = that only passes on an argument no call gave: it isn't evaluated, and na.rm is read
+        as without use (R 4.5.3: rill-tests/stats/test_27.R, use-forwarded-missing; a default counts as given,
+        use-forwarded-given)."""
+        from .conditions import _left_out
+        # (in with()'s data, use is looked up there first)
+        data = self.scopes or self.data_columns is not None
+        return [None if formal == "use" and not data and _left_out(self, arg) else formal
+                for (_, arg), formal in zip(args, plan)]
+
     def _is_missing(self, name, frame):
         return name in frame.missing or self._leads_to_missing(name, frame)
 
@@ -1882,7 +1892,7 @@ class Session:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
             return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
-        order = _argument_order(name, sig, plan, len(args))
+        order = _argument_order(name, sig, self._var_plan(args, plan) if name == "var" else plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
@@ -2378,7 +2388,7 @@ def _argument_order(name, sig, plan, count):
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
         if name in SPREAD_ORDER:
             fs = SPREAD_ORDER[name]
-            order = [j for j in order if not (plan[j] == "na.rm" and "use" in plan) and not (
+            order = [j for j in order if plan[j] is not None and not (plan[j] == "na.rm" and "use" in plan) and not (
                 # (y isn't read when x, which var reads first, is missing)
                 name == "var" and "x" not in plan and plan[j] == "y")]
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
