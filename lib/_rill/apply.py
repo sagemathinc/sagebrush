@@ -938,6 +938,9 @@ def _reduce(sess, call, vals, callback):
     # (R 4.5.3's order: x; an empty x is init, or NULL, before f is looked up (Reduce(3, list()) is NULL); then f;
     # with init accumulate, right and init, without it right and then accumulate, each tested as it is forced)
     x = yield from _force(vals["x"], call)
+    if "f" not in vals and _length(sess, x):
+        # (missed once x is read, and only if x has elements: apply/test_42.R reduce-missing)
+        raise RError('argument "f" is missing, with no default', call)
     classed = _classed_elements(x)
     x = _data(x, "Reduce") if classed is None else classed
     if not len(x):

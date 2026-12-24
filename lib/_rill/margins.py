@@ -350,13 +350,13 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
             row = given[0]
             if row is not None and any(g is None or g.data != row.data for g in given):
                 row = None
-            if titles is not None and (len(rest) > 1 and row is not None or len(rest) == 1 and labels[rest[0]] is NULL):
-                raise NotSupported("apply() of an array whose dimnames have names, with this result")
             attrs = {"dim": int_([size] + [dim[k] for k in keep])}
             if titles is not None or row is not None or any(labels[k] is not NULL for k in keep):
-                # (the title of the extent that is left out stays only on results of its own length: apply/test_42.R
-                # apply-titles)
-                heads = [titles[rest[0]] if row is not None and rest and size == dim[rest[0]] else ""] + [titles[k] for k in keep] \
+                # (the title of the first extent that is left out stays where the results have as many names as that extent
+                # has labels, none counting as 0; names that differ between results are none: apply/test_42.R apply-titles,
+                # apply-titles-no-labels, apply-titles-three-extents, apply-titles-names-differ)
+                count = lambda names: 0 if names is None or names is NULL else len(names)
+                heads = [titles[rest[0]] if rest and count(row) == count(labels[rest[0]]) else ""] + [titles[k] for k in keep] \
                     if titles is not None else None
                 attrs["dimnames"] = RList([NULL if row is None else row] + [labels[k] for k in keep],
                                           {"names": chr_(heads)} if heads is not None else None)

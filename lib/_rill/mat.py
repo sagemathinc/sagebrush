@@ -1397,6 +1397,7 @@ def outer(sess, call, args):
         # (as.vector() of each: a Date's or time difference's numbers, a plain matrix, R 4.5.3)
         from .dates import numbers
         x, y = numbers(x), numbers(y)
+    bare = False
     for v in (y, x):
         if v is not NULL and not isinstance(v, RVector):
             if not star and isinstance(v, (RClosure, RBuiltin, Lang, Sym, REnv)) and isinstance(
@@ -1405,13 +1406,17 @@ def outer(sess, call, args):
                 from .base import typeof_
                 from .envs import env_length
                 if isinstance(v, REnv) and not env_length(sess, v).data[0]:
-                    # (R 4.5.3 calls the function with the environment)
-                    raise NotSupported("outer() of an environment without variables")
+                    # (no error of its own, so X is still looked at: apply/test_42.R outer-empty-environment)
+                    bare = True
+                    continue
                 raise _in_outer(RError("attempt to replicate an object of type '%s'" % typeof_(sess, call, [("x", v)]).data[0],
                                        PLAIN))
             raise NotSupported("outer() of this kind of value")
         if v is not NULL and dims(v) is not None:
             raise NotSupported("outer() of matrices (an array result)")
+    if bare:
+        # (R 4.5.3 calls the function with the environment)
+        raise NotSupported("outer() of an environment without variables")
     xs = RVector("logical", []) if x is NULL else x
     ys = RVector("logical", []) if y is NULL else y
     nx, ny = len(xs.data), len(ys.data)
@@ -1533,6 +1538,9 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if y is NULL:
         yr = NULL if not nx * ny else yr
     sig = sess.formals.get(name)
+    if name == "%in%" and extra:
+        # (?match: x %in% table; what is left over is unused: apply/test_42.R outer-in-extra)
+        sig = Closure("x", "table")
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
