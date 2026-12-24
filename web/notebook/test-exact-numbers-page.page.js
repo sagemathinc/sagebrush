@@ -105,20 +105,49 @@ window.run = async () => {
     row("CoCalc: opened again", IP.toIpynb(p.nb.snapshot()), ALL, p.nb.cells()[1].ta.value === "x = 9");
     p.close();
   }
-  // (a notebook whose own `sagebrush` isn't an object: kept through an edit; a Figures choice takes its place, and
-  // the file's own is there again without one if it was noted, beside a number)
+  // (a notebook whose own `sagebrush` isn't an object: kept through an edit; a Figures choice is put beside it,
+  // and the file's own is there again without one)
   for (const [sb, n] of [["9007199254740993", 1], ['"x"', "NaN"], ["{}", "NaN"], ['"x"', 1], ["{}", 1]]) {
     const m = IP.fromFile("own.ipynb", FILE.replace('"w": NaN', `"w": ${n}, "sagebrush": ${sb}`)), root = document.body.appendChild(document.createElement("div"));
     const nb = createNotebook(root, { kernel: k, reactive: false });
     const st = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), m, H);
     await nb.attach(st);
-    const its = () => { const t = IP.toIpynb(nb.snapshot()), i = t.indexOf('"metadata"', t.lastIndexOf('"outputs"')); return /"sagebrush": (\{[^}]*\}|[^,\n]*)/.exec(t.slice(i))?.[1].replace(/\s+/g, "") ?? null; };
+    const its = () => { const t = IP.toIpynb(nb.snapshot()), i = t.indexOf('"metadata"', t.lastIndexOf('"outputs"')); return /"sagebrush": (\{(?:"(?:[^"\\]|\\.)*"|[^"}])*\}|[^,\n]*)/.exec(t.slice(i))?.[1].replace(/\s+/g, "") ?? null; };
     const got = [its()], c = nb.cells()[1];
     c.ta.value = "x = 5"; c.ta.dispatchEvent(new Event("input")); await sleep(20); await nb.saved();
     got.push(its());
     nb.setFigures("svg"); got.push(its());
     nb.setFigures("auto"); got.push(its());
-    out[`its own sagebrush ${sb}, beside ${n}`] = { ok: J(got) === J([sb, sb, '{"figures":"svg"}', n === 1 && !/^9/.test(sb) ? null : sb]), got };
+    out[`its own sagebrush ${sb}, beside ${n}`] = { ok: J(got) === J([sb, sb, `{"replaced":${J(sb)},"figures":"svg"}`, sb]), got };
+    await nb.saved(); nb.destroy(); await st.release(); root.remove();
+  }
+  // (a cell's own `sagebrush` that isn't an object (#23333): kept through each mark the notebook puts in the cell (made
+  // manual, an R run that ends in an error, a remote kernel's run), also saved and opened again with the mark, and as it was
+  // once the mark goes)
+  for (const sb of ['"x"', "3", "null", "{}", "[1, NaN]", '{"replaced": "3"}']) for (const [mark, mode] of [["manual", "python"], ["failed", "r"], ["hostOutputs", "python"]]) {
+    const src = `{"cells": [{"cell_type": "code", "id": "a", "metadata": {"sagebrush": ${sb}, "tags": ["t"]}, "source": ["run"], "execution_count": null, "outputs": []}], "metadata": ${mode === "r" ? '{"kernelspec": {"name": "ir", "display_name": "R", "language": "R"}, "language_info": {"name": "R"}}' : '{"language_info": {"name": "python"}}'}, "nbformat": 4, "nbformat_minor": 5}`;
+    const own = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+    // (outside the reactive notebook nothing runs on a remote kernel: remote for the run itself only, after run's two reads)
+    let error = false, reads = 0, remote = false;
+    Object.defineProperty(own, "remote", { get: () => remote && reads-- <= 0 });
+    own.execute = (code, opts, sink) => { sink.start(); sink.stdout?.("out\n"); sink.done(1, error ? { error: true } : {}); };
+    const root = document.body.appendChild(document.createElement("div")), nb = createNotebook(root, { kernel: own, reactive: false });
+    const st = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), IP.fromFile("cell.ipynb", src), H);
+    await nb.attach(st);
+    const md = () => { const t = IP.toIpynb(nb.snapshot()).replace(/\n\s*/g, ""), i = t.indexOf('"metadata": '); return t.slice(i + 12, t.indexOf(',"source"')); };
+    const set = async (on) => {
+      if (mark === "manual") nb.setManual(nb.cells()[0], on);
+      else { if (mark === "failed") error = on; else [remote, reads] = [on, 2]; await nb.run(nb.cells()[0]); }
+      await sleep(20); await nb.saved();
+    };
+    const plain = `{"sagebrush": ${sb.replace(", ", ",")},"tags": ["t"]}`, got = [md()];
+    await set(true); got.push(nb.snapshot().cells[0].metadata?.sagebrush?.[mark], IP.toIpynb(nb.snapshot()).includes(`"replaced": ${J(sb.replace(/([,:]) /, "$1"))}`));
+    nb.load(IP.fromFile("cell.ipynb", IP.toIpynb(nb.snapshot()))); await sleep(20);
+    got.push(nb.snapshot().cells[0].metadata?.sagebrush?.[mark]);
+    await set(false); got.push(md());
+    // (an object with keys has the run's time as well)
+    const ran = mark !== "manual" && /^\{"/.test(sb) ? plain.replace("},", ",\"ms\": 1},") : plain;
+    out[`a cell's own sagebrush ${sb}, ${mark}`] = { ok: J(got) === J([plain, true, true, true, ran]), got };
     await nb.saved(); nb.destroy(); await st.release(); root.remove();
   }
   // (a document's own copy through the workspace's record, exported there)
