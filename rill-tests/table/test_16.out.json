@@ -1,0 +1,31 @@
+{
+ "cases": [
+  {
+   "id": "margin-classed-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]      [,2]\n[1,] 0.2500000 0.7500000\n[2,] 0.3333333 0.6666667\n"
+  },
+  {
+   "id": "margin-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: unary - is not defined for \"Date\" objects \n"
+  },
+  {
+   "id": "margin-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid argument to unary operator \n"
+  },
+  {
+   "id": "margin-a-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid argument to unary operator \n"
+  }
+ ],
+ "file": "rill-tests/table/test_16.R",
+ "format": "rill-out",
+ "v": 1
+}

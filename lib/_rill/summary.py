@@ -284,6 +284,12 @@ def _top(vs):
     return max((v.type for v in vs), key=RANK.get, default="integer")
 
 
+def frames_memory(args):
+    """A reservation for the vectors frame_summaries() makes of the data frames among args, held while they are used."""
+    return mem.reserve(0, "list", *[(sum(len(c.data) for c in v.data), _top(v.data)) for _, v in args
+                                    if _is_frame(v) and len(v.data) > 1 and all(isinstance(c, RVector) for c in v.data)])
+
+
 def frame_summaries(call, args, fn):
     """sum, prod, min, max or range (fn) with a data frame among args: args with a data frame that comes first as one
     vector of all its values, and the call later errors and warnings name; or R's error (R 4.5.3)."""
@@ -303,9 +309,12 @@ def frame_summaries(call, args, fn):
                 if t == "list" or t in wrong:
                     raise RError("invalid 'type' (%s) of argument" % t, call)
         return args, call
-    if any(name == "na.rm" and not (isinstance(v, RVector) and len(v.data) == 1) for name, v in args):
-        # (sum(data.frame(a = 1:2), na.rm = c(TRUE, FALSE)) counts it among the values, R 4.5.3)
-        raise NotSupported("%s() of a data frame with na.rm = other than one value" % fn)
+    given = next((v for name, v in args if name == "na.rm"), None)
+    if given is not None and not (isinstance(given, RVector) and len(given.data) == 1 and not _has_names(given)):
+        # (a na.rm with names or of another length is one more value, and nothing is left out: na-rm-with-names)
+        if not isinstance(given, RVector) or given.attrs and "class" in given.attrs:
+            raise NotSupported("%s() of a data frame with this na.rm" % fn)
+        return [(name, _frame_values(v, fn)) for name, v in vals] + [(None, RVector(given.type, given.data))], PLAIN
     # (every argument but na.rm goes the data frame's way, range()'s finite = included, checked from left to right)
     return [(name, v if name == "na.rm" else _frame_values(v, fn)) for name, v in args], PLAIN
 
@@ -330,11 +339,19 @@ def _frame_values(v, fn):
         return RVector(cols[0].type, cols[0].data)
     from .base import coerce
     kind = _top(cols)
-    with mem.reserve(sum(len(c.data) for c in cols), kind, (max(len(c.data) for c in cols), kind)):
+    # (the joined vector itself is in frames_memory())
+    with mem.reserve(max(len(c.data) for c in cols), kind):
         out = []
         for c in cols:
             out.extend(coerce(c, kind))
         return RVector(kind, out)
+
+
+def _has_names(v):
+    """Whether names() gives v any but "": its names, or those of its one dimension."""
+    a = v.attrs or {}
+    own = a.get("names") or "dim" in a and len(a["dim"].data) == 1 and "dimnames" in a and a["dimnames"].data[0]
+    return bool(own) and own is not NULL and any(k != "" for k in own.data)
 
 
 def _is_frame(v):
@@ -363,6 +380,9 @@ def factor_summary(sess, call, args, name):
 def time_class(args):
     """The class R's Summary group dispatches on, of the first value among args (na.rm isn't one, NULL is), where it is
     "Date" or "difftime"; else None."""
+    if args and all(name == "na.rm" and getattr(v, "attrs", None) and "class" in v.attrs for name, v in args):
+        # (errors of its class's methods, or its values: na-rm-alone)
+        raise NotSupported("a summary of nothing but na.rm with a class")
     for name, v in args:
         if name != "na.rm":
             if not isinstance(v, RVector) or not v.attrs or "class" not in v.attrs:
@@ -382,6 +402,11 @@ def sum_(sess, call, args):
 
 
 def _sum(sess, call, args):
+    with frames_memory(args):
+        return _sum_held(sess, call, args)
+
+
+def _sum_held(sess, call, args):
     factor_summary(sess, call, args, "sum")
     args, call = frame_summaries(call, args, "sum")
     na_rm = _na_rm(args, call)
@@ -516,6 +541,11 @@ def prod(sess, call, args):
     if time_class(args):
         from .dates import summary
         return summary(sess, call, args, "prod")
+    with frames_memory(args):
+        return _prod_held(sess, call, args)
+
+
+def _prod_held(sess, call, args):
     factor_summary(sess, call, args, "prod")
     args, call = frame_summaries(call, args, "prod")
     na_rm = _na_rm(args, call)
@@ -548,6 +578,11 @@ def _num_str(x, vtype):
 
 
 def _extreme(sess, call, args, which):
+    with frames_memory(args):
+        return _extreme_held(sess, call, args, which)
+
+
+def _extreme_held(sess, call, args, which):
     f = factor_summary(sess, call, args, which)
     if f is not None:
         return f

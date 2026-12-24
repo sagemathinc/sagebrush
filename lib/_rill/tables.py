@@ -392,7 +392,7 @@ def prop_table(sess, call, args):
         else:
             if not is_array(b) or "names" in b.attrs:
                 raise NotSupported("prop.table() of a vector over a margin")
-            if margin.type == "logical" and margin.data[0] is None and len(margin.data) == 1:
+            if isinstance(margin, RVector) and margin.type == "logical" and margin.data[0] is None and len(margin.data) == 1:
                 margin = RVector("integer", [None])  # (NA matches no dimension: tabarith-margin-na)
             keep = margin_of(b, margin)
             extents = dim_of(b)

@@ -270,6 +270,9 @@ def cut(sess, call, args):
         raise RError('argument "breaks" is missing, with no default', call)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("cut() of this kind of value")
+    if isinstance(br, RVector) and br.type == "logical" and len(br.data) == 1:
+        # (NA, and TRUE and FALSE, which are 1 and 0; cut-logical-breaks)
+        raise RError("invalid number of intervals", call)
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
     right = True if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")
@@ -333,10 +336,16 @@ def _interval_count(sess, x, nb, call):
         raise RError("invalid number of intervals", call)
     if nb >= INT_MAX:
         # (the number of breaks, one more, is past the integers: sep-count-limit)
-        ends = [e for e in x.data if e is not None and e == e]
-        if not ends or 2 * max(map(abs, ends)) >= INT_MAX:
-            raise NotSupported("cut() of these numbers into this many intervals")
+        low = high = None
+        for e in x.data:
+            if e is not None and e == e:
+                low = e if low is None or e < low else low
+                high = e if high is None or e > high else high
+        if low is None:
+            raise NotSupported("cut() of no numbers into this many intervals")
         sess.warn("NAs introduced by coercion to integer range", call)
+        # (the range is looked at first, as with a smaller count: cut-count-infinite)
+        _range_checked(sess, low, high, x.type == "integer")
         raise RError("'length.out' must be a finite number", PLAIN)
     return int(nb)
 
@@ -348,12 +357,7 @@ def _equal_breaks(sess, xs, k, whole):
     if not xs:
         raise NotSupported("cut() of no numbers into a number of intervals")
     low, high = min(xs), max(xs)
-    # (sep-integer-range: the range of integers is an integer, NA past them; sep-one-infinity: Inf - Inf is NaN)
-    if whole and high - low > INT_MAX:
-        sess.warn("NAs produced by integer overflow", PLAIN)
-        raise RError("missing value where TRUE/FALSE needed", PLAIN)
-    if low == high and math.isinf(low):
-        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+    _range_checked(sess, low, high, whole)
     if low == high:
         # ("if x is a constant vector, equal-length intervals are created": they span 0.1% of the value on either
         # side, or of 1 for zeros: cut(rep(1, 5), 4) goes from 0.999 to 1.001, cut(rep(-3, 5), 2) from -3.003 to
@@ -370,6 +374,16 @@ def _equal_breaks(sess, xs, k, whole):
         raise NotSupported("cut() of numbers this far apart")
     step = (high - low) / k
     return [low - margin, *(low + i * step for i in range(1, k)), high + margin]
+
+
+def _range_checked(sess, low, high, whole):
+    """R's error for a range no intervals can be made over.  whole: the numbers were integers."""
+    # (sep-integer-range: the range of integers is an integer, NA past them; sep-one-infinity: Inf - Inf is NaN)
+    if whole and high - low > INT_MAX:
+        sess.warn("NAs produced by integer overflow", PLAIN)
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+    if low == high and math.isinf(low):
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
 
 
 def _interval(e, breaks, right, lowest):

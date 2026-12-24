@@ -1524,6 +1524,56 @@
    "class": "not-implemented",
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
+  },
+  "rill-tests/vec/test_85.R#na-rm-alone": {
+   "class": "not-implemented",
+   "reason": "errors and warnings of the methods for a class, of which Rill has none (B)",
+   "sha256": "0ba57b2fbc53e49657f2cad79eb333a5573b0bc306d525fe06ab826256cc7f50"
+  },
+  "rill-tests/vec/test_85.R#finite-alone": {
+   "class": "not-implemented",
+   "reason": "the range of no value, dispatched on a named argument (B)",
+   "sha256": "d58f790aa2b16fe9280312a63f964432daa19762ec293f095eb0b2eecc044e2b"
+  },
+  "rill-tests/vec/test_85.R#diff-arguments-of-other-types": {
+   "class": "not-implemented",
+   "reason": "the error differs by the kind of value (B)",
+   "sha256": "7fcddfc0f898089a46fd78445da0021dca415f6bfb0066c322bb3f7ed0973158"
+  },
+  "rill-tests/vec/test_85.R#diff-empty-factor-of-doubles": {
+   "class": "not-implemented",
+   "reason": "arithmetic on two factors without levels keeps the class in Rill (B)",
+   "sha256": "81fc40f6afa59d8c9dd5761779a235cc42c8a385488384a174bf8619b1f52f37"
+  },
+  "rill-tests/vec/test_85.R#diff-factor-joined": {
+   "class": "not-implemented",
+   "reason": "unlist() of a factor beside a vector (B)",
+   "sha256": "01df066a109ad9ec4abd5b941a99063abdab96e9c64817af18583c45479a879a"
+  },
+  "rill-tests/fac/test_18.R#cut-count-infinite-no-numbers": {
+   "class": "not-implemented",
+   "reason": "the warnings of an empty range (B)",
+   "sha256": "15101e903ec03c347cac38b013cd8b95566a56899bb2220aed774fc68a50f38d"
+  },
+  "rill-tests/fac/test_18.R#cut-dig-lab-other": {
+   "class": "not-implemented",
+   "reason": "dig.lab other than a number (B)",
+   "sha256": "ab49701d46e7744f6a28f2420ebbc709c53b6f6b09ab28b0fc306c9776939056"
+  },
+  "rill-tests/table/test_16.R#margin-date": {
+   "class": "not-implemented",
+   "reason": "a margin with a class (B)",
+   "sha256": "395bd779b379dc17f983eb8ce0d0be2339e78e18b4eb2aed1396604357a03477"
+  },
+  "rill-tests/table/test_16.R#margin-a-function": {
+   "class": "not-implemented",
+   "reason": "a margin that is no vector (B)",
+   "sha256": "9b327ca06539ffa5c3020e233ba8d46ebd7ade8566b86fb83c2188cd1bae6fdd"
+  },
+  "rill-tests/table/test_16.R#margin-a-symbol": {
+   "class": "not-implemented",
+   "reason": "a margin that is no vector (B)",
+   "sha256": "9b327ca06539ffa5c3020e233ba8d46ebd7ade8566b86fb83c2188cd1bae6fdd"
   }
  },
  "format": 1

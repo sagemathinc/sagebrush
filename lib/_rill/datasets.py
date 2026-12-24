@@ -11,6 +11,7 @@ copies sets into the global environment as R's data() does.  Each set's source i
 
 from . import factors, mem
 from .eval import PLAIN, NotSupported, RError, force_arg
+from .lists import names_of
 from .values import GLOBAL_ENV, NULL, Lang, REnv, RList, RVector, Sym
 
 # data()'s names that load several objects: {name: (object, ...)} (R 4.5.3 as a black box: ls() of
@@ -432,12 +433,26 @@ def data_(sess, call, args):
     "whether found or not", invisibly (data's page)."""
     formals = ("list", "package", "lib.loc", "verbose", "envir", "overwrite")
     names = [_written(a) for k, a in args if k not in formals]
-    given = {k: force_arg(sess, a) for k, a in args if k in formals}
-    more = given.get("list")
-    if more is not None:
-        if not isinstance(more, RVector) or more.type != "character" or more.attrs:
-            raise NotSupported("data(list =) other than plain strings")
-        names += more.data
+    written = {k: a for k, a in args if k in formals}
+    given, titles = {}, None
+    # (the order R asks for them in, however they are written; verbose comes earlier without a package:
+    # rill-tests/datasets/, data-order-of-arguments)
+    order = ["list", "package", "lib.loc", "overwrite", "envir", "verbose"]
+    for k in order:
+        if k == "lib.loc" and given.get("package", NULL) is NULL:
+            order[3:] = ["verbose", "overwrite", "envir"]
+        if k == order[3] and not names:
+            raise NotSupported("the list of all datasets, data() without a name")
+        if k not in written:
+            continue
+        v = given[k] = force_arg(sess, written[k])
+        if k == "list":
+            if not isinstance(v, RVector) or v.type != "character":
+                raise RError("is.character(list) is not TRUE", call)
+            # (its names name the result's elements, "" for those in `...`; data-list-names)
+            nm = names_of(v)
+            titles = None if nm is None else [""] * len(names) + list(nm.data)
+            names += v.data
     package = given.get("package", NULL)
     if package is not NULL and not (isinstance(package, RVector) and list(package.data) == ["datasets"]):
         raise NotSupported("data() of a package other than datasets")
@@ -450,8 +465,6 @@ def data_(sess, call, args):
     into = given.get("envir", GLOBAL_ENV)
     if not isinstance(into, REnv):
         raise NotSupported("data(envir =) other than an environment")
-    if not names:
-        raise NotSupported("the list of all datasets, data() without a name")
     from .envs import bind
     for name in names:
         if name is None:
@@ -467,7 +480,7 @@ def data_(sess, call, args):
         for o, v in zip(objects, values):
             bind(sess, into.frame, o, v, call)
     sess.visible = False
-    return RVector("character", names)
+    return RVector("character", names, None if titles is None else {"names": RVector("character", titles)})
 
 
 ENTRIES = {"data": data_}

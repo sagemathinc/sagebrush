@@ -1,0 +1,31 @@
+{
+ "cases": [
+  {
+   "id": "cut-logical-breaks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid number of intervals \nE: invalid number of intervals \nE: invalid number of intervals \nE: invalid number of intervals \n"
+  },
+  {
+   "id": "cut-count-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: NAs introduced by coercion to integer range \nE: 'length.out' must be a finite number \nW: NAs introduced by coercion to integer range \nE: 'length.out' must be a finite number \nW: NAs introduced by coercion to integer range \nE: 'length.out' must be a finite number \nW: NAs introduced by coercion to integer range \nE: missing value where TRUE/FALSE needed \nW: NAs introduced by coercion to integer range \nE: 'length.out' must be a finite number \nW: NAs introduced by coercion to integer range \nW: NAs produced by integer overflow \nE: missing value where TRUE/FALSE needed \nW: NAs introduced by coercion to integer range \nE: 'length.out' must be a finite number \nW: NAs introduced by coercion to integer range \nE: 'length.out' must be a finite number \n"
+  },
+  {
+   "id": "cut-count-infinite-no-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length.out' must be a finite number\"\n"
+  },
+  {
+   "id": "cut-dig-lab-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument of length 0 \n"
+  }
+ ],
+ "file": "rill-tests/fac/test_18.R",
+ "format": "rill-out",
+ "v": 1
+}

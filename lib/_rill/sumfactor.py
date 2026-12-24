@@ -18,7 +18,8 @@ _CALL_CODES = 60
 # the memory of one written element: its node, its one-element vector and its argument pair, and its text pieces (261
 # bytes measured by tracemalloc on CPython 3.14, rounded up)
 CALL_CODE_BYTES = 320
-_EMPTY = {"integer": "integer", "double": "numeric"}
+_EMPTY = {"integer": "integer", "double": "numeric", "character": "character", "logical": "logical",
+          "complex": "complex"}
 
 
 def _call_value(v, budget, top=False):
@@ -30,7 +31,8 @@ def _call_value(v, budget, top=False):
         return NULL
     if not isinstance(v, (RVector, RList)):
         raise NotSupported("an error that names a call with this kind of value")
-    if not top and v.attrs and set(v.attrs) - {"names"}:
+    # (but a factor there is its codes too: vec/test_85 summary-factor-call-nested-factor)
+    if not top and v.attrs and set(v.attrs) - {"names"} and not (_is_factor(v) and len(v.attrs["class"].data) == 1):
         raise NotSupported("an error that names a call with attributes in a list")
     n, data = len(v.data), v.data
     names = v.attrs["names"].data if v.attrs and "names" in v.attrs else None
@@ -49,21 +51,15 @@ def _call_value(v, budget, top=False):
         if v.type not in _EMPTY:
             raise NotSupported("an error that names a call with an empty vector like this")
         return Lang(sym(_EMPTY[v.type]), [(None, RVector("double", [0.0]))])
-    if v.type == "complex":
-        raise NotSupported("an error that names a call with complex numbers")
     if v.type == "integer" and n > 1 and data[0] is not None and data[1] is not None and abs(data[1] - data[0]) == 1:
         step = data[1] - data[0]
         if all(e == data[0] + k * step for k, e in enumerate(data)):
-            if min(data[0], data[-1]) < 0:
-                raise NotSupported("an error that names a call with negative numbers")
             # (5:3 and 100000:100001, whatever the names; fac/test_10 summary-factor-call-run-drops-names)
             return Lang(sym(":"), [(None, RunEnd("integer", [data[0]])), (None, RunEnd("integer", [data[-1]]))])
     # (an NA beside another value is NA, c(1L, NA); with nothing but NAs each says its type, NA_integer_)
     na = v.type if all(e is None for e in data) else "logical"
     shown = data[:budget[0] + 1]
     budget[0] -= len(shown) - 1
-    if v.type != "character" and any(e is not None and not 0 <= e < math.inf for e in shown):
-        raise NotSupported("an error that names a call with negative numbers, NaN or Inf")
     elements = [RVector(na if e is None else v.type, [e]) for e in shown]
     if names is None:
         return elements[0] if n == 1 else VectorCall(sym("c"), [(None, e) for e in elements])

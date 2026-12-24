@@ -528,8 +528,6 @@ def _plain_scalar(v):
     """One group's result of length one, as tapply() puts it into its array: "if the return value has a class ... the
     class is discarded" (tapply's page), and so are its names and its dim.  A list gives up its element."""
     if isinstance(v, RList):
-        if v.attrs and set(v.attrs) != {"names"}:
-            raise NotSupported("tapply() simplifying this kind of list")
         return v
     return RVector(v.type, v.data, {"levels": v.attrs["levels"]} if is_factor(v) else None)
 
@@ -615,9 +613,14 @@ def _cells(run, fs, titles, n, every, each, vals, at):
         values = []
         for c in cells:
             values.append((yield from each(groups.get(c, []))))
-        simplify = "simplify" not in vals or \
-            _truth((yield from _force(vals["simplify"], run.call)), "tapply(simplify =)")
-        dn = RList([chr_(list(levels_of(f))) if levels_of(f) else NULL for f in fs],
+        # (an error in simplify or default itself names no call: tapply-options-stop)
+        simplify = True
+        if "simplify" in vals:
+            with run.under(PLAIN):
+                simplify = _truth((yield from _force(vals["simplify"], run.call)), "tapply(simplify =)")
+        # (the levels themselves, not copies of them)
+        dn = RList([NULL if not levels_of(f) else chr_(list(levels_of(f))) if f.attrs["levels"].attrs
+                    else f.attrs["levels"] for f in fs],
                    None if titles is None else {"names": chr_(list(titles))})
         attrs = {"dim": int_([len(levels_of(f)) for f in fs]), "dimnames": dn}
         lengths = [_length(v) for v in values]
@@ -628,7 +631,8 @@ def _cells(run, fs, titles, n, every, each, vals, at):
             return RList(out, attrs)
         default = lgl([None])
         if "default" in vals:
-            default = yield from _force(vals["default"], run.call)
+            with run.under(PLAIN):
+                default = yield from _force(vals["default"], run.call)
             if not isinstance(default, RVector) or len(default.data) != 1 or is_factor(default):
                 raise NotSupported("tapply(default =) other than one value")
         return _filled_array(total, cells, [_plain_scalar(v) for v in values], default, attrs)
@@ -639,12 +643,15 @@ def _filled_array(total, cells, values, default, attrs):
     results, and then of default's if that is higher; a missing default is the results' own missing value."""
     from .base import coerce
     if any(isinstance(v, RList) for v in values):
-        if not all(isinstance(v, RList) for v in values) or default.attrs:
-            raise NotSupported("tapply() simplifying lists and vectors")
+        # (one list among them and the result is a list: a list's element, any other value as it is without its class; and
+        # no array, but over one factor its levels are the names: rill-tests/group/, tapply-list-results)
+        if default.attrs:
+            raise NotSupported("tapply() simplifying lists with this default")
         out = [default] * total
         for c, v in zip(cells, values):
-            out[c] = v.data[0]
-        return RList(out, attrs)
+            out[c] = v.data[0] if isinstance(v, RList) else RVector(v.type, v.data)
+        levels = attrs["dimnames"].data
+        return RList(out, {"names": levels[0]} if len(levels) == 1 else None)
     if any(v.attrs for v in values):
         # (factors of the same levels are their codes; R merges the levels of others)
         if not all(v.attrs for v in values) or any(
@@ -672,13 +679,17 @@ def _tapply(run, args):
     for FUN, INDEX, X, then calls FUN, then asks for simplify and, only for an array of values, default (rill-tests/
     group/, order-of-arguments and tapply-new-order)."""
     vals, extra = _args(args, ("X", "INDEX", "FUN", "default", "simplify"))
-    if "X" not in vals or "INDEX" not in vals:
-        raise NotSupported("tapply() without X or INDEX")
     target = None
     if "FUN" in vals:
         fun = yield from _force(vals["FUN"], run.call)
         if fun is not NULL:
             target = yield from _target(run.sess, fun, run.call, vals["FUN"])
+    # (FUN is asked for first, then INDEX, then X: tapply-missing-arguments)
+    for name in ("INDEX", "X"):
+        if name not in vals or vals[name] is MISSING:
+            if name == "X":
+                yield from _force(vals["INDEX"], run.call)
+            raise run.error('argument "%s" is missing, with no default' % name, run.call)
     index = yield from _force(vals["INDEX"], run.call)
     if isinstance(index, RList) and not index.data and _is_list(index):
         raise run.error("'INDEX' is of length zero", run.call)
@@ -714,6 +725,11 @@ def _tapply(run, args):
             raise NotSupported("tapply() of an array of one dimension without names")
         x = without_dim(x) if one_extent(x) else RVector(x.type, x.data)
     n, take = _taker(x, "tapply()")
+    if frame and not x.data:
+        # (a data frame without columns gives FUN no group: tapply-no-columns)
+        if any(len(f.data) != (n or len(fs[0].data) or -1) for f in fs):
+            raise NotSupported("tapply() of a data frame without columns by groups of another length")
+        fs = [RVector("integer", [None] * n, f.attrs) for f in fs]
 
     def each(rows):
         part = take(rows)

@@ -7,7 +7,7 @@ import math
 from . import mem
 from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, force_arg, method_call, plain_call
 from .tablefns import bare, dim_of, is_array, is_table, marked, titles_of
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, int_
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_
 
 
 def _arg(args, formal, default=MISSING):
@@ -32,6 +32,9 @@ def margin_of(x, margin):
     """The dimensions of x that margin names or numbers, 0-based, in its order."""
     if not isinstance(margin, RVector) or not margin.data or margin.type not in ("integer", "double", "character"):
         raise NotSupported("this kind of margin")
+    if any(has_class(margin, c) for c in ("factor", "Date", "POSIXt")):
+        # (errors in R: rill-tests/table/, margin-date)
+        raise NotSupported("a margin of this class")
     n = len(dim_of(x))
     if margin.type == "character":
         titles = titles_of(x)

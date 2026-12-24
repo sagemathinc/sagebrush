@@ -6100,6 +6100,56 @@ print(json.dumps(out))
   }
 });
 
+// (Codex on #23683) the vectors made of the data frames are held until the summary ends, a level is not copied for the
+// dimnames, and the number of intervals is looked at without a copy of the numbers
+test("§8.5: data frames' summaries, tapply() without simplifying and cut() into Inf intervals stay within their reservations", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for pre in ["d <- data.frame(x = rep(1, 8192), y = rep(2L, 8192))", "g <- factor(1, levels = 1:160000)", "x <- rep(1, 200000)"]:
+    s.evaluate(parse(pre)[0])
+d16 = ", ".join(["d"] * 16)
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+for src in ["sum(%s)" % d16, "prod(%s)" % d16, "max(%s)" % d16, "range(%s)" % d16, "tapply(1, g, sum, simplify = FALSE)",
+            "cut(x, Inf)"]:
+    e = parse(src)[0]
+    for _ in range(2):
+        try:
+            s.evaluate(e)
+        except RError:
+            pass
+    seen, asked = [], [0]
+    def entering(self):
+        seen.append(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+        asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+        return real_enter(self)
+    mem.Reservation.__enter__ = entering
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    try:
+        s.evaluate(e)
+    except RError:
+        pass
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    # (and its peak, the error's call included, within the most it reserved)
+    seen.append(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [max(seen), len(seen) - 1]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [over]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
+  }
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json

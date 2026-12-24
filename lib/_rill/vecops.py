@@ -189,6 +189,12 @@ def range_(sess, call, args):
     """range(..., na.rm, finite): args is a list of (name or None, value), as written.  R looks for a method by the
     first argument but na.rm, finite included (range(finite = TRUE, factor("a")) is no error of range()'s own, R 4.5.3);
     without one the arguments are joined as c(..., recursive = TRUE) joins them (?range) and min() and max() taken."""
+    from .summary import frames_memory
+    with frames_memory(args):
+        return _range_held(sess, call, args)
+
+
+def _range_held(sess, call, args):
     from . import dates, summary
     first = next((v for name, v in args if name != "na.rm"), NULL)
     f = summary.factor_summary(sess, call, args, "range")
@@ -204,6 +210,8 @@ def range_(sess, call, args):
     # (recursive = NULL after the first of these is dropped; any other recursive = is given to c() a second time)
     given = [k for k, (name, v) in enumerate(dots) if name == "recursive" and (k == 0 or v is not NULL)]
     if has_class(first, "Date") or has_class(first, "difftime"):
+        if not dots:
+            raise NotSupported("range() of nothing but a date or time difference as finite =")
         if given and (has_class(first, "Date") or has_class(dots[given[0]][1], "difftime")):
             raise NotSupported("range() of dates or time differences with recursive =")
         if has_class(first, "difftime") and any(name == "use.names" and has_class(v, "difftime") for name, v in dots):
@@ -356,8 +364,9 @@ def cummin(sess, call, args):
 def _int_arg(v, what, call):
     """diff's lag or differences: one number, truncated (1.5 is 1, TRUE is 1, Inf is no element left), at least
     1 (R 4.5.3)."""
-    if isinstance(v, RVector) and v.type == "character":
-        raise NotSupported("diff() with a character %s" % what)
+    if v is not NULL and not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")
+                              and "class" not in (v.attrs or ())):
+        raise NotSupported("diff() with this kind of %s" % what)
     if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1:
         e = v.data[0]
         if e is None or e != e:
@@ -405,6 +414,8 @@ def diff(sess, call, args):
         if factor:
             # (still a factor, of all its levels, and an ordered one stays ordered, R 4.5.3: rill-tests/fac/test_9.R)
             if x.type != "integer":
+                if not x.data:
+                    raise NotSupported("diff() of a factor without values that arithmetic made")
                 raise RError('adding class "factor" to an invalid object', PLAIN)
             if set(x.attrs) - {"names", "levels", "class"}:
                 raise NotSupported("diff() of this kind of factor")

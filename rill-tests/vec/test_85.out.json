@@ -1,0 +1,121 @@
+{
+ "cases": [
+  {
+   "id": "na-rm-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n[1] 12.5\n[1] NA\n[1] NA\n[1] 48\n[1] -1\n[1] 9\n[1] \"x\"\n[1] 1 9\n[1] NA NA\n[1] \"1\" \"x\"\nE: invalid 'type' (character) of argument \nE: invalid 'type' (complex) of argument \n[1] 1\n"
+  },
+  {
+   "id": "na-rm-of-other-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n[1] 8\n[1] 10\n[1] NA\n"
+  },
+  {
+   "id": "na-rm-without-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 6\n[1] NA\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "na-rm-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: sum not defined for \"Date\" objects \nW: no non-missing arguments to min; returning Inf \nE: ‘sum’ not meaningful for factors \n"
+  },
+  {
+   "id": "finite-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf -Inf\n"
+  },
+  {
+   "id": "diff-arguments-of-other-types",
+   "status": 0,
+   "stderr": "Warning message:\n‘<’ not meaningful for factors \n",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: invalid comparison with complex values \nE: non-numeric argument to binary operator \nE: invalid comparison with complex values \n"
+  },
+  {
+   "id": "diff-empty-factor-of-doubles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "diff-factor-joined",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "summary-factor-call-negative",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-negative-integers",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1L, c(5L, -3L), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-negative-run",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1:1, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-negative-run-down",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1:-3, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-infinite",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, c(-1, 2.5, Inf), -Inf, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-nan",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, NaN, c(k = NaN), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-empty-strings",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, character(0), logical(0), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-complex",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, 0+1i, c(0+1i, -2+0i), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-empty-complex",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, complex(0), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-list",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, list(-1, k = Inf), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-nested-factor",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, list(1L), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/vec/test_85.R",
+ "format": "rill-out",
+ "v": 1
+}
