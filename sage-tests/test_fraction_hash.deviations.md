@@ -26,3 +26,6 @@ over each field Sage gives one hash to 4 (GF(2)), 6 (GF(5)), 8 (GF(7)), 10 (GF(9
 and both equal to one fraction over GF(5), so a hash that agreed with `==` everywhere would have to give almost all
 fractions the same value. Within one ring, and between ZZ, QQ, number fields, RR and SR, equal fractions have one hash (the
 line `x/(2*y)`, `3*x/y`: Sage has two over GF(5)).
+
+The last line: a fraction over ZZ equals its image over SR and has its hash, as `x == X` for the variables themselves.
+In Sage both are unequal, `(False, True, 2, None)`, though `x + X` is `2*x` there too.

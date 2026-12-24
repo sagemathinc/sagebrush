@@ -521,16 +521,6 @@ class RealNumber(float):
         """
         return _rr_mp()(self).trunc()
 
-    def frac(self):
-        """The signed fractional part.
-
-        EXAMPLES::
-
-            sage: RR(-1.5).frac()
-            -0.500000000000000
-        """
-        return _rr_from_mp(_rr_mp()(self).frac())
-
     # (methods, as Sage's: float's real and imag attributes are not)
     def real(self):
         """The number itself.

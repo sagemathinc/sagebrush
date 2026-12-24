@@ -732,7 +732,10 @@ def _quotient(Q, a, b):
     if c is not None and not c:
         raise ZeroDivisionError("division by zero")
     if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS or type(Q).__name__ == "_FractionField":
-        return a / _to(Q, b)
+        b = _to(Q, b)
+        if type(a).__name__ == type(b).__name__ == "FractionFieldElement" and type(a._num).__name__ in ("_TowerPolynomial", "PolynomialInexact") and a._den == 1 and b._den == 1:
+            return Q(a._num, b._num)  # (one polynomial over the other: t/2 over SR, not the product 1/2*t)
+        return a / b
     B, d = Q.base_ring(), _coefficient(a)
     c = _to(B, c)
     return a * _to(Q, B(1) / c) if d is None else _to(Q, _to(B, d) / c)

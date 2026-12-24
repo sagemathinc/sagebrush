@@ -60,7 +60,7 @@ x, y = ZZ['x,y'].gens(); a = x/y
 for q in (2, 3, 5, 7, 11, 13, 101):
     b = GF(q)(1)*a; print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
 print()
-# Over SR: unequal, as in Sage, with one hash.
+# Over SR: equal, with one hash; unequal in Sage.
 X, Y = x.change_ring(SR), y.change_ring(SR)
 for a, b in ((x/y, X/Y), (x/(2*y), X/(2*Y)), ((2*x + 1)/(3*y + 1), (2*X + 1)/(3*Y + 1)), (1/(x + 2), 1/(X + 2))): print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
 print()

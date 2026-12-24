@@ -27,4 +27,4 @@ Finite Field in c of size 3^2 True True True False False True False True True Tr
 Finite Field in c of size 5^2 True True True False False True True True True True True False False True True True
 False True True True True
 (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) 
-(False, True, 2, None) (False, True, 2, None) (False, True, 2, None) (False, True, 2, None) 
+(True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) 
