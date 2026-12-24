@@ -60,6 +60,12 @@ ok(threadMarkdown({ id: "e", title: "", entries: [], artifacts: [], applied_seq:
 ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "x", message: "the agent\nstopped" } }, { agent: "Codex" }) === "**Codex:**\n\nError: the agent stopped", "an error, on one line, under the agent's name");
 ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "claude_login_expired", message: "Failed to authenticate: … or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN" } }, { agent: "Claude" }) === "**Claude:**\n\nYour Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.", "an expired Claude sign-in: the page's words, never Claude Code's (#1804)");
 
+// a call started again (its row stands where it began): one line, there
+{
+  const t2 = { ...turn, parts: [{ kind: "tool", call: "c2" }, { kind: "message", id: "m", revision: 1, text: "again", truncated: false }, { kind: "tool", call: "c2" }] };
+  for (const got of [turnMarkdown(thread, t2, { agent: "Claude" }), handoffMarkdown({ ...thread, entries: [t2] }, { agent: "Claude" })]) ok(got.split("`Bash`").length === 2 && got.indexOf("`Bash`") < got.indexOf("again"), "a call started again: one line, where its row is", got);
+}
+
 // the agent-switch handoff (C7; #16907's narrow): only what the agent saw since the last Clear, without notes, lines
 // across the chat or messages still queued; a steer shown inside its turn is said there once, as "You (steering)"
 {

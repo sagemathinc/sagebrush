@@ -32,6 +32,8 @@
 //      {id, complete, sage?, magma?, matlab?}  -> {id, matches, prefix}: Tab completion
 //      {id, warm, sage?, magma?, matlab?}  -> {id, warmed: mode | null, ms?}: load the
 //                                 language's environment now (X1), exactly one message
+//      {id, warm, ahead: true, magma} -> {id, warmed, ahead: n, ms}: the page is idle after a run:
+//                                 import the next module of READ_AHEAD; n more are left
 // check, complete and warm each load their language's environment first (the
 // one a first run would), and each answer is their one message: with
 // {interrupted: true} if a Stop cancelled them (before or during that load), or
@@ -63,6 +65,7 @@
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint, type CompileOptions } from "./compile";
 import { typeName } from "./runtime/object";
+import { cpCount, onBoundaries } from "./runtime/strpos";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { dropLeadingLines, leadingLines } from "./leading-lines";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
@@ -77,18 +80,41 @@ import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
-import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
+import { DISPLAY_ENVELOPE, displayCost, UPDATE_MAX_BYTES } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 
+// (a widget's redraw, lib/ipywidgets' update: at most this large (a control's description, not output), and each
+//  widget's sent at most this often while a run goes on, its latest at the run's end)
+const UPDATE_EVERY_MS = 30;
+
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
 installMagmaCompile(R);
+
+// The modules a language's first use of something else imports, which its start leaves out: imported one a request
+// ({warm, ahead}), while the page is idle after a run in that language, so that use doesn't wait for them. Each entry
+// is one step (at most about a quarter of a second, nothing else running meanwhile): a module, and the library files
+// it needs that no start has fetched, which the browser's worker fetches first (web/worker.ts).
+export const READ_AHEAD: Record<string, [module: string, ...files: string[]][]> = {
+  // (finite fields, then what a first number field and a first elliptic curve import: lib/_magma.py's _OnUse)
+  magma: [
+    ["_sage_ff", "_sage_ff.py"],
+    ["_sage_ffsub", "_sage_ffsub.py"],
+    ["_sage_nf", "_sage_nf.py", "_erh.py"],
+    ["_magma_nf", "_magma_nf.py"],
+    ["_sage_modular", "_sage_modular.py"],
+    ["_sage_ec", "_sage_ec.py", "_sage_ec_local.py"],
+    ["_sage_ec_qq", "_sage_ec_qq.py"],
+  ],
+};
 
 export interface Session {
   // text Python wrote to a file descriptor (1 or 2), when the host captures it
   write(fd: number, text: string): void;
   handle(m: any): Promise<void>;
+  // the library files the next {warm, ahead} of `mode` imports ([] when nothing is left)
+  aheadFiles(mode: string): string[];
   // the interpreter is initialized
   ready: Promise<unknown>;
   // (tests) the language environments loaded so far, and the loads attempted
@@ -124,7 +150,35 @@ export function exitText(code: unknown): string {
   } catch {
     return "(an exit status that could not be written as text)";
   }
-  return t.length > STATUS_MAX ? `${t.slice(0, STATUS_MAX)}… (${t.length - STATUS_MAX} more characters)` : t;
+  if (t.length <= STATUS_MAX) return t;
+  const n = cpCount(t);
+  if (n <= STATUS_MAX) return t;
+  return `${prefix(t, STATUS_MAX)}… (${n - STATUS_MAX} more characters)`;
+}
+
+// First n code points, without making a copy or an index of the whole string.
+function prefix(s: string, n: number): string {
+  if (s.length <= n) return s;
+  let i = 0;
+  while (n-- > 0 && i < s.length) i += s.codePointAt(i)! > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+}
+
+// add_note appends strings to the exception's list. Share the status budget
+// across the value and all note lines, even for a list of empty strings.
+function exitNotes(exc: any, value: string): string {
+  if (!Array.isArray(exc.__notes__)) return "";
+  let left = STATUS_MAX - cpCount(value), text = "";
+  for (const item of exc.__notes__) {
+    if (left <= 0) break;
+    const note = unbox(item);
+    if (typeof note !== "string") continue;
+    const part = prefix(note, left - 1);
+    text += "\n" + part;
+    if (part.length < note.length) return text + "…";
+    left -= 1 + cpCount(part);
+  }
+  return text;
 }
 
 /** A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
@@ -208,7 +262,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let current: number | null = null;
   // (the Run all groups (`stopGroup`) one of whose runs failed: the last few, a group's runs being queued together)
   let failedGroups: string[] = [];
+  // (the interact whose area the output goes to, else null; one run inside another's (a widget set in its function)
+  // goes back to the outer one's when it ends)
   let target: number | null = null;
+  let targets: number[] = [];
+  const untarget = () => { target = null; targets = []; };
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
   // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
@@ -243,6 +301,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   };
   const used = { item: 0, run: 0, cut: false, displays: 0 };
+  // (widgets' redraws: when each was last sent, and the latest held back since: the update host op)
+  const updatesAt = new Map<string, number>();
+  const updatesHeld = new Map<string, unknown>();
   const room = () => (opts.limit ? Math.min(opts.limit.item - used.item, opts.limit.run - used.run) : Infinity);
   const cut = (why?: "displays") => {
     if (!used.cut && current !== null) post({ id: current, cut: why ?? (opts.limit!.item - used.item <= opts.limit!.run - used.run ? "item" : "run") });
@@ -258,7 +319,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           const n = room();
           if (s.length > n) {
             if (n > 0) {
-              this.buf.push(s.slice(0, n));
+              // The stream budget counts UTF-16 units. Leave a pair that cannot fit for the cut.
+              this.buf.push(s.slice(0, onBoundaries(s, 0, n) ? n : n - 1));
               used.item += n;
               used.run += n;
             }
@@ -349,9 +411,38 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       post({ id: current, target, interact: JSON.parse(spec) });
       return true;
     },
+    // a widget changed from Python (lib/ipywidgets): its controls redrawn where they are shown. A redraw isn't output
+    // (no part of the run's output limit, nor of its replay); each widget's is sent at most every UPDATE_EVERY_MS, the
+    // latest one held until then or the run's end, so a loop setting a progress bar a million times animates it and
+    // ends on its last value without flooding the page
+    update(spec: string) {
+      if (current === null) return false;
+      if (spec.length > UPDATE_MAX_BYTES) return true;
+      let u: any;
+      try {
+        u = JSON.parse(spec);
+      } catch {
+        return true;
+      }
+      if (!u || typeof u !== "object" || u.controls == null || typeof u.controls !== "object") return true;
+      const now = performance.now();
+      for (const [name, control] of Object.entries(u.controls)) {
+        const key = `${u.id}\u0000${name}`;
+        const one = { id: u.id, controls: { [name]: control } };
+        if (now - (updatesAt.get(key) ?? -Infinity) >= UPDATE_EVERY_MS) {
+          updatesAt.set(key, now);
+          updatesHeld.delete(key);
+          flush();
+          post({ id: current, update: one });
+        } else updatesHeld.set(key, one);
+      }
+      return true;
+    },
     target(t: number | null) {
       flush();
-      target = t ?? null;
+      if (t == null) targets.pop();
+      else targets.push(t);
+      target = targets.at(-1) ?? null;
     },
     clear_output() {
       flush();
@@ -469,6 +560,23 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     loaded.add(mode);
     return "ready";
   }
+  const aheadAt: Record<string, number> = {};
+  const aheadLeft = (mode: string) => (READ_AHEAD[mode] ?? []).slice(aheadAt[mode] ?? 0);
+  /** Import `mode`'s next module of READ_AHEAD; how many are left (none after a failure: its first use then says why),
+   * or "interrupted" (a Stop: the module is as never imported). */
+  function readAhead(mode: string): number | "interrupted" {
+    const left = aheadLeft(mode);
+    if (!loaded.has(mode) || !left.length) return 0;
+    try {
+      R.importModule(left[0][0]);
+    } catch (e) {
+      if (R.typeOf(R.toPyExc(e)).$mro.includes(R.T.KeyboardInterrupt)) return "interrupted";
+      aheadAt[mode] = READ_AHEAD[mode].length;
+      return 0;
+    }
+    aheadAt[mode] = (aheadAt[mode] ?? 0) + 1;
+    return left.length - 1;
+  }
   /** Whether request `id` may run (X1-R2-STOP): not cancelled by a Stop
    * (the page writes the cutoff INTR[1], then sets bit 0).  The cutoff is
    * read, a stale Ctrl-C (bit 0, from a Stop for earlier requests) cleared,
@@ -503,12 +611,18 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     } catch (e) {
       const exc = R.toPyExc(e);
       flush();
-      target = null;
-      // exit() can't leave a notebook: it just ends the cell.  An exit with
-      // a failure's status is the cell failing: sys.exit(1), and Magma's
-      // errors in a cell (lib/_magma.py raises SystemExit(1) once it has
-      // said them); a message for a status is written, as Python does.
+      untarget();
       if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) {
+        // Python and Sage cells: ipykernel reports even a zero or absent status as
+        // an error. Use the exception's bounded text, with no stack frames.
+        if (mode === "cell") {
+          const ename = typeName(exc), evalue = exitText(exc);
+          const line = evalue ? `${ename}: ${evalue}` : ename;
+          tagged({ exception: { ename, evalue } }, () => R.stderr.write(line + exitNotes(exc, evalue) + "\n"));
+          return false;
+        }
+        // Keep process status semantics for the Console and translated code.
+        // Magma (exec) has already printed its own error before SystemExit(1).
         const s = exitStatus(systemExitCode(exc));
         exitSeen = s.ok;
         if (s.ok) return true;
@@ -612,6 +726,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       const r = ensureMode(mode, main, host, id);
       if (r === "interrupted") return post({ id, ...none, interrupted: true, mode, modeReady: false });
       if (typeof r === "object") return post({ id, ...none, error: r.error, mode, modeReady: false });
+      if (ask === "warm" && m.ahead === true) {
+        const n = readAhead(mode);
+        return n === "interrupted" ? post({ id, ...none, interrupted: true, mode, modeReady: true }) : post({ id, warmed: mode, ahead: n, ms: performance.now() - t, mode, modeReady: true });
+      }
       if (ask === "warm") return post({ id, warmed: mode, ms: performance.now() - t, mode, modeReady: true });
       if (ask === "check") {
         // Magma's console runs each line as it is entered; MATLAB's waits for the end of an open block
@@ -655,7 +773,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     current = id;
     // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
     listingEpoch.n++;
-    target = null;
+    untarget();
     used.item = 0;
     used.cut = false;
     used.displays = 0;
@@ -812,7 +930,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
     }
     flush();
-    target = null;
+    // (the widgets' latest redraws held back: sent before the run's end)
+    for (const one of updatesHeld.values()) post({ id, update: one });
+    updatesHeld.clear();
+    updatesAt.clear();
+    untarget();
     const more = opts.runs?.end() ?? {};
     // (the Console's session ends: any exit at a Python or Sage prompt, as CPython's; Magma's quit; and MATLAB's exit,
     // not Magma's errors, which end their cell with a failing status)
@@ -844,7 +966,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   }
 
-  return { write, handle, ready, stats: () => ({ loaded: [...loaded], loads }) };
+  return { write, handle, ready, aheadFiles: (mode) => aheadLeft(mode)[0]?.slice(1) ?? [], stats: () => ({ loaded: [...loaded], loads }) };
 }
 
 // (Python's str.isspace, one code point)

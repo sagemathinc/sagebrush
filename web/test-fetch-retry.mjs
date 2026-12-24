@@ -39,7 +39,7 @@ ok(transient(dropped()) && transient(http(500)) && transient(http(599)) && trans
 // (lib-lazy's fetchSync tries again through it; a timeout is marked as one, so it isn't)
 {
   const src = readFileSync(new URL("./lib-lazy.ts", import.meta.url), "utf8");
-  ok(/import \{ retrySync \} from "\.\/fetch-retry";/.test(src) && /return retrySync\(\(\) => fetchOnce\(url\)\);/.test(src), "web/lib-lazy.ts fetchSync goes through retrySync");
+  ok(/import \{ retrySync \} from "\.\/fetch-retry";/.test(src) && /: retrySync\(\(\) => fetchOnce\(url\)\);/.test(src), "web/lib-lazy.ts fetchSync goes through retrySync");
   ok(/TimeoutError[^\n]*\{ timeout: true \}/.test(src), "…and its timeout error is marked as a timeout");
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);

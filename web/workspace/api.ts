@@ -35,14 +35,15 @@ import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
 import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
-import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
+import { fitCells, fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
-import { lowestWatermark } from "./sync-outbox";
-import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
+import { keptIn, putKept } from "./sync-kept-list";
+import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
+import type { NoRooms } from "./sync-fetch";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
@@ -103,9 +104,11 @@ export type Entry = {
   /** a data file listed from the server: the SHA-256 whose bytes are to be fetched (the fetch queue, index byFetch:
    * design/sync-client.md L1); gone once they are installed, or once the file is written here */
   fetch?: string;
+  /** …the size of the bytes it still has here, which the download replaces (#23025); none here, not there */
+  had?: number;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
-  fetchFailed?: { why: string; at: number; final?: boolean };
+  fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
 };
 /** An op's identity as the op left it (design/sync-client.md §3): its identity, the folder it is in (that
  * folder's fid; null for the root, or for something put in Trash itself), its name, its kind, a data file's
@@ -582,7 +585,10 @@ class ToJournal { constructor(readonly ref: string) {} }
 /** The whole writes of notebooks a page may have under way at once (each holds its document until it ends). */
 export const NB_WRITES_MAX = 64;
 function nbDoc(content: unknown): unknown {
-  try { return fromNbformat(content); } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
+  try {
+    const doc = fromNbformat(content) as any, cells = fitCells(doc?.cells);
+    return cells === doc?.cells ? doc : { ...doc, cells };
+  } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
 }
 
 export class Workspace {
@@ -1452,7 +1458,7 @@ export class Workspace {
       }
       return opts.recursive ? ev.subtree(f) : ev.list(f);
     });
-    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH)));
+    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH))).map((e) => this.withNote(e));
     if (!admit) return shown;
     const folders = new Map(shown.filter((e) => e.kind === "folder").map((e) => [e.path, e]));
     return shown.filter((e) => {
@@ -1527,7 +1533,16 @@ export class Workspace {
   async stat(p: string, opts: Admitted = {}): Promise<Entry | undefined> {
     const q = path(p), admit = admitOf(opts.admit);
     this.open();
-    return inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    const e = await inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    return e && this.withNote(e);
+  }
+  /** (#23025) The files whose download waits for room in this browser (sync-fetch.ts): kept here, so for as long as the
+   * page is open, whatever becomes of the connection. */
+  readonly noRooms: NoRooms = new Map();
+  /** `e` with the note that it waits for room, also where there was none even to write that note on it. */
+  private withNote(e: Entry): Entry {
+    const x = e.fetch && e.fid ? this.noRooms.get(e.fid) : undefined;
+    return x?.note && x.sha256 === e.fetch && x.rev === (e.rev ?? 0) && !(e.fetchFailed && e.fetchFailed.at >= x.note.at) ? { ...e, fetchFailed: x.note } : e;
   }
 
   /** An entry and its contents: a notebook's document, a board's document,
@@ -1618,6 +1633,24 @@ export class Workspace {
   async createCopyOf(source: Pick<Entry, "made">, p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal } & Collect = {}): Promise<Entry> {
     return this.createAs(p, opts, source.made);
   }
+  /** (sync, #22928) A data file at `p` of `bytes`, which `meta`'s record at `key` has kept: the record deleted in the file's own
+   * transaction, so it is made once.  False: the record isn't there any more (another tab made it), and nothing is made. */
+  async createKept(p: string, bytes: Uint8Array, key: string): Promise<boolean> {
+    const q = path(p), gone = new Error("made already");
+    if (q === "/" || within(q, TRASH) || kindOf(q) !== "file") throw new WorkspaceError("invalid", `can't make ${q}`);
+    try {
+      await this.locked(() => this.make(q, "file", bytes, undefined, undefined, "elsewhere", async (tx) => {
+        const meta = tx.objectStore("meta");
+        if ((await req(meta.getKey(key))) === undefined) throw gone;
+        meta.delete(key);
+        return () => {};
+      }));
+      return true;
+    } catch (e) {
+      if (e === gone) return false;
+      throw e;
+    }
+  }
   private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
     const q = path(p), kind = kindOf(q), content = owned(opts.content, this.limits.maxFileBytes), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     if (q === "/" || within(q, TRASH)) throw new WorkspaceError("invalid", `can't make ${q}`);
@@ -1680,7 +1713,10 @@ export class Workspace {
     // (each cell with its id: one it was given, or the one the page gives it on every device and load (nbformat.js
     //  cellIdFor), so the notebook stored is the one shown: an agent's notebook that runs by itself is compared by its
     //  cells' ids)
-    const want = { ...rest, cells: withCellIds(ref, rest.cells) };
+    // (and in the form a tab that shows it keeps it, or its record is another document than this one (#15454): an empty
+    //  notebook has one empty cell, and a line of code or Markdown ends in LF alone; a raw cell's text is kept as it is)
+    const given = rest.cells.length ? rest.cells.map((c: any) => (c?.type !== "raw" && typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
+    const want = { ...rest, cells: withCellIds(ref, given) };
     // (an ok: the record holds this whole document (notebook-form docValue: every field but the store's envelope, each
     // cell whole), its language too if it names one)
     const withMode = want.mode !== undefined, key = docValue(want, withMode);
@@ -2145,6 +2181,7 @@ export class Workspace {
         // (its own bytes now: a fetch of the server's (C5) finds another revision and is discarded)
         delete next.remote;
         delete next.fetch;
+        delete next.had;
         st.put(next);
         await this.log(tx, ops, { op: "write", path: e.path, kind: "file" }, next, undefined, base, !same);
         return next;
@@ -2298,9 +2335,10 @@ export class Workspace {
       const cur = await this.mustStat(q);
       if (expect && (cur.kind !== expect.kind || cur.created !== expect.created || cur.fid !== expect.fid || (cur.kind !== "file" && cur.ref !== expect.ref))) throw new WorkspaceError("conflict", `${q} was moved or replaced meanwhile`);
       if (expect?.rev !== undefined && (cur.kind === "folder" || (await this.revNow(cur)) !== expect.rev)) throw new WorkspaceError("conflict", `${q} was changed meanwhile`);
-      const taken = new Set((await this.list(TRASH)).map((x) => x.path));
+      // (a name that only looks the same is taken too: the move would refuse it)
+      const taken = new Set((await this.list(TRASH)).map((x) => x.path.normalize("NFC")));
       const [base, ext] = splitExt(nameOf(q));
-      const dest = freePath(TRASH, base, ext, (x) => taken.has(x));
+      const dest = freePath(TRASH, base, ext, (x) => taken.has(x.normalize("NFC")));
       if (!dest) throw new WorkspaceError("limit", "Trash is full: empty it first");
       // (the caller's own condition, checked holding the lock, right before the move: a page that switched meanwhile
       // to a document inside what goes refuses here, B1's the correctness review R2 on #447; admitted, the page holds its navigation
@@ -2324,9 +2362,9 @@ export class Workspace {
       if (expect && !sameTrashed(e, expect)) throw new WorkspaceError("missing", `${nameOf(expect.trashed?.from ?? expect.path)} was already restored or deleted`);
       if (!e.trashed) throw new WorkspaceError("invalid", within(e.path, TRASH) ? "restore the folder it is in" : `${e.path} isn't in Trash`);
       const from = e.trashed.from, folder = parentOf(from);
-      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path));
+      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path.normalize("NFC"))); // (as in remove)
       const [base, ext] = splitExt(nameOf(from));
-      const dest = taken.has(from) ? freePath(folder, base, ext, (x) => taken.has(x)) : from;
+      const dest = taken.has(from.normalize("NFC")) ? freePath(folder, base, ext, (x) => taken.has(x.normalize("NFC"))) : from;
       if (!dest) throw new WorkspaceError("limit", `no free name in ${folder}`);
       await this.admitAt(admit, "restore", "destination", dest);
       return (await this.move(e.path, dest, "restore", null))[0];
@@ -3390,17 +3428,22 @@ export class Workspace {
     }
   }
   /** (sync, #22836) The bytes data file `fid` had here, which a download is about to replace, as a version to keep: null
-   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown). */
-  async replacedVersion(fid: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
-    const bytes = (await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(fid)))) as Uint8Array | undefined;
+   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown).  Read
+   * only while the file still waits for the bytes `sha256`: they are then as large as its `had`, which is reserved. */
+  async replacedVersion(fid: string, sha256: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    const bytes = await inTx(this.ws, ["entries", "fileBytes"], "readonly", async (tx) => {
+      const e = (await req(tx.objectStore("entries").index("byIdent").get(fid))) as Entry | undefined;
+      return e?.fetch === sha256 ? ((await req(tx.objectStore("fileBytes").get(fid))) as Uint8Array | undefined) : undefined;
+    });
     if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
     const v = await this.versionOf({ fid } as Entry, bytes);
     return v && { v, bytes };
   }
-  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes. */
+  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes (and
+   * will be for a while yet). */
   async keepReplaced(tx: IDBTransaction, { v, bytes }: { v: Version; bytes: Uint8Array }) {
     const latest = await this.latestVersion(tx, v.fid);
-    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs) await this.putVersion(tx, v, bytes);
+    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs / 2) await this.putVersion(tx, v, bytes);
   }
   /** The record of `bytes` kept as `e`'s version (hashed here, before any transaction), or null for a file with no id. */
   private async versionOf(e: Entry, bytes: Uint8Array, sha256?: string): Promise<Version | null> {
@@ -4298,6 +4341,8 @@ export class Workspace {
   private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
+    // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
+    if (e?.kind === "notebook" && (op as Op).origin !== "server") await this.unkeep(tx, ops, { ...e, path: op.path });
     if (e) {
       if (e.kind === "file" || e.kind === "folder") { if (e.fid) id.fid = e.fid; }
       else if (e.ref !== null) id.ref = e.ref;
@@ -4331,6 +4376,31 @@ export class Workspace {
     }
     // (sync's pending note, and a pin on new bytes, in this transaction: design/sync-client.md C2)
     await noteChange(tx, rec, pin);
+  }
+
+  /** A notebook kept off sync (sync-kept.ts) taken off that list, its `create` logged as it is at `e`: the scan then
+   * sends it as it does any new notebook.  Nothing if it isn't on it.
+   * One in Trash stays on it, whatever is done to it there: only a tab of an older build, which knows no such list, puts
+   * one there with no `create`, so the account has nothing of it to follow. */
+  private async unkeep(tx: IDBTransaction, ops: Op[], e: Entry) {
+    const meta = tx.objectStore("meta"), kept = await keptIn(meta);
+    if (!e.ref || !kept.includes(e.ref) || within(e.path, TRASH)) return;
+    putKept(meta, kept.filter((r) => r !== e.ref));
+    const { trashed: _t, ...was } = e;
+    await this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+  }
+  /** (sync-kept.ts) The same, for one whose contents changed. */
+  async releaseKept(ref: string): Promise<void> {
+    await this.locked(async () => {
+      const ops: Op[] = [];
+      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+        const e = await (await entriesOf(tx)).byIdent(ref);
+        if (e) return this.unkeep(tx, ops, e);
+        const meta = tx.objectStore("meta");
+        putKept(meta, (await keptIn(meta)).filter((r) => r !== ref));
+      });
+      this.tell({ ops });
+    });
   }
 
   /** For sync's view (sync-view.ts, design/sync-client.md C3), in the caller's transaction (its stores include

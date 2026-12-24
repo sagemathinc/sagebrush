@@ -15,14 +15,83 @@
       }
     },
     "linalg-overwrite": {
-      "reason": "numpy.shares_memory is not in Sagebrush yet.",
+      "reason": "overwrite_a=True permits SciPy to reuse the input's storage, and SciPy does. Sagebrush's inverse is a new array and A keeps its values; the inverse is the same.",
       "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'numpy' has no attribute 'shares_memory': numpy.shares_memory is not in Sagebrush yet (to find what is: sagebrush --search shares_memory --mode python, or the search box)",
-          "phase": "expression"
-        },
         "id": "linalg-overwrite",
+        "value": {
+          "sequence": "tuple",
+          "values": [
+            {
+              "array": "float64",
+              "shape": [
+                2,
+                2
+              ],
+              "values": {
+                "sequence": "list",
+                "values": [
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "4000000000000000"
+                      },
+                      {
+                        "float64": "3ff0000000000000"
+                      }
+                    ]
+                  },
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "0000000000000000"
+                      },
+                      {
+                        "float64": "3ff0000000000000"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "array": "float64",
+              "shape": [
+                2,
+                2
+              ],
+              "values": {
+                "sequence": "list",
+                "values": [
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "3fe0000000000000"
+                      },
+                      {
+                        "float64": "bfe0000000000000"
+                      }
+                    ]
+                  },
+                  {
+                    "sequence": "list",
+                    "values": [
+                      {
+                        "float64": "0000000000000000"
+                      },
+                      {
+                        "float64": "3ff0000000000000"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            false
+          ]
+        },
         "warnings": []
       }
     },
@@ -62,42 +131,6 @@
         "warnings": []
       }
     },
-    "interpolate-akima-outlier": {
-      "reason": "scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'Akima1DInterpolator' from 'scipy.interpolate': scipy.interpolate.Akima1DInterpolator is not in Sagebrush yet (to find what is: sagebrush --search Akima1DInterpolator --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "interpolate-akima-outlier",
-        "warnings": []
-      }
-    },
-    "interpolate-bspline-derivative": {
-      "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'make_interp_spline' from 'scipy.interpolate': scipy.interpolate.make_interp_spline is not in Sagebrush yet (to find what is: sagebrush --search make_interp_spline --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "interpolate-bspline-derivative",
-        "warnings": []
-      }
-    },
-    "interpolate-linear-extrapolation": {
-      "reason": "scipy.interpolate.make_interp_spline is not in Sagebrush yet.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'make_interp_spline' from 'scipy.interpolate': scipy.interpolate.make_interp_spline is not in Sagebrush yet (to find what is: sagebrush --search make_interp_spline --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "interpolate-linear-extrapolation",
-        "warnings": []
-      }
-    },
     "interpolate-singleton-grid-axis": {
       "reason": "scipy.interpolate.RegularGridInterpolator is not in Sagebrush yet.",
       "observed": {
@@ -107,42 +140,6 @@
           "phase": "setup"
         },
         "id": "interpolate-singleton-grid-axis",
-        "warnings": []
-      }
-    },
-    "stats-uniform-shift-scale": {
-      "reason": "Missing scipy.stats.uniform.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'uniform': scipy.stats.uniform is not in Sagebrush yet (to find what is: sagebrush --search uniform --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "stats-uniform-shift-scale",
-        "warnings": []
-      }
-    },
-    "stats-gamma-frozen": {
-      "reason": "Missing scipy.stats.gamma.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'gamma': scipy.stats.gamma is not in Sagebrush yet (to find what is: sagebrush --search gamma --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "stats-gamma-frozen",
-        "warnings": []
-      }
-    },
-    "stats-hypergeom-quantiles": {
-      "reason": "Missing scipy.stats.hypergeom.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'hypergeom': scipy.stats.hypergeom is not in Sagebrush yet (to find what is: sagebrush --search hypergeom --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "stats-hypergeom-quantiles",
         "warnings": []
       }
     },

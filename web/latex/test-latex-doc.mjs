@@ -131,7 +131,7 @@ try {
 } finally {
   chrome.kill(); server.kill();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(tmp, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); rmSync(tmp, { recursive: true, force: true });
 }
 if (fails.length) { console.log(`FAIL: ${fails.length} of ${checks}: ${fails.join("; ")}`); process.exit(1); }
 console.log(`ok: the LaTeX editor's read-only documents, ${checks} checks`);

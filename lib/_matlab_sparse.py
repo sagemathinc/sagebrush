@@ -300,20 +300,27 @@ def blocks(S):
     K = 5 if max(int(np.max(rows)), int(np.max(cols))) < 1000 else 11
     vals = S.pr
     body = []
-    if vals.dtype.kind == "b":
+    # (under format longG and the others but short and long, each value by itself, as a column of them shows it)
+    M = vals.reshape((-1, 1))
+    alt = _m._alt_blocks(M, M, class_(S), nz == 1, nz, 1) if vals.dtype.kind in "fc" else None
+    if alt is not None:
+        shown = [x for b in alt for x in b.split("\n")]
+        w = max(len(x) for x in shown)
+        texts = [x.strip() for x in shown]
+    elif vals.dtype.kind == "b":
         texts, w = ["1"] * nz, 4
     elif vals.dtype.kind == "c":
-        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1)
+        f, scale = _m._fmt_complex_parts(vals.reshape((-1, 1)), nz == 1, vals.dtype == np.complex64)
         parts = [(f(z.real + 0.0), "-" if z.imag < 0 else "+", f(abs(z.imag)) if z.imag == z.imag else "NaN")
                  for z in (complex(x) for x in vals)]
-        wr = max(9 if _m._format["num"] != "long" else 19, max(len(p[0]) for p in parts) + 2)
-        wi = max(max(len(p[2]) for p in parts), len(f(1.0)) + 1)
+        wr = max(9 if _m._format["num"] != "long" else 11 if vals.dtype == np.complex64 else 19, max(len(p[0]) for p in parts) + 2)
+        wi = max(max(len(p[2]) for p in parts), len(f(1.0)) + ("e" not in f(1.0)))
         texts = ["%s %s%si" % (p[0].rjust(wr), p[1], p[2].rjust(wi)) for p in parts]
         w = wr + wi + 3 - (_m._format["num"] == "long")
         if scale:
             body.append(("%s *" % scale).rjust(12))
     else:
-        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long")
+        nf = _m._NumFmt(vals.reshape((-1, 1)), nz == 1, _m._format["num"] == "long", vals.dtype == np.float32)
         texts = [nf.fmt(float(x)) for x in vals]
         w = nf.width
         longest = max(len(t) for t in texts)
@@ -499,7 +506,7 @@ def assign(S, args, v):
     allv = np.concatenate([ov, new])
     r = make(m, n, keys % m if m else keys, keys // m if m else keys, allv, combine="last")
     r = _cast(r, cls) if cls != "logical" else r
-    r.cap = max(S.cap, nnz(r))  # (spalloc's reservation lasts)
+    r.cap = max(nzmax(S), nnz(r))  # (the storage lasts: an element set to zero does not release it)
     return r
 
 
@@ -550,7 +557,15 @@ def cat(vals, dim):
     parts = [v for v in vals if _m._numel(v) != 0]
     if not parts:
         v = next(v for v in vals if type(v) is Sparse)
-        return v
+        dims = [_m._dims(x) for x in vals if tuple(_m._dims(x)) != (0, 0)]
+        if not dims:
+            return v
+        # (their sizes joined; of sizes that do not fit, 0-by-0)
+        m, n = (0, 0) if not _m._empties_fit(vals, dim) else (sum(d[0] for d in dims), dims[0][1]) if dim == 1 else \
+            (dims[0][0], sum(d[1] for d in dims))
+        none = np.zeros(0, dtype=np.int64)
+        r = make(m, n, none, none, np.zeros(0, dtype=bool if cls == "logical" else np.float64))
+        return _cast(r, cls) if cls != "logical" else r
     mats = [_as_sparse(v) for v in parts]
     for A in mats[1:]:
         if (dim == 2 and A.m != mats[0].m) or (dim == 1 and A.n != mats[0].n):
@@ -668,6 +683,39 @@ def _union(A, B):
     if kb.size:
         vb[np.searchsorted(keys, kb)] = _fvals(B)
     return keys, va, vb
+
+
+def _spread(s, like):
+    """a sparse scalar at every element of a matrix of like's size"""
+    if not s.pr.size:
+        return zeros(like.m, like.n, s)
+    with _m._made((like.m, like.n), 16):
+        return from_full(np.full((like.n, like.m), s.pr[0]))
+
+
+def complex_parts(A, B=None):
+    """complex(A) and complex(A, B) of sparse matrices: sparse, and stored complex even with no imaginary part"""
+    if B is None:
+        S = make(A.m, A.n, A.ir, np.repeat(np.arange(A.n, dtype=np.int64), np.diff(A.jc)), _fvals(A).astype(np.complex128))
+        single = class_(A) == "single"
+    else:
+        # (asked of the parts as given: complex storage counts, whatever the imaginary parts are)
+        if A.pr.dtype.kind == "c" or B.pr.dtype.kind == "c":
+            raise _m._err("complex: the real and imaginary parts must both be real when two are given.")
+        if A.m * A.n == 1 and B.m * B.n != 1:
+            A = _spread(A, B)
+        elif B.m * B.n == 1 and A.m * A.n != 1:
+            B = _spread(B, A)
+        if (A.m, A.n) != (B.m, B.n):
+            raise _m._err("complex: sparse real and imaginary parts must have the same size.", "MATLAB:sizeDimensionsMustMatch")
+        keys, re_, im = _union(A, B)
+        S = make(A.m, A.n, keys % A.m if A.m else keys, keys // A.m if A.m else keys, _m._cplx(re_, im))
+        single = "single" in (class_(A), class_(B))
+    if S.pr.dtype.kind != "c":
+        S.pr = S.pr.astype(np.complex128)
+    if single:
+        S.pr = S.pr.astype(np.complex64)
+    return S
 
 
 def _from_keys(m, n, keys, vals, cls):
@@ -1129,6 +1177,9 @@ def _anyall_b(is_all):
                     if islogical(x):
                         return x
                     return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
+                if not args and x.m == x.n == 0:
+                    # (any's and all's pages: a scalar for a 0-by-0 matrix)
+                    d = "all"
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g
@@ -2570,17 +2621,14 @@ def sparse_(nargout, *args):
     n = len(args)
     if n == 1:
         return from_full(args[0])
-    typename = _m._text(args[2]) if n == 3 and _m._istext(args[2]) else None
-    if n == 2 or typename is not None:
+    args, cls = _typename(args)
+    if len(args) == 2:
         # (sparse(m, n) and sparse(m, n, typename): all zero)
-        if typename not in (None, "double", "single", "logical"):
-            raise _err("sparse: the data type must be \"double\", \"single\" or \"logical\".")
-        m, nn = _int(_scalar_arg(args[0], "Sparse matrix sizes"), "Sparse matrix sizes"), _int(_scalar_arg(args[1], "Sparse matrix sizes"), "Sparse matrix sizes")
+        m, nn = (_int(_scalar_arg(a, "Sparse matrix sizes"), "Sparse matrix sizes") for a in args)
         _size_limit(m, nn)
-        S = zeros(m, nn)
-        if typename == "logical" or typename == "single":
-            S.pr = S.pr.astype(bool if typename == "logical" else np.float32)
-        return S
+        return _zeros_of(m, nn, cls)
+    if len(args) < n:
+        raise _err("sparse takes a class name only after two sizes: sparse(m, n, typename).")
     if n not in (3, 5, 6):
         raise _err("Too many input arguments." if n > 6 else "Not enough input arguments.")
     if _m.class_(args[0]) != _m.class_(args[1]):
@@ -2659,14 +2707,34 @@ def _size_args(args, name):
     return _int(args[0], "Size inputs", True), _int(args[1], "Size inputs", True)
 
 
+def _typename(args):
+    """the arguments without a trailing class name, and that class ("double" when there is none)"""
+    if not args or not _m._istext(args[-1]):
+        return args, "double"
+    cls = _m._text(args[-1])
+    if cls not in ("double", "single", "logical"):
+        raise _err('sparse: the data type must be "double", "single" or "logical".')
+    return args[:-1], cls
+
+
+_DTYPES = {"double": np.float64, "single": np.float32, "logical": bool}
+
+
+def _zeros_of(m, n, cls):
+    return _new(m, n, np.zeros(n + 1, dtype=_I), np.zeros(0, dtype=_I), np.zeros(0, dtype=_DTYPES[cls]))
+
+
 def speye_(nargout, *args):
+    args, cls = _typename(args)
+    if len(args) > 2:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     m, n = _size_args(args, "speye")
     k = np.arange(min(m, n), dtype=_I)
-    return make(m, n, k, k, np.ones(k.size))
+    return make(m, n, k, k, np.ones(k.size, dtype=_DTYPES[cls]))
 
 
-def spalloc_(nargout, m, n, nzmax=None):
-    S = zeros(_int(m), _int(n))
+def spalloc_(nargout, m, n, nzmax=None, typename=None):
+    S = _zeros_of(_int(m), _int(n), "double" if typename is None else _typename([typename])[1])
     if nzmax is not None:
         S.cap = _int(nzmax, "nzmax")
     return S
@@ -2788,13 +2856,15 @@ _NATIVE = {
 # built-ins that take a sparse matrix as it is: they ask only its size and
 # class, or pass it on
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
-isnumeric isfloat islogical isinteger ischar iscell isstruct isstring iscellstr isobject is_function_handle
-disp display feval struct cell deal isfield whos exist clear jsonencode
+isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell isstruct isstring iscellstr isobject is_function_handle
+disp display feval struct cell deal isfield whos exist clear jsonencode anynan allfinite typecast
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
+# (complex of sparse parts is sparse; the two validators ask whether the value is)
+_PASS |= {"complex", "mustBeNonsparse", "mustBeSparse"}
 
 
 def _has_sparse(args):

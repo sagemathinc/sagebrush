@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): the connection to the agent, and the pairing.
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { Kept } from "../../workspace/agent-pair";
-import { mountAgentPairing, RELEASED, type RestoreState } from "../../workspace/agent-ui";
+import { mountAgentPairing, PAGE_LEFT, RELEASED, type RestoreState } from "../../workspace/agent-ui";
 import { runVerbsFor } from "../../workspace/run-holder";
 import * as gitBranches from "../../workspace/git-branch";
 import type { Workspace } from "../../workspace/api";
@@ -14,9 +14,10 @@ import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
 import { renderComposer } from "./render";
+import { over } from "./left";
 import { cards, current, live, session } from "./session";
 import { hooks } from "./hooks";
-import { chatHereSection, connectedHere, delegateTasks, editor, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
+import { chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -27,7 +28,7 @@ const marked = (t: Thread) => session.marked(t);
 // (another Agents tab of this browser has the agent, as it answers "live": this one isn't the demo meanwhile, #1688)
 export let otherTabLive = false;
 export const mayDemo = (t: Thread) => !marked(t) && !connectedHere && !otherTabLive;
-export const inert = (t: Thread) => !live() && !mayDemo(t);
+export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
 type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
 const connText = (b: ConnBar) => b.text ?? (b.kind === "runner" ? "" : CONN[b.kind]);
@@ -35,6 +36,8 @@ const connText = (b: ConnBar) => b.text ?? (b.kind === "runner" ? "" : CONN[b.ki
 export const NOT_SENT = {
   full: (agent: string) => `Too many messages are waiting to go to ${agent}. Send this one again in a moment.`,
   over: "This message is over this connection's limit of about 4 MB, so it wasn't sent.",
+  // (an agent on this computer: MAX_FRAME_BYTES)
+  overDirect: "This message is over this connection's limit of about 12 MB, so it wasn't sent.",
 };
 export const RUNNER = {
   connecting: (computer: string) => `Connecting to ${computer}…`,
@@ -82,6 +85,7 @@ let rememberedGrant: Kept["grant"] | null = null;
 export let agentUi: ReturnType<typeof mountAgentPairing> | null = null;
 
 export function setConn(b: ConnBar | null) {
+  if (over) return; // (its page left: its connection ended with it, and nothing of that is a loss to say)
   connBar = b;
   connShown = !!b;
   renderConn();
@@ -263,6 +267,8 @@ export function mountPairing(ws: Workspace) {
       offAgent = p.onNotification((m, params) => { if (pairing === p) session.onAgent(m, params, p); });
       let granted = false;
       p.onChange(() => {
+        // (this document went into the back/forward cache: no loss is said or kept; its return loads afresh)
+        if (p.closeReason === PAGE_LEFT) return renderHeader();
         cards.refresh(); // (a pairing that closed or changed child: Allows waiting for a digest for it go)
         if (p.link && p.state !== "connecting") setConnectingTo(null);
         if (p.link && p.state === "closed" && pairing === p && p.closeReason !== "not allowed") {
@@ -282,6 +288,8 @@ export function mountPairing(ws: Workspace) {
             editor.focus();
           }
         }
+        // (its agent may have started again behind a runner's connection: its new run is asked, though nothing came yet)
+        if (p.state === "granted" && pairing === p) session.follow();
         if (p.state === "closed" && !granted && p.closeReason === "not allowed" && connectFrom?.checkVisibility()) {
           connectFrom.focus();
           connectFrom = null;

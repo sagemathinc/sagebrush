@@ -44,10 +44,10 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   // (while C runs, B still waits: C's turn isn't B's. And without the turn's word, one still queued here hasn't gone out)
   const mid = [user("b", "B", { mode: "queued" }), user("c", "C")];
   check(JSON.stringify(shape(M.readerItems(thread([...mid, turn("tC", ["to C"], { answers: "c" })])))) === JSON.stringify(["b", "c+tC"]) && JSON.stringify(shape(M.readerItems(thread([...mid, turn("tC", ["to C"])])))) === JSON.stringify(["b", "c+tC"]), "…the queued one waits meanwhile", shape(M.readerItems(thread([...mid, turn("tC", ["to C"])]))));
-  // (an unmarked turn never takes a message another turn answers; one answered twice (tried again) is one item; a mark
-  //  naming a message not in this chat is as none)
-  const odd = thread([user("a", "A"), done("t0", ["on my own"], 101), done("t1", ["failed"], 102, { answers: "a" }), done("t2", ["to A"], 103, { answers: "a" }), user("b", "B"), done("t3", ["to B"], 110, { answers: "gone" })]);
-  check(JSON.stringify(shape(M.readerItems(odd))) === JSON.stringify(["a+t1+t2", "t0", "b+t3"]), "…a message is only its own turns'", shape(M.readerItems(odd)));
+  // (an unmarked turn never takes a message another turn answers; one answered twice (tried again) is one item; one
+  //  that names a message not in this chat, or says none (""), is by itself: never a guess)
+  const odd = thread([user("a", "A"), done("t0", ["on my own"], 101), done("t1", ["failed"], 102, { answers: "a" }), done("t2", ["to A"], 103, { answers: "a" }), user("b", "B"), done("t3", ["to another"], 110, { answers: "gone" }), done("t4", ["on my own"], 120, { answers: "" })]);
+  check(JSON.stringify(shape(M.readerItems(odd))) === JSON.stringify(["a+t1+t2", "t0", "b", "t3", "t4"]), "…a message is only its own turns'", shape(M.readerItems(odd)));
 }
 {
   // (a steer: inside the turn it went into; one still on its way: with the running turn)
@@ -98,6 +98,14 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   t.entries.push(user("d", "four", { time: 400 }));
   items = M.readerItems(t);
   check(!M.isRead(items[3], st) && M.itemState(items[3]) === "waiting", "a new message: a new unread item, waiting for its turn");
+  {
+    // (one that couldn't go waits for no turn: it is the person's to send again)
+    const e = items[3].start, mode = e.mode;
+    Object.assign(e, { mode: "queued", unsent: true });
+    const its = M.readerItems(t);
+    check(M.itemState(its[3]) === "unsent", "a message that wasn't sent says so, never that it waits", M.itemState(its[3]));
+    e.mode = mode; delete e.unsent;
+  }
   st = M.markRead(items, items[3], st);
   t.entries.push(done("t4", ["r4"], 401));
   items = M.readerItems(t);
@@ -189,8 +197,8 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(two.length === 2 && M.itemMeta(two[1]).subject === "second", "each item its own turns' subject");
 }
 {
-  // (events.ts applying turn_meta, where it does (the open models' slice adds the event): the last call wins, never on a
-  //  finished turn, never on a turn the chat lacks)
+  // (events.ts applying turn_meta (the event the open models' slice added): the last call wins, never on a finished
+  //  turn, never on a turn the chat lacks)
   const E = await import("./events.ts");
   const th = thread([]);
   let seq = 0;
@@ -200,16 +208,14 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   ev("t1", { type: "turn_meta", subject: "Looking at the build" });
   ev("t1", { type: "turn_meta", subject: "Fixed the build", priority: "high" });
   const t1 = th.entries.find((e) => e.kind === "turn");
-  if (typeof E.withTurnMeta !== "function") console.log("skip: events.ts doesn't apply turn_meta yet (the open models' slice adds it); the Turns view reads a turn's meta when it does");
-  else {
-    check(JSON.stringify(t1.meta) === JSON.stringify({ subject: "Fixed the build", priority: "high" }) && M.itemPriority(M.readerItems(th)[0]) === "high", "turn_meta applied: the item's subject and priority");
-    ev("t1", { type: "turn_finished", outcome: "completed" });
-    ev("t1", { type: "turn_meta", subject: "relabelled after the end", priority: "low" });
-    check(t1.meta.subject === "Fixed the build", "a finished turn can't be relabelled");
-    const n = th.entries.length;
-    ev("t-unknown", { type: "turn_meta", subject: "spoofed" });
-    check(th.entries.length === n, "a turn_meta for no turn here: nothing made");
-  }
+  check(typeof E.withTurnMeta === "function", "events.ts applies turn_meta");
+  check(JSON.stringify(t1.meta) === JSON.stringify({ subject: "Fixed the build", priority: "high" }) && M.itemPriority(M.readerItems(th)[0]) === "high", "turn_meta applied: the item's subject and priority");
+  ev("t1", { type: "turn_finished", outcome: "completed" });
+  ev("t1", { type: "turn_meta", subject: "relabelled after the end", priority: "low" });
+  check(t1.meta.subject === "Fixed the build", "a finished turn can't be relabelled");
+  const n = th.entries.length;
+  ev("t-unknown", { type: "turn_meta", subject: "spoofed" });
+  check(th.entries.length === n, "a turn_meta for no turn here: nothing made");
 }
 {
   // (the defaults by origin)

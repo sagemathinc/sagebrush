@@ -71,8 +71,8 @@ try {
   check(r?.plainFalse && r.plainFalse.inline === 1 && r.plainFalse.hosts === 0 && J(r.plainFalse.md) === J({ "sagebrush.host": false, tags: ["review"] }), "an unmarked cell's output with a \"sagebrush.host\" key of its own: drawn as before, its metadata as it came", r?.plainFalse);
   check(r?.marked && r.marked.inline === 0 && r.marked.hosts === 1 && !r.marked.mark && J(r.marked.md) === J({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }) && J(r.marked.cellMd) === J({ sagebrush: { hostOutputs: true }, tags: ["c"] }), "a cell a remote kernel ran (its metadata marked): isolated with this browser's interpreter; its outputs' and its own metadata saved as they came", r?.marked);
   check(r?.notTrue && r.notTrue.inline === 1 && r.notTrue.hosts === 0, "only exactly true marks a cell", r?.notTrue);
-  // (a synced copy's metadata and outputs merge separately; the mark goes with the kept outputs)
-  check(r?.tagOnly && r.tagOnly.hosts === 1 && r.tagOnly.inline === 0 && r.tagOnly.cellMd?.sagebrush?.hostOutputs === true && J(r.tagOnly.cellMd?.tags) === J(["x"]), "a synced copy that changes only a tag keeps the host mark with the outputs it marks: still isolated", r?.tagOnly);
+  // (a replacement brings its mark, or none; a synced copy's metadata and outputs merge separately, the mark with the kept outputs)
+  check(r?.tagOnly && r.tagOnly.hosts === 0 && r.tagOnly.inline === 1 && J(r.tagOnly.cellMd) === J({ tags: ["x"] }), "a replacement with the same outputs that names the metadata without the host mark: drawn unmarked, as it opens next", r?.tagOnly);
   check(r?.remoteOuts && r.remoteOuts.hosts === 1 && r.remoteOuts.inline === 0 && !r.remoteOuts.mark && r.remoteOuts.cellMd?.sagebrush?.hostOutputs === true, "a synced copy's host outputs taken over local ones bring their mark, drawn isolated at once", r?.remoteOuts);
   // (T1: a run on this browser's interpreter clears the mark)
   check(r?.localRun && r.localRun.inline === 1 && r.localRun.hosts === 0 && !(r.localRun.cellMd?.sagebrush?.hostOutputs) && J(r.localRun.cellMd?.tags) === J(["t"]), "a run on this browser's interpreter clears the cell's host mark, keeping its other metadata", r?.localRun);
@@ -83,6 +83,26 @@ try {
     check(v && v.now.before === false && v.now.tex && v.now.hosts === 0 && v.now.outs === 1 && !(v.now.cellMd?.sagebrush?.hostOutputs) && J(v.now.cellMd?.tags) === J(tags) && v.reopened.tex && !(v.reopened.cellMd?.sagebrush?.hostOutputs),
       `a collaborator's rerun with the same outputs, their mark cleared (${tags ? "a tag kept" : "no metadata left"}), received: the mark cleared here, the math drawn again typeset, also reopened`, v);
   }
+  check(J(r?.texts) === J(["KEEP\n", r?.html?.[1]["text/plain"] + "\n"]), "the text API reads an HTML output: as shown when its text form only names the object, else its text form", r?.texts);
+  const table = "\u03b1\t\u03b2\n\u03a9 1\t\u2713 2\n";
+  check(J(r?.htmlText) === J([table, table, table, table, table, table, "<b> object>\n"]), "...HTML with no text form: its text as shown, a table's rows as lines", r?.htmlText);
+  // (at most 10,000 characters of a cell's HTML outputs, then what was left out; the notebook itself keeps everything)
+  const lt = r?.longText ?? {}, all = Array.from({ length: 5000 }, (_, i) => `row ${i}`).join("\n") + "\n";
+  for (const k of ["plain", "shown"]) {
+    const [t, full] = lt[k] ?? ["", ""], [head, tail] = t.split(/\n\[\.\.\. \d+ of \d+ characters left out: print the part you need \.\.\.\]\n/), n = +t.match(/\[\.\.\. (\d+) of/)?.[1];
+    check(t.length > 9000 && t.length < 10200 && all.startsWith(head + "\n") && all.endsWith("\n" + tail) && head.length + tail.length - 1 + n === all.length - 1 && full === all, `a large table's text (${k}) is its first and last lines and how much was left out`, [t.length, head?.slice(-30), tail?.slice(0, 30), n]);
+  }
+  check((lt.many?.[0] ?? "").length < 10200 && lt.many?.[0].startsWith("0:x") && lt.many?.[0].endsWith("x\n[... 20 more HTML outputs left out ...]\n"), "...one limit for all of a cell's HTML outputs", lt.many?.[0].slice(-80));
+  check(lt.line?.[0].isWellFormed() && [...lt.line[0]].length < 10200 && [...lt.line[0]].length > 9990 && lt.line[0].includes(" of 12002 characters left out") && lt.line?.[0].endsWith("b\n") && lt.exact?.[0] === "y".repeat(10000) + "\n", "...a long line is cut between characters, and a text of exactly the limit is whole", [lt.line?.[0].length, lt.exact?.[0].length]);
+  check(lt.emoji?.[0] === "\u{1f600}".repeat(10000) + "\n", "...an emoji is one character", lt.emoji?.[0].slice(-80));
+  check(r?.hidden?.[0].startsWith(table) && r.hidden[0].endsWith("A\nB\n") && !r.hidden[0].includes("omitted") && r.hidden[1] === r.hidden[0] && r.hidden[2] === r.hidden[0], "...the same text while the output is hidden or out of the page", r?.hidden);
+  const hl = r?.hostLong ?? {};
+  check(hl.plain?.hosts === 1 && hl.plain.text === lt.plain?.[0] && hl.plain.full === all && hl.plain.saved, "a remote kernel's HTML output: the same limit for its text, the notebook keeping all of it", [hl.plain?.hosts, hl.plain?.text.length, hl.plain?.full.length, hl.plain?.saved]);
+  check(hl.many?.hosts === 30 && hl.many.text === lt.many?.[0], "...one limit for all of the cell's", hl.many?.text.slice(-80));
+  check(hl.short?.text === "one\ntwo\n[output from a remote kernel]\n", "...a short one whole, one with no text form named", hl.short);
+  check(hl.fallback?.text === "m".repeat(12000) + "\nEND\n", "...Markdown drawn for HTML that shows nothing: whole, and none of the limit taken", hl.fallback?.text.slice(-160));
+  check(hl.list?.[0] === 1 && hl.list[1] === "x".repeat(5000) + "\n[... 2000 of 12000 characters left out: print the part you need ...]\n" + "y".repeat(5000) + "\n" && J(hl.listMarkdown) === J([1, "a\nb\n"]), "...a text sent as a list of lines: joined, in the same limit", [hl.list?.[0], hl.list?.[1].slice(4990, 5080), hl.listMarkdown]);
+  check(hl.markdown?.hosts === 1 && hl.markdown.text === "m".repeat(12000) + "\n", "...its Markdown whole, as this page's is", [hl.markdown?.hosts, hl.markdown?.text.length]);
   check(r?.mathText === "\\frac{1}{2}\n", "the text API reads a host's math output with no text/plain as its TeX (#3601)", r?.mathText);
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
     "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });
@@ -103,7 +123,7 @@ try {
   server?.stop(true);
   await sleep(100);
   rmSync(site, { recursive: true, force: true });
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

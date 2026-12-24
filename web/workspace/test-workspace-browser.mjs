@@ -702,7 +702,7 @@ try {
     let n = 0, enter, open;
     const entered = new Promise((r) => (enter = r));
     window.__gateG = new Promise((r) => (window.__openG = r));
-    await nb.attach({ load: () => real.load(), save: async (d) => { if (++n === 1) { enter(); await __gateG; } return real.save(d); }, subscribe: (f) => real.subscribe(f) });
+    await nb.attach({ id: real.id, load: () => real.load(), save: async (d) => { if (++n === 1) { enter(); await __gateG; } return real.save(d); }, subscribe: (f) => real.subscribe(f) });
     await new Promise((r) => setTimeout(r, 0));
     nb.setInput(nb.cells()[0], "G held first"); nb.flush();
     await entered;
@@ -712,8 +712,8 @@ try {
   })()`);
   await ev5(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const tx = r.result.transaction("notebooks", "readwrite"), st = tx.objectStore("notebooks"), q = st.get(${JSON.stringify(gIds.g)}); q.onsuccess = () => st.put({ ...q.result, cells: [{ id: "g", code: "G remote concurrent" }], rev: q.result.rev + 1 }); tx.oncomplete = () => { r.result.close(); ok(1); }; }; })`);
   const gBefore = await ev(nbCount);
-  const gWait = await ev(`(async () => { __openG(); let error = null; try { await sagebrush.notebook.saved(); } catch (e) { error = String(e?.message ?? e); } return { error, ws: !!window.sagebrush.workspace, said: document.querySelector("#saved")?.textContent ?? "" }; })()`);
-  check(!/files are busy/.test(gWait.error ?? "") || /not saved: your files are busy/.test(gWait.said), "…a save given up as busy is said in the notebook's status: " + JSON.stringify(gWait.said));
+  const gWait = await ev(`(async () => { __openG(); let error = null; try { await sagebrush.notebook.saved(); } catch (e) { error = String(e?.message ?? e); } return { error, ws: !!window.sagebrush.workspace, said: document.querySelector("#unsaved")?.textContent ?? "" }; })()`);
+  check(!/files are busy/.test(gWait.error ?? "") || /not saved: G held, a notebook you left: your files are busy/.test(gWait.said), "…a save given up as busy is said on the page, naming its notebook: " + JSON.stringify(gWait.said));
   const gAfter = await ev(nbCount);
   check(/isn't open yet|files are busy/.test(gWait.error ?? "") && !gWait.ws && gAfter === gBefore, "the workspace not open yet: G's copy isn't kept unlisted, and saved() says why: " + JSON.stringify({ ...gWait, gBefore, gAfter }));
   // (the lock let go: saves wait for it as long as ever, behind the workspace's own opening)

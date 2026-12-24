@@ -169,6 +169,15 @@ const sig = () => new AbortController().signal;
 }
 
 {
+  // (a file it saved that never gets an answer: Stop lets the run go in a few seconds, said so, and the next one runs)
+  const ac = new AbortController(), F = { ...folder("/Agents/c 1"), save: () => { setTimeout(() => ac.abort(), 20); return new Promise(() => {}); } };
+  const t0 = Date.now(), r = await Promise.race([runPython(F, 'write("held.txt", "x")', ac.signal), sleep(4500).then(() => null)]);
+  ok(r?.isError && /not saved: .*held\.txt \(stopped before it answered: it may still be saved\)/.test(r.text), "a save that never answers, then Stop: the run ends, its file said not known to be saved", { r, ms: Date.now() - t0 });
+  const next = await Promise.race([runPython(folder("/Agents/c 1"), 'print("after")', sig()), sleep(4000).then(() => null)]);
+  ok(/^after/.test(next?.text ?? ""), "…and the next run isn't held", next);
+}
+
+{
   // (the interpreter still starting: Stop and its own limit end the run at once, nothing asked of it runs, and the next
   //  run isn't held)
   class Slow extends PyWorker { static ms = 0; run(m) { if (m.sage && m.code === "pass") { if (Slow.ms !== Infinity) setTimeout(() => super.run(m), Slow.ms); } else super.run(m); } }
@@ -215,7 +224,7 @@ const sig = () => new AbortController().signal;
   const by = { python: await inLang({}), sage: await inLang(kernel("sagemath", "sage")), magma: await inLang(kernel("magma", "magma")), matlab: await inLang(kernel("matlab", "matlab")), r: await inLang(kernel("ir", "R")) };
   ok(Object.entries(by).every(([k, x]) => x.modes === k && x.ran), "notebook_check runs a notebook's cells in its own language (Python, Sage, Magma, MATLAB, R), and loads no other", by);
   const std = await inLang({ ...kernel("python3", "python"), sagebrush: { mode: "cpython" } });
-  ok(!std.ran && /code cells aren't run here/.test(std.text), "a notebook of a runtime that isn't Sagebrush's (standard Python): its cells not run here, said", std);
+  ok(!std.ran && /code cells NOT run: the notebook is set to standard Python/.test(std.text), "a notebook of a runtime that isn't Sagebrush's (standard Python): its cells not run here, said", std);
   setPythonWorker(() => new PyWorker());
 }
 

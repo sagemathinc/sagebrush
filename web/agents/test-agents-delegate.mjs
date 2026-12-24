@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=30 runner=bun chrome
+// ci: web-runner-sync.1 order=30 runner=bun chrome
 // ci: web-artifacts.2 order=20 runner=bun chrome env=AGENTS_LATEX=1
 // Delegate on the Agents page (Pair and Delegate plan, UI-3), end to end in headless Chromium: the built page
 // (SAGEBRUSH_AGENTS=1), served by web/serve.py, paired as a person pairs it (a ?pair= link, Connect, the grant dialog)

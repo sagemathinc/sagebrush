@@ -32,6 +32,7 @@
 mod dash;
 mod font;
 mod mem;
+mod near;
 mod pngio;
 mod svg;
 #[cfg(target_arch = "wasm32")]
