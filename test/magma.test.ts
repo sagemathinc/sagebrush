@@ -2232,12 +2232,18 @@ test("BaseRing, CoefficientRing, CyclotomicField and a number field's Basis, as 
     [P + "M<w>:=CyclotomicField(7); [z, w];", "a collection of a cyclotomic field's elements and another cyclotomic field's element is not supported yet"],
     [P + "M<w>:=CyclotomicField(7); z eq w;", "of a cyclotomic field's element and an element of another cyclotomic field is not supported yet"],
     ["Basis(MaximalOrder(QuadraticField(5)));", "Basis of a RngQuad is not supported yet"],
-    ["ClassNumber(CyclotomicField(17));", "the class group or units of a cyclotomic field of degree more than 12 are not supported yet"],
+    // (of degree more than 12, answered only by the theorem below: h = 3 for
+    // 23 and 52, 2 for 39, and the units need the search)
+    ...["ClassNumber(CyclotomicField(23));", "ClassNumber(CyclotomicField(39));", "ClassNumber(CyclotomicField(52));", "ClassGroup(CyclotomicField(23));", "UnitGroup(CyclotomicField(17));", "Regulator(CyclotomicField(17));"].map((e): [string, string] =>
+      [e, "the class group or units of a cyclotomic field of degree more than 12 are not supported yet"]),
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end ") && !/Traceback|TypeError|ZeroDivision/.test(o), e + " => " + o);
   }
+  // (class number 1 by Masley and Montgomery's theorem, without a search:
+  // orders 17, 19 and 60, of degree 16, 18 and 16, and the largest, 84, of degree 24)
+  assert.equal(run("[ClassNumber(CyclotomicField(n)) : n in [17, 19, 60, 84]]; #ClassGroup(CyclotomicField(17));"), "[ 1, 1, 1, 1 ]\n1\nend\n");
 });
 
 test("a collection over a number field coerces its items as Magma's, declared or inferred, another cyclotomic field's where its field embeds (CORR-E65-1, CORR-E65-2)", () => {
