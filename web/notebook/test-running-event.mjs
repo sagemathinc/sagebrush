@@ -75,6 +75,12 @@ try {
   for (const when of ["timed", "left"]) check(J(m.imported?.[when]) === J(["imported", ["a", 1], null]), `a file's own metadata.sagebrush, saved during a run (${when}): as it was`, m.imported);
   check(text(m.adopt?.saved) === "half\nwhole\n" && !m.adopt.saved.metadata && m.adopt.out === "half\nwhole\n" && m.adopt.n === "[3]", "a finished version put in place of half an output: only that", m.adopt);
   check(/line/.test(m.callback?.shows) && m.callback.mid.cells[1].code === "typed" && J(m.callback.mid.cells[0].outputs) === J(m.callback.was.outputs) && /line\nline/.test(text(m.callback.last.cells[0])), "an interact's callback that prints: saved meanwhile without its half, and whole at its end", m.callback);
+  for (const kind of ["many", "manyReactive"]) {
+    const v = m[kind], cut = v?.mid?.at(-1), news = (d) => d.cells.slice(0, 30).filter((c) => text(c) === printed(2)).length;
+    check(v?.running > 5 && cut?.cells[30].code === "typed" && news(cut) >= 3 && v.mid.length <= 4, `${kind}: short cells run one after another, a text typed after the first: 2.6 s later saved, with the results there were, in a few saves`, { running: v?.running, saves: v?.mid?.map((d) => [d.cells[30].code, news(d)]), error: v?.error });
+    check(v?.last?.cells.slice(0, 30).every((c) => text(c) === printed(2)), `...and all of them at the end (${kind})`, v?.last?.cells.map((c) => c.n));
+  }
+  for (const kind of ["clear", "clearAll"]) check(m[kind]?.running && m[kind].mid.length === 1 && isOld(m[kind].mid[0].cells[0]) && !text(m[kind].mid[0].cells[1]) && !m[kind].mid[0].cells[1].n, `a cell's output cleared while another runs (${kind}): saved after the usual delay`, m[kind]);
   for (const what of ["wait", "print"]) {
     const v = m[what];
     check(v?.before === 0 && /^running… \d/.test(v.clock) && v.mid.length === 1 && v.mid[0].cells[1].code === "typed" && isOld(v.mid[0].cells[0]), `typed while another cell runs (${what}): saved once, with the result that cell had; the run itself saves nothing, however much it prints`, v);

@@ -45,6 +45,33 @@ async function savedMeanwhile() {
     return { nb, st, saves, sent, k, type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
   };
   const old = { outputs: stream("kept\n"), n: "3" };
+  const many = async (reactive) => {
+    const o = await open([...Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, code: "print 200", ...old })), { id: "t", type: "markdown", code: "text" }], { reactive });
+    const all = o.nb.runAll();
+    await sleep(300);
+    o.type(30, "typed");
+    await sleep(2600);
+    const mid = structuredClone(o.saves), running = o.nb.cells().filter((c) => /queued|running/.test(c.el.className)).length;
+    await all;
+    await sleep(700);
+    o.end();
+    return { mid, running, last: o.last() };
+  };
+  const clear = async (all) => {
+    const o = await open([{ id: "a", code: "wait 1800", ...old }, { id: "b", code: "wait 1", ...old }]);
+    const run = o.nb.run(o.nb.cells()[0]);
+    await sleep(300);
+    if (all) o.nb.clearOutputs();
+    else {
+      o.nb.cells()[1].el.querySelector('[data-a="menu"]').click();
+      [...document.querySelectorAll('[data-m="clear"]')].find((b) => !b.closest("[hidden]")).click();
+    }
+    await sleep(1000);
+    const mid = structuredClone(o.saves), running = /running/.test(o.nb.cells()[0].el.className);
+    await run;
+    o.end();
+    return { mid, running };
+  };
   const cases = {
     // Run all: the first cell ends, the second runs, the third waits
     async runAll() {
@@ -57,6 +84,12 @@ async function savedMeanwhile() {
       o.end();
       return { mid, running, saves: o.saves.length, last: o.last() };
     },
+    // Run all with many short cells, one ending each 200 ms, and a text typed after the first: what is saved 2.6 s later
+    many: () => many(false),
+    manyReactive: () => many(true),
+    // Clear output (the cell's menu, or for all of them) on a cell at rest while another runs
+    clear: () => clear(false),
+    clearAll: () => clear(true),
     // the page left while the second runs
     async leave() {
       const o = await open([{ id: "a", code: "print 100", ...old }, { id: "b", code: "print 1500", ...old }, { id: "c", code: "print 200", ...old }]);

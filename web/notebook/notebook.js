@@ -2975,6 +2975,7 @@ export function createNotebook(root, opts = {}) {
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
     for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; clearTiming(c); setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
+    schedule(); // (the person's, while a cell runs too)
   }
 
   function autosize(ta) {
@@ -3962,7 +3963,7 @@ export function createNotebook(root, opts = {}) {
       case "down": move(cell, 1); return cell.menuBtn.focus();
       case "type": setType(cell, cell.type === "markdown" ? "code" : "markdown"); schedule(); return focusInput(cell);
       case "split": return split(cell);
-      case "clear": if (cell.type === "markdown") return focusInput(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; setPrompt(cell, "[ ]"); return cell.ta.focus();
+      case "clear": if (cell.type === "markdown") return focusInput(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; setPrompt(cell, "[ ]"); schedule(); return cell.ta.focus();
       case "delete": return remove(cell);
       case "manual": setManual(cell, !cell.metadata?.sagebrush?.manual); return cell.menuBtn.focus();
     }
@@ -4701,14 +4702,15 @@ export function createNotebook(root, opts = {}) {
     throw new Error("changed elsewhere each time it was saved");
   }
   cellsEl.addEventListener("input", schedule);
-  // (while a cell runs or waits to: a change in any cell's output, clock or count, or in one under way but for its text, is
+  // (while a cell runs or waits to: a change in any cell's output, clock, count or Run button (Stop until the cell ends,
+  //  which is seen here once it no longer counts as under way), or in one under way but for its text, is
   //  a run's own, however often it comes: a clock four times a second, a progress bar. What is typed waits for none of it.
   //  Every cell that ends is seen to by settle)
   const byRun = ({ target: t }) => {
     const el = t.nodeType === 1 ? t : t.parentElement;
     if (!el?.isConnected) return true;
     const c = el.closest(".cell");
-    return !!c && (!!el.closest(".out, .time") || !!c.cell?.n.contains(el) || (underRun(c.cell) && !el.closest(".ed")));
+    return !!c && (!!el.closest(".out, .time, .runb") || !!c.cell?.n.contains(el) || (underRun(c.cell) && !el.closest(".ed")));
   };
   const observer = new MutationObserver((rs) => { if (underWayHere() && rs.every(byRun)) dueAfterRun(); else schedule(); });
   observer.observe(cellsEl, { childList: true, subtree: true, characterData: true });
