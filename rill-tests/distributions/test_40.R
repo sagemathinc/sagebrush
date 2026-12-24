@@ -32,3 +32,6 @@ suppressWarnings(sprintf("%.13g", pexp(qexp(-800, 1e-310, log.p = TRUE), 1e-310,
 #-- d40-pexp-not-tiny
 # (2^-1022 and more, a rate of 0, and the other tail)
 sprintf("%.17g", pexp(2^-511, c(2^-511, 2^-510), log.p = TRUE)); pexp(5, 0, log.p = TRUE); pexp(1e-200, 1e-200, lower.tail = FALSE, log.p = TRUE); pexp(1e-200, 1e-200)
+#-- d40-qnorm-infinite-mean
+# (an infinite mean stays, whether or not sd z alone is past the doubles)
+suppressWarnings(qnorm(c(1e-5, 0.3, 0.99999), Inf, 1e308)); qnorm(c(1e-5, 0.99999), Inf, 1); suppressWarnings(qnorm(0.99999, -Inf, 1e308))

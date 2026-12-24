@@ -454,7 +454,7 @@ _CENTRE = [(-1) ** n / (2 ** n * math.factorial(n) * (2 * n + 1)) for n in range
 
 def _qnorm_log(p, lower):
     """The standard normal quantile of a probability given by its natural log, -Inf < p < 0: z with log P(Z <= z) = p, or
-    log P(Z > z) = p when not lower.  The largest error found against mpmath is 2.3 units in the last place, just below
+    log P(Z > z) = p when not lower.  The largest error found against mpmath is 2.4 units in the last place, just below
     z = 1; no proven bound."""
     # q = e^p - 1/2 = (e^(p + log 2) - 1) / 2 is near 0 where z is, and must be good relative to its own size: s + e = p + log 2,
     # s rounded and e what that took (as in _half_z_squared), and expm1(s + e) = expm1(s) + e exp(s).  Next to -log 2 the sum s

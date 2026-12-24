@@ -83,6 +83,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"-708.39641853226408\" \"-707.70327135170419\"\n[1] -Inf\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "d40-qnorm-infinite-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN Inf Inf\n[1] Inf Inf\n[1] NaN\n"
   }
  ],
  "file": "rill-tests/distributions/test_40.R",

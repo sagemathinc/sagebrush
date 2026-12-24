@@ -1959,6 +1959,11 @@
    "class": "r-inexact",
    "reason": "qexp(-800, 1e-310, log.p = TRUE) is 3.667875e-38 and its log probability -800; R's quantile there is NaN (design/rill.md section 14)",
    "sha256": "22d695b4ed9d6cc867730642e2cd9752c65d71eba6f78cc76115f8736cce2b04"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-infinite-mean": {
+   "class": "r-inexact",
+   "reason": "mean + sd * z with an infinite mean and a finite sd * z is the mean; R gives NaN where sd * z alone is past the doubles (design/rill.md section 14)",
+   "sha256": "052759925ef182e82280355207472a254f7b5c33ba65ee1716f8eccb176107a9"
   }
  },
  "format": 1
