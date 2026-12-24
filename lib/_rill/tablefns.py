@@ -319,9 +319,9 @@ def scaled_call(sess, f, args):
     """The call of a builtin with scale()'s value, a matrix with its centers and scales as attributes: most of R's
     functions drop them, arithmetic and t() keep them."""
     known = _known(sess, f)
-    if "[" in known and sum(name != "drop" for name, _ in args) <= 2 and all(
-            v is MISSING for name, v in args[1:] if name != "drop"):
-        # (x[]: x itself)
+    if "[" in known and sum(name == "drop" for name, _ in args[1:]) <= 1 and \
+            sum(name != "drop" for name, _ in args) <= 2 and all(v is MISSING for name, v in args[1:] if name != "drop"):
+        # (x[], x[, drop = FALSE]: x itself; a second drop = is a subscript: drop-forwarded-scaled)
         return (lambda sess, call, args: args[0][1]), args
     if known & {"[", "[["} or known & _UNSCALED:
         return f, [(name, unscaled(v)) for name, v in args]

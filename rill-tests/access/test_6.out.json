@@ -77,6 +77,84 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-forwarded-scaled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 0 0\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\n[1] 0\n     [,1]\n[1,]   -1\n[1] \"incorrect number of dimensions\"\n     [,1] [,2]\n[1,]   -1   -1\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n"
+  },
+  {
+   "id": "drop-forwarded-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \n[1,]\n[2,]\n[3,]\n    \n[1,]\n[2,]\n[3,]\ninteger(0)\ninteger(0)\n    \n[1,]\ninteger(0)\n[1] \"incorrect number of dimensions\"\n"
+  },
+  {
+   "id": "drop-forwarded-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incorrect number of dimensions\"\n[1] 1 1 0\ninteger(0)\ninteger(0)\n"
+  },
+  {
+   "id": "drop-forwarded-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-forwarded-factor-computed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-forwarded-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-forwarded-data-frame-computed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-assign-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    9\n[2,]    2    5\n[3,]    3    6\n     [,1] [,2]\n[1,]    1    4\n[2,]    9    5\n[3,]    3    6\n     [,1] [,2]\n[1,]    1    4\n[2,]    2    5\n[3,]    3    6\n     [,1] [,2]\n[1,]   -1    9\n[2,]    0    0\n[3,]    1    1\nattr(,\"scaled:center\")\n[1] 2 5\nattr(,\"scaled:scale\")\n[1] 1 1\n[1] \"incorrect number of subscripts\"\n"
+  },
+  {
+   "id": "drop-assign-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1] [,2]\n[1,]    1    9\n[2,]    2    4\n\n, , 2\n\n     [,1] [,2]\n[1,]    5    7\n[2,]    6    8\n\n[1] \"incorrect number of subscripts on matrix\"\n"
+  },
+  {
+   "id": "drop-assign-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b b\nLevels: a b\n"
+  },
+  {
+   "id": "drop-assign-factor-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incorrect number of subscripts on matrix\"\n"
+  },
+  {
+   "id": "drop-assign-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (drop = FALSE)\"\n"
+  },
+  {
+   "id": "drop-assign-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (drop = 1)\"\n"
   }
  ],
  "file": "rill-tests/access/test_6.R",

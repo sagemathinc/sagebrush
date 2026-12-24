@@ -94,3 +94,75 @@ d <- data.frame(a = 1, b = 2)
 tryCatch(d[drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
 tryCatch(d[1, drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
 tryCatch(d[1, 1, drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
+#-- drop-forwarded-scaled
+cols <- function(x, ..., simplify = FALSE) x[, ..., drop = simplify]
+picks <- function(x, ...) x[...]
+x <- scale(matrix(1:6, 3))
+y <- cols(x, drop = FALSE)
+c(dim(y), sum(y^2))
+cols(x, drop = TRUE, simplify = TRUE)
+picks(x, drop = FALSE, drop = 2)
+picks(x, 1, drop = FALSE, drop = 1)
+tryCatch(picks(x, 1, 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
+x[, drop = FALSE]
+#-- drop-forwarded-matrix
+cols <- function(x, ..., simplify = FALSE) x[, ..., drop = simplify]
+rows <- function(x, ..., simplify = FALSE) x[..., drop = simplify]
+m <- matrix(1:6, 3)
+cols(m, drop = FALSE)
+cols(m, drop = TRUE)
+rows(m, drop = FALSE)
+rows(m, drop = TRUE)
+rows(m, 2, drop = FALSE)
+rows(m, 2, drop = TRUE)
+tryCatch(rows(m, 1, 1, drop = FALSE), error = function(e) conditionMessage(e))
+#-- drop-forwarded-array
+cols <- function(x, ..., simplify = FALSE) x[, ..., drop = simplify]
+rows <- function(x, ..., simplify = FALSE) x[..., drop = simplify]
+a <- array(1:8, c(2, 2, 2))
+tryCatch(cols(a, drop = FALSE), error = function(e) conditionMessage(e))
+dim(rows(a, 1, 1, drop = FALSE))
+rows(a, 1, 1, drop = TRUE)
+rows(a, drop = FALSE)
+#-- drop-forwarded-factor
+picks <- function(x, ...) x[...]
+f <- factor(c("a", "b"))
+tryCatch(picks(f, 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
+tryCatch(picks(f, drop = TRUE, drop = 2), error = function(e) conditionMessage(e))
+#-- drop-forwarded-factor-computed
+cols <- function(x, ..., simplify = FALSE) x[, ..., drop = simplify]
+tryCatch(cols(factor(c("a", "b")), drop = FALSE), error = function(e) conditionMessage(e))
+#-- drop-forwarded-data-frame
+picks <- function(x, ...) x[...]
+d <- data.frame(a = 1:2, b = 3:4)
+tryCatch(picks(d, 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
+tryCatch(picks(d, , 1, drop = TRUE, drop = FALSE), error = function(e) conditionMessage(e))
+#-- drop-forwarded-data-frame-computed
+cols <- function(x, ..., simplify = FALSE) x[, ..., drop = simplify]
+tryCatch(cols(data.frame(a = 1:2, b = 3:4), drop = FALSE), error = function(e) conditionMessage(e))
+#-- drop-assign-matrix
+put <- function(x, ..., value) { x[...] <- value; x }
+m <- matrix(1:6, 3)
+put(m, 1, drop = 2, value = 9L)
+put(m, drop = 2, value = 9L)
+put(m, , drop = FALSE, value = 9L)
+put(scale(m), 1, drop = 2, value = 9)
+tryCatch(put(m, 1, drop = 1, drop = 1, value = 9L), error = function(e) conditionMessage(e))
+#-- drop-assign-array
+put <- function(x, ..., value) { x[...] <- value; x }
+a <- array(1:8, c(2, 2, 2))
+put(a, 1, drop = 2, drop = 1, value = 9L)
+tryCatch(put(a, 1, drop = 1, value = 9L), error = function(e) conditionMessage(e))
+#-- drop-assign-factor
+f <- factor(c("a", "b"))
+f[drop = 1] <- "b"
+f
+#-- drop-assign-factor-twice
+f <- factor(c("a", "b"))
+tryCatch({ f[drop = 1, drop = 2] <- "b"; f }, error = function(e) conditionMessage(e))
+#-- drop-assign-data-frame
+d <- data.frame(a = 1:2, b = 3:4)
+tryCatch({ d[1, 1, drop = FALSE] <- 9L; d }, error = function(e) conditionMessage(e))
+#-- drop-assign-difftime
+t <- as.difftime(1:2, units = "secs")
+tryCatch({ t[drop = 1] <- 9; t }, error = function(e) conditionMessage(e))

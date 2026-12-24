@@ -625,6 +625,8 @@ def index_tbl_df(sess, call, args):
     from .frames import _auto_rows, is_df
     from .values import RList, RVector, lgl
     x, drop = args[0][1], False
+    if sum(n == "drop" for n, _ in args[1:]) > 1:
+        raise NotSupported("[ on a tibble with drop = given more than once")
     if len([n for n, _ in args[1:] if n != "drop"]) >= 2:
         given = dict(args).get("drop")
         drop = isinstance(given, RVector) and given.type == "logical" and list(given.data) == [True]
