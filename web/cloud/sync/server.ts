@@ -55,6 +55,7 @@ import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
+import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -485,6 +486,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
+      // (where cloud volumes are off there are none to keep keys for)
+      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+      if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
       if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
@@ -495,7 +499,14 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
-      return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+      // (a key is kept for the account's own volumes only: one for any other would never open anything, and rows for ids
+      // made up would use up the volumes an account may have keys for. Another account's and none at all read the same)
+      const own = await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }), gone = () => err(410, "deleted", { message: "this volume was deleted" });
+      if ("error" in own) return own.error.status === 410 ? gone() : err(404, "missing", { message: "no such volume" });
+      const put = await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b });
+      // (deleted while its key was being stored: the account's object, which the deletion told, refuses it)
+      if ("error" in put && put.error.detail?.reason === "deleted") return gone();
+      return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
     }
     // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
     // sign-in was confirmed recently; cancelled from any of the person's sessions

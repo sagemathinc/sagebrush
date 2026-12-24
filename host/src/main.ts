@@ -23,6 +23,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { modelChoices } from "./agents/models.ts";
+import { agentEnv } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
@@ -106,6 +108,13 @@ const within = (root: string, p: string) => p === root || p.startsWith(root + se
 /** A check's path ("/notes/x.md", from the working folder's root) as a real path under it, or null: no "..", a link
  *  that leads out of the folder isn't followed, and nothing under the host's own folders (`hidden`: its state, its
  *  keys) is ever looked at, even when the working folder holds them (it's the home folder by default). */
+/** Where the agents work, for a client that shows this host's files: the home folder's path, and the working folder's as
+ *  a path of those files ("/" for the home folder itself), null when it isn't in the home folder. */
+export function workIn(homeDir: string, work: string): { home: string; work: string | null } {
+  let home = resolve(homeDir);
+  try { home = realpathSync(home); } catch {}
+  return { home, work: work === home ? "/" : work.startsWith(home === sep ? sep : home + sep) ? "/" + work.slice(home === sep ? 1 : home.length + 1).split(sep).join("/") : null };
+}
 export function underWork(work: string, p: string, hidden: string[] = []): string | null {
   // (a path is from the folder's top, with or without its leading "/": "app.log" is /app.log, never /.app.log)
   const abs = resolve(work, "./" + p);
@@ -264,7 +273,7 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats);
+    registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
@@ -293,7 +302,7 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, changed: () => transport?.notify("sensor.changed", {}) }));

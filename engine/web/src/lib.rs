@@ -1501,6 +1501,55 @@ fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
     s.split(',').map(|t| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("bad hex integer {:?}", t.chars().take(20).collect::<String>()))).collect()
 }
 
+/// The j-th minor has n-j rows from a and m-j from b. Sum the
+/// Hadamard bounds over its at most j+1 coefficients, allowing for
+/// bigint storage, hex text and serialization. Bound the live PRS
+/// workspace separately by a constant number of full-width rows.
+fn poly_subresultants(v: &Value) -> Result<Value, String> {
+    use sagebrush_arith::zpoly;
+    use std::fmt::Write;
+    let op = "poly_subresultants";
+    let text = |key: &str| v.get(key).and_then(Value::as_str).ok_or("missing hex integer list");
+    let (a, b) = (text("a")?, text("b")?);
+    let input = (a.len() + b.len()) as u64;
+    let _input = op_reserve(op, 4096 + 64 * input)?;
+    let (a, b) = (zpoly::trim(hex_bigs(v.get("a"))?), zpoly::trim(hex_bigs(v.get("b"))?));
+    if a.is_empty() || b.is_empty() {
+        return Err("Pseudo-division by zero is not possible".into());
+    }
+    let (m, n) = ((a.len() - 1) as u128, (b.len() - 1) as u128);
+    let norm = |p: &[BigInt]| u128::from(zpoly::max_bits(p)) + u128::from(p.len().ilog2() / 2 + 1);
+    let (x, y) = (norm(&a), norm(&b));
+    let d = m.min(n);
+    let scratch = 32 * (d + 1) * (64 + (n * x + m * y).div_ceil(8));
+    let mut payload = 0;
+    for j in 0..d {
+        sagebrush_interrupt::check();
+        payload += (j + 1) * ((n - j) * x + (m - j) * y).div_ceil(8);
+    }
+    // PRS scratch is gone before serialization. Allow double limb
+    // capacity during arithmetic. During serialization allow 2x for
+    // the hex strings plus both buffers of a growing JSON reply.
+    let bytes = 128 * d * (d + 1) / 2 + (scratch + 2 * payload).max(8 * payload);
+    hold_for_reply(op_reserve(op, u64::try_from(bytes).map_err(|_| "subresultants too large")?)?);
+    let mut rows = Vec::new();
+    for (j, row) in zpoly::subresultants(a, b) {
+        sagebrush_interrupt::check();
+        let mut s = String::new();
+        for (i, x) in row.into_iter().enumerate() {
+            if i % 256 == 0 {
+                sagebrush_interrupt::check();
+            }
+            if i != 0 {
+                s.push(',');
+            }
+            write!(s, "{}", x.to_str_radix(16)).unwrap();
+        }
+        rows.push(json!([j, s]));
+    }
+    Ok(Value::Array(rows))
+}
+
 fn bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
     // the compact wire format: "c0,c1,..." (sagebrush.linalg and poly send it)
     if let Some(Value::String(s)) = v {
@@ -2154,6 +2203,11 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 Ok(json!(typed(miller::is_prime_proven(&n))?))
             }
         }
+        // the x in [0, q) with g^x = h modulo the prime p, g of prime order q
+        "dlog" => {
+            let (h, g, p, q) = (big1(v.get("h"))?, big1(v.get("g"))?, big1(v.get("p"))?, big1(v.get("q"))?);
+            Ok(json!(sagebrush_classgroup::api::dlog(&h, &g, &p, &q)?.to_string()))
+        }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
         "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
@@ -2176,6 +2230,21 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 }
                 o
             }).collect::<Vec<_>>()))
+        }
+        "nf_local_classes" => {
+            let bad = || "elems must be a list of [numerators, denominator]".to_string();
+            let mut elems = vec![];
+            for e in v.get("elems").and_then(|x| x.as_array()).ok_or_else(bad)? {
+                let a = e.as_array().filter(|a| a.len() == 2).ok_or_else(bad)?;
+                elems.push((bigs(a.get(0))?, bigs(Some(&json!([a[1].clone()])))?.remove(0)));
+            }
+            let d = typed(sagebrush_classgroup::api::nf_local_classes(&bigs(v.get("f"))?, u(v, "p")?, u(v, "m")?, &elems))?;
+            let mut o = json!({ "primes": d.primes.iter().map(|(e, f, dim)| json!({ "e": e, "f": f, "dim": dim })).collect::<Vec<_>>(),
+                                "coords": d.coords, "vals": d.vals });
+            if !d.assumed_primes.is_empty() {
+                o["assumes"] = json!(d.assumed_primes.iter().map(|p| format!("{} is prime (Baillie-PSW)", p)).collect::<Vec<_>>());
+            }
+            Ok(o)
         }
         "bnf" => {
             let f = bigs(v.get("f"))?;
@@ -2404,6 +2473,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "poly_gcd" => Ok(zvec(&sagebrush_arith::zpoly::gcd(&bigs(v.get("a"))?, &bigs(v.get("b"))?), v)),
         // (the result in hex: 2 bytes per byte, linear to parse; the library
         // admits it, its string and the reply before the call)
+        "poly_subresultants" => poly_subresultants(v),
         "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&hex_bigs(v.get("a"))?, &hex_bigs(v.get("b"))?).to_str_radix(16))),
         "poly_divexact" => {
             let a = sagebrush_arith::zpoly::trim(bigs(v.get("a"))?);
