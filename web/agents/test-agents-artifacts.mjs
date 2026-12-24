@@ -3332,7 +3332,7 @@ try {
   chrome.kill("SIGKILL");
   daemon.stop(true);
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   // ======================================================================== A14: reconnect after a reload
   // (its own Chromes and stand-ins, one per case, on this site; in the plain build only: nothing of it is LaTeX's)
   if (!LATEX) {

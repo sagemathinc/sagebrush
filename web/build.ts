@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { algorithmPlugins } from "./latex/algorithm-build.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { UPDATE_MAX_BYTES } from "../src/output-cost";
 import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
@@ -62,6 +63,7 @@ const LATEX_BUNDLES = [
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
   ["engine/docnames.mjs", "sagebrush-latex-docnames.js"],
+  ["engine/exam.mjs", "sagebrush-latex-exam.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
   ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
@@ -78,6 +80,7 @@ const LATEX_BUNDLES = [
   ["run-core.mjs", "sagebrush-latex-run.js"],
   ["share.ts", "sagebrush-latex-share.js"],
   ["engine/tables.mjs", "sagebrush-latex-tables.js"],
+  ["engine/lengths.mjs", "sagebrush-latex-lengths.js"],
   ["tools.ts", "sagebrush-latex-tools.js"],
   ["view.ts", "sagebrush-latex-view.js"],
   ["worker.ts", "sagebrush-latex-worker.js"],
@@ -147,6 +150,8 @@ const STARTS: Record<string, string[]> = {
   // but a python session given limits does at its start, and the sage
   // group's fetch would cost it ~0.3 s: kept in core, plan-coldstart-limits)
   py: ["-c", "import json, re, math, fractions, collections, random, itertools, functools, _limits"],
+  // Record ipywidgets here for its precompiled code and the shared _interact in core.
+  // Outside MODE_FAMILIES.sci it gets its own mod-ipywidgets group, fetched on import.
   // Leave the separate scipy.io package to compile on import, like other on-demand packages.
   sci: ["-c", "import numpy, matplotlib.pyplot, scipy, k3d, ipywidgets"],
   sage: ["--sage", "-c", "pass"],
@@ -552,7 +557,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; the math fix-ups,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
   // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
@@ -674,7 +679,19 @@ mkdirSync(join(DIST, "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(DIST, "runner", "index.html"));
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's CPython, GNU R and GNU Octave)
 mkdirSync(join(DIST, "fallback"), { recursive: true });
-copyFileSync(join(here, "fallback", "index.html"), join(DIST, "fallback", "index.html"));
+// (with Sagebrush's own widget modules inlined (lib/ipywidgets and its helpers): the Python
+//  (CPython) runtime's widgets, drawn by the page; inlined so the frame fetches nothing more, its CSP unchanged)
+{
+  const page = readFileSync(join(here, "fallback", "index.html"), "utf8");
+  const MARK = "/*SB:widget-modules*/{}";
+  if (page.split(MARK).length !== 2) throw new Error("web/fallback/index.html: the widget modules' mark isn't there exactly once");
+  const libDir = join(here, "..", "lib");
+  const files = ["_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
+  const modules = Object.fromEntries(files.map((file) => [file, readFileSync(join(libDir, file), "utf8")]));
+  // (as a JSON literal: no </script> can end the page's script early)
+  const json = JSON.stringify(modules).replace(/</g, "\\u003c");
+  writeFileSync(join(DIST, "fallback", "index.html"), page.replace("/*SB:update-max*/0", String(UPDATE_MAX_BYTES)).replace(MARK, () => json));
+}
 // The optional Octave distribution is prepared separately (scripts/vendor-octave.mjs).
 // Ordinary builds stay offline.
 {

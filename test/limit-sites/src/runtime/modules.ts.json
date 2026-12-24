@@ -61,15 +61,25 @@
   "owner": "python",
   "reason": "data replay layer (LIMIT-M1-1, the CORRECTNESS review): _fs.read_nofollow's native max, an integer in 0..READ_NOFOLLOW_MAX (50,000,000, one entry's cap) checked before any open; else 'bad-max'. The buffer is min(max, size)+1. Refuses only the replay read, no user computation"
  },
+ "src/runtime/modules.ts :: counted :: if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, \"Python int too large for C uint64_t\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "random.getrandbits's k is CPython's uint64_t argument (_random_Random_getrandbits_impl): past 64 bits its OverflowError, in CPython's words; refuses nothing beyond CPython (a large k below that is admitHeap's MemoryError, as CPython's is a MemoryError)"
+ },
+ "src/runtime/modules.ts :: counted :: if (at >= 1n << 63n || at < -(1n << 63n)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "_random.Random.setstate's index is CPython's C long: its OverflowError, in CPython's words; refuses nothing beyond CPython"
+ },
+ "src/runtime/modules.ts :: counted :: if (w >= 1n << 64n) raise(T.OverflowError, \"Python int too large to convert to C unsigned long\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "_random.Random.setstate's words are CPython's C unsigned longs: its OverflowError, in CPython's words; refuses nothing beyond CPython"
+ },
  "src/runtime/modules.ts :: factorial :: if (n > LLONG_MAX) raise(T.OverflowError, `factorial() argument should not exceed ${LLONG_MAX}`); #0": {
   "class": "2+3",
   "owner": "python",
   "row": "src-7"
- },
- "src/runtime/modules.ts :: getrandbits :: if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, \"Python int too large for C uint64_t\"); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "random.getrandbits's k is CPython's uint64_t argument (_random_Random_getrandbits_impl): past 64 bits its OverflowError, in CPython's words; refuses nothing beyond CPython (a large k below that is admitHeap's MemoryError, as CPython's is a MemoryError)"
  },
  "src/runtime/modules.ts :: handleFromlist :: m.resource = builtin((p: any) => (typeof p === \"string\" ? loader.resource(p) : null), \"resource\"); #0": {
   "class": "none",
@@ -326,6 +336,11 @@
   "class": "coverage",
   "owner": "python",
   "reason": "os.system: no shell to run a command in, so NotImplementedError saying so, before any effect (never a pretended exit status)"
+ },
+ "src/runtime/modules.ts :: settle :: if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "os.urandom's size is CPython's Py_ssize_t argument: its OverflowError, in CPython's words; refuses nothing beyond CPython (a large size below that is admitHeap's MemoryError)"
  },
  "src/runtime/modules.ts :: str :: const ZONE_READ_MAX = (1 << 20) + 1; #0": {
   "class": "1",

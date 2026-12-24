@@ -32,6 +32,7 @@ import { SyncError } from "../sync-protocol/protocol.ts";
 import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
 import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
+import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
 export const E2E = Object.freeze({
@@ -77,6 +78,8 @@ export const E2E = Object.freeze({
   volumeKeys: 4096,
   /** volume-key writes a minute, per account: each one replays the chain (cached) and checks a signature */
   volumeKeyPutsPerMinute: 60,
+  /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
+  cloudProofsPerMinute: 120,
 });
 
 export const E2E_SCHEMA = [
@@ -94,11 +97,14 @@ export const E2E_SCHEMA = [
   // it and its signature, so a device can check who stored a row (and one not kept now could never be added). The table before this one, e2e_volume_keys, replaced wraps in place; no client used it and nothing reads
   // or makes it now)
   "CREATE TABLE IF NOT EXISTS e2e_volume_wraps (vid TEXT NOT NULL, key_gen INTEGER NOT NULL, recipient_kind TEXT NOT NULL, recipient_id TEXT NOT NULL, alg INTEGER NOT NULL, commitment TEXT NOT NULL, sealed BLOB NOT NULL, signer TEXT NOT NULL, sig TEXT NOT NULL, generation TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (vid, key_gen, recipient_kind, recipient_id))",
+  // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
+  "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
 ];
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps"]);
-/** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept. */
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_volumes_gone"]);
+/** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
+ * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
 
 // (the fleet core's one crypto backend, installed once per isolate through the page's one way into the fleet core:
@@ -120,6 +126,8 @@ export function e2eAccount(hash: string): string {
   }
   return out + B32[(acc << (5 - bits)) & 31];
 }
+/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
+export const FRESH_AUTH = "fresh_auth";
 /** The audience a deployment's chain is for. */
 export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
 
@@ -218,8 +226,10 @@ export class E2EStore {
    * one checked against, and the entry, its keyring and its wrappers are written together. A reset is admitted at any
    * length; it is charged to `chargeReset` only once it has verified, and its transaction replaces every chain row and
    * wrapper with the reset and its package, keeps every keyring row, and records the checkpoint anchor.
+   * `fresh`: whether the person confirmed their sign-in recently (the caller's answer). An add needs it, whatever kind of
+   * device it adds: decided here, from the entry as it verified, so no caller can take one entry for another.
    */
-  async append(a: { entry: unknown; keyring?: unknown; wrappers?: unknown }, charge: { work?: () => void; verified?: () => void; genesis?: () => void } = {}): Promise<{ seq: number; head: string }> {
+  async append(a: { entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }, charge: { work?: () => void; verified?: () => void; genesis?: () => void } = {}): Promise<{ seq: number; head: string }> {
     if (typeof a.entry !== "string" || a.entry.length === 0 || utf8(a.entry).length > E2E.entryBytes) throw new SyncError("invalid", "an entry is canonical JSON text, at most 64 KiB");
     const wrappers = a.wrappers ?? [];
     if (!Array.isArray(wrappers) || wrappers.length > E2E.wrappers || wrappers.some((w) => typeof w !== "string" || utf8(w).length > E2E.wrapperBytes)) throw new SyncError("invalid", "wrappers are at most 64 texts of 8 KiB");
@@ -261,6 +271,7 @@ export class E2EStore {
       if ((e as { code?: unknown })?.code === "chain_fork") this.stale();
       refused(e);
     }
+    if (op === "add" && a.fresh !== true) throw new SyncError("forbidden", "adding a device needs a recent sign-in", { reason: FRESH_AUTH });
     if (op === "reset") charge.verified?.();
     // (past the ordinary bound, only a verified removal or recovery goes on, into the reserve; a reset at any length)
     else if (this.kept() + 1 > this.bounds.entries && op !== "remove" && op !== "recover") throw new SyncError("limit", "the key chain is at its length bound: only removing a device, recovering or a reset goes on", { max: this.bounds.entries });
@@ -454,6 +465,7 @@ export class E2EStore {
       // (what was checked is still the stored head: a removal of the signer, or a new epoch or generation, in between
       // makes this PUT stale)
       if (this.storedSeq() !== st.seq) this.stale();
+      if (this.sql.exec("SELECT 1 AS x FROM e2e_volumes_gone WHERE vid = ?", vid).toArray().length) throw new SyncError("missing", "this volume was deleted", { reason: "deleted" });
       const out = { vid, key_gen: keyGen, recipient_kind: recipientKind, recipient_id: recipientId };
       // (one key generation is one key: a row committing to another is refused, whoever it is for)
       const known = this.sql.exec("SELECT DISTINCT commitment FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ?", vid, keyGen).toArray()[0] as Row | undefined;
@@ -475,6 +487,15 @@ export class E2EStore {
     });
   }
 
+  /** A volume was deleted with everything in it: its keys go, and one still being stored is refused. The caller's
+   * transaction holds both, and the PUT's own is before it or after it. An account with no chain has no keys. */
+  static volumeGone(sql: Sql, vid: string, now: number): void {
+    for (const s of E2E_SCHEMA) sql.exec(s);
+    sql.exec("DELETE FROM e2e_volumes_gone WHERE at <= ?", now - TOMBSTONE_MS);
+    sql.exec("INSERT INTO e2e_volumes_gone (vid, at) VALUES (?, ?) ON CONFLICT(vid) DO UPDATE SET at = excluded.at", vid, now);
+    sql.exec("DELETE FROM e2e_volume_wraps WHERE vid = ?", vid);
+  }
+
   /** A volume's wrapped keys, in the order they were stored (none: an empty list). */
   volumeKeys(vid: unknown): { vid: string; keys: { key_gen: number; recipient_kind: string; recipient_id: string; alg: number; commitment: string; sealed: string; signer: string; sig: string; generation: string; seq: number }[] } {
     if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
@@ -484,6 +505,17 @@ export class E2EStore {
       key_gen: Number(r.key_gen), recipient_kind: r.recipient_kind as string, recipient_id: r.recipient_id as string, alg: Number(r.alg), commitment: r.commitment as string,
       sealed: b64(new Uint8Array(r.sealed as ArrayBuffer)), signer: r.signer as string, sig: r.sig as string, generation: r.generation as string, seq: Number(r.seq),
     })) };
+  }
+
+  /** Whether `sig` is device `id`'s signature of a cloud challenge (cloud-token.mjs), and `id` a current device at the
+   * stored head when it was checked. Whose the challenge is and when it lapses are the caller's to check. */
+  async cloudProof(id: unknown, challenge: unknown, sig: unknown): Promise<boolean> {
+    if (typeof id !== "string" || !ID.test(id) || typeof challenge !== "string" || !CLOUD_CHALLENGE.test(challenge) || typeof sig !== "string") throw new SyncError("invalid", "send {device, challenge, sig}");
+    const s = unb64(sig);
+    if (s.length !== 64 || b64(s) !== sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    ready();
+    const key = await this.currentSigner(id);
+    return !!key && (await verifyStrict(key, cloudTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s));
   }
 
   /** The E2E account id these are made for. */

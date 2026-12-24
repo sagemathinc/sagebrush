@@ -171,6 +171,10 @@
   "owner": "class groups and matrix.LLL (engine/classgroup api)",
   "reason": "test code: the whole-call LLL budget's tests (peaks, refusals, the Hermite stage, the rank stage); refuses nothing itself"
  },
+ "engine/classgroup/src/api.rs :: nf_local_classes :: let (o, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?; #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
  "engine/classgroup/src/api.rs :: the_budgeted_hermite_form_is_zlins :: fn the_budgeted_hermite_form_is_zlins() { #0": {
   "class": "none",
   "owner": "class groups and matrix.LLL (engine/classgroup api)",

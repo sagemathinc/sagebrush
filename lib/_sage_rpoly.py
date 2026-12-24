@@ -1047,9 +1047,6 @@ class PolynomialInexact:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
-        if type(x).__name__ == "MPolynomial":
-            from _sage_poly import _compose_value
-            return _compose_value(self, x)
         f = _foreign(x)
         if f is not None:
             embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
