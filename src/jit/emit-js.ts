@@ -11,6 +11,7 @@ import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox, unboxValue } from "./rt";
 import { structured } from "./structured";
+import { always, type Spec } from "./state";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
 import * as Obj from "../runtime/object";
 import { repr } from "../runtime/format";
@@ -589,6 +590,20 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
   };
 }
 
+/**
+ * Past 2**53 the interpreter's integers are as fast as compiled ones, or faster. A signature that spends most of a call on
+ * them is left to the interpreter, for longer each time in a row. (Not where each of them comes with much other work.)
+ */
+const WIDE_MS = 0.0004;
+function weigh(s: Spec, c: Ctx, start: number): void {
+  if (!start) { s.wide = c.bigints > 0; return; }
+  const end = performance.now(), wide = end - c.since;
+  if (c.bigints && wide * 2 > end - start && wide < c.bigints * WIDE_MS) {
+    s.slow = (s.slow ?? 0) + 1;
+    s.rest = 4 ** Math.min(4, s.slow) - 1;
+  } else s.slow = 0;
+}
+
 /** The outcome of a compiled call: its value boxed for the interpreter, or the deopt's reason (the call undone). */
 export type Outcome = { ok: true; value: any } | { ok: false; why: string };
 
@@ -597,8 +612,9 @@ export type Outcome = { ok: true; value: any } | { ok: false; why: string };
  * result boxed.  On a deopt, or any exception other than the interrupt, the call is rolled back and the reason
  * returned: the caller runs the interpreter.
  */
-export function invoke(comp: Compiled, args: any[], counters?: { bigints: number; exact?: boolean }, hold?: Hold): Outcome {
-  const c = newCtx();
+export function invoke(comp: Compiled, args: any[], counters?: { bigints: number; exact?: boolean }, spec?: Spec, hold?: Hold): Outcome {
+  const c = newCtx(), start = spec?.wide ? performance.now() : 0;
+  if (start) c.timed = true;
   // (it can be undone after its last store: exactNaN, a check)
   if (counters?.exact) c.deep = true;
   try {
@@ -609,6 +625,7 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
     }
     const r = xs.length === 1 ? run(c, xs[0]) : xs.length === 2 ? run(c, xs[0], xs[1]) : run(c, ...xs);
     if (counters?.exact) exactNaN(comp.fn, r, c.rk, args);
+    if (spec && !always.on && (c.bigints || spec.slow)) weigh(spec, c, start);
     const value = comp.result ? H.boxed(comp.result, r) : box(comp.fn.ret!, r, c.rk);
     hold?.(() => holdCall(c, [...arraysIn(args), ...(comp.arrays ?? []).map(read => read())], value));
     return { ok: true, value };

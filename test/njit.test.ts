@@ -1136,3 +1136,22 @@ test("the web worker's compiler gets every function of the runtime it uses (web/
   }
   assert.deepEqual(missing, []);
 });
+
+test("a loop on integers past 2**53 goes back to the interpreter, and one that meets few of them stays compiled", () => {
+  const out = py(`
+import _njit
+def fnv(n):
+    h = 14695981039346656037
+    for i in range(n): h = ((h ^ (i & 255)) * 1099511628211) & 0xffffffffffffffff
+    return h
+def few(n):
+    s = 0
+    for i in range(n): s = (s * 3 + i) % 1000003
+    return s * 2**60 + 1
+f, g = _njit.dispatcher(fnv), _njit.dispatcher(few)
+print(all(f(3000) == fnv(3000) and g(100000) == few(100000) for _ in range(300)))
+print(_njit.stats(f)[0] < 100, _njit.stats(g))
+print("past 2**53" in _njit.report())
+`).trim().split("\n");
+  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True"]);
+});

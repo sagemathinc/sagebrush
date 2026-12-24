@@ -59,8 +59,13 @@ export interface Ctx {
   undo?: (() => void)[];
   /** The random states whose generator this call has replaced. */
   seeded?: Set<any>;
+  /** When the first of them came, if `timed`. */
+  timed: boolean;
+  since: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0 });
+/** One operation past 2**53 more. */
+const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
 export function rollback(c: Ctx): void {
   // (newest first: two views can share memory)
@@ -261,7 +266,7 @@ export const H = {
       if (r <= SAFE && r >= -SAFE) return r + 0;
       if (b !== 0 && (op === "mod" || op === "fdiv")) return op === "mod" ? O.mod(a, b) : O.floordiv(a, b);
     }
-    c.bigints++;
+    wider(c);
     const x = BigInt(a), y = BigInt(b);
     switch (op) {
       case "add": return O.normBig(x + y);
@@ -275,7 +280,7 @@ export const H = {
   },
   power(c: Ctx, x: number | bigint, y: number | bigint) {
     const r = O.pow(x, y);
-    if (typeof r === "bigint") c.bigints++;
+    if (typeof r === "bigint") wider(c);
     c.rk = y < 0 ? "f64:py" : "int:py";
     return r instanceof Obj.FloatBox ? r.v : r;
   },
@@ -292,7 +297,7 @@ export const H = {
     if ((op === "shl" || op === "shr") && b < 0) return bail("a negative shift count");
     const r = op === "band" ? O.and(a, b) : op === "bor" ? O.or(a, b) : op === "bxor" ? O.xor(a, b) :
       op === "shl" ? O.lshift(a, b) : O.rshift(a, b);
-    if (typeof r === "bigint") c.bigints++;
+    if (typeof r === "bigint") wider(c);
     return r;
   },
   /** a << b, past the exact range only as large as it is: compiled code then does it again on integers. */

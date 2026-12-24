@@ -294,22 +294,22 @@ export function wholeArrays(fn: Fn, dump: boolean): void {
     b.insts = out;
     for (const i of out) if (i.imm instanceof SliceStore) {
       const s = i.imm, own = made.has(i.args[0]), last = quiet(b, i);
-      i.imm = Object.assign((c: Ctx, a: NDArray, ...xs: any[]) => s.run(c, a, xs, own || (last && !c.deep)), { union: true, single: s.masked || i.args[i.args.length - 1].ty!.k !== "arr" ? "fast" : true });
+      i.imm = Object.assign((c: Ctx, a: NDArray, ...xs: any[]) => s.run(c, a, xs, own || (last && !c.deep)), { union: true, single: s.masked || i.args[i.args.length - 1].ty!.k !== "arr" ? "fast" : s.slices.includes(true) ? true : "row" });
     }
   }
 }
 
 /**
  * Whether compiled code is faster on arrays of [short, long] rows. A function that does nothing but such operations
- * gains on short rows if it has a loop, and on long ones if the loops here are better than the interpreter's.
+ * gains on short rows if it has a loop (not where all it does is `A[i] = b`, a copy of a row), and on long ones if the loops here are better than the interpreter's.
  */
 export function gain(fn: Fn): [short: boolean, long: boolean] {
   const blocks = rpo(fn), insts = blocks.flatMap(b => b.insts), loop = blocks.some(b => b.poll);
-  const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" }).single : undefined;
+  const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" | "row" }).single : undefined;
   // (of float32 and int32 too: the interpreter's loops over them are vectorized)
   const plain = (i: Inst) => i.op === "reduce" && narrow(i.args[0].ty!) ? true : i.op === "callRuntime" ? !!kind(i) || !i.args.length || i.ty?.k === "none" :
     loop ? !["load", "store", "gather", "rng", "call"].includes(i.op) : ["const", "slice", "shape", "len", "item", "tuple"].includes(i.op);
-  return insts.some(i => kind(i) || (i.op === "reduce" && narrow(i.args[0].ty!))) && insts.every(plain) ? [loop, insts.some(i => kind(i) === "fast")] : [true, true];
+  return insts.some(i => kind(i) || (i.op === "reduce" && narrow(i.args[0].ty!))) && insts.every(plain) ? [loop && insts.some(i => i.op === "reduce" || (kind(i) && kind(i) !== "row")), insts.some(i => kind(i) === "fast")] : [true, true];
 }
 const narrow = (t: Ty) => t.k === "arr" && (t.el.rep === "f32" || t.el.rep === "i32");
 export const LONG_ROW = 1000;

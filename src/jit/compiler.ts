@@ -218,7 +218,7 @@ export function tryCall(d: Dispatcher, args: any[], hold?: Hold) {
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
   if ((s.small && !always.on) || !gains(s, args)) return;
   if (s.rest) { s.rest--; return; }
-  const r = invoke(s.code, args, d, hold);
+  const r = invoke(s.code, args, d, s, hold);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
@@ -233,6 +233,7 @@ function describe(t: Ty): string {
   return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64", "f32:np": "np.float32", "i32:np": "np.int32",
     "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
+const WIDE = "Most of its integers are past 2**53, where compiled code is not faster";
 const SMALL = "It has no loop, so it would not be faster compiled";
 const NEVER = "It would not be faster compiled: it has no loop, and does one array operation at a time";
 const SHORT = `, except with more than ${LONG_ROW} elements in a row, where it would not be faster`;
