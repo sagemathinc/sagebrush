@@ -547,9 +547,10 @@ const outputs = {
   slow_scope: slowScope,
   // (the size comparison's own inputs: never docs-only)
   // (a dispatch or a schedule has no file list: its gate always runs on the measurement, never docs-only)
-  // (on a track the engine ships as built, not as pinned (scripts/pin-policy.mjs), so an engine source moves the
-  // measured bytes there and is a gate input too)
-  size_inputs: event === "workflow_dispatch" || event === "schedule" || gateInputs(files).length > 0 ||
+  // (and an engine change, on master as on a track: its run builds the modules and size-totals measures that build, so
+  // the engine's growth is counted by the change that makes it.  Before Dec 24 2026 a change to engine sources alone
+  // skipped size-totals on master, and its train, with no totals to add up, was rebuilt each time master moved: #23336)
+  size_inputs: event === "workflow_dispatch" || event === "schedule" || gateInputs(files).length > 0 || engineChange ||
     (onTrack(runRefs(process.env)) && files.some((file) => enginePaths.some((p) => p.test(file)))),
   files: files.length,
   // (the examples job: the ids it runs and its shard matrix, at most 64 examples a shard (SHARD_MAX); plan U7 section 2)

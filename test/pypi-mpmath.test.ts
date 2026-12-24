@@ -381,11 +381,21 @@ test("Core API: a registry package's undeclared submodules aren't recorded; earl
   const reg = JSON.parse(readFileSync(join(ROOT, "packages/registry.json"), "utf8"));
   assert.ok(api.modules.mpmath, "mpmath, which pypi-mpmath declares, is recorded");
   assert.deepEqual(Object.keys(api.modules).filter((k) => k.startsWith("mpmath.")), [], "none of its undeclared submodules (mpmath.ctx_mp, mpmath.libmp, ...)");
-  const roots = Object.keys(reg.modules).filter((m) => m !== "mpmath");
+  assert.deepEqual(Object.keys(api.modules).filter((k) => k.startsWith("networkx.")), [], "none of networkx's either");
+  // (networkx is the later package: its own entry comes with the next stamp of the Core API)
+  const roots = Object.keys(reg.modules).filter((m) => m !== "mpmath" && m !== "networkx");
   const keys = Object.keys(api.modules).filter((k) => roots.some((r) => k === r || k.startsWith(r + "."))).sort();
   assert.deepEqual(keys, ["scipy.io", "scipy.io.matlab", "sortedcontainers", "sortedcontainers.sorteddict", "sortedcontainers.sortedlist", "sortedcontainers.sortedset", "tabulate"]);
-  const h = createHash("sha256").update(JSON.stringify(keys.map((k) => [k, api.modules[k]]))).digest("hex");
-  assert.equal(h, "2275c9889ccfaed2d0ffceeb5d24ea8e207b4c3e71743aad4ace47057188923a", "their recorded entries, byte for byte");
+  // (scipy.io has grown since: only what is added is free; loadmat and savemat are byte for byte what they were,
+  // and whosmat still takes the file's name and any keywords, with at most *args between them)
+  const io = api.modules["scipy.io"].names;
+  const hash = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
+  assert.equal(hash([io.loadmat, io.savemat]), "2bd7a34745c2077eee19b907b42aa7ca774fc9169dc12aa9cf426f89bde17b94", "loadmat's and savemat's recorded entries");
+  const { params, ...rest } = io.whosmat;
+  assert.deepEqual(rest, { kind: "function", since: 1 });
+  assert.deepEqual(params.filter((q: { kind: string }) => q.kind !== "varargs"), [{ default: false, kind: "pos", name: "file_name", since: 1 }, { default: true, kind: "varkw", name: "kwargs", since: 1 }]);
+  const h = createHash("sha256").update(JSON.stringify(keys.filter((k) => !/^scipy\.io(\.|$)/.test(k)).map((k) => [k, api.modules[k]]))).digest("hex");
+  assert.equal(h, "18d089dbea344d4f19cbd0dc2f9e4f55a23ed652da9100e47755ce8e0639f8de", "the others' recorded entries, byte for byte");
 });
 
 // Codex round 1 of PR #12708, mpmath 1.3.0's output (pure Python, CPython 3.14): from_man_exp's exponent takes
