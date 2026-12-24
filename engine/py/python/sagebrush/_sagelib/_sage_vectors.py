@@ -256,9 +256,8 @@ class _RingVector(Vector):
             return False if isinstance(o, (list, tuple)) else NotImplemented
         if len(o) != len(self):
             return False
-        if isinstance(self, FractionVector) and _sr_operand(o):
-            v = self._over_sr()
-            return False if v is None else v == o
+        if isinstance(self, FractionVector) and _sr_operand(o) and (v := self._over_sr()) is not None:
+            return v == o
         try:
             z = _join(self._ring, *_rings(o))(0)
             return all(bool(z + a == z + b) for a, b in zip(self, o))

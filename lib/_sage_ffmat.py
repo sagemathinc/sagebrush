@@ -1365,6 +1365,8 @@ def _symbolic_scalar(rows, y):
         (False, True)
         sage: L.<c> = NumberField(polygen(QQ)^3 - 2); L(1) == matrix(SR, 1, [1])
         False
+        sage: matrix(SR, 1, [sqrt(2)]) == a, matrix(SR, 1, [-sqrt(2)]) == a
+        (True, False)
     """
     K = y.parent()
     if getattr(K, "_emb", None) is None and getattr(K, "_cyclotomic_order", None) is None:
@@ -1385,6 +1387,16 @@ def _symbolic_scalar(rows, y):
                     return False
     if not rows:
         return True
+    try:
+        # (every diagonal entry is a root of f, as y is: equal, or as far apart as two roots)
+        CC = _sa().CC
+        zs = [complex(z) for z in f.roots(CC, multiplicities=False)]
+        gap = min(abs(u - v) for i, u in enumerate(zs) for v in zs[:i])
+        ds = [abs(complex(CC(r[i])) - complex(CC(_sa().SR(y)))) for i, r in enumerate(rows)]
+        if all(d < gap / 4 or d > gap * 3 / 4 for d in ds):
+            return all(d < gap / 4 for d in ds)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        pass
     raise NotImplementedError("comparing %s, an element of %s, with a symbolic matrix whose diagonal may be it is not available in sagebrush yet" % (y, K))
 
 

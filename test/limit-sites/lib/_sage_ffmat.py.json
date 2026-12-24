@@ -419,6 +419,11 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _symbolic_scalar :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "an entry without a numerical value: the comparison is refused below; nothing is capped"
+ },
  "lib/_sage_ffmat.py :: _symbolic_scalar :: raise NotImplementedError(\"comparing %s, an element of %s, with a symbolic matrix whose diagonal may be it is not available in sagebrush yet\" % (y, K)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

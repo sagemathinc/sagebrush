@@ -82,3 +82,29 @@
 (1, 'matrices') ([  (t + X)/t (X*t + Y)/t];[    X*t + 2   Y*t + 2*X], [(Y*t^2 + X)/t       X + 2*Y];[(X*t^2 + 1)/t       2*X + 1], [(X*t + 1)/t       Y + 1];[      t + 1       X + 2])
 (2, 'matrix') (((3*t^2 + 1)/t, (4*t^2 + 2)/t), ((2*t^2 + 1)/t, (4*t^2 + 3)/t))
 (2, 'matrices') ([(3*t + 1)/t (4*t + 2)/t];[      t + 6     2*t + 8], [(2*t^2 + 1)/t             5];[(4*t^2 + 3)/t            11], [(t + 1)/t         3];[    t + 3         6])
+fractions == (True, True, True, True, True, True, True, True, False, False)
+(0, 'ring', '*') [0 0]
+(0, 'ring', 'left') [0 0]
+(1, 'ring', '*') [t 0]
+(1, 'ring', 'left') [t 0]
+(2, 'ring', '*') [2/t   2]
+(2, 'ring', 'left') [2/t   2]
+(3, 'ring', '*') [3*t   3]
+(3, 'ring', 'left') [3*t   3]
+(4, 'ring', '*') [3*t   1]
+(4, 'ring', 'left') [3*t   1]
+(5, 'ring', '*') TypeError
+(5, 'ring', 'left') TypeError
+(6, 'ring', '*') [X*t Y*t]
+(6, 'ring', 'left') [X*t Y*t]
+(7, 'ring', '*') (X*t, Y*t)
+(7, 'ring', 'left') (X*t, Y*t)
+(8, 'ring', '*') (X*t, t)
+(8, 'ring', 'left') (X*t, t)
+(0, 'symbolic ==') (True, True, False)
+(1, 'symbolic ==') (False, False, False)
+(2, 'symbolic ==') (True, True, False)
+(3, 'symbolic ==') (True, True, False)
+(4, 'symbolic ==') (True, True, False)
+(5, 'symbolic ==') (False, False, False)
+(6, 'symbolic ==') (False, False, False)
