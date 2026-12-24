@@ -100,7 +100,9 @@ try {
   const type = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); };
   const empty = async () => { await box(); await ev(`(document.querySelector("#editor textarea").select(), true)`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); };
   const inBox = text("#editor"), chatNow = () => ev(`new URLSearchParams(location.search).get("chat")`);
-  const pick = async (id) => { await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
+  // (its row waited for: a host just paired again says it's connected before its chats are listed, and click() on a row
+  //  that isn't there does nothing)
+  const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`, 10000); await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
   const newThere = async () => { await click(`#threads .thost[data-key="host:${ID}"] .tnew-host`); await until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`, 5000); await sleep(80); };
   const shownId = () => ev(`document.querySelector("#threads .thread.on")?.dataset.thread`);
   const said = (id) => (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params.text);
@@ -321,7 +323,11 @@ try {
   await type("words of a removed chat"); await sleep(500);
   const there0 = /words of a removed chat/.test(JSON.stringify(await drafts()));
   await pick(A);
+  // (typed there before the page knew who is signed in, in a page closed since; and another account's)
+  await ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify(["", "somebody-else"].map((of, i) => ({ chat: ${JSON.stringify(E.id)}, page: "closed" + i, of, at: Date.now(), text: "early words " + i })))), true)`);
   await there("chat.remove", { conversation: E.id });
+  ok("HM-removed-early", await seen(`!/early words 0/.test(localStorage.getItem("sb-host-early-v1") ?? "") && !/early words/.test(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "")`, 5000) && /early words 1/.test(await ev(`localStorage.getItem("sb-host-early-v1") ?? ""`)), "a chat removed from elsewhere: nor are the words typed there early; another account's are left to it", await ev(`localStorage.getItem("sb-host-early-v1")`));
+  await ev(`(localStorage.removeItem("sb-host-early-v1"), true)`);
   ok("HM-removed-words", there0 && await seen(`!localStorage.getItem("sagebrush-agents-drafts-v1")?.includes("words of a removed chat") && !(${onPage}).includes("${E.id}")`, 5000), "a chat removed from elsewhere: its words aren't left in this browser", { there0, drafts: await drafts() });
 
   // ---- a file of this browser beside a chat there: this browser's, also after another message, another chat, a reload

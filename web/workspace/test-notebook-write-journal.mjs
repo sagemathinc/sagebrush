@@ -877,7 +877,7 @@ try {
   chrome.kill();
   server?.kill();
   await sleep(300);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 console.log(`\n${checks - fails.length}/${checks} checks passed`);
 if (fails.length) { console.log("FAILED:\n  " + fails.join("\n  ")); process.exit(1); }

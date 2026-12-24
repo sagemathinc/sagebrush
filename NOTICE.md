@@ -100,6 +100,13 @@ Copyright (c) 2001 Python Software Foundation. See
   (`Modules/_csv.c`: its dialect checks, reader state machine, writer and
   dialect registry), ported to Python, for `lib/csv.py` (CPython 3.14's,
   unchanged).
+- `lib/random.py`: CPython 3.14.10's `Lib/random.py`, changed (the PSF License's clause 3 on derivative works): in a
+  reactive notebook's cell its generators start from the cell's seed, `choices` loops over a `range` and truncates with
+  `int`, and `os`, `itertools`, `bisect` and `_collections_abc` are imported at first use, each change marked, without
+  its timing test, fork hook and command line; `lib/_random_more.py`: the code of its longer distributions, unchanged,
+  loaded at their first use;
+  `src/runtime/modules.ts`'s `_random`: the interface, checks and messages of CPython 3.14's `_random` C module
+  (`Modules/_randommodule.c`).
 - `lib/pprint.py`: CPython 3.14's `Lib/pprint.py`, changed: without a
   `dataclasses` module no object is a dataclass.
 - `lib/pickle.py`: CPython 3.14's `Lib/pickle.py`, changed: protocol 4's
@@ -459,7 +466,8 @@ The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations. `upfirdn` in
+kernels are replaced by Python and NumPy implementations and by the
+typed-array loops in `src/runtime/signal.ts`. `upfirdn` in
 `_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
 which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
 Motorola, Inc, under the same BSD 3-Clause terms.
@@ -687,6 +695,59 @@ and `_ksstats.py`, with the one-sided tail following XSF's
 The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
+
+`lib/scipy/_lsq.py` follows SciPy 1.18.1's dense least-squares driver,
+losses and trust-region reflective algorithm (`scipy/optimize/_lsq`).
+`lib/scipy/_minpack.py` follows its `_root.py` and `_minpack_py.py`
+and implements MINPACK's Powell hybrid and Levenberg-Marquardt routines
+(hybrd, hybrj, lmdif and lmder, by Jorge J. Moré, Burton S. Garbow and
+Kenneth E. Hillstrom).
+
+This product includes software developed by the University of Chicago,
+as Operator of Argonne National Laboratory.
+
+```
+Minpack Copyright Notice (1999) University of Chicago. All rights reserved
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. The end-user documentation included with the redistribution, if any,
+must include the following acknowledgment:
+
+   "This product includes software developed by the University of Chicago,
+   as Operator of Argonne National Laboratory.
+
+Alternately, this acknowledgment may appear in the software itself, if and
+wherever such third-party acknowledgments normally appear.
+
+4. WARRANTY DISCLAIMER. THE SOFTWARE IS SUPPLIED "AS IS" WITHOUT WARRANTY
+OF ANY KIND. THE COPYRIGHT HOLDER, THE UNITED STATES, THE UNITED STATES
+DEPARTMENT OF ENERGY, AND THEIR EMPLOYEES: (1) DISCLAIM ANY WARRANTIES,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE OR NON-INFRINGEMENT,
+(2) DO NOT ASSUME ANY LEGAL LIABILITY OR RESPONSIBILITY FOR THE ACCURACY,
+COMPLETENESS, OR USEFULNESS OF THE SOFTWARE, (3) DO NOT REPRESENT THAT USE
+OF THE SOFTWARE WOULD NOT INFRINGE PRIVATELY OWNED RIGHTS, (4) DO NOT WARRANT
+THAT THE SOFTWARE WILL FUNCTION UNINTERRUPTED, THAT IT IS ERROR-FREE OR THAT
+ANY ERRORS WILL BE CORRECTED.
+
+5. LIMITATION OF LIABILITY. IN NO EVENT WILL THE COPYRIGHT HOLDER, THE
+UNITED STATES, THE UNITED STATES DEPARTMENT OF ENERGY, OR THEIR EMPLOYEES:
+BE LIABLE FOR ANY INDIRECT, INCIDENTAL, CONSEQUENTIAL, SPECIAL OR PUNITIVE
+DAMAGES OF ANY KIND OR NATURE, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS
+OR LOSS OF DATA, FOR ANY REASON WHATSOEVER, WHETHER SUCH LIABILITY IS
+ASSERTED ON THE BASIS OF CONTRACT, TORT (INCLUDING NEGLIGENCE OR STRICT
+LIABILITY), OR OTHERWISE, EVEN IF ANY OF SAID PARTIES HAS BEEN WARNED OF THE
+POSSIBILITY OF SUCH LOSS OR DAMAGES.
+```
 
 `brentq`, `brenth` and `ridder` in `lib/scipy/optimize.py` take the steps of
 SciPy 1.18.1's `scipy/optimize/Zeros/brentq.c`, `brenth.c` and `ridder.c` (in
@@ -970,6 +1031,46 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
+### ipywidgets (BSD 3-Clause)
+
+`lib/ipywidgets`' selection widgets (Dropdown, RadioButtons, ToggleButtons,
+Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) port ipywidgets
+8.1.8's `_Selection`, `_MultipleSelection` and `_MultipleSelectionNonempty`
+(`ipywidgets/widgets/widget_selection.py`): `_exhaust_iterable`,
+`_make_options`, and its rules for options, value, index and label.
+`test/fixtures/ipywidgets-selection-oracle.json` holds ipywidgets 8.1.8's own
+traces of generated programs, made by `test/ipywidgets_selection_oracle.py`.
+
+```
+Copyright (c) 2015 Project Jupyter Contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### seaborn (BSD 3-Clause)
 
 The CPython fallback distributes the unmodified seaborn 0.13.2 wheel (BSD 3-Clause).
@@ -1176,6 +1277,10 @@ Incomplete elliptic integrals copyright 2014 Eric W. Moore.
 Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
 and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
 
+`src/runtime/hyp2f1.ts` takes the order of its tests at special points, and the
+values there, from the Cephes header `hyp2f1.h` (`special` and `first`); the
+numerical method is Sagebrush's own.
+
 For the Struve function:
 
 ```
@@ -1218,6 +1323,35 @@ mathematics and written in Sagebrush's own form, not translated from the
 paper's Fortran (Algorithm 708). The inverses are Sagebrush's. Their starting
 values are from A&S 26.2.12, 26.2.23, 26.2.29 and 26.4.17, DLMF 5.5.2, 5.7.3,
 5.11, 8.7.1, 8.9.2, 8.11.2 and 8.17.7, and from derivations given beside them.
+
+`lib/_special.py`'s `_erf_c` near the imaginary axis uses the Taylor
+polynomials of `taylor_erfi` in xsf's `include/xsf/faddeeva.h`, Steven G.
+Johnson's Faddeeva package:
+
+```
+Copyright (c) 2012 Massachusetts Institute of Technology
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+The next licence is xsf's own.
 
 ```
 BSD 3-Clause License

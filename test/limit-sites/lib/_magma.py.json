@@ -394,7 +394,7 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
  },
- "lib/_magma.py :: _MPairUniverse.coerce :: y = _ff_into(R, v, budget) if isinstance(R, _MFinField) else _coerce_struct(v, R) #0": {
+ "lib/_magma.py :: _MPairUniverse.coerce :: y = v if v is _NOCOERCE else _ff_into(R, v, budget) if isinstance(R, _MFinField) else v if isinstance(R, _MModSpace) else _coerce_struct(v, R) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
@@ -847,7 +847,7 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
- "lib/_magma.py :: _like :: y = u.coerce(x, budget) if budget is not None else _coerce_struct(x, u) #0": {
+ "lib/_magma.py :: _like :: y = u.coerce(x, budget) if budget is not None else _more().part_into(u, x, spent) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
