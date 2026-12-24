@@ -76,7 +76,8 @@ const press = (P, text, button) => P.ev(`(() => { const b = [...${row(text)}.que
 const newChat = (P) => P.ev(`(document.querySelector('#new').click(), true)`);
 
 const C1 = agent("Claude", "1".repeat(16)), C2 = agent("Other agent", "2".repeat(16));
-const B = await browser();
+// (without Chrome's back/forward cache, as test-agents-old-waiting.mjs)
+const B = await browser({ args: ["--disable-features=BackForwardCache"] });
 try {
   let P = await open(B, C1);
   await send(P, "first");
