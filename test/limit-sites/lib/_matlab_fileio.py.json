@@ -9,7 +9,7 @@
   "owner": "matlab",
   "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
  },
- "lib/_matlab_fileio.py :: _TsScan.next_row :: raise _err(\"textscan: a line that ends with a delimiter after the format's last field is not supported in \" #0": {
+ "lib/_matlab_fileio.py :: _TsScan.finish :: \"\"\"the end of a scan that has read as often as it was asked to: past the delimiter after the last field, where #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
@@ -20,6 +20,11 @@
   "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
  },
  "lib/_matlab_fileio.py :: _TsScan.separator :: \"\"\"past the delimiter after a field, if there is one: (the position, whether there was)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"
+ },
+ "lib/_matlab_fileio.py :: _TsScan.trailing :: raise _err(\"textscan: a line that ends with a delimiter after the format's last field is not supported in \" #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "matched text that refuses nothing of a cap: the word delimiter (textscan's Delimiter option and its handling), not a limit"

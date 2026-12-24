@@ -57,11 +57,12 @@ _SCAN_NUM = {
 }
 
 
-def _scan_set(body, name):
-    """the pattern of %[body]: the characters listed, ranges such as a-z, or with ^ first all the others"""
+def _scan_set(body, name, white=None):
+    """the pattern of %[body]: the characters listed, ranges such as a-z, or with ^ first all the others; white: what
+    counts as white space (default: all of it)"""
     neg = body.startswith("^")
     chars = body[1:] if neg else body
-    if not neg and any(c.isspace() for c in chars):
+    if not neg and any(c.isspace() if white is None else c in white for c in chars):
         # (the page has a match end at white space, whatever is listed)
         raise _err("%s: white space in a bracket pattern is not supported in Sagebrush yet." % name)
     out, k = [], 0
@@ -279,8 +280,8 @@ class _TsField:
     __slots__ = ("kind", "cls", "skip", "width", "digits", "pattern", "vals")
 
 
-def _ts_format(fmt):
-    """a textscan format as its conversions (_TsField) and the literal texts between them (str)"""
+def _ts_format(fmt, white=" \b\t"):
+    """a textscan format as its conversions (_TsField) and the literal texts between them (str); white: the white space"""
     out, i = [], 0
     while i < len(fmt):
         c = fmt[i]
@@ -320,7 +321,7 @@ def _ts_format(fmt):
             if kind == "[":
                 if code[1:-1] in ("", "^"):
                     raise _err("textscan: an empty bracket pattern.")
-                f.pattern = _re.compile(_scan_set(code[1:-1], "textscan"))
+                f.pattern = _re.compile(_scan_set(code[1:-1], "textscan", white))
         out.append(f)
     return out
 
@@ -413,6 +414,8 @@ class _TsOptions:
             ends += "|[" + _re.escape(self.white) + "]"
         # (where a text field ends)
         self.ends = _re.compile(ends)
+        # (the most characters a delimiter or an end of line has)
+        self.longest = max([2] + [len(d) for d in delims])
         self.exps = "(?:[" + _re.escape(exps) + "][+-]?[0-9]+)?" if exps else ""
 
     def number(self, digits):
@@ -469,8 +472,9 @@ class _TsScan:
             p = m.end()
         return p, True
 
-    def float_at(self, f, p):
-        """a floating-point number, complex or not: (its value, the position after it), or None"""
+    def float_at(self, f, p, lit=None):
+        """a floating-point number, complex or not: (its value, the position after it), or None; lit: the format's text
+        right after it"""
         pat = self.numbers.get(f.digits)
         if pat is None:
             pat = self.numbers[f.digits] = self.o.number(f.digits)
@@ -482,8 +486,12 @@ class _TsScan:
             return -v if m.group(1) == "-" else v
 
         def unit(q):
-            # (i or j after a number, and not the start of a word)
-            return data[q:q + 1] in ("i", "j") and not data[q + 1:q + 2].isalnum()
+            # (i or j after a number, the imaginary unit unless a word starts there)
+            if data[q:q + 1] not in ("i", "j") or f.kind == "i":
+                return False
+            if data[q + 1:q + 2].isalnum() and not (lit and data.startswith(lit, q + 1)):
+                raise _err("textscan: a number with a word that starts with i or j right after it is not supported in Sagebrush.")
+            return True
         m = pat.match(data, p, n if f.width is None else min(n, p + f.width))
         if not m or m.group(2) == ".":
             return None
@@ -512,9 +520,12 @@ class _TsScan:
                 return None
             x, q = got
             text = data[p:q]
-            if type(x) is complex or _re.search("[0-9]", text) and not _re.fullmatch("[+-]?[0-9]+", text):
+            if _re.fullmatch("[+-]?[0-9]+", text):
+                x = int(text)
+            elif abs(x) != _math.inf and x == x and (x != _math.floor(x) or text[-1] == "." or "." in text and _re.fullmatch("[-+.0-9]+", text)):
+                # (1.23e10 is a whole number, as in the page's first file; what becomes of 1.5 the page doesn't say)
                 raise _err("textscan: '%s' in a field read as %s is not supported in Sagebrush; read it with %%f." % (text, f.cls))
-            v = _ts_whole(x if x != x or abs(x) == _math.inf else int(text), lo, hi)
+            v = _ts_whole(x, lo, hi)
             if abs(v) > 1 << 53:
                 raise _err("textscan: inexact 64-bit integers are not supported in Sagebrush yet.")
             return v, q
@@ -522,8 +533,8 @@ class _TsScan:
             raise _err("textscan: inexact 64-bit integers are not supported in Sagebrush yet.")
         return v, m.end()
 
-    def field_at(self, f, p):
-        """f's value at p: (the value, the position after it), or None where it doesn't match"""
+    def field_at(self, f, p, lit=None):
+        """f's value at p: (the value, the position after it), or None where it doesn't match; lit as in float_at"""
         data, o, n = self.data, self.o, len(self.data)
         if f.kind in "nixb":
             if o.delim and o.delim.match(data, p):
@@ -532,7 +543,7 @@ class _TsScan:
                 q = p + len(t)
                 if data.startswith(t, p) and (q == n or data[q] in o.white or o.ends.match(data, q)):
                     return self.nothing(f), q
-            return self.float_at(f, p) if f.kind == "n" else self.integer_at(f, p)
+            return self.float_at(f, p, lit) if f.kind == "n" else self.integer_at(f, p)
         end = n if f.width is None else min(n, p + f.width)
         if f.kind == "c":
             size = f.width or 1
@@ -542,18 +553,21 @@ class _TsScan:
         if f.kind == "[":
             m = f.pattern.match(data, p, end)
             if not m:
-                return ("", p) if f.skip else None
+                # (nothing between two delimiters is an empty field)
+                return ("", p) if f.skip or o.delim and o.delim.match(data, p) else None
             if o.eol.search(data, p, m.end()):
                 raise _err("textscan: a bracket pattern that matches across lines is not supported in Sagebrush; add \\n to it, as in %[^,\\n].")
             return m.group(), m.end()
         if f.kind == "q" and data.startswith('"', p):
             m = _re.compile('"((?:[^"]|"")*)"').match(data, p)
-            if m:
-                if f.width is not None:
-                    raise _err("textscan: %q with a field width is not supported in Sagebrush.")
-                return m.group(1).replace('""', '"'), m.end()
-        m = o.ends.search(data, p, end)
-        q = m.start() if m else end
+            if not m or data.startswith('"', m.end()):
+                raise _err("textscan: a quoted text without a closing quotation mark is not supported in Sagebrush; read it with %s.")
+            if m.end() > end:
+                raise _err("textscan: a quoted text longer than the field width of %q is not supported in Sagebrush.")
+            return m.group(1).replace('""', '"'), m.end()
+        # (a delimiter that the width would cut in two ends the field too)
+        m = o.ends.search(data, p, min(n, end + o.longest))
+        q = min(m.start(), end) if m else end
         return data[p:q], q
 
     def nothing(self, f):
@@ -563,6 +577,24 @@ class _TsScan:
         if f.kind in "ixb":
             return _ts_whole(self.o.empty, *_ts_range(f.cls))
         return " " * (f.width or 1) if f.kind == "c" else ""
+
+    def starts_with_char(self):
+        return bool(self.parts) and type(self.parts[0]) is not str and self.parts[0].kind == "c"
+
+    def trailing(self):
+        raise _err("textscan: a line that ends with a delimiter after the format's last field is not supported in "
+                   "Sagebrush; add %*[^\\n] to the format to skip the rest of a line.")
+
+    def finish(self, p):
+        """the end of a scan that has read as often as it was asked to: past the delimiter after the last field, where
+        the next scan of the file starts"""
+        chars = self.starts_with_char()
+        q, comma = self.separator(p)
+        m = self.o.eol.match(self.data, self.spaces(q)) if comma or chars else None
+        if m and comma:
+            self.trailing()
+        # (%c would read the end of the line)
+        return m.end() if m else q if comma else p
 
     def last_line(self, p):
         """whether only blank lines follow the end of line at p"""
@@ -587,10 +619,11 @@ class _TsScan:
             if not m:
                 break
             if comma:
-                if self.last_line(q):
-                    raise _TsStop(q, False)
-                raise _err("textscan: a line that ends with a delimiter after the format's last field is not supported in "
-                           "Sagebrush; add %*[^\\n] to the format to skip the rest of a line.")
+                self.trailing()
+            if not after and self.starts_with_char():
+                # (%c reads any character, the end of a line too)
+                empty = False
+                break
             empty = empty or begun
             p, begun = m.end(), True
         if q == len(self.data):
@@ -604,7 +637,7 @@ class _TsScan:
         """one use of the format, from p: the position after it"""
         data, n = self.data, len(self.data)
         after = previous = None
-        for f in self.parts:
+        for k, f in enumerate(self.parts):
             lit = type(f) is str
             if after and lit and data.startswith(f, p):
                 # (text right after a field; one that has the delimiter in it stands for it)
@@ -629,11 +662,14 @@ class _TsScan:
             if ended and (f.kind != "c" or p == n):
                 if p == n and not f.skip:
                     raise _TsStop(p, False)
-                if not comma and not f.skip and not self.last_line(p):
+                # (%*[^\n] skips the rest of a line, which may be nothing)
+                rest = f.skip and f.kind == "[" and f.pattern.pattern.startswith("[^") and not f.pattern.match(data, p)
+                if not comma and not rest and not self.last_line(p):
                     raise _err("textscan: a line with fewer fields than the format is supported in Sagebrush only as the last line.")
                 got = self.nothing(f), p
             else:
-                got = self.field_at(f, p)
+                following = self.parts[k + 1] if k + 1 < len(self.parts) else None
+                got = self.field_at(f, p, following if type(following) is str else None)
                 if got is None:
                     raise _TsStop(p, True)
             if not f.skip:
@@ -670,17 +706,22 @@ class _TsScan:
         delim = "(?:" + o.delim.pattern + ")" if o.delim else None
         if o.explicit and (delim is None and len(parts) > 1 or any(len(d) != 1 for d in o.delims)):
             return None
+        if _re.search("[-+.0-9A-Za-z]", o.white + "".join(o.delims or ())):
+            # (these can be part of a number)
+            return None
         # (a text field doesn't start with white space: that is skipped before it)
         ends = _re.escape("".join(o.delims) if o.explicit else "") + "\r\n"
         text = "[^" + ends + _re.escape(o.white) + "]" + ("[^" + ends + "]*" if o.explicit else "[^" + ends + _re.escape(o.white) + "]*")
         number = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
-        # (an empty field only beside a delimiter)
-        blank = "|" if o.explicit and len(parts) > 1 else ""
-        each = {"n": "(" + number + blank + ")", "i": "([+-]?[0-9]{1,15}" + blank + ")",
-                "s": "(" + text + blank + ")"}
         gap = white + "*" if white else ""
-        between = gap + delim if o.explicit and delim else white + "+"
-        return _re.compile(gap + (between + gap).join(each[f.kind] for f in parts) + gap + "(?:\r\n|\n|\r)")
+        # (one way to match each line, or a line that doesn't match would take exponential time: the white space before an
+        # empty field, or after a text, belongs to one part only; an empty field only beside a delimiter)
+        blank = "|" if o.explicit and len(parts) > 1 else ""
+        after = gap if o.explicit else ""
+        each = {"n": "(?:(" + number + ")" + after + blank + ")", "i": "(?:([+-]?[0-9]{1,15})" + after + blank + ")",
+                "s": "(?:(" + text + ")" + blank + ")"}
+        between = delim + gap if o.explicit and delim else white + "+"
+        return _re.compile(gap + between.join(each[f.kind] for f in parts) + ("" if o.explicit else gap) + "(\r\n|\n|\r)")
 
     def whole_lines(self, p, count):
         """rows that are whole lines, from the start of one: (the start of the next line, how many, the last row's end)"""
@@ -697,7 +738,7 @@ class _TsScan:
             for (vals, f), g in zip(columns, m.groups()):
                 vals.append(g)
             done += 1
-            p, end = m.end(), m.end(n)
+            p, end = m.end(), m.start(n + 1) if m.group(n) is None else m.end(n)
         for vals, f in columns:
             if f.skip:
                 continue
@@ -708,7 +749,7 @@ class _TsScan:
                 none = self.nothing(f)
                 f.vals.extend([min(max(int(g), lo), hi) if g else none for g in vals])
             else:
-                f.vals.extend(vals)
+                f.vals.extend([g or "" for g in vals])
         return p, done, end
 
     def run(self, p, count):
@@ -726,7 +767,7 @@ class _TsScan:
         if self.line_start:
             p, done, end = self.whole_lines(p, count)
             if done and done >= count:
-                return end, False
+                return self.finish(end), False
         try:
             while done < count:
                 q = self.row(*self.next_row(p, after))
@@ -736,7 +777,7 @@ class _TsScan:
                 p, after, done = q, True, done + 1
         except _TsStop as stop:
             return stop.pos, stop.failed
-        return p, False
+        return self.finish(p) if done and done >= count else p, False
 
 
 def _ts_range(cls):
@@ -746,6 +787,8 @@ def _ts_range(cls):
 
 def _ts_whole(x, lo, hi):
     """a number as an integer class takes it: NaN is 0, beyond the range its end"""
+    if type(x) is int:
+        return min(max(x, lo), hi)
     if x != x:
         return 0
     if x <= lo or x >= hi:
@@ -764,7 +807,7 @@ def _ts_column(cols, opts):
         return _m.Cell([Char(v) for v in vals], (rows, len(cols)))
     if f.cls == "char":
         # (one row of characters for each time the format was used)
-        lines = ["".join(c.vals[r] for c in cols) for r in range(rows)]
+        lines = ["".join(vals[k * rows + r] for k in range(len(cols))) for r in range(rows)]
         width = len(lines[0]) if lines else sum(c.width or 1 for c in cols)
         return Char(np.array([[float(ord(x[k])) for x in lines] for k in range(width)]).reshape((width, rows)))
     wide = f.kind == "n" and any(type(v) is complex for v in vals)
@@ -789,18 +832,30 @@ def textscan_(nargout, source, fmt=None, *args):
             raise _err("textscan: the number of times to use the format must be a nonnegative integer or Inf.")
         count = _math.inf if count == -1 else count
     opts = _TsOptions(args)
+    if not spec.strip():
+        # (a format without conversions always has its white space)
+        opts.white = opts.white or "".join(c for c in " \b\t" if c not in (opts.delims or ()))
+    _ts_format(spec, opts.white)
     if _istext(source):
         if _text(source) is None or type(source) is Char and _m._numel(source) and _dims(source)[0] != 1:
             raise _err("textscan: the text must be a character vector or a string scalar.")
         data = _text(source)
         _m._admit_bytes(48 * len(data), "textscan")
-        scan = _TsScan(data, opts, _ts_format(spec), True, True)
+        scan = _TsScan(data, opts, _ts_format(spec, opts.white), True, True)
         pos, failed = scan.run(0, count)
         read = float(pos)
     else:
         fh = _fh(source)
-        scan, pos, failed, read = _ts_file(fh, opts, spec, count)
+        start = fh.tell()
+        try:
+            scan, pos, failed, read = _ts_file(fh, opts, spec, count)
+        except _m.MatlabError:
+            # (nothing was read)
+            fh.seek(start)
+            raise
     if failed and not opts.lenient:
+        if not _istext(source):
+            fh.seek(start)
         raise _err("textscan: the text at position %d does not match the format." % int(read))
     fields = [f for f in scan.parts if type(f) is not str and not f.skip]
     groups = []
@@ -834,7 +889,7 @@ def _ts_file(fh, opts, spec, count):
             encoded = data.encode("utf-8")
             if not raw.startswith(encoded) or len(raw) - len(encoded) > (0 if whole else 3):
                 raise _err("textscan: non-UTF-8 text is not supported in Sagebrush yet.")
-        scan = _TsScan(data, opts, _ts_format(spec), start == 0, whole)
+        scan = _TsScan(data, opts, _ts_format(spec, opts.white), start == 0, whole)
         try:
             pos, failed = scan.run(0, count)
         except _m.MatlabError:

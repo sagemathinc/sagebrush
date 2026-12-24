@@ -51,7 +51,7 @@ const SCAN1 = [
   "11/12/2005 Level3 34.90 12 2e5   10  100   No 3.1+.1i",
 ].join("\n");
 const FILES = {
-  "scan1.dat": SCAN1.replace("1.23e10", "12300000000").replace("9e19", "90000000000000000000").replace("2e5", "200000"),
+  "scan1.dat": SCAN1,
   "data.csv": "1,  2,  3,  4,   ,  6\n7, 8, 9,  , 11, 12\n",
   "data2.csv": "abc, 2, NA, 3, 4\n// Comment Here\ndef, na, 5, 6, 7\n",
   "data3.csv": "1,2,3,,4\n5,6,7,,8\n",
@@ -118,10 +118,43 @@ test("textscan: a file read in pieces, positions in bytes, a long file", () => {
 test("textscan: what it refuses, and ReturnOnError", () => {
   const bad = [
     "textscan('1,2,3\\n4,5\\n6,7,8', '%f%f%f', 'Delimiter', ',')", "textscan('1,2\\n\\n3,4', '%f%f', 'Delimiter', ',')",
-    "textscan('1,2,\\n3,4', '%f%f', 'Delimiter', ',')", "textscan('1.5', '%d')", "textscan('1e3', '%d')", "textscan('ab cd', '%3c')",
+    "textscan('1,2,\\n3,4', '%f%f', 'Delimiter', ',')", "textscan('1.5', '%d')", "textscan('1.5e0', '%d')", "textscan('1.', '%d')", "textscan('ab cd', '%3c')",
     "textscan('2024-01-01', '%D')", "textscan('1 2')", "textscan('1', '%y')", "textscan('1', '%f', 'Foo', 1)", "textscan('1', '%f', 1.5)", "textscan('1', '%f', 'EmptyValue', 'a')",
     "textscan('x', '%f', 'ReturnOnError', false)", "textscan(99, '%f')", "textscan('abc', '')", "textscan('FF', '%xs8')",
+    // (a line with fewer fields, a skipped one too; a delimiter at the end of the last line; words after numbers)
+    "textscan('1\\n2 3\\n', '%f%*f')", "textscan('1,2,\\n', '%f%f', 'Delimiter', ',')", "textscan('1,2,\\n', '%f%f', 1, 'Delimiter', ',')",
+    "textscan('3item', '%f%s')", "textscan('\"abc', '%q')", "textscan('\"abc\"', '%4q')", "textscan('a b', '%c%c')", "textscan('A B', '%[A B]')",
   ];
   const out = run(bad.map((c, i) => `try, r = ${c.replace(/'([^']*\\n[^']*)'/, "sprintf('$1')")}; fprintf('%d accepted\\n', ${i}); catch, fprintf('%d refused\\n', ${i}); end`));
   assert.deepEqual(out.trim().split("\n"), bad.map((_, i) => `${i} refused`));
+});
+
+test("textscan: a file read a few fields at a time", () => {
+  checks([
+    "f = fopen('a.txt'); v = []; p = []; while ~feof(f), C = textscan(f, '%f', 1, 'Delimiter', ','); v = [v; C{1}]; p = [p ftell(f)]; end, fclose(f);",
+    "f = fopen('b.txt'); s = {}; for k = 1:3, C = textscan(f, '%s', 1, 'Delimiter', {'--'}); s = [s; C{1}]; end, fclose(f);",
+    "f = fopen('q.txt'); [Q, qp] = textscan(f, '%q', 1, 'Delimiter', ','); fclose(f);",
+    "f = fopen('a.txt'); m = ''; try, textscan(f, '%y'); catch e, m = e.message; end, p0 = ftell(f); R = textscan(f, '%f', 'Delimiter', ','); fclose(f);",
+    "f = fopen('w.txt'); try, textscan(f, '%d', 'Delimiter', ','); catch, end, p1 = ftell(f); fclose(f);",
+    "f = fopen('c.txt'); c = ''; while ~feof(f), C = textscan(f, '%c', 1); c = [c C{1}]; end, fclose(f);",
+  ], [
+    "isequal(v, [1;2;3;4]) && isequal(p, [2 4 6 7])", "isequal(s, {'a';'';'b'})",
+    "numel(Q{1}{1}) == 70002 && qp == 70004", "~isempty(m) && p0 == 0 && isequal(R{1}, [1;2;3;4])", "p1 == 0", "strcmp(c, 'abcd')",
+  ], { "a.txt": "1,2,3,4", "b.txt": "a----b", "q.txt": '"a,' + "b".repeat(70000) + '"', "w.txt": "1,2,1.5", "c.txt": "ab\ncd" });
+});
+
+test("textscan: wide lines, numbers beside delimiters and words, widths, characters", () => {
+  checks([
+    "tic; W = textscan([repmat('1  ',1,31) '1'], repmat('%f',1,32)); V = textscan([repmat('  ,',1,40) 'x' newline], repmat('%f',1,41), 'Delimiter', ','); U = textscan([repmat(' ',1,3000) 'a' repmat(' ',1,3000) ',x' newline], '%s%f', 'Delimiter', ','); slow = toc > 5; d = {'Delimiter', ','};",
+    "[X, xp] = textscan('1+2iX', '%fX'); [L, lp] = textscan([newline 'AB'], '%2c', 1); [E, ep] = textscan('A,,C', '%s%[^,]%s', d{:}); K = textscan('abc', '%c%c', 'CollectOutput', true);",
+  ], [
+    "isequal(W, num2cell(ones(1,32))) && ~slow && isempty(V{41}) && isempty(U{2})",
+    "isequal(textscan('4503599627370497', '%d64'), {int64(4503599627370497)}) && isequal(textscan('9007199254740991', '%u64'), {uint64(9007199254740991)}) && isequal(textscan('-4503599627370497', '%d64'), {int64(-4503599627370497)})",
+    "isequal(one('2e5 1.5e1 1e0 1e3', '%u8'), uint8([255;15;1;255])) && isequal(one('-3e9', '%d'), int32(-2147483648))",
+    "isequaln(textscan(sprintf('1.2\\n'), '%f%f', 'Delimiter', '.'), {1.2, NaN}) && isequal(one(sprintf('1e5\\n'), '%f', 'Delimiter', 'e'), 1e5)",
+    "isequal(X, {1+2i}) && xp == 5 && isequal(double(L{1}), [10 65]) && lp == 2 && isequal(E, {{'A'}, {''}, {'C'}}) && ep == 4",
+    "isequal(K{1}, ['ab';'c ']) && isequal(one('a--b', '%2s', 1, 'Delimiter', {'--'}), {'a'}) && isequal(one('5in', '%d%s'), int32(5))",
+    "isequal(one('\"abc\"', '%5q'), {'abc'}) && isequal(one('A B', '%[A B]', 1, 'Whitespace', ''), {'A B'})",
+    "isequal(textscan('1 2', '', 'Whitespace', ''), {1, 2}) && isequal(one(['a' newline 'b c'], '%s%*[^\\n]'), {'a';'b'})",
+  ]);
 });
