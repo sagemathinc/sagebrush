@@ -51,7 +51,7 @@ type Shadow = boolean | "store" | "maybe";
 // the scopes a class body's names are not visible in
 const SCOPES = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
 // CPython's columns are UTF-8 byte offsets
-const enc = new TextEncoder(), dec = new TextDecoder();
+const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { ignoreBOM: true }); // (a slice's leading U+FEFF is text)
 const bytesLen = (s: string) => enc.encode(s).length;
 const byteSlice = (s: string, a: number, b?: number) => dec.decode(enc.encode(s).subarray(a, b));
 
@@ -1386,6 +1386,11 @@ export const initLine = (to: string, from: string) => `if '${from}' in (lambda: 
  * its line numbers are the cell's as written.
  */
 export function takeInitLines(code: string): { code: string; inits: [string, string, number, number?][] } {
+  // (the lexer takes a U+FEFF off the start: its lines and columns are of the text after it, #17782)
+  if (code.charCodeAt(0) === 0xfeff && code.charCodeAt(1) !== 0xfeff) {
+    const r = takeInitLines(code.slice(1));
+    return { code: "\ufeff" + r.code, inits: r.inits };
+  }
   const inits: [string, string, number, number?][] = [];
   const N = "[\\p{L}_][\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\\u02b9]*";
   const re = new RegExp(`^if '(${N})' in \\(lambda: 0\\)\\.__globals__ or '\\1' in \\(lambda: 0\\)\\.__builtins__: (${N}) = \\(lambda: \\1\\)\\(\\)  # page-order scoping$`, "u");
@@ -1488,6 +1493,12 @@ function maskMagics(source: string, name: string | null): string | null {
 }
 
 export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean; octave?: boolean; types?: Set<string> } = {}): string | null {
+  // (the lexer takes a U+FEFF off the start of a source: its columns on the first line are of the text after it, #17782)
+  if (source.charCodeAt(0) === 0xfeff && opts.mode !== "matlab" && opts.mode !== "magma") {
+    if (source.charCodeAt(1) === 0xfeff) return null; // (only one is taken off: a second is a syntax error)
+    const r = renameInCell(source.slice(1), name, to, opts);
+    return r === null ? null : "\ufeff" + r;
+  }
   // (MATLAB in its own tokens: src/rename-matlab.ts; Magma is not renamed yet)
   if (opts.mode === "matlab") return renameMatlabCell(source, name, to, opts);
   if (isTranslated(opts.mode)) return null;
@@ -2081,13 +2092,13 @@ function varCallsBound(code: string, name: string, to: string): string | null {
     const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
     const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
     const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
-    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\r?\\n|$)`, "y");
     tail.lastIndex = end;
     if (!tail.test(code)) return null;
     if (lhs) {
       const targets = lhs[1].split(/\s*,\s*/);
       if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
-    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
+    } else if (start === i) inserts.push([i, as.join(", ") + (as.length === 1 && call[2].includes(",") ? ", = " : " = ")]); // (var('x,') gives a tuple)
     else return null;
   }
   // (the targets given, in one pass: last first above, so each position is the cell's as written)

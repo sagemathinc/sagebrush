@@ -1,0 +1,110 @@
+
+>> n := 2; n ^:= -1; n;
+             ^
+Runtime error in '^:=': Argument 2 (-1) should be >= 0
+
+2
+
+>> n := 1; n ^:= -1; n;
+             ^
+Runtime error in '^:=': Argument 2 (-1) should be >= 0
+
+1
+
+>> n := 0; n ^:= -2; n;
+             ^
+Runtime error in '^:=': Argument 2 (-2) should be >= 0
+
+0
+8
+1
+1/2
+4/9
+0.666666666666666666666666666667
+
+>> q := 0/1; q ^:= -1; q;
+               ^
+Runtime error in '^:=': Illegal negative power of zero element
+
+0
+
+>> s := [2, 3]; s[1] ^:= -1; s; s[2] ^:= 2; s;
+                     ^
+Runtime error in '^:=': Argument 2 (-1) should be >= 0
+
+[ 2, 3 ]
+[ 2, 9 ]
+
+>> l := [* 2 *]; l[1] ^:= -1; l;
+                      ^
+Runtime error in '^:=': Argument 2 (-1) should be >= 0
+
+[* 2 *]
+
+>> f := x; f ^:= -1; f;
+             ^
+Runtime error in '^:=': Argument 1 is not invertible
+
+x
+1/2
+Univariate Polynomial Ring in x over Rational Field
+9
+
+>> f := P!0; f ^:= -1; f;
+               ^
+Runtime error in '^:=': Argument 1 is not invertible
+
+0
+1
+-1
+1
+
+>> g := Z!2; g ^:= -1; g;
+               ^
+Runtime error in '^:=': Argument 1 is not invertible
+
+2
+5
+2
+
+>> h := u; h ^:= -1; h;
+             ^
+Runtime error in '^:=': Argument 1 is not invertible
+
+u
+
+>> 0^-1;
+    ^
+Runtime error in '^': Illegal negative power of zero element
+
+
+>> (0/1)^-3;
+        ^
+Runtime error in '^': Illegal negative power of zero element
+
+
+>> 0^(-1/2);
+    ^
+Runtime error in '^': Illegal negative power of zero element
+
+
+>> 0.0^-2;
+      ^
+Runtime error in '^': Illegal negative power of zero element
+
+
+>> (GF(7)!0)^-1;
+            ^
+Runtime error in '^': Illegal negative power of zero element
+
+
+>> (GF(4)!0)^-1;
+            ^
+Runtime error in '^': Illegal negative power of zero element
+
+1/2
+-1
+8
+5
+1
+1

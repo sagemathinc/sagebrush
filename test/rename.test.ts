@@ -145,6 +145,14 @@ test("review cases: compound statements, class attributes, x += 1, Sage var (REA
   });
   // x += 1: the new x starts from the old one
   assert.deepEqual(q(["x = 1", "x += 1", "print(x)"], "x"), { c1: "x\u02b92 = x; x\u02b92 += 1", c2: "print(x\u02b92)" });
+  // var('x,') gives a tuple of one
+  assert.equal(q(["x = 1", "x = 2\nvar('x,')\nprint(x)"], "x", "sage")?.c1, "x\u02b92 = 2\nx\u02b92, = SR.var('x,')\nprint(x\u02b92)");
+  // Windows line ends: renamed as with Unix ones (#6408)
+  for (const c of ["x=var('x')\nvar('x')", "x = (var('x')) # a note\nvar('x')\nx + 1", "x = 2\nx"]) {
+    const lf = q(["x=1", c, "print(x)"], "x", "sage");
+    assert.ok(lf?.c1);
+    assert.deepEqual(q(["x=1", c.replaceAll("\n", "\r\n"), "print(x)"], "x", "sage"), { ...lf, c1: lf.c1.replaceAll("\n", "\r\n") });
+  }
   // Sage: x = var('x') redefining x does not set the first x
   assert.deepEqual(q(["x = 123", "print(x)", "x = var('x')", "print(x)"], "x", "sage"), { c2: "x\u02b92 = SR.var('x')", c3: "print(x\u02b92)" });
 });

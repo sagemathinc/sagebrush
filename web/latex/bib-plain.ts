@@ -335,7 +335,7 @@ class Item {
 // Long lines break at spaces, with two spaces of indentation (SPEC.md §3.4).
 // The break needs at least three bytes before it, counting indentation
 // (wrap-first-word). If no such space fits, use the next space, if any.
-function wrapLine(line: string): string {
+export function wrapLine(line: string): string {
   const lines: string[] = [];
   let start = 0;
   // BibTeX measures its output in bytes.
@@ -345,6 +345,7 @@ function wrapLine(line: string): string {
     if (line[i] === " " && length >= 3) {
       if (length > 79 && lastSpace < 0) {
         lines.push((start ? "  " : "") + line.slice(start, i));
+        while (line[i + 1] === " ") i++;
         start = i + 1;
         length = 2;
         continue;
@@ -567,15 +568,16 @@ function formatEntry(type: string, f: Field, cite: string, bare: boolean): strin
  * every name (`last`); three authors or more by the first, then the year ("year") or as "others" ("only") (`zz`). A manual's or proceedings'
  * organization, for want of names, in the label: its first three letters, whole, or the citation key's instead (`org`), a @misc's too (`misc`).
  * A key for want of names takes the year's place in the label, unless `keyYear`; `noLong`: no long author list, for \citet*;
- * `comma`: apalike's labels, "Gray, 1990", which natbib can't read without a year: then it cites every other entry by number. */
-export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true };
+ * `comma`: apalike's labels, "Gray, 1990", which natbib can't read without a year or a letter: then it cites every other entry by number.
+ * `bareLetter`: the year's letter as it is, not in \natexlab, so natbib shows it when it cites by number too. */
+export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true; bareLetter?: true };
 
 // The styles whose labels natbib reads as authors and a year, each in the order TeX Live's bibtex gives with it (random
 // entries, compared style by style; chicago's and mnras's nearly). "&" where the style writes one.
 const cites: LabelStyle = { sort: false, tie: "cite", amp: false, initials: false, zz: false, last: true, first: "full", org: "short" };
 const titles: LabelStyle = { ...cites, org: "key", sort: true, tie: "title", first: "initials" };
 const keys: LabelStyle = { ...cites, sort: true, tie: "key", zz: "year" };
-const apalike: LabelStyle = { ...titles, last: false, keyYear: true, noLong: true, comma: true };
+const apalike: LabelStyle = { ...titles, last: false, keyYear: true, noLong: true, comma: true, bareLetter: true };
 const STYLES: [RegExp, LabelStyle][] = [
   [/^(?:unsrtnat|unsrtnm)$/, cites],
   [/^IEEEtranM?N$/, { ...cites, misc: true }],
@@ -584,14 +586,15 @@ const STYLES: [RegExp, LabelStyle][] = [
   [/^abbrvnat$/, { ...keys, first: "initials" }],
   [/^agu(?:full)?(?:04)?$/, { ...keys, first: "initials", org: "key" }],
   [/^apalike(?:-letters)?$/, apalike],
-  [/^chicagoa?$/, { ...titles, last: false, org: "full", keyYear: true }],
+  [/^chicagoa?$/, { ...titles, last: false, org: "full", keyYear: true, bareLetter: true }],
   [/^(?:apalike2|apalike-ejor)$/, { ...apalike, amp: true }],
-  [/^authordate[1-4]$/, { ...titles, zz: "only", first: "full", amp: true, keyYear: true, noLong: true }],
+  [/^authordate[1-4]$/, { ...titles, zz: "only", first: "full", amp: true, keyYear: true, noLong: true, bareLetter: true }],
   [/^oega$/, { ...titles, first: "full" }],
   [/^(?:agecon|apecon|cjs-rcs-en|ecca|ier|itaxpf|jae|jss2|regstud|tandfx)$/, titles],
   [/^(?:perception|worlddev)$/, { ...titles, amp: true }],
-  [/^(?:apsrmp(?:M|4-[12])?|cas-model2-names|elsarticle-harv|erae|newcastle)$/, { ...titles, noVon: true }],
-  [/^mnras$/, { ...titles, zz: "only", first: "none", amp: true, keyYear: true }],
+  [/^(?:apsrmp(?:M|4-[12])?|erae|newcastle)$/, { ...titles, noVon: true }],
+  [/^(?:cas-model2-names|elsarticle-harv)$/, { ...titles, noVon: true, bareLetter: true }],
+  [/^mnras$/, { ...titles, zz: "only", first: "none", amp: true, keyYear: true, bareLetter: true }],
   // (the journals' own, aa and apj not in TeX Live: as their journals print citations, "Castor & Klein 1975")
   [/^(?:aasjournal|aa|apj)$/, { ...titles, tie: "cite", amp: true, keyYear: true }],
   [/^aasjournalv7$/, { ...titles, tie: "cite", amp: true, keyYear: true, initials: true }],
@@ -675,8 +678,8 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
   // With equal-width labels, the first one supplies the bibliography's label width.
   const widest = entries.length ? "1" + "0".repeat(String(entries.length).length - 1) : "";
   const bbl = [`\\begin{thebibliography}{${widest}}\n${style ? "\\providecommand{\\natexlab}[1]{#1}\n" : ""}\n`];
-  // (the same label and year in a row, the list taken by its labels: a letter each, "2005a" and "2005b", in the label and,
-  //  unless natbib cites by number, which drops them, in the entry's own year. chicago's: the same authors in full, too)
+  // (the same label and year in a row, the list taken by its labels: a letter each, "2005a" and "2005b", in the label and
+  //  in the entry's own year, unless natbib cites by number, which drops them (bareLetter's stay). chicago's: the same authors in full, too)
   const labels = style ? entries.map(({ type, f, key }) => labelParts(type, f, key, style)) : [];
   const id = (l: { short: string; long: string; year: string }) => l.short + "\n" + l.year + (style?.org === "full" ? "\n" + l.long : "");
   const letters = new Map<number, number>(), runs = new Map<string, number[]>();
@@ -691,9 +694,9 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
     let of = f, label = "";
     if (l) {
       const n = letters.get(i);
-      const letter = n !== undefined ? `{\\natexlab{${n < 26 ? String.fromCharCode(97 + n) : "z" + (n - 24)}}}` : "";
-      if (letter && !numbers) of = (name) => name === "year" ? f("year") + letter : f(name);
-      label = `[${/[\[\]]/.test(l.short + l.long + l.year) ? `{${l.short}(${l.year}${letter})${l.long}}` : style?.comma && !l.year && !numbers ? l.short : `${l.short}(${l.year}${letter})${l.long}`}]`;
+      const letter = n !== undefined && (!numbers || style!.bareLetter) ? `{\\natexlab{${n < 26 ? String.fromCharCode(97 + n) : "z" + (n - 24)}}}` : "";
+      if (letter) of = (name) => name === "year" ? f("year") + letter : f(name);
+      label = `[${/[\[\]]/.test(l.short + l.long + l.year) ? `{${l.short}(${l.year}${letter})${l.long}}` : style?.comma && !l.year && !letter && !numbers ? l.short : `${l.short}(${l.year}${letter})${l.long}`}]`;
     }
     bbl.push(`\\bibitem${label}{${key}}\n${formatEntry(type, of, cite, !!style && !numbers)}\n\n`);
   });

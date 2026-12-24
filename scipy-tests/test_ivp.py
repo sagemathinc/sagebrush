@@ -101,6 +101,42 @@ check("terminal 3 t", r.t_events[0], 1e-9)
 r = solve_ivp(lambda t, y, k: -k * y, [0, 5], [2.0], args=(0.5,), events=lambda t, y, k: y[0] - 1, t_eval=[0, 1, 2, 3, 4, 5])
 summary("args events t_eval", r)
 check("args events", r.t_events[0], 1e-9)
+# Event values of every type SciPy's root finder reads as a double. A 0-d
+# array used to be changed in place while the root was refined.
+import warnings
+for _n, _c in (("0-d", np.array), ("0-d f4", lambda v: np.array(v, "f4")), ("f8", np.float64), ("f4", np.float32),
+               ("bool", lambda v: v > 0), ("complex128", np.complex128)):
+    for _m in ("RK45", "Radau", "DOP853"):
+        for _term, _dir in ((False, 0), (True, 0), (False, -1), (False, 1)):
+            def _ev(t, y):
+                return _c(y[0] - 0.25)
+            _ev.terminal, _ev.direction = _term, _dir
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                r = solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0]), method=_m, events=_ev)
+                q = solve_ivp(lambda t, y: -y, (0, 5), np.array([1.0]), method=_m,
+                              events=[lambda t, y: _c(math.cos(3 * t)), lambda t, y: np.asarray(t - 2.5)])
+            _k = "event %s %s %s %s" % (_n, _m, _term, _dir)
+            print(_k, r.status, r.success, len(r.t_events[0]), len(r.t), [len(v) for v in q.t_events])
+            check(_k + " t", r.t_events[0], 1e-6)
+            check(_k + " y", np.ravel(r.y_events[0]), 1e-6)
+            check(_k + " cos", np.concatenate(q.t_events), 1e-6)
+r = solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0, 2.0]), events=lambda t, y: np.asarray(y.sum() - 0.75))
+check("event 0-d sum", r.t_events[0], 1e-9)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    r = solve_ivp(lambda t, y: 1j * y, (0, 5), np.array([1 + 0j]), events=lambda t, y: y[0])
+check("event complex state", r.t_events[0], 1e-6)
+from decimal import Decimal
+for _tiny in ("1e-400", "-1e-400"):
+    r = solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0]), events=lambda t, y: Decimal(_tiny))
+    print("event tiny Decimal", r.status, [len(v) for v in r.t_events])
+for _bad in (lambda t, y: "a", lambda t, y: y - 0.25, lambda t, y: [y[0] - 0.25], lambda t, y: None, lambda t, y: complex(y[0] - 0.25)):
+    try:
+        solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0]), events=_bad)
+        print("no error")
+    except TypeError:
+        print("TypeError")
 print(repr(solve_ivp(lambda t, y: -0.5 * y, [0, 10], [2, 4, 8])))
 
 # the solver class directly

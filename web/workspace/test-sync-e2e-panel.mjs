@@ -226,6 +226,23 @@ try {
     ok(r.text.includes(C.USED) && r.enabled === 0 && !r.dialog, "genesis refused over changes in the clear: the section says to delete the synced data first; no code shown, nothing turned on", r);
   }
 
+  // ---- a browser below the floor (a primitive that gives a wrong answer; real keys module): the section says what to do
+  {
+    const r = await P.ev(`(async () => {
+      T.reason = undefined; T.sync = { on: false, used: false }; const n0 = T.enabled, S = crypto.subtle;
+      S.sign = async (...a) => { const out = await SubtleCrypto.prototype.sign.apply(S, a); if (a[0] === "HMAC" || a[0]?.name === "HMAC") new Uint8Array(out)[0] ^= 1; return out; };
+      try {
+        await as("ONA");
+        const refusing = { ...K, DeviceKeys: { create: (name, expect) => K.DeviceKeys.create(name, expect, async () => ({ status: 200, json: { aud: "https://sagebrush.space", account: expect, entries: [] } })), load: async () => null } };
+        await section({ chain: async () => ({ status: 200, entries: [] }), chunk: async () => refusing }).refresh();
+        click("Turn on encrypted sync…");
+        await new Promise((r) => setTimeout(r, 600));
+        return { text: text(), enabled: T.enabled - n0, dialog: !!document.querySelector(".e2e-code-dialog") };
+      } finally { delete S.sign; }
+    })()`);
+    ok(/Update it or use the desktop app\./.test(r.text) && r.enabled === 0 && !r.dialog, "a browser below the floor: the section says to update it or use the desktop app; no code shown, nothing turned on", r);
+  }
+
   // ---- (E2462-1) the section follows the verified account: a key with another account reads that account's chain
   // again (here: a fresh account's switch, then one with a chain and this browser's device), the same key reads nothing,
   // and clear() empties it
@@ -236,16 +253,27 @@ try {
       T.reason = undefined; T.sync = { on: false, used: false };
       const d = deps({ chain: async () => { reads++; return deps().chain(); } });
       const second = Panel.e2eSection(box, d);
-      await as("NEW1"); second.update(JSON.stringify(["NEW1"])); await new Promise((r) => setTimeout(r, 400));
-      const first = { buttons: buttons(), reads };
-      second.update(JSON.stringify(["NEW1"])); await new Promise((r) => setTimeout(r, 300));
+      // update starts a refresh without awaiting it. Wait for that account's render, including
+      // the device lookup, before reading the buttons or switching the account on the server.
+      const show = async (account) => {
+        await as(account);
+        const before = box.firstChild;
+        second.update(JSON.stringify([account]));
+        for (const end = performance.now() + 5000; box.firstChild === before && performance.now() < end; )
+          await new Promise((r) => setTimeout(r, 25));
+        return { rendered: box.firstChild !== before, text: text(), buttons: buttons(), reads };
+      };
+      const first = await show("NEW1");
+      second.update(JSON.stringify(["NEW1"]));
+      // An unchanged key must stay quiet. The final count below catches an extra read even later.
+      await new Promise((r) => setTimeout(r, 300));
       const same = reads;
-      await as("ONA"); second.update(JSON.stringify(["ONA"])); await new Promise((r) => setTimeout(r, 600));
-      const switched = { text: text(), buttons: buttons(), reads };
+      const switched = await show("ONA");
       second.clear();
       return { first, same, switched, cleared: box.childNodes.length };
     })()`);
-    ok(J(r.first.buttons) === J(["Turn on encrypted sync…"]) && r.same === r.first.reads && r.switched.reads === r.first.reads + 1 && r.switched.text.includes(C.ON) && J(r.switched.buttons) === J(["Approve a new device…"]) && r.cleared === 0,
+    ok(r.first.rendered && r.first.reads === 1 && J(r.first.buttons) === J(["Turn on encrypted sync…"]) && r.same === r.first.reads &&
+      r.switched.rendered && r.switched.reads === r.first.reads + 1 && r.switched.text.includes(C.ON) && J(r.switched.buttons) === J(["Approve a new device…"]) && r.cleared === 0,
       "the section follows the account: another account's key reads its chain again (here: on, its device), the same key reads nothing, clear() empties it", r);
   }
 
