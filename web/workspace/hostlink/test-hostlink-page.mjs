@@ -19,7 +19,7 @@ import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../.
 const here = new URL(".", import.meta.url).pathname;
 const { ok, done } = check("hostlink-page");
 const entry = join(here, "test-hostlink-page-entry.ts");
-const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
+const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]", __SB_HOST_RELEASE__: JSON.stringify(["elsewhere.example=https://get.example/no", "/agent-host"]) } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
 const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
@@ -209,6 +209,7 @@ try {
   // ---- the way in: hidden without the preview switch; with it, seen in each UI; the dialog says how to add a host
   {
     const P = await B.tab();
+    const LINE = `curl -fsSL ${site}/agent-host/install.sh | sh -s ${site}/agent-host --site ${site} --origin ${site}`;
     const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button")].map((b) => b.textContent).join("/")])))`);
     await go(P, `${site}/agents/?ui=next`);
     await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
@@ -219,18 +220,27 @@ try {
     ok(next.files === "+ Host" && next.home === "Add a host" && next.header === "", "W-2: the switch on, the next UI: beside the Files heading and on Home, each once, none in its hidden header", next);
     for (const id of ["sb-hosts-btn", "sb-hosts-home"]) {
       await P.ev(`document.getElementById(${JSON.stringify(id)}).click()`);
+      await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd")`, 5000);
       const d = await P.ev(`(() => { const d = document.querySelector("dialog.sb-hosts-dlg[open]"); return d && { h: d.querySelector("h3").textContent, cmd: d.querySelector(".sb-hosts-cmd code").textContent, text: d.textContent }; })()`);
-      ok(d?.h === "Add a host" && d.cmd === "sagebrush host" && /pairing link/.test(d.text), `W-3: ${id} opens the dialog: the command that starts a host, and that its link pairs`, d);
+      ok(d?.h === "Add a host" && d.cmd === LINE && /pairing link/.test(d.text) && /same computer/.test(d.text), `W-3: ${id} opens the dialog: the line that installs a host of this page's, and that its link pairs`, d);
       await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     }
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
+    await seen(P, `!!document.querySelector("dialog[open] .sb-copy")`, 5000);
     const copied = await P.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { got, says: b.textContent }; })()`);
-    ok(copied.got === "sagebrush host" && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
+    ok(copied.got === LINE && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
     const refused = await P.ev(`(async () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { sel: String(getSelection()), says: b.textContent }; })()`);
-    ok(refused.sel.trim() === "sagebrush host" && /Selected/.test(refused.says), "W-5: …no clipboard: the command selected, said", refused);
+    ok(refused.sel.trim() === LINE && /Selected/.test(refused.says), "W-5: …no clipboard: the command selected, said", refused);
     await go(P, `${site}/agents/?ui=classic`);
     const classic = await ways();
     ok(classic.header === "Hosts" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
+    // (a self-hosted site that serves its own relay: the host is to come through it)
+    meAnswer = () => Response.json({ relay: "self" }, { headers: { "cache-control": "no-store" } });
+    await P.ev(`document.getElementById("sb-hosts-btn").click()`);
+    await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd")`, 5000);
+    const own = await P.ev(`document.querySelector("dialog[open] .sb-hosts-add").textContent`);
+    meAnswer = null;
+    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /relay token/.test(own), "W-8: a site with its own relay: the line names it, and that it asks for a token", own);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
   // ---- signing out forgets this browser's hosts, in every tab
@@ -296,7 +306,8 @@ try {
     // (somebody else: this tab still open, its link to the host too)
     ok((await A.ev(`h.open()`))?.open === 1, "E-2: a link to the host open in the first person's tab");
     acct = "acct-2";
-    let answer; meAnswer = async () => { await new Promise((r) => { answer = r; }); return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
+    const asks = [], answer = () => asks.splice(0).forEach((f) => f()); meAnswer = async () => { await new Promise((r) => { asks.push(r); }); // (whose hosts, and the site's relay)
+      return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
     const T = await B.tab(), n0 = H.sessions.list().devices.length; await go(T, pairingUrl(site, H.pairing().query));
     ok(await seen(T, `!!${YES}`, 5000), "E-2: somebody else opens their own pairing link here, the site's answer on its way: asked");
     await T.ev(`${YES}.click()`);
