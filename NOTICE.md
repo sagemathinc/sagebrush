@@ -370,13 +370,99 @@ apply to these portions, with the following copyright notices.
     Copyright (C) 2019-2021 Max-Planck-Society
     All rights reserved.
 
+### ARPACK and arnaud (BSD 3-Clause)
+
+The sparse eigenvalue and truncated SVD routines in `lib/scipy/sparse/linalg`
+adapt the Lanczos and Arnoldi drivers of arnaud, SciPy 1.18.1's translation
+of ARPACK, and SciPy's Python wrappers. The real Hessenberg QR iteration
+follows LAPACK's DLAHQR (see the LAPACK notice below).
+
+```
+Author: Ilhan Polat
+Copyright (C) 2025 SciPy developers
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+ a. Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+ b. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ c. Names of the SciPy Developers may not be used to endorse or promote
+    products derived from this software without specific prior written
+    permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+BSD Software License
+
+Pertains to ARPACK and P_ARPACK
+
+Copyright (c) 1996-2008 Rice University.
+Developed by D.C. Sorensen, R.B. Lehoucq, C. Yang, and K. Maschhoff.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+- Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer listed
+  in this license in the documentation and/or other materials
+  provided with the distribution.
+
+- Neither the name of the copyright holders nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### SciPy (BSD 3-Clause)
+
+The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
+and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
+1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
+ordering and numerical factorization routines are independent implementations.
+
+The operators of `lib/scipy/sparse/_arrays.py` (operand checks, broadcasting,
+result classes and messages), its reductions, diagonal updates and resizing
+adapt SciPy 1.18.1's `sparse/_base.py`, `_data.py`, `_compressed.py`,
+`_coo.py`, `_dia.py`, `_dok.py`, `_bsr.py`, `_index.py` and `_sputils.py`, and
+`lib/scipy/sparse/linalg/_operator.py` adapts `sparse/linalg/_interface.py`.
 
 The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
-kernels are replaced by Python and NumPy implementations.
+kernels are replaced by Python and NumPy implementations. `upfirdn` in
+`_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
+which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
+Motorola, Inc, under the same BSD 3-Clause terms.
 
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`
@@ -601,6 +687,10 @@ and `_ksstats.py`, with the one-sided tail following XSF's
 The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
+
+`brentq`, `brenth` and `ridder` in `lib/scipy/optimize.py` take the steps of
+SciPy 1.18.1's `scipy/optimize/Zeros/brentq.c`, `brenth.c` and `ridder.c` (in
+Python, with the absolute value `ridder.c` leaves out of its tolerance).
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -1228,6 +1318,11 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/_bars.py`'s `bar_draw` (with `_bar_container`, `_bar_sizes` and `_hist_boxes`) and
+`lib/matplotlib/container.py`'s `Container` and `BarContainer` follow matplotlib 3.11.1's `Axes.bar`, `Axes.barh`, the
+bars of `Axes.hist` and `container.py` (ported): the order and names of the checks, each bar's numbers, colors and
+label, and the container's members. The changes made: rewritten for Python lists, the bars drawn together, everything
+refused before anything is drawn, no callbacks, and dates refused (no unit conversion).
 `lib/matplotlib/_fill_between.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
@@ -1239,6 +1334,8 @@ matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the
 their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
 and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
 object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
+`lib/matplotlib/gridspec.py` follows matplotlib 3.11.1's `gridspec.py` (`GridSpecBase.get_grid_positions`,
+`SubplotSpec`, `GridSpecFromSubplotSpec`), rewritten in plain Python for Sagebrush's own Axes.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

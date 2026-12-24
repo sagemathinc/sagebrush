@@ -12,6 +12,7 @@ import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
 import * as Ty from "./types";
 import { builtins, stdout, stderr, stdin, sysRef } from "./builtins";
+import { readSource } from "./source-coding";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
 import * as PG from "./pygamma";
@@ -336,6 +337,13 @@ newBuiltinModule("_pyjs_ast", (m) => {
     if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
     return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
   }, "tree");
+  // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
+  m.source = builtin((src: any, filename: any) => {
+    // (a str subclass is its value, as CPython's compile() takes one)
+    const name = typeof filename === "string" ? filename : isinstance(filename, T.str) ? unbox(filename) : undefined;
+    if (!(src instanceof PyBytes) || typeof name !== "string") raise(T.TypeError, "source(source: bytes, filename: str)");
+    return readSource(src.a.subarray(0, src.n), name, "string");
+  }, "source");
 });
 
 // builtins.__import__, and the import statements, which call a replaced
@@ -2332,6 +2340,9 @@ export class MT {
   }
   seed(x: any) {
     let v: bigint;
+    // (an int subclass, an IntEnum's member say, is its own value, as CPython's PyLong_Check: not its hash, which is
+    // another number below 0 and from 2^61 - 1 up; NumPy's integers and bools, ints only here, are hashed as there)
+    if (isinstance(x, T.int) && lookupType(typeOf(x), "_pyjs_numpy_scalar") !== true) x = O.index(x);
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
     else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
