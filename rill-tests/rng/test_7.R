@@ -63,3 +63,47 @@ g <- function(e) { set.seed(1); tryCatch(e, error = function(e) conditionMessage
 f <- function(...) sample(...)
 h <- function(n, s, r) f(n, s, r)
 g(sample(5, , TRUE)); g(sample.int(5, , TRUE)); g(sample(5, 2, )); g(sample(5, , )); g(f(5, , TRUE)); g(sample(c("a", "b"), , , NULL)); g(h(5)); g(h(5, 2, FALSE))
+#-- sample-text-just-above
+g <- function(e) { set.seed(5); tryCatch(e, error = function(e) conditionMessage(e)) }
+for (s in c("3.0000000000000004", "3.0000000000000001", "3.00000000000000000000000001", sprintf("%.17g", 0.1 * 3 * 10), "2.5000000000000000001", "4.9999999999999982")) cat(s, ":", g(sample.int(5, s)), "|", g(sample(letters, s)), "|", g(sample.int(s, 3, TRUE)), "\n")
+g(sample.int(20000000L, "3.0000000000000004")); g(sample.int(20000000L, "2.0000000000000000001"))
+g(sample.int(5, paste0("3.", strrep("0", 390)))); g(sample.int(5, paste0("3.1234567890123456e", strrep("0", 370))))
+#-- sample-text-just-below-with-one-outcome
+g <- function(e) { set.seed(5); tryCatch(e, error = function(e) conditionMessage(e)) }
+g(sample.int(5, "8.9999999999999999999")); g(sample.int(5, "-1.9999999999999999999")); g(sample.int("-0.9999999999999999999", 2, TRUE)); g(sample.int("4.9999999999999999999", 0)); g(sample.int(5, "4.9999999999999999999", NA)); g(sample.int("4.9999999999999999999", "x", TRUE))
+#-- sample-text-just-below
+set.seed(5)
+sample.int(5, "3.9999999999999999999")
+#-- sample-text-just-below-2
+set.seed(5)
+sample.int("4.9999999999999999999", 5, TRUE)
+#-- sample-text-just-below-3
+set.seed(5)
+sample.int(20000000L, "3.9999999999999999999")
+#-- sample-text-long
+sample.int(5, paste0("3.", strrep("0", 5000)))
+#-- sample-text-long-2
+sample.int(paste0("5.", strrep("0", 5000)), 2, TRUE)
+#-- sample-text-long-3
+set.seed(5)
+sample.int(5, paste0("3.1234567890123456e", strrep("0", 5000)))
+#-- sample-method-names-of-a-data-frame
+d <- data.frame(a = 20000000)
+names.data.frame <- function(x) stop("names")
+tryCatch(sample.int(d, 2), error = function(e) conditionMessage(e))
+#-- sample-method-names-of-a-data-frame-2
+d <- data.frame(a = 1, b = 2)
+names.data.frame <- function(x) stop("names")
+tryCatch(sample.int(d, 2), error = function(e) conditionMessage(e))
+#-- sample-methods-on-operators
+`/.foo` <- function(e1, e2) stop("division")
+tryCatch(sample.int(structure(20000000, class = "foo"), 2), error = function(e) conditionMessage(e))
+#-- sample-size-no-vector-order
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+g(sample.int("a", quote(f(x)))); g(sample.int("30000000", sum)); g(sample.int(list(20000000), quote(a))); g(sample.int(c(a = 20000000), quote(f(x))))
+#-- sample-data-frame-and-a-call
+tryCatch(sample.int(data.frame(a = 20000000), quote(f(x))), error = function(e) conditionMessage(e))
+#-- sample-size-list-calls-warning-5
+tryCatch(sample.int(20000000L, list(complex(real = 2, imaginary = 1))), error = function(e) conditionMessage(e))
+#-- sample-size-list-calls-warning-6
+sample.int(list(complex(real = 2, imaginary = 1)), 1, TRUE)
