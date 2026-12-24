@@ -367,6 +367,40 @@ def _solve_beside(M, b, check):
     return A.solve_right(B, check)
 
 
+def _solve_over_fractions(M, b, check):
+    """M x = b for M over QQ or ZZ and b over K[X, Y, ...], K a number field, or its fractions: over the field of
+    fractions, as these polynomials have no form in SR; None for any other b.
+
+    EXAMPLES::
+
+        sage: K = QuadraticField(2, 'a'); X, Y = K['X,Y'].gens(); M = matrix(QQ, [[1, 2], [3, 4]])
+        sage: M.solve_right(matrix([[X, 2], [0, Y]])).list(), M.solve_right(vector([X, Y]))
+        ([-2*X, Y - 4, 3/2*X, -1/2*Y + 3], (-2*X + Y, 3/2*X - 1/2*Y))
+    """
+    P = None
+    rows = b._rows if hasattr(b, "_rows") else [[x] for x in b]
+    for x in (x for r in rows for x in r if not isinstance(x, (int, _F))):
+        Q = getattr(x, "parent", int)()
+        Q = Q.ring() if type(Q).__name__ == "_FractionField" else Q
+        if type(Q).__name__ == "MPolynomialRing_" and _ring_class(Q.base_ring()) == "nf":
+            P = Q
+            break
+    if P is None:
+        return None
+    if len(rows) != M.nrows():
+        raise ValueError("number of rows of self must equal %s" % (
+            "number of rows of right-hand side" if hasattr(b, "_rows") else "degree of right-hand side"))
+    P = P.fraction_field()
+    try:
+        rows = [[P(x) for x in r] for r in rows]
+    except (TypeError, ValueError):
+        return None  # (entries of rings that don't meet)
+    A = _over_polynomials(P, M._rows, M.ncols())
+    if hasattr(b, "_rows"):
+        return A.solve_right(_over_polynomials(P, rows, b.ncols()), check)
+    return A.solve_right(_held_vector(P, [r[0] for r in rows]), check)
+
+
 def _of_variables(b):
     """Whether the matrix or vector b is over polynomials, or fractions of them, or has such an entry; elements of a
     number field are numbers.

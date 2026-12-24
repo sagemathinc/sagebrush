@@ -122,3 +122,18 @@ for F in (QQbar, AA, RR, RDF):
             print(M.solve_right(r).base_ring())
         except TypeError:
             print("TypeError")
+# a rational or integer matrix with a right side over K[X,Y] or its fractions
+R = K['X,Y']; U, V = R.gens()
+for F in (QQ, ZZ):
+    M = matrix(F, [[1, 2], [3, 4]])
+    print(M.solve_right(matrix([[U, 2], [0, V]])).list(), M.solve_right(vector([U, V])), M.solve_right(matrix([[a*U^2, 2], [0, V]])).list())
+    print(M.solve_left(matrix([[U, 2], [0, V]])).list(), matrix(F, [[1, 2], [2, 4]]).solve_right(vector([U, 2*U])), matrix(F, [[1, 2, 3]]).solve_right(matrix([[U]])).list())
+    X = M.solve_right(matrix([[1/U, 1], [0, V]])); print(M*X == matrix([[1/U, 1], [0, V]]))
+    try:
+        matrix(F, [[1, 2], [2, 4]]).solve_right(matrix([[U], [U]]))
+    except ValueError as e:
+        print(e)
+    try:
+        M.solve_right(matrix([[U]]))
+    except ValueError as e:
+        print(e)

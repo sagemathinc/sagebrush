@@ -3084,6 +3084,11 @@ class Matrix:
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.solve_right(self, B, check)
+        if _with_variables(B):
+            from _sage_ffmat_poly import _solve_over_fractions
+            X = _solve_over_fractions(self, B, check)
+            if X is not None:
+                return X
         is_vec = not isinstance(B, Matrix)
         if (getattr(B, "_ring", None) if is_vec else B._base) is _sa().SR or (is_vec and any(_is_sr_scalar(_sr_rational(x)) for x in B)):
             # a right-hand side over SR: the solution is over SR (Sage's
