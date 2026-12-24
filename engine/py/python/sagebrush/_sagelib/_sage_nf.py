@@ -1976,6 +1976,8 @@ class NumberFieldElement(_RationalValue):
             # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
             # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
             return _more()._embedded_hash(self)
+        if hasattr(self._K, "_cyclotomic_order"):
+            return hash(_cyclotomic_coordinates(self))  # (Magma mode's, compared by these)
         return hash(tuple(self._c))
 
     def __eq__(self, other):
@@ -2081,7 +2083,10 @@ class NumberFieldElement(_RationalValue):
     def __ne__(self, other):
         if _nf_embedded(self._K) and _symbolic_side(other, self._K):
             # (K(-1) != y was the bool True)
-            return _more()._sa().SR(self) != other
+            try:
+                return _more()._sa().SR(self) != other
+            except NotImplementedError:
+                pass  # (no form in radicals: by the value, as ==)
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
