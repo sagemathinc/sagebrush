@@ -233,33 +233,45 @@ def real_period(a):
 
 # ------------------------------------------------------------------ L-series at s = 1
 
+# e^x E_1(x) = F(x) = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),  b_n = x + 2n + 1,  c_n = n^2   (A&S 5.1.22; DLMF 6.9.1's
+# even part).  Row n = 120, ..., 2 holds the parts of b_(n-1) and c_n that do not depend on x.
+_E1_STEPS = tuple((2.0 * n - 1.0, float(n * n)) for n in range(120, 1, -1))
+
+
+def _e1_tail(x):
+    """E_1(x) for x >= 1 (0.0 where it underflows, and at inf)."""
+    if x >= 740.0:  # E_1(740) < 2^-1075
+        return 0.0
+    # The last partial denominator kept is b_N.  With L_n the Laguerre polynomials the relative error of that is below
+    # (x + 1)/(x L_(N+1)(-x) sum_(k <= N+1) L_k(-x)), which decreases in x and is <= 2^-57 for this N.
+    n = int(114.0 / x + 5.95) if x < 75.0 else 5 if x < 131.0 else 4 if x < 305.0 else 3
+    # Backward: R_N = b_N,  R_(n-1) = b_(n-1) - c_n/R_n,  down to R_1.
+    r = x + (2 * n + 1)
+    for k, c in _E1_STEPS[1 - n:]:
+        r = x + k - c / r
+    # 1/F = b_0 - c_1/R_1 = x + (1 - 1/R_1): only the last sum rounds noticeably.
+    w = 1.0 - 1.0 / r
+    s = x + w
+    if x < 3.0:  # there its rounding error w - (s - x), exact as 0 < w < 1 <= x, is taken along
+        y = 1.0 / s
+        return _m.exp(-x) * (y - y * y * (w - (s - x)))
+    return _m.exp(-x) / s
+
+
 def _e1(x):
-    """The exponential integral E_1(x) for x > 0."""
-    if x < 1:
-        s, term, k = 0.0, 1.0, 1
-        while True:
-            term *= -x / k
-            add = -term / k
-            s += add
-            if abs(add) < 1e-18 * max(1.0, abs(s)):
-                break
-            k += 1
-        return -0.5772156649015328606 - _m.log(x) + s
-    # continued fraction (Lentz)
-    b = x + 1
-    c = 1 / 1e-300
-    d = 1 / b
-    h = d
-    for i in range(1, 300):
-        an = -i * i
-        b += 2
-        d = 1 / (an * d + b)
-        c = b + an / c
-        de = c * d
-        h *= de
-        if abs(de - 1) < 1e-16:
+    """The exponential integral E_1(x) for x > 0: the series DLMF 6.6.2 for
+    x < 1, else its continued fraction (_e1_tail)."""
+    if not x < 1:
+        return _e1_tail(x)
+    s, term, k = 0.0, 1.0, 1
+    while True:
+        term *= -x / k
+        add = -term / k
+        s += add
+        if abs(add) < 1e-18 * max(1.0, abs(s)):
             break
-    return h * _m.exp(-x)
+        k += 1
+    return -0.5772156649015328606 - _m.log(x) + s
 
 
 class _LData:
@@ -637,50 +649,6 @@ def _periods(a):
     w2 = -w1 / 2 + 1j * _m.pi / _agm(complex(2 * _m.sqrt(bb)), _cm.sqrt(_fx(2 * BB - AA))).real
     e1 = _fx(E1)
     return w1, w2, (e1,)
-
-
-def _gauss_legendre(f, lo, hi, n=20):
-    # nodes and weights for n = 20 (computed once)
-    global _GL
-    try:
-        nodes = _GL
-    except NameError:
-        nodes = None
-    if nodes is None:
-        xs = []
-        for i in range(1, n + 1):
-            x = _m.cos(_m.pi * (i - 0.25) / (n + 0.5))
-            for _ in range(100):
-                p0, p1 = 1.0, x
-                for k in range(2, n + 1):
-                    p0, p1 = p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
-                dp = n * (x * p1 - p0) / (x * x - 1)
-                dx = p1 / dp
-                x -= dx
-                if abs(dx) < 1e-16:
-                    break
-            xs.append((x, 2 / ((1 - x * x) * dp * dp)))
-        _GL = xs
-        nodes = xs
-    m, h = (lo + hi) / 2, (hi - lo) / 2
-    return h * sum(w * f(m + h * x) for x, w in nodes)
-
-
-def _integrate(f, lo, hi, tol=None, depth=0, whole=None):
-    """Adaptive Gauss-Legendre: an absolute tolerance shared by the halves,
-    never below what double precision can reach on a piece (else rounding
-    noise would split forever)."""
-    if whole is None:
-        whole = _gauss_legendre(f, lo, hi)
-    mid = (lo + hi) / 2
-    left, right = _gauss_legendre(f, lo, mid), _gauss_legendre(f, mid, hi)
-    halves = left + right
-    if tol is None:
-        tol = 1e-15 * max(1.0, abs(halves))
-    if abs(whole - halves) <= max(tol, 8e-16 * abs(halves)) or depth > 30:
-        return halves
-    return (_integrate(f, lo, mid, tol / 2, depth + 1, left) +
-            _integrate(f, mid, hi, tol / 2, depth + 1, right))
 
 
 def _carlson_rf(x, y, z):
