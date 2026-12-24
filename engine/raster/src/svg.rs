@@ -5,7 +5,7 @@
 //! transforms, group opacity, presentation attributes and style="...".
 //! Anything else in a drawing is an error, not left out.
 
-use crate::{dash, font, mem, Fail};
+use crate::{dash, font, mem, near, Fail};
 use std::collections::HashMap;
 use tiny_skia::{
     FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, PathBuilder, PathStroker, Pixmap, PixmapPaint, Rect, Stroke,
@@ -910,14 +910,15 @@ fn shape_path(el: &Element) -> Result<Option<tiny_skia::Path>, String> {
 }
 
 fn draw_path(pix: &mut Pixmap, path: &tiny_skia::Path, st: &Style, t: Transform, mask: Option<&Mask>, fill: bool, stroke: bool) -> Result<(), Fail> {
+    let size = (pix.width(), pix.height());
     if fill {
         let c = match st.fill {
             Fill::None => None,
             Fill::Color(c) => Some(c),
             Fill::Current => Some(st.color),
         };
-        if let Some(c) = c {
-            pix.fill_path(path, &solid(c, st.fill_opacity), st.fill_rule, t, mask);
+        if let (Some(c), Some(p)) = (c, near::fill(path, &t, size)) {
+            pix.fill_path(&p, &solid(c, st.fill_opacity), st.fill_rule, t, mask);
         }
     }
     if stroke {
@@ -932,13 +933,14 @@ fn draw_path(pix: &mut Pixmap, path: &tiny_skia::Path, st: &Style, t: Transform,
             // dashes (tiny-skia's draws nothing past 1,000,000); a pattern
             // SVG can't use draws the stroke solid, as tiny-skia did
             let pattern = st.dash.as_ref().and_then(|d| dash::Pattern::new(d, st.dash_offset));
-            match pattern {
-                Some(p) => {
-                    if let Some(dashed) = dash::dash(path, &p, PathStroker::compute_resolution_scale(&t))? {
-                        pix.stroke_path(&dashed, &solid(c, st.stroke_opacity), &s, t, mask);
-                    }
+            let paint = solid(c, st.stroke_opacity);
+            if let Some(p) = near::stroke(path, &s, pattern.as_ref(), &t, size)? {
+                let scale = PathStroker::compute_resolution_scale(&t);
+                if (s.width * scale) as f64 <= near::FAR {
+                    pix.stroke_path(&p, &paint, &s, t, mask);
+                } else if let Some(p) = p.stroke(&s, scale).as_ref().and_then(|p| near::fill(p, &t, size)) {
+                    pix.fill_path(&p, &paint, FillRule::Winding, t, mask);
                 }
-                None => pix.stroke_path(path, &solid(c, st.stroke_opacity), &s, t, mask),
             }
         }
     }
@@ -976,7 +978,9 @@ fn clip_mask<'a>(ctx: &mut Ctx<'a>, el: &Element, t: Transform, parent: Option<&
                     None => ct,
                 };
                 let rule = if e.attr("clip-rule") == Some("evenodd") { FillRule::EvenOdd } else { FillRule::Winding };
-                m.fill_path(&p, rule, true, et);
+                if let Some(p) = near::fill(&p, &et, (ctx.w, ctx.h)) {
+                    m.fill_path(&p, rule, true, et);
+                }
             } else if !matches!(e.name.as_str(), "title" | "desc") {
                 return Err(Fail::Input(format!("a <{}> in a clipPath", e.name)));
             }

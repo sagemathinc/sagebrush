@@ -37,13 +37,22 @@ impl Pattern {
         if array.iter().any(|v| !v.is_finite() || *v < 0.0) {
             return None;
         }
-        let array: Vec<f64> = array.iter().map(|&v| v as f64).collect();
+        Pattern::start(array.iter().map(|&v| v as f64).collect(), offset as f64)
+    }
+
+    /// The pattern as it is `along` further on.
+    pub fn later(&self, along: f64) -> Option<Pattern> {
+        let phase = self.array[..=self.first_index].iter().sum::<f64>() - self.first_len;
+        Pattern::start(self.array.clone(), phase + along)
+    }
+
+    fn start(array: Vec<f64>, offset: f64) -> Option<Pattern> {
         let period: f64 = array.iter().sum();
         if !(period > 0.0 && period.is_finite()) {
             return None;
         }
         // the offset wrapped into [0, period); a negative one counts back
-        let mut phase = offset as f64;
+        let mut phase = offset;
         if phase < 0.0 {
             phase = -phase;
             if phase > period {
@@ -72,20 +81,20 @@ impl Pattern {
 }
 
 #[derive(Clone, Copy)]
-enum Seg {
+pub enum Seg {
     Line([P; 2]),
     Quad([P; 3]),
     Cubic([P; 4]),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct P(f64, f64);
+pub struct P(pub f64, pub f64);
 
 impl P {
     fn of(p: Point) -> P {
         P(p.x as f64, p.y as f64)
     }
-    fn dist(self, o: P) -> f64 {
+    pub fn dist(self, o: P) -> f64 {
         (self.0 - o.0).hypot(self.1 - o.1)
     }
     /// A quadratic piece's midpoint, from its control point (self) and its
@@ -112,7 +121,7 @@ fn blossom3(p: &[P; 4], u: f64, v: f64, w: f64) -> P {
 }
 
 impl Seg {
-    fn at(&self, t: f64) -> P {
+    pub fn at(&self, t: f64) -> P {
         match self {
             Seg::Line(p) => {
                 if t == 1.0 {
@@ -123,6 +132,16 @@ impl Seg {
             }
             Seg::Quad(p) => blossom2(p, t, t),
             Seg::Cubic(p) => blossom3(p, t, t, t),
+        }
+    }
+
+    /// The control points of the piece from t0 to t1, and how many they are.
+    pub fn hull(&self, t0: f64, t1: f64) -> ([P; 4], usize) {
+        let (a, b) = (self.at(t0), self.at(t1));
+        match self {
+            Seg::Line(_) => ([a, b, b, b], 2),
+            Seg::Quad(p) => ([a, blossom2(p, t0, t1), b, b], 3),
+            Seg::Cubic(p) => ([a, blossom3(p, t0, t0, t1), blossom3(p, t0, t1, t1), b], 4),
         }
     }
 
@@ -159,7 +178,7 @@ impl Seg {
     /// largest coordinate difference: a quadratic's midpoint against its
     /// chord's; a cubic's two inner control points against the chord's
     /// thirds.
-    fn flat(&self, t0: f64, t1: f64, tol: f64) -> bool {
+    pub fn flat(&self, t0: f64, t1: f64, tol: f64) -> bool {
         let far = |p: P, q: P| (p.0 - q.0).abs().max((p.1 - q.1).abs()) > tol;
         match self {
             Seg::Line(_) => true,
@@ -177,7 +196,7 @@ impl Seg {
 
 /// A measured contour: its segments, and in `marks` the distance along it at
 /// the end of each piece measured (segment, t at the piece's end, distance).
-struct Contour {
+pub struct Contour {
     segs: Vec<Seg>,
     marks: Vec<(usize, f64, f64)>,
     length: f64,
@@ -188,10 +207,10 @@ struct Contour {
 /// 2^-20, the resolution tiny-skia measures curves to (its t is 30 bits and
 /// a span stops being split below 2^10 of them).  A numerical floor, not a
 /// limit on the drawing: each curve is at most 2^20 pieces.
-const MIN_SPAN: f64 = 1.0 / (1u32 << 20) as f64;
+pub const MIN_SPAN: f64 = 1.0 / (1u32 << 20) as f64;
 
 impl Contour {
-    fn measure(segs: Vec<Seg>, closed: bool, tol: f64) -> Contour {
+    pub fn measure(segs: Vec<Seg>, closed: bool, tol: f64) -> Contour {
         let mut marks = vec![];
         let mut d = 0.0f64;
         let mut stack: Vec<(f64, f64)> = vec![];
@@ -255,7 +274,7 @@ impl Contour {
 
 /// The path's contours, each as its segments of nonzero length (a close
 /// adds the line back to the contour's start).
-fn contours(path: &Path) -> Vec<(Vec<Seg>, bool)> {
+pub fn contours(path: &Path) -> Vec<(Vec<Seg>, bool)> {
     let mut out = vec![];
     let (mut segs, mut closed) = (vec![], false);
     let (mut start, mut last) = (P(0.0, 0.0), P(0.0, 0.0));
@@ -316,18 +335,17 @@ pub fn dash(path: &Path, pat: &Pattern, res_scale: f32) -> Result<Option<Path>, 
     let tol = 0.5 / (res_scale as f64).max(f64::MIN_POSITIVE);
     let mut pb = PathBuilder::new();
     for (segs, closed) in contours(path) {
-        let c = Contour::measure(segs, closed, tol);
-        if !c.length.is_finite() || c.marks.is_empty() {
-            continue;
-        }
-        dash_contour(&c, pat, 0.0, &mut pb)?;
+        dash_contour(&Contour::measure(segs, closed, tol), pat, 0.0, &mut pb)?;
     }
     Ok(pb.finish())
 }
 
 /// One contour's dashes, the pattern starting at distance `from` (0; a
 /// test starts it further on).
-fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> Result<(), Fail> {
+pub fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> Result<(), Fail> {
+    if !c.length.is_finite() || c.marks.is_empty() {
+        return Ok(());
+    }
     let n = pat.array.len();
     let mut skip_first = c.closed;
     let mut added = false;
