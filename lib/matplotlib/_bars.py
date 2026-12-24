@@ -67,12 +67,12 @@ def _bar_sizes(d, at):
 
 def _hist_boxes(edges, at, share, nx, k, bottoms, heights):
     """the (x, y, width, height) of a histogram's bars for dataset k of nx side by side, as matplotlib's hist and bar
-    compute them, operation by operation: at, the part of a bin its bars stand at; share, the part they fill"""
+    compute them, operation by operation: at, the part of a bin its bars stand at; share, the part of each bin they fill"""
     n = len(heights)
     bins = [edges[i + 1] - edges[i] for i in builtin_range(n)]
-    widths, centres = [share * w / nx for w in bins], []
+    widths, centres = [r * w / nx for r, w in zip(share, bins)], []
     for i, w in enumerate(bins):
-        off = -0.5 * share * w * (1 - 1 / nx) + at * w
+        off = -0.5 * share[i] * w * (1 - 1 / nx) + at * w
         for _ in builtin_range(k):
             off += widths[i]
         centres.append(float(edges[i]) + off)
@@ -111,8 +111,6 @@ def _bar_check(kw, name, what="Rectangle", level=4):
                 _not_drawn(name, k, level)
         elif k == "linestyle":
             _patches_mod()._check_ls(v)
-            if v is not None and not isinstance(v, str):
-                _not_drawn(name, "linestyle=%r" % (v,), level)
         elif k not in _BAR_SILENT and k not in ("fill", "visible", "zorder"):
             raise AttributeError("%s.set() got an unexpected keyword argument %r" % (what, k))
 
@@ -137,6 +135,7 @@ def _bar_container(ax, prim, boxes, flat, face, edge, width, alpha, labels, valu
                                      linewidth=w, alpha=alpha, fill=props.get("fill", True),
                                      linestyle=props.get("linestyle"), angle=angle)
             proto.axes, proto._visible, proto._zorder = ax, props.get("visible", True), props.get("zorder")
+            proto._clip_on = bool(props.get("clip_on", True))
             proto._np = ("_x", "_y", "_width", "_height")
         r = _PRect.__new__(_PRect)
         r.__dict__.update(proto.__dict__)
@@ -156,16 +155,6 @@ def _bar_container(ax, prim, boxes, flat, face, edge, width, alpha, labels, valu
     return c
 
 
-def _hist_linestyle(c, ls):
-    """hist's linestyle=, which its Rectangles give back as the dash pattern matplotlib's hist sets, (offset, on-off
-    lengths) (a tuple as given)"""
-    if isinstance(ls, str):
-        ls = {"6,4": (0.0, (3.7, 1.6)), "1.5,3": (0.0, (1.0, 1.65)),
-              "6,3,1.5,3": (0.0, (6.4, 1.6, 1.0, 1.6))}.get(_BAR_DASHES.get(ls), (0, None))
-    for r in c.patches:
-        r._ls_read = ls
-
-
 def _box_of(vs):
     """(x, y, width, height) of the box around some points"""
     xs, ys = [v[0] for v in vs], [v[1] for v in vs]
@@ -182,17 +171,14 @@ def _rgba_or_none(c):
 def _bar_style(r):
     """how a bar's Rectangle is drawn now"""
     o = _patch_prim(r, r._face_default).options
-    ls = r._ls
     turned = None
     if r.angle and all(math.isfinite(float(v)) for v in (r._x, r._y, r._width, r._height)):
         turned = _patch_prim(r, r._face_default)  # (drawn as the polygon it is)
         turned.options["thickness"] = abs(r.get_linewidth()) * PT
     return {"fill": o["color"] if o["fill"] else "none", "edge": o.get("edgecolor"), "width": r.get_linewidth() * PT,
-            "alpha": r._alpha, "hidden": not r._visible, "dash": _BAR_DASHES.get(ls) if isinstance(ls, str) else None,
+            "alpha": r._alpha, "hidden": not r._visible, "dash": o.get("dash"), "dash_offset": o.get("dash_offset"),
             "zorder": r.get_zorder(), "turned": turned}
 
-
-_BAR_DASHES = {"--": "6,4", "dashed": "6,4", ":": "1.5,3", "dotted": "1.5,3", "-.": "6,3,1.5,3", "dashdot": "6,3,1.5,3"}
 
 def _bar_restyled(r):
     """a bar's Rectangle changed its style: the bars drawn each with their own from now on"""

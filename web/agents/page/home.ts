@@ -12,7 +12,7 @@ import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
-import { renderAll } from "./render";
+import { renderAll, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
@@ -204,7 +204,25 @@ function onPopState() {
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
-  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread()) || !session.chat(id)) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
+  else void showChat(id);
+}
+/** One of this browser's chats shown (its row clicked; or it has none now, its part of the sidebar being folded). */
+export async function showChat(id: string) {
+  // (a task's view shown: back to the chats, this one)
+  if (delegateUi.showing() !== null) delegateUi.close();
+  if (id === state.current && !fileMode) return;
+  // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
+  if (!(await leaveFiles())) return;
+  if (id !== state.current) {
+    if (!(await mayLeaveThread()) || !session.chat(id)) return;
+    state.current = id;
+    // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
+    setOpenArtifact(lastOpen(current()));
+    save();
+  }
+  renderAll();
+  scrollToEnd(true);
+  document.body.classList.remove("nav-open");
 }
 
 /** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
