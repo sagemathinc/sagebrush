@@ -1056,10 +1056,15 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   const seen = relayed(), most = 2 + Math.ceil(took / 100);
   ok(seen.length >= 1 && seen.length <= Math.min(most, 39) && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed in ${took} ms, at most ${most})`);
   // the batch rate holds on a document socket too (LIMIT-6D6-1)
-  // (20 at once, then 4 a second: how many it takes to be refused depends on how fast the box is, so until one is)
-  const rates = [];
-  for (let i = 0; i < 200 && !rates.includes("rate"); i++) rates.push((await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]])))?.code ?? "ok");
-  ok(rates.length > 1 && rates.at(-1) === "rate" && rates.slice(0, -1).every((x) => x === "ok"), `batches over a document socket count against the account's batch rate (${rates.length - 1} taken, then ${rates.at(-1)})`);
+  // (20 at once, then 4 a second: how many it takes to be refused depends on how fast the box is, so until one is; and
+  // never more taken than that allows for the time it took)
+  const rates = [], ratesFrom = Date.now();
+  for (let i = 0; i < 200 && !rates.includes("rate"); i++) {
+    const r = await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]]));
+    rates.push(r?.batch ? "ok" : (r?.code ?? "no answer"));
+  }
+  const taken = rates.length - 1, allowed = 20 + Math.ceil(((Date.now() - ratesFrom) / 1000) * 4);
+  ok(taken >= 1 && taken <= allowed && rates.at(-1) === "rate" && rates.slice(0, -1).every((x) => x === "ok"), `batches over a document socket count against the account's batch rate (${taken} taken, at most ${allowed}, then ${rates.at(-1)})`);
   // the per-message fence: a fenced session's socket that wasn't closed (a test seam) can't write
   const docNsF = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const sessA = createHash("sha256").update(decodeURIComponent(sa.split("=")[1])).digest("hex");
