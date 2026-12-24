@@ -1,5 +1,5 @@
 # Generated from ../test_residues_beside_polynomials.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_1e400 = RealNumber('1e400'); _sage_const_1en400 = RealNumber('1e-400'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_7 = Integer(7)# (vectors over residues and over polynomials; a decimal in an interval; numbers in strings: #23518's review)
+_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_1e400 = RealNumber('1e400'); _sage_const_1en400 = RealNumber('1e-400'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_1en3 = RealNumber('1e-3')# (vectors over residues and over polynomials; a decimal in an interval; numbers in strings: #23518's review)
 for S in (QQ, ZZ):
     P = PolynomialRing(S, 'x'); Q = P.quotient(P.gen()**_sage_const_2  + _sage_const_1 ); q = Q.gen()
     for B in (RDF, CDF, CC, RR, QQbar, QuadraticField(_sage_const_2 , 'a'), Zp(_sage_const_5 ), QQ, ZZ):
@@ -42,3 +42,13 @@ for Q in (P.quotient(x**_sage_const_2  + _sage_const_1 ), P.quotient(x**_sage_co
     print([''.join(str(b)[_sage_const_0 ] for b in (vector(Q, [_sage_const_1 , _sage_const_2 ]) == vector(F, e), vector(F, e) == vector(Q, [_sage_const_1 , _sage_const_2 ]))) for F in (QQ, RR, RDF, CC, CDF, QQbar, AA, QuadraticField(_sage_const_2 , 'a')) for e in ([_sage_const_1 , _sage_const_2 ], [_sage_const_1 , _sage_const_3 ])])
 c = P.quotient(x**_sage_const_3  - _sage_const_2 , 'c').gen()
 print(vector([c, _sage_const_1 ]) == vector(c.parent(), [c, _sage_const_1 ]), vector([c, _sage_const_1 /_sage_const_2 ]) != vector(c.parent(), [c, _sage_const_1 ]))
+
+# (vectors of residues without a named ring; residues and symbols; a decimal is the rational QQ takes it for)
+for F, m in ((GF(_sage_const_5 ), _sage_const_2 ), (Zmod(_sage_const_6 ), _sage_const_1 ), (QQ, _sage_const_1 )):
+    A = F['z']; (z,) = A._first_ngens(1); Q = A.quotient(z**_sage_const_2  + m); g = Q.gen()
+    print(vector([g, _sage_const_1 ]) == vector(Q, [g, _sage_const_1 ]), vector(Q, [g, _sage_const_1 ]) == vector([g, _sage_const_1 ]), vector([g, _sage_const_1 ]) == vector([g, _sage_const_2 ]), vector(Q, [_sage_const_1 , _sage_const_2 ]) == vector(SR, [_sage_const_1 , _sage_const_2 ]))
+for R in (QQ['x'], QQ['x,y'], Frac(QQ['x']), QQ['x'].quotient(x**_sage_const_2  + _sage_const_1 ), QQ['x']['y']):
+    print(R(_sage_const_0p1 ), R(_sage_const_1en3 ), R(RealField(_sage_const_100 )(_sage_const_0p1 )), R(RDF(_sage_const_0p3 )), vector(QQ, [_sage_const_0p1 , _sage_const_2 ]) == vector(R, [_sage_const_0p1 , _sage_const_2 ]))
+var('w')
+for F in (RIF, RealIntervalField(_sage_const_100 )):
+    print([vector(F, [_sage_const_1 , _sage_const_2 ]) == vector(SR, e) for e in (['w^2/2', '3'], ['w', '2'], [_sage_const_1 , _sage_const_2 ])], vector(SR, ['w', _sage_const_2 ]) == vector(F, [_sage_const_1 , _sage_const_2 ]))

@@ -1719,10 +1719,10 @@ def _beside_other(C, X):
 
 def _apart(X, Y):
     """Whether X is a ring of residues of polynomials in x and Y one of polynomials without x,
-    AA, RR or RealField(p): no ring takes both."""
+    SR, AA, RR or RealField(p): no ring takes both."""
     if type(X).__name__ != "QuotientRing_" or not hasattr(X.cover_ring(), "variable_name"):
         return False
-    if _ring_class(Y) == "AA" or _num_kind(Y) and not _num_kind(Y)[0] and Y is not _sa().RDF:
+    if _ring_class(Y) in ("AA", "SR") or _num_kind(Y) and not _num_kind(Y)[0] and Y is not _sa().RDF:
         return True
     names, N = [], _numerators(Y)
     while type(N).__name__ in _POLYNOMIAL_RINGS or type(N).__name__ == "PolynomialRing_padic_":
@@ -1845,6 +1845,12 @@ def _series_beside(X, Y):
     return _coefficients_beside(A, B, False)
 
 
+def _unnamed(R, entries):
+    """Whether the entries, over R = SR here, are over another ring in Sage that sagebrush doesn't name: that of the
+    series or residue t in vector([t, 1])."""
+    return R is _sa().SR and any(type(e).__name__ in ("Series", "QuotientElement") for e in entries)
+
+
 def _series_equal(R, S, us, vs):
     """Whether the vectors us over R and vs over S are equal, where R or S is a ring of series or of intervals and
     the other one another ring; None for other rings.
@@ -1856,8 +1862,7 @@ def _series_equal(R, S, us, vs):
         sage: L = LaurentSeriesRing(QQ, 't'); vector(L, [1, 2]) == vector(AA, [1, 2])
         False
     """
-    if any(type(e).__name__ == "Series" for Y, w in ((R, us), (S, vs)) if Y is _sa().SR for e in w):
-        # (vector([t, 1]) for a series t: its ring is t's, which sagebrush doesn't name)
+    if _unnamed(R, us) or _unnamed(S, vs):
         return all(bool(u == v) for u, v in zip(us, vs))
     kinds = [type(Y).__name__ for Y in (R, S)]
     if "SeriesRing_" in kinds:
@@ -1901,7 +1906,9 @@ def _series_equal(R, S, us, vs):
             c, d = (next(iter(_terms(e[k]).values()), 0) if k in e and _nf_ring(B) else e.get(k, 0) for e, B in zip((a, b), bases))
             if over is not None:
                 c, d = over(c), over(d)
-            if not bool(d == c if type(d).__name__ == "RealIntervalElement" else c == d):
+            if type(c).__name__ == "RealIntervalElement":
+                c, d = d, c
+            if type(d).__name__ == "RealIntervalElement" and type(c).__name__ == "Expression" and c.variables() or not bool(d == c):
                 return False
     return True
 
@@ -2079,6 +2086,8 @@ def _coerced_eq(x, y):
         return all(_symbolic_equal(u, v) if q is not None and isinstance(u, q.AlgebraicNumber) != isinstance(v, q.AlgebraicNumber)
                    and "Expression" in (type(u).__name__, type(v).__name__) else bool(u == v)
                    for u, v in zip(_entries(rows), _entries(b[2])))
+    if _unnamed(R, _entries(rows)) or _unnamed(b[1], _entries(b[2])):
+        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
     if {type(R).__name__, type(b[1]).__name__} & {"SeriesRing_", "RealIntervalField_"}:
         r = _series_equal(R, b[1], list(_entries(rows)), list(_entries(b[2])))
         if r is not None:

@@ -41,3 +41,13 @@ for Q in (P.quotient(x^2 + 1), P.quotient(x^3 - 2, 'c')):
     print([''.join(str(b)[0] for b in (vector(Q, [1, 2]) == vector(F, e), vector(F, e) == vector(Q, [1, 2]))) for F in (QQ, RR, RDF, CC, CDF, QQbar, AA, QuadraticField(2, 'a')) for e in ([1, 2], [1, 3])])
 c = P.quotient(x^3 - 2, 'c').gen()
 print(vector([c, 1]) == vector(c.parent(), [c, 1]), vector([c, 1/2]) != vector(c.parent(), [c, 1]))
+
+# (vectors of residues without a named ring; residues and symbols; a decimal is the rational QQ takes it for)
+for F, m in ((GF(5), 2), (Zmod(6), 1), (QQ, 1)):
+    A.<z> = F[]; Q = A.quotient(z^2 + m); g = Q.gen()
+    print(vector([g, 1]) == vector(Q, [g, 1]), vector(Q, [g, 1]) == vector([g, 1]), vector([g, 1]) == vector([g, 2]), vector(Q, [1, 2]) == vector(SR, [1, 2]))
+for R in (QQ['x'], QQ['x,y'], Frac(QQ['x']), QQ['x'].quotient(x^2 + 1), QQ['x']['y']):
+    print(R(0.1), R(1e-3), R(RealField(100)(0.1)), R(RDF(0.3)), vector(QQ, [0.1, 2]) == vector(R, [0.1, 2]))
+var('w')
+for F in (RIF, RealIntervalField(100)):
+    print([vector(F, [1, 2]) == vector(SR, e) for e in (['w^2/2', '3'], ['w', '2'], [1, 2])], vector(SR, ['w', 2]) == vector(F, [1, 2]))

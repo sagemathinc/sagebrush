@@ -302,6 +302,8 @@ class _Dom:
             return self.base(x)
         if isinstance(x, _F):
             return x
+        if self.base is _sa().QQ and (isinstance(x, float) or _inexact_number(x)):
+            return _F(self.base(x))  # (0.1 is 1/10, as QQ(0.1) is)
         try:
             return _F(x)
         except (TypeError, ValueError):

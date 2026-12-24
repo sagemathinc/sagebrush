@@ -731,7 +731,10 @@ def _derivative_count(args, gen, name):
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 def _numbers(x, B):
-    """The coefficients x with symbolic numbers in the ring B (SR(0.1) is 1/10 in QQ, as Sage)."""
+    """The coefficients x with symbolic and, for QQ, real numbers in the ring B (SR(0.1) and 0.1 are 1/10 in QQ, as
+    in Sage)."""
+    if B is QQ:
+        x = [B(c) if isinstance(c, float) or type(c).__name__ in ("RealNumberMP", "RealDoubleElement") else c for c in x]
     if not any(hasattr(c, "_s") for c in x):
         return x
     from _sage_expr import Expression, _in_base
@@ -961,7 +964,7 @@ class PolynomialRing_(_ParentMethods):
             return p
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
-        return Polynomial(self, [x])
+        return Polynomial(self, _numbers([x], self._base))
 
     def is_field(self):
         """False: a polynomial ring is not a field.
