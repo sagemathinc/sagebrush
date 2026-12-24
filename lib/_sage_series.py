@@ -457,8 +457,14 @@ class SeriesRing_(_ParentMethods):
         # converted by the base
         if type(x).__name__ == "Expression" and not _coerces_into(x, self._base):
             # (symbolic, by the variable's name: Sage's S(w) is an error for w != the series variable)
-            x = _sa().PolynomialRing(self._base, self._name)(x)
-            r = Series(self, 0, [self._base(c) for c in x.list()], None)
+            try:
+                P = _sa().PolynomialRing(self._base, self._name)
+            except NotImplementedError:
+                P = None  # (none over RIF: the coefficients one by one)
+                for v in x._names():
+                    if v != self._name:
+                        raise TypeError("%s is not a variable of %r" % (v, self)) from None
+            r = Series(self, 0, [self._base(c) for c in (x.list(self._name) if P is None else P(x).list())], None)
             return r.add_bigoh(prec) if prec is not None else r
         if self._var_poly(x):
             r = Series(self, 0, [self._coefficient(c) for c in x.list()], None)

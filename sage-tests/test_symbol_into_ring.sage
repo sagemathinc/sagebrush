@@ -99,3 +99,26 @@ for n, R in (('GF5[t]', GF(5)['t']), ('QQ[t]', QQ['t']), ('Frac(QQ[t])', QQ['t']
         show(f'vector({n}, {v})', lambda: vector(R, v))
         show(f'vector({n}, {v}) ring', lambda: vector(R, v).base_ring() == R)
         show(f'5*vector({n}, {v})', lambda: 5*vector(R, v))
+
+# a constant is the base ring's own at every precision, never a float's
+consts = [('pi', pi), ('e', SR(1).exp()), ('sqrt(2)', sqrt(2)), ('pi*t', pi*t), ('sqrt(2)*t^2 + e*t + pi', sqrt(2)*t^2 + SR(1).exp()*t + pi),
+          ('t/3 + 1/7', t/3 + 1/7), ('(10^30 + 1)*t + sin(1)', (10^30 + 1)*t + sin(SR(1)))]
+for bits in (30, 53, 100, 200):
+    for n, B in (('RealField', RealField(bits)), ('ComplexField', ComplexField(bits))):
+        P, L, S = B['t'], LaurentSeriesRing(B, 't'), PowerSeriesRing(B, 't')
+        for m, c in consts:
+            if bits == 53 and n == 'ComplexField' and 'sqrt' in m:
+                continue  # (Sage's CC(sqrt(2)) is off by one unit)
+            show(f'{n}({bits}) {m}', lambda: (P(c), L(c) == L(P(c)), S(c) == S(P(c))))
+            if not c.variables():
+                show(f'{n}({bits}) {m} constant', lambda: (P(c)[0] == B(c), L(c)[0] == B(c), vector(P, [c, 1])[0] == B(c), vector(P, [c, 1])))
+        for m in ('t + 1/3', '0.1*t^2 + 2/7', '1.5e30*t + 1e-3', '1/3'):
+            show(f'{n}({bits}) {m!r}', lambda: P(m))
+    F = RealField(bits)['t'].fraction_field()
+    show(f'Frac(RealField({bits})[t])', lambda: (F(pi), F(pi*t), F(pi/t)))
+    R = RealIntervalField(bits)
+    for S in (PowerSeriesRing(R, 't'), LaurentSeriesRing(R, 't')):
+        show(f'RIF({bits}) series', lambda: (S(pi), S(sqrt(2)*t^2 + pi), S(t/3)))
+        show(f'RIF({bits}) series w', lambda: S(w))
+z = ComplexField(100)
+show('ComplexField(100) pi + I', lambda: (z['t'](pi + I), z['t'](I*t), LaurentSeriesRing(z, 't')(pi*I*t)))

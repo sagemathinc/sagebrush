@@ -470,6 +470,8 @@ class PolynomialRingInexact:
             sage: R.<t> = RR[]
             sage: R([1, 1/3, 2]), R(QQ['t']([1, 1/3])), R(SR.var('t')^2 + 1/3), R('t^2 + 1')
             (2.00000000000000*t^2 + 0.333333333333333*t + 1.00000000000000, 0.333333333333333*t + 1.00000000000000, t^2 + 0.333333333333333, t^2 + 1.00000000000000)
+            sage: RealField(100)['t'](pi*SR.var('t') + 1)
+            3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
         conversion (a fixed limit of 2^20 coefficients)::
@@ -513,7 +515,9 @@ class PolynomialRingInexact:
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in x])
         if isinstance(x, str):
-            return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
+            # (its numbers exact: 1/3 is the base's, not the float's)
+            from _sage_ff import _eval_str
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
         if type(x).__name__ == "Expression" and not x.is_numeric():
             v = _sa().SR.var(self._name)
             others = [str(u) for u in x.variables() if str(u) != self._name]
@@ -523,21 +527,8 @@ class PolynomialRingInexact:
                 raise TypeError("%s is not a variable of %r" % (others[0], self))
             d = int(x.degree(v))
             _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
-            return PolynomialInexact(self, [B(_num(x.coefficient(v, i))) for i in range(d + 1)])
-        if type(x).__name__ == "Expression":
-            x = _num(x)
-        return PolynomialInexact(self, [B(x)])
-
-
-def _num(e):
-    """A numeric symbolic expression as a Python or Sage number (exact if it is)."""
-    try:
-        return e.pyobject()
-    except Exception:
-        try:
-            return float(e)
-        except TypeError:
-            return complex(e)
+            return PolynomialInexact(self, [B(x.coefficient(v, i)) for i in range(d + 1)])
+        return PolynomialInexact(self, [B(x)])  # (the base reads pi to its own precision)
 
 
 class PolynomialInexact:

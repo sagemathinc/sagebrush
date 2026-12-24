@@ -1991,6 +1991,10 @@ def _eval_str(x, name, gen, const, names=None, decimals=False):
             raise _memguard.memory_guard("Reading the decimal %s exactly" % t[:40], 1 << 40,
                                          _DEC_EXP_MAX // 2, "a decimal in a polynomial string", fixed=True)
         S = _sa()
+        if decimals == "exact":
+            # (over RealField(100): 0.1 and 1.5e30 as written, for the base to round)
+            from fractions import Fraction
+            return S.QQ(Fraction(t))
         return S.QQ(S.RR(t))
 
     def lit(t):
