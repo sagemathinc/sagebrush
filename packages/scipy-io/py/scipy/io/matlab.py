@@ -4,6 +4,7 @@ The data in both formats is column-major. Level 5 uses tagged elements
 (including nested matrices for cells and structs), Level 4 a fixed header.
 """
 
+from collections.abc import Mapping
 import math
 import struct
 import sys
@@ -205,10 +206,31 @@ class _Loader:
             width = int(r.numbers()[0])
             tag, data = r.element()
             fields = [data[i:i + width].split(b"\0")[0].decode("latin1") for i in range(0, len(data), width)]
+        # Each cell, and each field of each struct element, is an element of
+        # at least 8 bytes: refuse dimensions the remaining data cannot hold
+        # before allocating for them. (A fieldless struct reads nothing per
+        # element; its allocation goes through the array size limits.)
+        per = 8 * (1 if fields is None else len(fields))
+        if per and math.prod(dims) * per > len(r.data) - r.p:
+            raise MatReadError(_TRUNCATED)
+        # A fieldless struct array reads nothing per element, so its size
+        # comes from the header alone: refuse one with more elements than the
+        # file has bits rather than building an object for each.
+        if not per and math.prod(dims) > self.fieldless_limit:
+            raise MatReadError("struct array with no fields: %d elements is more than this file can describe"
+                               % math.prod(dims))
+        if cls == 2:
             if self.record:
-                # Keep dictionary field access until NumPy has record dtypes.
-                records = [{key: self.nested(r) for key in fields} for _ in range(math.prod(dims))]
-                return records[0] if len(records) == 1 else records
+                # A fieldless struct loads as an object array of None.
+                if not fields:
+                    return finish(np.empty(dims, dtype=object))
+                # The scalar dictionary representation cannot retain an
+                # array's dimensions, field order across records, or an
+                # empty array's schema. Never resave those as cells/doubles.
+                if dims != (1, 1) or len(set(fields)) != len(fields) or any(
+                        not k or k[0] == "_" or k[0].isdigit() for k in fields):
+                    raise NotImplementedError(_RECORD)
+                return {key: self.nested(r) for key in fields}
         # Assign separately so equal-shaped arrays remain individual objects.
         values = np.empty(math.prod(dims), dtype=object)
         for i in range(values.size):
@@ -223,6 +245,8 @@ class _Loader:
         return finish(_reshape(values, dims))
 
     def read5(self, r, names, listing, loaded):
+        # Nested and compressed matrices share the original file's bound.
+        self.fieldless_limit = max(1024, 8 * len(r.data))
         while r.p < len(r.data):
             tag, data = r.element()
             if tag == miCOMPRESSED:
@@ -390,20 +414,25 @@ def _dimensions(a, oned_as):
         return a.shape
     if not a.size:
         return (0, 0)
+    return _vector_dimensions(a.size, oned_as)
+
+
+def _vector_dimensions(size, oned_as):
     if oned_as == "row":
-        return (1, a.size)
+        return (1, size)
     if oned_as == "column":
-        return (a.size, 1)
+        return (size, 1)
     raise ValueError('1-D option "%s" is strange' % oned_as)
 
 
-def _characters(a, v4_order=None):
+def _characters(a, v4_order=None, raw_bytes=False):
     width = a.itemsize // 4 if a.dtype.kind == "U" else a.itemsize
     rows = a.ravel(order="F").tolist()
     if a.dtype.kind == "S":
         rows = [s.decode("ascii") for s in rows]
-    if v4_order is None and not any(rows):
-        return (0, 0), ""
+    if v4_order is None and not raw_bytes and not any(rows):
+        # Empty character data keeps the array rank, with all extents zero.
+        return (0,) * max(2, a.ndim), ""
     if v4_order is not None and width == 1:
         return _dimensions(a, v4_order), "".join(s or "\0" for s in rows)
     # MATLAB uses space padding and stores the character axis last.
@@ -451,17 +480,22 @@ class _Writer:
                 warnings.warn("Starting field name with a underscore or a digit (%s) is ignored" % k, MatWriteWarning)
             else:
                 names.append(k)
+        if names:
+            _vector_dimensions(1, self.oned_as)
         width = 1 + max((len(k) for k in names), default=0)
         if width > self.limit + 1:
             raise ValueError("Field names are restricted to %d characters" % self.limit)
         table = b"".join(k.encode("ascii").ljust(width, b"\0") for k in names)
         return (_elem(5, struct.pack("<i", width)) + _elem(1, table)
-                + b"".join(self.matrix("", obj[k]) for k in names))
+                + b"".join(self.matrix(b"", obj[k]) for k in names))
 
     def matrix(self, name, obj):
         if isinstance(obj, mat_struct):
             obj = {k: getattr(obj, k) for k in obj._fieldnames}
-        if isinstance(obj, dict):
+        elif (not isinstance(obj, (Mapping, np.ndarray, np.generic))
+              and hasattr(obj, "__dict__") and not hasattr(obj, "__array__")):
+            obj = {k: v for k, v in vars(obj).items() if not k.startswith("_")}
+        if isinstance(obj, Mapping):
             flags, dims, data = 2, (1, 1), self.fields(obj)
         elif isinstance(obj, bytes):
             # A scalar byte string is already the byte payload of miUTF8.
@@ -470,21 +504,32 @@ class _Writer:
         else:
             if obj is None:
                 raise TypeError("Could not convert None (type <class 'NoneType'>) to array")
+            # Without text, NumPy promotes bytes and numbers to fixed-width
+            # bytes. Use a one-to-one Latin-1 view for width and padding.
+            # With text, failed ASCII conversion falls back to the original
+            # objects as cells, just like other failed array conversions.
+            raw_bytes = False
             try:
-                a = np.asarray(obj)
+                values = obj
+                if (isinstance(obj, (list, tuple)) and any(isinstance(x, bytes) for x in obj)
+                        and all(isinstance(x, (bytes, str, int, float, complex, np.number)) for x in obj)):
+                    raw_bytes = not any(isinstance(x, str) for x in obj)
+                    codec = "latin1" if raw_bytes else "ascii"
+                    values = [x.decode(codec) if isinstance(x, bytes) else x for x in obj]
+                a = np.asarray(values)
             except ValueError:
                 a = np.asarray(obj, dtype=object)
             kind = a.dtype.kind
             if kind in "SU":
-                dims, text = _characters(a)
-                flags, data = 4, _elem(miUTF8, text.encode("utf-8"))
+                dims, text = _characters(a, raw_bytes=raw_bytes)
+                flags, data = 4, _elem(miUTF8, text.encode("latin1" if raw_bytes else "utf-8"))
             else:
                 dims = _dimensions(a, self.oned_as)
                 if kind == "O":
                     if not isinstance(obj, np.ndarray) and a.ndim == 0:
-                        raise NotImplementedError("MATLAB object conversion for %s" % type(obj).__name__)
+                        raise TypeError("Could not convert %s (type %s) to array" % (obj, type(obj)))
                     flags = 1
-                    data = b"".join(self.matrix("", x) for x in a.ravel(order="F").tolist())
+                    data = b"".join(self.matrix(b"", x) for x in a.ravel(order="F").tolist())
                 elif kind == "V":
                     raise NotImplementedError(_RECORD)
                 else:
@@ -502,7 +547,7 @@ class _Writer:
                         data += _elem(tag, a.imag.tobytes(order="F"))
         body = (_elem(6, struct.pack("<II", flags, 0))
                 + _elem(5, struct.pack("<%di" % len(dims), *dims))
-                + _elem(1, name.encode("latin1")) + data)
+                + _elem(1, name) + data)
         return _elem(miMATRIX, body)
 
 
@@ -524,8 +569,7 @@ def savemat(file_name, mdict, appendmat=True, format="5", do_compression=False, 
             if key[0] == "_":
                 warnings.warn("Starting field name with a underscore (%s) is ignored" % key, MatWriteWarning)
                 continue
-            key.encode("latin1")  # (the variable's own name is checked before its value, as SciPy's)
-            el = writer.matrix(key, val)
+            el = writer.matrix(key.encode("latin1"), val)
             if do_compression:
                 z = zlib._deflate(el)
                 el = struct.pack("<II", miCOMPRESSED, len(z)) + z

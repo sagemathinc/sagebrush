@@ -543,6 +543,7 @@ def str_need(x, scipen=0, width=WIDTH):
 def str_(sess, call, args):
     """str(object): its lines, then invisible NULL.  The object is the argument named so or else the first one;
     without one it is R's error, named for str.default."""
+    sess.digits_set = True
     x = next((v for name, v in args if name == "object"), MISSING)
     if x is MISSING:
         raise RError('argument "object" is missing, with no default', call)

@@ -14,12 +14,13 @@ These are closures in R, which ask for their arguments one by one: each argument
 
 from . import mem
 from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
-from .eval import PLAIN, Callback, NotSupported, RError, _aliased, _later, argument_expr, is_plain, method_call, plain_call
+from .eval import PLAIN, Callback, NotSupported, RError, _aliased, argument_expr, is_plain, method_call, plain_call
+from .errors import _later
 from .factors import droplevels, is_factor, labels_of, levels_of, make
 from .frames import class_last, is_df, make_df, nrow_of
 from .lists import RANK, names_of
 from .mkfactor import factor
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
 
 # a list object's own bytes and its growth beyond its slots, for a list per group
 GROUP_BYTES = 96
@@ -366,6 +367,8 @@ def _split(run, args):
         f = yield from _force(vals["f"], run.call)
     inner = (method, "lapply", "split", "split.default") if frame else (method,)
     at = PLAIN if frame else head
+    if isinstance(x, RExpr) or isinstance(x, Lang) and x.attrs:
+        raise NotSupported("split() of an expression vector or a formula")
     if not isinstance(x, (RVector, RList)):
         raise run.error("first argument must be a vector", at, *inner)
     n, take = _taker(x, "split()")
@@ -640,7 +643,9 @@ def _tapply(run, args):
             if err.contextualized or "could not find function" not in err.message:
                 raise
             name = (yield from _force(vals["FUN"], call)).data[0]
-            raise run.error("object '%s' of mode 'function' was not found%s" % (name, _later(name)), PLAIN)
+            err = run.error("object '%s' of mode 'function' was not found%s" % (name, _later(name)), PLAIN)
+            err.lacking = bool(_later(name))  # (no handler catches it: errors._lacking)
+            raise err
     if "INDEX" not in vals:
         raise run.error('argument "INDEX" is missing, with no default', call)
     index = yield from _force(vals["INDEX"], call)
