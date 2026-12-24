@@ -13931,12 +13931,12 @@ def pathsep_():
 
 def _join_path(parts):
     """fullfile of texts: one separator between parts, those at the very start and the end kept as given, and '.'
-    parts taken out unless one ends the path"""
+    parts taken out unless one starts or ends the path"""
     parts = [t for t in parts if t]
     out = "/".join(parts)
     lead = _re.match(r"/*", parts[0]).group()[:2] if parts else ""
     names = [n for n in out.split("/") if n]
-    kept = [n for k, n in enumerate(names) if n != "." or k == len(names) - 1 and not out.endswith("/") or k == 0]
+    kept = [n for k, n in enumerate(names) if n != "." or k == len(names) - 1 and not out.endswith("/") or k == 0 and not lead]
     return lead + "/".join(kept) + ("/" if out.endswith("/") and kept else "")
 
 
