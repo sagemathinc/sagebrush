@@ -21,7 +21,7 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "    lambda: np.cumsum(u), lambda: np.zeros(2) + u,",
     "    lambda: np.ones(2, dtype='>U3'), lambda: np.arange(3, dtype='U3'), lambda: np.clip(u, None, None),",
     "    lambda: float(np.array('1.5')), lambda: np.cov(np.array(['1', '2'])), lambda: np.sinc(np.array(['1'])),",
-    "    lambda: np.median(u), lambda: u.conj(), lambda: u.imag,",
+    "    lambda: np.median(u), lambda: u.imag,",
     "    lambda: np.array([['a'], ['b']]) @ u, lambda: np.linspace(0, 1, 3, dtype='U3'),",
     "]):",
     "    try:",
@@ -29,8 +29,21 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "    except (NotImplementedError, TypeError) as e:",
     "        print(k, e)",
   ].join("\n"));
-  assert.equal(got.length, 18);
+  assert.equal(got.length, 17);
   for (const [k, line] of got.entries()) assert.equal(line, `${k} ${k === 6 ? NO_ADD : REFUSED}`, `call ${k}`);
+});
+
+test("string conjugation raises NumPy 2.5.1's TypeError", () => {
+  const got = run([
+    "import numpy as np",
+    "u = np.array(['a', 'bc'])",
+    "for f in (u.conj, u.conjugate):",
+    "    try:",
+    "        f()",
+    "    except TypeError as e:",
+    "        print(type(e).__name__, e)",
+  ].join("\n"));
+  assert.deepEqual(got, Array(2).fill("TypeError cannot conjugate non-numeric dtype"));
 });
 
 // (np.nextafter refuses a string operand as NumPy 2.5.1 does, by its TypeError (B1410), not as an unsupported operation)
