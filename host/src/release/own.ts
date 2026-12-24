@@ -3,6 +3,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isAccountFolder } from "../agents/accounts.ts";
 import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, layout, linkVersion } from "./upgrade.ts";
 
 // (a file being written when its host was killed: state-file.ts, admin.ts, upgrade.ts, service.ts)
@@ -30,6 +31,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
+  accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
   logs: files("host.log"),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
