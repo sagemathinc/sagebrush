@@ -81,7 +81,7 @@ export class Terms {
   /** sign-ins being looked up, by where they'd be: closed (or their page gone) before they start, they don't */
   private opening = new Map<string, Set<{ stopped: boolean; page: string; signIn: SignIn }>>();
   /** what was hung up on and has GRACE_MS to end by itself: a host that stops meanwhile kills it */
-  private dying = new Set<Group[]>();
+  private dying = new Map<Group[], SignIn | undefined>();
   private stopped = false;
   constructor(private o: TermsOptions) {}
 
@@ -234,7 +234,9 @@ export class Terms {
    *  (false: something still runs, killed as it was). */
   async endSignIns(agent: string, ids: string[]): Promise<boolean> {
     for (const l of this.opening.values()) for (const o of l) if (o.signIn.agent === agent && ids.includes(o.signIn.id)) o.stopped = true;
-    const mine = [...this.terms.values()].filter((t) => !t.over && t.signIn?.agent === agent && ids.includes(t.signIn.id)), left = mine.map((t) => this.groups(t));
+    const mine = [...this.terms.values()].filter((t) => !t.over && t.signIn?.agent === agent && ids.includes(t.signIn.id));
+    // (and those closed or ended a moment ago, which still have their time to end by themselves)
+    const left = [...[...this.dying].filter(([, s]) => s?.agent === agent && ids.includes(s.id)).map(([g]) => g), ...mine.map((t) => this.groups(t))];
     for (const t of mine) this.end(t, "that sign-in is being signed out or removed");
     const gone = async () => { for (const end = Date.now() + STOP_MS; Date.now() < end && left.some((g) => g.some(runs)); ) await Bun.sleep(10); };
     await gone();
@@ -245,7 +247,7 @@ export class Terms {
   /** The host is stopping, and exits right after this: what ignores the hang-up is killed before it returns. */
   stop() {
     this.stopped = true;
-    const left = [...this.dying, ...[...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t))];
+    const left = [...this.dying.keys(), ...[...this.terms.values()].filter((t) => !t.over).map((t) => this.groups(t))];
     for (const t of [...this.terms.values()]) this.end(t, "the host is stopping", false);
     const until = Date.now() + STOP_MS;
     while (Date.now() < until && left.some((g) => g.some(runs))) Bun.sleepSync(10);
@@ -349,7 +351,7 @@ export class Terms {
     if (!t.over) {
       // (closing the terminal is a hang-up, as when an ssh connection ends; then, what ignores it is killed: the shell, and
       //  what runs in front in it. What was put in the background to go on (nohup, tmux) goes on, as with ssh)
-      if (later) { const g = this.groups(t); this.dying.add(g); setTimeout(() => { this.dying.delete(g); kill(g); }, this.o.graceMs ?? GRACE_MS); }
+      if (later) { const g = this.groups(t); this.dying.set(g, t.signIn); setTimeout(() => { this.dying.delete(g); kill(g); }, this.o.graceMs ?? GRACE_MS); }
       this.finish(t, { code: -1, why });
     }
     this.drop(this.at(t.dev, t.id), t);
