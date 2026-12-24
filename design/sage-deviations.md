@@ -632,6 +632,9 @@ the embedding, or in a quotient ring the constant polynomial, and refuses an irr
 | `SR(I)*(2/(3*x))` for `x = AA['x'].gen()` (`SR(I)*x` and `SR(I)*(1/x)` are computed) | `TypeError: unsupported operand parent(s) for *: ...` | `2/3*I/x` |
 | `1/x + I`, `I*(1/x)` for `x = QQ['x'].gen()` (`SR(I) + 1/x` is computed) | `TypeError: unsupported operand parent(s) for +: ...` | `1/x + I`, `I/x` in the symbolic ring |
 | `(SR(I)*x).parent()` for `x = QQbar['x'].gen()`, or over a number field that contains I | Symbolic Ring | QQbar[x], the ring of `I*x`: `SR(I)` and `I` are the same object here |
+| `p*(1/(x + a))`, `p + (x + a)` for `x = AA['x'].gen()`, `a = AA(sqrt(2))`, `p = var('p')`; the same over QQbar (`SR(1/(x + a))` prints as Sage's) | `p/(x + 1.414213562373095?)`, `p + x + 1.414213562373095?` | `p/(x + sqrt(2))`, `p + x + sqrt(2)`: the same number, as a radical; a coefficient of degree over 2 is a `NotImplementedError` |
+| `SR(I)^(1/x)` for `x = QQ['x'].gen()` | `I^(1/x)` in the symbolic ring | `TypeError`, as for `I^(1/x)`: `SR(I)` and `I` are the same object here |
+| `x//SR.var('x')` over a number field, AA or QQbar | `NotImplementedError: symbol` | `TypeError` |
 | `AA(1/3) == K(1/3)` for `K = QuadraticField(-1)` or `CyclotomicField(5)` | `False` | `True` |
 | `AA(1) + CyclotomicField(2)(1)` | `TypeError: unsupported operand parent(s) for +: ...` | `2` |
 | `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |

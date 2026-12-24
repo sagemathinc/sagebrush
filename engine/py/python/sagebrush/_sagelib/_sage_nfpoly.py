@@ -788,6 +788,9 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             b = self._ring._base(b)
+        if type(b).__name__ == "Expression":
+            from _sage_poly import _of_expression
+            b = _of_expression(self._ring, b)
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[0]

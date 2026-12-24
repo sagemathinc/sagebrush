@@ -1344,6 +1344,43 @@ def _polynomial_slice(f, s):
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
+def _of_expression(R, e):
+    """The symbolic expression e converted into R, a polynomial ring over ZZ, QQ or a number field, as Sage's // converts
+    its right operand: a number, or over ZZ and QQ an expression in R's own variable; TypeError for any other.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); (t + 1)//SR(2), (t^2 + 1)//var('t'), CyclotomicField(8)['x'].gen()//sqrt(2)
+        (1/2*t + 1/2, t, (-1/2*zeta8^3 + 1/2*zeta8)*x)
+    """
+    K, names = R.base_ring(), e.variables()
+    for v in names:
+        if str(v) != R.variable_name() or not (K is ZZ or K is QQ):
+            raise TypeError("%s is not a variable of %r" % (v, R))
+    if names:
+        try:
+            cs = e.expand().list(names[0])
+        except ValueError:
+            raise TypeError("unable to convert %r to %r" % (e, R)) from None
+        return R([K(c) for c in cs])
+    if K is ZZ or K is QQ:
+        return R([K(e)])
+    c = R.gen()._coerce(e)
+    if c is not None:
+        return c
+    QQbar = _sa().QQbar
+    try:
+        # (the element of K that is this number under K's embedding; ValueError without one)
+        QQbar(K.gen())
+        z = QQbar(e)
+        rs = [r for r, _ in R(z.minpoly().list()).roots() if QQbar(r) == z]
+    except (TypeError, ValueError):
+        rs = []
+    if rs:
+        return R(rs)
+    raise TypeError("unable to convert %r to %r" % (e, K))
+
+
 class Polynomial:
     """An element of ZZ[x] or QQ[x].
 
@@ -1977,6 +2014,8 @@ class Polynomial:
             sage: (3*t + 5)//2, (-t - 1)//3, divmod(-t - 1, 3)
             (t + 2, -t - 1, (0, -t - 1))
         """
+        if type(other).__name__ == "Expression":
+            other = _of_expression(self._ring, other)
         if self._ring._base is ZZ:
             n = self._floor_divisor(other)
             if n is not None:

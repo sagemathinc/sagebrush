@@ -254,7 +254,7 @@ def _pair(a, b, op, reverse=False):
             return a, b
         if type(a._S) is QuotientRing_ and type(b._S) is QuotientRing_:
             return _quotient_pair(a, b, op, reverse)
-    if type(b).__name__ == "Expression" and (fraction or type(a._S) is QuotientRing_):
+    if type(b).__name__ == "Expression" and not (a._over_symbols() if fraction else a._S._R.base_ring() is _sa().SR) and (fraction or type(a._S) is QuotientRing_):
         # (a fraction meets a symbolic expression in SR, where the expression computes; a quotient ring has no map to
         # SR, nor SR one back: a symbol p is not the class of x.  I is an element of Q(i) in Sage)
         c = _gaussian_constant(a, b)
@@ -1046,6 +1046,10 @@ class FractionFieldElement:
         if not self._num:
             return "0"
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
+
+    def _over_symbols(self):
+        """Whether the coefficients are in SR: a symbolic expression is one of them there, not a function of the variable."""
+        return type(self._num).__name__ == "_TowerPolynomial" and self._num.parent().base_ring() is _sa().SR
 
     def _symbolic_(self):
         if self._num.parent().characteristic():

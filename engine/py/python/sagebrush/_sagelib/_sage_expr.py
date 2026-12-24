@@ -281,9 +281,11 @@ def _to_s(v):
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
     if _is_poly(v):
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
+        if type(v).__name__ == "Polynomial_nf" and not v:
+            _expr(v.base_ring()(1))  # (zero too is in SR only if its coefficients' field is)
         for i, c in enumerate(v._c):
             if c != 0:
-                r = r + _expr(c) * t ** i
+                r = r + _coefficient(c)[0] * t ** i
         return r._s
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
@@ -1049,6 +1051,9 @@ class Expression:
             return NotImplemented  # (0 in GF(5)[x] too)
         if self._s[:1] == "z" and _joins(self, other):
             return NotImplemented
+        if type(other).__name__ == "FractionFieldElement" and (other._over_symbols() or op == "pow" and not rev and self._s[:1] == "z"):
+            # (a coefficient of a fraction over SR; and I is an element of Q(i) in Sage, with no fraction for a power)
+            return NotImplemented
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -1120,6 +1125,12 @@ class Expression:
             return op == "!="
         if op in ("==", "!=") and self._s[:1] == "z" and _joins(self, other):
             return NotImplemented
+        if op in ("==", "!=") and type(other).__name__ in ("FractionFieldElement", "Polynomial_ff"):
+            if type(other).__name__ == "FractionFieldElement" and other._over_symbols():
+                return NotImplemented
+            c = _algebraic_constant(other)
+            if c is not None and not self.is_relational() and not self._names():
+                return bool(c == self) == (op == "==")
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -3509,26 +3520,47 @@ class _ObjectExpression(Expression):
 _ObjectExpression.__name__ = "Expression"
 
 
+def _coefficient(c):
+    """(c as an Expression, whether it is written in radicals), for a polynomial's coefficient c. An algebraic number
+    of degree 2 is its exact radical; one of a higher degree is refused."""
+    if not _algebraic(c):
+        return _expr(c), False
+    t = c._symbolic_()
+    if t is not None:
+        return _expr(t), False
+    # Recover a quadratic exactly, choosing the conjugate
+    # by the sign of its real offset or imaginary part.
+    m = c._minpoly_coeffs()
+    if len(m) != 3:
+        raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
+    d, b, a = m
+    mid = _Fraction(-b, 2*a)
+    delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
+    positive = c.real() > mid if c._is_real() else c.imag() > 0
+    return _expr(mid) + (delta if positive else -delta), True
+
+
+def _algebraic_constant(v):
+    """The value of v, a constant polynomial or fraction over AA or QQbar; else None."""
+    if type(v).__name__ == "FractionFieldElement":
+        if type(v._num).__name__ != "Polynomial_ff" or v._num.degree() > 0 or v._den.degree() > 0:
+            return None
+        c = v._num[0] / v._den[0]
+    elif type(v).__name__ == "Polynomial_ff" and v.degree() <= 0:
+        c = v[0]
+    else:
+        return None
+    return c if _algebraic(c) else None
+
+
 def _algebraic_mpoly(v, xs):
     # Algebraic multiplication cannot coerce a free variable.
     # Convert the coefficients before forming symbolic terms.
     total = _expr(0)
     radical = False
     for powers, c in v._terms():
-        t = c._symbolic_()
-        if t is None:
-            # Recover a quadratic exactly, choosing the conjugate
-            # by the sign of its real offset or imaginary part.
-            m = c._minpoly_coeffs()
-            if len(m) != 3:
-                raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
-            d, b, a = m
-            mid = _Fraction(-b, 2*a)
-            delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
-            positive = c.real() > mid if c._is_real() else c.imag() > 0
-            t = _expr(mid) + (delta if positive else -delta)
-            radical = True
-        t = _expr(t)
+        t, r = _coefficient(c)
+        radical = radical or r
         for x, k in zip(xs, powers):
             if k:
                 t *= x ** k
@@ -3622,7 +3654,12 @@ class _SymbolicRing:
                 return _algebraic_mpoly(v, xs)
             return _expr(v(*xs))
         try:
-            return _expr(v)
+            e = _expr(v)
+            p = v if type(v).__name__ == "Polynomial_ff" else v._num if type(v).__name__ == "FractionFieldElement" else None
+            if type(p).__name__ == "Polynomial_ff" and any(_algebraic(c) and c._symbolic_() is None for q in ((v,) if p is v else (p, v._den)) for c in q._c):
+                e = Expression(e._s)
+                e._repr = repr(v)  # (interval notation, as _algebraic_mpoly)
+            return e
         except TypeError:
             # (only rational and Gaussian rational ones convert:
             # AlgebraicNumber._symbolic_; _expr itself keeps the TypeError,
