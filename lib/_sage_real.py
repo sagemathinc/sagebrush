@@ -4938,6 +4938,12 @@ def _cdf_parts(z):
         return z._z.real, z._z.imag
     if isinstance(z, ComplexNumberMP):
         return _to_double(z._re), _to_double(z._im)
+    if type(z).__name__ == "AlgebraicNumber":  # (real or not: float refuses one that is not)
+        try:
+            z = complex(z)
+            return z.real, z.imag
+        except OverflowError:
+            return _to_double(z.real()), _to_double(z.imag())
     return _to_double(z), 0.0
 
 

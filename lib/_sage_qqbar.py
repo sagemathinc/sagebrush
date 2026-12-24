@@ -1510,6 +1510,12 @@ class AlgebraicNumber:
                     o._s in ("c+", "c-") or o.is_real() or _sum_with_i(o) and (not self or type(self) is not AlgebraicReal))
                 return NotImplemented if relation else self._order_constant(o)
         if _complex_like(o):
+            if type(o).__name__ in ("ComplexDoubleElement",) + _INEXACT_COMPLEX and o == o:
+                # in the field of o, as when o is on the left: both sides rounded
+                from _sage_real import _complex_compare
+                r = _complex_compare(o, self, operator.gt)
+                if r is not NotImplemented:
+                    return -1 if r else 0 if _complex_compare(o, self, operator.ge) else 1
             # by real part, then imaginary part, each of which can be infinite: AA(2) < CC(2, oo), CDF(-oo) < AA(2)
             for a, p in ((self.real, o.real), (self.imag, o.imag)):
                 c = a()._order(p() if callable(p) else p)
