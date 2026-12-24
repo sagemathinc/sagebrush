@@ -2897,16 +2897,28 @@ Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
 def _real_imag(e, k):
-    """The real part (k = 0) or the imaginary part (k = 1) of e, exact: lib/_sage_parts.py."""
-    from _sage_parts import parts
-    return parts(e)[k]
+    """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where there is one
+    (lib/_sage_parts.py), else a double."""
+    if e._names():
+        raise NotImplementedError("real and imaginary parts of expressions with variables")
+    r = _number_parts(e)
+    if r is not None:
+        return r[k]
+    from _sage_parts import constant_part
+    r = constant_part(e, k)
+    if r is None:
+        c = complex(e)
+        r = _expr(c.imag if k else c.real)
+    return r
 
 
 def _number_parts(e):
     """The parts of a number of SR, each in its own real field; None for another expression."""
+    if not e.is_numeric():
+        return None
     zero = Expression("n0/1;")
     r = _call("number", e._s)
-    if r[0] in "qm":
+    if r[0] in ("q", "m"):
         # (a rational, or a real of RealField(p): itself and an exact 0, as Sage)
         return e, zero
     if r[0] == "z":
@@ -2922,10 +2934,8 @@ def _number_parts(e):
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
         return tuple(Expression("d%s;" % _bits(float(q))) for q in r[1:3])
-    if e.is_numeric():
-        c = complex(e)
-        return _expr(c.real), _expr(c.imag) if c.imag else zero
-    return None
+    c = complex(e)
+    return _expr(c.real), _expr(c.imag) if c.imag else zero
 
 
 def _arc_hyp_parts(e):

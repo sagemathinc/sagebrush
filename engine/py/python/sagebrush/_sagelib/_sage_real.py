@@ -5747,10 +5747,6 @@ def _ev(s, R, prec):
             return args[0]._arctan2(args[1])
         if name == "exp":
             return a.exp()
-        if name == "imag_part":
-            return a._R(0)
-        if name in ("real_part", "conjugate"):
-            return a
         if name == "arg" and len(args) == 1:
             # (a real's argument, exactly: pi for a negative sign, -0.0 and
             # -oo included, else 0; NaN's is NaN; as Sage's n(arg(-pi)))

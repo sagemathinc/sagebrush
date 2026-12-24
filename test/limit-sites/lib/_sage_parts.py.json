@@ -4,14 +4,29 @@
   "owner": "Sage kernel",
   "reason": "the exponent up to which the parts of (a + b*I)^n are written out; a higher power keeps real_part(...) unevaluated, refuses nothing"
  },
- "lib/_sage_parts.py :: _function :: if f == \"heaviside\" or f in (\"max\", \"min\") and all(_is_real(a, sage=True) for a in args): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "the symbolic functions max and min of real arguments are real; no limit"
- },
  "lib/_sage_parts.py :: _power :: if abs(n) > _MAX_POWER: #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a power above _MAX_POWER keeps real_part(...) unevaluated, refuses nothing"
+ },
+ "lib/_sage_parts.py ::  :: _MAX_WORK = 30000 #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the length up to which closed forms are written out; a longer one gives the part as a double, refuses nothing"
+ },
+ "lib/_sage_parts.py :: constant_part :: _work[0] = _MAX_WORK #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "starts the count for _MAX_WORK; refuses nothing"
+ },
+ "lib/_sage_parts.py :: constant_part :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a constant too large for a double is not compared with one; the closed form is still evaluated to 100 bits"
+ },
+ "lib/_sage_parts.py :: constant_part :: except (_NoForm, TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "no closed form that can be evaluated: the caller gives the part as a double, or its error"
  }
 }

@@ -1,7 +1,5 @@
-# real_part and imag_part are exact, also for constants and in expressions with variables (they were doubles, so that
+# real_part and imag_part of constants are exact where there is a closed form (they were doubles, so that
 # sqrt(2).real_part().n(100) had 16 right digits, #12895).
-x = SR.var('x'); var('a b'); assume(b, 'real')
-V = {'x': x, 'a': a, 'b': b}
 for s in '''sqrt(2)
 -sqrt(2)
 pi
@@ -52,17 +50,13 @@ cosh(1+I)
 tanh(1+I)
 coth(1+I)
 cos(sqrt(2))
-arcsin(1/3)
 arctan(2)
-arctan(1+I)
 arcsinh(2)
 arctanh(1/3)
 arctanh(2/3)
 arctanh(3)
 gamma(1/3)
-gamma(1+I)
 zeta(3)
-erf(1)
 sqrt(2)+sqrt(3)
 sqrt(2)*sqrt(-3)
 log(log(2))
@@ -70,70 +64,15 @@ cos(1)+I*sin(1)
 log(-3,2)
 binomial(sqrt(2),2)
 exp(exp(I))
-x
-x+I
-I*x
-x^2
-1/x
-sqrt(x)
-exp(x)
-sin(x)
-cos(x)
-log(x)
-x*a
-x+a
-b
-b+I
-I*b
-b^2
-sqrt(b)
-exp(b)
-exp(I*b)
-log(b)
-x*b
-x/2+I/3
-x^a
-2^x
-2^b
-(-2)^b
-x^(1/3)
-abs(x)
-conjugate(x)
-real_part(x)*x
-tan(x)
-cosh(x)
-gamma(x)
-function('f')(x)
-sqrt(x^2+1)
-(x+I)^2
-(x+I*b)*(b+I)
-1/(x+I)
-1/(b+I)
-sqrt(2)*x
-(b+1)*(x+I)
-(b+I)^4
-(b+I)^(-3)
-1/(I*x)
-exp(x^2)
-sec(x)
-csch(x)
-conjugate(x)*x
-x^b
-b^x
-I^x
-(2+3*I)*x+(1-I)*a
-1.5*x
-x^1.5
-(x+0.5)^2
-(x+I)/(x-I)
 sqrt(2)*1.5
 SR(CC(1,2))
 1.5*I*pi
-heaviside(x)
-(1+I*sqrt(2))^(-3)'''.split('\n'):
-    e = sage_eval(s, V)
+(1+I*sqrt(2))^(-3)
+exp(2*pi*I/7)
+coth(-1+I)
+1/(sqrt(2)+sqrt(-3))'''.split('\n'):
+    e = sage_eval(s)
     print(s, '|', e.real_part(), '|', e.imag_part())
-forget()
 # numerical values, to the precision that is asked for
 for s in '''arctanh(2/3).real_part()
 log(2).real_part()
@@ -143,9 +82,25 @@ log(-3).imag_part()
 sqrt(1+I).imag_part()
 real_part(cot(pi/3+I))
 arctan(1+I).real_part()
-gamma(1/3).real_part()
-arcsin(1/3).real_part()'''.split('\n'):
+arcsin(1/3).real_part()
+arctan(1+I).imag_part()
+arctan(sqrt(2)-3*I).real_part()
+arctanh(2+I).real_part()
+arctanh(-2-I/3).imag_part()
+log(1+I*sqrt(2)).real_part()
+log(sqrt(2)-I*sqrt(3)).imag_part()
+sqrt(1+I*pi).real_part()
+((1+I*sqrt(2))^(1/3)).imag_part()
+sqrt(-sqrt(2)).imag_part()
+(exp(-2*pi*I/7)+exp(2*pi*I/7)).real_part()
+arccos(-1/3).real_part()'''.split('\n'):
     v = sage_eval(s)
     print(s, v.n(), v.n(100), v.n(200))
 print(sin(real_part(pi)), real_part(pi) == pi, bool(sqrt(2).imag_part() == 0), real(log(3)), imag(I*pi))
-print((x + I).real().subs(x=2+I), (x^2).imag().subs(x=2+I), diff(b*real_part(a), b))
+# comparisons, sorting, enclosures; a part that is 0; large arguments; long products
+w = exp(2*pi*I/7)
+print([bool(t) for t in (log(1+I*sqrt(2)).real_part() > 0, log(sqrt(2)-I*sqrt(3)).real_part() < 2, sqrt(1+I*pi).real_part() > 1, arcsin(2).real_part() > 0, arcsin(2).real_part() < 2, arctan(1+I).real_part() > 1,
+       ((sqrt(2)+I)^65).real_part() < 0, (w + 1/w).imag_part() == 0, tanh(360+I).real_part() > 1/2)])
+print([k for k in sorted((5, 1, 3), key=lambda k: sqrt(k + I*sqrt(2)).real_part())], RIF(log(1+I*sqrt(2)).real_part()).contains_zero(), abs((w + 1/w).imag_part().n()) < 1e-10)
+print([abs(sqrt(2+I)*sqrt(2-I)).n(), abs((sqrt(2+I)*sqrt(2-I)).imag_part().n()) < 1e-12, gamma(1+I).real_part().n(digits=8), arcsin(2).real_part().is_real()])
+print(prod(sqrt(k) + I for k in range(1, 14)).real_part().n(40))
