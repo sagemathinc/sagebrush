@@ -26,14 +26,14 @@ mistaken path out. It doesn't confine the code, which can do whatever the person
 | verb | answer |
 |---|---|
 | `kernel.start {id, path}` | `{id, path}`; `id` is the page's own name for it, `path` an absolute `.ipynb` path |
-| `kernel.send {id, m}` | `{}`: a message for the interpreter, at most 4 MiB, taken in the order of the calls |
+| `kernel.send {id, m, seq?}` | `{}`: a message for the interpreter, at most 4 MiB, taken in the order of the calls. `seq` is the page's number for it, from 1: a page that lost its connection sends again what wasn't answered, and the host takes each once |
 | `kernel.interrupt {id, upTo}` | `{}`: KeyboardInterrupt in the runs up to `upTo` |
-| `kernel.attach {id, have}` | the messages after `have`, then `{id, n, lost?}` |
+| `kernel.attach {id, have}` | the messages after `have`, then `{id, n, seq, lost?}`: the last message's number, and the last `seq` the host had |
 | `kernel.stop {id}` | `{stopped}` |
 
 The page is sent `kernel.msg {id, n, m}`, numbered from 1, and `kernel.exit {id, why}`. A message too large for the
 channel (16 MiB) is said by its size: `{id, n, dropped}`. A refusal's `data.reason` is one of `not_running`, `exists`,
-`limit`, `no_program`, `not_a_notebook`, `too_large`, `restarting`, or a file's ([files.md](files.md)).
+`limit`, `no_program`, `not_a_notebook`, `too_large`, `restarting`, `out_of_order`, or a file's ([files.md](files.md)).
 
 A notebook is saved with `fs.write` and its etag, like any file.
 
