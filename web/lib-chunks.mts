@@ -117,6 +117,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     // calls, symbols and expressions as values, eval(); an error or a warning, its handlers, its call's text
     if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
     if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    if (path === "_rill/formatc.py") return "rill-format"; // formatC
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
