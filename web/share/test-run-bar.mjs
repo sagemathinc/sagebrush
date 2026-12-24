@@ -278,6 +278,9 @@ try {
   ok(!s4e.prompt && /refused PermissionError/.test(s4e.outs[0]) && !(await S.ev(`${W}.stat("/chg/a.txt").then((e) => !!e, () => false)`)), "4e. the permissions changed while the run waits: the prompt closes, the run is refused, nothing written: " + J({ prompt: s4e.prompt, out: s4e.outs[0] }));
 
   // ---- 4f. another notebook shown while the run waits: answered no; back in the first, its cell says it was refused
+  //      (its saves take 0.6 s here, as on a slow disk: it is opened again before the last of them lands, and what is typed
+  //      then stays, #23356)
+  await S.ev("(() => { const st = window.sagebrush.notebook.store, save = st.save.bind(st); st.save = async (...x) => { await new Promise((r) => setTimeout(r, 600)); return save(...x); }; return 1; })()");
   await setCode(S, "try:\n    open('/sw/a.txt', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)");
   const firstId = await S.ev("window.sagebrush.notebook.snapshot().id ?? localStorage.getItem('sagebrush-current')");
   await S.press("#runall");
@@ -293,7 +296,12 @@ try {
   await setCode(S, "print('alive')");
   await S.press("#runall");
   const alive = await S.until("/alive/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).then(() => true, () => false);
-  ok(gone && alive && !(await S.ev(`${W}.stat("/sw/a.txt").then((e) => !!e, () => false)`)), "4f. another notebook shown while the run waits: the prompt goes, nothing written, and back there its interpreter runs the next cell at once (the wait was answered no): " + J({ gone, alive }));
+  // (once every save has landed. The cells are said when it fails, so that a text put back over the edit isn't taken for a
+  // run that never came, and whether a run is asking)
+  await S.ev("window.sagebrush.notebook.saved().then(() => 1, () => 0)");
+  const cells4f = await S.ev("window.sagebrush.notebook.cells().map((c) => [c.ta.value.split('\\n').slice(0, 2).join(' / '), c.el.className, c.out.textContent.trim().slice(0, 80)])");
+  const kept4f = cells4f.length === 2 && cells4f[0][0] === "print('alive')";
+  ok(gone && kept4f && alive && !(await S.ev(`${W}.stat("/sw/a.txt").then((e) => !!e, () => false)`)), "4f. another notebook shown while the run waits: the prompt goes, nothing written, and back there its interpreter runs the next cell at once (the wait was answered no): " + J({ gone, alive, ...(gone && kept4f && alive ? {} : { cells: cells4f, prompt: (await state(S)).prompt }) }));
 
   // ---- 4g. a folder taken away stays away in that interpreter (SEC H1)
   await revokedStaysAway(S, "/sub", "/rr", "4g", false);
