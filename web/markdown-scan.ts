@@ -328,7 +328,7 @@ const BLOCK = 0, ROW = 1, HARD_CELL = 2, MAYBE_CELL = 3, FENCED = 4, AS_WRITTEN 
 export function blocksOf(s: string): Numbers | null {
   if (!/\n|```|~~~| {4}|\t/.test(s)) return null;
   let tokens: Token[];
-  const lexer = newLexer({ gfm: true, breaks: false });
+  const lexer = newLexer({ gfm: true, breaks: false }, s);
   // (a second definition of a link has no token: here none is a second)
   lexer.tokens.links = new Proxy({}, { get: () => undefined });
   try { tokens = lexer.blockTokens(s, []); } catch { return null; }

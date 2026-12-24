@@ -40,7 +40,7 @@ export interface Options {
   myst?: MystHook;
   depth?: number;
   // for the headings' text as nbconvert's ids have it (web/notebook/heading-links.js), not to be shown: math as it is
-  // written, a picture without its alternative text, ~x~ with its tildes
+  // written, a picture without its alternative text, ~x~ with its tildes, a line break as a line end
   headingIds?: boolean;
   // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
   // SafeOptions.cocalcBlobs)
@@ -110,7 +110,8 @@ export function render(src: string, opts: Options = {}): string {
       lheading(src: string) {
         const t = lheading.call(this, src);
         if (!t) return t;
-        const text = trimAscii(this.rules.block.lheading.exec(src)![1]!);
+        // (nor the white space its lines begin with)
+        const text = trimAscii(this.rules.block.lheading.exec(src)![1]!).replace(/\n[ \t]+/g, "\n");
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
       blockquote(src: string) {
@@ -152,6 +153,9 @@ export function render(src: string, opts: Options = {}): string {
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
+      },
+      br() {
+        return opts.headingIds ? "\n" : false;
       },
       del(t: Tokens.Del) {
         return opts.headingIds && !t.raw.startsWith("~~") ? `~${this.parser.parseInline(t.tokens)}~` : false;
@@ -198,13 +202,13 @@ export function render(src: string, opts: Options = {}): string {
   const shown = (html: string) => (math ? math.page(html) : html), text = math?.text ?? src;
   let tokens;
   try {
-    tokens = newLexer(md.defaults).lex(text);
+    tokens = newLexer(md.defaults, text).lex(text);
   } catch (e) {
     if (!tooDeep(e)) throw e;
     bounded = true;
     quotes = 0;
     try {
-      tokens = newLexer(md.defaults).lex(text);
+      tokens = newLexer(md.defaults, text).lex(text);
     } catch (e2) {
       if (!tooDeep(e2)) throw e2;
       return refused();
@@ -232,7 +236,7 @@ export function renameAttachmentRefs(src: string, renames: Record<string, string
   const math = masked(src, {}), text = math?.text ?? src;
   const written = (s: string) => (math ? math.written(s) : s), origin = (p: number) => (math ? math.origin(p) : p);
   let tokens: Token[];
-  try { tokens = newLexer(md.defaults).lex(text); } catch { return null; }
+  try { tokens = newLexer(md.defaults, text).lex(text); } catch { return null; }
   const fresh = (href: string | undefined | null) => {
     const m = /^attachment:(.+)$/.exec((href ?? "").trim());
     return m && Object.hasOwn(renames, m[1]) ? renames[m[1]] : null;
@@ -317,7 +321,7 @@ export function renameAttachmentRefs(src: string, renames: Record<string, string
   //  reference now resolves to its new name; anything else refuses)
   let after: Token[];
   const mathAfter = masked(out, {}), writtenAfter = (s: string) => (mathAfter ? mathAfter.written(s) : s);
-  try { after = newLexer(md.defaults).lex(mathAfter?.text ?? out); } catch { return null; }
+  try { after = newLexer(md.defaults, mathAfter?.text ?? out).lex(mathAfter?.text ?? out); } catch { return null; }
   const imgSrcs = (raw: string) => [...raw.matchAll(TAG)].filter((m) => !m[0].startsWith("<!--") && m[1] !== "/" && m[2].toLowerCase() === "img")
     .map((m) => { for (const a of (m[3] ?? "").matchAll(ATTR)) if (a[1].toLowerCase() === "src") return decodeEntities(a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2]); return null; });
   const shape = (list: Token[], renamed: boolean, acc: string[] = []): string[] => {

@@ -433,3 +433,28 @@ test("Markdown: a heading keeps the no-break spaces around its text, as CommonMa
     ["# a\u00a0 ##", "a"], ["# a ##\u00a0", "a"], ["# a\u00a0#", "a"], ["# \u00a0a\v#", "\u00a0a"], ["# \u00a0 #", ""], ["# \u00a0a\u00a0", "\u00a0a\u00a0"], ["# a\ufeff#", "a\ufeff#"], ["# a#", "a#"],
   ]) assert.equal(render(src!, { headingIds: true }), `<h1>${text}</h1>\n`);
 });
+
+test("Markdown: headings at a list's end, underlined over several lines, or with U+2028 or a tab, as CommonMark says (#23311)", () => {
+  for (const [src, html] of [
+    // (the last line of a list: its no-break space is the heading's, or the text's)
+    ["- # \u00a0title\u00a0", "<ul>\n<li><h1>\u00a0title\u00a0</h1>\n</li>\n</ul>\n"],
+    ["- x\n- # t\u00a0 \nafter", "<ul>\n<li>x</li>\n<li><h1>t\u00a0</h1>\n</li>\n</ul>\n<p>after</p>\n"],
+    ["1. - a\u00a0\n\nb", "<ol>\n<li><ul>\n<li>a\u00a0</li>\n</ul>\n</li>\n</ol>\n<p>b</p>\n"],
+    ["- [x] a\u2003", '<ul>\n<li><input checked="" disabled="" type="checkbox"> a\u2003</li>\n</ul>\n'],
+    ["> - a\u00a0\n\nb", "<blockquote>\n<ul>\n<li>a\u00a0</li>\n</ul>\n</blockquote>\n<p>b</p>\n"],
+    // (what an underlined heading's lines begin with; two spaces at the end of one are a line break)
+    ["a\n  b\n\t c\n---", "<h2>a\nb\nc</h2>\n"],
+    ["a  \n  b\n===", "<h1>a<br>b</h1>\n"],
+    ["T\n===\t", "<h1>T</h1>\n"],
+    ["T\n--- \t \n\nb", "<h2>T</h2>\n<p>b</p>\n"],
+    ["> T\n===\t", "<blockquote>\n<p>T\n===\t</p>\n</blockquote>\n"],
+    ["T\n===\u00a0", "<p>T\n===\u00a0</p>\n"],
+    ["# T\u2028", "<h1>T\u2028</h1>\n"],
+    ["# a\u2029b\nc", "<h1>a\u2029b</h1>\n<p>c</p>\n"],
+    ["a\u2028b\n===", "<h1>a\u2028b</h1>\n"],
+    ["a\n\u00a0\n===", "<h1>a\n\u00a0</h1>\n"],
+    ["a\n \t\n===", "<p>a</p>\n<p>===</p>\n"],
+  ]) assert.equal(render(src!), html);
+  // (a line break is a line end in nbconvert's ids)
+  for (const src of ["A  \nB\n===", "A\\\nB\n==="]) assert.equal(render(src, { headingIds: true }), "<h1>A\nB</h1>\n");
+});

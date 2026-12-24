@@ -1,14 +1,15 @@
 // ci: checks.2 order=61 runner=bun
 // Long Markdown renders in a time that grows with its length (web/markdown.ts, web/markdown-lexer.ts): 10,000 lines of
 // each kind below, in Bun and in Node, as their regular expression engines slow down on different texts. Each is
-// rendered in a process of its own, stopped at the limit. And the lexer that makes it so gives Marked's own tokens.
+// rendered in a process of its own, stopped at the limit. And the lexer that makes it so gives the tokens Marked's
+// own methods give with its rules, and Marked's own where those rules are the same.
 //   bun web/test-markdown-long.mjs
 import { execFile, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Lexer } from "marked";
+import { Lexer, Tokenizer } from "marked";
 import { newLexer } from "./markdown-lexer";
 import { render } from "./markdown";
 
@@ -16,7 +17,7 @@ const LINES = 10000, LIMIT = 10000, DEEPEST = 8000; // (1.6 s at most where this
 // (the first of the text's lines, and the others: math opened at each line, or once and never closed)
 const line = {
   words: ["aa"], dollars: ["$$a"], dollar: ["$a"], bracket: ["\\[a"], paren: ["\\(a"], equation: ["\\begin{equation}a"],
-  "dollars once": ["$$a", "aa"], "bracket once": ["\\[a", "aa"], "equation once": ["\\begin{equation}a", "aa"],
+  "dollars once": ["$$a", "aa"], "bracket once": ["\\[a", "aa"], "equation once": ["\\begin{equation}a", "aa"], "no-break space": ["a\u00a0"],
 };
 const lines = ([first, rest = first], before) => `${before}${first}\n` + `${before}${rest}\n`.repeat(LINES - 1);
 const shape = {
@@ -37,7 +38,7 @@ if (process.argv[2] === "one") {
 }
 // (how deep text can be nested before the stack ends, by Marked's lexer or this one: the most of three tries, once warm)
 if (process.argv[2] === "deep") {
-  const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }).lex(s);
+  const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }, s).lex(s);
   const fits = (n) => { for (let k = 0; k < 3; k++) try { lex(process.argv[3].repeat(n) + "a"); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; } return false; };
   for (let k = 0; k < 30; k++) fits(300);
   let lo = 1, hi = DEEPEST;
@@ -54,7 +55,16 @@ let seed = 20261223;
 const pick = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff, (seed >> 8) % n);
 const parts = ["a", "b c", "===", "---", "=", "-", "--- ", "  ===", "    ===", "  - ", "- ", "1. ", "* ", "> ", "# h", "```", "~~~", "$$a", "| a | b |", "|--|--|", "<div>", "</div>", "<!-- x", "[a]: b", "\u2028", "\u2029", "\t", " ", "    ", "***", "*e*", "`c", "[ ] ", "\\"];
 let headings = 0, differ = null;
-const same = (s) => JSON.stringify(newLexer({ gfm: true }).lex(s)) === JSON.stringify(new Lexer({ gfm: true }).lex(s));
+// (its rules, and its method for a list where it has one, but no run of lines remembered)
+function wanted(s) {
+  const { rules, list } = newLexer({ gfm: true }, s).tokenizer, plain = new Lexer({ gfm: true });
+  // (a tab after an underline, U+2028 or U+2029: read differently from Marked)
+  if (!/[=-][ \t]*\t|[\u2028\u2029]/.test(s)) return JSON.stringify(plain.lex(s));
+  plain.tokenizer.rules = rules;
+  if (list !== Tokenizer.prototype.list) plain.tokenizer.list = list;
+  return JSON.stringify(plain.lex(s));
+}
+const same = (s) => JSON.stringify(newLexer({ gfm: true }, s).lex(s)) === wanted(s);
 // (a run looked through, then a text that begins like its end and goes on differently, with as much left after it)
 for (const s of ["- aa\n  # hi\n- aab\n  ===\n", "- a\n  ---\u2028b\n- a\n  ---\n  #\n"]) ok(same(s), `Marked's own tokens for ${JSON.stringify(s)}`);
 // (and many short ones of repeated words, where that comes up by chance)
@@ -72,9 +82,9 @@ for (let n = 0; n < 6000 && !differ; n++) {
     for (let k = pick(4); k >= 0; k--) s += parts[pick(parts.length)];
     s += (pick(8) ? "\n" : "\n\n") + ["", "", "  ", "> ", "    ", "   "][pick(6)];
   }
-  const want = JSON.stringify(new Lexer({ gfm: true }).lex(s));
+  const want = wanted(s);
   if (/"type":"heading","raw":"[^#]/.test(want)) headings++;
-  if (JSON.stringify(newLexer({ gfm: true }).lex(s)) !== want) differ = s;
+  if (JSON.stringify(newLexer({ gfm: true }, s).lex(s)) !== want) differ = s;
 }
 ok(!differ && headings > 300, `6000 random texts, ${headings} with underlined headings: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
 
