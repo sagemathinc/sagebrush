@@ -11,7 +11,8 @@ import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, isHostChat, isNewHostChat, own
 // written alone into the record as read then, so another tab's drafts of other chats stay; and one of the same chat that
 // another tab wrote and this one never had is neither written over nor taken away (apart, below). Bounded, so the chats' own
 // record has room: a draft over DRAFT_MAX is kept only while the page is open, a chat no longer stored loses its draft, and over DRAFTS_MAX in
-// all the other chats' longest drafts go first, whether written before or waiting now. Both are measured as stored
+// all, those kept beside included, the other chats' longest go first, whether written before or waiting now; one typed in
+// this page stays in it, as one too long does. Both are measured as stored
 // (JSON, its escapes counted). Best effort: storage that is full or unavailable keeps nothing new.
 const DRAFTS = DRAFTS_KEY;
 const DRAFT_MAX = 64 * 1024;
@@ -31,13 +32,24 @@ const tooLong = new Set<string>();
 /** Each chat's draft as this tab last read or wrote it: one stored there that is another was written in another tab. */
 const had = new Map<string, string>();
 const kept = (id: string) => { const t = readDrafts()[id] ?? ""; had.set(id, t); return t; };
-/** The chats whose stored draft is another tab's: what's typed here stays in draftsPending, and is kept beside it as this
- *  page's words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone. */
-const apart = new Set<string>();
-/** Whether a draft is in this document alone: not written, or longer than one kept, or (in the classic UI) of a chat that
- *  couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts are, and refused
- *  by a full storage. */
-export const draftsUnkept = () => [...draftsPending.keys()].some((id) => !apart.has(id)) || (!!early.trim() && !readEarly().some((e) => e.page === page && e.text === early));
+// (Where the stored draft is another tab's, what's typed here stays in draftsPending, and is kept beside it as this page's
+//  words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone.)
+/** The chats whose text this page typed last: one that goes from the storage for want of room stays here. */
+const typed = new Set<string>();
+/** Closed pages' words that are in a chat's box here, and not yet stored as its draft: let go of once they are, or once
+ *  the box was emptied (sent, taken out); never put in it a second time. */
+const taken = new Map<string, Early[]>();
+const same = (a: Early, b: Early) => a.chat === b.chat && a.page === b.page && a.text === b.text;
+/** the chats that couldn't be stored (the classic UI's), to which no draft would come back */
+const homeless = new Set<string>();
+/** Whether a text is in what this chat's box would have after a reload. */
+function comesBack(id: string, t: string, d = readDrafts(), l = readEarly()): boolean {
+  return !homeless.has(id) && `\n\n${below(d[id] ?? "", l.filter((e) => e.chat === id && ours(e)).sort((a, b) => a.at - b.at).map((e) => e.text))}\n\n`.includes(`\n\n${t}\n\n`);
+}
+/** Whether a draft is in this document alone: not written, or longer than one kept, or no room for it, or (in the classic
+ *  UI) of a chat that couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts
+ *  are, and refused by a full storage. */
+export const draftsUnkept = () => { const d = readDrafts(), l = readEarly(); return [...draftsPending].some(([id, t]) => !!t.trim() && !comesBack(id, t, d, l)) || (!!early.trim() && !l.some((e) => e.page === page && e.text === early)); };
 let draftTimer = 0;
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
@@ -53,17 +65,19 @@ export function flushDrafts() {
   // (a document that is over writes none: a draft's write also puts back its chat where the stored chats lack it, one
   //  deleted since included)
   if (over || !draftsPending.size) return;
-  const d = readDrafts();
+  const d = readDrafts(), was = { ...d }, l0 = readEarly();
+  let l = l0;
   const beside = new Set<string>();
   for (const [id, t] of draftsPending) {
     // (another tab's words, which these don't go on from: they stay. Nothing here, as after sending: nothing to keep)
     const theirs = d[id] ?? "";
     if (theirs.trim() && theirs !== had.get(id) && !t.startsWith(theirs)) {
       beside.add(id);
-      if (keepApart(id, t)) apart.add(id); else apart.delete(id);
-      if (!t.trim()) draftsPending.delete(id);
+      l = keepApart(l, id, t);
       continue;
     }
+    // (sent, or taken out: the closed pages' words that were in it too)
+    if (!t.trim()) l = letGo(l, id);
     if (!t.trim()) delete d[id];
     else if (JSON.stringify(t).length <= DRAFT_MAX) d[id] = t;
     // (over the limit: the last copy within it stays there, and this text in draftsPending, while the page is open)
@@ -104,22 +118,42 @@ export function flushDrafts() {
   }
   const there = onHosts();
   if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
-  // (the composer's chat keeps its draft (at most DRAFT_MAX, well under DRAFTS_MAX); the others longest first, then by
-  //  id, so the same drafts always go)
-  const others = Object.keys(d)
-    .filter((id) => id !== draftOf)
-    .sort((a, b) => d[b].length - d[a].length || (a < b ? -1 : a > b ? 1 : 0));
-  while (others.length && JSON.stringify(d).length > DRAFTS_MAX) delete d[others.shift()!];
+  if (stored) l = l.filter((e) => ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
+  // (the composer's chat keeps its drafts; the others' longest go first, then by id, so the same ones always go)
+  const others = [...Object.keys(d).map((id) => ({ id, n: d[id].length, go: () => { if (typed.has(id) && !draftsPending.has(id) && had.get(id) === d[id]) draftsPending.set(id, d[id]); delete d[id]; } })),
+    ...l.map((e) => ({ id: e.chat, n: e.text.length, go: () => { l = l.filter((x) => x !== e); } }))]
+    .filter((x) => x.id !== draftOf).sort((a, b) => b.n - a.n || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // (no room for the shown chat's own beside what other tabs have for it: theirs stay, and of this page's the last copy
+  //  that had room)
+  const size = (d: Record<string, string>, l: Early[]) => JSON.stringify(d).length + (l.length ? JSON.stringify(l).length : 0), here = draftOf ?? "";
+  const alone = () => size(d[here] === undefined ? {} : { [here]: d[here] }, l.filter((e) => e.chat === here)) > DRAFTS_MAX;
+  if (draftsPending.get(here)?.trim() && alone()) {
+    if (beside.has(here)) l = [...l.filter((e) => !own(e, here)), ...l0.filter((e) => own(e, here))];
+    else if (was[here] === undefined) delete d[here]; else d[here] = was[here];
+  }
+  // (still none: words from before it was known whose the hosts are, which have no bound. The others don't make way for those)
+  const counted = !alone();
+  while (others.length && size(d, counted ? l : []) > DRAFTS_MAX) others.shift()!.go();
+  if (l.length !== l0.length || l.some((e, i) => e !== l0[i])) {
+    if (l.some((e) => e.page === page)) hold();
+    writeEarly(l);
+  }
   try {
     localStorage.setItem(DRAFTS, JSON.stringify(d));
-    for (const id of draftsPending.keys()) if (!beside.has(id)) { had.set(id, d[id] ?? ""); if (apart.delete(id)) keepApart(id, ""); }
+    // (this page's own beside it, and closed pages' in it, once the draft has them)
+    let rest = readEarly();
+    const n = rest.length;
+    for (const [id, t] of draftsPending) if (!beside.has(id)) { had.set(id, d[id] ?? ""); if (!t.trim() || d[id] === t) rest = letGo(rest, id); }
+    if (rest.length < n) writeEarly(rest);
     // (one whose chat isn't stored, no room for it left: still waiting too)
     for (const [id, t] of draftsPending) {
+      if (!t.trim()) { draftsPending.delete(id); typed.delete(id); taken.delete(id); homeless.delete(id); continue; }
       if (beside.has(id)) continue;
-      const long = !!t.trim() && JSON.stringify(t).length > DRAFT_MAX;
-      if (long) tooLong.add(id);
-      else if (!t.trim() || chatStore || stored?.has(id) || there(id)) draftsPending.delete(id);
+      if (JSON.stringify(t).length > DRAFT_MAX) tooLong.add(id);
+      if (d[id] !== t) continue;
+      if (chatStore || stored?.has(id) || there(id)) { draftsPending.delete(id); taken.delete(id); homeless.delete(id); } else homeless.add(id);
     }
+    doneApart();
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
 /** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is
@@ -128,9 +162,11 @@ export function flushDrafts() {
 let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
 type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
+const ofHost = (id: string) => isNewHostChat(id) || isHostChat(id);
 const EARLY_DAYS = 30, page = Math.random().toString(36).slice(2), of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (): Early[] => {
-  try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && e.at > Date.now() - EARLY_DAYS * 86_400_000) : []; } catch { return []; }
+  // (this browser's own chats' words wait as long as their drafts do)
+  try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && (!ofHost(e.chat) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
 };
 // (storage that is full keeps nothing new: they're in the box, as any draft then)
 const writeEarly = (l: Early[]) => { try { if (l.length) localStorage.setItem(HOST_EARLY, JSON.stringify(l)); else localStorage.removeItem(HOST_EARLY); } catch {} };
@@ -138,15 +174,16 @@ const writeEarly = (l: Early[]) => { try { if (l.length) localStorage.setItem(HO
 try { const n = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]")?.length, l = readEarly(); if (n !== l.length) writeEarly(l); } catch {}
 /** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
 const ours = (e: Early) => e.of === "" || e.of === ownerNow();
-/** What's typed here in a chat whose draft is another tab's, kept as this page's (nothing: let go of); whether it is. */
-function keepApart(id: string, text: string): boolean {
-  const l = readEarly(), rest = l.filter((e) => e.chat !== id || e.page !== page), keep = !!text.trim() && JSON.stringify(text).length <= DRAFT_MAX;
-  if (keep) hold();
-  if (keep || rest.length < l.length) writeEarly([...rest, ...(keep ? [{ chat: id, page, of: ofHost(id) ? of : "", at: Date.now(), text }] : [])]);
-  if (!keep) doneApart();
-  return keep && readEarly().some((e) => e.chat === id && e.page === page && e.text === text);
+const own = (e: Early, id: string) => e.chat === id && e.page === page;
+/** `l` with what's typed here in a chat whose draft is another tab's, as this page's words (nothing: without them). Too
+ *  long: the last copy that wasn't stays. As it was typed: at the time it was. */
+function keepApart(l: Early[], id: string, text: string): Early[] {
+  if (!text.trim()) return letGo(l, id);
+  if (JSON.stringify(text).length > DRAFT_MAX || l.some((e) => own(e, id) && e.text === text)) return l;
+  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? ownerNow() ?? of : "", at: Date.now(), text }];
 }
-const ofHost = (id: string) => isNewHostChat(id) || isHostChat(id);
+/** `l` without this page's words for a chat, and without those of closed pages its box has taken in. */
+function letGo(l: Early[], id: string): Early[] { const its = taken.get(id) ?? []; return l.filter((e) => !own(e, id) && !its.some((x) => same(x, e))); }
 const doneApart = () => { if (!readEarly().some((e) => e.page === page)) letOwnGo(); };
 /** This page says it's open, from its first such words until they're in the draft: they are its own to put there. */
 let unlock: (() => void) | null = null;
@@ -179,8 +216,9 @@ function below(all: string, texts: string[]): string {
 /** In the draft, and only once that is stored let go of here. */
 function drafted(id: string, all: string, was: string, mine: Early[]) {
   if (draftOf === id && editor.value !== all) editor.value = all;
+  if (mine.length) taken.set(id, [...(taken.get(id) ?? []), ...mine]);
   if (all !== was) putDraft(id, all, true);
-  if (mine.length && (readDrafts()[id] ?? "") === all) writeEarly(readEarly().filter((e) => !mine.some((m) => m.chat === e.chat && m.page === e.page && m.text === e.text)));
+  if (mine.length && (readDrafts()[id] ?? "") === all) { writeEarly(readEarly().filter((e) => !mine.some((m) => same(m, e)))); taken.delete(id); }
 }
 /** Now it is known: the words typed in that chat, in this page (`words`) and in others closed since, follow the draft kept. */
 export function openedDraft(id: string, words: string) {
@@ -197,7 +235,8 @@ async function take(id: string, words = "") {
   if (waits(id)) return;
   // (no locks: those of a page that may still be open are looked at again once that is known)
   if (!locks() && !later.has(id) && readEarly().some((e) => e.chat === id && ours(e) && !free(e))) { later.add(id); setTimeout(() => { later.delete(id); void take(id); }, OPEN_MS / 3); }
-  const mine = readEarly().filter((e) => e.chat === id && ours(e) && free(e)).sort((a, b) => a.at - b.at);
+  // (this page's own are in the box, or on their way out of it; so are those it has taken in already)
+  const mine = readEarly().filter((e) => e.chat === id && ours(e) && free(e) && !(e.page === page && draftsPending.has(id)) && !taken.get(id)?.some((x) => same(x, e))).sort((a, b) => a.at - b.at);
   if (!mine.length) return;
   const was = draftOf === id ? editor.value : draftsPending.get(id) ?? kept(id), ends = !!words.trim() && `\n\n${was}`.endsWith(`\n\n${words}`);
   const texts = mine.map((e) => e.text);
@@ -220,6 +259,7 @@ export function putDraft(id: string, text: string, now = false) {
     return;
   }
   draftsPending.set(id, text);
+  typed.add(id);
   tooLong.delete(id);
   if (now) return flushDrafts();
   clearTimeout(draftTimer);
