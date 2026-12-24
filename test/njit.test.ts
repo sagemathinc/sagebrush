@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 // @njit (src/jit/dispatch.ts, behind optional/numba's decorators): the compiled code against the same functions run as plain Python, and the
@@ -11,6 +12,7 @@ const py = (code: string, env: NodeJS.ProcessEnv = {}) => execFileSync(process.e
 
 const BOOT = `
 import numpy as np, _njit
+_njit.always(True)
 def njit(*args, **kwargs):
     # (numba's njit as the numba package makes it: the CLI here runs without a package set)
     return _njit.dispatcher(args[0]) if len(args) == 1 and callable(args[0]) and not kwargs else _njit.dispatcher
@@ -101,6 +103,7 @@ test("SAGEBRUSH_NJIT=0 runs every call as plain Python, with the same values", (
 
 const DEOPT = `
 import numpy as np, _njit
+_njit.always(True)
 def njit(*args, **kwargs):
     # (numba's njit as the numba package makes it: the CLI here runs without a package set)
     return _njit.dispatcher(args[0]) if len(args) == 1 and callable(args[0]) and not kwargs else _njit.dispatcher
@@ -301,6 +304,7 @@ test("Stop: a compiled loop polls the interrupt flag, and the KeyboardInterrupt 
 test("array iteration, nested control flow, negative strides and tuple inputs compile", () => {
   assert.equal(py(`
 import _njit, numpy as np
+_njit.always(True)
 @_njit.dispatcher
 def scan(a, bounds, missing):
     lo, hi = bounds
@@ -322,6 +326,7 @@ print(a.tolist(), x, _njit.stats(scan))
 test("overflow resumes at the original operands, preserves stores and reboxes small results", () => {
   assert.deepEqual(py(`
 import numpy as np, _njit
+_njit.always(True)
 @_njit.dispatcher
 def f(a, x, n):
     for i in range(n):
@@ -347,6 +352,7 @@ print(power(2, -1), power(3, 40), _njit.stats(power))
 test("draw fusion preserves the stream, repeated values, retained results and negative indices", () => {
   assert.equal(py(`
 import _njit, numpy as np
+_njit.always(True)
 @_njit.dispatcher
 def draw(a, lo, hi, n):
     p = a[np.random.randint(lo, hi, n)]
@@ -367,6 +373,7 @@ print(_njit.stats(draw))
 test("array expressions, negative shape indices, bool stores and None tests", () => {
   assert.equal(py(`
 import numpy as np, _njit
+_njit.always(True)
 @_njit.dispatcher
 def f(a, b, mask, extra):
     x = np.sqrt(a + b * b)
@@ -389,6 +396,7 @@ print(mask.tolist(), _njit.stats(f))
 test("a module patched before compilation and a rebound callee both use Python", () => {
   assert.equal(py(`
 import _njit, numpy as np
+_njit.always(True)
 @_njit.dispatcher
 def inner(x):
     return x + 2
@@ -408,6 +416,7 @@ print(outer(1), _njit.stats(outer))
 test("unreachable bindings and yield still affect the whole function", () => {
   assert.equal(py(`
 import _njit
+_njit.always(True)
 x = 9
 @_njit.dispatcher
 def bad():
@@ -428,6 +437,7 @@ print(type(gen()).__name__)
 test("an observable copy survives direct and nested calls on fresh or retained gathers", () => {
   assert.equal(py(`
 import numpy as np, _njit
+_njit.always(True)
 @_njit.dispatcher
 def head(x):
     y = x.copy()
@@ -452,6 +462,7 @@ print(head(a), repr(caller(a)), a.tolist(), _njit.stats(caller))
 const regression = (src: string) => py(`
 import math, numpy as np, _njit
 from _njit import dispatcher as njit
+_njit.always(True)
 def show(f, *args):
     try:
         print(repr(f(*args)))
@@ -545,7 +556,7 @@ print(make(2).shape)
     "TypeError 'tuple' object cannot be interpreted as an integer", "(2,)"]);
 });
 
-test("returning the same argument twice preserves both aliases", () => {
+test("numbers a call returns are equal, not promised to be one object; an array is the array itself", () => {
   assert.deepEqual(regression(`
 @njit
 def twice(t):
@@ -557,16 +568,81 @@ def choose(t, b):
 x, y = np.float64(3.), np.float64(3.)
 for flag in (True, False):
     a, b = choose((x, y), flag)
-    print(a is (x if flag else y), a is b)
+    print(a == (x if flag else y), a == b, type(a).__name__)
 for t in ((0, 1), np.float64(1.), np.int64(4), 1.0):
     a, b = twice(t)
-    print(a is t, a is b)
-`), Array(6).fill("True True"));
+    print(a == t, a == b, type(a) is type(t))
+m = np.arange(3.)
+a, b = twice(m)
+print(a is m, b is m)
+a, b = twice((m, 2.))
+print(a[0] is m, b[0] is m, a == b)
+@njit
+def pair(i):
+    y = i*1.
+    return y, y
+@njit
+def half(i): return i*2.
+@njit
+def total(n):
+    s = 0.
+    for i in range(n):
+        a, b = pair(i)
+        s += a + b
+    return s
+@njit
+def bounds(n):
+    lo = hi = 0.
+    for i in range(n):
+        v = half(i)
+        if i < 4: lo, hi = v, v
+        else: hi = v
+    return lo, hi
+@njit
+def last(a):
+    x = y = 0
+    for i in range(len(a)):
+        v = +a[i]
+        x, y = v, v
+    return int(x), int(y)
+for i in range(2): print(total(4), bounds(5), last(np.array([1, 2, 3])))
+`), [...Array(2).fill("True True float64"), ...Array(4).fill("True True True"), "True True", "True True True", ...Array(2).fill("12.0 (6.0, 8.0) (3, 3)")]);
+});
+
+test("a function compiled without a marker: an np.float64 NaN is the object the interpreter gives", () => {
+  assert.deepEqual(regression(`
+nan, plain = np.float64("nan"), float("nan")
+@njit
+def made(a, x): return a[0]
+@njit
+def twin(a, x):
+    y = a[0]
+    return y, y
+@njit
+def kept(a, x): return a[1], x
+@njit
+def glob(a, x): return a[1], nan
+@njit
+def inner(a, x): return (twin(a, x)[0], 1.0)
+@njit
+def python(a, x): return a[1], plain, plain
+bad, good = np.array([nan, 1.]), np.array([2., 1.])
+for f in (made, twin, kept, glob, inner, python):
+    for on in (False, True):
+        _njit.exact(f, on)
+        was = _njit.stats(f)
+        r, s = f(bad, np.float64(1.)), f(good, nan)
+        now = _njit.stats(f)
+        found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
+        print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
+`), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 1 1 True", "kept False 2 0 -", "kept True 1 1 True",
+    "glob False 2 0 -", "glob True 0 2 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 2 0 True"]);
 });
 
 test("discarded decorated closures release their captured lists", () => {
   const src = `
 import _njit
+_njit.always(True)
 def make(x):
     @_njit.dispatcher
     def f():
@@ -633,7 +709,7 @@ print(product(2), _njit.stats(product))
 `), ["1 1", "aa (0, 1, 0)", "6 (1, 1, 0)"]);
 });
 
-test("wide bit operations deopt with a compiler reason", () => {
+test("wide bit operations are compiled", () => {
   assert.deepEqual(regression(`
 @njit
 def shift(x):
@@ -646,18 +722,94 @@ def invert(x):
     return ~x
 for f in (shift, mask, invert):
     show(f, 2**70+3)
-print(_njit.report().count("deopt x1: a bitwise operation past 32 bits"))
-`), ["64", "3", "-1180591620717411303428", "3"]);
+print([_njit.stats(f) for f in (shift, mask, invert)])
+`), ["64", "3", "-1180591620717411303428", "[(1, 0, 0), (1, 0, 0), (1, 0, 0)]"]);
 });
 
-test("recursive specialization falls back and reports the recursion at its origin", () => {
+test("a function that always rolls back stops being tried, and is tried again now and then", () => {
+  assert.deepEqual(regression(`
+@njit
+def reciprocal(x):
+    return 1 / x
+for _ in range(1000):
+    try: reciprocal(0)
+    except ZeroDivisionError: pass
+jit, python, deopts = _njit.stats(reciprocal)
+print(jit, python, deopts)
+while not _njit.stats(reciprocal)[0]: reciprocal(2)
+n = _njit.stats(reciprocal)[0]
+for _ in range(10): reciprocal(4)
+print(_njit.stats(reciprocal)[0] - n)
+`), ["0 1000 16", "10"]);
+});
+
+test("a recursive function is compiled, and refused where its types cannot be known", () => {
   assert.deepEqual(regression(`
 @njit
 def rec(n):
     if n: return rec(n-1) + 1
     return 0
 print(rec(3), _njit.stats(rec), _njit.signatures(rec))
-`), ["3 (0, 4, 0) [('int', False, 'callee: recursion')]"]);
+@njit
+def halves(x, y):
+    if x < 1.0: return y
+    return halves(x / 2, y + 1) + 0.5
+print(halves(9.0, 2), type(halves(0.5, 2)).__name__, _njit.stats(halves), _njit.signatures(halves)[0][2])
+@njit
+def quick(a, lo, hi):
+    if lo >= hi: return
+    p, i = a[hi], lo
+    for j in range(lo, hi):
+        if a[j] < p:
+            a[i], a[j] = a[j], a[i]
+            i += 1
+    a[i], a[hi] = a[hi], a[i]
+    quick(a, lo, i - 1)
+    quick(a, i + 1, hi)
+v = np.array([3., 1., 2., 5., 4., 0.])
+print(quick(v, 0, 5), v.tolist(), _njit.stats(quick))
+# a rollback inside undoes the stores of every level
+@njit
+def countdown(a, n):
+    a[n] += 1.0
+    if n == 0: return a[7]
+    return countdown(a, n - 1)
+v = np.zeros(4)
+try: countdown(v, 3)
+except IndexError as e: print(e, v.tolist(), _njit.stats(countdown))
+@njit
+def forever(n):
+    return forever(n + 1)
+@njit
+def endless(n):
+    if n < 0: return n
+    return endless(n + 1)
+for f in (forever, endless):
+    try: f(0)
+    except RecursionError as e: print(e)
+    print(_njit.signatures(f)[0][1:], _njit.stats(f)[2] > 0)
+@njit
+def even(n):
+    if n == 0: return True
+    return odd(n - 1)
+@njit
+def odd(n):
+    if n == 0: return False
+    return even(n - 1)
+print(even(10), _njit.stats(even)[0], _njit.signatures(even))
+@njit
+def widen(n):
+    if n == 0: return 0
+    return widen(n / 2 if n > 1 else 0)
+print(widen(8), _njit.signatures(widen))
+`), ["3 (1, 0, 0) [('int', True, 'int')]",
+    "8.0 int (2, 0, 0) float | int",
+    "None [0.0, 1.0, 2.0, 3.0, 4.0, 5.0] (1, 0, 0)",
+    "index 7 is out of bounds for axis 0 with size 4 [1.0, 1.0, 1.0, 1.0] (0, 4, 1)",
+    "maximum recursion depth exceeded", "(False, '%3 (call) has no type') False",
+    "maximum recursion depth exceeded", "(True, 'int') True",
+     "True 0 [('int', False, 'callee: callee: recursion through another function')]",
+    "0 [('int', False, 'a recursive call with arguments of other types'), ('float', False, 'a recursive call with arguments of other types')]"]);
 });
 
 test("recursive specialization at a global read falls back only for the inner call", async () => {
@@ -665,6 +817,7 @@ test("recursive specialization at a global read falls back only for the inner ca
   await C.initParser();
   const m = C.execModule(`
 import _njit
+_njit.always(True)
 scale = 3
 @_njit.dispatcher
 def product(x):
@@ -682,4 +835,175 @@ def product(x):
   assert.equal(m.product(2), 6);
   assert.equal(inner, 21);
   assert.deepEqual([...m._njit.stats(m.product)], [1, 1, 0]);
+});
+
+test("a kernel is used only for the number and kinds of arguments it takes", () => {
+  assert.deepEqual(regression(`
+import math
+@njit
+def three(x, y, z): return math.hypot(x, y, z)
+@njit
+def one_more(x, y): return math.sin(x, y)
+@njit
+def floats(x, y): return math.gcd(x, y)
+@njit
+def itself(x): return float(x)
+print(three(3.0, 4.0, 12.0), three(3.0, 4.0, 12.0))
+for f in one_more, floats:
+    try: print(f(3.0, 4.0))
+    except TypeError as e: print(e)
+v = 2.5
+print(itself(v))
+`), ["13.0 13.0", "sin() takes exactly one argument (2 given)", "'float' object cannot be interpreted as an integer", "2.5"]);
+});
+
+test("what Codex's review of a marked function found: the interpreter's answer in every case", () => {
+  assert.deepEqual(regression(`
+import math
+_njit.always(True)
+def both(f, *args):
+    out = []
+    for g in (f, njit(f)):
+        try: r = g(*args)
+        except Exception as e: r = type(e).__name__
+        out.append(repr(r))
+    print(f.__name__, out[0] if out[0] == out[1] else out)
+def low_and(x): return (x*3 + 9007199254740993) & 255
+def low_mod(x): return (x*3 + 9007199254740993) % 256
+def one_argument(x): return math.copysign(x)
+def no_sqrt(x): return x.sqrt()
+def no_isfinite(x): return x.isfinite()
+both(low_and, 5); both(low_mod, 5); both(one_argument, 3.0); both(no_sqrt, 4.0); both(no_isfinite, 4.0)
+a = np.array([[1e20, 1.], [-1e20, 1.]]).T
+def np_copy(a): return np.copy(a).sum()
+def copy_method(a): return a.copy().sum()
+both(np_copy, a); both(copy_method, a)
+def strides(a): return np.copy(a)
+print(njit(strides)(a).strides, njit(strides)(a.T.copy()).strides)
+def total(a): return a.sum()
+def average(a): return np.mean(a)
+nan, inf = float("nan"), float("inf")
+with np.errstate(all="raise"):
+    for v in ([1e308, 1e308], [inf, -inf], [inf, 1.], [nan, 1.]): both(total, np.array(v)); both(average, np.array(v))
+def twice(x):
+    y = x + 2.
+    return y, y, (y, x)
+def swapped(x, n):
+    a, b = x + 1., x + 2.
+    for i in range(n): a, b = b, a
+    c = a if n else b
+    return a, b, c
+def plus(x): return +x
+for x in (1.0, 1.5):
+    for f in (twice, njit(twice)): print(f(x))
+    for f in (swapped, njit(swapped)):
+        for n in (0, 1, 2): print(f(x, n), end="; ")
+    print(plus(x), njit(plus)(x))
+`), ["low_and 16", "low_mod 16", "one_argument 'TypeError'", "no_sqrt 'AttributeError'", "no_isfinite 'AttributeError'",
+    "np_copy np.float64(1.0)", "copy_method np.float64(2.0)", "(8, 16) (16, 8)",
+    "total 'FloatingPointError'", "average 'FloatingPointError'", "total 'FloatingPointError'", "average 'FloatingPointError'",
+    "total np.float64(inf)", "average np.float64(inf)", "total np.float64(nan)", "average np.float64(nan)",
+    "(3.0, 3.0, (3.0, 1.0))",
+    "(3.0, 3.0, (3.0, 1.0))",
+    "(2.0, 3.0, 3.0); (3.0, 2.0, 3.0); (2.0, 3.0, 2.0); (2.0, 3.0, 3.0); (3.0, 2.0, 3.0); (2.0, 3.0, 2.0); 1.0 1.0",
+    "(3.5, 3.5, (3.5, 1.5))",
+    "(3.5, 3.5, (3.5, 1.5))",
+    "(2.5, 3.5, 3.5); (3.5, 2.5, 3.5); (2.5, 3.5, 2.5); (2.5, 3.5, 3.5); (3.5, 2.5, 3.5); (2.5, 3.5, 2.5); 1.5 1.5"]);
+});
+
+test("a marked function keeps its attributes, and its defaults are the function's", () => {
+  assert.deepEqual(regression(`
+def scale(x): return x * scale.factor
+scale.factor = 3.0
+scale = njit(scale)
+print(scale.factor, scale(2.0))
+@njit
+def inc(x, step=1): return x + step
+inc.__defaults__ = (5,)
+print(inc(1), inc.__defaults__, inc.py_func.__defaults__)
+inc.py_func.__defaults__ = (7,)
+print(inc(1), inc.__defaults__)
+`), ["3.0 6.0", "6 (5,) (5,)", "8 (7,)"]);
+});
+
+test("a function without a loop runs as ordinary Python, unless compiled code calls it", () => {
+  assert.deepEqual(regression(`
+_njit.always(False)
+@njit
+def square(x): return x * x
+@njit
+def total(n):
+    s = 0
+    for i in range(n): s += square(i)
+    return s
+print(square(3), square(1.5), square(np.float64(2.0)), _njit.stats(square), total(10), _njit.stats(total))
+print(_njit.signatures(square))
+`), ["9 2.25 4.0 (0, 3, 0) 285 (1, 0, 0)", "[('np.float64', False, 'it has no loop, so it would not be faster compiled'), ('int', False, 'it has no loop, so it would not be faster compiled')]"]);
+});
+
+test("the web worker's compiler gets every function of the runtime it uses (web/jit-host.ts)", () => {
+  // A name missing there is no build error where it is read from a namespace: it is undefined in the browser only.
+  const host = new Set([...readFileSync("web/jit-host.ts", "utf8").matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(",").map(x => x.trim())));
+  const missing: string[] = [];
+  for (const file of readdirSync("src/jit").filter(f => !["dispatch.ts", "load.ts", "state.ts"].includes(f))) {
+    const text = readFileSync("src/jit/" + file, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    for (const [, what] of text.matchAll(/^import (?!type )([^;]*?) from "(?:\.\.\/[^"]*|\.\/state)";/gm)) {
+      const space = /^\* as (\w+)$/.exec(what)?.[1];
+      const used = space ? [...text.matchAll(new RegExp(`\\b${space}\\.(\\w+)`, "g"))].map(m => m[1])
+        : what.replace(/[{}]/g, "").split(",").map(x => x.trim()).filter(x => x && !x.startsWith("type ")).map(x => x.split(" as ")[0]);
+      for (const x of new Set(used)) if (!host.has(x)) missing.push(`${file}: ${x}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test("a loop on integers past 2**53 goes back to the interpreter, and one that meets few of them stays compiled", () => {
+  // The results have to be right each time. Which way the calls go is measured, and a busy machine can mislead that: so it
+  // is asked of loops where one way is about twice as fast, and up to five times.
+  const out = py(`
+import _njit
+import numpy as np
+def fib(n):
+    a, b = 0, 1
+    for i in range(n): a, b = b, a + b
+    return a
+def few(n):
+    s = 0
+    for i in range(n): s = (s * 3 + i) % 1000003
+    return s * 2**60 + 1
+def cubes(a, out):
+    s = 0
+    for i in range(len(a)):
+        s += int(a[i])**3
+        out[0] += 1
+    return s
+def scaled(a, k):
+    t = 0.0
+    for i in range(len(a)): t += a[i] * k
+    return t, k * k
+a, long, short = np.arange(900000, 903000), np.arange(5000.), np.arange(3.)
+o, p = np.zeros(1, np.int64), np.zeros(1, np.int64)
+right = []
+def often(f, calls, enough, g=None):
+    want = [(g or f)(*x) for x in calls]
+    for k in range(5):
+        d = _njit.dispatcher(f)
+        right.append([d(*x) for x in calls] == want)
+        if enough(d): return True
+    return _njit.stats(d)
+print(often(fib, [(2000,)] * 300, lambda d: _njit.stats(d)[0] < 100 and "past 2**53" in _njit.report().split("few:")[0]))
+print(often(few, [(100000,)] * 100, lambda d: _njit.stats(d)[0] > 80))
+# (it also reads and stores, which gains by being compiled; the calls run both ways store once)
+def once(d):
+    ok = o[0] == p[0]
+    o[:] = 0
+    right.append(bool(ok))
+    return _njit.stats(d)[0] > 200
+def plain(a, out): return cubes(a, p)
+print(often(cubes, [(a, o)] * 300, once, plain))
+# (a short wide call among long others takes no more than some milliseconds from them)
+print(often(scaled, [(short, 2**40 + 1) if k % 50 == 0 else (long, 3) for k in range(500)], lambda d: _njit.stats(d)[0] > 450))
+print(all(right))
+`).trim().split("\n");
+  assert.deepEqual(out, ["True", "True", "True", "True", "True"]);
 });

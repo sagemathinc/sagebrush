@@ -116,7 +116,7 @@ try {
   server.kill();
   await sleep(200);
   try {
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   } catch {}
 }
 console.log(failures ? `${failures} FAILED` : "all ok");

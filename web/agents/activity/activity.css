@@ -1,0 +1,45 @@
+.win .act-dots { flex: none; border: 0; background: none; min-width: 32px; height: 32px; border-radius: 8px; color: var(--muted); font-size: 15px; }
+.win .act-dots:hover { background: var(--side); color: var(--ink); }
+.win .act-h { display: flex; align-items: center; gap: 10px; }
+.win .act-h h4 { margin: 0; }
+.win .act-h .act-sub { flex: 1; }
+.win .act-sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.win .act-none { color: var(--muted); font-size: 13.5px; margin: 4px 0; }
+.win :is(.act-host.off, section.off) .act-row { color: var(--muted); }
+.win .act-row { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-radius: 8px; background: none; text-align: left; }
+.win .act-row:hover { background: var(--side); }
+.win .act-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .act-kind { flex: none; min-width: 48px; color: var(--muted); font-size: 12.5px; }
+.win .act-when { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.win .bad { color: var(--bad); }
+.win .act-run { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.win .act-open { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 4px -8px; padding: 0 8px; }
+.win .act-open .act-row { margin: 0 -8px; }
+.win .act-more { padding: 0 0 10px 58px; }
+.win .act-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.win .act-acts > span { flex: 1 1 100%; }
+.win .act-ask { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 14px 12px; margin: 6px 0; }
+.win .act-line { display: flex; align-items: baseline; gap: 10px; }
+.win :is(.act-ask.open, .act-open) .act-t { white-space: normal; overflow-wrap: anywhere; }
+.win .act-warn { margin: 10px 0 0; }
+.win .act-note { margin: 8px 0 0; color: var(--muted); }
+.win .act-cap { color: var(--muted); font-size: 13px; margin-top: 8px; }
+/* (every character of it in sight: wrapped, spaces at a line's end too, never off to the side; and its characters in the
+   order they run in, whatever their script) */
+.win .act-code { margin: 4px 0 0; padding: 10px 12px; max-height: 45vh; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 8px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: break-spaces; overflow-wrap: anywhere; tab-size: 4; direction: ltr; unicode-bidi: bidi-override; }
+.win .act-code mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.win .act-code .hk { color: #8a3b8f; } .win .act-code .hb { color: #2a6fb0; } .win .act-code .hs { color: #975200; } .win .act-code .hn { color: #0b7a52; } .win .act-code .hc { color: #5f665f; font-style: italic; } .win .act-code .hf { color: #2350a8; }
+.win .act-held { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13.5px; }
+.win .act-held > span { flex: 1; }
+.win .act-daily { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.win .act-daily input { width: 84px; font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+.win .act-find { width: 100%; font: inherit; padding: 6px 10px; margin: 4px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+.win .act-menu { position: relative; margin-left: auto; flex: none; }
+.win .act-menu [role="menu"] { position: absolute; right: 0; top: 100%; z-index: 2; min-width: 230px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px #0002; }
+.win .act-menu [role="menuitem"] { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; }
+.win .act-menu [role="menuitem"]:hover { background: var(--side); }
+@media (max-width: 600px) {
+  .win .act-row, .win .act-menu [role="menuitem"] { min-height: 40px; }
+  .win .act-row { flex-wrap: wrap; } .win .act-when { max-width: 100%; } .win .act-more { padding-left: 0; }
+  .win .act-line { flex-wrap: wrap; }
+}
