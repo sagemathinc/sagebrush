@@ -17,7 +17,6 @@ d <- data.frame(a = 1:2, b = 3:4)
 mutate(d, across(c(a, b), list(f = ~ .x %>% sum(., 1))))
 summarise(d, across(c(a, b), ~ .x %>% sum(., 1)))
 summarise(group_by(data.frame(k = c(1, 1, 2), a = c(1, 2, 4)), k), across(a, ~ .x %>% sum(., 1)))
-filter(d, if_any(c(a, b), ~ .x %>% sum(., 1) > 15))
 select(d, where(~ .x %>% sum(., 1) > 5))
 #-- dot-function-of-another-name
 library(dplyr, warn.conflicts = FALSE)

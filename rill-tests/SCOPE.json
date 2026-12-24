@@ -412,6 +412,8 @@
   "rill-tests/dplyr/test_7799.R",
   "rill-tests/dplyr/test_7800.R",
   "rill-tests/dplyr/test_7801.R",
+  "rill-tests/dplyr/test_7804.R",
+  "rill-tests/dplyr/test_7805.R",
   "rill-tests/dplyr/test_16.R",
   "rill-tests/files/test_6.R",
   "rill-tests/files/test_7.R",

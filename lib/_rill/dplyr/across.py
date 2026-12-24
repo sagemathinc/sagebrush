@@ -321,6 +321,41 @@ def _dots_first(sess, e, mask, call):
     return _with_x(e)
 
 
+def _dot_of_pipe(e):
+    """Whether a %>% in e has a `.` on its right that isn't the same value once it is the column: one that is an
+    argument (a %>% sum(a, 1) is sum(a, a, 1)), or any where the left side isn't the column itself."""
+    if not isinstance(e, Lang):
+        return False
+    if _calls(e, "%>%") and len(e.args) == 2:
+        left, right = e.args[0][1], e.args[1][1]
+        # (a pipe that starts at `.` is refused in its own words, attach._value)
+        if isinstance(left, Sym) and left.name == ".":
+            return False
+        direct = isinstance(right, Lang) and any(isinstance(a, Sym) and a.name == "." for _, a in right.args)
+        if direct or "." in _symbols(right) and not (isinstance(left, Sym) and left.name == ".x"):
+            return True
+    return _dot_of_pipe(e.fn) or any(_dot_of_pipe(a) for _, a in e.args)
+
+
+def _verb_of(call):
+    # (library.QUALIFIED: a package's function by its whole name)
+    return call.fn.name.rpartition(":")[2].lstrip("\0")
+
+
+def _dot_is_column(e, mask, call):
+    """Whether dplyr puts the column in place of each `.` in e, a function written in the call: in a formula of
+    across(), and where the call is the verb's whole argument in a function(.) too; if_any() and if_all() do so as
+    filter()'s whole argument alone.  A formula with .y or ..1 is called as it stands (dplyr 1.2.1; test_7805.R)."""
+    if not _single(e) or (e.args[0][1].items[0][0] != "." if _calls(e, "function") else len(e.args) != 1) or \
+            set(mask.cols) == {"."}:
+        return False
+    if any(name == ".y" or re.fullmatch(r"\.\.\d+", name) for name in _symbols(e.args[-1][1])) and _calls(e, "~"):
+        return False
+    if _verb_of(call) == "across":
+        return _calls(e, "~") or _apart(mask, call)
+    return _apart(mask, call) and mask.verb == "filter"
+
+
 def _dot_field(e):
     """Whether e takes a field named `.` or .x: v$."""
     return isinstance(e, Lang) and ((_calls(e, "$") or _calls(e, "@")) and len(e.args) == 2 and
@@ -373,6 +408,8 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
             raise NotSupported("$ with this name")
         if call is not None:
             e = _dots_first(sess, e, mask, call)
+            if _dot_is_column(e, mask, call) and _dot_of_pipe(e.args[1][1] if _calls(e, "function") else e.args[-1][1]):
+                raise NotSupported("%s() of a function with %%>%% and its dot in this form" % _verb_of(call))
         if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:

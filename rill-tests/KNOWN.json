@@ -2749,6 +2749,71 @@
    "class": "not-implemented",
    "reason": "merge() by the row names of a data frame with an empty column name (B)",
    "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/dplyr/test_7804.R#pipe-return-with-an-argument-too": {
+   "class": "not-implemented",
+   "reason": "%>% return() with an argument of its own, where R takes the first (B)",
+   "sha256": "bf574e5d47270a0b1dcc69efd36599453585979a8773b0e00fa3517b4e98a889"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-nested-across": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-column-taken": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-in-parentheses": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-in-braces": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-function-of-dot": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-across-piped-on": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-if-any-filter": {
+   "class": "not-implemented",
+   "reason": "if_any() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-if-any-two-columns": {
+   "class": "not-implemented",
+   "reason": "if_any() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "71b459dc58b99f5929b1472c0e0b1246ac36769b1863bf571d1dee8127f3e0e0"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-beside-a-field": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-after-another-step": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-group-by-across": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
+  },
+  "rill-tests/dplyr/test_7805.R#pipe-across-dot-beside-a-call-of-get": {
+   "class": "not-implemented",
+   "reason": "across() of a function whose %>% has a `.` on its right, which dplyr reads as the column (B)",
+   "sha256": "a1773fc6e8701797c04ca0af4f7ac7e11f14d99e684fe669dc7f45ea370b0f17"
   }
  },
  "format": 1

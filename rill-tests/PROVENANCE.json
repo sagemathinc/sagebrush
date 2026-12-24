@@ -683,9 +683,9 @@
   },
   "rill-tests/dplyr/test_15.R": {
    "cases": 23,
-   "glibc": "glibc 2.43",
+   "glibc": "glibc 2.39",
    "locale": "C.UTF-8",
-   "out_sha256": "58ca466284a1935e392cebeae42e55448e4131d188f5cee0f29980e0a67e404c",
+   "out_sha256": "0bf66182dfda266248c43a47f9ddde8e41bf8fee9908cca83be8e664041c56b1",
    "packages": {
     "dplyr": "1.2.1",
     "pillar": "1.11.1",
@@ -695,7 +695,7 @@
     "tidyverse": "2.0.0",
     "vctrs": "0.7.3"
    },
-   "r_sha256": "bc7659d079338d15a2e705f61041103077ddcbd2d5c87b4ac1450ccece5ca154"
+   "r_sha256": "807b14b237732aa288341edd58248aabd4665abf8590797ce60885cc2361bfce"
   },
   "rill-tests/dplyr/test_16.R": {
    "cases": 9,
@@ -1000,6 +1000,38 @@
     "vctrs": "0.7.3"
    },
    "r_sha256": "acc68c0846f7ef58452118a06b23a04a9505681823d55d9b39820f43f1332eb5"
+  },
+  "rill-tests/dplyr/test_7804.R": {
+   "cases": 13,
+   "glibc": "glibc 2.39",
+   "locale": "C.UTF-8",
+   "out_sha256": "8395b80b6230be1853e53b9dc44925ee4b13a274897220790761dc88b2014c9d",
+   "packages": {
+    "dplyr": "1.2.1",
+    "pillar": "1.11.1",
+    "rlang": "1.3.0",
+    "tibble": "3.3.1",
+    "tidyr": "1.3.2",
+    "tidyverse": "2.0.0",
+    "vctrs": "0.7.3"
+   },
+   "r_sha256": "8ac114e881805a39b0ef9929e097170fe8bfdcd7c5f12a66cd96eab9c710437c"
+  },
+  "rill-tests/dplyr/test_7805.R": {
+   "cases": 19,
+   "glibc": "glibc 2.39",
+   "locale": "C.UTF-8",
+   "out_sha256": "d28d84349a9e7df5fe5ee67a27a96e86eb3ab5c467251b278fe0bf82f9eadafc",
+   "packages": {
+    "dplyr": "1.2.1",
+    "pillar": "1.11.1",
+    "rlang": "1.3.0",
+    "tibble": "3.3.1",
+    "tidyr": "1.3.2",
+    "tidyverse": "2.0.0",
+    "vctrs": "0.7.3"
+   },
+   "r_sha256": "9529c5abbfd61f1186cc4d3ef9e8cef56c1621b6d73ea3707132369a23f64040"
   },
   "rill-tests/dplyr/test_8.R": {
    "cases": 5,
@@ -2606,7 +2638,7 @@
    "timezone": "UTC"
   },
   "rscript": "Rscript (local)",
-  "run_py_sha256": "e7f961b7c6a7479e77139fd4d5590dc7795a05283110c0908b4f15b5470df3d1"
+  "run_py_sha256": "cc69df32c21450614f7f0469782dbf2e165caefd03ab41b0b96ffc3175aefa26"
  },
  "v": 1
 }
