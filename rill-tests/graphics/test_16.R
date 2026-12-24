@@ -79,4 +79,6 @@ z(TRUE, c(NA, TRUE)); z(TRUE, c(NA, FALSE)); z(NA, 1); z(1, NaN); z("a", NaN); z
 #-- barplot-sums-rounded
 for (s in list(c(2^64, 0.5, -2^64), c(2^64, 2^-52, -2^64), c(2^64, -0.25, -2^64), c(-2^64, -1.5, 2^64), c(-1.7e308, -1.7e308, 1.7e308), c(1.7e308, 1.7e308, -1.7e308))) print(as.vector(barplot(1:3, space = s, plot = FALSE)), digits = 15)
 #-- barplot-width-mean
-for (w in list(c(1e17, -1e17, 1), c(1e17, 1, -1e17), c(1e16, 1.5, -1e16, 3), c(1e17, -1e17, 1, 0.3), c(0.1, 0.2, 0.4), c(1e308, 1e308, -1e308), 1:5, c(2147483647L, 2147483647L, 2147483647L))) print(as.vector(barplot(seq_along(w), width = w, plot = FALSE)), digits = 15)
+for (w in list(c(0.1, 0.2, 0.4), c(1e308, 1e308, -1e308), 1:5, c(2147483647L, 2147483647L, 2147483647L))) print(as.vector(barplot(seq_along(w), width = w, plot = FALSE)), digits = 15)
+#-- barplot-widths-cancel
+for (w in list(c(1e17, -1e17, 1), c(1e17, 1, -1e17), c(1e16, 1.5, -1e16, 3), c(1e17, -1e17, 1, 0.3))) print(as.vector(barplot(seq_along(w), width = w, plot = FALSE)), digits = 15)

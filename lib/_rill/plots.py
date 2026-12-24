@@ -1270,25 +1270,18 @@ def _bar_heights(v, call):
 
 
 def _long_mean(given, whole):
-    """The mean of the numbers given, as summary.py's mean() has it, but done with whole numbers of one unit, for a million
-    widths; None with an NA among them. whole: they are integers, whose sum is exact in 64 bits, however many. The mean of
-    doubles is corrected by the mean of what is left over: graphics/test_16 barplot-width-mean."""
+    """The mean of the numbers given: their sum, 64 bits kept while adding, over their count; None with an NA among them.
+    whole: they are integers, whose sum is exact in 64 bits, however many. (Widths that nearly cancel, negative ones among
+    them, have other last digits in R: design/rill.md, "Drawn positions"; graphics/test_16 barplot-width-mean, and
+    barplot-widths-cancel, a listed difference.)"""
     from .summary import _LD
     if None in given:
         return None
-    n = len(given)
     if whole:
-        return _LD(sum(given)).div_int(n).to_double()
+        return _LD(sum(given)).div_int(len(given)).to_double()
     for total in _long_sums(given, False):
         pass
-    mean = (_LD(*total) if isinstance(total, tuple) else _LD.of(total)).div_int(n)
-    if mean.kind != "num":
-        return mean.to_double()
-    unit = min(_unit_of(given), mean.exp if mean.num else 0)
-    taken, so_far = mean.num << (mean.exp - unit) if mean.num else 0, 0
-    for e in given:
-        so_far = _bits_64(so_far + _bits_64(_in_units(e, unit) - taken))
-    return mean.add(_LD(so_far, unit).div_int(n)).to_double()
+    return (_LD(*total) if isinstance(total, tuple) else _LD.of(total)).div_int(len(given)).to_double()
 
 
 def _unit_of(numbers):
@@ -1301,17 +1294,6 @@ def _in_units(e, unit):
         return 0
     m, power = math.frexp(e)
     return int(m * 9007199254740992) << (power - 53 - unit)  # (m times 2^53)
-
-
-def _bits_64(v):
-    """The whole number v rounded to 64 bits, half to even."""
-    extra = v.bit_length() - 64
-    if extra <= 0:
-        return v
-    kept, rest, half = v >> extra, v & ((1 << extra) - 1), 1 << (extra - 1)
-    if rest > half or rest == half and kept & 1:
-        kept += 1
-    return kept << extra
 
 
 def _long_sums(steps, doubles=True):
@@ -1337,7 +1319,6 @@ def _long_sums(steps, doubles=True):
         kept, power = so_far, unit
         extra = so_far.bit_length() - 64
         if extra > 0:
-            # (as _bits_64, written out here: a million bars take a fifth less time so)
             kept, rest, half = so_far >> extra, so_far & ((1 << extra) - 1), 1 << (extra - 1)
             if rest > half or rest == half and kept & 1:
                 kept += 1

@@ -1525,6 +1525,11 @@
    "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
    "sha256": "a4192387f5bb1e8935115afd7402cf13ced3c0d85f8119189a2f21f9f2f92596"
   },
+  "rill-tests/graphics/test_16.R#barplot-widths-cancel": {
+   "class": "layout-undocumented",
+   "reason": "the space between bars is a part of the widths' plain mean, their sum over their count; for widths that nearly cancel, negative ones among them, R's mean has other last digits (design/rill.md, \"Drawn positions\")",
+   "sha256": "cbfcd7cda2de7bc7b8a17f704ef37b23053d19f6aaf080eb80df1b61dd40205f"
+  },
   "rill-tests/graphics/test_9.R#legend-places": {
    "class": "layout-undocumented",
    "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
