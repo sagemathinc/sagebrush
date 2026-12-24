@@ -95,25 +95,27 @@ const told = client.notes.filter((n) => n.method === "accounts.changed").length;
 await H.accounts.refresh("claude", "m-ller-lab-work");
 ok(await until(() => client.notes.filter((n) => n.method === "accounts.changed").length > told) && (await listed("claude")).accounts[1].signedIn, "once its terminal ended: known at once, and the clients told");
 
+/** What a call names: the sign-in as the list has it now. */
+const chosen = async (agent, id) => ({ agent, id, key: (await listed(agent)).accounts.find((a) => a.id === id)?.key ?? "0".repeat(16) });
 // ---- sign out: its limits forgotten, its processes ended, refused while a turn runs on it
 H.accounts.limited({ ...L.meta });
 H.chats.send(c.id, { id: "m2", text: "hello again" });
 ok(await until(() => finished(L) === 2) && ranOn().at(-1) === d1, "the default stays: with a second sign-in added both are used, the first until it is limited, then the other", ranOn());
 ok(H.chats.claude.running(c.id), "(its process stays, for the next turn)");
 H.chats.send(c.id, { id: "m3", text: "slow work" });
-let r = await call("accounts.signout", { agent: "claude", id: "m-ller-lab-work" });
+let r = await call("accounts.signout", await chosen("claude", "m-ller-lab-work"));
 ok(r.error?.code === ERR.NOT_ALLOWED && /in use/.test(r.error.message) && existsSync(join(d1, "secret")) && (await listed("claude")).accounts[1].inUse, "signing out while a turn runs on it: refused, and nothing done", r);
-r = await call("accounts.remove", { agent: "claude", id: "m-ller-lab-work" });
+r = await call("accounts.remove", await chosen("claude", "m-ller-lab-work"));
 ok(r.error?.code === ERR.NOT_ALLOWED && existsSync(join(d1, "secret")), "…removing it too", r);
 await until(() => finished(L) === 3);
 writeFileSync(join(home, "fail-logout"), "");
-r = await call("accounts.remove", { agent: "claude", id: "m-ller-lab-work" });
+r = await call("accounts.remove", await chosen("claude", "m-ller-lab-work"));
 ok(r.error && /couldn't sign/.test(r.error.message) && existsSync(join(d1, "secret")) && file().length === 2, "the program can't sign out: said, nothing removed", r);
 rmSync(join(home, "fail-logout"));
 H.accounts.report("claude", "m-ller-lab-work", { status: "rejected" });
 H.chats.send(c.id, { id: "m4", text: "hello" }); await until(() => finished(L) === 4);
 ok(H.chats.claude.running(c.id) && ranOn().at(-1) === d1, "(the chat's idle process is on it)");
-r = await call("accounts.signout", { agent: "claude", id: "m-ller-lab-work" });
+r = await call("accounts.signout", await chosen("claude", "m-ller-lab-work"));
 ok(r.result?.signedOut === true && !existsSync(join(d1, "secret")) && existsSync(d1), "signed out with the program's own sign-out; its folder stays", r);
 ok(!H.chats.claude.running(c.id), "…and the process that still had it in memory is ended");
 const member = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members.find((m) => m.id === "m-ller-lab-work");
@@ -123,7 +125,7 @@ ok(member && !member.limited_until, "…its limits are forgotten: whoever signs 
 signInAt(d1); await H.accounts.refresh("claude", "m-ller-lab-work");
 writeFileSync(join(home, "hold-logout"), "");
 const before = readFileSync(join(home, "logouts"), "utf8").split("\n").length;
-const removing = call("accounts.remove", { agent: "claude", id: "m-ller-lab-work" });
+const removing = call("accounts.remove", await chosen("claude", "m-ller-lab-work"));
 await until(() => readFileSync(join(home, "logouts"), "utf8").split("\n").length > before);
 H.chats.send(c.id, { id: "m5", text: "hello" }); await until(() => finished(L) === 5);
 ok(completed(L), "every turn of a chat that moved between sign-ins went through, its history with it");
@@ -133,7 +135,8 @@ rmSync(join(home, "hold-logout"));
 r = await removing;
 ok(r.result?.removed === true && !existsSync(d1) && !file().some((a) => a.id === "m-ller-lab-work"), "removed: signed out, off the list, its folder deleted", r);
 ok(JSON.stringify((await listed("claude")).accounts.map((a) => a.id)) === '["default"]' && existsSync(join(defaults, "claude", "secret")), "the computer's own sign-in is as it was");
-const twice = await call("accounts.add", { agent: "codex", name: "twice" }).then(() => Promise.all([1, 2].map(() => call("accounts.remove", { agent: "codex", id: "twice" }))));
+await call("accounts.add", { agent: "codex", name: "twice" });
+const both = await chosen("codex", "twice"), twice = await Promise.all([1, 2].map(() => call("accounts.remove", both)));
 ok(twice.filter((x) => x.result?.removed).length === 1 && twice.filter((x) => /there's no/.test(x.error?.message ?? "")).length === 1, "removed twice at once: once, and the other is told it's gone", twice);
 const a2 = await call("accounts.add", { agent: "claude", name: "Müller Lab / Work!" });
 {
@@ -147,13 +150,13 @@ ok(a2.result?.id === "m-ller-lab-work" && folderOf("claude", "m-ller-lab-work") 
 // ---- names, and what's refused
 ok((await call("accounts.add", { agent: "claude", name: "Müller Lab / Work!" })).result?.id === "m-ller-lab-work-2", "a name taken gets the next number");
 ok((await call("accounts.add", { agent: "claude", name: "default" })).result?.id === "default-2" && (await call("accounts.add", { agent: "codex", name: "../../etc" })).result?.id === "etc" && (await call("accounts.add", { agent: "codex", name: "実験室" })).result?.id === "codex", "never the default's name, never a path, and a name with none of a-z still gets one");
-for (const [what, m, p] of [["an unknown program", "accounts.add", { agent: "gemini" }], ["a folder in the call", "accounts.add", { agent: "claude", configDir: "/tmp/x" }], ["a name that isn't text", "accounts.add", { agent: "claude", name: 7 }], ["an environment", "accounts.signout", { agent: "claude", id: "default", env: {} }], ["no id", "accounts.remove", { agent: "claude" }], ["a field on the list", "accounts.list", { all: true }]]) {
+for (const [what, m, p] of [["an unknown program", "accounts.add", { agent: "gemini" }], ["a folder in the call", "accounts.add", { agent: "claude", configDir: "/tmp/x" }], ["a name that isn't text", "accounts.add", { agent: "claude", name: 7 }], ["an environment", "accounts.signout", { agent: "claude", id: "default", env: {} }], ["no id", "accounts.remove", { agent: "claude" }], ["no key", "accounts.remove", { agent: "claude", id: "m-ller-lab-work" }], ["no key", "accounts.signout", { agent: "claude", id: "m-ller-lab-work" }], ["a field on the list", "accounts.list", { all: true }]]) {
   r = await call(m, p);
   ok(r.error?.code === ERR.BAD_PARAMS, `refused: ${what}`, r);
 }
-r = await call("accounts.remove", { agent: "claude", id: "default" });
+r = await call("accounts.remove", await chosen("claude", "default"));
 ok(r.error?.code === ERR.NOT_ALLOWED && /wasn't added here/.test(r.error.message) && existsSync(join(defaults, "claude", "secret")), "the computer's own can't be removed", r);
-r = await call("accounts.signout", { agent: "claude", id: "nope" });
+r = await call("accounts.signout", await chosen("claude", "nope"));
 ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
 {
   const t = new VerbTable(), { registerAccountVerbs } = await import("../src/verbs/accounts.ts");
@@ -337,6 +340,9 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   await until(() => readFileSync(join(home, "logouts"), "utf8").length > n);
   let m = ""; try { K.chats.send(x.id, { id: "m", text: "hello" }); } catch (e) { m = e.message; }
   ok(/is being signed out on this host: send it again in a moment/.test(m) && !K.chats.isRunning(x.id), "while it's being signed out, a message is refused and says so", m);
+  const t = new VerbTable(), { registerChatVerbs } = await import("../src/verbs/chat.ts"); registerChatVerbs(t, K.chats);
+  const r = await t.call("chat.send", { conversation: x.id, id: "m", text: "hello" }, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal });
+  ok(r.error?.code === ERR.NOT_ALLOWED && /send it again/.test(r.error.message), "…to a client as a refusal, not a fault of the host", r);
   rmSync(join(home, "hold-logout")); await out;
   signInAt(join(defaults, "claude"));
   K.chats.send(x.id, { id: "m", text: "hello" });
@@ -385,6 +391,8 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     const w = mk("limit"); w.A.account(chat()); w.A.limited(chat());
     await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");
     ok(w.A.account(chat()).id === "work", "the computer's own at its limit when the first one is added: the next turn uses that one");
+    w.inn = { default: true, other: true }; w.open(); await w.A.list();
+    ok(w.A.account(chat("b")).id === "work", "…and after a restart before any turn is limited again: its limit was written as the first one was added");
     let n = w.changed; await w.A.signOut("claude", "work"); const out = w.changed > n;
     n = w.changed; await w.A.remove("claude", "work");
     ok(out && w.changed > n && !readFileSync(join(w.d, "pool-claude.json"), "utf8").includes("work"), "clients are told of a sign-out and of a removal, and the pool forgets the one removed");
@@ -403,6 +411,33 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     w.programs.statusAsync = real; w.inn.default = false; const clock = Date.now;
     try { Date.now = () => clock() + 11 * 60_000; w.A.account(chat()); await new Promise((r) => setTimeout(r, 50)); ok(w.A.account(chat()).id === "work", "what's known is asked again as a turn starts, once it's old"); }
     finally { Date.now = clock; }
+  }
+  {
+    // (two entries of one sign-in, and one of its own)
+    for (const how of ["said", "at the turn's end"]) {
+      const w = mk(`shared-${how.length}`); writeState(join(w.d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "one", agent: "claude" }, { id: "two", agent: "claude" }, { id: "work", agent: "claude", configDir: join(w.d, "w") }] });
+      w.inn.other = true; w.open(); await w.A.list();
+      const on = w.A.account(chat()).id; if (how === "said") w.A.report("claude", on, { status: "rejected" }); else w.A.limited(chat());
+      ok(on === "one" && w.A.account(chat()).id === "work", `two entries of one sign-in are limited together (${how})`);
+    }
+  }
+  {
+    const w = mk("dumb"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");
+    w.programs.statusAsync = async () => ({ signedIn: false, unknown: true });
+    await w.A.refresh("claude", "work");
+    ok((await claude(w))[1].signedIn === true, "its terminal ended and the program can't say: one that was signed in stays so");
+    const v = mk("dumb2"); v.inn.default = false; await v.A.list(); await v.A.add("claude", "work");
+    v.programs.statusAsync = async () => ({ signedIn: false, unknown: true });
+    await v.A.refresh("claude", "work");
+    ok(v.A.account(chat()).id === "work", "…and one that wasn't may be by now: it's tried");
+  }
+  {
+    const w = mk("swapped"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");
+    w.A.account(chat()); w.A.limited(chat()); const on = w.A.account(chat()).id, at = w.A.accounts()[1].configDir;
+    renameSync(at, `${at}-was`); symlinkSync(`${at}-was`, at);
+    ok(on === "work" && w.A.account(chat()).id === "default", "a link in its folder's place: no turn runs there");
+    writeState(join(w.d, "accounts.json"), ACCOUNTS, { accounts: [w.A.accounts()[1]] }); w.open();
+    ok(/isn't the one it made/.test(await refused(async () => w.A.account(chat()))), "…and with no other: refused, and why");
   }
   {
     const w = mk("newer"); writeFileSync(join(w.d, "pool-claude.json"), JSON.stringify({ v: 99, data: {} }));
