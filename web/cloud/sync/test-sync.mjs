@@ -720,6 +720,11 @@ async function until(f, ms = 15_000) {
   }
   return v;
 }
+// (an upload's reservation lives 3 s in tests, for the rows that wait for its end. A row that holds one across calls of
+// its own sets the deployment's hour first: on a slow machine those calls take longer than 3 s, and the reservation is
+// then gone, its object left in R2)
+const REAL_WINDOW = 3600_000, TEST_WINDOW = 3000;
+const uploadWindow = async (acct, ms) => ok((await acct.testRealUploadWindow({ on: ms === REAL_WINDOW })) === ms, `(uploads reserved for ${ms / 1000} s from here)`);
 // (a checkpoint's reservation must reach its document inside the account's reserve window, which the BH-0a-2 blocks
 // shorten to 300 ms (testReserveMs): on a loaded runner it can arrive past it, refused invalid {why: late}, nothing
 // reserved, its hold kept until the window's end.  As resendExpired does for an expired call, that one answer is sent
@@ -823,6 +828,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   // other is a conflict naming the winner, and its bytes come back.  The loser's reservation is made and finalized by
   // the object's own calls around the winner's whole upload, so the two are interleaved exactly so)
   const addr2 = sha(Buffer.from("e2e: the race's address")), late = Buffer.from("l"), early = Buffer.from("m");
+  await uploadWindow(acctA, REAL_WINDOW);
   const lose = await acctA.reserve({ account: A, sha256: addr2, ct_sha256: sha(late), size: 1 });
   ok(lose.ok?.id !== undefined, "the race: the first upload reserves");
   r = await put(sa, early, addr2);
@@ -840,6 +846,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(await until(async () => (await raceBucket.head(lose.ok.key)) === null), "the race: the loser's object is deleted from R2 (queued for deletion, then drained)");
   const again2 = await acctA.finalize({ account: A, id: lose.ok.id, size: 1 });
   ok(again2.error !== undefined, "the race: the loser's finalize again is still refused, never \"finalized\": " + JSON.stringify(again2));
+  await uploadWindow(acctA, TEST_WINDOW);
   // (e2e PR 3b-1: a versioned keyed address, "a1:" and 64 hex, is an address wherever one is taken: the PUT and its
   // answer, a check, the read. Anything else after "a1:", another version, or a prefix that isn't exactly "a1:" is
   // none; and ct_sha256 is never an address)
@@ -1202,12 +1209,14 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
 // ---- a reviewer's slice-2 findings (CORR-796-1..2)
 {
   // a finalize answered again: the same answer for the same size, a conflict for another
+  await uploadWindow(acctA, REAL_WINDOW);
   const r = await acctA.reserve({ account: A, sha256: sha(Buffer.from("fin")), ct_sha256: sha(Buffer.from("fin")), size: 3 });
   ok(r?.ok?.id, "(a reservation)");
   const f1 = await acctA.finalize({ account: A, id: r.ok.id, size: 3 });
   const f2 = await acctA.finalize({ account: A, id: r.ok.id, size: 3 });
   const f3 = await acctA.finalize({ account: A, id: r.ok.id, size: 4 });
   ok(f1?.ok?.address === sha(Buffer.from("fin")) && f2?.ok?.address === f1.ok.address && f3?.error?.code === "conflict", "finalize repeated gives its first answer; another size is a conflict (CORR-796-2)");
+  await uploadWindow(acctA, TEST_WINDOW);
   // an outbox bigger than one alarm's 100: the alarm runs again until it is empty
   const n = await acctA.seed({ outbox: 250 });
   ok(n >= 250, "(250 keys in the outbox)");
@@ -2131,16 +2140,17 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // CORR-5E2-2: a purge while an upload is outstanding
   const se = await signIn(E);
   const acctE = acctNs.get(acctNs.idFromName("acct:" + hashOf(E)));
+  await uploadWindow(acctE, REAL_WINDOW);
   const late = await acctE.reserve({ account: E, sha256: sha(Buffer.from("late put")), ct_sha256: sha(Buffer.from("late put")), size: 8 });
   ok(late?.ok?.key, "(an upload reserved, its bytes not yet in R2)");
   ok((await del(se, E)).status === 202, "(E: Delete my synced data, meanwhile)");
-  // (within the test's 3 s reservation)
   await new Promise((r) => setTimeout(r, 300));
   ok((await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(E)).first())?.state === "deleting", "the purge waits while an upload is outstanding");
   await bucket.put(late.ok.key, "late put");
   const fin = await acctE.finalize({ account: E, id: late.ok.id, size: 8 });
   const iE = await acctE.inspect({});
   ok(fin?.error?.code === "deleting" && (iE === null || iE.reservations === 0), "a finalize during the purge is refused, and hands its object to the purge at once");
+  await uploadWindow(acctE, TEST_WINDOW);
   let state = null;
   for (let w = 0; w < 60 && state !== "purged"; w++) {
     await new Promise((r) => setTimeout(r, 250));
@@ -5158,10 +5168,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const b3 = await acct().budget();
   ok(b3.outbox === 1234 && JSON.stringify(b3.outbox_rows) === JSON.stringify([{ key: "s/test/0", bytes: 1234 }]), "2b-6: …a row whose object exists gets its exact size, rows whose object is gone are deleted; the charge only fell: " + JSON.stringify({ outbox: b3.outbox, rows: b3.outbox_rows }));
   // ---- a new row: an abandoned upload, its bytes moved from files to the outbox, kept while R2's delete fails
+  await uploadWindow(acct(), REAL_WINDOW);
   const r = await acct().reserve({ account: CR, sha256: sha(Buffer.from("cr abandoned")), ct_sha256: sha(Buffer.from("cr abandoned")), size: 777 });
   ok(r?.ok?.id !== undefined, "2b-6: (an upload reserved: " + JSON.stringify(r) + ")");
   const f0 = (await acct().budget()).files;
   if (r?.ok?.id !== undefined) await acct().abandon({ id: r.ok.id });
+  await uploadWindow(acct(), TEST_WINDOW);
   const b4 = await acct().budget();
   ok(b4.files === f0 - 777 && b4.outbox === 1234 + 777, "2b-6: an abandoned upload's 777 bytes move from files into the outbox, in one transaction: " + JSON.stringify({ files: [f0, b4.files], outbox: b4.outbox }));
   for (let i = 0; i < 3; i++) {
