@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c)
+    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -162,6 +162,19 @@ def _latex_variable_name(x, is_fname=False):
     return "%s_{%s}" % (atom(x[:i]), x[i:])
 
 
+_NOT_GIVEN = object()
+
+
+def _takes_no_base(x):
+    """Whether Sage converts x to ZZ by a map that takes no base: rationals, integers modulo n, p-adic numbers and
+    polynomials."""
+    if isinstance(x, (_sa().Rational, Polynomial)):
+        return True
+    names = {C.__name__ for C in type(x).__mro__ if C.__module__ != "__main__"}
+    return not names.isdisjoint(("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "IntegerMod", "pAdicCappedRelativeElement",
+                                 "Polynomial_nf", "MPolynomial"))
+
+
 class _Ring:
     """ZZ and QQ, which also make polynomial rings: ZZ['x']."""
 
@@ -172,7 +185,7 @@ class _Ring:
     def __repr__(self):
         return self._name
 
-    def __call__(self, x=0, *base, **kw):
+    def __call__(self, x=_NOT_GIVEN, *base, **kw):
         """Convert x into the ring (ZZ(x, base) as Integer(x, base)).
 
         EXAMPLES::
@@ -180,6 +193,11 @@ class _Ring:
             sage: ZZ(7), QQ(3/6), QQ('2/3'), ZZ(4/2)
             (7, 1/2, 2/3, 2)
         """
+        if x is _NOT_GIVEN:
+            if "base" in kw and not self._field:
+                raise NotImplementedError("ZZ(base=...) without a number")
+            x = 0
+        given = x
         if isinstance(x, Polynomial):
             if x.degree() > 0:
                 raise TypeError("not a constant polynomial")
@@ -190,17 +208,20 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
+        if "base" in kw:
+            # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
+            base = base + (kw.pop("base"),)
         if self._field:
-            if "base" in kw:
-                # (QQ('10', base=2), as Sage takes it)
-                base = base + (kw.pop("base"),)
             if kw:
                 raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
             return _sa()._QQ_call(x, *base)
         if kw:
             raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
-        if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
-            return x._integer_()
+        if base:
+            if len(base) > 1:
+                raise TypeError("ZZ() got more than one base")
+            if _takes_no_base(given):
+                raise NotImplementedError("ZZ(x, base) for an element x of %s" % type(given).__name__)
         # (Sage's conversion: integral reals, whole rationals, strings with a
         # prefix or in a base, None as 0; TypeError otherwise)
         return _sa().Integer(x, *base)
@@ -260,7 +281,7 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
             return x._is_rational() and (self._field or x.is_integer())
         try:
@@ -520,10 +541,12 @@ def _algebraic_extension(R, gens):
         emb = repr(_sage_qqbar.AA(a)) if a._is_real() else repr(a)
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
-        K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        K = _sage_nf.NumberField_absolute(f, name, emb)
+        K._embedding_key = ("real" if a._is_real() else "complex", next(i for i, z in enumerate(K._algebraic_roots()) if z == a))
+        K = _sage_nf._unique(K)
         if a._is_real():
             # Retain the exact embedding for ordering roots in this field.
-            K._real_embedding = _sage_qqbar.AA(a)
+            K._exact_root = _sage_qqbar.AA(a)
         return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for
@@ -599,6 +622,13 @@ class RationalField(_Ring, _parents.Parent):
         (4, 5)
     """
 
+    def completion(self, p, prec, extras=None):
+        """The real completion at infinity, or the p-adic field at a prime."""
+        options = {} if extras is None else extras
+        if p == _sa().infinity:
+            return _sa().RealField(prec, **options)
+        return _sa().Qp(p, prec, **options)
+
     def __reduce__(self):
         # (one QQ: a pickle or a copy of it is QQ itself, as in Sage)
         return "QQ"
@@ -634,6 +664,18 @@ class RationalField(_Ring, _parents.Parent):
             (FractionField, Integer Ring)
         """
         return _parents.FractionField(), ZZ
+
+    def gen(self, i=0):
+        """The generator of QQ as a number field, including as a fixed field.
+
+        EXAMPLES::
+
+            sage: QQ.gen(), QQ.gen().parent()
+            (1, Rational Field)
+        """
+        if i != 0:
+            raise IndexError("only one generator")
+        return self(1)
 
     def degree(self):
         """The degree over QQ: 1 (QQ as the number field of degree 1, as in
@@ -1580,16 +1622,40 @@ class Polynomial:
             ring = other._ring
         return Polynomial(ring, coeffs)
 
-    def _inexact(self, other):
+    def _nf_lift(self, other):
+        """(self over other's number field, other), the indeterminate kept;
+        (None, other) when other isn't in a number field.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: K.<a> = QuadraticField(2)
+            sage: x + a, a - x, (x - a) * (x + a), x^2 - a*x + 1
+            (x + a, -x + a, x^2 - 2, x^2 - a*x + 1)
+            sage: (R(3) + a).parent() is K['x'], x / a, a / x
+            (True, 1/2*a*x, a/x)
+        """
+        nf = _sys.modules.get("_sage_nf")
+        # (by type(other): isinstance may read an operand's own __class__)
+        if nf is not None and issubclass(type(other), nf.NumberFieldElement):
+            if type(other) is not nf.NumberFieldElement:
+                other = other._K(other)  # (an element of an order)
+            return other.parent()[self.variable_name()](self), other
+        return None, other
+
+    def _scalar_lift(self, other):
+        L, other = self._nf_lift(other)
+        if L is not None:
+            return L, other
         # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is
         # over RR, as Sage)
         import _sage_rpoly
-        return _sage_rpoly.lift(self, other)
+        return _sage_rpoly.lift(self, other), other
 
     def __add__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L + other
         # (in the engine: sagebrush.poly.qadd, refused past its caps)
         from _sagebrush_lib import poly
@@ -1599,7 +1665,7 @@ class Polynomial:
     def __radd__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else other + L
         return self.__add__(other)
 
@@ -1614,7 +1680,7 @@ class Polynomial:
     def __sub__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L - other
         # (in the engine: sagebrush.poly.qsub, one call)
         from _sagebrush_lib import poly
@@ -1624,7 +1690,7 @@ class Polynomial:
     def __rsub__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else other - L
         from _sagebrush_lib import poly
         ring = self._ring if self._ring._base is QQ else o._ring
@@ -1633,7 +1699,7 @@ class Polynomial:
     def __mul__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L * other
         if not self._c or not o._c:
             return self._make([], o)
@@ -1660,7 +1726,7 @@ class Polynomial:
     def __rmul__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else other * L
         return self.__mul__(other)
 
@@ -1890,7 +1956,10 @@ class Polynomial:
         """quo_rem's remainder, as Sage (over ZZ by a number too: (-t-1) % 3
         is -t - 1, not the floor remainder)."""
         o = self._coerce(other)
-        return NotImplemented if o is None else self.quo_rem(o)[1]
+        if o is None:
+            L, other = self._nf_lift(other)
+            return NotImplemented if L is None else L % other
+        return self.quo_rem(o)[1]
 
     def __divmod__(self, other):
         o = self._coerce(other)
@@ -1907,14 +1976,20 @@ class Polynomial:
 
     def __rfloordiv__(self, other):
         o = self._coerce(other)
-        return NotImplemented if o is None else o.quo_rem(self._plain())[0]
+        if o is None:
+            L, other = self._nf_lift(other)
+            return NotImplemented if L is None else other // L
+        return o.quo_rem(self._plain())[0]
 
     def __rmod__(self, other):
         # (a Rational % a polynomial is a TypeError in Sage, though // is
         # defined, and a ZeroDivisionError by zero; an integer's is
         # quo_rem's remainder)
         o = self._rational_left(other, "Rational modulo by zero")
-        return NotImplemented if o is None else o.quo_rem(self._plain())[1]
+        if o is None:
+            L, other = self._nf_lift(other)
+            return NotImplemented if L is None else other % L
+        return o.quo_rem(self._plain())[1]
 
     def __rdivmod__(self, other):
         o = self._rational_left(other, "rational division by zero")
@@ -1932,7 +2007,7 @@ class Polynomial:
     def __truediv__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L / other
         if not _is_polynomial(other) and o.degree() <= 0:
             # a number: a polynomial over the fraction field of the base
@@ -1965,7 +2040,7 @@ class Polynomial:
         if o is None:
             # (an inexact number: over its field, as Sage, RR(1.5)/t in Frac(RR[t]))
             # (a Python float or complex is refused, as Sage)
-            L = None if (type(other) is float or type(other) is complex) else self._inexact(other)
+            L, other = (None, other) if (type(other) is float or type(other) is complex) else self._scalar_lift(other)
             return NotImplemented if L is None else other / L
         if not self._c:
             raise ZeroDivisionError("fraction field element division by zero")
@@ -2118,6 +2193,9 @@ class Polynomial:
             return _sage_nfpoly.PolynomialRing_nf(R, self._ring._name)(self._c)
         if isinstance(R, _sage_nfpoly.PolynomialRing_nf_):
             return R(self._c)
+        from _sage_padic import _is_padic_ring
+        if _is_padic_ring(R):
+            return R[self._ring._name](self)
         raise NotImplementedError("change_ring to %r" % (R,))
 
     def map_coefficients(self, f, new_base_ring=None):
@@ -2517,6 +2595,19 @@ class Polynomial:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
 
+    def splitting_field(self, names, map=False, simplify_all=False):
+        """A field over which this rational polynomial splits.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: (x^3-2).splitting_field('s')
+            Number Field in s with defining polynomial x^6 + 3*x^5 + 6*x^4 + 3*x^3 + 9*x + 9
+        """
+        from _sage_nfgalois import splitting, _Hom
+        L = splitting(self, names, simplify_all)
+        return (L, _Hom(QQ, L.one())) if map else L
+
     def root_field(self, names):
         """Adjoin a root of this irreducible polynomial to the rationals."""
         if not self or not self.is_irreducible():
@@ -2668,6 +2759,10 @@ class Polynomial:
         """
         R = ring if ring is not None else self._ring._base
         sa = _sa()
+        from _sage_padic import _is_padic_ring
+        if _is_padic_ring(R) and self._ring._base in (ZZ, QQ):
+            from _sage_padic_ext import exact_padic_roots
+            return exact_padic_roots(self, R, multiplicities)
         if type(R).__name__ == "NumberField_absolute" and self._ring._base in (ZZ, QQ):
             # in a number field K: those of the polynomial over K (they were
             # always [], the rational roots' path)
