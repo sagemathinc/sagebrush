@@ -414,43 +414,99 @@ await closePair();
 
 // ---- the folder's refresh arriving just after Back: the camera still gets to the view of everything
 await openPair();
-ok(await until(inPair, 5000), "the notebook opened again");
-await sleep(1200);
+ok(await until(inPair), "the notebook opened again");
 const seen = `(() => { const c = ${F}.space3d.camera.position; return [c.x, c.y, c.z]; })()`;
+// (the camera's flight, 0.9 s, is over once it stands still from frame to frame: on a slow machine a frame can take
+//  longer than any wait set beforehand)
+const landed = () => ev(`new Promise((r) => {
+  const f = ${F}, t = f.performance.now();
+  let last = "", still = 0;
+  const step = () => {
+    const at = f.space3d.camera.position.toArray().join();
+    // (from 1.2 s on: a blink's first half stands still as well)
+    still = at === last && f.performance.now() - t > 1200 ? still + 1 : 0;
+    last = at;
+    if (still >= 5) r(true); else f.requestAnimationFrame(step);
+  };
+  step();
+})`, 60000);
+await landed();
 const inside = await ev(seen);
 await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => setTimeout(() => { ${F}.postMessage(window.__refresh, location.origin); r(1); }, 60)))`);
-await sleep(1600);
+await landed();
 const arrived = await ev(seen);
 await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
-await sleep(1200);
+await landed();
 const all = await ev(seen);
 ok(await ev(`${F}.space3d.room === null`) && arrived.every((x, k) => Math.abs(x - all[k]) < 0.01) && all.some((x, k) => Math.abs(x - inside[k]) > 0.5),
   "Back, then the folder written again on the way: it ends at the view of everything", { inside, arrived, all });
 await closePair();
-// (walking, Back is a blink that is there from its middle on: a refresh after that, with more in the folder)
+// (walking, Back is a blink that is there from its middle on: a refresh with 40 more in the folder, in the blink's
+//  second half and once it is over. The frames go by a clock of the test's own, 50 ms each, and stand still until the
+//  refresh, sent once, is there: a slow machine can take longer than the blink. The page's own refresh of the folder,
+//  which comes once its 101 small files are read and would take the 40 away again, waits for one of them until Close)
 await ev(`localStorage.setItem("space3d:move", "walk")`);
-await openPair();
-ok(await until(inPair, 5000), "the notebook opened once more");
-await sleep(1200);
-// (from its middle on: once the camera is out of the room)
-await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => {
-  const c = ${F}.space3d.camera.position, from = c.x;
-  const wait = () => {
-    if (Math.abs(c.x - from) < 0.5) return ${F}.requestAnimationFrame(wait);
+const backAndMore = async (over) => {
+  await ev(`(async () => {
+    const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js"), was = SPACE3D_TESTING.reading;
+    const closed = new Promise((r) => window.__closed = () => { SPACE3D_TESTING.reading = was; r(); });
+    SPACE3D_TESTING.reading = async (p, d) => { if (d >= 0 && p === "/pair/a.txt") await closed; };
+  })()`);
+  await openPair();
+  ok(await until(inPair), "the notebook opened once more");
+  await landed();
+  const sent = await ev(`new Promise((r) => {
+    const f = ${F}, raf = f.requestAnimationFrame, held = [];
     const m = structuredClone(window.__refresh), one = m.space.nodes[0];
     m.space.nodes.push(...Array.from({ length: 40 }, (_, k) => ({ ...one, id: "more" + k, title: "more" + k })));
-    ${F}.postMessage(m, location.origin); r(1);
-  };
-  setTimeout(() => r(0), 5000);
-  wait();
-}))`);
-await sleep(1600);
-const late = await ev(seen);
-await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
-await sleep(1200);
-const more = await ev(seen);
-ok(late.every((x, k) => Math.abs(x - more[k]) < 0.01) && more.some((x, k) => Math.abs(x - all[k]) > 0.5), "...also when it comes in the second half of the way", { late, more, all });
-await closePair();
+    const fade = f.document.querySelector('[data-c="fade"]');
+    let clock = f.performance.now(), frame = 0, hold = false, done = false, dark = 0, last = 0;
+    f.performance.now = () => clock;
+    const applied = () => {
+      if (!f.space3d.space.nodes.some((n) => n.id === "more0")) return setTimeout(applied, 20);
+      hold = false;
+      done = true;
+      f.requestAnimationFrame = raf;
+      delete f.performance.now;
+      for (const g of held) f.requestAnimationFrame(g);
+      r(true);
+    };
+    f.requestAnimationFrame = (g) => raf.call(f, (t) => {
+      if (done) return g(t);
+      if (hold) return void held.push(g);
+      // (one step for all that is asked for in one frame)
+      if (t !== frame) { frame = t; clock += 50; }
+      g(clock);
+      if (hold) return;
+      // (the fade tells how far the blink is: darkest at its middle, gone at its end)
+      const now = +fade.style.opacity;
+      dark = Math.max(dark, now);
+      const there = dark > 0.85 && (${over} ? now === 0 : now < last);
+      last = now;
+      if (!there) return;
+      hold = true;
+      f.postMessage(m, location.origin);
+      applied();
+    });
+    // (two frames on: one asked for before still goes by the page's clock, and could be past the whole blink)
+    raf.call(f, () => raf.call(f, () => f.document.querySelector('[data-c="back"]').click()));
+    setTimeout(() => r(false), 50000);
+  })`, 60000);
+  await landed();
+  const late = await ev(seen);
+  await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
+  await landed();
+  const more = await ev(seen), nodes = await ev(`${F}.space3d.space.nodes.length`);
+  await closePair();
+  await ev(`window.__closed()`);
+  return { sent, late, more, all, nodes };
+};
+const same = (a, b) => a.every((x, k) => Math.abs(x - b[k]) < 0.01);
+const during = await backAndMore(false);
+ok(during.sent && during.nodes === 43 && same(during.late, during.more) && !same(during.more, all), "...also when it comes in the second half of the way", during);
+// (someone who has arrived is standing there: the folder written again leaves them where they are, and Home goes to all)
+const after = await backAndMore(true);
+ok(after.sent && after.nodes === 43 && same(after.late, all) && same(after.more, during.more), "...and once arrived, a refresh leaves you where you stand", after);
 
 // ---- a notebook with more output than a text of a space may have: Back leads out all the same; one too long to enter
 //      says so, also when the folder's refresh comes while it is read
@@ -494,6 +550,9 @@ ok(await ev(`/too long to enter/.test(${said})`), "...and after another refresh,
 // (the same entered from the folder by hand; and a file's whole text, read to enter it, is searched after Back)
 await ev(`window.sagebrush.workspace.create("/pair/other.ipynb", { content: { mode: "python", cells: [{ id: "a", code: "#".repeat(1048577) }] }, mode: "python" })`, 60000);
 await ev(`window.sagebrush.workspace.create("/pair/flower.js", { content: "// example\\n".repeat(9000) + "function bloomflower() { return 42; }\\n" })`);
+// (files read for the first time below, while the folder is written again)
+for (const p of ["held.js", "held2.js"]) await ev(`window.sagebrush.workspace.create("/pair/${p}", { content: "function held() { return 1; }\\n" })`);
+await ev(`window.sagebrush.workspace.create("/pair/deep/long.ipynb", { content: { mode: "python", cells: [{ id: "a", code: "#".repeat(1048577) }] }, mode: "python" })`, 60000);
 await closePair();
 await openPair();
 ok(await until(`/too long to enter/.test(${said}) && ${F}.space3d.space.nodes.some((n) => n.path === "flower.js")`, 10000), "the folder with a script", await ev(said));
@@ -513,6 +572,64 @@ await until(`${F}.space3d.room === null`, 3000);
 const results = `${F}.document.querySelector('[data-c="results"]').textContent`;
 await ev(`(() => { const q = ${F}.document.querySelector('[data-c="q"]'); q.value = "bloomflower"; q.dispatchEvent(new (${F}.Event)("input", { bubbles: true })); })()`);
 ok(await ev(`/flower\\.js/.test(${results}) && /function bloomflower/.test(${results})`), "after Back, search finds a word far into it", await ev(results));
+// (the folder written again in the middle of an entry, with one more file: the entry goes on, and the folder is there after
+//  it. The file's reading is held until the refresh has reached the page)
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.id === "d:sub" && n.lines === 202)`), "the folder, its files read");
+await ev(`(async () => {
+  const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js");
+  SPACE3D_TESTING.reading = async (p, d) => { if (d > 0 && p === window.__hold?.path) { window.__hold.reached(); await window.__hold.over; } };
+  window.__holding = (path) => {
+    const h = window.__hold = { path };
+    h.read = new Promise((r) => h.reached = r);
+    h.over = new Promise((r) => h.release = r);
+    return h;
+  };
+  // (what the view does with a message is over when this resolves)
+  window.__tell = (m) => new Promise((r) => {
+    ${F}.addEventListener("message", () => setTimeout(r), { once: true });
+    ${F}.postMessage(m, location.origin);
+  });
+})()`);
+const enterMeanwhile = (path, more) => ev(`(async () => {
+  const f = ${F}, before = f.space3d.space, m = structuredClone(window.__refresh), hold = window.__holding("/pair/${path}");
+  for (const p of ["flower.js", "other.ipynb", "held.js", "held2.js", "deep/long.ipynb", "${more}"]) m.space.tree.files.push([p, 3, p.endsWith(".ipynb") ? "notebook" : "file"]);
+  const entry = f.space3d.enter(${idOf(path)});
+  await hold.read;
+  await window.__tell(m);
+  const waits = f.space3d.space === before;
+  hold.release();
+  return { waits, entered: await entry, room: f.space3d.room, more: f.space3d.space.nodes.some((n) => n.path === "${more}"), said: ${said} };
+})()`);
+const mid = await enterMeanwhile("held.js", "new1.js");
+ok(mid.waits && mid.entered && /held\.js$/.test(mid.room ?? "") && !mid.more, "a folder written again while a script is entered: the script is entered all the same", mid);
+await clickBack();
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.path === "new1.js")`, 5000), "...and Back leads out to the folder as written again");
+const refusedMid = await enterMeanwhile("other.ipynb", "new2.js");
+ok(refusedMid.waits && !refusedMid.entered && refusedMid.room === null && refusedMid.more && /other.*too long to enter/.test(refusedMid.said), "...and one refused says why, with the folder as written again shown", refusedMid);
+ok(await ev(`${F}.space3d.enter("d:deep")`), "a subfolder entered", await ev(said));
+const refusedDeep = await enterMeanwhile("deep/long.ipynb", "new3.js");
+ok(refusedDeep.waits && !refusedDeep.entered && /deep\/$/.test(refusedDeep.room ?? "") && /long.*too long to enter/.test(refusedDeep.said), "...and one refused in a subfolder says why as well", refusedDeep);
+await clickBack();
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.path === "new3.js")`, 5000), "...with Back to the folder as written again");
+// (another space, shown and written again while the first one's file is still read, then edited: its refresh waits for
+//  nothing of the first, and the edit is still there once that file is read)
+const edited = await ev(`(async () => {
+  const f = ${F}, W = f.space3d, part = (n) => f.document.querySelector('[data-c="' + n + '"]'), hold = window.__holding("/pair/held2.js");
+  const other = (title) => ({ sagebrush: "space-load", version: 1, name: "another space", space: { format: "sagebrush-space", version: 1, title, nodes: [{ id: "a", title: "One", kind: "note", text: "Initial", position2d: [0, 0] }], edges: [] } });
+  const entry = W.enter(${idOf("held2.js")});
+  await hold.read;
+  await window.__tell(other("Before"));
+  await window.__tell(other("After"));
+  const title = W.space.title;
+  for (const n of ["edit", "add", "note"]) part(n).click();
+  const made = W.unsaved && W.space.nodes.length === 2;
+  hold.release();
+  const entered = await entry;
+  await new Promise((r) => setTimeout(r, 300));
+  return { made, entered, unsaved: W.unsaved, nodes: W.space.nodes.length, title, room: W.room };
+})()`);
+ok(edited.made && !edited.entered && edited.unsaved && edited.nodes === 2 && edited.title === "After" && edited.room === null,
+  "another space, written again and edited while a file of the first is read, keeps the edit", edited);
 await closePair();
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 

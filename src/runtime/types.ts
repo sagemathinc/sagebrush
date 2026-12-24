@@ -2023,6 +2023,20 @@ function scanInt(t: IntText, base: number): IntScan {
   // passes, leading, trailing and body: never by a position, which the
   // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
+  // Signed hex coefficient lists from the engine: validate a plain
+  // token in one pass. Stay within a polling interval, accounting
+  // for the scan even on a miss. intOfScan still admits the digits.
+  if (base === 16 && typeof t === "string" && n < POLL) {
+    if (/^-?[0-9a-fA-F]+$/.test(t)) {
+      r.ok = true;
+      r.neg = t[0] === "-";
+      r.start = r.neg ? 1 : 0;
+      r.end = n;
+      r.digits = n - r.start;
+      return r;
+    }
+    work = n;
+  }
   const poll = () => {
     if (++work >= POLL) {
       work = 0;
@@ -2537,7 +2551,7 @@ function needStr(x: any, what = "must be str"): string {
 }
 // (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
 // subclass's payload)
-function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+export function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
   if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
@@ -2732,7 +2746,11 @@ function findImpl(s: string, sub: any, start: any, end: any, rev: boolean, name:
   sub = AC.strArg(name, "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
   if (b - a < sub.length || a > s.length) return -1;
-  const j = rev ? SP.lastIndexOf(s, sub, b - sub.length) : SP.indexOf(s, sub, a);
+  // (only the asked-for part is searched: a miss there would otherwise read on to the string's end, for each call)
+  const part = b < s.length || (rev && a > 0);
+  const t = part ? s.slice(a, b) : s;
+  let j = rev ? SP.lastIndexOf(t, sub, t.length - sub.length) : SP.indexOf(t, sub, part ? 0 : a);
+  if (part && j >= 0) j += a;
   if (j < a || j + sub.length > b) return -1;
   const p = SP.pairs(s);
   return p === null ? j : SP.cpOf(p, j);
@@ -5088,6 +5106,7 @@ const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' obje
 const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
 const setDictOf = (o: any, v: any): void => {
   if (!hasInstanceDict(o)) noDict(o);
+  if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
   // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
@@ -5404,7 +5423,11 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
     // array; a byte past ASCII is a non-hexadecimal one at its position)
     if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
-    if (typeof s !== "string") {
+    if (typeof s === "string") {
+      // (a str's first character past ASCII is refused before anything else is read, as CPython's)
+      const bad = s.search(/[^\x00-\x7f]/);
+      if (bad >= 0) raise(T.ValueError, `non-hexadecimal number found in fromhex() arg at position ${bad}`);
+    } else {
       // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE: a strided memoryview CPython's BufferError; a
       // Python-level exporter (PEP 688) through its __buffer__(0), the view released after with __release_buffer__)
       let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);
@@ -5433,10 +5456,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       for (let i = 0; i < buf.length; i++) t += String.fromCharCode(buf[i]);
       s = t;
     }
-    // Whitespace may only separate bytes.
+    // Whitespace (ASCII's only, as CPython's Py_ISSPACE) may only separate bytes.
     const out: number[] = [];
     for (let i = 0; i < s.length; ) {
-      if (/\s/.test(s[i])) {
+      if (/[\t-\r ]/.test(s[i])) {
         i++;
         continue;
       }
