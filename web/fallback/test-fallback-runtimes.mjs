@@ -1634,7 +1634,7 @@ try {
   server?.kill();
   await sleep(100);
   rmSync(site, { recursive: true, force: true });
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length || checks) console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : process.exitCode ?? 0);
