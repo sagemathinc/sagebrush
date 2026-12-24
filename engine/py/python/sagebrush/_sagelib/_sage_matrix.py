@@ -1718,8 +1718,7 @@ class Matrix:
             [2 0]
         """
         if self._poly is not None and (args or kw) and self._rows and self.ncols():
-            v = list(_mp()._called(Vector([x for r in self._rows for x in r]), args, kw))
-            return _sa().matrix([v[i:i + self.ncols()] for i in range(0, len(v), self.ncols())])
+            return _mp()._called(self, args, kw)
         from _sage_expr import _expr
         rows = []
         for r in self._rows:
@@ -3236,7 +3235,7 @@ class Matrix:
         if self._poly is not None:
             if not self.ncols() or not self._rows:
                 return Matrix(_sa().ZZ, [[] for _ in self._rows], self.ncols())
-            return _sa().matrix([_mp()._substituted(self._poly, r, args, kw) for r in self._rows])
+            return _mp()._called(self, args, kw)
         return self._symbolic("subs").entrywise(self, lambda e: e.subs(*args, **kw))
 
     substitute = subs

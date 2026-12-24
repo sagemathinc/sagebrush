@@ -206,6 +206,33 @@ for n, f in [('subs', lambda: vector([t, a]).subs(2, 3)), ('call', lambda: vecto
     try: print(n, f())
     except TypeError as e: print(n, type(e).__name__)
 
+# The ring of the values comes from the substitution, not from the entries.
+w = vector([t, a]).subs(a=SR.var('b')); print(w, w.base_ring(), w[0] == t, w.subs(t=2), w.subs(t=2).base_ring())
+m = matrix([[y, 0], [x, 1]])(y=2, x=3); print(m.base_ring(), m.echelon_form() == identity_matrix(2), matrix([[y, 0], [x, 1]])(y=2).base_ring())
+K = QuadraticField(2); b = SR.var('b'); z = ZZ['x']['y'].gen(); ZX, ZY = ZZ['X, Y'].gens(); GX, GY = GF(5)['X, Y'].gens()
+ROWS = [('t', [t, a]), ('t, 0', [t, 0]), ('0', [0*t, 0]), ('at', [a*t + 1, a^2]), ('a/t', [a/t, 1]), ('1/t', [1/t, 0]), ('T', [T, U]), ('Ta', [Ta, 1]), ('T, 0', [T, 0]), ('T/U', [T/U, a]), ('x', [x, 1]), ('x, 0', [x, 0]), ('0x', [0*x, 0]), ('x^0', [x^0, 3]), ('1/x', [1/x, 0]), ('y', [y, x]), ('y, 0', [y, 0]), ('xy', [x*y + 1, x]), ('y^0', [y^0, 0]), ('x/y', [x/y, 1]), ('1/y', [1/y, 0]), ('X', [X, Y]), ('X, 0', [X, 0]), ('X, 1', [X, 1]), ('XY', [X + Y, X*Y]), ('X^0', [X^0, 0]), ('X/Y', [X/Y, 0]), ('1/X', [1/X, X]), ('z', [z, ZZ['x'].gen()]), ('z, 0', [z, 0]), ('ZX', [ZX, ZY]), ('ZX, 0', [ZX, 0]), ('ZX/ZY', [ZX/ZY, 0]), ('GX', [GX + GY, 0])]
+IN = {'t': [dict(t=2), dict(a=3), dict(a=b), dict(t=2, a=3), dict(t=a), dict(t=t^2), dict(q=1), dict(x=2)], 'T': [dict(t=2), dict(t=a), dict(t=2, u=3), dict(u=1), dict(q=1), dict(a=3)],
+      'x': [dict(x=2), dict(x=1/2), dict(x=1.5), dict(x=SR.var('a')), dict(x=y), dict(x=x + 1), dict(x=K.gen()), dict(y=2), dict(x=1/x)],
+      'y': [dict(x=2), dict(y=2), dict(y=2, x=3), dict(x=1/2), dict(y=1/2), dict(y=1.5), dict(x=SR.var('a')), dict(y=SR.var('a'), x=2), dict(x=y), dict(y=x), dict(x=K.gen()), dict(x=K.gen(), y=1), dict(q=1)],
+      'X': [dict(X=2), dict(X=2, Y=3), dict(X=1/2, Y=3), dict(X=1.5), dict(X=1.5, Y=2), dict(X=a, Y=2), dict(X=Y), dict(X=X*Y, Y=3), dict(X=K.gen(), Y=1)], 'G': [dict(X=2), dict(X=2, Y=3)]}
+kind = lambda p: str(p.parent().gen()) if len(p.parent().gens()) == 1 else 'G' if p.parent().characteristic() == 5 else 'T' if 't' in map(str, p.parent().gens()) else 'X'
+for n, r in ROWS:
+    q = kind(vector(r)[0])
+    for m, o in [('v', vector(r)), ('m', matrix([r])), ('q', matrix([r, [r[1], 1]]))]:
+        for k in IN[q]:
+            # (Sage reads the x of RR['x'] as y in QQ['x']['y'])
+            if n in ('z', 'z, 0') and str(k.get('y')) == 'x' or n == 'ZX/ZY' and str(k.get('X'))[:3] == '1.5' or q == 'y' and str(k.get('y'))[:3] == '1.5' or n == '1/y' and k == dict(x=SR.var('a')): continue
+            s = ', '.join('%s=%s' % (i, j) for i, j in sorted(k.items()))
+            show('%s %s(%s)' % (m, n, s), lambda: o(**k)); show('%s %s.subs(%s)' % (m, n, s), lambda: o.subs(**k))
+        for p in ([(2, 3), (1/2, 3), (1.5, 2), (a, 2), (Y, X)] if q == 'X' else [(2, 3)] if q in 'TG' else [(2,), (1/2,), (1.5,), (a,)] if n not in ('x/y', '1/y') else [(2,), (1/2,), (a,)]):
+            show('%s %s%s' % (m, n, p), lambda: o(*p))
+for n, f in [('t, 1 (x=y)', lambda: vector([t, 1])(x=y)), ('a*t (x=y)', lambda: matrix([[a*t]]).subs(x=y)), ('X, 1 (Y=1.5)', lambda: vector([X, 1])(Y=1.5)), ('X, 1 (Y=a)', lambda: matrix([[X, 1]])(Y=a)), ('X, 0 (Y=1.5)', lambda: vector([X, 0])(Y=1.5)), ('0*X (X=2)', lambda: vector([0*X, 0])(X=2)), ('0*X (X=2, Y=3)', lambda: matrix([[0*X]])(X=2, Y=3)), ('1, 2 (X=1.5)', lambda: vector([X^0, 2])(X=1.5)), ('T/U (t, 2)', lambda: vector([T/U, 1])(t=t, u=2)), ('X/Y (x, 1)', lambda: vector([X/Y, 1])(x, 1)), ('X/Y (X=x, Y=2)', lambda: vector([X/Y, 1])(X=x, Y=2)), ('(X + 1)/X (X=1.5)', lambda: vector([(X + 1)/X, Y]).subs(X=1.5)), ('RR X (2)', lambda: vector([RR['X, Y'].gen(0), 1])(X=2)), ('RR X, Y (2, 3)', lambda: vector(RR['X, Y'].gens())(X=2, Y=3))]:
+    show(n, f)
+for n, u, w in [('1/y, 1/x', vector([1/y, 1]), 1/x), ('y, 1/x', vector([y, 1]), 1/x), ('1/y, x', vector([1/y, 1]), x), ('1/x, 1/y', vector([1/x, 1]), 1/y)]:
+    print(n, (u*w).base_ring(), (w*u).base_ring(), (vector([w, 1])*u).parent(), (matrix([[w]]) + matrix([u])[:, 0]).base_ring())
+for n, u, w in [('1/y', 1/y, RR['x']['y'].gen()), ('1/y^2', 1/y^2, RR['x']['y'].gen()^0), ('1/y, 1/x', 1/y, 1/x), ('x/y', x/y, RR['x'].gen()), ('(x, y)', x/y, RR['x, y'].gen(0))]:
+    truth(n + ' == another', lambda: vector([u, 1]) == vector([w, 1]))
+
 # Fractions over SR aren't reduced: t/t equals 1.
 for n, u, w in [('(t, 2*t)/t', vector([t, 2*t])/t, [1, 2]), ('1/t - 1/t', vector([1/t - 1/t, 0]), [0, 0]), ('(a*t, t)/t', vector([a*t, t])/t, [a, 1]), ('(1-t^2, 1+t)/(1+t)', vector([1 - t^2, 1 + t])/(1 + t), [1 - t, 1]), ('(T, 2*T)/T', vector([T, 2*T])/T, [1, 2]), ('(y, 2*y)/y', vector([y, 2*y])/y, [1, 2]), ('(x*y, 2*x)/x', vector([x*y, 2*x])/x, [y, 2])]:
     print(n, '|', u == vector(w), vector(w) == u, u != vector(w), u == vector([w[1], w[0] + 1]), matrix([u]) == matrix([w]), matrix([w]) == matrix([u]))

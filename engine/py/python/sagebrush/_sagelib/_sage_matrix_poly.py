@@ -354,6 +354,9 @@ def _over_one(f, op, left=False):
         P = R if inside else m._meet_ring(R, S)
         if P is None and not whole and op in "*/":
             P = _finite_scale(R, S)
+        elif not whole and P == S and P != R and type(R).__name__ == type(S).__name__ == "_FractionField" and type(S.ring()).__name__ == "_TowerRing" and not m._symbolic_several(S):
+            # (Sage: the field of polynomials in y over the entries' field, when a scalar brings y)
+            P = R[S.ring().variable_name()].fraction_field()
         elif R is sa.QQ and P == S and not whole and op in "*/" and type(S).__name__ == "_FractionField" and S.ring().base_ring() is sa.ZZ:
             # (a rational vector or matrix times a fraction of ZZ[x] is over the fractions of QQ[x], as Sage, though QQ lies in ZZ[x]'s)
             N = S.ring()
@@ -475,30 +478,57 @@ def _plain_over(A):
     return Vector(list(A))
 
 
-def _substituted(P, xs, args, kw):
-    """The elements xs of the ring of polynomials (or fractions) P with
-    values for its variables: a dict {variable: value}, names, or a value
-    for a single variable; one that isn't P's changes nothing."""
-    R = P.ring() if type(P).__name__ == "_FractionField" and hasattr(P, "ring") else P
-    values = {str(k): v for k, v in args[0].items()} if args and isinstance(args[0], dict) else {}
-    if not hasattr(R, "variable_name") or type(R).__name__ == "MPolynomialRing_":
-        names = list(map(str, R.gens())) if hasattr(R, "gens") else list(kw)
-        kw = {k: v for k, v in kw.items() if k in names}
-        if values:
-            args, kw = (), dict({k: v for k, v in values.items() if k in names}, **kw)
-        return [x.subs(*args, **kw) for x in xs] if args or kw else list(xs)
-    name = R.variable_name()
-    if args and not isinstance(args[0], dict):
+def _evaluated(P, xs, args, kw):
+    """(Q, values): the elements xs of the ring of polynomials (or their
+    fractions) P with values for its variables, given by position, as a dict
+    {variable: value} or by name, and the ring Q of all the values, zeros
+    included.  Q comes from P and from what is given, not from the entries,
+    as in Sage: the coefficients meet the values, and P stays where nothing,
+    or only symbols of its coefficients, is given.  A name that isn't a
+    variable changes nothing.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); y = QQ['x']['y'].gen(); m = matrix([[y, 0], [x, 1]])
+        sage: m(y=2, x=3).base_ring(), m(y=2).base_ring(), m(x=3).base_ring() is m.base_ring(), m(x=1/2, y=1.5).base_ring()
+        (Rational Field, Univariate Polynomial Ring in x over Rational Field, True, Real Field with 53 bits of precision)
+        sage: t = SR['t'].gen(); v = vector([t, SR.var('a')]); w = v.subs(a=SR.var('b')); w, w[0] == t, w.subs(t=2)
+        ((t, b), True, (2, b))
+        sage: X, Y = QQ['X, Y'].gens(); matrix([[X + Y]])(X=2, Y=3).base_ring(), vector([X, Y])(2, 3).base_ring()
+        (Multivariate Polynomial Ring in X, Y over Rational Field, Rational Field)
+    """
+    N = _ffmat()._numerators(P)
+    if type(N).__name__ == "MPolynomialRing_":
+        return _evaluated_several(P, N, xs, args, kw)
+    name, B = N.variable_name(), N.base_ring()
+    values = _given(args, kw)
+    if values is None:
         # (more values go to the variables of the coefficients, as Sage's f(y, x) over QQ['x']['y'])
-        names = [name] + (list(map(str, _ffmat()._numerators(R.base_ring()).gens())) if type(R).__name__ == "_TowerRing" and R.base_ring() is not _sa().SR else [])
+        names = [name] + (list(map(str, _ffmat()._numerators(B).gens())) if type(N).__name__ == "_TowerRing" and B is not _sa().SR else [])
         if len(args) > len(names) or 1 < len(args) != len(names):
             raise TypeError("expected at most 1 value for %s, got %d" % (name, len(args)))
-        values.update(zip(names, args))
-    values.update(kw)
-    values = {k: v for k, v in values.items() if k == name or _is_inner_name(R.base_ring(), k)}
-    if not values:
-        return list(xs)
-    return [_value(x, (values[name],)) if len(values) == 1 and name in values else _value(x, (), values) for x in xs]
+        values = dict(zip(names, args), **kw)
+    inner = {k: v for k, v in values.items() if k != name and _is_inner_name(B, k)}
+    if name not in values:
+        return (P, list(xs)) if not inner else _inner_values(P, N, xs, inner)
+    a, sa, f = values[name], _sa(), _ffmat()
+    if inner:
+        B, _ = _evaluated(B, (), (), inner) if B is not sa.SR else (B, None)
+    S = _parent_of(a)
+    try:
+        Q = _meet_values(B, (a,))
+    except NotImplementedError:
+        if f._ring_class(S) != "num" or inner:
+            raise
+        # (an embedded number field at a decimal: each coefficient by its decimal value)
+        return S, [_at(x, S, a) for x in xs]
+    if P is not N:
+        Q = _fractions_of(Q)
+    if Q is sa.SR or inner:
+        return Q, [_to(Q, _value(x, (), dict(inner, **{name: a})) if inner else _value(x, (a,))) for x in xs]
+    if P is N and Q is not B:
+        return Q, [_at(x, Q, a) for x in xs]
+    return Q, [_to(Q, _value(x, (a,))) for x in xs]
 
 
 def _is_inner_name(B, name):
@@ -527,58 +557,171 @@ def _value(x, args, kw={}):
     return _sa().QQ(a) / b if isinstance(a, int) and isinstance(b, int) else a / b
 
 
+def _given(args, kw):
+    """The values by name of a dict {variable: value} and names; None when
+    they are given by position."""
+    if args and not isinstance(args[0], dict):
+        return None
+    return dict({str(k): v for k, v in args[0].items()} if args else {}, **kw)
+
+
+def _parent_of(a):
+    """The ring of a value; TypeError when it has none."""
+    sa = _sa()
+    S = sa.SR if _is_sr_scalar(a) else sa.ZZ if isinstance(a, int) else sa.QQ if isinstance(a, _F) else _ffmat()._scalar_parent(a)
+    if S is None:
+        raise TypeError("no common ring of the coefficients and %s" % (sa._str_preview(a, quote=False),))
+    return S
+
+
+def _meet_values(B, values):
+    """The ring where B and the values meet; TypeError when there is none."""
+    for a in values:
+        Q = _ffmat()._meet_ring(B, _parent_of(a))
+        if Q is None:
+            raise TypeError("no common ring of the coefficients and %s" % (_sa()._str_preview(a, quote=False),))
+        B = Q
+    return B
+
+
+def _fractions_of(Q):
+    """The field of the values of fractions whose numerators have theirs in Q."""
+    f = _ffmat()
+    if Q is _sa().ZZ:
+        return _sa().QQ
+    if type(Q).__name__ == "_FractionField" or type(Q).__name__ not in f._POLYNOMIAL_RINGS:
+        return Q
+    try:
+        return Q.fraction_field()
+    except TypeError:
+        raise NotImplementedError("fractions over %r are not available in sagebrush yet" % (Q,))
+
+
+def _to(Q, x):
+    """The value x in the ring Q."""
+    if Q is _sa().SR:
+        return Q(_symbolic_polynomial(x))
+    if type(Q).__name__ in _ffmat()._POLYNOMIAL_RINGS:
+        return _into(Q, x)
+    if type(x).__name__ in _POLYNOMIALS:
+        c = _coefficient(x)
+        x = x if c is None else c
+    return Q(x)
+
+
+def _inner_values(P, N, xs, inner):
+    """_evaluated where only variables of the coefficients are given: the
+    polynomials with the values of their coefficients."""
+    sa, B = _sa(), N.base_ring()
+    if B is sa.SR:
+        used = {n for x in xs for p in ((x._num, x._den) if hasattr(x, "_den") else (x,)) for c in p.list() for n in sa.SR(c)._names()}
+        inner = {k: v for k, v in inner.items() if k in used}
+        if any(type(v).__name__ in _POLYNOMIALS for v in inner.values()):
+            raise NotImplementedError("a polynomial for a symbol of the coefficients in %r is not available in sagebrush yet" % (N,))
+        Q, join, new = N, N, lambda c: sa.SR(c).subs(**inner)
+    else:
+        Q = join = _meet_values(N, inner.values())
+        if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS:
+            # (over SR, as Sage: a symbol for x takes QQ['x']['y'] there)
+            return Q, [_to(Q, _value(x, (), inner)) for x in xs]
+        C = Q.base_ring()
+        if _ffmat()._meet_ring(C, _meet_values(B, inner.values())) != C:
+            # (y itself for x)
+            y = _into(Q, N.gen())
+            C, join = Q, lambda cs: sum((c * y**i for i, c in enumerate(cs)), Q(0))
+        new = lambda c: _to(C, _evaluated(B, (B(c),), (), inner)[1][0])
+    S = Q if P is N else _fractions_of(Q)
+
+    def one(x):
+        if hasattr(x, "_den"):
+            return one(x._num) / one(x._den)
+        return join([new(c) for c in x.list()]) if x else Q(0)
+    return S, [_into(S, one(x)) for x in xs]
+
+
+def _evaluated_several(P, N, xs, args, kw):
+    """_evaluated for polynomials in several variables or their fractions.
+    Values by name that lie in the ring leave it as it is; beside others only
+    a variable that still occurs does.  Fractions are over the field of
+    fractions while a denominator has a variable.
+
+    EXAMPLES::
+
+        sage: X, Y = QQ['X, Y'].gens(); v = vector([X/Y, 0]); [v(X=2).base_ring() == v.base_ring(), v(X=2, Y=3).base_ring(), v(1/2, 3).base_ring()]
+        [True, Multivariate Polynomial Ring in X, Y over Rational Field, Rational Field]
+        sage: v = vector([X, 0]); v(X=1.5).base_ring(), v(X=SR.var('a')).base_ring(), vector([X, Y])(X=1.5).base_ring()
+        (Real Field with 53 bits of precision, Symbolic Ring, Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision)
+    """
+    sa, f, names = _sa(), _ffmat(), list(map(str, N.gens()))
+    values, B = _given(args, kw), N.base_ring()
+    named = values is not None
+    if named:
+        values = {k: v for k, v in values.items() if k in names}
+        if not values:
+            return P, list(xs)
+    else:
+        if len(args) == 1 and isinstance(args[0], (list, tuple)):
+            args = tuple(args[0])
+        if len(args) != len(names):
+            raise TypeError("number of arguments does not match number of variables in parent")
+        values = dict(zip(names, args))
+    pairs = [(x._num, x._den) if hasattr(x, "_den") else (x, None) for x in xs]
+    occurs = {n for i, n in enumerate(names) if any(k[i] for q in pairs for p in q if p is not None for k in p.dict())}
+    # (the value of a variable that doesn't occur counts for an entry 0)
+    ring = [v for n, v in values.items() if not named or n in occurs or not all(xs)]
+    if named and any(xs) and B is not sa.SR and f._ring_class(B) != "num" and _inside(N, values.values()):
+        Q = N
+    else:
+        Q = _meet_values(B, ring)
+        if occurs - set(values):
+            Q = _meet_values(N, ring)
+    at = lambda p: _value(p, (), values) if named else _value(p, args)
+    new = [(at(a), None if b is None else at(b)) for a, b in pairs]
+    if P is not N:
+        if Q is sa.ZZ or type(Q).__name__ == "MPolynomialRing_" and Q.base_ring() is sa.ZZ:
+            Q = sa.QQ if Q is sa.ZZ else Q.change_ring(sa.QQ)
+        one = type(Q).__name__ in f._POLYNOMIAL_RINGS - {"MPolynomialRing_", "_FractionField"}
+        if any(type(b).__name__ in _POLYNOMIALS and _coefficient(b) is None for a, b in new) or one and (not named or Q.base_ring() is sa.SR):
+            Q = _fractions_of(Q)
+    return Q, [_to(Q, a) if b is None else _quotient(Q, a, b) for a, b in new]
+
+
+def _inside(N, values):
+    """Whether the values lie in the ring N."""
+    try:
+        return _meet_values(N, values) == N
+    except (TypeError, NotImplementedError):
+        return False
+
+
+def _quotient(Q, a, b):
+    """a/b in the ring Q."""
+    a, c = _to(Q, a), _coefficient(b) if type(b).__name__ in _POLYNOMIALS else b
+    if c is not None and not c:
+        raise ZeroDivisionError("division by zero")
+    if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS or type(Q).__name__ == "_FractionField":
+        return a / _to(Q, b)
+    B, d = Q.base_ring(), _coefficient(a)
+    c = _to(B, c)
+    return a * _to(Q, B(1) / c) if d is None else _to(Q, _to(B, d) / c)
+
+
 def _exact_ring(P):
     """Whether the ring of polynomials (or fractions) P has exact coefficients."""
-    R = P.ring() if type(P).__name__ == "_FractionField" else P
-    return _ffmat()._ring_class(R.base_ring()) != "num"
+    B = _ffmat()._numerators(P).base_ring()
+    return _exact_ring(B) if type(B).__name__ in _ffmat()._POLYNOMIAL_RINGS else _ffmat()._ring_class(B) != "num"
 
 
-def _values(P, xs, args):
-    """The vector of the elements xs of P, polynomials or their fractions,
-    at args: over the ring where the coefficients and args meet, as Sage
-    (it was over P, where the values of another variable aren't)."""
-    f, field = _ffmat(), type(P).__name__ == "_FractionField"
-    if any(_is_sr_scalar(a) for a in args):
-        return _sa().vector([_value(x, args) for x in xs])
-    B = (P.ring() if field else P).base_ring()
-    for a in args:
-        S = f._scalar_parent(a)
-        try:
-            B = None if S is None else f._meet_ring(B, S)
-        except NotImplementedError:
-            if f._ring_class(S) != "num":
-                raise
-            # (an embedded number field at a decimal: each coefficient by its decimal value)
-            return _sa().vector(S, [_at(x, S, a) for x in xs])
-        if B is None:
-            raise TypeError("no common ring of the coefficients and %s" % (_sa()._str_preview(a, quote=False),))
-    if field:
-        B = _sa().QQ if B is _sa().ZZ else B.fraction_field() if type(B).__name__ == "MPolynomialRing_" or f._poly_ring(B) and type(B).__name__ != "_FractionField" else B
-    if not field and len(args) == 1 and hasattr(P, "variable_name") and type(P).__name__ != "MPolynomialRing_" and B is not P.base_ring():
-        return _sa().vector(B, [_at(x, B, args[0]) for x in xs])
-    return _sa().vector(B, [_value(x, args) for x in xs])
-
-
-def _called(v, args, kw):
-    """The vector v of polynomials at args, a dict {variable: value} or
-    names; a name that isn't a variable changes nothing."""
-    P = v._ring
-    if args and isinstance(args[0], dict):
-        args, kw = (), dict({str(k): c for k, c in args[0].items()}, **kw)
-    N = _ffmat()._numerators(P)
-    if not kw:
-        if len(args) > 1 and type(N).__name__ != "MPolynomialRing_":
-            return _sa().vector(_substituted(P, list(v), args, kw))
-        return _values(P, list(v), args) if args else v
-    names = [str(g) for g in N.gens()]
-    if len(names) == 1 and any(k != names[0] and _is_inner_name(N.base_ring(), k) for k in kw):
-        return _sa().vector(_substituted(P, list(v), args, kw))
-    given = [n for n in names if n in kw]
-    if args or not given:
-        return _values(P, list(v), args) if args else Vector(list(v))
-    if len(names) == 1:
-        return _values(P, list(v), (kw[names[0]],))
-    return _sa().vector([x(**{n: kw[n] for n in given}) for x in v])
+def _called(A, args, kw):
+    """The matrix or vector A of polynomials at args, a dict {variable:
+    value} or names, over the ring of the values (_evaluated)."""
+    whole, sa = isinstance(A, Matrix), _sa()
+    xs, n = [x for r in A._rows for x in r] if whole else list(A), A.ncols() if whole else 0
+    Q, xs = _evaluated(A._poly if whole else A._ring, xs, args, kw)
+    rows = [xs[i:i + n] for i in range(0, len(xs), n)] if whole else xs
+    if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS:
+        return sa.matrix(Q, rows) if whole else sa.vector(Q, rows)
+    return _in_ring(Q, _loose_matrix(rows, n) if whole else Vector(rows))
 
 
 def _at(x, B, a):
@@ -605,9 +748,51 @@ def _loose_matrix(rows, ncols):
 def _vector_subs(P, v, args, kw):
     """Vector.subs of a vector v over P, in P; a decimal is read as QQ reads
     it (0.1 is 1/10)."""
-    w = Vector([P(x) if _inexact_parent(x) is None or not _exact_ring(P) else P(_sa().QQ(x)) for x in _substituted(P, list(v), args, kw)])
+    xs = _evaluated(P, list(v), args, kw)[1]
+    w = Vector([_into(P, x) if _ffmat()._symbolic_several(P) else _exactly(P, x) if _exact_ring(P) else P(x) for x in xs])
     w._ring = P
     return w
+
+
+def _exactly(P, x):
+    """x in the ring P with exact coefficients, its decimals read by QQ; a
+    value over a larger ring that lies in P is in it."""
+    sa, N = _sa(), _ffmat()._numerators(P)
+    if type(x).__name__ not in _POLYNOMIALS:
+        x = x if _inexact_parent(x) is None else sa.QQ(x)
+        try:
+            return P(x)
+        except TypeError:
+            x = sa.QQ(x)
+            if P is N:
+                return P(x)
+            # (2/3 in the fractions of ZZ['X, Y'])
+            return P(int(x.numerator())) / P(int(x.denominator()))
+    if _exact_ring(x.parent()):
+        try:
+            return P(x)
+        except TypeError:
+            if x.parent() == N:
+                raise
+    c, B = _coefficient(x), N.base_ring()
+    if c is not None:
+        return _exactly(P, c)
+    if hasattr(x, "_den") and P is not N:
+        return _exactly(P, x._num) / _exactly(P, x._den)
+    if type(N).__name__ == "_TowerRing" and B is not sa.SR and not hasattr(x, "_den") and str(x.parent().gen()) != str(N.gen()):
+        return P(_exactly(B, x))
+    if (type(x).__name__ == "MPolynomial") != (type(N).__name__ == "MPolynomialRing_") or list(map(str, x.parent().gens())) != list(map(str, N.gens())):
+        raise TypeError("%s is not in %r" % (x, P))
+    if type(x).__name__ != "MPolynomial":
+        if hasattr(x, "_den"):
+            raise TypeError("%s is not in %r" % (x, P))
+        return P(N([_exactly(B, c) for c in x.list()]))
+    d, m = {k: sa.QQ(c) if _inexact_parent(c) is not None else c for k, c in x.dict().items()}, 1
+    if B is sa.ZZ and P is not N:  # (a common denominator)
+        d = {k: sa.QQ(c) for k, c in d.items()}
+        for c in d.values():
+            m *= int((c * m).denominator())
+    return P(type(N.gen())(N, {k: B(c * m) for k, c in d.items()})) / (m if P is N else P(m))
 
 
 def _coefficient(x):

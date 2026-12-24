@@ -1716,6 +1716,2947 @@ v T (a, 3) | (a^2 + 3, 1) | Symbolic Ring
 v T t=a | (u + a^2, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
 subs TypeError
 call TypeError
+(t, b) Univariate Polynomial Ring in t over Symbolic Ring True (2, b) Univariate Polynomial Ring in t over Symbolic Ring
+Rational Field True Univariate Polynomial Ring in x over Rational Field
+v t(t=2) | (2, a) | Symbolic Ring
+v t.subs(t=2) | (2, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(a=3) | (t, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t.subs(a=3) | (t, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(a=b) | (t, b) | Univariate Polynomial Ring in t over Symbolic Ring
+v t.subs(a=b) | (t, b) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(a=3, t=2) | (2, 3) | Symbolic Ring
+v t.subs(a=3, t=2) | (2, 3) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(t=a) | (a, a) | Symbolic Ring
+v t.subs(t=a) | (a, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(t=t^2) | (t^2, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t.subs(t=t^2) | (t^2, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(q=1) | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t.subs(q=1) | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(x=2) | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t.subs(x=2) | (t, a) | Univariate Polynomial Ring in t over Symbolic Ring
+v t(2,) | (2, a) | Symbolic Ring
+v t(1/2,) | (1/2, a) | Symbolic Ring
+v t(1.50000000000000,) | (1.50000000000000, a) | Symbolic Ring
+v t(a,) | (a, a) | Symbolic Ring
+m t(t=2) | [2 a] | Symbolic Ring
+m t.subs(t=2) | [2 a] | Symbolic Ring
+m t(a=3) | [t 3] | Univariate Polynomial Ring in t over Symbolic Ring
+m t.subs(a=3) | [t 3] | Univariate Polynomial Ring in t over Symbolic Ring
+m t(a=b) | [t b] | Univariate Polynomial Ring in t over Symbolic Ring
+m t.subs(a=b) | [t b] | Univariate Polynomial Ring in t over Symbolic Ring
+m t(a=3, t=2) | [2 3] | Symbolic Ring
+m t.subs(a=3, t=2) | [2 3] | Symbolic Ring
+m t(t=a) | [a a] | Symbolic Ring
+m t.subs(t=a) | [a a] | Symbolic Ring
+m t(t=t^2) | [t^2   a] | Univariate Polynomial Ring in t over Symbolic Ring
+m t.subs(t=t^2) | [t^2   a] | Univariate Polynomial Ring in t over Symbolic Ring
+m t(q=1) | [t a] | Univariate Polynomial Ring in t over Symbolic Ring
+m t.subs(q=1) | [t a] | Univariate Polynomial Ring in t over Symbolic Ring
+m t(x=2) | [t a] | Univariate Polynomial Ring in t over Symbolic Ring
+m t.subs(x=2) | [t a] | Univariate Polynomial Ring in t over Symbolic Ring
+m t(2,) | [2 a] | Symbolic Ring
+m t(1/2,) | [1/2   a] | Symbolic Ring
+m t(1.50000000000000,) | [1.50000000000000                a] | Symbolic Ring
+m t(a,) | [a a] | Symbolic Ring
+q t(t=2) | [2 a]
+[a 1] | Symbolic Ring
+q t.subs(t=2) | [2 a]
+[a 1] | Symbolic Ring
+q t(a=3) | [t 3]
+[3 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t.subs(a=3) | [t 3]
+[3 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t(a=b) | [t b]
+[b 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t.subs(a=b) | [t b]
+[b 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t(a=3, t=2) | [2 3]
+[3 1] | Symbolic Ring
+q t.subs(a=3, t=2) | [2 3]
+[3 1] | Symbolic Ring
+q t(t=a) | [a a]
+[a 1] | Symbolic Ring
+q t.subs(t=a) | [a a]
+[a 1] | Symbolic Ring
+q t(t=t^2) | [t^2   a]
+[  a   1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t.subs(t=t^2) | [t^2   a]
+[  a   1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t(q=1) | [t a]
+[a 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t.subs(q=1) | [t a]
+[a 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t(x=2) | [t a]
+[a 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t.subs(x=2) | [t a]
+[a 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t(2,) | [2 a]
+[a 1] | Symbolic Ring
+q t(1/2,) | [1/2   a]
+[  a   1] | Symbolic Ring
+q t(1.50000000000000,) | [1.50000000000000                a]
+[               a                1] | Symbolic Ring
+q t(a,) | [a a]
+[a 1] | Symbolic Ring
+v t, 0(t=2) | (2, 0) | Symbolic Ring
+v t, 0.subs(t=2) | (2, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(a=3) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0.subs(a=3) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(a=b) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0.subs(a=b) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(a=3, t=2) | (2, 0) | Symbolic Ring
+v t, 0.subs(a=3, t=2) | (2, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(t=a) | (a, 0) | Symbolic Ring
+v t, 0.subs(t=a) | (a, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(t=t^2) | (t^2, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0.subs(t=t^2) | (t^2, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(q=1) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0.subs(q=1) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(x=2) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0.subs(x=2) | (t, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v t, 0(2,) | (2, 0) | Symbolic Ring
+v t, 0(1/2,) | (1/2, 0) | Symbolic Ring
+v t, 0(1.50000000000000,) | (1.50000000000000, 0) | Symbolic Ring
+v t, 0(a,) | (a, 0) | Symbolic Ring
+m t, 0(t=2) | [2 0] | Symbolic Ring
+m t, 0.subs(t=2) | [2 0] | Symbolic Ring
+m t, 0(a=3) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0.subs(a=3) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0(a=b) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0.subs(a=b) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0(a=3, t=2) | [2 0] | Symbolic Ring
+m t, 0.subs(a=3, t=2) | [2 0] | Symbolic Ring
+m t, 0(t=a) | [a 0] | Symbolic Ring
+m t, 0.subs(t=a) | [a 0] | Symbolic Ring
+m t, 0(t=t^2) | [t^2   0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0.subs(t=t^2) | [t^2   0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0(q=1) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0.subs(q=1) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0(x=2) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0.subs(x=2) | [t 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m t, 0(2,) | [2 0] | Symbolic Ring
+m t, 0(1/2,) | [1/2   0] | Symbolic Ring
+m t, 0(1.50000000000000,) | [1.50000000000000                0] | Symbolic Ring
+m t, 0(a,) | [a 0] | Symbolic Ring
+q t, 0(t=2) | [2 0]
+[0 1] | Symbolic Ring
+q t, 0.subs(t=2) | [2 0]
+[0 1] | Symbolic Ring
+q t, 0(a=3) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0.subs(a=3) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0(a=b) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0.subs(a=b) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0(a=3, t=2) | [2 0]
+[0 1] | Symbolic Ring
+q t, 0.subs(a=3, t=2) | [2 0]
+[0 1] | Symbolic Ring
+q t, 0(t=a) | [a 0]
+[0 1] | Symbolic Ring
+q t, 0.subs(t=a) | [a 0]
+[0 1] | Symbolic Ring
+q t, 0(t=t^2) | [t^2   0]
+[  0   1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0.subs(t=t^2) | [t^2   0]
+[  0   1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0(q=1) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0.subs(q=1) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0(x=2) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0.subs(x=2) | [t 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q t, 0(2,) | [2 0]
+[0 1] | Symbolic Ring
+q t, 0(1/2,) | [1/2   0]
+[  0   1] | Symbolic Ring
+q t, 0(1.50000000000000,) | [1.50000000000000                0]
+[               0                1] | Symbolic Ring
+q t, 0(a,) | [a 0]
+[0 1] | Symbolic Ring
+v 0(t=2) | (0, 0) | Symbolic Ring
+v 0.subs(t=2) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(a=3) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0.subs(a=3) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(a=b) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0.subs(a=b) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(a=3, t=2) | (0, 0) | Symbolic Ring
+v 0.subs(a=3, t=2) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(t=a) | (0, 0) | Symbolic Ring
+v 0.subs(t=a) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(t=t^2) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0.subs(t=t^2) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(q=1) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0.subs(q=1) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(x=2) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0.subs(x=2) | (0, 0) | Univariate Polynomial Ring in t over Symbolic Ring
+v 0(2,) | (0, 0) | Symbolic Ring
+v 0(1/2,) | (0, 0) | Symbolic Ring
+v 0(1.50000000000000,) | (0, 0) | Symbolic Ring
+v 0(a,) | (0, 0) | Symbolic Ring
+m 0(t=2) | [0 0] | Symbolic Ring
+m 0.subs(t=2) | [0 0] | Symbolic Ring
+m 0(a=3) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0.subs(a=3) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0(a=b) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0.subs(a=b) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0(a=3, t=2) | [0 0] | Symbolic Ring
+m 0.subs(a=3, t=2) | [0 0] | Symbolic Ring
+m 0(t=a) | [0 0] | Symbolic Ring
+m 0.subs(t=a) | [0 0] | Symbolic Ring
+m 0(t=t^2) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0.subs(t=t^2) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0(q=1) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0.subs(q=1) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0(x=2) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0.subs(x=2) | [0 0] | Univariate Polynomial Ring in t over Symbolic Ring
+m 0(2,) | [0 0] | Symbolic Ring
+m 0(1/2,) | [0 0] | Symbolic Ring
+m 0(1.50000000000000,) | [0 0] | Symbolic Ring
+m 0(a,) | [0 0] | Symbolic Ring
+q 0(t=2) | [0 0]
+[0 1] | Symbolic Ring
+q 0.subs(t=2) | [0 0]
+[0 1] | Symbolic Ring
+q 0(a=3) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0.subs(a=3) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0(a=b) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0.subs(a=b) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0(a=3, t=2) | [0 0]
+[0 1] | Symbolic Ring
+q 0.subs(a=3, t=2) | [0 0]
+[0 1] | Symbolic Ring
+q 0(t=a) | [0 0]
+[0 1] | Symbolic Ring
+q 0.subs(t=a) | [0 0]
+[0 1] | Symbolic Ring
+q 0(t=t^2) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0.subs(t=t^2) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0(q=1) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0.subs(q=1) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0(x=2) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0.subs(x=2) | [0 0]
+[0 1] | Univariate Polynomial Ring in t over Symbolic Ring
+q 0(2,) | [0 0]
+[0 1] | Symbolic Ring
+q 0(1/2,) | [0 0]
+[0 1] | Symbolic Ring
+q 0(1.50000000000000,) | [0 0]
+[0 1] | Symbolic Ring
+q 0(a,) | [0 0]
+[0 1] | Symbolic Ring
+v at(t=2) | (2*a + 1, a^2) | Symbolic Ring
+v at.subs(t=2) | (2*a + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(a=3) | (3*t + 1, 9) | Univariate Polynomial Ring in t over Symbolic Ring
+v at.subs(a=3) | (3*t + 1, 9) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(a=b) | (b*t + 1, b^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at.subs(a=b) | (b*t + 1, b^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(a=3, t=2) | (7, 9) | Symbolic Ring
+v at.subs(a=3, t=2) | (7, 9) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(t=a) | (a^2 + 1, a^2) | Symbolic Ring
+v at.subs(t=a) | (a^2 + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(t=t^2) | (a*t^2 + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at.subs(t=t^2) | (a*t^2 + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(q=1) | (a*t + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at.subs(q=1) | (a*t + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(x=2) | (a*t + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at.subs(x=2) | (a*t + 1, a^2) | Univariate Polynomial Ring in t over Symbolic Ring
+v at(2,) | (2*a + 1, a^2) | Symbolic Ring
+v at(1/2,) | (1/2*a + 1, a^2) | Symbolic Ring
+v at(1.50000000000000,) | (1.50000000000000*a + 1, a^2) | Symbolic Ring
+v at(a,) | (a^2 + 1, a^2) | Symbolic Ring
+m at(t=2) | [2*a + 1     a^2] | Symbolic Ring
+m at.subs(t=2) | [2*a + 1     a^2] | Symbolic Ring
+m at(a=3) | [3*t + 1       9] | Univariate Polynomial Ring in t over Symbolic Ring
+m at.subs(a=3) | [3*t + 1       9] | Univariate Polynomial Ring in t over Symbolic Ring
+m at(a=b) | [b*t + 1     b^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at.subs(a=b) | [b*t + 1     b^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at(a=3, t=2) | [7 9] | Symbolic Ring
+m at.subs(a=3, t=2) | [7 9] | Symbolic Ring
+m at(t=a) | [a^2 + 1     a^2] | Symbolic Ring
+m at.subs(t=a) | [a^2 + 1     a^2] | Symbolic Ring
+m at(t=t^2) | [a*t^2 + 1       a^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at.subs(t=t^2) | [a*t^2 + 1       a^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at(q=1) | [a*t + 1     a^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at.subs(q=1) | [a*t + 1     a^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at(x=2) | [a*t + 1     a^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at.subs(x=2) | [a*t + 1     a^2] | Univariate Polynomial Ring in t over Symbolic Ring
+m at(2,) | [2*a + 1     a^2] | Symbolic Ring
+m at(1/2,) | [1/2*a + 1       a^2] | Symbolic Ring
+m at(1.50000000000000,) | [1.50000000000000*a + 1                    a^2] | Symbolic Ring
+m at(a,) | [a^2 + 1     a^2] | Symbolic Ring
+q at(t=2) | [2*a + 1     a^2]
+[    a^2       1] | Symbolic Ring
+q at.subs(t=2) | [2*a + 1     a^2]
+[    a^2       1] | Symbolic Ring
+q at(a=3) | [3*t + 1       9]
+[      9       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at.subs(a=3) | [3*t + 1       9]
+[      9       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at(a=b) | [b*t + 1     b^2]
+[    b^2       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at.subs(a=b) | [b*t + 1     b^2]
+[    b^2       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at(a=3, t=2) | [7 9]
+[9 1] | Symbolic Ring
+q at.subs(a=3, t=2) | [7 9]
+[9 1] | Symbolic Ring
+q at(t=a) | [a^2 + 1     a^2]
+[    a^2       1] | Symbolic Ring
+q at.subs(t=a) | [a^2 + 1     a^2]
+[    a^2       1] | Symbolic Ring
+q at(t=t^2) | [a*t^2 + 1       a^2]
+[      a^2         1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at.subs(t=t^2) | [a*t^2 + 1       a^2]
+[      a^2         1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at(q=1) | [a*t + 1     a^2]
+[    a^2       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at.subs(q=1) | [a*t + 1     a^2]
+[    a^2       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at(x=2) | [a*t + 1     a^2]
+[    a^2       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at.subs(x=2) | [a*t + 1     a^2]
+[    a^2       1] | Univariate Polynomial Ring in t over Symbolic Ring
+q at(2,) | [2*a + 1     a^2]
+[    a^2       1] | Symbolic Ring
+q at(1/2,) | [1/2*a + 1       a^2]
+[      a^2         1] | Symbolic Ring
+q at(1.50000000000000,) | [1.50000000000000*a + 1                    a^2]
+[                   a^2                      1] | Symbolic Ring
+q at(a,) | [a^2 + 1     a^2]
+[    a^2       1] | Symbolic Ring
+v a/t(t=2) | (1/2*a, 1) | Symbolic Ring
+v a/t.subs(t=2) | (1/2*a, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(a=3) | (3/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t.subs(a=3) | (3/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(a=b) | (b/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t.subs(a=b) | (b/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(a=3, t=2) | (3/2, 1) | Symbolic Ring
+v a/t.subs(a=3, t=2) | (3/2, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(t=a) | (1, 1) | Symbolic Ring
+v a/t.subs(t=a) | (1, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(t=t^2) | (a/t^2, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t.subs(t=t^2) | (a/t^2, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(q=1) | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t.subs(q=1) | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(x=2) | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t.subs(x=2) | (a/t, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v a/t(2,) | (1/2*a, 1) | Symbolic Ring
+v a/t(1/2,) | (2*a, 1) | Symbolic Ring
+v a/t(1.50000000000000,) | (0.666666666666667*a, 1) | Symbolic Ring
+v a/t(a,) | (1, 1) | Symbolic Ring
+m a/t(t=2) | [1/2*a     1] | Symbolic Ring
+m a/t.subs(t=2) | [1/2*a     1] | Symbolic Ring
+m a/t(a=3) | [3/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t.subs(a=3) | [3/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t(a=b) | [b/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t.subs(a=b) | [b/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t(a=3, t=2) | [3/2   1] | Symbolic Ring
+m a/t.subs(a=3, t=2) | [3/2   1] | Symbolic Ring
+m a/t(t=a) | [1 1] | Symbolic Ring
+m a/t.subs(t=a) | [1 1] | Symbolic Ring
+m a/t(t=t^2) | [a/t^2     1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t.subs(t=t^2) | [a/t^2     1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t(q=1) | [a/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t.subs(q=1) | [a/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t(x=2) | [a/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t.subs(x=2) | [a/t   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m a/t(2,) | [1/2*a     1] | Symbolic Ring
+m a/t(1/2,) | [2*a   1] | Symbolic Ring
+m a/t(1.50000000000000,) | [0.666666666666667*a                   1] | Symbolic Ring
+m a/t(a,) | [1 1] | Symbolic Ring
+q a/t(t=2) | [1/2*a     1]
+[    1     1] | Symbolic Ring
+q a/t.subs(t=2) | [1/2*a     1]
+[    1     1] | Symbolic Ring
+q a/t(a=3) | [3/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t.subs(a=3) | [3/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t(a=b) | [b/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t.subs(a=b) | [b/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t(a=3, t=2) | [3/2   1]
+[  1   1] | Symbolic Ring
+q a/t.subs(a=3, t=2) | [3/2   1]
+[  1   1] | Symbolic Ring
+q a/t(t=a) | [1 1]
+[1 1] | Symbolic Ring
+q a/t.subs(t=a) | [1 1]
+[1 1] | Symbolic Ring
+q a/t(t=t^2) | [a/t^2     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t.subs(t=t^2) | [a/t^2     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t(q=1) | [a/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t.subs(q=1) | [a/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t(x=2) | [a/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t.subs(x=2) | [a/t   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q a/t(2,) | [1/2*a     1]
+[    1     1] | Symbolic Ring
+q a/t(1/2,) | [2*a   1]
+[  1   1] | Symbolic Ring
+q a/t(1.50000000000000,) | [0.666666666666667*a                   1]
+[                  1                   1] | Symbolic Ring
+q a/t(a,) | [1 1]
+[1 1] | Symbolic Ring
+v 1/t(t=2) | (1/2, 0) | Symbolic Ring
+v 1/t.subs(t=2) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(a=3) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t.subs(a=3) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(a=b) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t.subs(a=b) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(a=3, t=2) | (1/2, 0) | Symbolic Ring
+v 1/t.subs(a=3, t=2) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(t=a) | (1/a, 0) | Symbolic Ring
+v 1/t.subs(t=a) | (1/a, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(t=t^2) | (1/t^2, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t.subs(t=t^2) | (1/t^2, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(q=1) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t.subs(q=1) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(x=2) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t.subs(x=2) | (1/t, 0) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+v 1/t(2,) | (1/2, 0) | Symbolic Ring
+v 1/t(1/2,) | (2, 0) | Symbolic Ring
+v 1/t(1.50000000000000,) | (0.666666666666667, 0) | Symbolic Ring
+v 1/t(a,) | (1/a, 0) | Symbolic Ring
+m 1/t(t=2) | [1/2   0] | Symbolic Ring
+m 1/t.subs(t=2) | [1/2   0] | Symbolic Ring
+m 1/t(a=3) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t.subs(a=3) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t(a=b) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t.subs(a=b) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t(a=3, t=2) | [1/2   0] | Symbolic Ring
+m 1/t.subs(a=3, t=2) | [1/2   0] | Symbolic Ring
+m 1/t(t=a) | [1/a   0] | Symbolic Ring
+m 1/t.subs(t=a) | [1/a   0] | Symbolic Ring
+m 1/t(t=t^2) | [1/t^2     0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t.subs(t=t^2) | [1/t^2     0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t(q=1) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t.subs(q=1) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t(x=2) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t.subs(x=2) | [1/t   0] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+m 1/t(2,) | [1/2   0] | Symbolic Ring
+m 1/t(1/2,) | [2 0] | Symbolic Ring
+m 1/t(1.50000000000000,) | [0.666666666666667                 0] | Symbolic Ring
+m 1/t(a,) | [1/a   0] | Symbolic Ring
+q 1/t(t=2) | [1/2   0]
+[  0   1] | Symbolic Ring
+q 1/t.subs(t=2) | [1/2   0]
+[  0   1] | Symbolic Ring
+q 1/t(a=3) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t.subs(a=3) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t(a=b) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t.subs(a=b) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t(a=3, t=2) | [1/2   0]
+[  0   1] | Symbolic Ring
+q 1/t.subs(a=3, t=2) | [1/2   0]
+[  0   1] | Symbolic Ring
+q 1/t(t=a) | [1/a   0]
+[  0   1] | Symbolic Ring
+q 1/t.subs(t=a) | [1/a   0]
+[  0   1] | Symbolic Ring
+q 1/t(t=t^2) | [1/t^2     0]
+[    0     1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t.subs(t=t^2) | [1/t^2     0]
+[    0     1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t(q=1) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t.subs(q=1) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t(x=2) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t.subs(x=2) | [1/t   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+q 1/t(2,) | [1/2   0]
+[  0   1] | Symbolic Ring
+q 1/t(1/2,) | [2 0]
+[0 1] | Symbolic Ring
+q 1/t(1.50000000000000,) | [0.666666666666667                 0]
+[                0                 1] | Symbolic Ring
+q 1/t(a,) | [1/a   0]
+[  0   1] | Symbolic Ring
+v T(t=2) | (2, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T.subs(t=2) | (2, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T(t=a) | (a, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T.subs(t=a) | (a, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T(t=2, u=3) | (2, 3) | Symbolic Ring
+v T.subs(t=2, u=3) | (2, 3) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T(u=1) | (t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T.subs(u=1) | (t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T(q=1) | (t, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T.subs(q=1) | (t, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T(a=3) | (t, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T.subs(a=3) | (t, u) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T(2, 3) | (2, 3) | Symbolic Ring
+m T(t=2) | [2 u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T.subs(t=2) | [2 u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T(t=a) | [a u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T.subs(t=a) | [a u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T(t=2, u=3) | [2 3] | Symbolic Ring
+m T.subs(t=2, u=3) | [2 3] | Symbolic Ring
+m T(u=1) | [t 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T.subs(u=1) | [t 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T(q=1) | [t u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T.subs(q=1) | [t u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T(a=3) | [t u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T.subs(a=3) | [t u] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T(2, 3) | [2 3] | Symbolic Ring
+q T(t=2) | [2 u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T.subs(t=2) | [2 u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T(t=a) | [a u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T.subs(t=a) | [a u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T(t=2, u=3) | [2 3]
+[3 1] | Symbolic Ring
+q T.subs(t=2, u=3) | [2 3]
+[3 1] | Symbolic Ring
+q T(u=1) | [t 1]
+[1 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T.subs(u=1) | [t 1]
+[1 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T(q=1) | [t u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T.subs(q=1) | [t u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T(a=3) | [t u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T.subs(a=3) | [t u]
+[u 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T(2, 3) | [2 3]
+[3 1] | Symbolic Ring
+v Ta(t=2) | (2*a, 1) | Symbolic Ring
+v Ta.subs(t=2) | (2*a, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta(t=a) | (a^2, 1) | Symbolic Ring
+v Ta.subs(t=a) | (a^2, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta(t=2, u=3) | (2*a, 1) | Symbolic Ring
+v Ta.subs(t=2, u=3) | (2*a, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta(u=1) | (a*t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta.subs(u=1) | (a*t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta(q=1) | (a*t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta.subs(q=1) | (a*t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta(a=3) | (a*t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta.subs(a=3) | (a*t, 1) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v Ta(2, 3) | (2*a, 1) | Symbolic Ring
+m Ta(t=2) | [2*a   1] | Symbolic Ring
+m Ta.subs(t=2) | [2*a   1] | Symbolic Ring
+m Ta(t=a) | [a^2   1] | Symbolic Ring
+m Ta.subs(t=a) | [a^2   1] | Symbolic Ring
+m Ta(t=2, u=3) | [2*a   1] | Symbolic Ring
+m Ta.subs(t=2, u=3) | [2*a   1] | Symbolic Ring
+m Ta(u=1) | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m Ta.subs(u=1) | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m Ta(q=1) | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m Ta.subs(q=1) | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m Ta(a=3) | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m Ta.subs(a=3) | [a*t   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m Ta(2, 3) | [2*a   1] | Symbolic Ring
+q Ta(t=2) | [2*a   1]
+[  1   1] | Symbolic Ring
+q Ta.subs(t=2) | [2*a   1]
+[  1   1] | Symbolic Ring
+q Ta(t=a) | [a^2   1]
+[  1   1] | Symbolic Ring
+q Ta.subs(t=a) | [a^2   1]
+[  1   1] | Symbolic Ring
+q Ta(t=2, u=3) | [2*a   1]
+[  1   1] | Symbolic Ring
+q Ta.subs(t=2, u=3) | [2*a   1]
+[  1   1] | Symbolic Ring
+q Ta(u=1) | [a*t   1]
+[  1   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q Ta.subs(u=1) | [a*t   1]
+[  1   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q Ta(q=1) | [a*t   1]
+[  1   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q Ta.subs(q=1) | [a*t   1]
+[  1   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q Ta(a=3) | [a*t   1]
+[  1   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q Ta.subs(a=3) | [a*t   1]
+[  1   1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q Ta(2, 3) | [2*a   1]
+[  1   1] | Symbolic Ring
+v T, 0(t=2) | (2, 0) | Symbolic Ring
+v T, 0.subs(t=2) | (2, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0(t=a) | (a, 0) | Symbolic Ring
+v T, 0.subs(t=a) | (a, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0(t=2, u=3) | (2, 0) | Symbolic Ring
+v T, 0.subs(t=2, u=3) | (2, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0(u=1) | (t, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0.subs(u=1) | (t, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0(q=1) | (t, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0.subs(q=1) | (t, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0(a=3) | (t, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0.subs(a=3) | (t, 0) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T, 0(2, 3) | (2, 0) | Symbolic Ring
+m T, 0(t=2) | [2 0] | Symbolic Ring
+m T, 0.subs(t=2) | [2 0] | Symbolic Ring
+m T, 0(t=a) | [a 0] | Symbolic Ring
+m T, 0.subs(t=a) | [a 0] | Symbolic Ring
+m T, 0(t=2, u=3) | [2 0] | Symbolic Ring
+m T, 0.subs(t=2, u=3) | [2 0] | Symbolic Ring
+m T, 0(u=1) | [t 0] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T, 0.subs(u=1) | [t 0] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T, 0(q=1) | [t 0] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T, 0.subs(q=1) | [t 0] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T, 0(a=3) | [t 0] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T, 0.subs(a=3) | [t 0] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T, 0(2, 3) | [2 0] | Symbolic Ring
+q T, 0(t=2) | [2 0]
+[0 1] | Symbolic Ring
+q T, 0.subs(t=2) | [2 0]
+[0 1] | Symbolic Ring
+q T, 0(t=a) | [a 0]
+[0 1] | Symbolic Ring
+q T, 0.subs(t=a) | [a 0]
+[0 1] | Symbolic Ring
+q T, 0(t=2, u=3) | [2 0]
+[0 1] | Symbolic Ring
+q T, 0.subs(t=2, u=3) | [2 0]
+[0 1] | Symbolic Ring
+q T, 0(u=1) | [t 0]
+[0 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T, 0.subs(u=1) | [t 0]
+[0 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T, 0(q=1) | [t 0]
+[0 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T, 0.subs(q=1) | [t 0]
+[0 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T, 0(a=3) | [t 0]
+[0 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T, 0.subs(a=3) | [t 0]
+[0 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T, 0(2, 3) | [2 0]
+[0 1] | Symbolic Ring
+v T/U(t=2) | (2/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U.subs(t=2) | (2/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U(t=a) | (a/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U.subs(t=a) | (a/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U(t=2, u=3) | (2/3, a) | Symbolic Ring
+v T/U.subs(t=2, u=3) | (2/3, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U(u=1) | (t, a) | Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U.subs(u=1) | (t, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U(q=1) | (t/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U.subs(q=1) | (t/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U(a=3) | (t/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U.subs(a=3) | (t/u, a) | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+v T/U(2, 3) | (2/3, a) | Symbolic Ring
+m T/U(t=2) | [2/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U.subs(t=2) | [2/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U(t=a) | [a/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U.subs(t=a) | [a/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U(t=2, u=3) | [2/3   a] | Symbolic Ring
+m T/U.subs(t=2, u=3) | [2/3   a] | Symbolic Ring
+m T/U(u=1) | [t a] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U.subs(u=1) | [t a] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U(q=1) | [t/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U.subs(q=1) | [t/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U(a=3) | [t/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U.subs(a=3) | [t/u   a] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+m T/U(2, 3) | [2/3   a] | Symbolic Ring
+q T/U(t=2) | [2/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U.subs(t=2) | [2/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U(t=a) | [a/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U.subs(t=a) | [a/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U(t=2, u=3) | [2/3   a]
+[  a   1] | Symbolic Ring
+q T/U.subs(t=2, u=3) | [2/3   a]
+[  a   1] | Symbolic Ring
+q T/U(u=1) | [t a]
+[a 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U.subs(u=1) | [t a]
+[a 1] | Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U(q=1) | [t/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U.subs(q=1) | [t/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U(a=3) | [t/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U.subs(a=3) | [t/u   a]
+[  a   1] | Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring
+q T/U(2, 3) | [2/3   a]
+[  a   1] | Symbolic Ring
+v x(x=2) | (2, 1) | Rational Field
+v x.subs(x=2) | (2, 1) | Univariate Polynomial Ring in x over Rational Field
+v x(x=1/2) | (1/2, 1) | Rational Field
+v x.subs(x=1/2) | (1/2, 1) | Univariate Polynomial Ring in x over Rational Field
+v x(x=1.50000000000000) | (1.50000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+v x.subs(x=1.50000000000000) | (3/2, 1) | Univariate Polynomial Ring in x over Rational Field
+v x(x=a) | (a, 1) | Symbolic Ring
+v x.subs(x=a) | TypeError
+v x(x=y) | (y, 1) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x.subs(x=y) | TypeError
+v x(x=x + 1) | (x + 1, 1) | Univariate Polynomial Ring in x over Rational Field
+v x.subs(x=x + 1) | (x + 1, 1) | Univariate Polynomial Ring in x over Rational Field
+v x(x=a) | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v x.subs(x=a) | TypeError
+v x(y=2) | (x, 1) | Univariate Polynomial Ring in x over Rational Field
+v x.subs(y=2) | (x, 1) | Univariate Polynomial Ring in x over Rational Field
+v x(x=1/x) | (1/x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x.subs(x=1/x) | TypeError
+v x(2,) | (2, 1) | Rational Field
+v x(1/2,) | (1/2, 1) | Rational Field
+v x(1.50000000000000,) | (1.50000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+v x(a,) | (a, 1) | Symbolic Ring
+m x(x=2) | [2 1] | Rational Field
+m x.subs(x=2) | [2 1] | Rational Field
+m x(x=1/2) | [1/2   1] | Rational Field
+m x.subs(x=1/2) | [1/2   1] | Rational Field
+m x(x=1.50000000000000) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m x.subs(x=1.50000000000000) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m x(x=a) | [a 1] | Symbolic Ring
+m x.subs(x=a) | [a 1] | Symbolic Ring
+m x(x=y) | [y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x.subs(x=y) | [y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x(x=x + 1) | [x + 1     1] | Univariate Polynomial Ring in x over Rational Field
+m x.subs(x=x + 1) | [x + 1     1] | Univariate Polynomial Ring in x over Rational Field
+m x(x=a) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x.subs(x=a) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x(y=2) | [x 1] | Univariate Polynomial Ring in x over Rational Field
+m x.subs(y=2) | [x 1] | Univariate Polynomial Ring in x over Rational Field
+m x(x=1/x) | [1/x   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x.subs(x=1/x) | [1/x   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x(2,) | [2 1] | Rational Field
+m x(1/2,) | [1/2   1] | Rational Field
+m x(1.50000000000000,) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m x(a,) | [a 1] | Symbolic Ring
+q x(x=2) | [2 1]
+[1 1] | Rational Field
+q x.subs(x=2) | [2 1]
+[1 1] | Rational Field
+q x(x=1/2) | [1/2   1]
+[  1   1] | Rational Field
+q x.subs(x=1/2) | [1/2   1]
+[  1   1] | Rational Field
+q x(x=1.50000000000000) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q x.subs(x=1.50000000000000) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q x(x=a) | [a 1]
+[1 1] | Symbolic Ring
+q x.subs(x=a) | [a 1]
+[1 1] | Symbolic Ring
+q x(x=y) | [y 1]
+[1 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x.subs(x=y) | [y 1]
+[1 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x(x=x + 1) | [x + 1     1]
+[    1     1] | Univariate Polynomial Ring in x over Rational Field
+q x.subs(x=x + 1) | [x + 1     1]
+[    1     1] | Univariate Polynomial Ring in x over Rational Field
+q x(x=a) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x.subs(x=a) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x(y=2) | [x 1]
+[1 1] | Univariate Polynomial Ring in x over Rational Field
+q x.subs(y=2) | [x 1]
+[1 1] | Univariate Polynomial Ring in x over Rational Field
+q x(x=1/x) | [1/x   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x.subs(x=1/x) | [1/x   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x(2,) | [2 1]
+[1 1] | Rational Field
+q x(1/2,) | [1/2   1]
+[  1   1] | Rational Field
+q x(1.50000000000000,) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q x(a,) | [a 1]
+[1 1] | Symbolic Ring
+v x, 0(x=2) | (2, 0) | Rational Field
+v x, 0.subs(x=2) | (2, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0(x=1/2) | (1/2, 0) | Rational Field
+v x, 0.subs(x=1/2) | (1/2, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0(x=1.50000000000000) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v x, 0.subs(x=1.50000000000000) | (3/2, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0(x=a) | (a, 0) | Symbolic Ring
+v x, 0.subs(x=a) | TypeError
+v x, 0(x=y) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x, 0.subs(x=y) | TypeError
+v x, 0(x=x + 1) | (x + 1, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0.subs(x=x + 1) | (x + 1, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0(x=a) | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v x, 0.subs(x=a) | TypeError
+v x, 0(y=2) | (x, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0.subs(y=2) | (x, 0) | Univariate Polynomial Ring in x over Rational Field
+v x, 0(x=1/x) | (1/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x, 0.subs(x=1/x) | TypeError
+v x, 0(2,) | (2, 0) | Rational Field
+v x, 0(1/2,) | (1/2, 0) | Rational Field
+v x, 0(1.50000000000000,) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v x, 0(a,) | (a, 0) | Symbolic Ring
+m x, 0(x=2) | [2 0] | Rational Field
+m x, 0.subs(x=2) | [2 0] | Rational Field
+m x, 0(x=1/2) | [1/2   0] | Rational Field
+m x, 0.subs(x=1/2) | [1/2   0] | Rational Field
+m x, 0(x=1.50000000000000) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m x, 0.subs(x=1.50000000000000) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m x, 0(x=a) | [a 0] | Symbolic Ring
+m x, 0.subs(x=a) | [a 0] | Symbolic Ring
+m x, 0(x=y) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x, 0.subs(x=y) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x, 0(x=x + 1) | [x + 1     0] | Univariate Polynomial Ring in x over Rational Field
+m x, 0.subs(x=x + 1) | [x + 1     0] | Univariate Polynomial Ring in x over Rational Field
+m x, 0(x=a) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x, 0.subs(x=a) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x, 0(y=2) | [x 0] | Univariate Polynomial Ring in x over Rational Field
+m x, 0.subs(y=2) | [x 0] | Univariate Polynomial Ring in x over Rational Field
+m x, 0(x=1/x) | [1/x   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x, 0.subs(x=1/x) | [1/x   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x, 0(2,) | [2 0] | Rational Field
+m x, 0(1/2,) | [1/2   0] | Rational Field
+m x, 0(1.50000000000000,) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m x, 0(a,) | [a 0] | Symbolic Ring
+q x, 0(x=2) | [2 0]
+[0 1] | Rational Field
+q x, 0.subs(x=2) | [2 0]
+[0 1] | Rational Field
+q x, 0(x=1/2) | [1/2   0]
+[  0   1] | Rational Field
+q x, 0.subs(x=1/2) | [1/2   0]
+[  0   1] | Rational Field
+q x, 0(x=1.50000000000000) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q x, 0.subs(x=1.50000000000000) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q x, 0(x=a) | [a 0]
+[0 1] | Symbolic Ring
+q x, 0.subs(x=a) | [a 0]
+[0 1] | Symbolic Ring
+q x, 0(x=y) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x, 0.subs(x=y) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x, 0(x=x + 1) | [x + 1     0]
+[    0     1] | Univariate Polynomial Ring in x over Rational Field
+q x, 0.subs(x=x + 1) | [x + 1     0]
+[    0     1] | Univariate Polynomial Ring in x over Rational Field
+q x, 0(x=a) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x, 0.subs(x=a) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x, 0(y=2) | [x 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q x, 0.subs(y=2) | [x 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q x, 0(x=1/x) | [1/x   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x, 0.subs(x=1/x) | [1/x   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x, 0(2,) | [2 0]
+[0 1] | Rational Field
+q x, 0(1/2,) | [1/2   0]
+[  0   1] | Rational Field
+q x, 0(1.50000000000000,) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q x, 0(a,) | [a 0]
+[0 1] | Symbolic Ring
+v 0x(x=2) | (0, 0) | Rational Field
+v 0x.subs(x=2) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=1/2) | (0, 0) | Rational Field
+v 0x.subs(x=1/2) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=1.50000000000000) | (0.000000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v 0x.subs(x=1.50000000000000) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=a) | (0, 0) | Symbolic Ring
+v 0x.subs(x=a) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=y) | (0, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 0x.subs(x=y) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=x + 1) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x.subs(x=x + 1) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=a) | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v 0x.subs(x=a) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(y=2) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x.subs(y=2) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(x=1/x) | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 0x.subs(x=1/x) | (0, 0) | Univariate Polynomial Ring in x over Rational Field
+v 0x(2,) | (0, 0) | Rational Field
+v 0x(1/2,) | (0, 0) | Rational Field
+v 0x(1.50000000000000,) | (0.000000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v 0x(a,) | (0, 0) | Symbolic Ring
+m 0x(x=2) | [0 0] | Rational Field
+m 0x.subs(x=2) | [0 0] | Rational Field
+m 0x(x=1/2) | [0 0] | Rational Field
+m 0x.subs(x=1/2) | [0 0] | Rational Field
+m 0x(x=1.50000000000000) | [0.000000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m 0x.subs(x=1.50000000000000) | [0.000000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m 0x(x=a) | [0 0] | Symbolic Ring
+m 0x.subs(x=a) | [0 0] | Symbolic Ring
+m 0x(x=y) | [0 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 0x.subs(x=y) | [0 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 0x(x=x + 1) | [0 0] | Univariate Polynomial Ring in x over Rational Field
+m 0x.subs(x=x + 1) | [0 0] | Univariate Polynomial Ring in x over Rational Field
+m 0x(x=a) | [0 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 0x.subs(x=a) | [0 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 0x(y=2) | [0 0] | Univariate Polynomial Ring in x over Rational Field
+m 0x.subs(y=2) | [0 0] | Univariate Polynomial Ring in x over Rational Field
+m 0x(x=1/x) | [0 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 0x.subs(x=1/x) | [0 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 0x(2,) | [0 0] | Rational Field
+m 0x(1/2,) | [0 0] | Rational Field
+m 0x(1.50000000000000,) | [0.000000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m 0x(a,) | [0 0] | Symbolic Ring
+q 0x(x=2) | [0 0]
+[0 1] | Rational Field
+q 0x.subs(x=2) | [0 0]
+[0 1] | Rational Field
+q 0x(x=1/2) | [0 0]
+[0 1] | Rational Field
+q 0x.subs(x=1/2) | [0 0]
+[0 1] | Rational Field
+q 0x(x=1.50000000000000) | [0.000000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 0x.subs(x=1.50000000000000) | [0.000000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 0x(x=a) | [0 0]
+[0 1] | Symbolic Ring
+q 0x.subs(x=a) | [0 0]
+[0 1] | Symbolic Ring
+q 0x(x=y) | [0 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 0x.subs(x=y) | [0 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 0x(x=x + 1) | [0 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q 0x.subs(x=x + 1) | [0 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q 0x(x=a) | [0 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 0x.subs(x=a) | [0 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 0x(y=2) | [0 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q 0x.subs(y=2) | [0 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q 0x(x=1/x) | [0 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 0x.subs(x=1/x) | [0 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 0x(2,) | [0 0]
+[0 1] | Rational Field
+q 0x(1/2,) | [0 0]
+[0 1] | Rational Field
+q 0x(1.50000000000000,) | [0.000000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 0x(a,) | [0 0]
+[0 1] | Symbolic Ring
+v x^0(x=2) | (1, 3) | Rational Field
+v x^0.subs(x=2) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=1/2) | (1, 3) | Rational Field
+v x^0.subs(x=1/2) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=1.50000000000000) | (1.00000000000000, 3.00000000000000) | Real Field with 53 bits of precision
+v x^0.subs(x=1.50000000000000) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=a) | (1, 3) | Symbolic Ring
+v x^0.subs(x=a) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=y) | (1, 3) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x^0.subs(x=y) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=x + 1) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0.subs(x=x + 1) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=a) | (1, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v x^0.subs(x=a) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(y=2) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0.subs(y=2) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(x=1/x) | (1, 3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x^0.subs(x=1/x) | (1, 3) | Univariate Polynomial Ring in x over Rational Field
+v x^0(2,) | (1, 3) | Rational Field
+v x^0(1/2,) | (1, 3) | Rational Field
+v x^0(1.50000000000000,) | (1.00000000000000, 3.00000000000000) | Real Field with 53 bits of precision
+v x^0(a,) | (1, 3) | Symbolic Ring
+m x^0(x=2) | [1 3] | Rational Field
+m x^0.subs(x=2) | [1 3] | Rational Field
+m x^0(x=1/2) | [1 3] | Rational Field
+m x^0.subs(x=1/2) | [1 3] | Rational Field
+m x^0(x=1.50000000000000) | [1.00000000000000 3.00000000000000] | Real Field with 53 bits of precision
+m x^0.subs(x=1.50000000000000) | [1.00000000000000 3.00000000000000] | Real Field with 53 bits of precision
+m x^0(x=a) | [1 3] | Symbolic Ring
+m x^0.subs(x=a) | [1 3] | Symbolic Ring
+m x^0(x=y) | [1 3] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x^0.subs(x=y) | [1 3] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x^0(x=x + 1) | [1 3] | Univariate Polynomial Ring in x over Rational Field
+m x^0.subs(x=x + 1) | [1 3] | Univariate Polynomial Ring in x over Rational Field
+m x^0(x=a) | [1 3] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x^0.subs(x=a) | [1 3] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x^0(y=2) | [1 3] | Univariate Polynomial Ring in x over Rational Field
+m x^0.subs(y=2) | [1 3] | Univariate Polynomial Ring in x over Rational Field
+m x^0(x=1/x) | [1 3] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x^0.subs(x=1/x) | [1 3] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x^0(2,) | [1 3] | Rational Field
+m x^0(1/2,) | [1 3] | Rational Field
+m x^0(1.50000000000000,) | [1.00000000000000 3.00000000000000] | Real Field with 53 bits of precision
+m x^0(a,) | [1 3] | Symbolic Ring
+q x^0(x=2) | [1 3]
+[3 1] | Rational Field
+q x^0.subs(x=2) | [1 3]
+[3 1] | Rational Field
+q x^0(x=1/2) | [1 3]
+[3 1] | Rational Field
+q x^0.subs(x=1/2) | [1 3]
+[3 1] | Rational Field
+q x^0(x=1.50000000000000) | [1.00000000000000 3.00000000000000]
+[3.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q x^0.subs(x=1.50000000000000) | [1.00000000000000 3.00000000000000]
+[3.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q x^0(x=a) | [1 3]
+[3 1] | Symbolic Ring
+q x^0.subs(x=a) | [1 3]
+[3 1] | Symbolic Ring
+q x^0(x=y) | [1 3]
+[3 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x^0.subs(x=y) | [1 3]
+[3 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x^0(x=x + 1) | [1 3]
+[3 1] | Univariate Polynomial Ring in x over Rational Field
+q x^0.subs(x=x + 1) | [1 3]
+[3 1] | Univariate Polynomial Ring in x over Rational Field
+q x^0(x=a) | [1 3]
+[3 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x^0.subs(x=a) | [1 3]
+[3 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x^0(y=2) | [1 3]
+[3 1] | Univariate Polynomial Ring in x over Rational Field
+q x^0.subs(y=2) | [1 3]
+[3 1] | Univariate Polynomial Ring in x over Rational Field
+q x^0(x=1/x) | [1 3]
+[3 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x^0.subs(x=1/x) | [1 3]
+[3 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x^0(2,) | [1 3]
+[3 1] | Rational Field
+q x^0(1/2,) | [1 3]
+[3 1] | Rational Field
+q x^0(1.50000000000000,) | [1.00000000000000 3.00000000000000]
+[3.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q x^0(a,) | [1 3]
+[3 1] | Symbolic Ring
+v 1/x(x=2) | (1/2, 0) | Rational Field
+v 1/x.subs(x=2) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x(x=1/2) | (2, 0) | Rational Field
+v 1/x.subs(x=1/2) | (2, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x(x=1.50000000000000) | (0.666666666666667, 0.000000000000000) | Real Field with 53 bits of precision
+v 1/x.subs(x=1.50000000000000) | (2/3, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x(x=a) | (1/a, 0) | Symbolic Ring
+v 1/x.subs(x=a) | TypeError
+v 1/x(x=y) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/x.subs(x=y) | TypeError
+v 1/x(x=x + 1) | (1/(x + 1), 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x.subs(x=x + 1) | (1/(x + 1), 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x(x=a) | (1/2*a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v 1/x.subs(x=a) | TypeError
+v 1/x(y=2) | (1/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x.subs(y=2) | (1/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x(x=1/x) | (x, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x.subs(x=1/x) | (x, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/x(2,) | (1/2, 0) | Rational Field
+v 1/x(1/2,) | (2, 0) | Rational Field
+v 1/x(1.50000000000000,) | (0.666666666666667, 0.000000000000000) | Real Field with 53 bits of precision
+v 1/x(a,) | (1/a, 0) | Symbolic Ring
+m 1/x(x=2) | [1/2   0] | Rational Field
+m 1/x.subs(x=2) | [1/2   0] | Rational Field
+m 1/x(x=1/2) | [2 0] | Rational Field
+m 1/x.subs(x=1/2) | [2 0] | Rational Field
+m 1/x(x=1.50000000000000) | [0.666666666666667 0.000000000000000] | Real Field with 53 bits of precision
+m 1/x.subs(x=1.50000000000000) | [0.666666666666667 0.000000000000000] | Real Field with 53 bits of precision
+m 1/x(x=a) | [1/a   0] | Symbolic Ring
+m 1/x.subs(x=a) | [1/a   0] | Symbolic Ring
+m 1/x(x=y) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/x.subs(x=y) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/x(x=x + 1) | [1/(x + 1)         0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/x.subs(x=x + 1) | [1/(x + 1)         0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/x(x=a) | [1/2*a     0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/x.subs(x=a) | [1/2*a     0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/x(y=2) | [1/x   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/x.subs(y=2) | [1/x   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/x(x=1/x) | [x 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/x.subs(x=1/x) | [x 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/x(2,) | [1/2   0] | Rational Field
+m 1/x(1/2,) | [2 0] | Rational Field
+m 1/x(1.50000000000000,) | [0.666666666666667 0.000000000000000] | Real Field with 53 bits of precision
+m 1/x(a,) | [1/a   0] | Symbolic Ring
+q 1/x(x=2) | [1/2   0]
+[  0   1] | Rational Field
+q 1/x.subs(x=2) | [1/2   0]
+[  0   1] | Rational Field
+q 1/x(x=1/2) | [2 0]
+[0 1] | Rational Field
+q 1/x.subs(x=1/2) | [2 0]
+[0 1] | Rational Field
+q 1/x(x=1.50000000000000) | [0.666666666666667 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/x.subs(x=1.50000000000000) | [0.666666666666667 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/x(x=a) | [1/a   0]
+[  0   1] | Symbolic Ring
+q 1/x.subs(x=a) | [1/a   0]
+[  0   1] | Symbolic Ring
+q 1/x(x=y) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/x.subs(x=y) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/x(x=x + 1) | [1/(x + 1)         0]
+[        0         1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/x.subs(x=x + 1) | [1/(x + 1)         0]
+[        0         1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/x(x=a) | [1/2*a     0]
+[    0     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/x.subs(x=a) | [1/2*a     0]
+[    0     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/x(y=2) | [1/x   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/x.subs(y=2) | [1/x   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/x(x=1/x) | [x 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/x.subs(x=1/x) | [x 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/x(2,) | [1/2   0]
+[  0   1] | Rational Field
+q 1/x(1/2,) | [2 0]
+[0 1] | Rational Field
+q 1/x(1.50000000000000,) | [0.666666666666667 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/x(a,) | [1/a   0]
+[  0   1] | Symbolic Ring
+v y(x=2) | (y, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y.subs(x=2) | (y, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(y=2) | (2, x) | Univariate Polynomial Ring in x over Rational Field
+v y.subs(y=2) | (2, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(x=3, y=2) | (2, 3) | Rational Field
+v y.subs(x=3, y=2) | (2, 3) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(x=1/2) | (y, 1/2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y.subs(x=1/2) | (y, 1/2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(y=1/2) | (1/2, x) | Univariate Polynomial Ring in x over Rational Field
+v y.subs(y=1/2) | (1/2, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(x=a) | (y, a) | Symbolic Ring
+v y.subs(x=a) | TypeError
+v y(x=2, y=a) | (a, 2) | Symbolic Ring
+v y.subs(x=2, y=a) | TypeError
+v y(x=y) | (y, y) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y.subs(x=y) | (y, y) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(y=x) | (x, x) | Univariate Polynomial Ring in x over Rational Field
+v y.subs(y=x) | (x, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(x=a) | (y, a) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v y.subs(x=a) | TypeError
+v y(x=a, y=1) | (1, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v y.subs(x=a, y=1) | TypeError
+v y(q=1) | (y, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y.subs(q=1) | (y, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y(2,) | (2, x) | Univariate Polynomial Ring in x over Rational Field
+v y(1/2,) | (1/2, x) | Univariate Polynomial Ring in x over Rational Field
+v y(1.50000000000000,) | (1.50000000000000, x) | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+v y(a,) | (a, x) | Symbolic Ring
+m y(x=2) | [y 2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y.subs(x=2) | [y 2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y(y=2) | [2 x] | Univariate Polynomial Ring in x over Rational Field
+m y.subs(y=2) | [2 x] | Univariate Polynomial Ring in x over Rational Field
+m y(x=3, y=2) | [2 3] | Rational Field
+m y.subs(x=3, y=2) | [2 3] | Rational Field
+m y(x=1/2) | [  y 1/2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y.subs(x=1/2) | [  y 1/2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y(y=1/2) | [1/2   x] | Univariate Polynomial Ring in x over Rational Field
+m y.subs(y=1/2) | [1/2   x] | Univariate Polynomial Ring in x over Rational Field
+m y(x=a) | [y a] | Symbolic Ring
+m y.subs(x=a) | [y a] | Symbolic Ring
+m y(x=2, y=a) | [a 2] | Symbolic Ring
+m y.subs(x=2, y=a) | [a 2] | Symbolic Ring
+m y(x=y) | [y y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y.subs(x=y) | [y y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y(y=x) | [x x] | Univariate Polynomial Ring in x over Rational Field
+m y.subs(y=x) | [x x] | Univariate Polynomial Ring in x over Rational Field
+m y(x=a) | [y a] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y.subs(x=a) | [y a] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y(x=a, y=1) | [1 a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y.subs(x=a, y=1) | [1 a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y(q=1) | [y x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y.subs(q=1) | [y x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y(2,) | [2 x] | Univariate Polynomial Ring in x over Rational Field
+m y(1/2,) | [1/2   x] | Univariate Polynomial Ring in x over Rational Field
+m y(1.50000000000000,) | [1.50000000000000                x] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+m y(a,) | [a x] | Symbolic Ring
+q y(x=2) | [y 2]
+[2 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y.subs(x=2) | [y 2]
+[2 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y(y=2) | [2 x]
+[x 1] | Univariate Polynomial Ring in x over Rational Field
+q y.subs(y=2) | [2 x]
+[x 1] | Univariate Polynomial Ring in x over Rational Field
+q y(x=3, y=2) | [2 3]
+[3 1] | Rational Field
+q y.subs(x=3, y=2) | [2 3]
+[3 1] | Rational Field
+q y(x=1/2) | [  y 1/2]
+[1/2   1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y.subs(x=1/2) | [  y 1/2]
+[1/2   1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y(y=1/2) | [1/2   x]
+[  x   1] | Univariate Polynomial Ring in x over Rational Field
+q y.subs(y=1/2) | [1/2   x]
+[  x   1] | Univariate Polynomial Ring in x over Rational Field
+q y(x=a) | [y a]
+[a 1] | Symbolic Ring
+q y.subs(x=a) | [y a]
+[a 1] | Symbolic Ring
+q y(x=2, y=a) | [a 2]
+[2 1] | Symbolic Ring
+q y.subs(x=2, y=a) | [a 2]
+[2 1] | Symbolic Ring
+q y(x=y) | [y y]
+[y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y.subs(x=y) | [y y]
+[y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y(y=x) | [x x]
+[x 1] | Univariate Polynomial Ring in x over Rational Field
+q y.subs(y=x) | [x x]
+[x 1] | Univariate Polynomial Ring in x over Rational Field
+q y(x=a) | [y a]
+[a 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y.subs(x=a) | [y a]
+[a 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y(x=a, y=1) | [1 a]
+[a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y.subs(x=a, y=1) | [1 a]
+[a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y(q=1) | [y x]
+[x 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y.subs(q=1) | [y x]
+[x 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y(2,) | [2 x]
+[x 1] | Univariate Polynomial Ring in x over Rational Field
+q y(1/2,) | [1/2   x]
+[  x   1] | Univariate Polynomial Ring in x over Rational Field
+q y(1.50000000000000,) | [1.50000000000000                x]
+[               x 1.00000000000000] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+q y(a,) | [a x]
+[x 1] | Symbolic Ring
+v y, 0(x=2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(x=2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(y=2) | (2, 0) | Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(y=2) | (2, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(x=3, y=2) | (2, 0) | Rational Field
+v y, 0.subs(x=3, y=2) | (2, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(x=1/2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(x=1/2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(y=1/2) | (1/2, 0) | Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(y=1/2) | (1/2, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(x=a) | (y, 0) | Symbolic Ring
+v y, 0.subs(x=a) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(x=2, y=a) | (a, 0) | Symbolic Ring
+v y, 0.subs(x=2, y=a) | TypeError
+v y, 0(x=y) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(x=y) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(y=x) | (x, 0) | Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(y=x) | (x, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(x=a) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v y, 0.subs(x=a) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(x=a, y=1) | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v y, 0.subs(x=a, y=1) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(q=1) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0.subs(q=1) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y, 0(2,) | (2, 0) | Univariate Polynomial Ring in x over Rational Field
+v y, 0(1/2,) | (1/2, 0) | Univariate Polynomial Ring in x over Rational Field
+v y, 0(1.50000000000000,) | (1.50000000000000, 0) | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+v y, 0(a,) | (a, 0) | Symbolic Ring
+m y, 0(x=2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(x=2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0(y=2) | [2 0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(y=2) | [2 0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0(x=3, y=2) | [2 0] | Rational Field
+m y, 0.subs(x=3, y=2) | [2 0] | Rational Field
+m y, 0(x=1/2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(x=1/2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0(y=1/2) | [1/2   0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(y=1/2) | [1/2   0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0(x=a) | [y 0] | Symbolic Ring
+m y, 0.subs(x=a) | [y 0] | Symbolic Ring
+m y, 0(x=2, y=a) | [a 0] | Symbolic Ring
+m y, 0.subs(x=2, y=a) | [a 0] | Symbolic Ring
+m y, 0(x=y) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(x=y) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0(y=x) | [x 0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(y=x) | [x 0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0(x=a) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y, 0.subs(x=a) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y, 0(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y, 0.subs(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y, 0(q=1) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0.subs(q=1) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y, 0(2,) | [2 0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0(1/2,) | [1/2   0] | Univariate Polynomial Ring in x over Rational Field
+m y, 0(1.50000000000000,) | [1.50000000000000                0] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+m y, 0(a,) | [a 0] | Symbolic Ring
+q y, 0(x=2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(x=2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0(y=2) | [2 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(y=2) | [2 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0(x=3, y=2) | [2 0]
+[0 1] | Rational Field
+q y, 0.subs(x=3, y=2) | [2 0]
+[0 1] | Rational Field
+q y, 0(x=1/2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(x=1/2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0(y=1/2) | [1/2   0]
+[  0   1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(y=1/2) | [1/2   0]
+[  0   1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0(x=a) | [y 0]
+[0 1] | Symbolic Ring
+q y, 0.subs(x=a) | [y 0]
+[0 1] | Symbolic Ring
+q y, 0(x=2, y=a) | [a 0]
+[0 1] | Symbolic Ring
+q y, 0.subs(x=2, y=a) | [a 0]
+[0 1] | Symbolic Ring
+q y, 0(x=y) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(x=y) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0(y=x) | [x 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(y=x) | [x 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0(x=a) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y, 0.subs(x=a) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y, 0(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y, 0.subs(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y, 0(q=1) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0.subs(q=1) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y, 0(2,) | [2 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0(1/2,) | [1/2   0]
+[  0   1] | Univariate Polynomial Ring in x over Rational Field
+q y, 0(1.50000000000000,) | [1.50000000000000                0]
+[               0 1.00000000000000] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+q y, 0(a,) | [a 0]
+[0 1] | Symbolic Ring
+v xy(x=2) | (2*y + 1, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy.subs(x=2) | (2*y + 1, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(y=2) | (2*x + 1, x) | Univariate Polynomial Ring in x over Rational Field
+v xy.subs(y=2) | (2*x + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(x=3, y=2) | (7, 3) | Rational Field
+v xy.subs(x=3, y=2) | (7, 3) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(x=1/2) | (1/2*y + 1, 1/2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy.subs(x=1/2) | (1/2*y + 1, 1/2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(y=1/2) | (1/2*x + 1, x) | Univariate Polynomial Ring in x over Rational Field
+v xy.subs(y=1/2) | (1/2*x + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(x=a) | (a*y + 1, a) | Symbolic Ring
+v xy.subs(x=a) | TypeError
+v xy(x=2, y=a) | (2*a + 1, 2) | Symbolic Ring
+v xy.subs(x=2, y=a) | TypeError
+v xy(x=y) | (y^2 + 1, y) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy.subs(x=y) | (y^2 + 1, y) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(y=x) | (x^2 + 1, x) | Univariate Polynomial Ring in x over Rational Field
+v xy.subs(y=x) | (x^2 + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(x=a) | (a*y + 1, a) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v xy.subs(x=a) | TypeError
+v xy(x=a, y=1) | (a + 1, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v xy.subs(x=a, y=1) | TypeError
+v xy(q=1) | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy.subs(q=1) | (x*y + 1, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v xy(2,) | (2*x + 1, x) | Univariate Polynomial Ring in x over Rational Field
+v xy(1/2,) | (1/2*x + 1, x) | Univariate Polynomial Ring in x over Rational Field
+v xy(1.50000000000000,) | (1.50000000000000*x + 1.00000000000000, x) | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+v xy(a,) | (a*x + 1, x) | Symbolic Ring
+m xy(x=2) | [2*y + 1       2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy.subs(x=2) | [2*y + 1       2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy(y=2) | [2*x + 1       x] | Univariate Polynomial Ring in x over Rational Field
+m xy.subs(y=2) | [2*x + 1       x] | Univariate Polynomial Ring in x over Rational Field
+m xy(x=3, y=2) | [7 3] | Rational Field
+m xy.subs(x=3, y=2) | [7 3] | Rational Field
+m xy(x=1/2) | [1/2*y + 1       1/2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy.subs(x=1/2) | [1/2*y + 1       1/2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy(y=1/2) | [1/2*x + 1         x] | Univariate Polynomial Ring in x over Rational Field
+m xy.subs(y=1/2) | [1/2*x + 1         x] | Univariate Polynomial Ring in x over Rational Field
+m xy(x=a) | [a*y + 1       a] | Symbolic Ring
+m xy.subs(x=a) | [a*y + 1       a] | Symbolic Ring
+m xy(x=2, y=a) | [2*a + 1       2] | Symbolic Ring
+m xy.subs(x=2, y=a) | [2*a + 1       2] | Symbolic Ring
+m xy(x=y) | [y^2 + 1       y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy.subs(x=y) | [y^2 + 1       y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy(y=x) | [x^2 + 1       x] | Univariate Polynomial Ring in x over Rational Field
+m xy.subs(y=x) | [x^2 + 1       x] | Univariate Polynomial Ring in x over Rational Field
+m xy(x=a) | [a*y + 1       a] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m xy.subs(x=a) | [a*y + 1       a] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m xy(x=a, y=1) | [a + 1     a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m xy.subs(x=a, y=1) | [a + 1     a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m xy(q=1) | [x*y + 1       x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy.subs(q=1) | [x*y + 1       x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m xy(2,) | [2*x + 1       x] | Univariate Polynomial Ring in x over Rational Field
+m xy(1/2,) | [1/2*x + 1         x] | Univariate Polynomial Ring in x over Rational Field
+m xy(1.50000000000000,) | [1.50000000000000*x + 1.00000000000000                                     x] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+m xy(a,) | [a*x + 1       x] | Symbolic Ring
+q xy(x=2) | [2*y + 1       2]
+[      2       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy.subs(x=2) | [2*y + 1       2]
+[      2       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy(y=2) | [2*x + 1       x]
+[      x       1] | Univariate Polynomial Ring in x over Rational Field
+q xy.subs(y=2) | [2*x + 1       x]
+[      x       1] | Univariate Polynomial Ring in x over Rational Field
+q xy(x=3, y=2) | [7 3]
+[3 1] | Rational Field
+q xy.subs(x=3, y=2) | [7 3]
+[3 1] | Rational Field
+q xy(x=1/2) | [1/2*y + 1       1/2]
+[      1/2         1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy.subs(x=1/2) | [1/2*y + 1       1/2]
+[      1/2         1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy(y=1/2) | [1/2*x + 1         x]
+[        x         1] | Univariate Polynomial Ring in x over Rational Field
+q xy.subs(y=1/2) | [1/2*x + 1         x]
+[        x         1] | Univariate Polynomial Ring in x over Rational Field
+q xy(x=a) | [a*y + 1       a]
+[      a       1] | Symbolic Ring
+q xy.subs(x=a) | [a*y + 1       a]
+[      a       1] | Symbolic Ring
+q xy(x=2, y=a) | [2*a + 1       2]
+[      2       1] | Symbolic Ring
+q xy.subs(x=2, y=a) | [2*a + 1       2]
+[      2       1] | Symbolic Ring
+q xy(x=y) | [y^2 + 1       y]
+[      y       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy.subs(x=y) | [y^2 + 1       y]
+[      y       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy(y=x) | [x^2 + 1       x]
+[      x       1] | Univariate Polynomial Ring in x over Rational Field
+q xy.subs(y=x) | [x^2 + 1       x]
+[      x       1] | Univariate Polynomial Ring in x over Rational Field
+q xy(x=a) | [a*y + 1       a]
+[      a       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q xy.subs(x=a) | [a*y + 1       a]
+[      a       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q xy(x=a, y=1) | [a + 1     a]
+[    a     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q xy.subs(x=a, y=1) | [a + 1     a]
+[    a     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q xy(q=1) | [x*y + 1       x]
+[      x       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy.subs(q=1) | [x*y + 1       x]
+[      x       1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q xy(2,) | [2*x + 1       x]
+[      x       1] | Univariate Polynomial Ring in x over Rational Field
+q xy(1/2,) | [1/2*x + 1         x]
+[        x         1] | Univariate Polynomial Ring in x over Rational Field
+q xy(1.50000000000000,) | [1.50000000000000*x + 1.00000000000000                                     x]
+[                                    x                      1.00000000000000] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+q xy(a,) | [a*x + 1       x]
+[      x       1] | Symbolic Ring
+v y^0(x=2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(x=2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(y=2) | (1, 0) | Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(y=2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=3, y=2) | (1, 0) | Rational Field
+v y^0.subs(x=3, y=2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=1/2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(x=1/2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(y=1/2) | (1, 0) | Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(y=1/2) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=a) | (1, 0) | Symbolic Ring
+v y^0.subs(x=a) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=2, y=a) | (1, 0) | Symbolic Ring
+v y^0.subs(x=2, y=a) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=y) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(x=y) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(y=x) | (1, 0) | Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(y=x) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=a) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v y^0.subs(x=a) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(x=a, y=1) | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v y^0.subs(x=a, y=1) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(q=1) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0.subs(q=1) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v y^0(2,) | (1, 0) | Univariate Polynomial Ring in x over Rational Field
+v y^0(1/2,) | (1, 0) | Univariate Polynomial Ring in x over Rational Field
+v y^0(1.50000000000000,) | (1.00000000000000, 0) | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+v y^0(a,) | (1, 0) | Symbolic Ring
+m y^0(x=2) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(x=2) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0(y=2) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(y=2) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0(x=3, y=2) | [1 0] | Rational Field
+m y^0.subs(x=3, y=2) | [1 0] | Rational Field
+m y^0(x=1/2) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(x=1/2) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0(y=1/2) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(y=1/2) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0(x=a) | [1 0] | Symbolic Ring
+m y^0.subs(x=a) | [1 0] | Symbolic Ring
+m y^0(x=2, y=a) | [1 0] | Symbolic Ring
+m y^0.subs(x=2, y=a) | [1 0] | Symbolic Ring
+m y^0(x=y) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(x=y) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0(y=x) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(y=x) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0(x=a) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y^0.subs(x=a) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y^0(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y^0.subs(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m y^0(q=1) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0.subs(q=1) | [1 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m y^0(2,) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0(1/2,) | [1 0] | Univariate Polynomial Ring in x over Rational Field
+m y^0(1.50000000000000,) | [1.00000000000000                0] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+m y^0(a,) | [1 0] | Symbolic Ring
+q y^0(x=2) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(x=2) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0(y=2) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(y=2) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0(x=3, y=2) | [1 0]
+[0 1] | Rational Field
+q y^0.subs(x=3, y=2) | [1 0]
+[0 1] | Rational Field
+q y^0(x=1/2) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(x=1/2) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0(y=1/2) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(y=1/2) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0(x=a) | [1 0]
+[0 1] | Symbolic Ring
+q y^0.subs(x=a) | [1 0]
+[0 1] | Symbolic Ring
+q y^0(x=2, y=a) | [1 0]
+[0 1] | Symbolic Ring
+q y^0.subs(x=2, y=a) | [1 0]
+[0 1] | Symbolic Ring
+q y^0(x=y) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(x=y) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0(y=x) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(y=x) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0(x=a) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y^0.subs(x=a) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y^0(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y^0.subs(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q y^0(q=1) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0.subs(q=1) | [1 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q y^0(2,) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0(1/2,) | [1 0]
+[0 1] | Univariate Polynomial Ring in x over Rational Field
+q y^0(1.50000000000000,) | [1.00000000000000                0]
+[               0 1.00000000000000] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+q y^0(a,) | [1 0]
+[0 1] | Symbolic Ring
+v x/y(x=2) | (2/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(x=2) | (2/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(y=2) | (1/2*x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(y=2) | (1/2*x, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(x=3, y=2) | (3/2, 1) | Rational Field
+v x/y.subs(x=3, y=2) | (3/2, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(x=1/2) | (1/2/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(x=1/2) | (1/2/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(y=1/2) | (2*x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(y=1/2) | (2*x, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(x=a) | (a/y, 1) | Symbolic Ring
+v x/y.subs(x=a) | TypeError
+v x/y(x=2, y=a) | (2/a, 1) | Symbolic Ring
+v x/y.subs(x=2, y=a) | TypeError
+v x/y(x=y) | (1, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(x=y) | (1, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(y=x) | (1, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(y=x) | (1, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(x=a) | (a/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v x/y.subs(x=a) | TypeError
+v x/y(x=a, y=1) | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v x/y.subs(x=a, y=1) | TypeError
+v x/y(q=1) | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y.subs(q=1) | (x/y, 1) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v x/y(2,) | (1/2*x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x/y(1/2,) | (2*x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v x/y(a,) | (x/a, 1) | Symbolic Ring
+m x/y(x=2) | [2/y   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(x=2) | [2/y   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y(y=2) | [1/2*x     1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(y=2) | [1/2*x     1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y(x=3, y=2) | [3/2   1] | Rational Field
+m x/y.subs(x=3, y=2) | [3/2   1] | Rational Field
+m x/y(x=1/2) | [1/2/y     1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(x=1/2) | [1/2/y     1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y(y=1/2) | [2*x   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(y=1/2) | [2*x   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y(x=a) | [a/y   1] | Symbolic Ring
+m x/y.subs(x=a) | [a/y   1] | Symbolic Ring
+m x/y(x=2, y=a) | [2/a   1] | Symbolic Ring
+m x/y.subs(x=2, y=a) | [2/a   1] | Symbolic Ring
+m x/y(x=y) | [1 1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(x=y) | [1 1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y(y=x) | [1 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(y=x) | [1 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y(x=a) | [a/y   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x/y.subs(x=a) | [a/y   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x/y(x=a, y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x/y.subs(x=a, y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m x/y(q=1) | [x/y   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y.subs(q=1) | [x/y   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m x/y(2,) | [1/2*x     1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y(1/2,) | [2*x   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m x/y(a,) | [x/a   1] | Symbolic Ring
+q x/y(x=2) | [2/y   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(x=2) | [2/y   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y(y=2) | [1/2*x     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(y=2) | [1/2*x     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y(x=3, y=2) | [3/2   1]
+[  1   1] | Rational Field
+q x/y.subs(x=3, y=2) | [3/2   1]
+[  1   1] | Rational Field
+q x/y(x=1/2) | [1/2/y     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(x=1/2) | [1/2/y     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y(y=1/2) | [2*x   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(y=1/2) | [2*x   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y(x=a) | [a/y   1]
+[  1   1] | Symbolic Ring
+q x/y.subs(x=a) | [a/y   1]
+[  1   1] | Symbolic Ring
+q x/y(x=2, y=a) | [2/a   1]
+[  1   1] | Symbolic Ring
+q x/y.subs(x=2, y=a) | [2/a   1]
+[  1   1] | Symbolic Ring
+q x/y(x=y) | [1 1]
+[1 1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(x=y) | [1 1]
+[1 1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y(y=x) | [1 1]
+[1 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(y=x) | [1 1]
+[1 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y(x=a) | [a/y   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x/y.subs(x=a) | [a/y   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x/y(x=a, y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x/y.subs(x=a, y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q x/y(q=1) | [x/y   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y.subs(q=1) | [x/y   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q x/y(2,) | [1/2*x     1]
+[    1     1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y(1/2,) | [2*x   1]
+[  1   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q x/y(a,) | [x/a   1]
+[  1   1] | Symbolic Ring
+v 1/y(x=2) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(x=2) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(y=2) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(y=2) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(x=3, y=2) | (1/2, 0) | Rational Field
+v 1/y.subs(x=3, y=2) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(x=1/2) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(x=1/2) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(y=1/2) | (2, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(y=1/2) | (2, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(x=2, y=a) | (1/a, 0) | Symbolic Ring
+v 1/y.subs(x=2, y=a) | TypeError
+v 1/y(x=y) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(x=y) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(y=x) | (1/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(y=x) | (1/x, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(x=a) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v 1/y.subs(x=a) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(x=a, y=1) | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v 1/y.subs(x=a, y=1) | (1, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(q=1) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y.subs(q=1) | (1/y, 0) | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v 1/y(2,) | (1/2, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/y(1/2,) | (2, 0) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v 1/y(a,) | (1/a, 0) | Symbolic Ring
+m 1/y(x=2) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(x=2) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y(y=2) | [1/2   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(y=2) | [1/2   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y(x=3, y=2) | [1/2   0] | Rational Field
+m 1/y.subs(x=3, y=2) | [1/2   0] | Rational Field
+m 1/y(x=1/2) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(x=1/2) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y(y=1/2) | [2 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(y=1/2) | [2 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y(x=2, y=a) | [1/a   0] | Symbolic Ring
+m 1/y.subs(x=2, y=a) | [1/a   0] | Symbolic Ring
+m 1/y(x=y) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(x=y) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y(y=x) | [1/x   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(y=x) | [1/x   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y(x=a) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/y.subs(x=a) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/y(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/y.subs(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/y(q=1) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y.subs(q=1) | [1/y   0] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m 1/y(2,) | [1/2   0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y(1/2,) | [2 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+m 1/y(a,) | [1/a   0] | Symbolic Ring
+q 1/y(x=2) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(x=2) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y(y=2) | [1/2   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(y=2) | [1/2   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y(x=3, y=2) | [1/2   0]
+[  0   1] | Rational Field
+q 1/y.subs(x=3, y=2) | [1/2   0]
+[  0   1] | Rational Field
+q 1/y(x=1/2) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(x=1/2) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y(y=1/2) | [2 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(y=1/2) | [2 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y(x=2, y=a) | [1/a   0]
+[  0   1] | Symbolic Ring
+q 1/y.subs(x=2, y=a) | [1/a   0]
+[  0   1] | Symbolic Ring
+q 1/y(x=y) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(x=y) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y(y=x) | [1/x   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(y=x) | [1/x   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y(x=a) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/y.subs(x=a) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/y(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/y.subs(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/y(q=1) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y.subs(q=1) | [1/y   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q 1/y(2,) | [1/2   0]
+[  0   1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y(1/2,) | [2 0]
+[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q 1/y(a,) | [1/a   0]
+[  0   1] | Symbolic Ring
+v X(X=2) | (2, Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X.subs(X=2) | (2, Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=2, Y=3) | (2, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X.subs(X=2, Y=3) | (2, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=1/2, Y=3) | (1/2, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X.subs(X=1/2, Y=3) | (1/2, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=1.50000000000000) | (1.50000000000000, Y) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+v X.subs(X=1.50000000000000) | (3/2, Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=1.50000000000000, Y=2) | (1.50000000000000, 2.00000000000000) | Real Field with 53 bits of precision
+v X.subs(X=1.50000000000000, Y=2) | (3/2, 2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=a, Y=2) | (a, 2) | Symbolic Ring
+v X.subs(X=a, Y=2) | TypeError
+v X(X=Y) | (Y, Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X.subs(X=Y) | (Y, Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=X*Y, Y=3) | (X*Y, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X.subs(X=X*Y, Y=3) | (X*Y, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X(X=a, Y=1) | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v X.subs(X=a, Y=1) | TypeError
+v X(2, 3) | (2, 3) | Rational Field
+v X(1/2, 3) | (1/2, 3) | Rational Field
+v X(1.50000000000000, 2) | (1.50000000000000, 2.00000000000000) | Real Field with 53 bits of precision
+v X(a, 2) | (a, 2) | Symbolic Ring
+v X(Y, X) | (Y, X) | Multivariate Polynomial Ring in X, Y over Rational Field
+m X(X=2) | [2 Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X.subs(X=2) | [2 Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X(X=2, Y=3) | [2 3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X.subs(X=2, Y=3) | [2 3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X(X=1/2, Y=3) | [1/2   3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X.subs(X=1/2, Y=3) | [1/2   3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X(X=1.50000000000000) | [1.50000000000000                Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m X.subs(X=1.50000000000000) | [1.50000000000000                Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m X(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000] | Real Field with 53 bits of precision
+m X.subs(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000] | Real Field with 53 bits of precision
+m X(X=a, Y=2) | [a 2] | Symbolic Ring
+m X.subs(X=a, Y=2) | [a 2] | Symbolic Ring
+m X(X=Y) | [Y Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X.subs(X=Y) | [Y Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X(X=X*Y, Y=3) | [X*Y   3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X.subs(X=X*Y, Y=3) | [X*Y   3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X(X=a, Y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X.subs(X=a, Y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X(2, 3) | [2 3] | Rational Field
+m X(1/2, 3) | [1/2   3] | Rational Field
+m X(1.50000000000000, 2) | [1.50000000000000 2.00000000000000] | Real Field with 53 bits of precision
+m X(a, 2) | [a 2] | Symbolic Ring
+m X(Y, X) | [Y X] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X(X=2) | [2 Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X.subs(X=2) | [2 Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X(X=2, Y=3) | [2 3]
+[3 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X.subs(X=2, Y=3) | [2 3]
+[3 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X(X=1/2, Y=3) | [1/2   3]
+[  3   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X.subs(X=1/2, Y=3) | [1/2   3]
+[  3   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X(X=1.50000000000000) | [1.50000000000000                Y]
+[               Y 1.00000000000000] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q X.subs(X=1.50000000000000) | [1.50000000000000                Y]
+[               Y 1.00000000000000] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q X(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000]
+[2.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X.subs(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000]
+[2.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X(X=a, Y=2) | [a 2]
+[2 1] | Symbolic Ring
+q X.subs(X=a, Y=2) | [a 2]
+[2 1] | Symbolic Ring
+q X(X=Y) | [Y Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X.subs(X=Y) | [Y Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X(X=X*Y, Y=3) | [X*Y   3]
+[  3   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X.subs(X=X*Y, Y=3) | [X*Y   3]
+[  3   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X(X=a, Y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X.subs(X=a, Y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X(2, 3) | [2 3]
+[3 1] | Rational Field
+q X(1/2, 3) | [1/2   3]
+[  3   1] | Rational Field
+q X(1.50000000000000, 2) | [1.50000000000000 2.00000000000000]
+[2.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X(a, 2) | [a 2]
+[2 1] | Symbolic Ring
+q X(Y, X) | [Y X]
+[X 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=2) | (2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0.subs(X=2) | (2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=2, Y=3) | (2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0.subs(X=2, Y=3) | (2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=1/2, Y=3) | (1/2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0.subs(X=1/2, Y=3) | (1/2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=1.50000000000000) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X, 0.subs(X=1.50000000000000) | (3/2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=1.50000000000000, Y=2) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X, 0.subs(X=1.50000000000000, Y=2) | (3/2, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=a, Y=2) | (a, 0) | Symbolic Ring
+v X, 0.subs(X=a, Y=2) | TypeError
+v X, 0(X=Y) | (Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0.subs(X=Y) | (Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=X*Y, Y=3) | (X*Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0.subs(X=X*Y, Y=3) | (X*Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 0(X=a, Y=1) | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v X, 0.subs(X=a, Y=1) | TypeError
+v X, 0(2, 3) | (2, 0) | Rational Field
+v X, 0(1/2, 3) | (1/2, 0) | Rational Field
+v X, 0(1.50000000000000, 2) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X, 0(a, 2) | (a, 0) | Symbolic Ring
+v X, 0(Y, X) | (Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0(X=2) | [2 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0.subs(X=2) | [2 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0(X=2, Y=3) | [2 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0.subs(X=2, Y=3) | [2 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0(X=1/2, Y=3) | [1/2   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0.subs(X=1/2, Y=3) | [1/2   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X, 0.subs(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X, 0(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X, 0.subs(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X, 0(X=a, Y=2) | [a 0] | Symbolic Ring
+m X, 0.subs(X=a, Y=2) | [a 0] | Symbolic Ring
+m X, 0(X=Y) | [Y 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0.subs(X=Y) | [Y 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0(X=X*Y, Y=3) | [X*Y   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0.subs(X=X*Y, Y=3) | [X*Y   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 0(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X, 0.subs(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X, 0(2, 3) | [2 0] | Rational Field
+m X, 0(1/2, 3) | [1/2   0] | Rational Field
+m X, 0(1.50000000000000, 2) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X, 0(a, 2) | [a 0] | Symbolic Ring
+m X, 0(Y, X) | [Y 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0(X=2) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0.subs(X=2) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0(X=2, Y=3) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0.subs(X=2, Y=3) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0(X=1/2, Y=3) | [1/2   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0.subs(X=1/2, Y=3) | [1/2   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X, 0.subs(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X, 0(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X, 0.subs(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X, 0(X=a, Y=2) | [a 0]
+[0 1] | Symbolic Ring
+q X, 0.subs(X=a, Y=2) | [a 0]
+[0 1] | Symbolic Ring
+q X, 0(X=Y) | [Y 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0.subs(X=Y) | [Y 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0(X=X*Y, Y=3) | [X*Y   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0.subs(X=X*Y, Y=3) | [X*Y   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 0(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X, 0.subs(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X, 0(2, 3) | [2 0]
+[0 1] | Rational Field
+q X, 0(1/2, 3) | [1/2   0]
+[  0   1] | Rational Field
+q X, 0(1.50000000000000, 2) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X, 0(a, 2) | [a 0]
+[0 1] | Symbolic Ring
+q X, 0(Y, X) | [Y 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=2) | (2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1.subs(X=2) | (2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=2, Y=3) | (2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1.subs(X=2, Y=3) | (2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=1/2, Y=3) | (1/2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1.subs(X=1/2, Y=3) | (1/2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=1.50000000000000) | (1.50000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+v X, 1.subs(X=1.50000000000000) | (3/2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=1.50000000000000, Y=2) | (1.50000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+v X, 1.subs(X=1.50000000000000, Y=2) | (3/2, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=a, Y=2) | (a, 1) | Symbolic Ring
+v X, 1.subs(X=a, Y=2) | TypeError
+v X, 1(X=Y) | (Y, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1.subs(X=Y) | (Y, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=X*Y, Y=3) | (X*Y, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1.subs(X=X*Y, Y=3) | (X*Y, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X, 1(X=a, Y=1) | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v X, 1.subs(X=a, Y=1) | TypeError
+v X, 1(2, 3) | (2, 1) | Rational Field
+v X, 1(1/2, 3) | (1/2, 1) | Rational Field
+v X, 1(1.50000000000000, 2) | (1.50000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+v X, 1(a, 2) | (a, 1) | Symbolic Ring
+v X, 1(Y, X) | (Y, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1(X=2) | [2 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1.subs(X=2) | [2 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1(X=2, Y=3) | [2 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1.subs(X=2, Y=3) | [2 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1(X=1/2, Y=3) | [1/2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1.subs(X=1/2, Y=3) | [1/2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1(X=1.50000000000000) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m X, 1.subs(X=1.50000000000000) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m X, 1(X=1.50000000000000, Y=2) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m X, 1.subs(X=1.50000000000000, Y=2) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m X, 1(X=a, Y=2) | [a 1] | Symbolic Ring
+m X, 1.subs(X=a, Y=2) | [a 1] | Symbolic Ring
+m X, 1(X=Y) | [Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1.subs(X=Y) | [Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1(X=X*Y, Y=3) | [X*Y   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1.subs(X=X*Y, Y=3) | [X*Y   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X, 1(X=a, Y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X, 1.subs(X=a, Y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X, 1(2, 3) | [2 1] | Rational Field
+m X, 1(1/2, 3) | [1/2   1] | Rational Field
+m X, 1(1.50000000000000, 2) | [1.50000000000000 1.00000000000000] | Real Field with 53 bits of precision
+m X, 1(a, 2) | [a 1] | Symbolic Ring
+m X, 1(Y, X) | [Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1(X=2) | [2 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1.subs(X=2) | [2 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1(X=2, Y=3) | [2 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1.subs(X=2, Y=3) | [2 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1(X=1/2, Y=3) | [1/2   1]
+[  1   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1.subs(X=1/2, Y=3) | [1/2   1]
+[  1   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1(X=1.50000000000000) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X, 1.subs(X=1.50000000000000) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X, 1(X=1.50000000000000, Y=2) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X, 1.subs(X=1.50000000000000, Y=2) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X, 1(X=a, Y=2) | [a 1]
+[1 1] | Symbolic Ring
+q X, 1.subs(X=a, Y=2) | [a 1]
+[1 1] | Symbolic Ring
+q X, 1(X=Y) | [Y 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1.subs(X=Y) | [Y 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1(X=X*Y, Y=3) | [X*Y   1]
+[  1   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1.subs(X=X*Y, Y=3) | [X*Y   1]
+[  1   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X, 1(X=a, Y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X, 1.subs(X=a, Y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X, 1(2, 3) | [2 1]
+[1 1] | Rational Field
+q X, 1(1/2, 3) | [1/2   1]
+[  1   1] | Rational Field
+q X, 1(1.50000000000000, 2) | [1.50000000000000 1.00000000000000]
+[1.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q X, 1(a, 2) | [a 1]
+[1 1] | Symbolic Ring
+q X, 1(Y, X) | [Y 1]
+[1 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=2) | (Y + 2, 2*Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY.subs(X=2) | (Y + 2, 2*Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=2, Y=3) | (5, 6) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY.subs(X=2, Y=3) | (5, 6) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=1/2, Y=3) | (7/2, 3/2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY.subs(X=1/2, Y=3) | (7/2, 3/2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=1.50000000000000) | (Y + 1.50000000000000, 1.50000000000000*Y) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+v XY.subs(X=1.50000000000000) | (Y + 3/2, 3/2*Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=1.50000000000000, Y=2) | (3.50000000000000, 3.00000000000000) | Real Field with 53 bits of precision
+v XY.subs(X=1.50000000000000, Y=2) | (7/2, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=a, Y=2) | (a + 2, 2*a) | Symbolic Ring
+v XY.subs(X=a, Y=2) | TypeError
+v XY(X=Y) | (2*Y, Y^2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY.subs(X=Y) | (2*Y, Y^2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=X*Y, Y=3) | (X*Y + 3, 3*X*Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY.subs(X=X*Y, Y=3) | (X*Y + 3, 3*X*Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v XY(X=a, Y=1) | (a + 1, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v XY.subs(X=a, Y=1) | TypeError
+v XY(2, 3) | (5, 6) | Rational Field
+v XY(1/2, 3) | (7/2, 3/2) | Rational Field
+v XY(1.50000000000000, 2) | (3.50000000000000, 3.00000000000000) | Real Field with 53 bits of precision
+v XY(a, 2) | (a + 2, 2*a) | Symbolic Ring
+v XY(Y, X) | (X + Y, X*Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY(X=2) | [Y + 2   2*Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY.subs(X=2) | [Y + 2   2*Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY(X=2, Y=3) | [5 6] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY.subs(X=2, Y=3) | [5 6] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY(X=1/2, Y=3) | [7/2 3/2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY.subs(X=1/2, Y=3) | [7/2 3/2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY(X=1.50000000000000) | [Y + 1.50000000000000   1.50000000000000*Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m XY.subs(X=1.50000000000000) | [Y + 1.50000000000000   1.50000000000000*Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m XY(X=1.50000000000000, Y=2) | [3.50000000000000 3.00000000000000] | Real Field with 53 bits of precision
+m XY.subs(X=1.50000000000000, Y=2) | [3.50000000000000 3.00000000000000] | Real Field with 53 bits of precision
+m XY(X=a, Y=2) | [a + 2   2*a] | Symbolic Ring
+m XY.subs(X=a, Y=2) | [a + 2   2*a] | Symbolic Ring
+m XY(X=Y) | [2*Y Y^2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY.subs(X=Y) | [2*Y Y^2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY(X=X*Y, Y=3) | [X*Y + 3   3*X*Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY.subs(X=X*Y, Y=3) | [X*Y + 3   3*X*Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m XY(X=a, Y=1) | [a + 1     a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m XY.subs(X=a, Y=1) | [a + 1     a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m XY(2, 3) | [5 6] | Rational Field
+m XY(1/2, 3) | [7/2 3/2] | Rational Field
+m XY(1.50000000000000, 2) | [3.50000000000000 3.00000000000000] | Real Field with 53 bits of precision
+m XY(a, 2) | [a + 2   2*a] | Symbolic Ring
+m XY(Y, X) | [X + Y   X*Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY(X=2) | [Y + 2   2*Y]
+[  2*Y     1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY.subs(X=2) | [Y + 2   2*Y]
+[  2*Y     1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY(X=2, Y=3) | [5 6]
+[6 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY.subs(X=2, Y=3) | [5 6]
+[6 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY(X=1/2, Y=3) | [7/2 3/2]
+[3/2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY.subs(X=1/2, Y=3) | [7/2 3/2]
+[3/2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY(X=1.50000000000000) | [Y + 1.50000000000000   1.50000000000000*Y]
+[  1.50000000000000*Y     1.00000000000000] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q XY.subs(X=1.50000000000000) | [Y + 1.50000000000000   1.50000000000000*Y]
+[  1.50000000000000*Y     1.00000000000000] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q XY(X=1.50000000000000, Y=2) | [3.50000000000000 3.00000000000000]
+[3.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q XY.subs(X=1.50000000000000, Y=2) | [3.50000000000000 3.00000000000000]
+[3.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q XY(X=a, Y=2) | [a + 2   2*a]
+[  2*a     1] | Symbolic Ring
+q XY.subs(X=a, Y=2) | [a + 2   2*a]
+[  2*a     1] | Symbolic Ring
+q XY(X=Y) | [2*Y Y^2]
+[Y^2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY.subs(X=Y) | [2*Y Y^2]
+[Y^2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY(X=X*Y, Y=3) | [X*Y + 3   3*X*Y]
+[  3*X*Y       1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY.subs(X=X*Y, Y=3) | [X*Y + 3   3*X*Y]
+[  3*X*Y       1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q XY(X=a, Y=1) | [a + 1     a]
+[    a     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q XY.subs(X=a, Y=1) | [a + 1     a]
+[    a     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q XY(2, 3) | [5 6]
+[6 1] | Rational Field
+q XY(1/2, 3) | [7/2 3/2]
+[3/2   1] | Rational Field
+q XY(1.50000000000000, 2) | [3.50000000000000 3.00000000000000]
+[3.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q XY(a, 2) | [a + 2   2*a]
+[  2*a     1] | Symbolic Ring
+q XY(Y, X) | [X + Y   X*Y]
+[  X*Y     1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=2) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0.subs(X=2) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=2, Y=3) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0.subs(X=2, Y=3) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=1/2, Y=3) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0.subs(X=1/2, Y=3) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=1.50000000000000) | (1.00000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X^0.subs(X=1.50000000000000) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=1.50000000000000, Y=2) | (1.00000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X^0.subs(X=1.50000000000000, Y=2) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=a, Y=2) | (1, 0) | Symbolic Ring
+v X^0.subs(X=a, Y=2) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=Y) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0.subs(X=Y) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=X*Y, Y=3) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0.subs(X=X*Y, Y=3) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(X=a, Y=1) | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v X^0.subs(X=a, Y=1) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X^0(2, 3) | (1, 0) | Rational Field
+v X^0(1/2, 3) | (1, 0) | Rational Field
+v X^0(1.50000000000000, 2) | (1.00000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X^0(a, 2) | (1, 0) | Symbolic Ring
+v X^0(Y, X) | (1, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0(X=2) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0.subs(X=2) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0(X=2, Y=3) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0.subs(X=2, Y=3) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0(X=1/2, Y=3) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0.subs(X=1/2, Y=3) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0(X=1.50000000000000) | [ 1.00000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X^0.subs(X=1.50000000000000) | [ 1.00000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X^0(X=1.50000000000000, Y=2) | [ 1.00000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X^0.subs(X=1.50000000000000, Y=2) | [ 1.00000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X^0(X=a, Y=2) | [1 0] | Symbolic Ring
+m X^0.subs(X=a, Y=2) | [1 0] | Symbolic Ring
+m X^0(X=Y) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0.subs(X=Y) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0(X=X*Y, Y=3) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0.subs(X=X*Y, Y=3) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X^0(X=a, Y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X^0.subs(X=a, Y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X^0(2, 3) | [1 0] | Rational Field
+m X^0(1/2, 3) | [1 0] | Rational Field
+m X^0(1.50000000000000, 2) | [ 1.00000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X^0(a, 2) | [1 0] | Symbolic Ring
+m X^0(Y, X) | [1 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0(X=2) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0.subs(X=2) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0(X=2, Y=3) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0.subs(X=2, Y=3) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0(X=1/2, Y=3) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0.subs(X=1/2, Y=3) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0(X=1.50000000000000) | [ 1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X^0.subs(X=1.50000000000000) | [ 1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X^0(X=1.50000000000000, Y=2) | [ 1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X^0.subs(X=1.50000000000000, Y=2) | [ 1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X^0(X=a, Y=2) | [1 0]
+[0 1] | Symbolic Ring
+q X^0.subs(X=a, Y=2) | [1 0]
+[0 1] | Symbolic Ring
+q X^0(X=Y) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0.subs(X=Y) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0(X=X*Y, Y=3) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0.subs(X=X*Y, Y=3) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X^0(X=a, Y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X^0.subs(X=a, Y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X^0(2, 3) | [1 0]
+[0 1] | Rational Field
+q X^0(1/2, 3) | [1 0]
+[0 1] | Rational Field
+q X^0(1.50000000000000, 2) | [ 1.00000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X^0(a, 2) | [1 0]
+[0 1] | Symbolic Ring
+q X^0(Y, X) | [1 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=2) | (2/Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y.subs(X=2) | (2/Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=2, Y=3) | (2/3, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y.subs(X=2, Y=3) | (2/3, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=1/2, Y=3) | (1/6, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y.subs(X=1/2, Y=3) | (1/6, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=1.50000000000000) | (1.50000000000000/Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+v X/Y.subs(X=1.50000000000000) | (3/2/Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=1.50000000000000, Y=2) | (0.750000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X/Y.subs(X=1.50000000000000, Y=2) | (3/4, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=a, Y=2) | (1/2*a, 0) | Symbolic Ring
+v X/Y.subs(X=a, Y=2) | TypeError
+v X/Y(X=Y) | (1, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y.subs(X=Y) | (1, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=X*Y, Y=3) | (1/3*X*Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y.subs(X=X*Y, Y=3) | (1/3*X*Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v X/Y(X=a, Y=1) | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v X/Y.subs(X=a, Y=1) | TypeError
+v X/Y(2, 3) | (2/3, 0) | Rational Field
+v X/Y(1/2, 3) | (1/6, 0) | Rational Field
+v X/Y(1.50000000000000, 2) | (0.750000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v X/Y(a, 2) | (1/2*a, 0) | Symbolic Ring
+v X/Y(Y, X) | (Y/X, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y(X=2) | [2/Y   0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y.subs(X=2) | [2/Y   0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y(X=2, Y=3) | [2/3   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y.subs(X=2, Y=3) | [2/3   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y(X=1/2, Y=3) | [1/6   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y.subs(X=1/2, Y=3) | [1/6   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y(X=1.50000000000000) | [1.50000000000000/Y                  0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m X/Y.subs(X=1.50000000000000) | [1.50000000000000/Y                  0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m X/Y(X=1.50000000000000, Y=2) | [0.750000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X/Y.subs(X=1.50000000000000, Y=2) | [0.750000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X/Y(X=a, Y=2) | [1/2*a     0] | Symbolic Ring
+m X/Y.subs(X=a, Y=2) | [1/2*a     0] | Symbolic Ring
+m X/Y(X=Y) | [1 0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y.subs(X=Y) | [1 0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y(X=X*Y, Y=3) | [1/3*X*Y       0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y.subs(X=X*Y, Y=3) | [1/3*X*Y       0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m X/Y(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X/Y.subs(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m X/Y(2, 3) | [2/3   0] | Rational Field
+m X/Y(1/2, 3) | [1/6   0] | Rational Field
+m X/Y(1.50000000000000, 2) | [0.750000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m X/Y(a, 2) | [1/2*a     0] | Symbolic Ring
+m X/Y(Y, X) | [Y/X   0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y(X=2) | [2/Y   0]
+[  0   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y.subs(X=2) | [2/Y   0]
+[  0   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y(X=2, Y=3) | [2/3   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y.subs(X=2, Y=3) | [2/3   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y(X=1/2, Y=3) | [1/6   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y.subs(X=1/2, Y=3) | [1/6   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y(X=1.50000000000000) | [1.50000000000000/Y                  0]
+[                 0   1.00000000000000] | Fraction Field of Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q X/Y.subs(X=1.50000000000000) | [1.50000000000000/Y                  0]
+[                 0   1.00000000000000] | Fraction Field of Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q X/Y(X=1.50000000000000, Y=2) | [0.750000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X/Y.subs(X=1.50000000000000, Y=2) | [0.750000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X/Y(X=a, Y=2) | [1/2*a     0]
+[    0     1] | Symbolic Ring
+q X/Y.subs(X=a, Y=2) | [1/2*a     0]
+[    0     1] | Symbolic Ring
+q X/Y(X=Y) | [1 0]
+[0 1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y.subs(X=Y) | [1 0]
+[0 1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y(X=X*Y, Y=3) | [1/3*X*Y       0]
+[      0       1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y.subs(X=X*Y, Y=3) | [1/3*X*Y       0]
+[      0       1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q X/Y(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X/Y.subs(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q X/Y(2, 3) | [2/3   0]
+[  0   1] | Rational Field
+q X/Y(1/2, 3) | [1/6   0]
+[  0   1] | Rational Field
+q X/Y(1.50000000000000, 2) | [0.750000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q X/Y(a, 2) | [1/2*a     0]
+[    0     1] | Symbolic Ring
+q X/Y(Y, X) | [Y/X   0]
+[  0   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=2) | (1/2, 2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X.subs(X=2) | (1/2, 2) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=2, Y=3) | (1/2, 2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X.subs(X=2, Y=3) | (1/2, 2) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=1/2, Y=3) | (2, 1/2) | Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X.subs(X=1/2, Y=3) | (2, 1/2) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=1.50000000000000) | (0.666666666666667, 1.50000000000000) | Real Field with 53 bits of precision
+v 1/X.subs(X=1.50000000000000) | (2/3, 3/2) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=1.50000000000000, Y=2) | (0.666666666666667, 1.50000000000000) | Real Field with 53 bits of precision
+v 1/X.subs(X=1.50000000000000, Y=2) | (2/3, 3/2) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=a, Y=2) | (1/a, a) | Symbolic Ring
+v 1/X.subs(X=a, Y=2) | TypeError
+v 1/X(X=Y) | (1/Y, Y) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X.subs(X=Y) | (1/Y, Y) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=X*Y, Y=3) | (1/(X*Y), X*Y) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X.subs(X=X*Y, Y=3) | (1/(X*Y), X*Y) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v 1/X(X=a, Y=1) | (1/2*a, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v 1/X.subs(X=a, Y=1) | TypeError
+v 1/X(2, 3) | (1/2, 2) | Rational Field
+v 1/X(1/2, 3) | (2, 1/2) | Rational Field
+v 1/X(1.50000000000000, 2) | (0.666666666666667, 1.50000000000000) | Real Field with 53 bits of precision
+v 1/X(a, 2) | (1/a, a) | Symbolic Ring
+v 1/X(Y, X) | (1/Y, Y) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X(X=2) | [1/2   2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X.subs(X=2) | [1/2   2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X(X=2, Y=3) | [1/2   2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X.subs(X=2, Y=3) | [1/2   2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X(X=1/2, Y=3) | [  2 1/2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X.subs(X=1/2, Y=3) | [  2 1/2] | Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X(X=1.50000000000000) | [0.666666666666667  1.50000000000000] | Real Field with 53 bits of precision
+m 1/X.subs(X=1.50000000000000) | [0.666666666666667  1.50000000000000] | Real Field with 53 bits of precision
+m 1/X(X=1.50000000000000, Y=2) | [0.666666666666667  1.50000000000000] | Real Field with 53 bits of precision
+m 1/X.subs(X=1.50000000000000, Y=2) | [0.666666666666667  1.50000000000000] | Real Field with 53 bits of precision
+m 1/X(X=a, Y=2) | [1/a   a] | Symbolic Ring
+m 1/X.subs(X=a, Y=2) | [1/a   a] | Symbolic Ring
+m 1/X(X=Y) | [1/Y   Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X.subs(X=Y) | [1/Y   Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X(X=X*Y, Y=3) | [1/(X*Y)     X*Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X.subs(X=X*Y, Y=3) | [1/(X*Y)     X*Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m 1/X(X=a, Y=1) | [1/2*a     a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/X.subs(X=a, Y=1) | [1/2*a     a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m 1/X(2, 3) | [1/2   2] | Rational Field
+m 1/X(1/2, 3) | [  2 1/2] | Rational Field
+m 1/X(1.50000000000000, 2) | [0.666666666666667  1.50000000000000] | Real Field with 53 bits of precision
+m 1/X(a, 2) | [1/a   a] | Symbolic Ring
+m 1/X(Y, X) | [1/Y   Y] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X(X=2) | [1/2   2]
+[  2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X.subs(X=2) | [1/2   2]
+[  2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X(X=2, Y=3) | [1/2   2]
+[  2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X.subs(X=2, Y=3) | [1/2   2]
+[  2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X(X=1/2, Y=3) | [  2 1/2]
+[1/2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X.subs(X=1/2, Y=3) | [  2 1/2]
+[1/2   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X(X=1.50000000000000) | [0.666666666666667  1.50000000000000]
+[ 1.50000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/X.subs(X=1.50000000000000) | [0.666666666666667  1.50000000000000]
+[ 1.50000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/X(X=1.50000000000000, Y=2) | [0.666666666666667  1.50000000000000]
+[ 1.50000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/X.subs(X=1.50000000000000, Y=2) | [0.666666666666667  1.50000000000000]
+[ 1.50000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/X(X=a, Y=2) | [1/a   a]
+[  a   1] | Symbolic Ring
+q 1/X.subs(X=a, Y=2) | [1/a   a]
+[  a   1] | Symbolic Ring
+q 1/X(X=Y) | [1/Y   Y]
+[  Y   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X.subs(X=Y) | [1/Y   Y]
+[  Y   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X(X=X*Y, Y=3) | [1/(X*Y)     X*Y]
+[    X*Y       1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X.subs(X=X*Y, Y=3) | [1/(X*Y)     X*Y]
+[    X*Y       1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q 1/X(X=a, Y=1) | [1/2*a     a]
+[    a     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/X.subs(X=a, Y=1) | [1/2*a     a]
+[    a     1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q 1/X(2, 3) | [1/2   2]
+[  2   1] | Rational Field
+q 1/X(1/2, 3) | [  2 1/2]
+[1/2   1] | Rational Field
+q 1/X(1.50000000000000, 2) | [0.666666666666667  1.50000000000000]
+[ 1.50000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q 1/X(a, 2) | [1/a   a]
+[  a   1] | Symbolic Ring
+q 1/X(Y, X) | [1/Y   Y]
+[  Y   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v z(x=2) | (y, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z.subs(x=2) | (y, 2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z(y=2) | (2, x) | Univariate Polynomial Ring in x over Integer Ring
+v z.subs(y=2) | (2, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z(x=3, y=2) | (2, 3) | Integer Ring
+v z.subs(x=3, y=2) | (2, 3) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z(x=1/2) | (y, 1/2) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v z.subs(x=1/2) | TypeError
+v z(y=1/2) | (1/2, x) | Univariate Polynomial Ring in x over Rational Field
+v z.subs(y=1/2) | TypeError
+v z(x=a) | (y, a) | Symbolic Ring
+v z.subs(x=a) | TypeError
+v z(x=2, y=a) | (a, 2) | Symbolic Ring
+v z.subs(x=2, y=a) | TypeError
+v z(x=y) | (y, y) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v z.subs(x=y) | (y, y) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z(x=a) | (y, a) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v z.subs(x=a) | TypeError
+v z(x=a, y=1) | (1, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v z.subs(x=a, y=1) | TypeError
+v z(q=1) | (y, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z.subs(q=1) | (y, x) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z(2,) | (2, x) | Univariate Polynomial Ring in x over Integer Ring
+v z(1/2,) | (1/2, x) | Univariate Polynomial Ring in x over Rational Field
+v z(1.50000000000000,) | (1.50000000000000, x) | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+v z(a,) | (a, x) | Symbolic Ring
+m z(x=2) | [y 2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z.subs(x=2) | [y 2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z(y=2) | [2 x] | Univariate Polynomial Ring in x over Integer Ring
+m z.subs(y=2) | [2 x] | Univariate Polynomial Ring in x over Integer Ring
+m z(x=3, y=2) | [2 3] | Integer Ring
+m z.subs(x=3, y=2) | [2 3] | Integer Ring
+m z(x=1/2) | [  y 1/2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z.subs(x=1/2) | [  y 1/2] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z(y=1/2) | [1/2   x] | Univariate Polynomial Ring in x over Rational Field
+m z.subs(y=1/2) | [1/2   x] | Univariate Polynomial Ring in x over Rational Field
+m z(x=a) | [y a] | Symbolic Ring
+m z.subs(x=a) | [y a] | Symbolic Ring
+m z(x=2, y=a) | [a 2] | Symbolic Ring
+m z.subs(x=2, y=a) | [a 2] | Symbolic Ring
+m z(x=y) | [y y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z.subs(x=y) | [y y] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z(x=a) | [y a] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z.subs(x=a) | [y a] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z(x=a, y=1) | [1 a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z.subs(x=a, y=1) | [1 a] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z(q=1) | [y x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z.subs(q=1) | [y x] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z(2,) | [2 x] | Univariate Polynomial Ring in x over Integer Ring
+m z(1/2,) | [1/2   x] | Univariate Polynomial Ring in x over Rational Field
+m z(1.50000000000000,) | [1.50000000000000                x] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+m z(a,) | [a x] | Symbolic Ring
+q z(x=2) | [y 2]
+[2 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z.subs(x=2) | [y 2]
+[2 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z(y=2) | [2 x]
+[x 1] | Univariate Polynomial Ring in x over Integer Ring
+q z.subs(y=2) | [2 x]
+[x 1] | Univariate Polynomial Ring in x over Integer Ring
+q z(x=3, y=2) | [2 3]
+[3 1] | Integer Ring
+q z.subs(x=3, y=2) | [2 3]
+[3 1] | Integer Ring
+q z(x=1/2) | [  y 1/2]
+[1/2   1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z.subs(x=1/2) | [  y 1/2]
+[1/2   1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z(y=1/2) | [1/2   x]
+[  x   1] | Univariate Polynomial Ring in x over Rational Field
+q z.subs(y=1/2) | [1/2   x]
+[  x   1] | Univariate Polynomial Ring in x over Rational Field
+q z(x=a) | [y a]
+[a 1] | Symbolic Ring
+q z.subs(x=a) | [y a]
+[a 1] | Symbolic Ring
+q z(x=2, y=a) | [a 2]
+[2 1] | Symbolic Ring
+q z.subs(x=2, y=a) | [a 2]
+[2 1] | Symbolic Ring
+q z(x=y) | [y y]
+[y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z.subs(x=y) | [y y]
+[y 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z(x=a) | [y a]
+[a 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z.subs(x=a) | [y a]
+[a 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z(x=a, y=1) | [1 a]
+[a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z.subs(x=a, y=1) | [1 a]
+[a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z(q=1) | [y x]
+[x 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z.subs(q=1) | [y x]
+[x 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z(2,) | [2 x]
+[x 1] | Univariate Polynomial Ring in x over Integer Ring
+q z(1/2,) | [1/2   x]
+[  x   1] | Univariate Polynomial Ring in x over Rational Field
+q z(1.50000000000000,) | [1.50000000000000                x]
+[               x 1.00000000000000] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+q z(a,) | [a x]
+[x 1] | Symbolic Ring
+v z, 0(x=2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0.subs(x=2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(y=2) | (2, 0) | Univariate Polynomial Ring in x over Integer Ring
+v z, 0.subs(y=2) | (2, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(x=3, y=2) | (2, 0) | Integer Ring
+v z, 0.subs(x=3, y=2) | (2, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(x=1/2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v z, 0.subs(x=1/2) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(y=1/2) | (1/2, 0) | Univariate Polynomial Ring in x over Rational Field
+v z, 0.subs(y=1/2) | TypeError
+v z, 0(x=a) | (y, 0) | Symbolic Ring
+v z, 0.subs(x=a) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(x=2, y=a) | (a, 0) | Symbolic Ring
+v z, 0.subs(x=2, y=a) | TypeError
+v z, 0(x=y) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+v z, 0.subs(x=y) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(x=a) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v z, 0.subs(x=a) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(x=a, y=1) | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v z, 0.subs(x=a, y=1) | (1, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(q=1) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0.subs(q=1) | (y, 0) | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+v z, 0(2,) | (2, 0) | Univariate Polynomial Ring in x over Integer Ring
+v z, 0(1/2,) | (1/2, 0) | Univariate Polynomial Ring in x over Rational Field
+v z, 0(1.50000000000000,) | (1.50000000000000, 0) | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+v z, 0(a,) | (a, 0) | Symbolic Ring
+m z, 0(x=2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z, 0.subs(x=2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z, 0(y=2) | [2 0] | Univariate Polynomial Ring in x over Integer Ring
+m z, 0.subs(y=2) | [2 0] | Univariate Polynomial Ring in x over Integer Ring
+m z, 0(x=3, y=2) | [2 0] | Integer Ring
+m z, 0.subs(x=3, y=2) | [2 0] | Integer Ring
+m z, 0(x=1/2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z, 0.subs(x=1/2) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z, 0(y=1/2) | [1/2   0] | Univariate Polynomial Ring in x over Rational Field
+m z, 0.subs(y=1/2) | [1/2   0] | Univariate Polynomial Ring in x over Rational Field
+m z, 0(x=a) | [y 0] | Symbolic Ring
+m z, 0.subs(x=a) | [y 0] | Symbolic Ring
+m z, 0(x=2, y=a) | [a 0] | Symbolic Ring
+m z, 0.subs(x=2, y=a) | [a 0] | Symbolic Ring
+m z, 0(x=y) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z, 0.subs(x=y) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+m z, 0(x=a) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z, 0.subs(x=a) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z, 0(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z, 0.subs(x=a, y=1) | [1 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m z, 0(q=1) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z, 0.subs(q=1) | [y 0] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+m z, 0(2,) | [2 0] | Univariate Polynomial Ring in x over Integer Ring
+m z, 0(1/2,) | [1/2   0] | Univariate Polynomial Ring in x over Rational Field
+m z, 0(1.50000000000000,) | [1.50000000000000                0] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+m z, 0(a,) | [a 0] | Symbolic Ring
+q z, 0(x=2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z, 0.subs(x=2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z, 0(y=2) | [2 0]
+[0 1] | Univariate Polynomial Ring in x over Integer Ring
+q z, 0.subs(y=2) | [2 0]
+[0 1] | Univariate Polynomial Ring in x over Integer Ring
+q z, 0(x=3, y=2) | [2 0]
+[0 1] | Integer Ring
+q z, 0.subs(x=3, y=2) | [2 0]
+[0 1] | Integer Ring
+q z, 0(x=1/2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z, 0.subs(x=1/2) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z, 0(y=1/2) | [1/2   0]
+[  0   1] | Univariate Polynomial Ring in x over Rational Field
+q z, 0.subs(y=1/2) | [1/2   0]
+[  0   1] | Univariate Polynomial Ring in x over Rational Field
+q z, 0(x=a) | [y 0]
+[0 1] | Symbolic Ring
+q z, 0.subs(x=a) | [y 0]
+[0 1] | Symbolic Ring
+q z, 0(x=2, y=a) | [a 0]
+[0 1] | Symbolic Ring
+q z, 0.subs(x=2, y=a) | [a 0]
+[0 1] | Symbolic Ring
+q z, 0(x=y) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z, 0.subs(x=y) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+q z, 0(x=a) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z, 0.subs(x=a) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z, 0(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z, 0.subs(x=a, y=1) | [1 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q z, 0(q=1) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z, 0.subs(q=1) | [y 0]
+[0 1] | Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+q z, 0(2,) | [2 0]
+[0 1] | Univariate Polynomial Ring in x over Integer Ring
+q z, 0(1/2,) | [1/2   0]
+[  0   1] | Univariate Polynomial Ring in x over Rational Field
+q z, 0(1.50000000000000,) | [1.50000000000000                0]
+[               0 1.00000000000000] | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+q z, 0(a,) | [a 0]
+[0 1] | Symbolic Ring
+v ZX(X=2) | (2, Y) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX.subs(X=2) | (2, Y) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX(X=2, Y=3) | (2, 3) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX.subs(X=2, Y=3) | (2, 3) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX(X=1/2, Y=3) | (1/2, 3) | Rational Field
+v ZX.subs(X=1/2, Y=3) | TypeError
+v ZX(X=1.50000000000000) | (1.50000000000000, Y) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+v ZX.subs(X=1.50000000000000) | TypeError
+v ZX(X=1.50000000000000, Y=2) | (1.50000000000000, 2.00000000000000) | Real Field with 53 bits of precision
+v ZX.subs(X=1.50000000000000, Y=2) | TypeError
+v ZX(X=a, Y=2) | (a, 2) | Symbolic Ring
+v ZX.subs(X=a, Y=2) | TypeError
+v ZX(X=Y) | (Y, Y) | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX.subs(X=Y) | (Y, Y) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX(X=X*Y, Y=3) | (X*Y, 3) | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX.subs(X=X*Y, Y=3) | (X*Y, 3) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX(X=a, Y=1) | (a, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v ZX.subs(X=a, Y=1) | TypeError
+v ZX(2, 3) | (2, 3) | Integer Ring
+v ZX(1/2, 3) | (1/2, 3) | Rational Field
+v ZX(1.50000000000000, 2) | (1.50000000000000, 2.00000000000000) | Real Field with 53 bits of precision
+v ZX(a, 2) | (a, 2) | Symbolic Ring
+v ZX(Y, X) | (Y, X) | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX(X=2) | [2 Y] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX.subs(X=2) | [2 Y] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX(X=2, Y=3) | [2 3] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX.subs(X=2, Y=3) | [2 3] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX(X=1/2, Y=3) | [1/2   3] | Rational Field
+m ZX.subs(X=1/2, Y=3) | [1/2   3] | Rational Field
+m ZX(X=1.50000000000000) | [1.50000000000000                Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m ZX.subs(X=1.50000000000000) | [1.50000000000000                Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+m ZX(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000] | Real Field with 53 bits of precision
+m ZX.subs(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000] | Real Field with 53 bits of precision
+m ZX(X=a, Y=2) | [a 2] | Symbolic Ring
+m ZX.subs(X=a, Y=2) | [a 2] | Symbolic Ring
+m ZX(X=Y) | [Y Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX.subs(X=Y) | [Y Y] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX(X=X*Y, Y=3) | [X*Y   3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX.subs(X=X*Y, Y=3) | [X*Y   3] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX(X=a, Y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m ZX.subs(X=a, Y=1) | [a 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m ZX(2, 3) | [2 3] | Integer Ring
+m ZX(1/2, 3) | [1/2   3] | Rational Field
+m ZX(1.50000000000000, 2) | [1.50000000000000 2.00000000000000] | Real Field with 53 bits of precision
+m ZX(a, 2) | [a 2] | Symbolic Ring
+m ZX(Y, X) | [Y X] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX(X=2) | [2 Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX.subs(X=2) | [2 Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX(X=2, Y=3) | [2 3]
+[3 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX.subs(X=2, Y=3) | [2 3]
+[3 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX(X=1/2, Y=3) | [1/2   3]
+[  3   1] | Rational Field
+q ZX.subs(X=1/2, Y=3) | [1/2   3]
+[  3   1] | Rational Field
+q ZX(X=1.50000000000000) | [1.50000000000000                Y]
+[               Y 1.00000000000000] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q ZX.subs(X=1.50000000000000) | [1.50000000000000                Y]
+[               Y 1.00000000000000] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+q ZX(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000]
+[2.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q ZX.subs(X=1.50000000000000, Y=2) | [1.50000000000000 2.00000000000000]
+[2.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q ZX(X=a, Y=2) | [a 2]
+[2 1] | Symbolic Ring
+q ZX.subs(X=a, Y=2) | [a 2]
+[2 1] | Symbolic Ring
+q ZX(X=Y) | [Y Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX.subs(X=Y) | [Y Y]
+[Y 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX(X=X*Y, Y=3) | [X*Y   3]
+[  3   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX.subs(X=X*Y, Y=3) | [X*Y   3]
+[  3   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX(X=a, Y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q ZX.subs(X=a, Y=1) | [a 1]
+[1 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q ZX(2, 3) | [2 3]
+[3 1] | Integer Ring
+q ZX(1/2, 3) | [1/2   3]
+[  3   1] | Rational Field
+q ZX(1.50000000000000, 2) | [1.50000000000000 2.00000000000000]
+[2.00000000000000 1.00000000000000] | Real Field with 53 bits of precision
+q ZX(a, 2) | [a 2]
+[2 1] | Symbolic Ring
+q ZX(Y, X) | [Y X]
+[X 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX, 0(X=2) | (2, 0) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX, 0.subs(X=2) | (2, 0) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX, 0(X=2, Y=3) | (2, 0) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX, 0.subs(X=2, Y=3) | (2, 0) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX, 0(X=1/2, Y=3) | (1/2, 0) | Rational Field
+v ZX, 0.subs(X=1/2, Y=3) | TypeError
+v ZX, 0(X=1.50000000000000) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v ZX, 0.subs(X=1.50000000000000) | TypeError
+v ZX, 0(X=1.50000000000000, Y=2) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v ZX, 0.subs(X=1.50000000000000, Y=2) | TypeError
+v ZX, 0(X=a, Y=2) | (a, 0) | Symbolic Ring
+v ZX, 0.subs(X=a, Y=2) | TypeError
+v ZX, 0(X=Y) | (Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX, 0.subs(X=Y) | (Y, 0) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX, 0(X=X*Y, Y=3) | (X*Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX, 0.subs(X=X*Y, Y=3) | (X*Y, 0) | Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX, 0(X=a, Y=1) | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v ZX, 0.subs(X=a, Y=1) | TypeError
+v ZX, 0(2, 3) | (2, 0) | Integer Ring
+v ZX, 0(1/2, 3) | (1/2, 0) | Rational Field
+v ZX, 0(1.50000000000000, 2) | (1.50000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v ZX, 0(a, 2) | (a, 0) | Symbolic Ring
+v ZX, 0(Y, X) | (Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX, 0(X=2) | [2 0] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX, 0.subs(X=2) | [2 0] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX, 0(X=2, Y=3) | [2 0] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX, 0.subs(X=2, Y=3) | [2 0] | Multivariate Polynomial Ring in X, Y over Integer Ring
+m ZX, 0(X=1/2, Y=3) | [1/2   0] | Rational Field
+m ZX, 0.subs(X=1/2, Y=3) | [1/2   0] | Rational Field
+m ZX, 0(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m ZX, 0.subs(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m ZX, 0(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m ZX, 0.subs(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m ZX, 0(X=a, Y=2) | [a 0] | Symbolic Ring
+m ZX, 0.subs(X=a, Y=2) | [a 0] | Symbolic Ring
+m ZX, 0(X=Y) | [Y 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX, 0.subs(X=Y) | [Y 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX, 0(X=X*Y, Y=3) | [X*Y   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX, 0.subs(X=X*Y, Y=3) | [X*Y   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX, 0(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m ZX, 0.subs(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m ZX, 0(2, 3) | [2 0] | Integer Ring
+m ZX, 0(1/2, 3) | [1/2   0] | Rational Field
+m ZX, 0(1.50000000000000, 2) | [ 1.50000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m ZX, 0(a, 2) | [a 0] | Symbolic Ring
+m ZX, 0(Y, X) | [Y 0] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX, 0(X=2) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX, 0.subs(X=2) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX, 0(X=2, Y=3) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX, 0.subs(X=2, Y=3) | [2 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Integer Ring
+q ZX, 0(X=1/2, Y=3) | [1/2   0]
+[  0   1] | Rational Field
+q ZX, 0.subs(X=1/2, Y=3) | [1/2   0]
+[  0   1] | Rational Field
+q ZX, 0(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q ZX, 0.subs(X=1.50000000000000) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q ZX, 0(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q ZX, 0.subs(X=1.50000000000000, Y=2) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q ZX, 0(X=a, Y=2) | [a 0]
+[0 1] | Symbolic Ring
+q ZX, 0.subs(X=a, Y=2) | [a 0]
+[0 1] | Symbolic Ring
+q ZX, 0(X=Y) | [Y 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX, 0.subs(X=Y) | [Y 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX, 0(X=X*Y, Y=3) | [X*Y   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX, 0.subs(X=X*Y, Y=3) | [X*Y   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX, 0(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q ZX, 0.subs(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q ZX, 0(2, 3) | [2 0]
+[0 1] | Integer Ring
+q ZX, 0(1/2, 3) | [1/2   0]
+[  0   1] | Rational Field
+q ZX, 0(1.50000000000000, 2) | [ 1.50000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q ZX, 0(a, 2) | [a 0]
+[0 1] | Symbolic Ring
+q ZX, 0(Y, X) | [Y 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX/ZY(X=2) | (2/Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX/ZY.subs(X=2) | (2/Y, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX/ZY(X=2, Y=3) | (2/3, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX/ZY.subs(X=2, Y=3) | (2/3, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX/ZY(X=1/2, Y=3) | (1/6, 0) | Rational Field
+v ZX/ZY.subs(X=1/2, Y=3) | (1/6, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX/ZY(X=a, Y=2) | (1/2*a, 0) | Symbolic Ring
+v ZX/ZY.subs(X=a, Y=2) | TypeError
+v ZX/ZY(X=Y) | (1, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX/ZY.subs(X=Y) | (1, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX/ZY(X=X*Y, Y=3) | (1/3*X*Y, 0) | Multivariate Polynomial Ring in X, Y over Rational Field
+v ZX/ZY.subs(X=X*Y, Y=3) | (X*Y/3, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Integer Ring
+v ZX/ZY(X=a, Y=1) | (a, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v ZX/ZY.subs(X=a, Y=1) | TypeError
+v ZX/ZY(2, 3) | (2/3, 0) | Rational Field
+v ZX/ZY(1/2, 3) | (1/6, 0) | Rational Field
+v ZX/ZY(1.50000000000000, 2) | (0.750000000000000, 0.000000000000000) | Real Field with 53 bits of precision
+v ZX/ZY(a, 2) | (1/2*a, 0) | Symbolic Ring
+v ZX/ZY(Y, X) | (Y/X, 0) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY(X=2) | [2/Y   0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY.subs(X=2) | [2/Y   0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY(X=2, Y=3) | [2/3   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY.subs(X=2, Y=3) | [2/3   0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY(X=1/2, Y=3) | [1/6   0] | Rational Field
+m ZX/ZY.subs(X=1/2, Y=3) | [1/6   0] | Rational Field
+m ZX/ZY(X=a, Y=2) | [1/2*a     0] | Symbolic Ring
+m ZX/ZY.subs(X=a, Y=2) | [1/2*a     0] | Symbolic Ring
+m ZX/ZY(X=Y) | [1 0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY.subs(X=Y) | [1 0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY(X=X*Y, Y=3) | [1/3*X*Y       0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY.subs(X=X*Y, Y=3) | [1/3*X*Y       0] | Multivariate Polynomial Ring in X, Y over Rational Field
+m ZX/ZY(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m ZX/ZY.subs(X=a, Y=1) | [a 0] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+m ZX/ZY(2, 3) | [2/3   0] | Rational Field
+m ZX/ZY(1/2, 3) | [1/6   0] | Rational Field
+m ZX/ZY(1.50000000000000, 2) | [0.750000000000000 0.000000000000000] | Real Field with 53 bits of precision
+m ZX/ZY(a, 2) | [1/2*a     0] | Symbolic Ring
+m ZX/ZY(Y, X) | [Y/X   0] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY(X=2) | [2/Y   0]
+[  0   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY.subs(X=2) | [2/Y   0]
+[  0   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY(X=2, Y=3) | [2/3   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY.subs(X=2, Y=3) | [2/3   0]
+[  0   1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY(X=1/2, Y=3) | [1/6   0]
+[  0   1] | Rational Field
+q ZX/ZY.subs(X=1/2, Y=3) | [1/6   0]
+[  0   1] | Rational Field
+q ZX/ZY(X=a, Y=2) | [1/2*a     0]
+[    0     1] | Symbolic Ring
+q ZX/ZY.subs(X=a, Y=2) | [1/2*a     0]
+[    0     1] | Symbolic Ring
+q ZX/ZY(X=Y) | [1 0]
+[0 1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY.subs(X=Y) | [1 0]
+[0 1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY(X=X*Y, Y=3) | [1/3*X*Y       0]
+[      0       1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY.subs(X=X*Y, Y=3) | [1/3*X*Y       0]
+[      0       1] | Multivariate Polynomial Ring in X, Y over Rational Field
+q ZX/ZY(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q ZX/ZY.subs(X=a, Y=1) | [a 0]
+[0 1] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+q ZX/ZY(2, 3) | [2/3   0]
+[  0   1] | Rational Field
+q ZX/ZY(1/2, 3) | [1/6   0]
+[  0   1] | Rational Field
+q ZX/ZY(1.50000000000000, 2) | [0.750000000000000 0.000000000000000]
+[0.000000000000000  1.00000000000000] | Real Field with 53 bits of precision
+q ZX/ZY(a, 2) | [1/2*a     0]
+[    0     1] | Symbolic Ring
+q ZX/ZY(Y, X) | [Y/X   0]
+[  0   1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+v GX(X=2) | (Y + 2, 0) | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+v GX.subs(X=2) | (Y + 2, 0) | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+v GX(X=2, Y=3) | (0, 0) | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+v GX.subs(X=2, Y=3) | (0, 0) | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+v GX(2, 3) | (0, 0) | Finite Field of size 5
+m GX(X=2) | [Y + 2     0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+m GX.subs(X=2) | [Y + 2     0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+m GX(X=2, Y=3) | [0 0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+m GX.subs(X=2, Y=3) | [0 0] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+m GX(2, 3) | [0 0] | Finite Field of size 5
+q GX(X=2) | [Y + 2     0]
+[    0     1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+q GX.subs(X=2) | [Y + 2     0]
+[    0     1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+q GX(X=2, Y=3) | [0 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+q GX.subs(X=2, Y=3) | [0 0]
+[0 1] | Multivariate Polynomial Ring in X, Y over Finite Field of size 5
+q GX(2, 3) | [0 0]
+[0 1] | Finite Field of size 5
+t, 1 (x=y) | (t, 1) | Univariate Polynomial Ring in t over Symbolic Ring
+a*t (x=y) | [a*t] | Univariate Polynomial Ring in t over Symbolic Ring
+X, 1 (Y=1.5) | (X, 1) | Multivariate Polynomial Ring in X, Y over Rational Field
+X, 1 (Y=a) | [X 1] | Multivariate Polynomial Ring in X, Y over Rational Field
+X, 0 (Y=1.5) | (X, 0) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+0*X (X=2) | (0, 0) | Rational Field
+0*X (X=2, Y=3) | [0] | Rational Field
+1, 2 (X=1.5) | (1, 2) | Rational Field
+T/U (t, 2) | (t/2, 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+X/Y (x, 1) | (x, 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+X/Y (X=x, Y=2) | (1/2*x, 1) | Univariate Polynomial Ring in x over Rational Field
+(X + 1)/X (X=1.5) | (5/3, Y) | Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
+RR X (2) | (2.00000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+RR X, Y (2, 3) | (2.00000000000000, 3.00000000000000) | Real Field with 53 bits of precision
+1/y, 1/x Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+y, 1/x Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1/y, x Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/x, 1/y Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1/y == another | False
+1/y^2 == another | False
+1/y, 1/x == another | False
+x/y == another | False
+(x, y) == another | False
 (t, 2*t)/t | True True False False True True
 (t, 2*t)/t == Integer Ring [1, 2] | True
 (t, 2*t)/t == Integer Ring [0, 0] | False

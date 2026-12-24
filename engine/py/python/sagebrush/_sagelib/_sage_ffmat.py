@@ -998,6 +998,8 @@ def _meet_nested(R, S):
         ((x*y, x), Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field)
         sage: (v - v), vector([y, 1])/x, vector([y, 1]) == vector([QQ['y'].gen(), 1])
         ((0, 0), (1/x*y, 1/x), True)
+        sage: v = vector([1/y, 1])*(1/x); v.base_ring()
+        Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
     """
     if _sa().SR in (R, S):
         return _sa().SR
@@ -1018,7 +1020,8 @@ def _meet_nested(R, S):
     same = (_poly_ring(U) or type(U).__name__ == "_TowerRing") and U.variable_name() == y
     if y in names or type(U).__name__ == "_TowerRing" and not same:
         raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
-    base = _meet_ring(B, U.base_ring() if same else S)
+    # (the fractions of QQ['x']['y'] beside those of QQ['x'] stay fractions of QQ['x']['y'])
+    base = _meet_ring(B, U.base_ring() if same else S if N is R else U)
     if base is None:
         return None
     if N is R and (U is S or not same):

@@ -4,6 +4,26 @@
   "owner": "Sage kernel",
   "reason": "vectors over rings that don't meet have no cross product, as Sage; not a cap"
  },
+ "lib/_sage_matrix_poly.py :: _evaluated :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a number field beside a decimal value: each coefficient is taken by its own decimal value instead; nothing is refused here"
+ },
+ "lib/_sage_matrix_poly.py :: _fractions_of :: raise NotImplementedError(\"fractions over %r are not available in sagebrush yet\" % (Q,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "fractions of polynomials whose coefficients are themselves decimal polynomials (RR['x']['y']): that field is missing, not a cap"
+ },
+ "lib/_sage_matrix_poly.py :: _inner_values :: raise NotImplementedError(\"a polynomial for a symbol of the coefficients in %r is not available in sagebrush yet\" % (N,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a polynomial put for a symbol inside a coefficient of SR: Sage leaves the symbol as it is, so it is refused in words"
+ },
+ "lib/_sage_matrix_poly.py :: _inside :: except (TypeError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "whether values lie in a ring: a pair of rings that cannot meet does not hold them; nothing is refused here"
+ },
  "lib/_sage_matrix_poly.py :: _into :: raise NotImplementedError(\"an irrational element of %r in %r is not available in sagebrush yet\" % (C, P)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -33,10 +53,5 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Catches the refusal of a common ring that is not modelled and scales entry by entry, with the ring read off the result."
- },
- "lib/_sage_matrix_poly.py :: _values :: except NotImplementedError: #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an embedded number field at a decimal is evaluated coefficient by coefficient; any other pair is refused as before; not a cap"
  }
 }
