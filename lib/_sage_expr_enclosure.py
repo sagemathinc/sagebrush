@@ -27,7 +27,14 @@ def _around(a, c):
     return field(a), field(c)
 
 
-_KEPT = "kept"  # (the form of what depends on a power pi^RIF(0, 1): its approximation is the enclosure, as in Sage)
+_KEPT = "kept"  # (the approximation of what depends on a power pi^RIF(0, 1) is the enclosure, as in Sage)
+
+
+def _rounded(form):
+    """The value of an expression to more bits than a double has, to be rounded once: the engines' own doubles differ
+    in the last bit."""
+    from _sage_real import N
+    return N(form, 128)
 
 
 def _middle(v):
@@ -42,30 +49,321 @@ def _middle(v):
     return _expr(parts[0]) + _expr(parts[1]) * I
 
 
-def _power_form(a, c):
-    """Where Sage takes the approximation of the power a^c, for an irrational constant c: at the middle of a ball, and
-    at the middle of an interval's logarithm."""
-    if a._ball:
-        m = _middle(a)
-        return None if m is None else m ** c
-    if not a._complex and a._lo <= 0 <= a._hi:
+class _NoForm(Exception):
+    """The approximation is the exact middle of the enclosure."""
+
+
+class _Kept(Exception):
+    """The approximation is the enclosure."""
+
+
+def _number(op, a, b):
+    """a op b for numbers a and b: rational expressions, or atoms with an enclosure."""
+    if isinstance(a, _EnclosureExpression):
+        return _expr(a._combine(op, b, False))
+    if isinstance(b, _EnclosureExpression):
+        return _expr(b._combine(op, a, True))
+    return a._bin(op, b)
+
+
+def _text(x):
+    """The engine's text of a number, None for an enclosure."""
+    return None if isinstance(x, _EnclosureExpression) else x._s
+
+
+def _sign(x):
+    """1 or -1 for a number that is certainly positive or negative, else 0."""
+    if isinstance(x, _EnclosureExpression):
+        v = x._value
+        return 0 if v._complex else 1 if v._lo > 0 else -1 if v._hi < 0 else 0
+    q = _py_number(x._s)
+    return 0 if q is None else (q > 0) - (q < 0)
+
+
+class _Form:
+    """An expression with enclosures as Sage keeps it, which decides its approximation: every number in it is taken at
+    its middle, and a power of a constant with an enclosure as its exponent stays one.
+
+    A sum of terms (number, factors); a factor is (base, exponent), the exponent a _Form and the base one of these: the
+    engine's text of a constant, a number, a _Form, or a function's (name, _Form). As in Sage, numbers combine at once
+    (RIF(1, 2)*pi*RIF(3, 4) has the middle of the product), a number is multiplied into a sum, a positive number comes
+    out of a power, the powers of one base are one, and A^c is exp(log(A)*c) for an interval A and a constant c."""
+    __slots__ = ("terms", "key")
+
+    def __init__(self, terms):
+        self.terms = tuple((c, f) for c, f in terms if isinstance(c, _EnclosureExpression) or c._s != "n0/1;")
+        self.key = "[%s]" % "+".join(sorted("%s*%s" % (_key(c), _factors_key(f)) for c, f in self.terms))
+        if len(self.key) > 4000:
+            # (its text can double with each operation)
+            raise _NoForm
+
+    def number(self):
+        """The number this is, or None."""
+        if not self.terms:
+            return _expr(0)
+        (c, f), *rest = self.terms
+        return None if f or rest else c
+
+    def __reduce__(self):
+        return (_Form, (self.terms,))
+
+    def __add__(self, other):
+        terms = {}
+        for c, f in self.terms + other.terms:
+            k = _factors_key(f)
+            terms[k] = (_number("add", terms[k][0], c) if k in terms else c, f)
+        return _Form(terms.values())
+
+    def __mul__(self, other):
+        for a, b in ((self, other), (other, self)):
+            c = a.number()
+            if c is not None:
+                if _text(c) == "n1/1;":
+                    return b
+                return _Form([(_number("mul", x, c), f) for x, f in b.terms])
+        c, factors, again = _expr(1), {}, []
+        for x in (self, other):
+            if len(x.terms) == 1:
+                c, fs = _number("mul", c, x.terms[0][0]), x.terms[0][1]
+            else:
+                fs = ((x, _one()),)
+            for base, e in fs:
+                k = _key(base)
+                if k in factors:
+                    e = factors[k][1] + e
+                    again.append(k)
+                factors[k] = (base, e)
+        r = _Form([(c, tuple(v for k, v in factors.items() if k not in again))])
+        for k in dict.fromkeys(again):
+            # (pi^2 pi^-2, sqrt(2) sqrt(2) and e^A e^-A are numbers)
+            base, e = factors[k]
+            r = r * _raised(base, e)
+        if len(r.terms) == 1 and len(r.terms[0][1]) == 1:
+            c, ((base, e),) = r.terms[0]
+            if isinstance(base, _Form) and e.key == _one().key:
+                return _Form([(_number("mul", x, c), f) for x, f in base.terms])
+        return r
+
+    def value(self):
+        """The expression with every number at its middle; _Kept where a power stays an enclosure."""
+        total = _expr(0)
+        for c, factors in self.terms:
+            t = _center(c)
+            for base, e in factors:
+                x = _at(base)
+                n = e.number()
+                if isinstance(n, _EnclosureExpression):
+                    raise _Kept
+                y = e.value()
+                if x._s == "n0/1;" and (_py_number(y._s) or float(y)) > 0:
+                    t = _expr(0)
+                    break
+                w = _turned(y) if x._s == "ce" else None
+                t = t * (x ** y if w is None else w)
+            total = total + t
+        return total
+
+
+def _key(x):
+    """A text that tells the bases and numbers of forms apart."""
+    if isinstance(x, str):
+        return x
+    if isinstance(x, _Form):
+        return x.key
+    if isinstance(x, tuple):
+        return "%s(%s)" % (x[0], x[1].key)
+    if isinstance(x, _EnclosureExpression):
+        v = x._value
+        return "%s%s%s%s" % ("ball" if v._ball else "interval", v.parent()._prec, *[(p._lo, p._hi) for p in (v.real(), v.imag())])
+    return x._s
+
+
+def _factors_key(factors):
+    return "*".join(sorted("%s^%s" % (_key(b), e.key) for b, e in factors))
+
+
+def _constant(x):
+    return _Form([(x, ())])
+
+
+def _one():
+    return _constant(_expr(1))
+
+
+def _center(x):
+    if not isinstance(x, _EnclosureExpression):
+        return x
+    m = _middle(x._value)
+    if m is None:
+        raise _NoForm
+    return m
+
+
+def _at(base):
+    if isinstance(base, str):
+        return Expression(base)
+    if isinstance(base, _Form):
+        return base.value()
+    if isinstance(base, tuple):
+        return _apply(base[0], base[1].value())
+    return _center(base)
+
+
+def _turned(y):
+    """exp(z pi) for a complex number z by its angle, as exp(3/2 pi + I pi/2) has the real part 0, which no rounding
+    certifies. None for another y."""
+    op = y._op()
+    if op[0] != "mul" or len(op) != 3 or op[2] != "cp" or not op[1].startswith("z"):
         return None
-    if not a._complex and a._lo < 0:
-        from _sage_balls import ComplexIntervalField
-        a = ComplexIntervalField(a.parent()._prec)(a)
-        a = a.parent()(abs(a).log(), a.arg())
-    else:
-        a = a.log()
-    m = _middle(a)
-    return None if m is None else (m * c).exp()
+    from _sage_expr import I
+    z = Expression(op[1])
+    re, im = (_expr(p) * Expression(op[2]) for p in (z.real(), z.imag()))
+    return Expression("ce") ** re * (_apply("cos", im) + _apply("sin", im) * I)
 
 
-def _keeps(c):
-    """Whether the power c^a of the irrational constant c stays an enclosure: not that of e or a root."""
-    if c._s == "ce":
+def _apply(name, x):
+    return getattr(x, name)() if hasattr(x, name) else Expression(_call("fun", name, x._s)[0])
+
+
+def _based(base):
+    """The form of a factor's base."""
+    if isinstance(base, _Form):
+        return base
+    if isinstance(base, str) and _py_number(base) is not None:
+        base = Expression(base)
+    if isinstance(base, Expression):
+        return _constant(base)
+    return _factor(base, _one())
+
+
+def _factor(base, e):
+    return _Form([(_expr(1), ((base, e),))])
+
+
+def _form_of(x):
+    """The form of the expression x."""
+    if isinstance(x, _EnclosureConstant):
+        return x._structure()
+    if _py_number(x._s) is not None or x._s.startswith("z"):
+        return _constant(x)
+    op = x._op()
+    if op[0] in ("add", "mul"):
+        parts = [_form_of(Expression(t)) for t in op[1:]]
+        r = parts[0]
+        for p in parts[1:]:
+            r = r + p if op[0] == "add" else r * p
+        return r
+    if op[0] == "pow":
+        return _power(*[_form_of(Expression(t)) for t in op[1:]])
+    return _factor(x._s, _one())
+
+
+def _positive(base):
+    """Whether the powers of a factor's base are those of a positive number."""
+    if isinstance(base, _EnclosureExpression):
+        return _sign(base) > 0
+    if not isinstance(base, str):
         return False
-    op = c._op()
-    return op[0] != "pow" or _py_number(op[1]) is None
+    try:
+        return float(Expression(base)) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _power(a, e):
+    x, c = a.number(), e.number()
+    if x is not None:
+        if c is not None:
+            if isinstance(x, _EnclosureExpression) or isinstance(c, _EnclosureExpression):
+                return _constant(_number("pow", x, c))
+            r = x ** c
+            op = r._op()
+            return _factor(op[1], _constant(Expression(op[2]))) if op[0] == "pow" else _form_of(r)
+        if not isinstance(x, _EnclosureExpression):
+            return _factor(x._s, e)
+        v = x._value
+        if v._ball or not isinstance(x, _Bare):
+            return _factor(x, e)
+        if v._complex:
+            return _constant(_EnclosureExpression(_enclosure_power(v, v.parent()(e.value()))))
+        if not v._lo and v._hi > 0:
+            if _exp(e * _constant(x)).number() is None:
+                # (exp(-infinity) or exp(infinity), at the middle of the logarithm)
+                return _constant(_expr(0) if e.value() > 0 else infinity)
+        if v._lo <= 0 <= v._hi:
+            raise _NoForm
+        if v._lo < 0:
+            from _sage_balls import ComplexIntervalField
+            v = ComplexIntervalField(v.parent()._prec)(v)
+            v = v.parent()(abs(v).log(), v.arg())
+        else:
+            v = v.log()
+        return _exp(_constant(_EnclosureExpression(v)) * e)
+    if len(a.terms) == 1:
+        k, factors = a.terms[0]
+        whole = c is not None and not isinstance(c, _EnclosureExpression) and getattr(_py_number(c._s), "denominator", 0) == 1
+        if whole:
+            r = _constant(_number("pow", k, c))
+            for base, f in factors:
+                r = r * _raised(base, f * e)
+            return r
+        s = _sign(k)
+        if s and c is not None and _text(k) not in ("n1/1;", "n-1/1;"):
+            # (sqrt(2 pi) is sqrt(2) sqrt(pi), and (-2 pi)^(1/3) is 2^(1/3) (-pi)^(1/3))
+            return _power(_constant(k if s > 0 else -k), e) * _power(_Form([(_expr(s), factors)]), e)
+        if len(factors) == 1 and _text(k) == "n1/1;" and _positive(factors[0][0]) and (
+                factors[0][1].number() is not None or isinstance(factors[0][0], _EnclosureExpression)):
+            # (but exp(A sqrt(2))^sqrt(2) stays as it is)
+            base, f = factors[0]
+            return _raised(base, f * e)
+    elif c is not None and _text(c) == "n1/1;":
+        return a
+    return _factor(a, e)
+
+
+def _reciprocal(a):
+    x = a.number()
+    # (an interval's own reciprocal: its power -1 goes through the logarithm)
+    return _power(a, _constant(_expr(-1))) if x is None else _constant(_number("div", _expr(1), x))
+
+
+def _raised(base, e):
+    """The power e of a factor's base."""
+    if isinstance(base, str) and base == "ce":
+        return _exp(e)
+    b, n = _based(base), e.number()
+    if b.number() is not None:
+        return _power(b, e)
+    n = None if n is None else _text(n)
+    return _one() if n == "n0/1;" else b if n == "n1/1;" else _factor(base, e)
+
+
+def _exp(e):
+    n = e.number()
+    if isinstance(n, _EnclosureExpression):
+        return _constant(type(n)(n._value.exp()))
+    if n is not None and n._s == "n0/1;":
+        return _one()
+    if len(e.terms) == 1 and len(e.terms[0][1]) == 1:
+        # (exp(A log(2)) is 2^A)
+        c, ((base, f),) = e.terms[0]
+        if isinstance(base, str) and f.key == _one().key and isinstance(c, _EnclosureExpression):
+            op = Expression(base)._op()
+            if op[0] == "fun:log" and _py_number(op[1]) is not None:
+                return _constant(_number("pow", Expression(op[1]), c))
+    return _factor("ce", e)
+
+
+def _shape(f, *args):
+    """The form f gives for these forms, None where it has none."""
+    try:
+        return f(*args)
+    except (_NoForm, TypeError, ValueError, NotImplementedError, ZeroDivisionError, OverflowError):
+        return None
+
+
+_SHAPES = {"add": lambda a, b: a + b, "sub": lambda a, b: a + b * _constant(_expr(-1)), "mul": lambda a, b: a * b,
+           "div": lambda a, b: a * _reciprocal(b), "pow": _power}
 
 
 class _EnclosureConstant(_EnclosureAtom):
@@ -84,7 +382,17 @@ class _EnclosureConstant(_EnclosureAtom):
 
     def _approximation(self):
         """The expression without enclosures whose value approximates this one, _KEPT, or None (the exact middle)."""
-        return None
+        try:
+            f = self._structure()
+            return None if f.number() is not None and isinstance(f.number(), _EnclosureExpression) else f.value()
+        except _Kept:
+            return _KEPT
+        except (_NoForm, TypeError, ValueError, NotImplementedError, ZeroDivisionError, OverflowError):
+            return None
+
+    def _structure(self):
+        """The _Form; _NoForm for one with a variable, or too long."""
+        raise _NoForm
 
     def _number(self):
         """The enclosure, None where the engine holds the expression or it has a variable."""
@@ -95,14 +403,14 @@ class _EnclosureConstant(_EnclosureAtom):
         v = self._number()
         form = self._approximation()
         if form is not None and form is not _KEPT:
-            return float(form)
+            return float(_rounded(form))
         return Expression.__float__(self) if v is None else float(v)
 
     def __complex__(self):
         v = self._number()
         form = self._approximation()
         if form is not None and form is not _KEPT:
-            return complex(form)
+            return complex(_rounded(form))
         return Expression.__complex__(self) if v is None else complex(v)
 
     def n(self, prec=None, digits=None):
@@ -120,21 +428,27 @@ class _EnclosureConstant(_EnclosureAtom):
         v = self._number()
         if v is None:
             return None
+        if name == "sqrt" and not v._complex and not v._ball and v._hi < 0:
+            from _sage_balls import ComplexIntervalField
+            r = ComplexIntervalField(v.parent()._prec)(0, (-v).sqrt())
+            return self._formed(_EnclosureExpression(r), name)
         h = getattr(v, name, None)
         if h is None:
             raise NotImplementedError("%s of an enclosure has no certified value in sagebrush yet" % name)
-        return self._formed(_expr(h()), lambda form: getattr(form, name)() if hasattr(form, name) else Expression(_call("fun", name, form._s)[0]))
+        return self._formed(_expr(h()), name)
 
-    def _formed(self, r, f):
-        """The enclosure r of a function f of this one, approximated where this one is."""
-        form = self._approximation() or self._linear()
-        if form is None or not isinstance(r, _EnclosureExpression):
+    def _formed(self, r, name):
+        """The enclosure r of that function of this one, approximated where this one is."""
+        if not isinstance(r, _EnclosureExpression):
             return r
-        return _EnclosureExpression(r._value, form if form is _KEPT else f(form))
-
-    def _linear(self):
-        """The form of a sum, product or quotient with a constant, which only functions of it need."""
-        return None
+        def f():
+            a = self._structure()
+            if isinstance(a.number(), _EnclosureExpression):
+                return None
+            if name == "exp":
+                return _exp(a)
+            return _power(a, _constant(_expr(_Fraction(1, 2)))) if name == "sqrt" else _factor((name, a), _one())
+        return _EnclosureExpression(r._value, _shape(f))
 
     def __abs__(self):
         v = self._number()
@@ -146,7 +460,7 @@ class _EnclosureConstant(_EnclosureAtom):
             r = v if v._lo >= 0 else -v
         else:
             r = v.parent()(0, max(-v._lo, v._hi))
-        return self._formed(_EnclosureExpression(r), abs)
+        return self._formed(_EnclosureExpression(r), "abs")
 
     def exp(self):
         r = self._elementary("exp")
@@ -173,7 +487,7 @@ class _EnclosureExpression(_EnclosureConstant, Expression):
 
     def __init__(self, value, form=None):
         self._value = value
-        self._form = _KEPT if isinstance(form, str) else form
+        self._form = form
         self._repr = self._fast = self._h = None
 
     @property
@@ -187,10 +501,10 @@ class _EnclosureExpression(_EnclosureConstant, Expression):
         return "z%s%s" % (_to_s(x)[1:], _to_s(y)[1:])
 
     def __reduce__(self):
-        return (_EnclosureExpression, (self._value, self._form))
+        return (type(self), (self._value, self._form))
 
-    def _approximation(self):
-        return self._form
+    def _structure(self):
+        return self._form or _constant(self)
 
     def _kept(self):
         return self._value
@@ -212,37 +526,24 @@ class _EnclosureExpression(_EnclosureConstant, Expression):
         return bool(self._value)
 
     def __neg__(self):
-        return _EnclosureExpression(-self._value, self._form if self._form in (None, _KEPT) else -self._form)
+        return _EnclosureExpression(-self._value, self._form and _shape(_SHAPES["mul"], self._form, _constant(_expr(-1))))
 
     def _bin(self, op, other, rev=False):
         if isinstance(other, _EnclosureFormula):
             other = other._plain()
         r = self._combine(op, other, rev)
-        if isinstance(r, _Enclosure) and self._form is not None:
+        if not isinstance(other, Expression):
+            other = _expr(other)
+        if self._form is None and (other._form is None if isinstance(other, _EnclosureExpression) else other._s.startswith("z") or _py_number(other._s) is not None):
+            return r  # (two numbers)
+        if isinstance(r, _Enclosure) and not isinstance(self, _Bare):
             r = _EnclosureExpression(r)
         if not isinstance(r, _EnclosureExpression):
             return r
-        forms = self._form, other._form if isinstance(other, _EnclosureExpression) else None
-        x = other if isinstance(other, _EnclosureExpression) else self if isinstance(other, _Enclosure) else _expr(other)
-        irrational = op == "pow" and not isinstance(other, (_Enclosure, _EnclosureExpression)) and _py_number(x._s) is None and not x._s.startswith("z")
-        if irrational and rev and self._form is None and _keeps(x):
-            form = _KEPT
-        elif irrational and not rev:
-            # (an irrational exponent: at the middle of the base, whatever the exponent's value)
-            if forms[0] in (None, _KEPT):
-                form = _power_form(self._value, x) if not self._value._complex or self._value._ball else None
-            else:
-                form = forms[0] ** x
-        elif forms == (None, None):
-            return r
-        elif _KEPT in forms:
-            form = _KEPT
-        else:
-            def of(form, v):
-                return form if form is not None else _middle(v._value) if isinstance(v, _EnclosureExpression) else _middle(v) if isinstance(v, _Enclosure) else _expr(v)
-            a, b = of(forms[0], self), of(forms[1], other)
-            form = None if a is None or b is None else a._bin(op, b, rev)
-        return _EnclosureExpression(r._value, form)
+        a, b = (_shape(_form_of, x) for x in ((other, self) if rev else (self, other)))
+        # (e^RIF(1, 2) is RIF(1, 2).exp(), an interval of its own)
+        own = rev and isinstance(self, _Bare) and other._s == "ce"
+        return (_Bare if own else _EnclosureExpression)(r._value, None if a is None or b is None else _shape(_SHAPES[op], a, b))
 
     def _combine(self, op, other, rev):
         import operator
@@ -337,13 +638,14 @@ class _EnclosureExpression(_EnclosureConstant, Expression):
 
 
 def _enclosure_power(a, b):
-    """Integer powers in CIF and the ball fields, and the special
-    square in RIF. Other RIF exponents act on the logarithm."""
+    """Integer powers in CIF and the ball fields, those of a negative
+    interval, and the special square in RIF. Other RIF exponents act on
+    the logarithm."""
     if not b:
         return a.parent().one()
     if b.is_exact() and not b.imag():
         q = b.real()._lo
-        if not isinstance(q, float) and q.denominator == 1 and (q == 2 or a._ball or a._complex):
+        if not isinstance(q, float) and q.denominator == 1 and (q == 2 or a._ball or a._complex or a._hi < 0):
             if q < 0:
                 return (1 / a) ** int(-q)
             return a ** int(q)
@@ -359,7 +661,13 @@ def _enclosure_power(a, b):
             return a.parent()._nan()
         if a._lo < 0:
             return a.parent()(_m.nan)
-        return a.parent()(-_m.inf, _m.inf)
+        if b._complex or b.contains_zero() or b._hi == _m.inf or b._lo == -_m.inf:
+            return a.parent()(-_m.inf, _m.inf)
+        # (from the power of 0, which is 0 or infinite, to that of the upper end)
+        top = None if a._hi == _m.inf else (a.parent()(a._hi).log() * b).exp()
+        if b._lo > 0:
+            return a.parent()(0, _m.inf if top is None else top._hi)
+        return a.parent()(0 if top is None else top._lo, _m.inf)
     if not a._complex and a._ball and a._lo < 0:
         return a.parent()._nan()
     if not a.imag() and a.real()._lo >= 0:
@@ -368,6 +676,12 @@ def _enclosure_power(a, b):
         from _sage_balls import ComplexBallField, ComplexIntervalField
         a = (ComplexBallField if a._ball else ComplexIntervalField)(a.parent()._prec)(a)
     return (a.parent()(abs(a).log(), a.arg()) * b).exp()
+
+
+class _Bare(_EnclosureExpression):
+    """An interval or ball of its own beside an expression. Sage's RIF(1, 2)^sqrt(2) is exp(log(RIF(1, 2))*sqrt(2)),
+    while SR(RIF(1, 2))^sqrt(2) stays a power, with its base at its middle."""
+    __slots__ = ()
 
 
 class _EnclosureFormula(_EnclosureConstant, Expression):
@@ -387,32 +701,23 @@ class _EnclosureFormula(_EnclosureConstant, Expression):
         if _point(a) or self._symbol._names():
             return self
         a, b = _around(a, self._symbol)
-        return _EnclosureExpression(a)._bin(self._operation, _EnclosureExpression(b), self._reverse)._value
+        return _EnclosureExpression(a)._combine(self._operation, _EnclosureExpression(b), self._reverse)._value
 
     def _plain(self):
         """This term as an atom, or the engine's expression."""
         v = self._number()
-        return Expression(self._s) if v is None else _EnclosureExpression(v, self._approximation())
+        return Expression(self._s) if v is None else _EnclosureExpression(v, _shape(self._structure))
 
-    def _approximation(self):
-        a, x, form = self._atom._value, self._symbol, self._atom._form
-        if x._names():
-            return None
-        if form is not None and form is not _KEPT:
-            return form._bin(self._operation, x, self._reverse)
-        if self._operation != "pow":
-            return form
-        if self._reverse:
-            return _KEPT if _keeps(x) else None
-        return None if a._complex and not a._ball else _power_form(a, x)
-
-    def _linear(self):
-        m = None if self._symbol._names() else _middle(self._atom._value)
-        return None if m is None else m._bin(self._operation, self._symbol, self._reverse)
+    def _structure(self):
+        if self._symbol._names():
+            raise _NoForm
+        a, b = self._atom._structure(), _form_of(self._symbol)
+        return _SHAPES[self._operation](*((b, a) if self._reverse else (a, b)))
 
     def _kept(self):
         """The enclosure, of a point too."""
-        return _enclosure_power(*reversed(_around(self._atom._value, self._symbol)))
+        a, b = _around(self._atom._value, self._symbol)
+        return _EnclosureExpression(a)._combine(self._operation, _EnclosureExpression(b), self._reverse)._value
 
     def _bin(self, op, other, rev=False):
         if isinstance(other, _EnclosureFormula):
@@ -452,7 +757,7 @@ class _EnclosureFormula(_EnclosureConstant, Expression):
             return x + (" - " + s[1:] if s.startswith("-") else " + " + s)
         if op == "div" and rev:
             a, op = 1 / a, "mul"
-        if op == "pow" and not rev and not a._complex and not a._ball and a._lo > 0:
+        if op == "pow" and not rev and not a._complex and not a._ball and a._lo > 0 and isinstance(self._atom, _Bare):
             log_a = a.log()
             if not self._symbol.is_symbol():
                 # The SR exponential of a real term expands into its

@@ -1045,6 +1045,9 @@ class Expression:
             from _sage_expr_enclosure import _enclosure_power
             a, b = other._pair(self)
             return _enclosure_power(a, b) if rev else _enclosure_power(b, a)
+        if op == "pow" and isinstance(other, _Enclosure):
+            from _sage_expr_enclosure import _Bare
+            return _Bare(other)._bin(op, self, not rev)
         if isinstance(other, (_Enclosure, _EnclosureAtom)):
             return _expr(other)._bin(op, self, not rev)
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
