@@ -41,6 +41,15 @@ export function resolveIn(root: string, name: string, open: boolean): { path: st
   try { p = normPath(join(root, n)); } catch { return { refused: "path" }; }
   return insideOf(root, p);
 }
+/** A file the book is made with that isn't a chapter (its _config.yml, a file a chapter includes), in the book's folder,
+ * or the reason it isn't: D2 to D4 as for a chapter, any extension (it is only read, to count what it numbers). */
+export function resolvePart(root: string, name: string): { path: string } | { refused: string } {
+  const bad = badChapterName(name);
+  if (bad) return { refused: bad };
+  let p: string;
+  try { p = normPath(join(root, name)); } catch { return { refused: "path" }; }
+  return insideOf(root, p);
+}
 /** D4, the folder's containment, on a resolved path: its own interface (no name that passes D2 resolves outside). */
 export function insideOf(root: string, p: string): { path: string } | { refused: string } {
   return within(p, root) && p !== root ? { path: p } : { refused: "outside" };

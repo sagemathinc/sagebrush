@@ -49,6 +49,21 @@
   "owner": "NumPy shim",
   "reason": "String argmin and argmax compare values by Unicode code point. isMax selects the direction."
  },
+ "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
+ "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
  "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -254,20 +269,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d array viewed as one element, as NumPy's cumsum"
  },
- "src/runtime/numpy.ts :: cutArray :: else for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
- },
  "src/runtime/numpy.ts :: cutArray :: if (discovered && some(nested)) tooDeep(limit); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
  },
- "src/runtime/numpy.ts :: cutArray :: if (limit < OBJ_MAXDIMS && shape.length + f.ndim - 1 > limit) discovered ? tooDeep(limit) : cutArray(true); #0": {
+ "src/runtime/numpy.ts :: cutArray :: if (discovered) tooDeep(limit); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, past the target's or past NumPy's 64, refused or left whole as NumPy does"
  },
  "src/runtime/numpy.ts :: cutArray :: if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS; #0": {
   "class": "none",
@@ -284,10 +294,10 @@
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
  },
- "src/runtime/numpy.ts :: cutArray :: raise(T.NotImplementedError, \"this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)\"); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
+ "src/runtime/numpy.ts :: cutArray :: if (shape.length >= limit) { #1": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, past the target's or past NumPy's 64, refused or left whole as NumPy does"
  },
  "src/runtime/numpy.ts :: discover :: if (depth + s.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
@@ -390,11 +400,6 @@
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
  "src/runtime/numpy.ts :: makeDtype :: if (O.truth(copy) || metadata !== undefined) raise(T.NotImplementedError, \"dtype with copy=True or metadata is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
- },
- "src/runtime/numpy.ts :: makeDtype :: if (aligned) raise(T.NotImplementedError, \"dtype with align=True is not supported yet\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "A valid NumPy dtype or constructor option that Sagebrush cannot represent raises NotImplementedError."
@@ -523,21 +528,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a Python int past a double's range into a float or complex dtype, float()'s own OverflowError; Python's semantics, not a Sagebrush limit"
- },
- "src/runtime/numpy.ts :: plainOperand :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
- },
- "src/runtime/numpy.ts :: plainOperand :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: plainOperand :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
  },
  "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
