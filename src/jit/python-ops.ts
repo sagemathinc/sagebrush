@@ -10,7 +10,7 @@ import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./
 import { plain, refuse } from "./infer";
 import { type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
 
-type Resolution = { ty: Ty; op?: Op; imm?: unknown };
+export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
   const [a, index] = ts;
   if (a.k === "tuple") {
@@ -40,7 +40,7 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
 }
 
 const NS = jitSupport();
-type Kernel = (...xs: number[]) => number | boolean;
+export type Kernel = (...xs: number[]) => number | boolean;
 /**
  * A call into the runtime on boxed values. Compiled code tries `kernel` first, the same function on plain numbers. If
  * its result is not finite (with `normal`, or is zero or subnormal, where NumPy can warn) the boxed call answers:

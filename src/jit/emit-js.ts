@@ -142,10 +142,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   // call that returned a wide integer). Fall-through emits each suffix once.
   const offset = fn.blocks.length;
   const resume = (i: Inst) => 2 * offset + i.id;
-  const checked = (i: Inst) => ["add", "sub", "mul", "pow", "band", "bor", "bxor", "shl", "inv"].includes(i.op) &&
-    (keyOf(i) === "int:py" || (isU(i) && members(i).some(t => t.rep === "int")));
-  const external = (i: Inst) => (typeof i.imm === "bigint" || ["item", "callRuntime", "call"].includes(i.op)) &&
-    (keyOf(i) === "int:py" || (isU(i) && members(i).some(t => t.rep === "int")));
+  const holdsInt = (v: Value) => { const t = tyOf(v); return (t.k === "scalar" || t.k === "union") && members(v).some(m => m.rep === "int"); };
+  const checked = (i: Inst) => ["add", "sub", "mul", "pow", "band", "bor", "bxor", "shl", "inv"].includes(i.op) && holdsInt(i);
+  const external = (i: Inst) => (typeof i.imm === "bigint" || ["item", "callRuntime", "call"].includes(i.op)) && holdsInt(i);
   // (a * b + c) & m and % 2**k need only the low 32 bits of their integers, and those of a sum, product or shift up
   // are the same whatever is above them. The fast copy computes them in 32-bit arithmetic: no overflow, no BigInt. The
   // operations so replaced have no other use, and nothing between them can go on in the slow copy, which has them all.
@@ -163,7 +162,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   };
   const shift = (i: Inst) => { const n = fixed(i.args[1]); return n !== null && n >= 0 ? n : null; };
   if (exactInts) for (const b of order) b.insts.forEach((i, at) => {
-    if ((i.op !== "band" && i.op !== "mod") || !pyInt(i) || !i.args.every(pyInt)) return;
+    // (of a whole Rational too)
+    const whole = (v: Value) => (tyOf(v).k === "scalar" || isU(v)) && members(v).every(m => m.rep === "int");
+    if ((i.op !== "band" && i.op !== "mod") || !pyInt(i) || !i.args.every(whole)) return;
     const second = fixed(i.args[1]), first = i.op === "band" ? fixed(i.args[0]) : null;
     const m = i.op === "mod" ? (second !== null && second > 0 && Number.isInteger(Math.log2(second)) ? second - 1 : null) : second ?? first;
     if (m === null || m < 0 || m > 0xffffffff) return;
@@ -212,10 +213,14 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if ((a.some(isU) && !direct.union) || (isU(i) && i.op !== "call"))
           return refuse(`it calls a function with ${a.filter(isU).map(x => plain(tyOf(x))).join(" and ")}, and the type has to be one of them`);
         const xs = a.map(name).join(", ");
-        // (the wide copy's integers may be BigInts, which only the boxed call takes)
-        if (direct.kernel && !(slow && a.some(x => members(x).some(m => m.rep === "int")))) {
+        if (direct.kernel) {
+          // (the wide copy's integers may be BigInts, which only the boxed call takes)
+          const wide = slow ? a.filter(x => members(x).some(m => m.rep === "int")).map(x => `typeof ${name(x)} === "bigint"`) : [];
+          const skip = wide.length ? `${wide.join(" || ")} ? NaN : ` : "";
           const off = direct.normal ? `!(Math.abs(${v}) >= 2.2250738585072014e-308 && ${v} - ${v} === 0)` : `!(${v} - ${v} === 0)`;
-          return [`${v} = ${konst(direct.kernel)}(${a.map(num).join(", ")});`, `if (${off}) ${v} = ${konst(direct)}(c, ${xs});`];
+          // (a kernel's zero may be negative: an int's never is)
+          const zero = holdsInt(i) ? " + 0" : "";
+          return [`${v} = ${skip}${konst(direct.kernel)}(${a.map(num).join(", ")})${zero};`, `if (${off}) ${v} = ${konst(direct)}(c, ${xs});`];
         }
         const owned = i.op === "call" && a.length === 1 && plan.fused.get(a[0] as Inst)?.reuse;
         const target = i.imm === SELF ? fname + "$jit" : konst(i.imm);
@@ -229,9 +234,13 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       case "add": case "sub": case "mul": case "div": case "fdiv": case "mod": case "pow":
       case "band": case "bor": case "bxor": case "shl": case "shr": {
         const [x, y] = a;
-        const binary = (rk: string) => {
+        const whole = [x, y].every(v => members(v).every(m => m.rep !== "f64"));
+        const binary = (type: string) => {
+          // (a whole Rational is held as its numerator: +, -, * and ** as an int's)
+          const qq = type === "int:qq", rk = qq ? "int:py" : type;
           const bits = BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr";
           const l = num(x), r = num(y);
+          if (qq && (i.op === "div" || i.op === "fdiv")) return slow ? `H.exactWide(c, ${l}, ${r})` : `H.exact(${l}, ${r})`;
           if (rk === "int:py") {
             if (slow && ["add", "sub", "mul", "pow", "mod", "fdiv"].includes(i.op))
               return `H.wide(c, "${i.op}", ${l}, ${r})`;
@@ -239,7 +248,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
             if (exactInts && i.op === "shl") return `H.shiftUp(${l}, ${r})`;
             const op = ({ add: "+", sub: "-", mul: "*" } as Record<string, string>)[i.op];
             if (exactInts && op) return `(${l} ${op} ${r}) + 0`;
-            if (i.op === "pow") return `Math.pow(${l}, ${r}) + 0`;
+            // (written out, so that each place learns that its integers are small)
+            if (exactInts && i.op === "mod") return `(${l} >= 0 && ${r} > 0 ? ${l} % ${r} : H.imod(${l}, ${r}))`;
+            // (a square or a cube past 2^53 is still past it when rounded)
+            if (i.op === "pow") return y && [2, 3].includes((y as Inst).imm as number) && (y as Inst).op === "const" ? `${Array((y as Inst).imm).fill(l).join(" * ")} + 0` : `Math.pow(${l}, ${r}) + 0`;
           }
           const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
           if (slow && rk === "f64:py") {
@@ -253,7 +265,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           return f(l, r);
         };
         if (isU(x) || isU(y) || isU(i)) {
-          if (i.op === "pow" || i.op === "fdiv" || i.op === "mod" || BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr") refuse(`the operator ${SYMBOL[i.op]} is used on ${plain(tyOf(isU(x) ? x : y))}: the type has to be one of them`);
+          if (((i.op === "pow" || i.op === "fdiv" || i.op === "mod") && !whole) || BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr") refuse(`the operator ${SYMBOL[i.op]} is used on ${plain(tyOf(isU(x) ? x : y))}: the type has to be one of them`);
           const tbl = konst(table2(i, x, y));
           return byResult(i, `${tbl}[${tag(x)} + "|" + ${tag(y)}]`, binary);
         }
@@ -271,10 +283,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       }
       case "neg": case "abs": {
         const [x] = a;
-        const f = (rk: string) => slow && rk === "int:py"
+        const f = (type: string, rk = type === "int:qq" ? "int:py" : type) => slow && rk === "int:py"
           ? (i.op === "neg" ? `H.wide(c, "sub", 0, ${num(x)})` : `(${num(x)} < 0 ? -${num(x)} : ${num(x)})`)
           : (UNARY[i.op][rk] ?? refuse(`${i.op} giving ${rk}`))(num(x));
-        if (isU(x) || isU(i)) return byResult(i, `${konst(table1(i, x))}[${tag(x)}]`, f);
+        if (isU(x) || isU(i)) return byResult(i, `${konst(table1(i, x))}[${tag(x)}]`, rk => f(rk));
         return [`${v} = ${f(keyOf(i))};`];
       }
       case "inv":
@@ -460,7 +472,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...atLine(i.line, () => inst(i, b)));
         if (!slow && checked(i) && !lowBits.has(i) && !replaced.has(i)) {
-          const guard = isU(i) ? `${tag(i)} === "int:py" && ` : "";
+          const guard = isU(i) ? `${tag(i)}.startsWith("int:") && ` : "";
           const jump = exactInts ? `$b = ${resume(i)}; break fast;` : 'H.bail("int past 2**53");';
           lines.push(`if (${guard}Math.abs(${name(i)}) > ${SAFE_LIT}) { ${jump} }`);
         }
@@ -484,7 +496,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   }
   const params = fn.params.map(name);
   if (take) params.push("$owned");
-  const large = fn.params.filter(p => keyOf(p) === "int:py").map(p => `typeof ${name(p)} === "bigint"`).join(" || ");
+  const large = fn.params.filter(p => keyOf(p).startsWith("int:")).map(p => `typeof ${name(p)} === "bigint"`).join(" || ");
   const src = [
     `return function ${fname}$jit(c${params.map((p) => `, ${p}`).join("")}) {`,
     ...(decl.length ? [`let ${decl.join(", ")};`] : []),
