@@ -278,8 +278,9 @@ def _parse(fmt, text):
         if c is None:
             pat.append(_re.escape(n))
         elif (c == "y" and n == 4) or (c == "u" and n in (2, 4)):
-            # (y, the Gregorian year, is written with its sign before the common era)
-            pat.append("(-?\\d{4})" if c == "y" else "(\\d{4})")
+            # (written with its sign: y before the common era, u before year 0; past four digits all are read where
+            # no other field follows)
+            pat.append("(-?\\d{4%s})" % ("," if idx + 1 == len(toks) or toks[idx + 1][0] is None else ""))
             groups.append(("y", -n if c == "y" else n))
         elif c == "M" and n == 2 or c in "dHms" and n == 2:
             pat.append("(\\d{2})")
@@ -367,7 +368,7 @@ def _input_pattern(fmt, fraction):
             continue
         if c in "yu":
             f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
-                ("y1" if c == "y" and n == 1 else "y", ("-?" if end else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
+                ("y1" if c == "y" and n == 1 else "y", "-?" + ("\\d{%d,}" if end else "\\d{%d}") % n)
         elif c in "MdHhms" and n <= 2:
             # (one digit is enough where something else than a field follows)
             f, r = c, "\\d{1,2}" if end else "\\d{2}"
@@ -416,8 +417,8 @@ def _read_input(pattern, groups, text, pivot, today, gregorian=False):
         return None
     got = {f: g for f, g in zip(groups, m.groups()) if f and g is not None}
     if "y1" in got:
-        # (y alone: two digits are a year in the hundred years from the pivot, as with yy)
-        got["yy" if len(got["y1"]) == 2 else "y"] = got["y1"]
+        # (y alone: two digits without a sign are a year in the hundred years from the pivot, as with yy)
+        got["yy" if len(got["y1"]) == 2 and got["y1"].isdigit() else "y"] = got["y1"]
     if not {"y", "yy", "M", "Mname", "d", "D"} & set(got):
         y, mo, d = today
     else:

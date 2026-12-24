@@ -13934,7 +13934,7 @@ def _join_path(parts):
     parts taken out unless one starts or ends the path"""
     parts = [t for t in parts if t]
     out = "/".join(parts)
-    lead = _re.match(r"/*", parts[0]).group()[:2] if parts else ""
+    lead = _re.match(r"/*", parts[0]).group() if parts else ""
     names = [n for n in out.split("/") if n]
     kept = [n for k, n in enumerate(names) if n != "." or k == len(names) - 1 and not out.endswith("/") or k == 0 and not lead]
     return lead + "/".join(kept) + ("/" if out.endswith("/") and kept else "")
@@ -14193,8 +14193,10 @@ class _ByteFile:
                 break
             chars.append(c)
             if c == "\n":
-                self.eof = not self._more()
                 break
+        if chars and not self._more():
+            # (the look ahead comes after every read, one ended by the limit included)
+            self.eof = True
         return "".join(chars)
 
     def _more(self):
