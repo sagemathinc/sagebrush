@@ -7857,7 +7857,8 @@ def _cum(x, args, f, name):
         # (the cumulative functions' dim is one positive integer: no 'all', no vecdim)
         raise _err("%s: the dimension must be one positive integer." % name)
     cls = class_(x)
-    oc = "double" if cls in ("logical", "char") else cls
+    # (cummax and cummin keep a logical array logical: M has A's type, their pages say)
+    oc = "double" if cls == "char" or cls == "logical" and name not in ("cummax", "cummin") else cls
     A = _farr(x, name)
     if cls == "single":
         # (running sums and products of single accumulate in single, as sum and prod do)

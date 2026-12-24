@@ -551,6 +551,8 @@ def trapz_n(*args):
         raise _err("trapz: Sagebrush integrates arrays of at most 2 dimensions.")
     if dim is None:
         dim = _m._default_dim(d)
+    elif dim < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
     Y = _mat(y).astype(np.complex128 if _m._arr(y).dtype.kind == "c" else np.float64)
     if dim > 2:
         return _unmat(np.zeros(Y.shape))
@@ -617,65 +619,123 @@ def _trapz_single(A, x, n, ys, xs):
 
 @_bi("accumarray")
 def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=None):
+    """accumarray(ind, data, sz, fun, fillval, issparse), as its page describes: ind a column of positive integers, a
+    matrix with one output subscript in each row, or a cell array of index vectors, one for each dimension; data a
+    scalar or one value for each row; fun's results, one scalar (or one-element cell) for each group, give the
+    output its class; without fun the groups are summed"""
     if issparse is not None and _numel(issparse) == 1 and _m.cond(issparse):
         return _m._sp.from_full(accumarray_n(nargout, subs, vals, sz, func, fill))
-    S = _mat(subs)
-    if S.shape[0] == 1 and _numel(vals) != 1 and S.shape[1] == _numel(vals):
-        S = S.T
-    S = S.astype(np.int64)
-    V = vals
+    nv = _numel(vals)
+    if not _isnumlike(vals):
+        raise _err("accumarray: the data must be numeric, logical or char, not %s." % class_(vals))
+    if type(subs) is Cell:
+        cols = [_farr(c).reshape(-1) if _isnumlike(c) and _m._isvec(c) else None for c in subs.a]
+        if not cols or any(c is None or c.size != cols[0].size for c in cols):
+            raise _err("accumarray: a cell array of indices must hold numeric vectors of one length.")
+        S = np.array([c.tolist() for c in cols]).reshape((len(cols), cols[0].size)).T
+    else:
+        S = _mat(subs)
+        if S.shape[0] == 1 and nv != 1 and S.shape[1] == nv:
+            S = S.T
+    if S.size == 0:
+        S = np.zeros((0, max(S.shape[1], 1)))
+    # (as float64: 2^53 compared with a small integer class would overflow numpy's comparison)
+    F = S.real.astype(np.float64)
+    if S.dtype.kind == "c" and np.any(S.imag) or not np.all((F >= 1) & (F == np.floor(F)) & (F < 2.0 ** 53)):
+        raise _err("accumarray: the indices must be positive integers.")
+    S = F.astype(np.int64)
     n = S.shape[0]
     nd = S.shape[1]
+    if nv != 1 and nv != n:
+        raise _err("accumarray: the data must be a scalar or have one value for each of the %d indices, not %d values." % (n, nv))
+    need = [int(np.max(S[:, k])) for k in range(nd)] if n else [0] * nd
     if sz is not None and _numel(sz):
-        dims = [int(x) for x in _m._arr(sz).reshape(-1)]
+        z = _farr(sz).reshape(-1)
+        if z.dtype.kind == "c" or not np.all((z >= 0) & (z == np.floor(z)) & (z < 2.0 ** 53)):
+            raise _err("accumarray: the output size must be a vector of integers.")
+        dims = [int(x) for x in z]
+        dims += [1] * (max(nd, 2) - len(dims))
+        if any(a > b for a, b in zip(need, dims)):
+            raise _err("accumarray: the output size, %s, must be at least the largest indices, %s."
+                       % ("-by-".join(str(x) for x in dims), "-by-".join(str(x) for x in (need if nd > 1 else need + [1]))))
     else:
-        dims = [int(np.max(S[:, k])) for k in range(nd)] if n else [0] * nd
-    if nd == 1:
-        dims = [dims[0], 1]
-    # the groups: subscripts -> the values, in the order given
-    groups = {}
-    order = []
-    vflat = list(_m._arr(V).reshape(-1)) if _numel(V) != 1 else None
-    for i in range(n):
-        key = tuple(int(x) for x in S[i])
-        if key not in groups:
-            groups[key] = []
-            order.append(key)
-        groups[key].append(i)
+        dims = need if nd > 1 else [need[0], 1 if _numel(subs) or _dims(subs) != (0, 0) else 0]
+    while len(dims) > 2 and dims[-1] == 1:
+        dims.pop()
     total = _m._prod(dims)
-    use_cell = False
+    # each row's position in the output, in column order
+    at = np.zeros(n, dtype=np.int64)
+    step = 1
+    for k in range(nd):
+        at += (S[:, k] - 1) * step
+        step *= dims[k] if k < len(dims) else 1
+    V = _farr(vals).reshape(-1)
+    if func is None or _numel(func) == 0:
+        # (sum's own classes: single for single data, double for any other)
+        cls = "single" if class_(vals) == "single" else "double"
+        fillv = _accum_fill(fill, cls)
+        out = np.zeros(total, dtype=np.complex128 if V.dtype.kind == "c" else np.float64)
+        with np.errstate(over="ignore", invalid="ignore"):
+            np.add.at(out, at, V if nv != 1 else V[0])
+        if fillv != 0:
+            hit = np.zeros(total, dtype=bool)
+            hit[at] = True
+            out = np.where(hit, out, fillv)
+        return _finish(_m._canon(out.reshape(_m._stored(dims))), cls)
+    # the groups: positions -> the rows, in the order given
+    groups = {}
+    for i, p in enumerate(at.tolist()):
+        groups.setdefault(p, []).append(i)
     results = {}
-    cls = class_(V)
-    for key in order:
-        idx = groups[key]
-        if func is None or _numel(func) == 0:
-            if vflat is None:
-                r = _scalar(V) * len(idx)
-            else:
-                r = sum(float(vflat[i]) for i in idx)
-            results[key] = r
+    cls = None
+    for p, idx in groups.items():
+        # (the group's values as a column, in their order, in the data's class)
+        if nv != 1:
+            col = _m.index(vals, [np.array([float(i + 1) for i in idx]).reshape((1, len(idx)))])
         else:
-            # (the group's values as a column, in their order)
-            col = _m.index(V, [np.array([float(i + 1) for i in idx]).reshape((1, len(idx)))]) if vflat is not None else _m._filled((len(idx), 1), _scalar(V), "double")
-            if _m._isvec(col) and _dims(col)[0] == 1 and len(idx) > 1:
-                col = _m.transpose(col)
-            r = _m._call(func, [col])
-            if type(r) is Cell:
-                use_cell = True
-            results[key] = r
-    lin = lambda key: sum((key[k] - 1) * _m._prod(dims[:k]) for k in range(len(key))) if nd > 1 else key[0] - 1
-    if use_cell:
-        items = [np.zeros((0, 0)) for _ in range(total)]
-        for key, r in results.items():
-            items[lin(key)] = r.a[0] if type(r) is Cell and len(r.a) == 1 else r
-        return Cell(items, dims)
-    fillv = _scalar(fill) if fill is not None and _numel(fill) else 0.0
-    out = np.full(total, fillv)
-    for key, r in results.items():
-        out[lin(key)] = _scalar(r)
-    shaped = out.reshape(_m._stored(dims))
-    rcls = class_(next(iter(results.values()))) if results and func is not None and _numel(func) else ("double" if cls in ("logical", "char") else cls)
-    return _finish(_m._canon(shaped), rcls if rcls in _m._INTS or rcls in ("single", "double") else "double")
+            col = _m.index(vals, [np.ones((1, len(idx)))])
+        if len(idx) > 1 and _dims(col)[0] == 1:
+            col = _m.transpose(col)
+        r = _m._call(func, [col])
+        if _numel(r) != 1 or not (_isnumlike(r) or type(r) is Cell):
+            raise _err("accumarray: the function must return a numeric, logical or char scalar, or a scalar cell, for each group, "
+                       "not a %s of size %s." % (class_(r), "-by-".join(str(x) for x in _dims(r))))
+        if cls is None:
+            cls = class_(r)
+        elif class_(r) != cls:
+            raise _err("accumarray: the function returned a %s for one group and a %s for another: its results must have one class."
+                       % (cls, class_(r)))
+        results[p] = r
+    if cls == "cell":
+        if fill is not None and _numel(fill):
+            if type(fill) is not Cell or _numel(fill) != 1:
+                raise _err("accumarray: the fill value must be a scalar cell, as the function's results are.")
+            items = [_m.cp(fill.a[0]) for _ in range(total)]
+        else:
+            items = [np.zeros((0, 0)) for _ in range(total)]
+        for p, r in results.items():
+            items[p] = r.a[0]
+        return Cell(items, tuple(dims))
+    # (no groups at all: double)
+    cls = cls or "double"
+    vs = {p: _farr(r).reshape(-1)[0] for p, r in results.items()}
+    out = np.full(total, _accum_fill(fill, cls), dtype=np.complex128 if any(isinstance(v, np.complexfloating) for v in vs.values()) else None)
+    for p, v in vs.items():
+        out[p] = v
+    shaped = _m._canon(out.reshape(_m._stored(dims)))
+    return Char(shaped) if cls == "char" else _finish(shaped, cls)
+
+
+def _accum_fill(fill, cls):
+    """accumarray's fill value, 0 by default, checked against the output's class"""
+    if fill is None or not _numel(fill):
+        return 0.0
+    if _numel(fill) != 1 or not _isnumlike(fill):
+        raise _err("accumarray: the fill value must be a numeric, logical or char scalar.")
+    v = _farr(fill).reshape(-1)[0]
+    if cls not in ("double", "single") and v != v:
+        raise _err("accumarray: a NaN fill value needs double or single results, not %s." % cls)
+    return v
 
 
 def _keys_slopes(x, y):

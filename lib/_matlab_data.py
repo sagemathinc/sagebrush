@@ -681,10 +681,9 @@ def rmmissing_(nargout, A, *args):
             loc = val
     if not (_m._isnumlike(A) or _m.class_(A) in ("char", "string", "cell") or isinstance(A, _m.ValueObj)):
         raise _err("rmmissing: data of class %s is not supported in Sagebrush." % _m.class_(A))
-    if dim is not None:
-        # (a dimension past A's last is 1, as every one after it is: the first of them stands for all, so that a huge
-        # dim costs nothing)
-        dim = min(dim, len(_m._dims(A)))
+    if dim is not None and dim > 1:
+        # (rmmissing's page: dim is 1 or 2)
+        raise _err("rmmissing: the dimension must be 1 or 2.", "MATLAB:getdimarg:invalidDim")
     _missing_admit(A, "rmmissing", dim, fill=False, slices=True)
     miss = _missing_locations(A, loc)
     d = list(_m._dims(A))
@@ -963,7 +962,10 @@ def _quantiles(S, p):
     t = n * p + 0.5  # (the 1-based position)
     lo = np.clip(np.floor(t).astype(np.int64), 1, n - 1)
     f = np.clip(t - lo, 0.0, 1.0)
-    return S[lo - 1] + f * (S[lo] - S[lo - 1])
+    with np.errstate(invalid="ignore"):
+        q = S[lo - 1] + f * (S[lo] - S[lo - 1])
+    # (at a sorted value itself, that value: Inf - Inf, or 0 times an infinite step, would be NaN)
+    return np.where((f == 0.0) | (S[lo] == S[lo - 1]), S[lo - 1], np.where(f == 1.0, S[lo], q))
 
 
 def _quantile_impl(x, p, rest, scale, fname):
@@ -1041,9 +1043,10 @@ def _window(k):
 
 
 def _mov_args(args, fname, takes_w):
-    """(w, axis or None, omitnan, endpoints) from a moving statistic's options"""
+    """(w, axis or None, omitnan, endpoints) from a moving statistic's options; a NaN is left out by default in
+    movmax and movmin and kept in the others, as their pages say"""
     args = list(args)
-    w, axis, omit, ends, pairs = 0, None, False, "shrink", False
+    w, axis, omit, ends, pairs = 0, None, fname in ("movmax", "movmin"), "shrink", False
     if takes_w and args and not _istext(args[0]):
         if _m._numel(args[0]):
             w = _m._int_arg(args[0], "weight")
@@ -1054,11 +1057,11 @@ def _mov_args(args, fname, takes_w):
         a = args.pop(0)
         if _istext(a):
             s = _text(a).lower()
-            if s in ("includenan", "omitnan"):
+            if s in ("includenan", "omitnan", "includemissing", "omitmissing"):
                 if pairs:
                     raise _err("NaN condition must come before parameter name and value pairs.",
                                "MATLAB:movfun:nanFlagAfterPairs")
-                omit = s == "omitnan"
+                omit = s in ("omitnan", "omitmissing")
             elif s == "endpoints":
                 pairs = True
                 if not args:
@@ -1085,12 +1088,12 @@ def _moving(A, kb, kf, stat, w, omit, ends):
         return np.zeros((0, R), dtype=np.result_type(A.dtype, np.float64))
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
-        # (Endpoints "fill" or a value: the nonexisting elements are NaN or that value, as
-        # movmean's page says, so they take part in the statistic, its count and its
+        # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
+        # movmin) or that value, as the functions' pages say, so they take part in the statistic, its count and its
         # variance's denominator; with "omitnan" the filled NaNs are left out. Each
         # window's positions outside the data read as the value, so the work is the
         # same as 'shrink''s, L times the window, with no padded copy)
-        v = _math.nan if ends == "fill" else ends
+        v = {"max": -_math.inf, "min": _math.inf}.get(stat, _math.nan) if ends == "fill" else ends
         A = A.astype(np.result_type(A.dtype, np.float64, np.asarray(v).dtype))
     # (an offset of L or more reaches outside the data from every element: with 'shrink' it adds nothing, so the
     # window is cut at the data's length, the same result in time bounded by the data rather than the window; with a
