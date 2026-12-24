@@ -395,8 +395,14 @@ def _nf():
 
 
 def _sr_entry(x):
-    """x in SR when it is an element of a number field with an embedding, else x."""
-    nf = _sys.modules.get("_sage_nf")
+    """x in SR when it is an element of a number field with an embedding or a polynomial or fraction over inexact
+    numbers, else x."""
+    nf, kind = _sys.modules.get("_sage_nf"), type(x).__name__
+    if kind in ("PolynomialInexact", "FractionFieldElement") and _inexact_product(x.parent()):
+        try:
+            return _sa().SR(x) if kind == "PolynomialInexact" else _sa().SR(x._num) / _sa().SR(x._den)
+        except TypeError:
+            return x
     return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) and nf._nf_embedded(x._K) else x
 
 
@@ -879,12 +885,9 @@ def _vector_pushout(R, S):
     import _sage_matrix
     if _sage_matrix._product_ring(R) or _sage_matrix._product_ring(S):
         if R is _sa().SR or S is _sa().SR:
+            return _sa().SR if _inexact_product(R) or _inexact_product(S) else None
+        if _no_action(R, S) or _no_action(S, R):
             return None
-        if _sa().AA in (R, S):
-            # (no action of AA on polynomials over another field, though they have a sum; over inexact numbers there is one)
-            P = S if R is _sa().AA else R
-            if not (_inexact_product(P) or P.base_ring() is R or P.base_ring() is S):
-                return None
         try:
             return (R(1) + S(1)).parent()
         except TypeError:
@@ -938,6 +941,23 @@ def _vector_pushout(R, S):
 
 def _inexact_product(P):
     return type(P.ring() if type(P).__name__ == "_FractionField" else P).__name__ == "PolynomialRingInexact"
+
+
+def _no_action(P, C):
+    """Whether Sage has no sum or product of vectors over P, a ring made from polynomials, and over C because of AA:
+    their elements have one, but AA acts only where the coefficients are algebraic or inexact."""
+    import _sage_matrix as m
+    if not (m._poly_base(P) or m._product_ring(P)):
+        return False
+    base = lambda X: (X.ring() if type(X).__name__ == "_FractionField" else X).base_ring()
+    B, AA = base(P), _sa().AA
+    if m._poly_base(C) or m._product_ring(C):
+        if type(P).__name__ != "QuotientRing_" or type(C).__name__ == "QuotientRing_":
+            return False
+        C = base(C)
+    elif B is AA and C is _sa().QQbar:
+        return True
+    return C is AA and _ring_class(B) in ("ZZ", "QQ", "nf")
 
 
 def _no_symbols(R, S, n):
@@ -1353,9 +1373,10 @@ def _coerced_eq(x, y):
                    for u, v in zip(_entries(rows), _entries(b[2])))
     product = _sage_matrix._product_ring(R) or _sage_matrix._product_ring(b[1])
     if product and kind == "vector":
-        R, b = _meeting_ring(x), (kind, _meeting_ring(y), b[2], ncols)
+        x, y = _rebuilt(x), _rebuilt(y)
+        (kind, R, rows, ncols), b = _shape(x), _shape(y)
     if product and (R is _sa().SR or b[1] is _sa().SR):
-        return not _no_symbols(R, b[1], ncols) and all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
+        return not _no_symbols(R, b[1], ncols) and all(_symbolic_equal(_sr_entry(u), _sr_entry(v)) for u, v in zip(_entries(rows), _entries(b[2])))
     if not product and (_nf_ring(R) or _nf_ring(b[1])):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
@@ -1434,8 +1455,15 @@ def _vector_op(u, v, op):
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
     from _sage_matrix import _product_ring
-    R, S = _meeting_ring(u), _meeting_ring(v)
+    a, b = _rebuilt(u), _rebuilt(v)
+    R, S = _vec_base(a), _vec_base(b)
     product = _product_ring(R) or _product_ring(S)
+    try:
+        if a is not u or b is not v:
+            product or _vector_pushout(R, S)
+        u, v = a, b
+    except NotImplementedError:
+        R, S = _vec_base(u), _vec_base(v)  # (entry by entry, over SR)
     if not product and (_nf_ring(R) or _nf_ring(S)):
         u, v, r = _nf()._nf_vector_op(u, v, op)
         if r is not None:
@@ -1447,20 +1475,21 @@ def _vector_op(u, v, op):
         raise ArithmeticError("degrees (%d and %d) must be the same" % (n, m))
     if op in ("+", "-", "*") and n != m:
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, u.parent(), v.parent()))
-    if product and op in ("dot", "cross") and _sa().AA in (R, S):
-        # (the entries' own products: there Sage extends the coefficients to AA)
+    if op == "cross" and not (n == m and n in (3, 7)):
+        raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (n, m))
+    P = None
+    if op in ("dot", "cross") and product and _sa().SR not in (R, S):
+        # (the entries' own products, which have AA too)
         try:
             P = (R(1) * S(1)).parent()
         except TypeError:
-            P = None
-    else:
+            pass
+    elif op in ("dot", "cross") or not (_no_action(R, S) or _no_action(S, R)):
         P = _vector_pushout(R, S)
     if P is None:
         if op in ("dot", "cross"):
             raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (R, S))
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, u.parent(), v.parent()))
-    if op == "cross" and not (n == m and n in (3, 7)):
-        raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (n, m))
     if P is _sa().SR:
         # (a symbolic vector and one over a field of characteristic 0: the
         # entries meet in SR themselves, a number field's by its embedding)
@@ -1671,40 +1700,57 @@ def _entries_ring(v, some=False):
         return None
 
 
-def _meeting_ring(v):
-    """The base ring of v, by its entries when it was made from polynomials."""
-    R = _vec_base(v)
-    return _entries_ring(v, True) or R if R is _sa().SR and v._ring is None else R
+def _into(R, entries):
+    """These elements in R, a ring all of them have a coercion into."""
+    one = R(1)
+    return [a if _scalar_parent(a) is R else one * a for a in entries]
+
+
+def _rebuilt(v):
+    """v, over the ring where its entries meet and with its entries in it when it was made from them (vector([1, x]))."""
+    if type(v).__name__ != "Vector" or v._ring is not None:
+        return v
+    entries = list(list.__iter__(v))
+    R = _entries_ring(entries, True)
+    if R in (None, _sa().ZZ, _sa().QQ, _sa().SR):
+        return v
+    return _over_ring(R, _into(R, entries)) if _ring_class(R) is None else FFVector(R, _into(R, entries))
 
 
 def _scales_to_product(v, c):
     import _sage_matrix as m
-    return _scalar_parent(c) is not None if m._over_product(v) else type(v) is m.Vector and m._poly_base(_meeting_ring(v))
+    return _scalar_parent(c) is not None if m._over_product(v) else type(v) is m.Vector and m._poly_base(_vec_base(_rebuilt(v)))
 
 
 def _vectors_meet(u, v):
-    # (a symbolic vector's entries meet the other's one by one)
-    R, S, SR = _meeting_ring(u), _meeting_ring(v), _sa().SR
-    return R is not SR and S is not SR or _no_symbols(R, S, len(v))
+    # (over SR the entries meet one by one, but for quotient rings, which have none with it, and inexact numbers)
+    R, S, SR = _vec_base(_rebuilt(u)), _vec_base(_rebuilt(v)), _sa().SR
+    return R is not SR and S is not SR or _no_symbols(R, S, len(v)) or _inexact_product(R) or _inexact_product(S)
 
 
 def _negative(v):
-    return _over_ring(v._ring, [-a for a in v]) if v._ring is not None else _scale_over_ring(v, -1, True)
+    v = _rebuilt(v)
+    return _over_ring(v._ring, [-a for a in v])
 
 
 def _scale_over_ring(v, c, left):
     """v*c (c*v when left) for a vector v over such a ring and a scalar c: over the ring where the two meet, for no
     entries too."""
     try:
-        R = _meeting_ring(v)
-        if type(R).__name__ == "PolynomialRing_" and R.base_ring() is _sa().QQ and _characteristic(_scalar_parent(c)) > 0 and _scalar_parent(c).base_ring().is_field():
+        v, C = _rebuilt(v), _scalar_parent(c)
+        R = v.base_ring()
+        if type(R).__name__ == "PolynomialRing_" and R.base_ring() is _sa().QQ and _characteristic(C) > 0 and C.base_ring().is_field():
             # (a vector over QQ[x] goes over GF(q)[x], as one over QQ goes over GF(q))
             o = c._num if type(c).__name__ == "FractionFieldElement" else c._p if type(c).__name__ == "QuotientElement" else c
             K = o.parent().base_ring()
             R = K[R.variable_name()]
             v = _over_ring(R, [R([K(b) for b in a.list()]) for a in v])
-        one = R(1)
-        return _over_ring((c * one if left else one * c).parent(), [c * a if left else a * c for a in v])
+        one, SR = R(1), _sa().SR
+        # (a symbolic number and RR[x]: SR, but CC[x] for I; the fractions have no product with SR)
+        P = SR if C is SR and _inexact_product(R) and type(R).__name__ != "PolynomialRingInexact" else (c * one if left else one * c).parent()
+        if P is SR:
+            c, v = _sr_entry(c), [_sr_entry(a) for a in v]
+        return _over_ring(P, [c * a if left else a * c for a in v])
     except TypeError:
         P, Q = v.parent(), _sa().parent(c)
         raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((Q, P) if left else (P, Q)))
@@ -1717,32 +1763,24 @@ def _over_product(v):
 
 def _matrix_over_ring(v, M, left):
     """v*M (M*v when left) for such a vector and a matrix M."""
+    v, SR = _rebuilt(v), _sa().SR
     R, S = v.base_ring(), M.base_ring()
     n, m = (M.ncols(), M.nrows()) if left else (M.nrows(), M.ncols())
+    lines = [[] for _ in range(m)] if not n else M.rows() if left else M.columns()
+    if S is SR and _loose(M):
+        # (a matrix made from polynomials: by its entries, as the vector)
+        S = _entries_ring([x for r in M._rows for x in r], True) or S
+        lines = [_into(S, r) for r in lines] if S is not SR else lines
     try:
         if n != len(v) or _no_symbols(R, S, n):
             raise TypeError
-        ring = S if S is _sa().SR else (R(1) * S(1)).parent()
+        ring = SR if S is SR else (R(1) * S(1)).parent()
     except TypeError:
         P, Q = v.parent(), M.parent()
         raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((Q, P) if left else (P, Q)))
-    lines = [[] for _ in range(m)] if not n else M.rows() if left else M.columns()
+    if ring is SR:
+        v, lines = [_sr_entry(a) for a in v], [[_sr_entry(b) for b in r] for r in lines]
     return _over_ring(ring, [sum((a * b for a, b in zip(v, r)), ring(0)) for r in lines])
-
-
-def _vector_quotient(u, v):
-    """The c with u = c*v, for vectors over one ring of polynomials, as Sage."""
-    i = next((i for i, b in enumerate(v) if b), None)
-    if i is None:
-        raise ZeroDivisionError("division by zero")
-    if len(u) != len(v):
-        raise ArithmeticError("vector is not in free module")
-    if _vector_pushout(u.base_ring(), v.base_ring()) != v.base_ring():
-        raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (u.parent(), v.parent()))
-    c = u[i] / v[i]
-    if any(a * v[i] != u[i] * b for a, b in zip(u, v)):
-        raise ArithmeticError("vector is not in free module")
-    return c
 
 
 def _vector_times_polynomial(v, o, left):

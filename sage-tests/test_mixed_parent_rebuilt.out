@@ -16,9 +16,6 @@ c*s :: (x^2, 2*x^2) | Univariate Polynomial Ring in x over Finite Field of size 
 c*2 :: (2*x, 4*x) | Univariate Polynomial Ring in x over Finite Field of size 5
 c :: (x, 2*x) | Univariate Polynomial Ring in x over Finite Field of size 5
 c/s :: (1, 2) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
-w/w :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
-2*w/w :: 2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
-w/0 :: ZeroDivisionError
 + ZZ^2 :: (x + 1, 2*x + 2) | Univariate Polynomial Ring in x over Finite Field of size 5
 r+ ZZ^2 :: (x + 1, 2*x + 2) | Univariate Polynomial Ring in x over Finite Field of size 5
 - ZZ^2 :: (x + 4, 2*x + 3) | Univariate Polynomial Ring in x over Finite Field of size 5
@@ -269,9 +266,6 @@ c*s :: (1/x^2, 2/x^2) | Fraction Field of Univariate Polynomial Ring in x over F
 c*2 :: (2/x, 4/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
 c :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
 c/s :: (1, 2) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
-w/w :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
-2*w/w :: 2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
-w/0 :: ZeroDivisionError
 + ZZ^2 :: ((x + 1)/x, (2*x + 2)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
 r+ ZZ^2 :: ((x + 1)/x, (2*x + 2)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
 - ZZ^2 :: ((4*x + 1)/x, (3*x + 2)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
@@ -500,9 +494,6 @@ c*s :: (3, 1) | Univariate Quotient Polynomial Ring in e over Finite Field of si
 c*2 :: (2*e, 4*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
 c :: (e, 2*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
 c/s :: (1, 2) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
-w/w :: 1 | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
-2*w/w :: 2 | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
-w/0 :: ZeroDivisionError
 + ZZ^2 :: (e + 1, 2*e + 2) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
 r+ ZZ^2 :: (e + 1, 2*e + 2) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
 - ZZ^2 :: (e + 4, 2*e + 3) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
@@ -753,9 +744,6 @@ c*s :: (-1, -2) | Univariate Quotient Polynomial Ring in t over Rational Field w
 c*2 :: (2*t, 4*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
 c :: (t, 2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
 c/s :: (1, 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
-w/w :: 1 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
-2*w/w :: 2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
-w/0 :: ZeroDivisionError
 + ZZ^2 :: (t + 1, 2*t + 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
 r+ ZZ^2 :: (t + 1, 2*t + 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
 - ZZ^2 :: (t - 1, 2*t - 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
@@ -1186,9 +1174,6 @@ c*s :: (1.00000000000000/x^2, 2.00000000000000/x^2) | Fraction Field of Univaria
 c*2 :: (2.00000000000000/x, 4.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 c :: (1.00000000000000/x, 2.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 c/s :: (x/x, 2.00000000000000*x/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
-w/w :: x/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
-2*w/w :: 2.00000000000000*x/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
-w/0 :: ZeroDivisionError
 + ZZ^2 :: ((x + 1.00000000000000)/x, (2.00000000000000*x + 2.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 r+ ZZ^2 :: ((x + 1.00000000000000)/x, (2.00000000000000*x + 2.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 - ZZ^2 :: ((-x + 1.00000000000000)/x, (-2.00000000000000*x + 2.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
@@ -2549,3 +2534,787 @@ QQ[x]^2 * 1/F :: (1, 3) | Fraction Field of Univariate Polynomial Ring in x over
 QQ[x]^2 * e :: (3, 4) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
 QQ[x]^2 * b :: TypeError
 QQ[x]^2 * cF :: (c*x^2, 3*c*x^2) | Univariate Polynomial Ring in x over Finite Field in c of size 5^2
+# review lines
+p*a :: TypeError
+a*p :: TypeError
+p + a :: TypeError
+[1/x, 2/x]*a :: TypeError
+p.a :: 5*x | Univariate Polynomial Ring in x over Algebraic Real Field
+(x*v)*a :: TypeError
+p*ra :: TypeError
+p - ra :: TypeError
+[t, 1] + ra :: TypeError
+g + a :: (t + 1, 2*t + 2) | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+g - g == 0 :: True
+g*a :: 5*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+a*g :: 5*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+(T*v) + a :: (t + 1, 2*t + 2) | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+U*v + a :: (x + 1, 2*x + 2) | Univariate Polynomial Ring in x over Algebraic Field
+a - [1/U, 1] :: ((x - 1)/x, 1) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+b*e :: (e, 3) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e*b :: (e, 3) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+b/e :: (2*e, 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+b*F :: (x, x^2) | Univariate Polynomial Ring in x over Finite Field of size 5
+b/F :: (1/x, 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+[1/2, x]*F :: (3*x, x^2) | Univariate Polynomial Ring in x over Finite Field of size 5
+-[1, F] :: (4, 4*x) | Univariate Polynomial Ring in x over Finite Field of size 5
+[F, 4] + [F, 1] :: (2*x, 0) | Univariate Polynomial Ring in x over Finite Field of size 5
+[1, t]/2 :: (1/2, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+[1, 1/F]/2 :: (3, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+[1, x]/r :: (1.00000000000000/x, x/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w + z == s :: (True, True, True, True, True)
+ring of w + z :: (True, True)
+w - s :: (0, 0) | Symbolic Ring
+z - w :: (-1.00000000000000/x, -2.00000000000000/x) | Symbolic Ring
+w*z :: 0 | Symbolic Ring
+w*[y, 2] :: 1.00000000000000*y/x + 4.00000000000000/x | Symbolic Ring
+w*M :: (1.00000000000000/x, 1.00000000000000*y/x + 2.00000000000000/x) | Symbolic Ring
+M*w :: (2.00000000000000*y/x + 1.00000000000000/x, 2.00000000000000/x) | Symbolic Ring
+w*SR(2) :: (2.00000000000000/x, 4.00000000000000/x) | Symbolic Ring
+w*y :: (1.00000000000000*y/x, 2.00000000000000*y/x) | Symbolic Ring
+y*w :: (1.00000000000000*y/x, 2.00000000000000*y/x) | Symbolic Ring
+w/y :: (1.00000000000000/(x*y), 2.00000000000000/(x*y)) | Symbolic Ring
+[r, 1] + z :: (1.00000000000000*x, 1.00000000000000) | Symbolic Ring
+s/r :: (1.00000000000000/x^2, 2.00000000000000/x^2) | Symbolic Ring
+w*s :: 5.00000000000000/x^2 | Symbolic Ring
+wxw :: TypeError
+aa*M :: (1.414213562373095?*x + 1, x + 1) | Univariate Polynomial Ring in x over Algebraic Real Field
+X + RR :: [X + 1.50000000000000, 3.50000000000000]
+r*I :: (I*r, I) | Univariate Polynomial Ring in r over Complex Field with 53 bits of precision
+I*r :: (I*r, I) | Univariate Polynomial Ring in r over Complex Field with 53 bits of precision
+v*m :: (t^2 + 1, t + 1) | Univariate Polynomial Ring in t over Finite Field of size 5
+m*v :: (t^2 + 1, t + 1) | Univariate Polynomial Ring in t over Finite Field of size 5
+u*m :: (t + 1, (t^2 + 1)/t) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+u/2 :: (3/t, 3*t) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+u/(-1) :: (4/t, 4*t) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+u*M(QQ) :: ((3*t^2 + 1)/t, (4*t^2 + 2)/t) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+[q, 1]*M :: (2, q + 1) | Univariate Quotient Polynomial Ring in q over Rational Field with modulus x^2 - 2
+V + W :: [X + 1.50000000000000, 3.50000000000000]
+W + V :: [X + 1.50000000000000, 3.50000000000000]
+V - W :: [X - 1.50000000000000, -1.50000000000000]
+W - V :: [-X + 1.50000000000000, 1.50000000000000]
+V*W :: [1.50000000000000*X + 2.50000000000000]
+W*V :: [1.50000000000000*X + 2.50000000000000]
+V.W :: [1.50000000000000*X + 2.50000000000000]
+W.V :: [1.50000000000000*X + 2.50000000000000]
+# matrices made from such elements
+t [a, 1] v*M x :: (0, t + 1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] M*v x :: (0, t + 1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M3 x :: (-1/2, 1, 2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v/2 x :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M x :: (3/2*t, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] M*v x :: (3/2*t, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M3 x :: (t, t, -1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v/2 x :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M x :: (2*t - 1, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* M*v x :: (2*t - 1, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M3 x :: (t - 1, 2*t, t - 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v/2 x :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M t :: (0, t + 1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] M*v t :: (0, t + 1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M3 t :: (-1/2, 1, 2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v/2 t :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M t :: (3/2*t, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] M*v t :: (3/2*t, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M3 t :: (t, t, -1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v/2 t :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M t :: (2*t - 1, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* M*v t :: (2*t - 1, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M3 t :: (t - 1, 2*t, t - 2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v/2 t :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M h :: TypeError
+t [a, 1] M*v h :: TypeError
+t [a, 1] v*M3 h :: TypeError
+t [a, 1] v/2 h :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M h :: TypeError
+t [1/2, a] M*v h :: TypeError
+t [1/2, a] v*M3 h :: TypeError
+t [1/2, a] v/2 h :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M h :: TypeError
+t a* M*v h :: TypeError
+t a* v*M3 h :: TypeError
+t a* v/2 h :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M F :: TypeError
+t [a, 1] M*v F :: TypeError
+t [a, 1] v*M3 F :: TypeError
+t [a, 1] v/2 F :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M F :: TypeError
+t [1/2, a] M*v F :: TypeError
+t [1/2, a] v*M3 F :: TypeError
+t [1/2, a] v/2 F :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M F :: TypeError
+t a* M*v F :: TypeError
+t a* v*M3 F :: TypeError
+t a* v/2 F :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M 1/F :: TypeError
+t [a, 1] M*v 1/F :: TypeError
+t [a, 1] v*M3 1/F :: TypeError
+t [a, 1] v/2 1/F :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M 1/F :: TypeError
+t [1/2, a] M*v 1/F :: TypeError
+t [1/2, a] v*M3 1/F :: TypeError
+t [1/2, a] v/2 1/F :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M 1/F :: TypeError
+t a* M*v 1/F :: TypeError
+t a* v*M3 1/F :: TypeError
+t a* v/2 1/F :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M e :: TypeError
+t [a, 1] M*v e :: TypeError
+t [a, 1] v*M3 e :: TypeError
+t [a, 1] v/2 e :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M e :: TypeError
+t [1/2, a] M*v e :: TypeError
+t [1/2, a] v*M3 e :: TypeError
+t [1/2, a] v/2 e :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M e :: TypeError
+t a* M*v e :: TypeError
+t a* v*M3 e :: TypeError
+t a* v/2 e :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M 1/r :: TypeError
+t [a, 1] M*v 1/r :: TypeError
+t [a, 1] v*M3 1/r :: TypeError
+t [a, 1] v/2 1/r :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M 1/r :: TypeError
+t [1/2, a] M*v 1/r :: TypeError
+t [1/2, a] v*M3 1/r :: TypeError
+t [1/2, a] v/2 1/r :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M 1/r :: TypeError
+t a* M*v 1/r :: TypeError
+t a* v*M3 1/r :: TypeError
+t a* v/2 1/r :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M Kx :: (0, t + 1) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t [a, 1] M*v Kx :: (0, t + 1) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t [a, 1] v*M3 Kx :: (-1/2, 1, 2*t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t [a, 1] v/2 Kx :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M Kx :: (3/2*t, t + 1/2) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t [1/2, a] M*v Kx :: (3/2*t, t + 1/2) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t [1/2, a] v*M3 Kx :: (t, t, -1/2) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t [1/2, a] v/2 Kx :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M Kx :: (2*t - 1, 3*t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t a* M*v Kx :: (2*t - 1, 3*t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t a* v*M3 Kx :: (t - 1, 2*t, t - 2) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t a* v/2 Kx :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M GF(5) :: TypeError
+t [a, 1] M*v GF(5) :: TypeError
+t [a, 1] v*M3 GF(5) :: TypeError
+t [a, 1] v/2 GF(5) :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M GF(5) :: TypeError
+t [1/2, a] M*v GF(5) :: TypeError
+t [1/2, a] v*M3 GF(5) :: TypeError
+t [1/2, a] v/2 GF(5) :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M GF(5) :: TypeError
+t a* M*v GF(5) :: TypeError
+t a* v*M3 GF(5) :: TypeError
+t a* v/2 GF(5) :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M GF(7) :: TypeError
+t [a, 1] M*v GF(7) :: TypeError
+t [a, 1] v*M3 GF(7) :: TypeError
+t [a, 1] v/2 GF(7) :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M GF(7) :: TypeError
+t [1/2, a] M*v GF(7) :: TypeError
+t [1/2, a] v*M3 GF(7) :: TypeError
+t [1/2, a] v/2 GF(7) :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M GF(7) :: TypeError
+t a* M*v GF(7) :: TypeError
+t a* v*M3 GF(7) :: TypeError
+t a* v/2 GF(7) :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M 1/2 :: (1/2*t + 1, t + 1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] M*v 1/2 :: (1/2*t + 1, t + 1) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M3 1/2 :: (1/2*t + 1/2, 1, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v/2 1/2 :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M 1/2 :: (t + 1/4, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] M*v 1/2 :: (t + 1/4, t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M3 1/2 :: (1/2*t + 1/4, t, 1/2*t + 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v/2 1/2 :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M 1/2 :: (5/2*t, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* M*v 1/2 :: (5/2*t, 3*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M3 1/2 :: (3/2*t, 2*t, 2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v/2 1/2 :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [a, 1] v*M RR :: TypeError
+t [a, 1] M*v RR :: TypeError
+t [a, 1] v*M3 RR :: TypeError
+t [a, 1] v/2 RR :: (1/2*t, 1/2) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t [1/2, a] v*M RR :: TypeError
+t [1/2, a] M*v RR :: TypeError
+t [1/2, a] v*M3 RR :: TypeError
+t [1/2, a] v/2 RR :: (1/4, 1/2*t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t a* v*M RR :: TypeError
+t a* M*v RR :: TypeError
+t a* v*M3 RR :: TypeError
+t a* v/2 RR :: (1/2*t, t) | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+h [a, 1] v*M x :: (-2, h + 1) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] M*v x :: (-2, h + 1) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M3 x :: (-5/2, 1, 2*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v/2 x :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M x :: (2*h - 3, 3*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* M*v x :: (2*h - 3, 3*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M3 x :: (h - 3, 2*h, h - 6) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v/2 x :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M t :: TypeError
+h [a, 1] M*v t :: TypeError
+h [a, 1] v*M3 t :: TypeError
+h [a, 1] v/2 t :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M t :: TypeError
+h a* M*v t :: TypeError
+h a* v*M3 t :: TypeError
+h a* v/2 t :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M h :: (-2, h + 1) | Univariate Quotient Polynomial Ring in h over Integer Ring with modulus x^2 + 3
+h [a, 1] M*v h :: (-2, h + 1) | Univariate Quotient Polynomial Ring in h over Integer Ring with modulus x^2 + 3
+h [a, 1] v*M3 h :: (-5/2, 1, 2*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v/2 h :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M h :: (2*h - 3, 3*h) | Univariate Quotient Polynomial Ring in h over Integer Ring with modulus x^2 + 3
+h a* M*v h :: (2*h - 3, 3*h) | Univariate Quotient Polynomial Ring in h over Integer Ring with modulus x^2 + 3
+h a* v*M3 h :: (h - 3, 2*h, h - 6) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v/2 h :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M F :: (3, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h [a, 1] M*v F :: (3, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h [a, 1] v*M3 F :: TypeError
+h [a, 1] v/2 F :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M F :: (2*h + 2, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h a* M*v F :: (2*h + 2, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h a* v*M3 F :: TypeError
+h a* v/2 F :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M 1/F :: TypeError
+h [a, 1] M*v 1/F :: TypeError
+h [a, 1] v*M3 1/F :: TypeError
+h [a, 1] v/2 1/F :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M 1/F :: TypeError
+h a* M*v 1/F :: TypeError
+h a* v*M3 1/F :: TypeError
+h a* v/2 1/F :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M e :: TypeError
+h [a, 1] M*v e :: TypeError
+h [a, 1] v*M3 e :: TypeError
+h [a, 1] v/2 e :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M e :: TypeError
+h a* M*v e :: TypeError
+h a* v*M3 e :: TypeError
+h a* v/2 e :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M 1/r :: TypeError
+h [a, 1] M*v 1/r :: TypeError
+h [a, 1] v*M3 1/r :: TypeError
+h [a, 1] v/2 1/r :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M 1/r :: TypeError
+h a* M*v 1/r :: TypeError
+h a* v*M3 1/r :: TypeError
+h a* v/2 1/r :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M Kx :: (-2, h + 1) | Univariate Quotient Polynomial Ring in h over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 3
+h [a, 1] M*v Kx :: (-2, h + 1) | Univariate Quotient Polynomial Ring in h over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 3
+h [a, 1] v*M3 Kx :: (-5/2, 1, 2*h) | Univariate Quotient Polynomial Ring in h over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 3
+h [a, 1] v/2 Kx :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M Kx :: (2*h - 3, 3*h) | Univariate Quotient Polynomial Ring in h over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 3
+h a* M*v Kx :: (2*h - 3, 3*h) | Univariate Quotient Polynomial Ring in h over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 3
+h a* v*M3 Kx :: (h - 3, 2*h, h - 6) | Univariate Quotient Polynomial Ring in h over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 3
+h a* v/2 Kx :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M GF(5) :: (2*h + 1, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h [a, 1] M*v GF(5) :: (2*h + 1, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h [a, 1] v*M3 GF(5) :: TypeError
+h [a, 1] v/2 GF(5) :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M GF(5) :: (4*h, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h a* M*v GF(5) :: (4*h, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+h a* v*M3 GF(5) :: TypeError
+h a* v/2 GF(5) :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M GF(7) :: (3*h + 1, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 7 with modulus x^2 + 3
+h [a, 1] M*v GF(7) :: (3*h + 1, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 7 with modulus x^2 + 3
+h [a, 1] v*M3 GF(7) :: TypeError
+h [a, 1] v/2 GF(7) :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M GF(7) :: (5*h, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 7 with modulus x^2 + 3
+h a* M*v GF(7) :: (5*h, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 7 with modulus x^2 + 3
+h a* v*M3 GF(7) :: TypeError
+h a* v/2 GF(7) :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M 1/2 :: (1/2*h + 1, h + 1) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] M*v 1/2 :: (1/2*h + 1, h + 1) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M3 1/2 :: (1/2*h + 1/2, 1, h + 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v/2 1/2 :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M 1/2 :: (5/2*h, 3*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* M*v 1/2 :: (5/2*h, 3*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M3 1/2 :: (3/2*h, 2*h, 2*h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v/2 1/2 :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h [a, 1] v*M RR :: TypeError
+h [a, 1] M*v RR :: TypeError
+h [a, 1] v*M3 RR :: TypeError
+h [a, 1] v/2 RR :: (1/2*h, 1/2) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+h a* v*M RR :: TypeError
+h a* M*v RR :: TypeError
+h a* v*M3 RR :: TypeError
+h a* v/2 RR :: (1/2*h, h) | Univariate Quotient Polynomial Ring in h over Rational Field with modulus x^2 + 3
+F [a, 1] v*M x :: TypeError
+F [a, 1] M*v x :: TypeError
+F [a, 1] v*M3 x :: TypeError
+F [a, 1] v/2 x :: TypeError
+F a* v*M x :: TypeError
+F a* M*v x :: TypeError
+F a* v*M3 x :: TypeError
+F a* v/2 x :: TypeError
+F [a, 1] v*M t :: TypeError
+F [a, 1] M*v t :: TypeError
+F [a, 1] v*M3 t :: TypeError
+F [a, 1] v/2 t :: TypeError
+F a* v*M t :: TypeError
+F a* M*v t :: TypeError
+F a* v*M3 t :: TypeError
+F a* v/2 t :: TypeError
+F [a, 1] v*M h :: (3, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+F [a, 1] M*v h :: (3, h + 1) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+F [a, 1] v*M3 h :: TypeError
+F [a, 1] v/2 h :: TypeError
+F a* v*M h :: (2*h + 2, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+F a* M*v h :: (2*h + 2, 3*h) | Univariate Quotient Polynomial Ring in h over Finite Field of size 5 with modulus x^2 + 3
+F a* v*M3 h :: TypeError
+F a* v/2 h :: TypeError
+F [a, 1] v*M F :: (x^2 + 1, x + 1) | Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] M*v F :: (x^2 + 1, x + 1) | Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] v*M3 F :: TypeError
+F [a, 1] v/2 F :: TypeError
+F a* v*M F :: (x^2 + 2*x, 3*x) | Univariate Polynomial Ring in x over Finite Field of size 5
+F a* M*v F :: (x^2 + 2*x, 3*x) | Univariate Polynomial Ring in x over Finite Field of size 5
+F a* v*M3 F :: TypeError
+F a* v/2 F :: TypeError
+F [a, 1] v*M 1/F :: (2, x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] M*v 1/F :: (2, x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] v*M3 1/F :: (4, 1, (x^2 + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] v/2 1/F :: TypeError
+F a* v*M 1/F :: (2*x + 1, 3*x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+F a* M*v 1/F :: (2*x + 1, 3*x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+F a* v*M3 1/F :: (x + 1, 2*x, x + 2) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+F a* v/2 1/F :: TypeError
+F [a, 1] v*M e :: (4, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+F [a, 1] M*v e :: (4, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+F [a, 1] v*M3 e :: TypeError
+F [a, 1] v/2 e :: TypeError
+F a* v*M e :: (2*e + 3, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+F a* M*v e :: (2*e + 3, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+F a* v*M3 e :: TypeError
+F a* v/2 e :: TypeError
+F [a, 1] v*M 1/r :: TypeError
+F [a, 1] M*v 1/r :: TypeError
+F [a, 1] v*M3 1/r :: TypeError
+F [a, 1] v/2 1/r :: TypeError
+F a* v*M 1/r :: TypeError
+F a* M*v 1/r :: TypeError
+F a* v*M3 1/r :: TypeError
+F a* v/2 1/r :: TypeError
+F [a, 1] v*M Kx :: TypeError
+F [a, 1] M*v Kx :: TypeError
+F [a, 1] v*M3 Kx :: TypeError
+F [a, 1] v/2 Kx :: TypeError
+F a* v*M Kx :: TypeError
+F a* M*v Kx :: TypeError
+F a* v*M3 Kx :: TypeError
+F a* v/2 Kx :: TypeError
+F [a, 1] v*M GF(5) :: (2*x + 1, x + 1) | Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] M*v GF(5) :: (2*x + 1, x + 1) | Univariate Polynomial Ring in x over Finite Field of size 5
+F [a, 1] v*M3 GF(5) :: TypeError
+F [a, 1] v/2 GF(5) :: TypeError
+F a* v*M GF(5) :: (4*x, 3*x) | Univariate Polynomial Ring in x over Finite Field of size 5
+F a* M*v GF(5) :: (4*x, 3*x) | Univariate Polynomial Ring in x over Finite Field of size 5
+F a* v*M3 GF(5) :: TypeError
+F a* v/2 GF(5) :: TypeError
+F [a, 1] v*M GF(7) :: TypeError
+F [a, 1] M*v GF(7) :: TypeError
+F [a, 1] v*M3 GF(7) :: TypeError
+F [a, 1] v/2 GF(7) :: TypeError
+F a* v*M GF(7) :: TypeError
+F a* M*v GF(7) :: TypeError
+F a* v*M3 GF(7) :: TypeError
+F a* v/2 GF(7) :: TypeError
+F [a, 1] v*M 1/2 :: TypeError
+F [a, 1] M*v 1/2 :: TypeError
+F [a, 1] v*M3 1/2 :: TypeError
+F [a, 1] v/2 1/2 :: TypeError
+F a* v*M 1/2 :: TypeError
+F a* M*v 1/2 :: TypeError
+F a* v*M3 1/2 :: TypeError
+F a* v/2 1/2 :: TypeError
+F [a, 1] v*M RR :: TypeError
+F [a, 1] M*v RR :: TypeError
+F [a, 1] v*M3 RR :: TypeError
+F [a, 1] v/2 RR :: TypeError
+F a* v*M RR :: TypeError
+F a* M*v RR :: TypeError
+F a* v*M3 RR :: TypeError
+F a* v/2 RR :: TypeError
+1/F [a, 1] v*M x :: TypeError
+1/F [a, 1] M*v x :: TypeError
+1/F [a, 1] v*M3 x :: TypeError
+1/F [a, 1] v/2 x :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M x :: TypeError
+1/F [1/2, a] M*v x :: TypeError
+1/F [1/2, a] v*M3 x :: TypeError
+1/F [1/2, a] v/2 x :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M x :: TypeError
+1/F a* M*v x :: TypeError
+1/F a* v*M3 x :: TypeError
+1/F a* v/2 x :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M t :: TypeError
+1/F [a, 1] M*v t :: TypeError
+1/F [a, 1] v*M3 t :: TypeError
+1/F [a, 1] v/2 t :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M t :: TypeError
+1/F [1/2, a] M*v t :: TypeError
+1/F [1/2, a] v*M3 t :: TypeError
+1/F [1/2, a] v/2 t :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M t :: TypeError
+1/F a* M*v t :: TypeError
+1/F a* v*M3 t :: TypeError
+1/F a* v/2 t :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M h :: TypeError
+1/F [a, 1] M*v h :: TypeError
+1/F [a, 1] v*M3 h :: TypeError
+1/F [a, 1] v/2 h :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M h :: TypeError
+1/F [1/2, a] M*v h :: TypeError
+1/F [1/2, a] v*M3 h :: TypeError
+1/F [1/2, a] v/2 h :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M h :: TypeError
+1/F a* M*v h :: TypeError
+1/F a* v*M3 h :: TypeError
+1/F a* v/2 h :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M F :: (2, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] M*v F :: (2, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M3 F :: TypeError
+1/F [a, 1] v/2 F :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M F :: ((3*x^2 + 1)/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] M*v F :: ((3*x^2 + 1)/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M3 F :: TypeError
+1/F [1/2, a] v/2 F :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M F :: ((x + 2)/x, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* M*v F :: ((x + 2)/x, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M3 F :: TypeError
+1/F a* v/2 F :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M 1/F :: ((x^2 + 1)/x^2, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] M*v 1/F :: ((x^2 + 1)/x^2, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M3 1/F :: ((3*x^2 + 1)/x^2, 1, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v/2 1/F :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M 1/F :: (4/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] M*v 1/F :: (4/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M3 1/F :: (1/x, 1/x, (3*x^2 + 1)/x^2) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v/2 1/F :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M 1/F :: ((2*x + 1)/x^2, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* M*v 1/F :: ((2*x + 1)/x^2, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M3 1/F :: ((x + 1)/x^2, 2/x, (x + 2)/x^2) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v/2 1/F :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M e :: TypeError
+1/F [a, 1] M*v e :: TypeError
+1/F [a, 1] v*M3 e :: TypeError
+1/F [a, 1] v/2 e :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M e :: TypeError
+1/F [1/2, a] M*v e :: TypeError
+1/F [1/2, a] v*M3 e :: TypeError
+1/F [1/2, a] v/2 e :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M e :: TypeError
+1/F a* M*v e :: TypeError
+1/F a* v*M3 e :: TypeError
+1/F a* v/2 e :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M 1/r :: TypeError
+1/F [a, 1] M*v 1/r :: TypeError
+1/F [a, 1] v*M3 1/r :: TypeError
+1/F [a, 1] v/2 1/r :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M 1/r :: TypeError
+1/F [1/2, a] M*v 1/r :: TypeError
+1/F [1/2, a] v*M3 1/r :: TypeError
+1/F [1/2, a] v/2 1/r :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M 1/r :: TypeError
+1/F a* M*v 1/r :: TypeError
+1/F a* v*M3 1/r :: TypeError
+1/F a* v/2 1/r :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M Kx :: TypeError
+1/F [a, 1] M*v Kx :: TypeError
+1/F [a, 1] v*M3 Kx :: TypeError
+1/F [a, 1] v/2 Kx :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M Kx :: TypeError
+1/F [1/2, a] M*v Kx :: TypeError
+1/F [1/2, a] v*M3 Kx :: TypeError
+1/F [1/2, a] v/2 Kx :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M Kx :: TypeError
+1/F a* M*v Kx :: TypeError
+1/F a* v*M3 Kx :: TypeError
+1/F a* v/2 Kx :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M GF(5) :: ((x + 2)/x, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] M*v GF(5) :: ((x + 2)/x, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M3 GF(5) :: TypeError
+1/F [a, 1] v/2 GF(5) :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M GF(5) :: ((x + 1)/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] M*v GF(5) :: ((x + 1)/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M3 GF(5) :: TypeError
+1/F [1/2, a] v/2 GF(5) :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M GF(5) :: (4/x, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* M*v GF(5) :: (4/x, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M3 GF(5) :: TypeError
+1/F a* v/2 GF(5) :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M GF(7) :: TypeError
+1/F [a, 1] M*v GF(7) :: TypeError
+1/F [a, 1] v*M3 GF(7) :: TypeError
+1/F [a, 1] v/2 GF(7) :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M GF(7) :: TypeError
+1/F [1/2, a] M*v GF(7) :: TypeError
+1/F [1/2, a] v*M3 GF(7) :: TypeError
+1/F [1/2, a] v/2 GF(7) :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M GF(7) :: TypeError
+1/F a* M*v GF(7) :: TypeError
+1/F a* v*M3 GF(7) :: TypeError
+1/F a* v/2 GF(7) :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M 1/2 :: ((x + 3)/x, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] M*v 1/2 :: ((x + 3)/x, (x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M3 1/2 :: ((3*x + 3)/x, 1, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v/2 1/2 :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M 1/2 :: ((4*x + 1)/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] M*v 1/2 :: ((4*x + 1)/x, (3*x + 1)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M3 1/2 :: ((4*x + 3)/x, 1/x, (3*x + 3)/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v/2 1/2 :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M 1/2 :: (0, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* M*v 1/2 :: (0, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M3 1/2 :: (4/x, 2/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v/2 1/2 :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [a, 1] v*M RR :: TypeError
+1/F [a, 1] M*v RR :: TypeError
+1/F [a, 1] v*M3 RR :: TypeError
+1/F [a, 1] v/2 RR :: (3/x, 3) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F [1/2, a] v*M RR :: TypeError
+1/F [1/2, a] M*v RR :: TypeError
+1/F [1/2, a] v*M3 RR :: TypeError
+1/F [1/2, a] v/2 RR :: (4, 3/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/F a* v*M RR :: TypeError
+1/F a* M*v RR :: TypeError
+1/F a* v*M3 RR :: TypeError
+1/F a* v/2 RR :: (3/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+e [a, 1] v*M x :: TypeError
+e [a, 1] M*v x :: TypeError
+e [a, 1] v*M3 x :: TypeError
+e [a, 1] v/2 x :: TypeError
+e a* v*M x :: TypeError
+e a* M*v x :: TypeError
+e a* v*M3 x :: TypeError
+e a* v/2 x :: TypeError
+e [a, 1] v*M t :: TypeError
+e [a, 1] M*v t :: TypeError
+e [a, 1] v*M3 t :: TypeError
+e [a, 1] v/2 t :: TypeError
+e a* v*M t :: TypeError
+e a* M*v t :: TypeError
+e a* v*M3 t :: TypeError
+e a* v/2 t :: TypeError
+e [a, 1] v*M h :: TypeError
+e [a, 1] M*v h :: TypeError
+e [a, 1] v*M3 h :: TypeError
+e [a, 1] v/2 h :: TypeError
+e a* v*M h :: TypeError
+e a* M*v h :: TypeError
+e a* v*M3 h :: TypeError
+e a* v/2 h :: TypeError
+e [a, 1] v*M F :: (4, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e [a, 1] M*v F :: (4, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e [a, 1] v*M3 F :: TypeError
+e [a, 1] v/2 F :: TypeError
+e a* v*M F :: (2*e + 3, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e a* M*v F :: (2*e + 3, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e a* v*M3 F :: TypeError
+e a* v/2 F :: TypeError
+e [a, 1] v*M 1/F :: TypeError
+e [a, 1] M*v 1/F :: TypeError
+e [a, 1] v*M3 1/F :: TypeError
+e [a, 1] v/2 1/F :: TypeError
+e a* v*M 1/F :: TypeError
+e a* M*v 1/F :: TypeError
+e a* v*M3 1/F :: TypeError
+e a* v/2 1/F :: TypeError
+e [a, 1] v*M e :: (4, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e [a, 1] M*v e :: (4, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e [a, 1] v*M3 e :: TypeError
+e [a, 1] v/2 e :: TypeError
+e a* v*M e :: (2*e + 3, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e a* M*v e :: (2*e + 3, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e a* v*M3 e :: TypeError
+e a* v/2 e :: TypeError
+e [a, 1] v*M 1/r :: TypeError
+e [a, 1] M*v 1/r :: TypeError
+e [a, 1] v*M3 1/r :: TypeError
+e [a, 1] v/2 1/r :: TypeError
+e a* v*M 1/r :: TypeError
+e a* M*v 1/r :: TypeError
+e a* v*M3 1/r :: TypeError
+e a* v/2 1/r :: TypeError
+e [a, 1] v*M Kx :: TypeError
+e [a, 1] M*v Kx :: TypeError
+e [a, 1] v*M3 Kx :: TypeError
+e [a, 1] v/2 Kx :: TypeError
+e a* v*M Kx :: TypeError
+e a* M*v Kx :: TypeError
+e a* v*M3 Kx :: TypeError
+e a* v/2 Kx :: TypeError
+e [a, 1] v*M GF(5) :: (2*e + 1, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e [a, 1] M*v GF(5) :: (2*e + 1, e + 1) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e [a, 1] v*M3 GF(5) :: TypeError
+e [a, 1] v/2 GF(5) :: TypeError
+e a* v*M GF(5) :: (4*e, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e a* M*v GF(5) :: (4*e, 3*e) | Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+e a* v*M3 GF(5) :: TypeError
+e a* v/2 GF(5) :: TypeError
+e [a, 1] v*M GF(7) :: TypeError
+e [a, 1] M*v GF(7) :: TypeError
+e [a, 1] v*M3 GF(7) :: TypeError
+e [a, 1] v/2 GF(7) :: TypeError
+e a* v*M GF(7) :: TypeError
+e a* M*v GF(7) :: TypeError
+e a* v*M3 GF(7) :: TypeError
+e a* v/2 GF(7) :: TypeError
+e [a, 1] v*M 1/2 :: TypeError
+e [a, 1] M*v 1/2 :: TypeError
+e [a, 1] v*M3 1/2 :: TypeError
+e [a, 1] v/2 1/2 :: TypeError
+e a* v*M 1/2 :: TypeError
+e a* M*v 1/2 :: TypeError
+e a* v*M3 1/2 :: TypeError
+e a* v/2 1/2 :: TypeError
+e [a, 1] v*M RR :: TypeError
+e [a, 1] M*v RR :: TypeError
+e [a, 1] v*M3 RR :: TypeError
+e [a, 1] v/2 RR :: TypeError
+e a* v*M RR :: TypeError
+e a* M*v RR :: TypeError
+e a* v*M3 RR :: TypeError
+e a* v/2 RR :: TypeError
+1/r [a, 1] v*M x :: (2.00000000000000*x/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] M*v x :: (2.00000000000000*x/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M3 x :: (1.50000000000000*x/x, 1.00000000000000, (x^2 + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v/2 x :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M x :: ((0.500000000000000*x^2 + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] M*v x :: ((0.500000000000000*x^2 + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M3 x :: ((0.500000000000000*x^2 + 0.500000000000000)/x, 1.00000000000000/x, 1.50000000000000*x/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v/2 x :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M x :: ((x^2 + 2.00000000000000*x)/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* M*v x :: ((x^2 + 2.00000000000000*x)/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M3 x :: ((x^2 + x)/x^2, 2.00000000000000/x, (2.00000000000000*x^2 + x)/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v/2 x :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M t :: TypeError
+1/r [a, 1] M*v t :: TypeError
+1/r [a, 1] v*M3 t :: TypeError
+1/r [a, 1] v/2 t :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M t :: TypeError
+1/r [1/2, a] M*v t :: TypeError
+1/r [1/2, a] v*M3 t :: TypeError
+1/r [1/2, a] v/2 t :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M t :: TypeError
+1/r a* M*v t :: TypeError
+1/r a* v*M3 t :: TypeError
+1/r a* v/2 t :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M h :: TypeError
+1/r [a, 1] M*v h :: TypeError
+1/r [a, 1] v*M3 h :: TypeError
+1/r [a, 1] v/2 h :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M h :: TypeError
+1/r [1/2, a] M*v h :: TypeError
+1/r [1/2, a] v*M3 h :: TypeError
+1/r [1/2, a] v/2 h :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M h :: TypeError
+1/r a* M*v h :: TypeError
+1/r a* v*M3 h :: TypeError
+1/r a* v/2 h :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M F :: TypeError
+1/r [a, 1] M*v F :: TypeError
+1/r [a, 1] v*M3 F :: TypeError
+1/r [a, 1] v/2 F :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M F :: TypeError
+1/r [1/2, a] M*v F :: TypeError
+1/r [1/2, a] v*M3 F :: TypeError
+1/r [1/2, a] v/2 F :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M F :: TypeError
+1/r a* M*v F :: TypeError
+1/r a* v*M3 F :: TypeError
+1/r a* v/2 F :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M 1/F :: TypeError
+1/r [a, 1] M*v 1/F :: TypeError
+1/r [a, 1] v*M3 1/F :: TypeError
+1/r [a, 1] v/2 1/F :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M 1/F :: TypeError
+1/r [1/2, a] M*v 1/F :: TypeError
+1/r [1/2, a] v*M3 1/F :: TypeError
+1/r [1/2, a] v/2 1/F :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M 1/F :: TypeError
+1/r a* M*v 1/F :: TypeError
+1/r a* v*M3 1/F :: TypeError
+1/r a* v/2 1/F :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M e :: TypeError
+1/r [a, 1] M*v e :: TypeError
+1/r [a, 1] v*M3 e :: TypeError
+1/r [a, 1] v/2 e :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M e :: TypeError
+1/r [1/2, a] M*v e :: TypeError
+1/r [1/2, a] v*M3 e :: TypeError
+1/r [1/2, a] v/2 e :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M e :: TypeError
+1/r a* M*v e :: TypeError
+1/r a* v*M3 e :: TypeError
+1/r a* v/2 e :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M 1/r :: ((x^2 + 1.00000000000000)/x^2, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] M*v 1/r :: ((x^2 + 1.00000000000000)/x^2, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M3 1/r :: ((0.500000000000000*x^2 + 1.00000000000000)/x^2, 1.00000000000000, 2.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v/2 1/r :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M 1/r :: (1.50000000000000*x/x^2, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] M*v 1/r :: (1.50000000000000*x/x^2, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M3 1/r :: (x/x^2, 1.00000000000000/x, (0.500000000000000*x^2 + 1.00000000000000)/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v/2 1/r :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M 1/r :: ((2.00000000000000*x^2 + x)/x^3, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* M*v 1/r :: ((2.00000000000000*x^2 + x)/x^3, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M3 1/r :: ((x^2 + x)/x^3, 2.00000000000000/x, (x^2 + 2.00000000000000*x)/x^3) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v/2 1/r :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M Kx :: (2.00000000000000*x/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] M*v Kx :: (2.00000000000000*x/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M3 Kx :: (1.50000000000000*x/x, 1.00000000000000, (x^2 + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v/2 Kx :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M Kx :: ((0.500000000000000*x^2 + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] M*v Kx :: ((0.500000000000000*x^2 + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M3 Kx :: ((0.500000000000000*x^2 + 0.500000000000000)/x, 1.00000000000000/x, 1.50000000000000*x/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v/2 Kx :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M Kx :: ((x^2 + 2.00000000000000*x)/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* M*v Kx :: ((x^2 + 2.00000000000000*x)/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M3 Kx :: ((x^2 + x)/x^2, 2.00000000000000/x, (2.00000000000000*x^2 + x)/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v/2 Kx :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M GF(5) :: TypeError
+1/r [a, 1] M*v GF(5) :: TypeError
+1/r [a, 1] v*M3 GF(5) :: TypeError
+1/r [a, 1] v/2 GF(5) :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M GF(5) :: TypeError
+1/r [1/2, a] M*v GF(5) :: TypeError
+1/r [1/2, a] v*M3 GF(5) :: TypeError
+1/r [1/2, a] v/2 GF(5) :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M GF(5) :: TypeError
+1/r a* M*v GF(5) :: TypeError
+1/r a* v*M3 GF(5) :: TypeError
+1/r a* v/2 GF(5) :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M GF(7) :: TypeError
+1/r [a, 1] M*v GF(7) :: TypeError
+1/r [a, 1] v*M3 GF(7) :: TypeError
+1/r [a, 1] v/2 GF(7) :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M GF(7) :: TypeError
+1/r [1/2, a] M*v GF(7) :: TypeError
+1/r [1/2, a] v*M3 GF(7) :: TypeError
+1/r [1/2, a] v/2 GF(7) :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M GF(7) :: TypeError
+1/r a* M*v GF(7) :: TypeError
+1/r a* v*M3 GF(7) :: TypeError
+1/r a* v/2 GF(7) :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M 1/2 :: ((x + 0.500000000000000)/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] M*v 1/2 :: ((x + 0.500000000000000)/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M3 1/2 :: ((0.500000000000000*x + 0.500000000000000)/x, 1.00000000000000, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v/2 1/2 :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M 1/2 :: ((0.250000000000000*x + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] M*v 1/2 :: ((0.250000000000000*x + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M3 1/2 :: ((0.250000000000000*x + 0.500000000000000)/x, 1.00000000000000/x, (0.500000000000000*x + 0.500000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v/2 1/2 :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M 1/2 :: (2.50000000000000*x/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* M*v 1/2 :: (2.50000000000000*x/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M3 1/2 :: (1.50000000000000*x/x^2, 2.00000000000000/x, 2.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v/2 1/2 :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M RR :: ((x + 1.50000000000000)/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] M*v RR :: ((x + 1.50000000000000)/x, (x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v*M3 RR :: ((0.500000000000000*x + 1.50000000000000)/x, 1.00000000000000, (1.50000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [a, 1] v/2 RR :: (0.500000000000000/x, 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M RR :: ((0.750000000000000*x + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] M*v RR :: ((0.750000000000000*x + 1.00000000000000)/x, (0.500000000000000*x + 1.00000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v*M3 RR :: ((0.750000000000000*x + 0.500000000000000)/x, 1.00000000000000/x, (0.500000000000000*x + 1.50000000000000)/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r [1/2, a] v/2 RR :: (0.250000000000000, 0.500000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M RR :: (3.50000000000000*x/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* M*v RR :: (3.50000000000000*x/x^2, 3.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v*M3 RR :: (2.50000000000000*x/x^2, 2.00000000000000/x, 4.00000000000000*x/x^2) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r a* v/2 RR :: (0.500000000000000/x, 1.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision

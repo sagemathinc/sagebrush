@@ -589,7 +589,7 @@ class Vector(list):
             # (by the inverse in other's own ring, an integer's in QQ, as Sage)
             return self * (_sa().QQ(1) / other if isinstance(other, int) else 1 / other)
         if _is_ffvector(other) and _over_product(self) or _products_meet(self, other):
-            return _ffmat()._vector_quotient(self, other)
+            raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), other.parent()))
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r
