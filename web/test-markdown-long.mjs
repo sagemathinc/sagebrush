@@ -103,9 +103,10 @@ try {
   //  either side: the most of three processes each)
   const deep = (engine, nest, which) => new Promise((done) => execFile(engine, [join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8" }, (e, out) => done(e ? 0 : Number(out))));
   for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all(["> ", "- ", "> - "].map(async (nest) => {
-    const most = async (which) => Math.max(...(await Promise.all([1, 2, 3].map(() => deep(engine, nest, which)))));
+    // (one of the three that doesn't end by itself, or says no depth, is a failure, never one of three to pick from)
+    const most = async (which) => { const all = await Promise.all([1, 2, 3].map(() => deep(engine, nest, which))); return all.every((d) => d > 0) ? Math.max(...all) : 0; };
     const [theirs, ours] = await Promise.all([most("marked"), most("ours")]);
-    ok(theirs > 300 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
+    ok(theirs > 300 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours || "?"} deep, ${theirs || "?"} with Marked's lexer${ours && theirs ? "" : " (?: one of three processes failed)"}`);
   }));
   ok(!bad.length, `${LINES} lines (100000 in short runs) of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
 } finally {
