@@ -155,8 +155,11 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const posix = (f) => normalize(f.replaceAll("\\", "/"));
 
 // Shard [k, n] of the files: with weights ({file: seconds}), packed greedily (heaviest first, ties by path, into the
-// shard that would finish soonest with it, ties to the least loaded, then the lowest), a file without a weight counting the median weight;
-// without, every nth file from the kth.  A shard's finish is node --test's own schedule of it: the files in path order
+// shard that would finish soonest with it, any that would finish by the latest finish so far being as good as another;
+// ties to the least loaded, then the lowest), a file without a weight counting the median weight.  (So the shard of a
+// file that alone takes as long as the others' whole work gets its share of the rest in its free slots: at eight shards,
+// Dec 24 2026, shard 1 was one file otherwise, and it is all that a pull request under PR CI fast runs.)
+// Without weights, every nth file from the kth.  A shard's finish is node --test's own schedule of it: the files in path order
 // (node sorts them, whatever order they're given in), each started in the first of `slots` (its --test-concurrency;
 // `run` plans at SHARD_SLOTS on every runner) to come free, so a heavy file late in path order is a long tail; with one slot, that's the least-loaded shard.
 // Every file lands in exactly one shard, and the files keep their given order within it.
@@ -178,13 +181,16 @@ export function shardFiles(files, [k, n], weights = null, slots = 1) {
     return free.reduce((a, b) => Math.max(a, b));
   };
   const shards = Array.from({ length: n }, () => []), load = Array(n).fill(0), at = new Map();
+  let last = 0;
   for (const f of [...files].sort((a, b) => w(b) - w(a) || cmp(a, b))) {
     // (one slot: by load itself, so the sums' rounding can't differ from the least-loaded packing)
     const ends = m === 1 ? load : shards.map((fs) => finish([...fs, f].sort((a, b) => cmp(posix(a), posix(b)))));
     let i = 0;
-    for (let j = 1; j < n; j++) if (ends[j] < ends[i] || (ends[j] === ends[i] && load[j] < load[i])) i = j;
+    const late = (j) => Math.max(ends[j], last);
+    for (let j = 1; j < n; j++) if (late(j) < late(i) || (late(j) === late(i) && load[j] < load[i])) i = j;
     shards[i].push(f);
     load[i] += w(f);
+    last = late(i);
     at.set(f, i);
   }
   return files.filter((f) => at.get(f) === k - 1);

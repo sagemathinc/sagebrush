@@ -222,3 +222,28 @@ test("radicals and logarithms by the principal branch under assumptions (Sage 10
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(out, [...rows.map((r) => `${r[3]} True`), ...rows.map(() => "True")]);
 });
+
+test("real and imaginary parts of constants, written out or as good doubles", () => {
+  const src = [
+    "print(arctan(1+I).real_part())",
+    "print(arcsin(1/3).real_part())",
+    "print(sqrt(1-sqrt(2)).real_part())",
+    "print(zeta(3).real_part())",
+    "print(gamma(1+I).real_part())",
+    "print(float((10^16*arctanh(1/10^16)).real_part()))",
+    "print(float(log(1+1/10^20).real_part()))",
+    "print(float(sin(pi+1/10^20).real_part()))",
+    "print(arcsin(1/3).is_real())",
+    "print(arccosh(2).is_real())",
+    "print(bool(cos(1/10^50) < 1))",
+    // (not deviations: outside the domain, and equality near a double stays what it was)
+    "print(arcsin(2).is_real(), bool(cos(1/10^50) > 1), bool(1.5*pi == 1.5*pi), bool(sqrt(2) == float(sqrt(2))))",
+    // (comparing with the double beside it expanded the power: 49 seconds)
+    "import time; t = time.time(); p = (pi - 2)^1000; print(bool(p > float(p)*0.999999r), bool(p == float(p)), time.time() - t < 20)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  const sage = ["real_part(arctan(I + 1))", "real_part(arcsin(1/3))", "sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1))", "zeta(3)", "real_part(gamma(I + 1))", "1.1102230246251563", "0.0", "1.2246467991473532e-16", "False", "False", "False"]; // Sage 10.10's lines
+  const sagebrush = ["-1/2*arctan(2) + 1/2*pi", "arcsin(1/3)", "0", "1.20205690315959", "0.498015668118356", "1.0", "1e-20", "-1e-20", "True", "True", "True"];
+  assert.deepEqual(out, [...sagebrush, "False False True False", "True False True"]);
+  assert.ok(sagebrush.every((l, i) => l !== sage[i]));
+});

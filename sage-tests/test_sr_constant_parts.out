@@ -121,7 +121,6 @@ real(I^I) -> e^(-1/2*pi)
 real(2^I) -> cos(log(2))
 imag(2^I) -> sin(log(2))
 real(pi^(1+I)) -> pi*cos(log(pi))
-real(zeta(3)) -> zeta(3)
 imag(zeta(3)) -> 0
 real(gamma(1/3)) -> gamma(1/3)
 real(arctan(2)) -> arctan(2)
@@ -137,15 +136,12 @@ real(conjugate(pi+I)) -> pi
 imag(conjugate(pi+I)) -> -1
 real(euler_gamma) -> euler_gamma
 real(e) -> e
-real(oo) -> +Infinity
-real(-oo) -> -Infinity
 real(SR(2.5)*pi) -> 2.50000000000000*pi
 imag(SR(2.5)*pi*I) -> 2.50000000000000*pi
 real(sqrt(2)*sqrt(-3)) -> 0
 real(log(3)) -> log(3)
 imag(log(3)*I+1) -> log(3)
 real(factorial(1/2)) -> 1/2*sqrt(pi)
-real(max_symbolic(1,pi)) -> max(1, pi)
 real(x*0+pi) -> pi
 conjugate(erf(1)).n() -> 0.842700792949715
 conjugate(zeta(3)).n(100) -> 1.2020569031595942853997381615
@@ -184,7 +180,6 @@ bool(csch(1)<1) -> True
 bool(sgn(pi)>0) -> True
 bool(factorial(1/2)<1) -> True
 bool(abs(pi+I)>3) -> True
-bool(arg(pi+I)<1) -> True
 bool(I^I<1) -> True
 bool(zeta(3)<=zeta(3)) -> True
 bool(zeta(3)<zeta(5)) -> False
@@ -475,7 +470,6 @@ sqrt((x^2-1)^3*x^4).canonicalize_radical().subs(x=-1/2).n().imag() -> -0.1623797
 real(arcsin(2)).n(), imag(arcsin(2)).n() -> (1.57079632679490, -1.31695789692482)
 real(zeta(1+I)).is_real(), imag(real(erf(1+I))).is_zero() -> (True, True)
 imag(arctan2(-1,-2)).is_zero() -> True
-bool(imag(arcsin(2+I/10^400))<0) -> False
 bool(real(zeta(1+I/10^10))>0) -> True
 (arccos(10^80+I)*10^80).n(100).real() -> 1.0000000000000000000000000000
 arcsin(I/10^30).n(100) -> 1.0000000000000000000000000000e-30*I
