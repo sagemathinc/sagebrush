@@ -469,6 +469,54 @@ try {
     await ev(`(document.querySelector("#side-files-body input").select(), true)`); await send("Input.insertText", { text: "base7.json" }); await keys("Enter", "Enter", 13);
     let copy7 = ""; for (let i = 0; i < 100 && !copy7; i++) { await sleep(100); copy7 = read("base7 (copy).json"); }
     ok("HF-moved-kind", /# renamed draft/.test(copy7), "…a notebook's, renamed to another kind of file: as a copy beside it", { copy7: copy7.slice(0, 200), kept7, inFile: read("base7.json").slice(0, 300), made: readdirSync(join(home, "proj")).filter((x) => /base7/.test(x)) });
+    // (…and renamed there while it asks: the same at its new name; and with a name so long that no copy fits beside it, in a
+    //  view that takes no text: a copy to download there, and the text again once its name has a view for it)
+    {
+      const left = (name, text) => ev(`(localStorage.setItem("sb-host-file-kept:" + ${JSON.stringify(JSON.stringify([LOC, `/proj/${name}`, "leftof" + name]))}, JSON.stringify({ text: ${JSON.stringify(text)}, base: null, at: Date.now() - 60000 })), true)`);
+      const ask = `(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`;
+      const rename = async (P, r, to) => {
+        const key = async (key, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk }); };
+        await P.ev(`(${r}.focus(), true)`); await key("F2", 113);
+        await P.until(`!!document.querySelector("#side-files-body input")`, 5000);
+        await P.ev(`(document.querySelector("#side-files-body input").select(), true)`); await P.send("Input.insertText", { text: to }); await key("Enter", 13);
+      };
+      writeFileSync(at("base11.csv"), "base"); await left("base11.csv", "base closed draft");
+      await until(`!!${row("base11.csv")}`, 20000);
+      await ev(`(${row("base11.csv")}.focus(), true)`); await keys("x", "KeyX", 88, 2); await ev(`(${mine}.focus(), true)`); await keys("v", "KeyV", 86, 2);
+      for (let i = 0; i < 100 && existsSync(at("base11.csv")); i++) await sleep(100);
+      await sleep(1500);
+      const inTab = async (name, then) => {
+        const X = await anotherTab();
+        if (!(await X.until(`!!${row(name, "browser")}`, 3000).catch(() => false))) await X.ev(`(${mine}.click(), true)`);
+        await X.until(`!!${row(name, "browser")}`); await X.ev(`(${row(name, "browser")}.click(), true)`);
+        await X.until(`/^base11/.test(${ask})`, 8000).catch(() => {});
+        const saw = [(await X.ev(shown)).slice(0, 80), (await X.ev(ask)).slice(0, 80)];
+        await then?.(X);
+        await X.die();
+        return saw;
+      };
+      const before = await inTab("base11.csv", async (X) => { await rename(X, row("base11.csv", "browser"), "base11b.csv"); await X.until(`!!${row("base11b.csv", "browser")}`, 8000); await sleep(1000); });
+      const kept11 = await keptHere(), after = await inTab("base11b.csv");
+      ok("HF-moved-renamed", [before, after].every(([text, bar]) => /base closed draft/.test(text) && /earlier|changed elsewhere/.test(bar)), "a closed tab's text of a file moved to this browser, the file renamed while it asks and that tab crashed: there again under the new name", { before, kept11, after });
+      ok("HF-moved-whose", /"from":"machine:/.test(await keptHere()), "…and still known to be text of its host's, which a sign-out takes away", await keptHere());
+      await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11")).forEach((k) => localStorage.removeItem(k)), true)`);
+
+      const long = `base12${"x".repeat(240)}.png`, me = { send, ev, until };
+      writeFileSync(at("base12.csv"), "base"); await left("base12.csv", "base twelve draft");
+      await until(`!!${row("base12.csv")}`, 20000);
+      await rename(me, row("base12.csv"), long);
+      await until(`!!${row(long)}`, 10000); await sleep(1000);
+      const kept12 = await keptHere();
+      await press(row(long));
+      const offers = await seen(`/aren't saved and can't be shown in this view/.test(${ask}) && [...document.querySelectorAll('.pane-bar button')].some((b) => b.textContent === "Download a copy")`, 8000), said = await ev(ask);
+      await rename(me, row(long), "base12again.csv");
+      await until(`!!${row("base12again.csv")}`, 10000); await sleep(500);
+      await press(row("base12again.csv"));
+      const back = await seen(`/base twelve draft/.test(${shown})`, 8000);
+      ok("HF-moved-nocopy", !kept12.includes("/proj/base12.csv") && offers && back, "no copy can be made beside it: the text goes with the file, to download, and is there again once its name has a view for it", { kept12: kept12.slice(0, 300), offers, said, back, shown: (await ev(shown)).slice(0, 200) });
+      await leaveAll();
+      await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base12")).forEach((k) => localStorage.removeItem(k)), true)`);
+    }
 
     // (the limits are of bytes; a text too long is said while the bar asks too)
     writeFileSync(at("base8.txt"), "base");

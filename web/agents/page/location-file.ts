@@ -34,7 +34,7 @@ import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } fro
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead } from "./place-views";
-import { fileUnkept, keepFile, mayBeLeft, moveLeft, onUnkept, settling, stamp, takeLeft } from "./kept-files";
+import { fileUnkept, flush, keepFile, mayBeLeft, moveLeft, onUnkept, settling, stamp, takeLeft } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -171,6 +171,7 @@ function handTo(k: string, v: Kept) {
 function waitWith(k: string, v: Kept) {
   handed.set(k, v);
   writeKept(k, v);
+  flush(); // (what was kept under its name before is gone)
   const f = () => handed.has(k);
   leftBehind.set(k, f);
   unsavedDocs.set(f, k);
@@ -232,7 +233,9 @@ async function asCopy(place: string, path: string, text: string, where = "in thi
 /** Text waiting for a file (its tab's view not made since it was handed over, or its place away) that was renamed or
  *  moved again, or is under a folder that was: it waits at the new path. */
 export function movedKept(from: { place: string; path: string }, to: { place: string; path: string }) {
-  moveLeft(from, to, (path, view) => viewOf(placeArtifact(to.place, path)) === view, (path, v) => asCopy(to.place, path, v.text, "in this browser"));
+  moveLeft(from, to, (path, view) => viewOf(placeArtifact(to.place, path)) === view, (path, v) => asCopy(to.place, path, v.text, "in this browser"),
+    // (one text waits for a file; asked first whether it can)
+    (path, v) => { const k = keptKey(to.place, path); if (v) waitWith(k, v); return !!v || !(hasUnsaved(to.place, path) || handed.has(k)); });
   const keys = new Set(handed.keys());
   try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (k.startsWith(KEPT)) keys.add(k); } } catch {}
   for (const k of keys) {
