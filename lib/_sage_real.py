@@ -6630,6 +6630,8 @@ class RealIntervalElement:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "Polynomial":
+            return NotImplemented  # (the polynomial compares)
         try:
             o = self._o(o)
         except (TypeError, ValueError):

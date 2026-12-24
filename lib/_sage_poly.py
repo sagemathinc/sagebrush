@@ -1383,6 +1383,13 @@ def _scalar_in(c, B, K):
     return c in K
 
 
+def _fractions_in(K):
+    """Whether constant fractions of polynomials may be in the ring K: of the
+    finite ones only in the prime fields, as Sage converts them."""
+    p = K.characteristic()
+    return not p or K.cardinality() == p and K.is_field()
+
+
 # The numbers, by class, that a constant polynomial over ZZ or QQ equals as its coefficient does.
 _VALUES_OF_CONSTANTS = frozenset((
     "float", "complex", "RealNumber", "_RealLiteral", "RealNumberMP", "RealDoubleElement", "ComplexNumber", "ComplexNumberMP",

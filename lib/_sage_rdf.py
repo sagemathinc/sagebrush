@@ -815,7 +815,13 @@ class ComplexDoubleField_(_ParentMethods):
             (True, True, True, True, False, False)
         """
         if hasattr(x, "_constant_in"):
-            return x._constant_in(self)
+            if x._constant_in(self):
+                return True
+            if type(x).__name__ in ("MFraction", "FractionFieldElement"):
+                from _sage_rpoly import is_inexact_field
+                if is_inexact_field(x.numerator().parent().base_ring()):
+                    raise TypeError("whether %s is in CDF is not known in sagebrush" % (x,))  # (x/x of RR[x] may not be reduced)
+            return False
         if isinstance(x, (str, bytes, list, tuple, dict)):
             return False
         try:
@@ -1107,8 +1113,11 @@ class ComplexDoubleElement:
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ in ("Polynomial", "MPolynomial", "MFraction"):
+        if type(o).__name__ == "Polynomial":
             return NotImplemented  # (the polynomial compares: CDF(1) == R(1) as R(1) == CDF(1))
+        if type(o).__name__ in ("MPolynomial", "MFraction"):
+            from _sage_mpoly import _equals_double
+            return _equals_double(o, self)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):

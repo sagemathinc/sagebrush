@@ -245,6 +245,11 @@
   "owner": "multivariate polynomials",
   "row": "inv-11"
  },
+ "lib/_sage_mpoly.py :: _at_matrices :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a matrix value that has no ring with all the arguments is given as it is; any other case raises the error itself"
+ },
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"

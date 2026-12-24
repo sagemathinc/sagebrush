@@ -50,3 +50,24 @@ eq 6 :: (False, False, True, False, False, False, True)
 gcd 1 :: (w, w, x, 2*p, 2, x + 1)
 gcd 2 :: (x/y, (x + 1)/y, True, p/(2*q), w/x, x/y)
 factor :: ([(w, 1), (x, 1)], [(x, 1)], 6, True)
+div 10 :: (True, True, True, 0, 0)
+div 11 :: [(-3, -4, 1, 1), (-3, -4, 1, 2), (-3, -4, 1, 3), (-3, 4, 0, 1), (-3, 4, 0, 2), (-3, 4, 0, 3), (-2, -2, 0, 1), (-2, -2, 0, 2), (-2, -2, 0, 3), (-2, 2, 1, 1), (-2, 2, 1, 2), (-2, 2, 1, 3), (-1, 2, 0, 1), (-1, 2, 0, 2), (-1, 2, 0, 3), (-1, 4, 1, 3), (-1, 4, 3, 1), (-1, 4, 3, 2), (1, -4, 1, 3), (1, -2, 3, 3), (1, 2, 3, 2), (1, 4, 1, 2), (1, 4, 1, 3), (2, -4, 3, 1), (2, -2, 1, 1), (2, -2, 1, 2), (2, -2, 1, 3), (2, -2, 3, 2), (2, 2, 0, 1), (2, 2, 0, 2), (2, 2, 0, 3), (2, 2, 3, 3), (3, -2, 0, 1), (3, -2, 0, 2), (3, -2, 0, 3), (3, 2, 1, 1), (3, 2, 1, 2), (3, 2, 1, 3), (3, 4, 0, 1), (3, 4, 0, 2), (3, 4, 0, 3), (3, 4, 3, 2)]
+div 12 :: (t^2*p, True)
+frac 1 :: (0, j, True, True)
+frac 2 :: (16*w1, 16*w1, 4*w1, w^2 + w, 1)
+frac 3 :: [False, False, False, False, False, False, False, False, True, True, False, False]
+frac 4 :: [True, False, False, True, True, False, False, True]
+at 5 :: TypeError
+at 6 :: (True, True, Rational Field, Rational Field, Rational Field, True)
+at 7 :: TypeError
+at 8 :: TypeError
+at 9 :: (2, True, True, True)
+at 10 :: (Real Double Field, Real Field with 53 bits of precision, True)
+eq 7 :: (False, True, True, True, True, True, False, True)
+eq 9 :: [True, False, True, False, True, False, True, False, True, False, True, False, True, False, True, False, False, False, False, False, False, False, False, False]
+eq 10 :: [True, False, True, False, True, False, True, False, True, False, True, False, True, False, True, False, True, False, True, False, False, False, False, False, False, False, False, False]
+eq 8 :: (True, False, False)
+nb 4 :: (True, True, True, True)
+nb 5 :: ([y^2, x*y], [y^18, x^18], [y^18, x*y^17, x^2*y^16, x^3*y^15, x^4*y^14, x^5*y^13, x^6*y^12, x^7*y^11, x^8*y^10, x^9*y^9, x^10*y^8, x^11*y^7, x^12*y^6, x^13*y^5, x^14*y^4, x^15*y^3, x^16*y^2, x^17*y, x^18], Polynomial Sequence with 20 Polynomials in 2 Variables)
+ideal 2 :: [('TypeError', 'Can only reduce polynomials over fields.'), ('ValueError', "Coefficient ring must be a field for function 'dimension'."), ('ValueError', "Coefficient ring must be a field for function 'normal_basis'."), ('ValueError', "Coefficient ring must be a field for function 'vector_space_dimension'."), ('TypeError', 'Can only reduce polynomials over fields.'), ('TypeError', 'Can only reduce polynomials over fields.'), ('ValueError', "Coefficient ring must be a field for function 'basis_is_groebner'."), ('TypeError', 'Can only reduce polynomials over fields.')]
+ideal 3 :: ['TypeError', 'TypeError']

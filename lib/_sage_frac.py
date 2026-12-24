@@ -733,9 +733,9 @@ class FractionFieldElement:
             (True, False, True, False)
         """
         n, d = self._num, self._den
-        if n.degree() > 0 or d.degree() > 0:
+        from _sage_poly import QQ, _fractions_in, _scalar_in
+        if n.degree() > 0 or d.degree() > 0 or not _fractions_in(K):
             return False
-        from _sage_poly import QQ, _scalar_in
         c, B = n[0], n.base_ring()
         if d[0] != 1:
             c, B = (c / d[0], B) if B.is_field() else (QQ(c) / QQ(d[0]), QQ)

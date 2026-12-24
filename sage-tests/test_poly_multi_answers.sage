@@ -54,9 +54,9 @@ T('at 3', lambda: (R(3)(1, 2).parent(), ZZ['x,y'](3)(1/2, 1).parent(), R(3)(RDF(
 T('at 4', lambda: (R(3)(GF(5)(1), 1),))
 
 # The monomials of a normal basis in one degree.
-T('nb 1', lambda: [list(R.ideal(x, y^2).normal_basis(d)) for d in range(4)])
-T('nb 2', lambda: (list(R.ideal(x, y^2).normal_basis()), list(R.ideal(x*y).normal_basis(3)), list(R.ideal(x^2, y^3).normal_basis(degree=2))))
-T('nb 3', lambda: (list(R.ideal(R(1)).normal_basis()), list(R.ideal(R(0)).normal_basis(2))))
+T('nb 1', lambda: [R.ideal(x, y^2).normal_basis(d) for d in range(4)])
+T('nb 2', lambda: (R.ideal(x, y^2).normal_basis(), R.ideal(x*y).normal_basis(3), R.ideal(x^2, y^3).normal_basis(degree=2)))
+T('nb 3', lambda: (R.ideal(R(1)).normal_basis(), R.ideal(R(0)).normal_basis(2)))
 
 # Ideals in two term orders.
 L = PolynomialRing(QQ, 'x,y', order='lex'); a, b = L.gens()
@@ -78,3 +78,45 @@ B.<x,y> = A1[]
 T('gcd 1', lambda: (gcd(s*x, s*y), gcd(B(s), B(s^2)), gcd(s*x^2, x), gcd(6*t*p, 4*p), gcd(E(6*t), E(4)), gcd(x + 1, x^2 - 1)))
 T('gcd 2', lambda: ((s*x)/(s*y), (s*x + s)/(s*y), (x^2 - 1)/(x + 1) == x - 1, (2*p)/(4*q), s/x, x/y))
 T('factor', lambda: (list((s*x).factor()), list(x.factor()), B(6).factor(), list((x^2 - 1).factor()) == [(x - 1, 1), (x + 1, 1)]))
+
+# Coefficients of ZZ[t] that don't divide: ties and quotients that round to 0, all variables together.
+T('div 10', lambda: ((q^2).quo_rem(2*q + 1) == (-1, q^2 + 2*q + 1), (q^2)//(p + q) == q - p, (-3*q^2)//(2*q + 3) == 3 - 2*q, (t*q)//(2*q + 1), (2*t*q)//(4*q + 1)))
+T('div 11', lambda: [(a, b, d, k) for a in range(-3, 4) for b in (-4, -2, 2, 4) for d in (0, 1, 3) for k in (1, 2, 3)
+                     if (a*q^k)//(b*q + d) != (a*y^k)//(b*y + d) and 0 or ((a*q^k).quo_rem(b*q + d)[0](1, 1) + 2*(a*q^k).quo_rem(b*q + d)[1](1, 1)) % 5 == 1])
+T('div 12', lambda: ((t^2*p*q + 3*p - t)//(2*t*p + q), ((7*t^2 + 2*t - 1)*p*q - 8*p + 5*q - 6)//((-3*t + 4)*p + (-t + 3)*q - t^2 - 4*t - 1) == -7*p*q))
+# Over the fractions of QQ[s] the terms divide in the order of the ring.
+F = Frac(A1); U.<h,j> = F[]; g = F(s)
+T('frac 1', lambda: (j//(h + g*j), j % (h + g*j), (h*j + j^2)//(j + g) == h + j - g, (h^2 - g^2*j^2)//(h - g*j) == h + g*j))
+P.<w1,z1> = QQ[]; G = Frac(P); W.<m,n> = G[]
+T('frac 2', lambda: ((m/G(2*w1) + n/G(4*w1)).denominator(), (n/G(4*w1) + m/G(2*w1)).denominator(), (m/G(2*w1)).denominator(), (h/(2*g) + j/(g + 1)).denominator(), (h - h).denominator()))
+T('frac 3', lambda: [Frac(B)(1/s) in K for K in (QQ, ZZ, RR, CDF, AA, GF(5), QuadraticField(2, 'a'))] + [1/B(s) in QQ, B(2*s)/B(s) in QQ, 1/E(3) in QQ, 1/E(3) in ZZ, 1/E(t) in QQ])
+T('frac 4', lambda: [Frac(GF(5)['x,y'])(2) in K for K in (GF(5), GF(25, 'b'), GF(7), ZZ)] + [Frac(ZZ['t'])(2) in K for K in (GF(5), GF(25, 'b'), Zmod(6), ZZ)])
+
+# Values at matrices are where the ring and all the arguments meet.
+I2 = identity_matrix(ZZ, 2); R.<x,y> = QQ[]
+T('at 5', lambda: R(3)(M, GF(5)(1)))
+T('at 6', lambda: (R(3)(M, I2) == 3*I2, R(3)(1, M) == 3*I2, R(0)(I2, 1).base_ring(), R(1/2)(I2, I2).base_ring(), x(I2, 1).base_ring(), x(2, M) == 2*I2))
+T('at 7', lambda: R(0)(matrix(QQ, 2, 3), 1))
+T('at 8', lambda: R(3)(M, identity_matrix(QQ, 3)))
+T('at 9', lambda: (B.0(2, M), B.1(M, 2) == 2, (x*y + 2)(M, 1/2) == 1/2*M + 2, GF(5)['x,y'](7)(identity_matrix(GF(5), 2), 1) == 2))
+T('at 10', lambda: (R(3)(M, RDF(1)).base_ring(), R(3)(I2, RR(1)).base_ring(), S(c)(M, 1).base_ring() is K))
+
+# CDF(sqrt(2)) in Sage is not the double nearest to it.
+T('eq 7', lambda: (CDF(2).sqrt() == S(c), S(1/2) == CDF(1/2), CDF(1/2) == S(1/2), CDF(1/3) == R(1/3), CDF(2) == Frac(R)(2), CDF(2) == AA['x,y'](2), c == RR['x,y'](RR(2).sqrt()), K(2) == RR['x,y'](2)))
+T('eq 9', lambda: [z == w for z in (B(3), Frac(B)(3), U(3), Frac(U)(3), h, Frac(B)(1/s)) for w in (CDF(3), CDF(0), K(3), c)])
+T('eq 10', lambda: [w == z for z in (B(3), Frac(B)(3), U(3), Frac(U)(3), Frac(E)(3), h, Frac(B)(1/s)) for w in (CDF(3), CDF(0), K(3), c)])
+T('eq 8', lambda: (RIF(2) == QQ['t'](2), RIF(2) != QQ['t'](2), QQ['t'](2) != RIF(2)))
+
+# Normal bases are sequences.
+T('nb 4', lambda: (R.ideal(x^2, y^3).normal_basis(2).ring() is R, R.ideal(x^2, y^3).normal_basis().ring() is R, R.ideal(x^2, y^3).normal_basis(2).ideal() == R.ideal(x*y, y^2), R.ideal(R(1)).normal_basis(2).ring() is R))
+T('nb 5', lambda: (R.ideal(x^2, y^3).normal_basis(2), R.ideal(x*y).normal_basis(18), R.ideal(R(0)).normal_basis(18), R.ideal(R(0)).normal_basis(19)))
+
+# What Sage refuses over a ring of polynomials.
+import contextlib, io
+def err(f):
+    with contextlib.redirect_stdout(io.StringIO()):  # (Sage warns of its slow Groebner bases)
+        try: return f()
+        except Exception as e: return type(e).__name__, str(e)
+J = B.ideal(s*B.0)
+T('ideal 2', lambda: [err(f) for f in (lambda: J.elimination_ideal([B.0]), lambda: J.dimension(), lambda: J.normal_basis(2), lambda: J.vector_space_dimension(), lambda: J.groebner_basis(), lambda: J.reduce(B.0), lambda: J.basis_is_groebner(), lambda: B.quotient(J)(B.0))])
+T('ideal 3', lambda: [err(f)[0] for f in (lambda: J.intersection(B.ideal(B.1)), lambda: J.quotient(B.ideal(B.1)))])
