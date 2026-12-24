@@ -366,6 +366,20 @@ await row("this tab's own saves and an overwrite are no outside edits", async ()
   await save("mine too"); await t.store.check();
   assert.deepEqual(outsides(t), [outside(1, 1)]);
 });
+await row("asked about an outside edit, then the file is back as this tab saved it: both changes are recorded", async () => {
+  const t = await setup();
+  t.store.markEdited();
+  const p = t.store.save({ mode: "python", cells: [{ id: "c0", code: "ab" }, { id: "c1", code: "cdef" }] }); await t.advance(5000); await p; await t.store.check();
+  const mine = new TextDecoder().decode(t.fake.disk.get(path).bytes);
+  t.store.markTyping(true);
+  t.fake.touch(path, mine.replace('"ab"', '"aXYb"')); await t.store.check();
+  assert.equal(t.store.state, "diskChanged");
+  t.store.markTyping(false);
+  t.fake.touch(path, mine); await t.store.check(); // (the next edit comes before another check)
+  assert.equal(t.store.asking, null);
+  t.fake.touch(path, mine.replace('"ab"', '"aZb"')); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 2), outside(1, 2), outside(1, 1)]);
+});
 // (this tab's writes, `n` characters added to the first cell, over a project whose replies are held, or lost)
 const LONG = "z".repeat(500);
 const lossy = async () => {
