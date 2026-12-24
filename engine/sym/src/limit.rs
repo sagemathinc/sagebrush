@@ -48,7 +48,10 @@ pub fn try_limit(e: &Expr, x: &str, a: &Expr, dir: Dir) -> R<Expr> {
     // with abs(u) = +-u by the sign of u beside a
     if has_abs(e, x) && !a.is_infinite() && dir == Dir::Both {
         let (l, r) = (try_limit(e, x, a, Dir::Minus)?, try_limit(e, x, a, Dir::Plus)?);
-        return Ok(if l == r { r } else { constant(Const::Undefined) });
+        // (infinite from both sides is an infinity, whatever its directions, as
+        // for 1/x)
+        let inf = l.is_infinite() && r.is_infinite();
+        return Ok(if l == r { r } else { constant(if inf { Const::UnsignedInfinity } else { Const::Undefined }) });
     }
     if has_abs(e, x) {
         let e2 = resolve_abs(e, x, a, dir)?;
@@ -183,6 +186,23 @@ fn bounded(e: &Expr, x: &str) -> bool {
         _ => false,
     }
 }
+
+/// The sum e without its terms that are bounded and vary, when it has some and
+/// others beside them.
+fn unbounded_part(e: &Expr, x: &str) -> Option<Expr> {
+    let Kind::Add(v) = &e.kind else { return None };
+    let rest: Vec<Expr> = v.iter().filter(|t| !(depends(t, x) && bounded(t, x))).cloned().collect();
+    (!rest.is_empty() && rest.len() < v.len()).then(|| add(rest))
+}
+
+/// Whether gamma or factorial of something in x is in e: at its poles neither
+/// substitution nor an expansion has a value.
+fn has_gamma(e: &Expr, x: &str) -> bool {
+    matches!(&e.kind, Kind::Fun(Fun::Gamma | Fun::Factorial, a) if depends(&a[0], x)) || e.children().iter().any(|c| has_gamma(c, x))
+}
+
+/// The nodes of a quotient L'Hopital's rule goes on with.
+const MAX_QUOTIENT: usize = 1500;
 
 /// Continuity at a by substitution: no part of e becomes infinite there
 /// (1^(1/x) is not 1 at 0).
@@ -383,6 +403,12 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     if !depends(e, x) {
         return Ok(e.clone());
     }
+    // (gamma at a pole, before anything substitutes there)
+    if depth == 0 && has_gamma(e, x) {
+        if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
+            return Ok(v);
+        }
+    }
     // 1. continuity: plug in (finite points)
     if is_finite_value(a) {
         if let Some(v) = continuous_value(e, x, a) {
@@ -403,7 +429,15 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
             return Ok(v);
         }
     }
-    // 3. structure
+    // 3. real functions of exponentials, logarithms and powers, and jumps, by
+    // their fastest varying part (before L'Hopital's rule below, whose
+    // quotients can grow without end)
+    if depth == 0 {
+        if let Some(v) = crate::gruntz::gruntz(e, x, a, dir) {
+            return Ok(v);
+        }
+    }
+    // 4. structure
     match &e.kind {
         Kind::Pow(b, p) if !depends(p, x) => {
             let l = lim(b, x, a, dir, depth + 1)?;
@@ -454,6 +488,13 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
                 match lim(t, x, a, dir, depth + 1) {
                     Ok(l) => ls.push(l),
                     Err(err) => {
+                        // x + sin(x): what is left of bounded terms decides,
+                        // when it is infinite
+                        if let Some(l) = unbounded_part(e, x).and_then(|u| lim(&u, x, a, dir, depth + 1).ok()) {
+                            if l.is_const(Const::Infinity) || l.is_const(Const::MinusInfinity) {
+                                return Ok(l);
+                            }
+                        }
                         // (terms that have no limit apart can have one together: sin(x)^2 + cos(x)^2 is 1, as Sage
                         // finds; tried once, the pairs c*sin(u)^2 + c*cos(u)^2 replaced by c and nothing expanded,
                         // before the term's refusal stands; only in Sage's shape, and never when a denominator is, or
@@ -803,9 +844,23 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
         }
         return Ok(div(&ln, &ld));
     }
+    // (x + sin(x))/x: bounded terms beside an infinite denominator, or in it,
+    // change nothing: n/d = (n0 + b)/(d0 + c) with b/d0 and c/d0 -> 0
+    // (sin(x) has no limit for L'Hopital's rule to find)
+    if inf_inf && real_near(n, x, a, dir) && real_near(d, x, a, dir) {
+        let (n0, d0) = (unbounded_part(n, x), unbounded_part(d, x));
+        if n0.is_some() || d0.is_some() {
+            return lim(&div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone())), x, a, dir, depth + 1);
+        }
+    }
     let dn = simplify_rational(&diff(n, x));
     let dd = simplify_rational(&diff(d, x));
     let q = simplify_rational(&div(&dn, &dd));
+    // (a quotient whose derivatives only grow: sinh(x)/e^x had no answer in
+    // minutes)
+    if crate::simplify::size(&q) > MAX_QUOTIENT {
+        return fail("limit: L'Hopital's rule did not converge");
+    }
     lim(&q, x, a, dir, depth + 1)
 }
 
@@ -940,13 +995,23 @@ mod sign_tests {
     fn branch_cuts_by_enclosures() {
         let s = "sin(10^20 + 1)";
         for d in [Dir::Minus, Dir::Plus, Dir::Both] {
-            for e in [format!("log(-{} + I*x)", s), format!("sqrt(-{} + I*x)", s), "atan(2*I + x)".into(), "asin(2 + I*x)".into(), "asinh(2*I + x)".into(), "atanh(2 + I*x)".into(), "floor(x)".into(), "acot(x)".into(), "atanh(1 + x)".into()] {
+            for e in [format!("log(-{} + I*x)", s), format!("sqrt(-{} + I*x)", s), "atan(2*I + x)".into(), "asin(2 + I*x)".into(), "asinh(2*I + x)".into(), "atanh(2 + I*x)".into()] {
                 assert_eq!(lim(&e, "0", d), "not found", "{} {:?}", e, d);
             }
         }
         assert_eq!(lim("log(-1 + I*x)", "0", Dir::Minus), "-I*pi");
         assert_eq!(lim("log(-2 + I*x)", "0", Dir::Plus), "log(2) + I*pi");
         assert_eq!(lim("log(-1 + I*x)", "0", Dir::Both), "not found");
+        // a jump or a pole from one side, for a real argument: that side's value
+        assert_eq!(lim("floor(x)", "0", Dir::Minus), "-1");
+        assert_eq!(lim("floor(x)", "0", Dir::Plus), "0");
+        assert_eq!(lim("floor(x)", "0", Dir::Both), "NaN");
+        assert_eq!(lim("acot(x)", "0", Dir::Minus), "-1/2*pi");
+        assert_eq!(lim("acot(x)", "0", Dir::Plus), "1/2*pi");
+        assert_eq!(lim("acot(x)", "0", Dir::Both), "NaN");
+        assert_eq!(lim("atanh(1 + x)", "0", Dir::Minus), "+Infinity");
+        assert_eq!(lim("atanh(1 + x)", "0", Dir::Plus), "not found");
+        assert_eq!(lim("atanh(1 + x)", "0", Dir::Both), "not found");
         // off the cuts, or along them for a real argument: values
         assert_eq!(lim("atan(x + 1)", "0", Dir::Both), "1/4*pi");
         assert_eq!(lim("asin(x + 1)", "0", Dir::Both), "1/2*pi");

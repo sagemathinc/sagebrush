@@ -1,0 +1,42 @@
+# Limits whose answer needs the order of growth of sums of exponentials,
+# logarithms and powers (they were refused as "too deep", or never ended),
+# one-sided limits at jumps, square roots from the left, and derivatives
+# by their definition.
+x, h = var('x h')
+
+print("differences at oo")
+for f in [sqrt(x + 1) - sqrt(x), sqrt(x + sqrt(x)) - sqrt(x), log(x + 1) - log(x), log(2*x + 1) - log(x),
+          x*(log(x + 1) - log(x)), x - log(x), log(1 + exp(x)) - x, x - sqrt(x^2 - x),
+          exp(x) - x^10, log(x^2 + 1) - 2*log(x), exp(sqrt(x + 1)) / exp(sqrt(x)), exp(x + exp(-x)) - exp(x)]:
+    print(limit(f, x=oo))
+
+print("hyperbolic functions")
+print(limit(sinh(x)/exp(x), x=oo), limit(cosh(x)/sinh(x), x=oo), limit(coth(x), x=-oo), limit(arcsinh(x) - log(x), x=oo))
+
+print("bounded terms beside unbounded ones")
+print(limit(x + sin(x), x=oo), limit((x + sin(x))/x, x=oo), limit((x + sin(x))/(x - sin(x)), x=oo), limit((2*x + cos(x))/(3*x - sin(x)), x=oo))
+
+print("square roots from the left")
+print(limit(sqrt(x^2)/x, x=0, dir='-'), limit(sqrt(x^2 + x^3)/x, x=0, dir='-'), limit(sqrt(x^2 - 2*x + 1)/(x - 1), x=1, dir='-'))
+print(bool(limit(sqrt(1 - cos(x))/x, x=0, dir='-') == -sqrt(2)/2), bool(limit(arccos(x)/sqrt(1 - x), x=1, dir='-') == sqrt(2)))
+
+print("jumps from one side")
+print(limit(floor(x), x=2, dir='-'), limit(floor(x), x=2, dir='+'), limit(ceil(x), x=2, dir='-'), limit(ceil(x), x=2, dir='+'))
+print(limit(x - floor(x), x=3, dir='-'), limit(floor(sin(x)), x=0, dir='-'), limit(floor(-x^2), x=0), limit(heaviside(x), x=0, dir='-'))
+
+print("exponentials of 1/x")
+print(limit((1 + 2^(1/x))/(3 + 2^(1/x)), x=0, dir='+'), limit((1 + 2^(1/x))/(3 + 2^(1/x)), x=0, dir='-'), limit(1/(1 + exp(1/x)), x=0, dir='-'))
+
+print("poles of gamma")
+print(limit(gamma(x), x=0, dir='+'), limit(x*gamma(x), x=0), limit((x + 1)*gamma(x), x=-1))
+
+print("derivatives by their definition")
+assume(x > 0)  # (Sage asks)
+for f in [sqrt(x), log(x), 1/sqrt(x), sqrt(2*x + 1), x^(5/2)]:
+    d = limit((f(x=x + h) - f)/h, h=0)
+    print(f, bool(d == diff(f, x)))
+
+forget()
+
+print("integrals that end in such a limit")
+print(integrate(1/(x^2 - 1), x, 2, oo), integrate(1/(1 + exp(x)), x, 0, oo), integrate(log(x)^2, x, 0, 1))

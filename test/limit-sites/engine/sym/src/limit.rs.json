@@ -1,4 +1,9 @@
 {
+ "engine/sym/src/limit.rs :: has_gamma :: const MAX_QUOTIENT: usize = 1500; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "L'Hopital's rule on a quotient whose derivatives only grow: a clear refusal where it ran without end (sinh(x)/e^x)."
+ },
  "engine/sym/src/limit.rs :: identity_rewrite_shape :: const MAX_SIZE: usize = 200; #0": {
   "class": "coverage",
   "owner": "symbolic calculus",
@@ -13,5 +18,15 @@
   "class": "coverage",
   "owner": "symbolic calculus",
   "reason": "the limit of a sum whose terms have no limit apart: sin(u)^2 + cos(u)^2 = 1 is only tried in Sage's shape (a pair, bounded size, small powers); outside it the terms' own refusal stands, as before, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/limit.rs :: quotient_limit :: if crate::simplify::size(&q) > MAX_QUOTIENT { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "L'Hopital's rule on a quotient whose derivatives only grow: a clear refusal where it ran without end (sinh(x)/e^x)."
+ },
+ "engine/sym/src/limit.rs :: quotient_limit :: return fail(\"limit: L'Hopital's rule did not converge\"); #1": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The refusal for a quotient whose derivatives only grow, in the words of the rule's other refusal."
  }
 }
