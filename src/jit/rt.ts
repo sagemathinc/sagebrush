@@ -64,7 +64,7 @@ export interface Ctx {
   since: number;
 }
 /** One operation past 2**53 more. */
-const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
+export const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
 export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
 const words = new WeakMap<any, Uint32Array>();
@@ -139,7 +139,8 @@ function classify(x: any, depth: number): Ty | null {
         return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
       }
       if (x instanceof NDArray) {
-        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || warnsOnWrite(x)) return null;
+        // (elements that are not aligned, or of the other byte order, are read through a DataView: the interpreter's)
+        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || warnsOnWrite(x) || !ArrayBuffer.isView(x.data)) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : x.dt === D.float32 ? NP_F32 : x.dt === D.int32 ? NP_I32 : null;
@@ -148,7 +149,7 @@ function classify(x: any, depth: number): Ty | null {
       }
       if (x instanceof Obj.FloatBox) return PY_FLOAT;
       const c = x.constructor;
-      if (c === undefined) return null;
+      if (c === undefined) return whole(x) ? QQ_INT : null;
       if (c === O.f64Class()) {
         if (!O.f64FastOk()) return null;
         const v = x.$v;
@@ -168,6 +169,13 @@ const PY_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "py" };
 const NP_INT: ScalarTy = { k: "scalar", rep: "i64", box: "np" }, NP_FLOAT: ScalarTy = { k: "scalar", rep: "f64", box: "np" };
 const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
 const NP_F32: ScalarTy = { k: "scalar", rep: "f32", box: "np" }, NP_I32: ScalarTy = { k: "scalar", rep: "i32", box: "np" };
+const QQ_INT: ScalarTy = { k: "scalar", rep: "int", box: "qq" };
+/** Sage's class of rationals, or undefined before Sage is loaded. */
+let QQ: any, fromInts: any;
+function rational(): any {
+  return QQ ??= Obj.dictGet(R.sysModules, "sage_all")?.Rational;
+}
+const whole = (x: any) => rational() !== undefined && Obj.typeOf(x) === QQ && Obj.getattr(x, "_denominator") === 1;
 
 /**
  * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.
@@ -185,6 +193,8 @@ export function unbox(k: string, x: any): any {
   switch (k) {
     case "int:py":
       return typeof x === "number" ? x : bail("an int past 2**53");
+    case "int:qq":
+      return Obj.getattr(x, "_numerator");
     case "f64:py":
       if (typeof x === "number") return x;
       if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
@@ -237,6 +247,9 @@ function boxScalar(k: string, v: any): any {
   switch (k) {
     case "int:py":
       return typeof v === "bigint" ? O.normBig(v) : v + 0;
+    case "int:qq":
+      fromInts ??= Obj.getattr(rational(), "_from_coprime_ints");
+      return Obj.callObj(fromInts, [typeof v === "bigint" ? O.normBig(v) : v + 0, 1]);
     case "bool:py":
       return v;
     case "f64:py":
@@ -307,6 +320,19 @@ export const H = {
     if (typeof x === "bigint" && (numpy || !Number.isFinite(Number(x)))) bail("wide integer comparison");
     return x;
   },
+  /** a / b of integers where it is whole, in QQ. Else the interpreter answers. */
+  exact(a: number, b: number): number {
+    if (b === 0) return bail("rational division by zero");
+    const q = a / b;
+    return Math.floor(q) === q ? q + 0 : bail("a quotient that is not whole");
+  },
+  exactWide(c: Ctx, a: number | bigint, b: number | bigint) {
+    if (typeof a === "number" && typeof b === "number") return H.exact(a, b);
+    if (b === 0) return bail("rational division by zero");
+    wider(c);
+    const x = BigInt(a), y = BigInt(b), q = x / y;
+    return q * y === x ? O.normBig(q) : bail("a quotient that is not whole");
+  },
   wideBit(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
     if ((op === "shl" || op === "shr") && b < 0) return bail("a negative shift count");
     const r = op === "band" ? O.and(a, b) : op === "bor" ? O.or(a, b) : op === "bxor" ? O.xor(a, b) :
@@ -341,11 +367,13 @@ export const H = {
   safe(r: number): number {
     return r > SAFE || r < -SAFE ? bail("int64 value past 2**53") : r + 0;
   },
+  // The rounded a / b is on the same side of every integer as the exact one: for |a| < 2^53, a / b is an integer or at
+  // least 1/|b| from one, and there half the distance between doubles is at most |a / b| / 2^53 < 1/|b|.
   ifd(a: number, b: number): number {
-    return b === 0 ? bail("integer division by zero") : O.floordiv(a, b);
+    return b === 0 ? bail("integer division by zero") : Math.floor(a / b) + 0;
   },
   imod(a: number, b: number): number {
-    if (a >= 0 && b > 0) return a % b;
+    if (a >= 0 && b > 0) return a - Math.floor(a / b) * b;
     return b === 0 ? bail("integer modulo by zero") : O.mod(a, b);
   },
 

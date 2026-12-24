@@ -19,7 +19,7 @@ def ceigvals(a):
     _square(a)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("Array must not contain infs or NaNs")
-    t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
+    t = _np.complex64 if a.dtype.name == "complex64" else _np.complex128
     n = a.shape[-1]
     lead = a.shape[:-2]
     if n == 0 or a.size == 0:
@@ -46,7 +46,7 @@ def ceig(a):
     _array_core._admit_work(a.size * 49 + 48 * (a.size // n if n else 0) + (32 * n * n if a.size else 0), "eig")
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("Array must not contain infs or NaNs")
-    t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
+    t = _np.complex64 if a.dtype.name == "complex64" else _np.complex128
     lead = a.shape[:-2]
     if n == 0 or a.size == 0:
         return _np.zeros(lead + (n,), dtype=t), _np.zeros(lead + (n, n), dtype=t)
@@ -543,7 +543,7 @@ def lstsq(a, b, rcond):
     m, n = a.shape
     if B.shape[0] != m:
         raise LinAlgError("Incompatible dimensions")
-    single = a.dtype in (_np.float32, _np.complex64) and b.dtype in (_np.float32, _np.complex64)
+    single = a.dtype.name in ("float32", "complex64") and b.dtype.name in ("float32", "complex64")
     cb = a.dtype.kind == "c" or b.dtype.kind == "c"
     # (computed in double precision, single too, as NumPy's: its machine precision)
     eps = _np.finfo(_np.float64).eps

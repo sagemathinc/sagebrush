@@ -11,7 +11,7 @@ import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
 import { asked, type Ctx, bail, bitsOf, box, typeOf, unbox, H, INTR } from "./rt";
 
-type Resolution = { ty: Ty; op?: Op; imm?: unknown };
+export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
   const [a, index] = ts;
   if (a.k === "tuple") {
@@ -42,7 +42,7 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
 }
 
 const NS = jitSupport();
-type Kernel = (...xs: number[]) => number | boolean;
+export type Kernel = (...xs: number[]) => number | boolean;
 /**
  * A call into the runtime on boxed values. Compiled code tries `kernel` first, the same function on plain numbers. If
  * its result is not finite (with `normal`, or is zero or subnormal, where NumPy can warn) the boxed call answers:
@@ -271,8 +271,7 @@ export function distribution(kind: string, value: any, ts: Ty[], sized: boolean)
   const most = fn === "normal" || fn === "uniform" ? 2 : fn === "exponential" ? 1 : 0;
   if (!state || params.length > most || !params.every(element) || (sized && (tyKey(ts[ts.length - 1]) !== "int:py" || fn === "randn")))
     return refuse(`these arguments of ${kind} are not supported`);
-  const np = fn !== "normal" && params.some(t => t.k === "scalar" && t.box === "np");
-  const ty = sized ? arr(NP_FLOAT, 1) : np ? NP_FLOAT : PY_FLOAT;
+  const ty = sized ? arr(NP_FLOAT, 1) : PY_FLOAT;
   return { ty, imm: (c: Ctx, ...xs: any[]) => {
     generator(c, state);
     const args = boxes(ts, xs), n = args.length - 1;

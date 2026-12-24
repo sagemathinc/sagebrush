@@ -88,7 +88,7 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${ids ? el.dataset.key : \"\"} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"), htmlMax, ids, room)); #0": {
+  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${ids ? el.dataset.key : \"\"} values=${JSON.stringify(shown)}]\\n` + outputText(el.querySelector(\".iout\"), htmlMax, ids, room)); #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -147,6 +147,10 @@
   "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) { #0": {
    "owner": "phase-4",
    "role": "print"
+  },
+  "web/notebook/notebook.js :: clear :: const deferClear = !viaWave && !!runK?.reactive?.widgetDriven?.has(cell.id) && cell.out.childNodes.length > 0; #0": {
+   "owner": "phase-2",
+   "role": "host"
   },
   "web/fallback/octave-checks.mjs :: request :: const before = b.out.textContent.trim(); #0": {
    "owner": "phase-2",
@@ -426,6 +430,20 @@
    "owner": "host"
   },
   "web/notebook/notebook.js :: appendHtml :: el.innerHTML = safe ?? safeHtml(b[\"text/html\"], { remote: false, pixels }); #0": {
+   "kind": "rich",
+   "owner": "phase-2",
+   "readers": [
+    "web/notebook/notebook.js :: outputText",
+    "web/notebook/notebook.js :: pictures",
+    "web/notebook/notebook.js :: recountPictures",
+    "web/notebook/notebook.js :: whole",
+    "web/notebook/notebook.js :: applyEdits",
+    "web/index.html :: result",
+    "web/index.html :: until",
+    "web/board/code.ts :: text"
+   ]
+  },
+  "web/notebook/notebook.js :: set :: d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": [
@@ -935,16 +953,16 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>Your hosts</h3><div class=\"arts-list sb-hosts-list\"></div><p class=\"muted small\">To add a host, run <code>sagebrush host</code> on it and open the pairing link it shows.</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
    "kind": "host",
    "owner": "host"
   },
   "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class=\"muted small\">${esc(WARNING)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
+   "owner": "host"
+  },
+  "web/board/export.ts :: pictureUrls :: const read = new DOMParser().parseFromString(markdown(s, { remote: true }), \"text/html\"); #0": {
+   "kind": "none",
    "owner": "host"
   },
   "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
@@ -1035,7 +1053,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1058,6 +1076,42 @@
    "owner": "host"
   },
   "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: draw :: list.innerHTML = chats.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: drawChat :: if (!c || !t) { head.innerHTML = `<p class=\"muted\">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: openArtifact :: v.innerHTML = `<div class=\"hc-top\"><h3>${esc(a.title)}</h3>${a.path ? `<span class=\"muted small\">${esc(a.path)}</span>` : \"\"}<button type=\"button\" class=\"hc-close ghost\" aria-label=\"Close\">✕</button></div>${body}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: openHostChats :: d.innerHTML = `<div class=\"hc-top\"><h3>Chats on ${esc(record.name)}</h3><span class=\"hc-state muted small\" role=\"status\"></span><button type=\"button\" class=\"hc-close ghost\" aria-label=\"Close\">✕</button></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: opt :: head.innerHTML = `<b class=\"hc-title\">${esc(c.title || \"New chat\")}</b> <span class=\"muted small\">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class=\"hc-grow\"></span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"><p><b>${none ? \"On that computer\" : \"To add another, on that computer\"}</b>, run this in a terminal:</p><p class=\"sb-hosts-cmd\"><code>${esc(START)}</code> <button type=\"button\" class=\"sb-copy\">Copy</button></p><p class=\"muted small\">It shows a pairing link once it's running: open that link in this browser. The Sagebrush agent host has to be installed there first.</p></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/board.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll(\"[style]\")) x.removeAttribute(\"style\"); typeset(e); }, #0": {
    "kind": "host",
    "owner": "host"
   },

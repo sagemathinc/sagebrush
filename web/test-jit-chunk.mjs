@@ -80,14 +80,16 @@ if (isMainThread) {
     assert.deepEqual(counts(), [0, 0]);
   } else {
     const hot = workerData === "hot";
+    // (a file with the wrong bytes is asked for once more, and neither answer runs)
+    const asked = workerData === "corrupt" ? 2 : 1;
     // (functions this small gain nothing compiled, and are not unless asked)
     await cell("import numba, _njit, numpy as np\n_njit.always(True)\n@numba.njit\ndef f(x): return x+1\n@numba.jit\ndef total(a): return np.sum(a)", "");
     assert.deepEqual(counts(), [0, 0]);
     await cell("print(f(41), _njit.stats(f))", hot ? "42 (1, 0, 0)" : "42 (0, 1, 0)");
-    assert.deepEqual(counts(), [1, +hot]);
+    assert.deepEqual(counts(), [asked, +hot]);
     await cell("print(f(2**53-1), total(np.arange(4)), _njit.stats(total))",
       "9007199254740992 6 " + (hot ? "(1, 0, 0)" : "(0, 1, 0)"));
-    assert.deepEqual(counts(), [1, +hot]);
+    assert.deepEqual(counts(), [asked, +hot]);
     if (hot) {
       await cell("import math\ndef nested(x): return math.sqrt(f(x))\nnumba.jit_module()\nprint(nested(8), _njit.stats(nested))", "3.0 (1, 0, 0)");
       assert.deepEqual(counts(), [1, 1]);
