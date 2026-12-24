@@ -1,0 +1,230 @@
+// ci: web-artifacts.2 order=34 runner=bun chrome
+// The memory and the board that all of the person's agents share (page/global.ts, agents/global/; host/docs/global.md), as
+// the person has them in the page, in real Chrome, with two assembled hosts that never talk to each other. With no host at
+// all: Remember on their own message keeps it for every agent, and it's there after a reload. Then both hosts are paired:
+// what the page has is on both, as theirs; what an agent on one writes the other has; one host's word that they confirmed
+// something isn't enough elsewhere, their own click is. The Board lists a thread once, and what they post is an
+// instruction on both. Another browser of theirs is asked about. A sign-out leaves nothing of it on the page.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-global.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { textOf } from "../../host/src/global/records.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const APP = `http://127.0.0.1:${port}`;
+const home = mkdtempSync(join(tmpdir(), "sb-agents-globalhome-"));
+const mk = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [APP], site: APP, given: { claude: null, codex: null }, log: () => {} });
+const H1 = mk("lite");
+let H2 = mk("dev");
+
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-global-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+    if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
+  const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const say = async (text) => {
+    // (a page just loaded has no chat yet, and sends nothing till it has)
+    await until(`/[?&]chat=[^&]/.test(location.search)`);
+    // (the plain box, whose textarea comes on a click into its block; or the Markdown editor, where the page has that)
+    const box = `(document.querySelector('#editor textarea') ?? document.querySelector('#editor [contenteditable="true"]'))`;
+    if (!(await ev(`!!${box}`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+    await until(`!!${box}`);
+    await ev(`${box}.focus()`);
+    await send("Input.insertText", { text });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+    await until(`!document.querySelector('#editor').innerText.includes(${JSON.stringify(text.slice(0, 60))})`);
+  };
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
+  // (30 s: a host flushes each record to its disk, and a busy machine's takes seconds)
+  const seen = async (expr, ms = 30000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const soon = async (f, ms = 30000) => { const t = Date.now(); for (;;) { if (await f()) return true; if (Date.now() - t > ms) return false; await sleep(100); } };
+  /** the person's own click on what `q` finds */
+  const mouse = async (q) => { for (let i = 0; i < 100; i++) { const p = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); if (p) { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); return true; } await sleep(50); } return false; };
+  const D = "dialog.win ", key = (k) => `${D}[data-key^="${k}"]`;
+  const url = `${APP}/agents/?speed=20&ui=next&chat`;
+  // (Chrome, on a busy machine, now and then never starts a page right after a blank one: asked again)
+  const go = async (u) => { while ((await Promise.race([send("Page.navigate", { url: u }), sleep(15000).then(() => "lost")])) === "lost") await send("Page.stopLoading"); };
+  const load = async (u = url) => { await send("Page.navigate", { url: "about:blank" }); await go(u); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  await go(url);
+  await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
+  await ev(`(localStorage.clear(), true)`);
+  await load();
+  exceptions = [];
+
+  const S = new Set(["global", "host"]), chat = "aaaaaaaaaaaaaaaa";
+  // ================= no host
+  await say("Releases need two people");
+  await until(`!!document.querySelector("#log .user .remember-msg")`);
+  const thread = await ev(`document.querySelector("#threads [data-thread]").dataset.thread`);
+  const openMem = async () => { await ev(`(document.querySelector("#side-memory").click(), true)`); await until(`!!document.querySelector("dialog.win")`); };
+  const closeMem = async () => { await mouse(key("close")); await until(`!document.querySelector("dialog.win")`); };
+  // (where the window's button is each time it's drawn, from the first on)
+  await ev(`(() => { const at = window.__at = new Set(); new MutationObserver(() => { const b = document.querySelector(${JSON.stringify(key("keep new"))}); if (b) at.add(Math.round(b.getBoundingClientRect().y)); }).observe(document.body, { childList: true, subtree: true }); return true; })()`);
+  await mouse("#log .user .remember-msg");
+  await until(`!!document.querySelector(${JSON.stringify(key("line new"))})`);
+  ok("G-remember", await ev(`document.querySelector(${JSON.stringify(key("line new"))}).value`) === "Releases need two people", "with no host at all: Remember on their own message", await text(D));
+  ok("G-for", await ev(`document.querySelector(${JSON.stringify(key("scope new"))}).selectedOptions[0].textContent`) === "Every agent on every host", "…is for every agent on every host unless they choose otherwise");
+  await seen(`document.querySelector("dialog.win") && window.__at.size > 0`, 5000); await sleep(400);
+  const tops = await ev(`[...window.__at]`);
+  ok("G-remember-still", tops.length === 1, "…and its button stays where it was first drawn, while this browser's notes are read", tops);
+  await mouse(key("keep new"));
+  ok("G-kept", await seen(`/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`), "kept", await text(D));
+  await closeMem();
+  await load();
+  await until(`!!document.querySelector('#threads [data-thread="${thread}"]')`);
+  await openMem();
+  ok("G-stays", await seen(`/Releases need two people/.test(document.querySelector("dialog.win .win-body").innerText)`), "it's there after a reload, in the window the sidebar opens", await text(D));
+  await closeMem();
+  ok("G-board-empty", await ev(`!document.querySelector("#side-board").hidden && !document.querySelector("#side-board .bcount").textContent`), "the Board is there, with nothing that needs the person");
+
+  // ================= two hosts
+  for (const [h, name] of [[H1, "lite"], [H2, "dev"]]) {
+    await load(`${APP}/agents/?speed=20&ui=next&n=${name}#${h.transport.pairing().query}`);
+    await until(`!!document.querySelector('dialog[open] .sb-yes')`, 15000);
+    await ev(`document.querySelector("dialog[open] .sb-yes").click()`);
+    await until(`new RegExp(${JSON.stringify(name)}).test(document.querySelector("#threads").innerText)`, 15000);
+  }
+  await ev(`(document.querySelector("dialog[open]")?.close(), true)`);
+  ok("G-hosts", await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Releases need two people"))), "paired with two hosts: what the person kept is in every agent's instructions on both", H2.memory.standing(S));
+  const far = H1.memory.write({ kind: "lesson", description: "The zebra disk fills up", body: "Watch it.", scope: "global" }, { by: "agent", conversation: chat }).note.id;
+  const own = H1.memory.write({ kind: "lesson", description: "Only for lite", scope: "host" }, { by: "agent", conversation: chat }).note.id;
+  ok("G-carried", await soon(() => H2.memory.get(far)?.author.host === "lite") && !H2.memory.get(own), "what an agent on lite writes for every host is on dev, which never talks to it; what it writes for lite isn't");
+  // (dev stops for a while; nobody touches the page)
+  const port2 = H2.transport.loopbackPort;
+  await H2.stop();
+  const late = H1.memory.write({ kind: "fact", description: "The heron pump was replaced", scope: "global" }, { by: "agent", conversation: chat }).note.id;
+  await sleep(1000);
+  H2 = mk("dev", port2);
+  ok("G-again", await soon(() => H2.memory.get(late)?.author.host === "lite", 60000), "a host that was away has what it missed, soon after it's back");
+  const says = H1.memory.write({ kind: "decision", description: "Never deploy on Fridays", scope: "global" }, { by: "agent", conversation: chat }).note.id;
+  H1.memory.change(says, { confirm: true }, { by: "person" });
+  await openMem();
+  ok("G-one-host", await soon(() => H2.memory.get(says)?.provenance === "relayed") && !H2.memory.standing(S).includes("Fridays") && await seen(`/Waiting for you[^]*Never deploy on Fridays[^]*Kept[^]*zebra/.test(document.querySelector("dialog.win .win-body").innerText)`), "one host's word that the person confirmed something: it waits for them everywhere else, and here", await text(D));
+  ok("G-list-once", ((await text(D)).match(/zebra disk/g) ?? []).length === 1, "a note three have is listed once", await text(D));
+  ok("G-count", await seen(`document.querySelector("#side-memory .bcount").checkVisibility() && document.querySelector("#side-memory .bcount").textContent === "1"`) && !(await ev(`!!document.querySelector("#threads .twaits")`)), "the sidebar's Memory row says that one waits; no host does, as it's every host's", await text("nav.side"));
+  await mouse(key(`note global/${says}`));
+  await until(`!!document.querySelector(${JSON.stringify(key("confirm"))})`);
+  await ev(`(document.querySelector(${JSON.stringify(key("confirm"))}).click(), true)`); await sleep(400);
+  const byScript = await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 500);
+  await mouse(key("confirm"));
+  ok("G-confirm", !byScript && await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Never deploy on Fridays"))), "a script's click confirms nothing; the person's does, and it's theirs on both", await text(D));
+  await closeMem();
+
+  ok("G-count-none", await seen(`document.querySelector("#side-memory .bcount").hidden`), "confirmed: nothing waits any more");
+  // (typed for a host's note before the page had it as every host's: the words go along)
+  await ev(`(sessionStorage.setItem("sb-host-note-drafts-v1", JSON.stringify({ ${JSON.stringify(`${H1.transport.keys.id}/${far}`)}: { description: "The zebra disk fills up fast", v: 1 } })), true)`);
+  await load(); await openMem();
+  ok("G-draft", await seen(`/zebra disk[^]*your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note global/${far}`))})?.innerText ?? "")`), "words typed for a host's note, which the page shows as every host's now: they're with it", await text(D));
+  await mouse(key(`note global/${far}`)); await mouse(key("edit ")); await mouse(key("save "));
+  ok("G-draft-saved", await soon(() => [H1, H2].every((h) => h.memory.get(far)?.description === "The zebra disk fills up fast")) && await seen(`!sessionStorage.getItem("sb-host-note-drafts-v1")?.includes("zebra")`), "…and saved, on both hosts", [H1.memory.get(far), await ev(`sessionStorage.getItem("sb-host-note-drafts-v1")`)]);
+  await closeMem();
+
+  // ================= the board
+  const th = H1.board.post({ title: "The heron job is stuck", text: "Somebody take it", scope: "global" }, { conversation: chat, handle: "scout" }, S).thread.id;
+  ok("G-thread", await soon(() => !!H2.board.get(th)), "a thread an agent on lite starts for every host is on dev");
+  await mouse("#side-board");
+  const B = "#board-page ", bt = () => text(B);
+  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
+  await mouse(`${B}.b-post`);
+  await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
+  ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");
+  for (const [q, v] of [['[aria-label="Title"]', "Quiet hours"], ["textarea", "No restarts after nine"]]) { await ev(`(document.querySelector(${JSON.stringify(`${B}.b-main ${q}`)}).focus(), true)`); await send("Input.insertText", { text: v }); }
+  await ev(`([...document.querySelectorAll("#board-page .b-main button")].find((b) => b.textContent === "Post").setAttribute("data-t", "post"), true)`);
+  await mouse(`${B}[data-t=post]`);
+  ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every host/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
+  await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);
+
+  // ================= another browser of the person's (its records come with a host)
+  const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url"), at = Date.now();
+  const rec = { v: 1, kind: "note", of: `${at.toString(36)}-0badcafe`, n: 1, at, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", created: at, confirmed: true } };
+  rec.sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, ek.privateKey, Buffer.from(textOf(rec))));
+  await H1.global.add([rec], "elsewhere");
+  await openMem();
+  ok("G-stranger", await seen(`/Another browser signed something here as you[^]*It's my browser/.test(document.querySelector("dialog.win .win-body").innerText)`) && await soon(() => H2.memory.get(rec.of)) && [H1, H2].every((h) => !h.memory.standing(S).includes("force push")), "signed by a browser nobody here knows: asked about, and no agent's instruction", await text(D));
+  await sleep(600);
+  await mouse(key("browser true"));
+  ok("G-vouched", await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Ask before a force push"))) && await seen(`!document.querySelector("dialog.win .mem-browser")`), "one press, and it's the person's here and on both hosts", await text(D));
+  await closeMem();
+
+  // ================= signed out
+  ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
+  await openMem(); await until(`/Fridays/.test(document.querySelector("dialog.win .win-body").innerText)`);
+  const again = await ev(`(async () => { localStorage.removeItem("sb-hosts-v1"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(); }); new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget 1-1");
+    const win = () => document.querySelector("dialog.win"), a = () => new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 600 && win(); i++) await a();
+    const closed = !win(); document.querySelector("#side-memory").click();
+    let shown = ""; for (const t = Date.now(); Date.now() - t < 1500; await a()) if (/Releases need|Fridays|zebra|heron/.test(win()?.innerText ?? "")) shown ||= win().innerText;
+    return { closed, open: !!win()?.open, shown }; })()`);
+  ok("G-out-again", again.closed && again.open && !again.shown, "signed out in another tab: the Memory window closes, and opened again at once it has nothing of it", again);
+  ok("G-out", await seen(`!/Releases need|Fridays|zebra/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
+  await sleep(2500);
+  ok("G-gone", await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`) === 0, "…nor in this browser's storage, also once it's open again");
+  await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector("#side-board").click(), true)`); await seen(`/Nothing on the board yet/.test(document.querySelector("#board-page").innerText)`, 5000);
+  ok("G-out-board", !/heron|Quiet hours/.test(await bt()) && /Nothing on the board yet/.test(await bt()), "…and the Board is empty", await bt());
+
+  // (signed out while a page is still reading the copy: what it read is let go)
+  await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`);
+  await until(`!!document.querySelector("#log .user .remember-msg")`);
+  await mouse("#log .user .remember-msg"); await mouse(key("keep new"));
+  await seen(`/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`);
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const all = IDBObjectStore.prototype.getAll, on = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "onsuccess");
+    let first = true;
+    IDBObjectStore.prototype.getAll = function (...a) {
+      const r = all.apply(this, a);
+      if (first && this.name === "records" && this.transaction.db.name === "sagebrush-global-v1") { first = false; Object.defineProperty(r, "onsuccess", { set(f) { on.set.call(r, (e) => { window.__read = () => f.call(r, e); }); } }); }
+      return r;
+    };
+  })()` });
+  await load();
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  const reading = await seen(`!!window.__read`), had = await ev(`(async () => { const gone = new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }); new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget 2-2"); await new Promise((r) => setTimeout(r, 300)); window.__read(); return gone; })()`);
+  await sleep(2500);
+  await openMem(); await sleep(500);
+  ok("G-out-reading", reading && had && !/Releases need/.test(await text("dialog.win .win-body")), "signed out while the page was reading it: nothing of it is shown", await text(D));
+
+  console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  try { await H1.stop(); } catch {}
+  try { await H2.stop(); } catch {}
+  chrome.kill("SIGKILL"); server?.kill("SIGKILL");
+  await sleep(200);
+  for (const d of [profile, home]) rmSync(d, { recursive: true, force: true });
+}
+process.exit(code);

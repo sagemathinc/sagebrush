@@ -299,7 +299,7 @@ try {
     const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === "sb-ui" ? (document.readyState === "loading" ? "next" : "classic") : get.call(this, k); }; }` });
     let had = false;
     await reload(A, { path: "/agents/?chat=gamma&speed=20", meanwhile: async () => { had = await A.ev(`!!document.querySelector("#first-box") && !!document.querySelector(".first-was")`); } });
-    ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
+    ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && document.querySelector("#side-board").hidden && document.querySelector("#side-memory").hidden && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
     await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 

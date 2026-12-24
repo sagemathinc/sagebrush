@@ -7,7 +7,7 @@
 // - Nothing is assumed of a call that got no answer: what was typed stays, and the page says so.
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
 import type { Answer, Board, Boards, Head, Note, Post, Who } from "./data";
-import { isPerson, needs } from "./data";
+import { EVERY, isPerson, needs } from "./data";
 import css from "./board.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -42,13 +42,13 @@ const day = (at: number, now = Date.now()) => new Date(at).toLocaleDateString("e
 const when = (at: number) => { const t = ago(at); return t === "now" ? "just now" : /min$|h$/.test(t) ? `${t} ago` : t; };
 const exactly = (at: number) => new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 const time = (at: number, words = ago(at)) => el("time", "", { dateTime: new Date(at).toISOString(), title: exactly(at) }, words);
-const nameOf = (w: Who) => (isPerson(w) ? "You" : w.handle ? `@${w.handle}` : "an agent without a name");
+const nameOf = (w: Who) => (isPerson(w) ? "You" : w.claims ? "someone who isn't known to be you" : `${w.handle ? `@${w.handle}` : "an agent without a name"}${w.place ? ` on ${w.place}` : ""}`);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : null);
 /** Who a post is for, in words. */
-const forWhom = (host: string, scope: string, to: string[] = []) => (to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for group ${groupOf(scope)} on ${host}` : `for everyone on ${host}`);
-const place = (host: string, scope: string) => (groupOf(scope) ? `group ${groupOf(scope)} on ${host}` : host);
+const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for group ${groupOf(scope)} on ${host}` : `for everyone on ${host}`);
+const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `group ${groupOf(scope)} on ${host}` : host);
 
 const SHOW = ["All", "Your instructions", "Needs an answer", "Claimed", "Done"] as const;
 type Show = (typeof SHOW)[number];
@@ -246,7 +246,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** Who a post is for: everyone there, or the agents ticked, which stay with the draft (`key`): a post meant for one never
    *  goes to all because its form was drawn again, or is for another computer or group now. */
   function whom(host: string, scope: () => string, to: string[], changed: () => void, key: string) {
-    const name = boards.get(host)?.name ?? "that computer", chosen = new Set(chosenIn(key) ?? to), sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
+    const name = boards.get(host)?.name ?? "that computer", chosen = new Set(host === EVERY ? [] : chosenIn(key) ?? to), sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
     const say = () => { sum.textContent = `${forWhom(name, scope(), [...chosen]).replace(/^for/, "For")}`; };
     async function draw() {
       const g = groupOf(scope()), l = (await agentsOf(host)).filter((a) => a.handle && (!g || a.tags?.includes(g)));
@@ -306,13 +306,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const say = el("p", "say", { role: "alert", hidden: true }), off = el("p", "seen off", { role: "status", hidden: true }), limit = el("p", "limit", {}), slot = el("span", "", {}), wslot = el("span", "", {});
     let who: ReturnType<typeof whom>, wake: ReturnType<typeof waker>;
     async function forHost() {
-      const at = host, scope = draft("new/scope") || "host", every = el("option", "", { value: "host" }, "every agent there");
+      const at = host, all = at === EVERY ? EVERY : "host", scope = at === EVERY ? EVERY : draft("new/scope") || "host", every = el("option", "", { value: all }, at === EVERY ? "every agent on every host" : "every agent there");
       limit.textContent = boards.get(at)?.limit ?? "";
       const tags = (l: Agent[]) => [...new Set(l.flatMap((a) => a.tags ?? []))].sort().map((t) => `group:${t}`);
-      const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === "host" ? [] : [scope])])].map((s) => el("option", "", { value: s }, `group ${groupOf(s)}`))); scopePick.value = scope; };
+      const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, `group ${groupOf(s)}`))); scopePick.value = scope; };
       // (what was chosen is there at once: a post is never for more than it says while the computer is asked)
       set([]); forScope();
-      if (!there) return;
+      if (!there || at === EVERY) return;
       const l = tags(await agentsOf(at));
       if (host === at && (draft("new/scope") || "host") === scope) set(l);
     }
@@ -335,7 +335,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (there !== was || host !== had) void forHost();
     }
     hostPick.onchange = () => { host = hostPick.value; draft("last/host", host); draft("new/host", host); hosts(); void forHost(); };
-    scopePick.onchange = () => { keep("scope", scopePick.value === "host" ? "" : scopePick.value); forScope(); };
+    scopePick.onchange = () => { keep("scope", scopePick.value === "host" || scopePick.value === EVERY ? "" : scopePick.value); forScope(); };
     const post = button("Post", async () => {
       if (me.busy) return;
       say.hidden = true;
@@ -403,7 +403,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (!main.querySelector(".reply")) main.append(replyBox(p)); else if (fresh) void p.wake?.draw();
     if (first || end) p.posts.scrollTop = p.posts.scrollHeight;
   }
-  const nameHere = (p: Pane) => boards.get(p.host)?.name ?? "that computer";
+  const nameHere = (p: Pane) => p.host === EVERY ? "This browser" : boards.get(p.host)?.name ?? "that computer";
   function drawHead(p: Pane) {
     const t = p.t!, done = t.state === "done", at = document.activeElement, focus = p.head.contains(at) && (at!.tagName === "BUTTON" ? at!.textContent! : ""), n = boards.get(p.host)?.mine.filter((x) => x.thread === p.id && holdsNow(x)).length ?? 0;
     if (done || !n) p.ending = false;
@@ -600,7 +600,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A rule an agent suggests: its whole text as it would be kept, what keeping it does, and what the person made of it. */
   function rule(p: Pane, x: Post): HTMLElement {
-    const t = p.t!, host = nameHere(p), all = groupOf(t.scope) ? `every agent of group ${groupOf(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
+    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every host" : groupOf(t.scope) ? `every agent of group ${groupOf(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
     // (kept in other words: those are the rule, over what the agent suggested)
     //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
     const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;

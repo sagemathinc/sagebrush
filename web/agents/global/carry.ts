@@ -1,0 +1,75 @@
+// The page carries the global records between the person's hosts (host/src/verbs/global.ts): with each host it's connected
+// to, what either lacks goes over, as it connects and as something new comes. One exchange at a time with each host. A
+// host that lies, or floods, is held to copy.ts's limits; one too old for it is left alone until it connects again.
+import { CALL_BYTES, CALL_MAX, isSigned } from "../../../host/src/global/records";
+import type { Copy } from "./copy";
+
+export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
+export type Peer = { id: string; call: (method: string, params: unknown) => Promise<Reply> };
+export function openCarry(copy: Copy) {
+  type With = { peer: Peer; run: Promise<void>; again: boolean; old?: boolean; refused: Set<string> };
+  const peers = new Map<string, With>();
+
+  async function exchange(w: With): Promise<void> {
+    const ask = async (method: string, params: unknown) => { const a = await w.peer.call(method, params); if (a.error?.code === -32601) w.old = true; if (!a.result) throw new Error(a.error?.message ?? "no answer"); return a.result; };
+    // (what a host has: not lost with this browser's copy)
+    const has = async (which: (id: string) => boolean) => { const l = [...copy.rows()].filter((r) => !r.there && which(r.id)).map((r) => ({ ...r, there: true as const })); if (l.length) await copy.mark(l); };
+    const hello = await ask("global.hello", { key: copy.key });
+    if (hello.digest === copy.digest()) return has(() => true);
+    const theirs = new Set<string>();
+    for (let after = ""; ; ) {
+      const r = await ask("global.have", after ? { after } : {}), l: unknown[] = Array.isArray(r.ids) ? r.ids : [];
+      for (const id of l) if (typeof id === "string") theirs.add(id);
+      const last = l.at(-1);
+      // (a host that repeats itself, or never ends)
+      if (!r.more || typeof last !== "string" || last <= after || theirs.size > 50_000) break;
+      after = last;
+    }
+    await has((id) => theirs.has(id));
+    // ---- theirs that aren't here
+    let want = [...theirs].filter((id) => !copy.get(id) && !w.refused.has(id));
+    while (want.length) {
+      const ids = want.slice(0, CALL_MAX), r = await ask("global.take", { ids }), l: unknown[] = Array.isArray(r.records) ? r.records.slice(0, CALL_MAX) : [];
+      const got = await copy.add(l, w.peer.id);
+      // (more next time: an hour's limit)
+      if (got.refused.some((x) => x.later)) break;
+      for (const x of got.refused) if (x.id) w.refused.add(x.id);
+      // (one it said it has and didn't give, or gave as another: not asked for again on this connection)
+      const left = Number.isSafeInteger(r.left) && r.left > 0 && l.length > 0 ? ids.slice(-Math.min(r.left, ids.length - 1)) : [];
+      for (const id of ids) if (!left.includes(id) && !copy.get(id)) w.refused.add(id);
+      want = [...left, ...want.slice(CALL_MAX)];
+    }
+    // ---- and here that aren't there: the person's first
+    const give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.at - b.rec.at);
+    for (let i = 0; i < give.length; ) {
+      const batch: typeof give = [];
+      for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = JSON.stringify(give[i].rec).length; if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }
+      const r = await ask("global.give", { records: batch.map((x) => x.rec) }), no = new Set<number>((Array.isArray(r.refused) ? r.refused : []).map((x: any) => x?.at));
+      for (const at of no) if (batch[at]) w.refused.add(batch[at].id);
+      const took = new Set(batch.filter((_, at) => !no.has(at)).map((x) => x.id));
+      await has((id) => took.has(id));
+    }
+  }
+  function go(w: With): Promise<void> {
+    if (w.old) return w.run;
+    if (w.again) return w.run;
+    w.again = true;
+    return (w.run = w.run.then(async () => { w.again = false; if (peers.get(w.peer.id) !== w) return; try { await exchange(w); } catch (e) { if (!w.old) console.info(`global: ${w.peer.id}: ${(e as Error).message}`); } }));
+  }
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const off = copy.onChange(() => { clearTimeout(soon); soon = setTimeout(() => { for (const w of peers.values()) void go(w); }, 300); });
+  return {
+    /** a host connected (or again: what it refused may be taken now) */
+    met(peer: Peer) { const w: With = { peer, run: Promise.resolve(), again: false, refused: new Set() }; peers.set(peer.id, w); return go(w); },
+    left(id: string) { peers.delete(id); },
+    /** it has something new */
+    news(id: string) { const w = peers.get(id); if (w) void go(w); },
+    /** the hosts connected now */
+    peers: () => [...peers.values()].map((w) => w.peer),
+    /** what's here goes to them now */
+    flush: () => Promise.all([...peers.values()].map(go)),
+    settled: () => Promise.all([...peers.values()].map((w) => w.run)),
+    stop() { clearTimeout(soon); off(); peers.clear(); },
+  };
+}
+export type Carry = ReturnType<typeof openCarry>;

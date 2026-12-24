@@ -150,6 +150,7 @@ try {
   // ---- what agents wrote
   await shot("nothing"); await wide();
   const write = async (a, x) => /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec(await a.call("memory_write", x))[0];
+  const soon = async (f, ms = 8000) => { const t = Date.now(); for (;;) { if (await f()) return true; if (Date.now() - t > ms) return false; await sleep(100); } };
   const notes = async (c = c1) => (await verb(c, "memory.list", { archived: true })).notes, note = async (id, c) => (await notes(c)).find((n) => n.id === id);
   const fact = await write(helper, { kind: "fact", description: "<b>Builds</b> take nine minutes", body: "<img src=x onerror=window.pwned=1>\nMeasured on Monday." });
   const says = await write(helper, { kind: "decision", description: "Never push on Fridays", body: "They said so.\u202e\nIn the morning." });
@@ -168,7 +169,7 @@ try {
   const openPanel = async () => { await ev(`document.querySelector('#threads [title^="lab box:"]').click()`); await until(`!!document.querySelector("dialog.host-page-dlg")`, 5000); };
   // (what waits is said on the way there: 1 decision, 1 brief)
   const waits = `document.querySelector("#threads .twaits")`;
-  ok("M-count", await seen(`${waits}?.textContent === "2" && document.querySelectorAll("#threads .twaits").length === 1`) && /^Memory… 2 wait for you on lab box$/.test(await ev(`${waits}.title`)), "beside the computer's name: how many notes of agents wait for the person", await text("#threads"));
+  ok("M-count", await seen(`${waits}?.textContent === "2" && document.querySelectorAll("#threads .twaits").length === 1`) && /^Memory… 2 wait for you on lab box$/.test(await ev(`${waits}.title`)) && await ev(`document.querySelector("#side-memory .bcount").textContent`) === "2", "on the sidebar's row, and beside the computer's name: how many notes of agents wait for the person", await text("#threads"));
   await shot("memory-count"); await wide();
   await openPanel();
   ok("M-count-page", await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].some((b) => b.textContent === "Memory… 2 wait for you")`), "and on its page's button", await text("dialog.host-page-dlg"));
@@ -356,7 +357,7 @@ try {
   ok("M-choices", await ev(`document.querySelector(${JSON.stringify(key("line new"))}).value === "Say hello first"`), "another choice keeps the words");
   await shot("remember");
   await press("keep new");
-  ok("M-remembered", await said(/^Kept on lab box/) && (await notes()).some((n) => n.description === "Say hello first" && n.kind === "profile" && n.provenance === "confirmed" && n.author.by === "person"), "kept as the person's own", await text(D));
+  ok("M-remembered", await said(/^Kept for every agent/) && await soon(async () => (await notes()).some((n) => n.description === "Say hello first" && n.kind === "profile" && n.provenance === "confirmed" && n.author.by === "person" && n.scope === "global")), "kept as the person's own, on every host", await text(D));
   await press("close"); await until(`!document.querySelector("dialog.win")`);
   await ev(`(() => { const t = document.querySelector("#log .user .bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(); r.setStart(w, 5); r.setEnd(w, 10); getSelection().removeAllRanges(); getSelection().addRange(r); })()`);
   await mouse("#log .user .remember-msg");
@@ -532,7 +533,7 @@ try {
     await press("new"); await type("line new", "A draft");
     await until(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].some((o) => o.value === "group:alpha")`, 5000); await choose("scope new", "group:alpha");
     await openMem("workshop"); await press("new"); await type("line new", "B message");
-    ok("M-own-draft", await seen(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].map((o) => o.value).join() === "host,group:beta"`) && await value("scope new") === "host", "words begun for one computer aren't put with another's", await body());
+    ok("M-own-draft", await seen(`[...document.querySelector(${JSON.stringify(key("scope new"))}).options].map((o) => o.value).join() === "to global,host,group:beta"`) && await value("scope new") === "host", "words begun for one computer aren't put with another's", await body());
     await choose("host new", ID);
     ok("M-two-drafts", await value("line new") === "A draft" && await value("scope new") === "group:alpha" && await said(/The other is still there, for workshop/), "the other computer chosen: what was begun for it, and neither is lost", [await value("line new"), await value("scope new"), await text(D + ".win-said")]);
     let go; const wait = new Promise((r) => (go = r));

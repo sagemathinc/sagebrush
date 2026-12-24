@@ -72,6 +72,20 @@ d.answer = async () => ({ error: { code: -32602, message: "refused" } });
 hosts = [d.r]; two.sync(); c.said.length = 0; c.tell("t1"); await sleep(20);
 ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.state.size === 0, "one that's forgotten: its board is gone, and nothing listens to it", c.said);
 
+// (the page's own board for every host, and a computer that has its threads too)
+{
+  const g = computer("global"), e = computer("e"), its = { global: g, e }, mine = new Set(["t5"]);
+  g.link.down = undefined; g.threads = [head("t5", { scope: "global" })]; e.threads = [head("t1"), head("t5", { scope: "global" }), head("t6", { scope: "global" })];
+  const b3 = openBoards({ hosts: () => [g.r, e.r], link: (r) => its[r.id].link, open: async () => false, changed: () => {}, hide: { thread: (t) => t.scope === "global" && mine.has(t.id), note: () => false } });
+  b3.sync();
+  ok(b3.get("global").on && !b3.get("global").loaded, "the page's own is never said to be away while it opens");
+  g.on(); e.on(); await sleep(20);
+  ok(b3.get("global").threads.has("t5") && [...b3.get("e").threads.keys()].join() === "t1,t6", "a thread the page has is listed as its own alone; one it hasn't, where it is", [...b3.get("e").threads.keys()]);
+  ok((await b3.call("e", "board.list")).ok.threads.length === 2, "…and so in what's asked for later");
+  g.link.down = "signed out"; g.off();
+  ok(!b3.get("global").threads.size && !b3.get("global").loaded && b3.get("e").threads.has("t1"), "signed out: nothing of the page's own is left at once");
+}
+
 // (what's typed for the boards, in the tab: one computer forgotten takes its own, and a form for it)
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 globalThis.localStorage = mem(); globalThis.sessionStorage = mem();

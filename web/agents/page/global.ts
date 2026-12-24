@@ -1,0 +1,93 @@
+// The Agents page: the memory and the board that all of the person's agents share, on every host and in this page (the next
+// UI only; host/docs/global.md). The code and this browser's copy are a file of their own (/agents/global.js), fetched once
+// it's known whose this browser is. Here: that, its hosts, and what the windows ask it (as one more host,
+// "Every host").
+import { knowOwner } from "../../workspace/account";
+import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_FORGOTTEN, ownerSettled } from "../../workspace/hostlink/sign-out";
+import type { GlobalPart } from "../global/index";
+import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { uiNext } from "./ui-flag";
+
+let part: GlobalPart | null = null, opening: Promise<GlobalPart | null> | null = null, failed = "", turn = 0;
+const watched = new Map<HostLink, () => void>();
+
+// ---- one more host for the windows: every host
+export const GLOBAL = "global";
+const record = { id: GLOBAL, name: "Every host" } as HostRecord;
+const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false };
+const BOARD = new Set(["post", "claim", "done", "decide"]);
+/** Something of the copy changed: the board's threads one by one, anything else all of it. */
+function news(ids: string[]) {
+  const l = ids.map((id) => part?.copy.get(id)?.rec);
+  if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
+  for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
+}
+const changed = () => { link.gen++; for (const f of [...link.state]) { try { f(); } catch (e) { console.warn("global:", e); } } };
+/** The person's hosts, and this one first. */
+export const withGlobal = {
+  hosts: (): HostRecord[] | null => (uiNext() ? [record, ...(ourHosts() ?? [])] : ourHosts()),
+  link: (r: HostRecord): HostLink => (r.id === GLOBAL ? link : linkOf(r)),
+  open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => (r.id === GLOBAL ? !!(await globalPart()) : open(r)),
+};
+/** Whether a host's note is one the page has itself (so it's shown once, as every host's). */
+export const heldHere = (n: { id: string; scope: string }) => n.scope === GLOBAL && !!part?.notes.get(n.id);
+
+/** …and a host's thread. */
+export const threadHere = (t: { id: string; scope?: string }) => t.scope === GLOBAL && !!part?.board.get(t.id);
+
+/** This browser's copy, opened once it's known whose it is; null when it can't be. */
+export function globalPart(): Promise<GlobalPart | null> {
+  if (part) return Promise.resolve(part);
+  if (!uiNext()) return Promise.resolve(null);
+  // (signed out as it opens: what was read is the last person's, and is let go)
+  const mine = turn, over = () => turn !== mine;
+  return (opening ??= (async () => {
+    // (the last person here may have been somebody else: nothing of theirs is read. hostlink/sign-out.ts)
+    for (let i = 0; !ownerSettled(); i++) { await knowOwner(i > 0); if (!ownerSettled()) await new Promise((r) => setTimeout(r, Math.min(15_000, 500 * 2 ** i))); }
+    const m = (await import(new URL("./global.js", import.meta.url).href)) as typeof import("../global/index");
+    if (over()) return null;
+    const p = await m.openGlobal();
+    if (over()) { p.stop(); return null; }
+    part = p; failed = ""; link.down = undefined;
+    link.client = { call: p.call } as unknown as HostLink["client"];
+    p.copy.onChange(news);
+    changed(); meet();
+    return p;
+  })().catch((e) => { if (over()) return null; failed = String((e as Error)?.message ?? e); link.down = failed; opening = null; console.warn("global:", e); changed(); return null; }));
+}
+/** The hosts there are, each given what it lacks as it connects. */
+function meet() {
+  if (!part) return;
+  const now = new Set((ourHosts() ?? []).map(linkOf));
+  for (const [l, off] of watched) if (!now.has(l) || l.dropped) { off(); watched.delete(l); }
+  for (const l of now) {
+    if (watched.has(l)) continue;
+    let gen = -1;
+    const id = l.record.id;
+    const state = () => { const c = l.client; if (!c) part?.carry.left(id); else if (l.gen !== gen) { gen = l.gen; void part?.carry.met({ id, call: (m, p) => c.call(m, p, 30_000) }); } };
+    const notify = (method: string) => { if (method === "global.new") part?.carry.news(id); };
+    l.state.add(state); l.notify.add(notify);
+    watched.set(l, () => { l.state.delete(state); l.notify.delete(notify); part?.carry.left(id); });
+    state();
+  }
+}
+/** Signed out, here or in another tab: nothing of it stays on the page (its database goes with the hosts'). */
+function forget() {
+  const was = part;
+  turn++;
+  part = null; opening = null; link.client = null; link.down = "signed out";
+  for (const off of watched.values()) off();
+  watched.clear();
+  was?.stop();
+  changed();
+}
+if (typeof window !== "undefined" && uiNext()) {
+  window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
+  window.addEventListener(HOSTS_CHANGED, meet);
+  onOurs.add(meet);
+  setTimeout(() => void globalPart(), 1000);
+}
+
+/** This browser's copy, if it's open. */
+export const globalNow = () => part;

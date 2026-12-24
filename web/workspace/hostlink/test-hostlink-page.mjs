@@ -22,12 +22,14 @@ const entry = join(here, "test-hostlink-page-entry.ts");
 const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]", __SB_HOST_RELEASE__: JSON.stringify(["elsewhere.example=https://get.example/no", "/agent-host"]) } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
+// (the chunk with the dialog of Sign out everywhere)
+const e2eChunk = async () => { const b = await Bun.build({ entrypoints: [join(here, "..", "e2e-start.ts")], target: "browser", format: "esm" }); if (!b.success) throw new Error(b.logs.join("\n")); return b.outputs[0].text(); };
 const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
 // (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
 // (`meAnswer`: the site's own answer about itself instead, and what the page dials at its origin: self-hosted sites, S- below)
 let meAnswer = null;
 const asked = [], dialed = [];
-let signedIn = false, acct = "acct-1", logouts = 0, logoutFails = false;
+let signedIn = false, acct = "acct-1", logouts = 0, logoutFails = false, everywhere = null;
 // (a sign-out on its way: `logoutWait` held, the site hasn't done it yet; `logoutLate` held, it has, and hasn't said so)
 let logoutWait = null, logoutLate = null, failLate = false; // (`failLate`: it fails, once it's let go)
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
@@ -36,7 +38,10 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   if (r.headers.get("upgrade")) { dialed.push(r.url); return new Response("no", { status: 503 }); }
   if (path === "/api/share/me") asked.push(r.url);
   if (path === "/api/share/me" && meAnswer) return meAnswer();
-  if (path === "/api/share/me") return signedIn ? Response.json({ account_id: acct, name: "Ada", email: "ada@example.com", usage: 0, limits: null }) : new Response("{}", { status: 401 });
+  if (path === "/api/share/me") return signedIn ? Response.json({ account_id: acct, name: "Ada", email: "ada@example.com", usage: 0, limits: null, ...(everywhere ? { sign_out_everywhere: true } : {}) }) : new Response("{}", { status: 401 });
+  if (path === "/sagebrush-e2e.js" && everywhere) return new Response(await e2eChunk(), { headers: { "content-type": "text/javascript" } });
+  if (path === "/api/sync/v1/e2e/chain") return new Response("{}", { status: 404 });
+  if (path === "/auth/logout-everywhere" && everywhere) { everywhere.push(r.method); signedIn = false; return Response.json({}); }
   if (path === "/auth/logout" && r.method === "POST") { logouts++; if (logoutFails) return new Response("no", { status: 503 }); const w = logoutWait, late = logoutLate; await w; if (failLate) return new Response("no", { status: 503 }); signedIn = false; await late; return Response.json({}); }
   return new Response(html, { headers: { "content-type": "text/html" } });
 } });
@@ -763,6 +768,37 @@ try {
     const said = [await hear("forget 1-a"), await hear("forget 1-a"), await hear("forget 1-b")].map((e) => e - e1);
     ok(said.join() === "1,1,2", "T-4: …a sign-out heard twice is heard once", said);
     ok((await A.ev(`Object.keys(localStorage).filter((k) => /^sb-hosts/.test(k) && k !== "sb-hosts-preview").length`)) === 0, "T-4: …which leaves nothing there", await A.ev(`Object.keys(localStorage)`));
+  }
+  // ---- Sign out with a note or a post for all the person's agents that no host has (sign-out.ts, onlyHere): asked first
+  {
+    signedIn = true; logoutFails = false;
+    const A = await B.tab(); await go(A, site + "/agents/"); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
+    const dbs = () => A.ev(`indexedDB.databases().then((l) => l.some((d) => d.name === "sagebrush-global-v1"))`);
+    const put = (rows) => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"), s = t.objectStore("records"); s.clear(); for (const x of ${JSON.stringify(rows)}) s.put(x); t.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+    const answer = (yes) => A.ev(`(window.said = [], window.confirm = (t) => { window.said.push(t); return ${yes}; }, true)`);
+    await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); await answer(false);
+    const l0 = logouts, n0 = A.loads; await signOut(A); await seen(A, `window.said.length === 1`, 5000); await new Promise((r) => setTimeout(r, 300));
+    ok((await A.ev(`window.said.length`)) === 1 && /only in this browser/.test(await A.ev(`window.said[0]`)) && logouts === l0 && A.loads === n0 && await dbs(), "G-1: something no host has: the person is asked, and No leaves all as it is", await A.ev(`window.said`));
+    await answer(true); await signOut(A); await settle(A, n0);
+    ok(logouts === l0 + 1 && !(await dbs()), "G-1: …Yes signs out, and it's gone");
+    for (const [n, rows, what] of [[2, [{ id: "b", rec: {}, got: 1, there: true }, { id: "c", rec: {}, got: 1, from: "h" }], "a host has it all"], [3, null, "nothing was ever kept"]]) {
+      signedIn = true; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
+      if (rows) await put(rows);
+      await A.ev(`(window.confirm = () => { sessionStorage.setItem("asked-out", "1"); return false; }, true)`);
+      const l1 = logouts, k = A.loads; await signOut(A); const out = await until(() => logouts === l1 + 1, 5000); if (out) await settle(A, k);
+      ok(out && !(await A.ev(`sessionStorage.getItem("asked-out")`)) && !(await dbs()), `G-${n}: ${what}: not asked`);
+    }
+    // (Sign out everywhere: from its dialog, the same question)
+    signedIn = true; everywhere = []; const e0 = A.loads; await A.send("Page.reload", {}); await settle(A, e0); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
+    await put([{ id: "a", rec: {}, got: 1 }]); await answer(false);
+    await A.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out everywhere…").click(); })()`);
+    const main = `[...document.querySelectorAll(".sbacct-dlg .sbacct-foot button")].find((b) => b.textContent === "Sign out everywhere" && !b.disabled)`, opened = await seen(A, `!!${main}`, 10_000), e1 = A.loads;
+    await A.ev(`(${main}?.click(), true)`); await seen(A, `window.said.length === 1`, 5000); await new Promise((r) => setTimeout(r, 300));
+    ok(opened && /only in this browser/.test(await A.ev(`window.said[0]`)) && !everywhere.length && A.loads === e1 && await dbs() && await A.ev(`!!${main}`), "G-4: Sign out everywhere: asked too, and No leaves all as it is, the dialog open", [await A.ev(`window.said`), everywhere]);
+    await answer(true); await A.ev(`(${main}?.click(), true)`); await settle(A, e1);
+    ok(everywhere.join() === "POST" && !(await dbs()), "G-4: …Yes signs out everywhere, and it's gone", everywhere);
+    everywhere = null;
+    ok(A.errors.length === 0, "G-3: no exceptions", A.errors);
   }
   // ---- Sign out where the browser never answers a deletion: the server is asked all the same
   {

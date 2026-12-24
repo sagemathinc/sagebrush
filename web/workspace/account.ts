@@ -4,7 +4,7 @@
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
+import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -397,8 +397,13 @@ export const UNKNOWN_QUESTION =
   "My files is still opening, so it isn't known yet whether all your changes have reached Cloud. " +
   "Any that haven't stay in this browser and go up the next time you're signed in here. Sign out anyway?";
 
+/** What a sign-out asks when something all the person's agents share, written here, is on no host yet (agents/global/db.ts). */
+export const ONLY_HERE_QUESTION =
+  "Some notes or board posts are only in this browser: none of your hosts has them yet. Signing out deletes them. Sign out anyway?";
+
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
- *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
+ *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about notes and posts that go with a
+ *  sign-out, as no host has them. Whether to sign out. */
 export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
@@ -409,9 +414,8 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   try { k = unsaved ? unsaved() : 0; } catch {}
   if (k > 0 && !ask(unsavedQuestion(k))) return false;
   const n = unsent ? await unsent().catch(() => null) : 0;
-  if (n === null) return ask(UNKNOWN_QUESTION);
-  if (!(n > 0)) return true;
-  return ask(unsentQuestion(n));
+  if (n === null ? !ask(UNKNOWN_QUESTION) : n > 0 && !ask(unsentQuestion(n))) return false;
+  return !(await onlyHere()) || ask(ONLY_HERE_QUESTION);
 }
 
 /** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every

@@ -44,6 +44,8 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  yet: the tab's own in sessionStorage (HOST_DRAFT), and every tab's here (HOST_NEW), each with the page that has it, so
  *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
+/** This browser's copy of what all the person's agents share (agents/global/db.ts). */
+export const GLOBAL_DB = "sagebrush-global-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
@@ -283,8 +285,23 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
   } catch { done(false); }
 }), 3000, false);
 
-/** The key and the copies of the chats: true when both are known to be gone (`sure`, as for deleteDb). */
-const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure)])).every(Boolean);
+/** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
+ *  only, as no host has it: a sign-out deletes it for good. */
+export const onlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) => {
+  try {
+    const r = indexedDB.open(GLOBAL_DB);
+    // (there is none: not made for this)
+    r.onupgradeneeded = () => r.transaction!.abort();
+    r.onerror = () => done(false);
+    r.onsuccess = () => {
+      const db = r.result, over = (x: boolean) => { db.close(); done(x); };
+      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(false); } catch { over(false); }
+    };
+  } catch { done(false); }
+}), 3000, false);
+
+/** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb). */
+const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */

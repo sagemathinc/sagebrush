@@ -119,9 +119,8 @@
     for (const id of ["side-agents", "side-files"]) if (get(`sb-side-${id}`) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
-    // (Board, if a host of theirs had one: page/board.ts)
-    if (S.board === true) { F.board = true; $("#side-board").hidden = false; }
-    if (S.memory === true && known.size) { F.memory = true; $("#side-memory").hidden = false; }
+    // (there for everybody, every host's: page/board.ts, page/memory.ts)
+    $("#side-board").hidden = $("#side-memory").hidden = false;
     try { chats(list); } catch { list.replaceChildren(); }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }

@@ -21,7 +21,7 @@ What travels is a **record**: a version of a note, a board post, a claim, an end
 
 Memory shows these as one more place, "Every host", and so does the Board. The page answers for it itself, so both work before any host is paired. A note or thread a host has too is shown once.
 
-There's no copy on Sagebrush's servers. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`).
+There's no copy on Sagebrush's servers. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`). A host that isn't connected is tried again by itself while the page is open.
 
 A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first. Two browsers of the person's have each other's records through a host both are paired with.
 
@@ -57,7 +57,7 @@ Only the person's later version replaces one of theirs, whatever number another 
 It can't:
 - make another host or the page take its words as the person's;
 - change, replace or withdraw what the person signed;
-- fill the others: a page takes at most 4,000 unsigned records from one host, and 1,000 an hour.
+- fill the others: a page takes at most 4,000 records (8 MB) that aren't the person's from one host, and 1,000 an hour.
 
 **An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid.
 
