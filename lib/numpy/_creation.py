@@ -2,6 +2,7 @@
 and objects such as a Fraction, np.array's ndmax=, np.eye in Fortran order. numpy imports this module at the first such
 call, so that a start of numpy loads none of its code. It reads numpy's names at each call."""
 import math as _math
+import warnings as _warnings
 
 import numpy as np
 from _pyjs_types import stands_for_c as _stands_for_c
@@ -130,7 +131,11 @@ def _length(start, stop, step, cplx, warned):
         return None, None, "Maximum allowed size exceeded" if nonzero else "arange: cannot compute length"
     q = _div(span, step)
     if _is_complex(q):
-        raise TypeError("must be real number, not complex")
+        if type(q) is complex:
+            raise TypeError("must be real number, not complex")
+        # (a NumPy complex number by float(): its real part)
+        warned.append(None)
+        q = q.real
     zero = _builtins.bool(q == 0)
     v = float(q)
     if zero and nonzero:
@@ -201,8 +206,11 @@ def arange(start, stop, step, dtype, device=None, like=None):
         # (a quotient past a double's range, as Fraction(10**400), or an operand past another's type, as -1 beside
         # np.uint64(3): NumPy's size error, of either sign)
         n, second, refused = None, None, "Maximum allowed size exceeded"
-    for name, flags in warned:
-        np._fp_report(name, **flags)
+    for w in warned:
+        if w is None:
+            _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=3)
+        else:
+            np._fp_report(w[0], **w[1])
     if refused is not None:
         raise ValueError(refused) from None
     if n == 0:
@@ -330,19 +338,14 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
     if type(a) is ndarray and (dtype is None or a.dtype == dtype):
         # (an array of the dtype asked for: as it is)
         return _np.array(a, dtype, copy, ndmin, order)
-    sequence = not (isinstance(a, (ndarray, bytearray, memoryview)) or hasattr(a, "__array__"))
-    if sequence and dtype is not None and _dtype(dtype).kind == "O":
-        return _np.array(a if copy is False else _np._object_array(a, ndmax), dtype, False if copy is False else None, ndmin, order)
-    try:
-        r = _np.array(a, dtype, copy, ndmin, order)
-    except (ValueError, TypeError, OverflowError, NotImplementedError):
-        # (data too deep is refused for that first)
-        if sequence:
-            _np._object_array(a, ndmax, True)
-        raise
+    if not (isinstance(a, (ndarray, bytearray, memoryview)) or type(a).__module__ == "array" or hasattr(a, "__array__")):
+        if dtype is not None and _dtype(dtype).kind == "O":
+            return _np.array(a if copy is False else _np._object_array(a, ndmax), dtype, False if copy is False else None, ndmin, order)
+        # (data too deep is refused before its items are read)
+        return _np.array(_np.read_within(a, ndmax), dtype, copy, ndmin, order)
+    r = _np.array(a, dtype, copy, ndmin, order)
     if r.ndim > ndmax:
-        raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number "
-                         "of dimension of %d." % ndmax if sequence else "object too deep for desired array")
+        raise ValueError("object too deep for desired array")
     return r
 
 
@@ -388,11 +391,29 @@ def _pandas_column(c):
         return asarray(list(c))  # (float64 when one is missing)
     elif str(held.dtype) != "str":
         return None
-    values = list(c)
+    return _objects(list(c))
+
+
+def _objects(values):
     out = empty(len(values), dtype=object)
     for i, v in enumerate(values):
         out[i] = v
     return out
+
+
+def object_values(c):
+    """The elements of a pandas column or index as the object array NumPy asks it for, where Sagebrush's pandas refuses
+    its array: numbers of categories as their array holds them, missing dates as NaT."""
+    if c.ndim != 1:
+        raise NotImplementedError
+    held = getattr(c.dtype, "categories", None)
+    if held is not None and len(held) and str(held.dtype) in ("int64", "float64"):
+        return _objects(asarray(list(c)).tolist())
+    values = list(c)
+    if getattr(held if held is not None and len(held) else c, "dtype", c.dtype).kind in "mM":
+        import pandas
+        values = [pandas.NaT if isinstance(v, float) else v for v in values]
+    return _objects(values)
 
 
 def pandas_values(x, unread=False):

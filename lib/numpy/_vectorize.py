@@ -13,9 +13,6 @@ _PLAIN = {int, float, complex, str, _builtins.bool}
 def _output(values, shape, dtype, axes):
     # (the results as an object array cast to dtype; plain Python numbers and text, whose cast is the same, at once)
     if dtype == "O" or not _PLAIN.issuperset(map(type, values)):
-        if dtype != "O" and np.dtype(dtype).kind == "U" and _builtins.any(
-                [isinstance(v, (list, tuple)) or isinstance(v, ndarray) and v.ndim for v in values]):
-            raise ValueError("setting an array element with a sequence")
         out = empty(len(values), dtype=object)
         for i, v in enumerate(values):
             out[i] = v
@@ -32,7 +29,8 @@ def _axes(arrays, shape):
     # (the axes from the outermost to the innermost as NumPy's iterator orders them, by the operands' strides
     # (npyiter_find_best_axis_ordering, numpy/_core/src/multiarray/nditer_constr.c), or None for C order)
     n = len(shape)
-    strides = [[0] * (n - a.ndim) + [0 if m == 1 else _builtins.abs(s) for m, s in zip(a.shape, a.strides)] for a in arrays]
+    strides = [[0] * (n - a.ndim) + [0 if m == 1 else _builtins.abs(s) for m, s in zip(a.shape, a.strides if o else _copied(a))]
+               for a, o in arrays]
     order = []
     for j in range(n - 1, -1, -1):
         at = len(order)
@@ -54,6 +52,16 @@ def _axes(arrays, shape):
     return None if order == list(range(n)) else order
 
 
+def _copied(a):
+    # (the strides of a copy as objects, laid out in the array's own order: by its strides, 0 along a broadcast axis)
+    if a.flags.c_contiguous:
+        return a.strides
+    out, size = [0] * a.ndim, 1
+    for i in sorted(range(a.ndim), key=lambda i: (_builtins.abs(a.strides[i]), -i)):
+        out[i], size = size, size * a.shape[i]
+    return out
+
+
 def _array(a, dtype=None):
     try:
         return asarray(a, dtype)
@@ -62,13 +70,16 @@ def _array(a, dtype=None):
         from numpy._creation import pandas_values
         v = pandas_values(a)
         if v is None:
-            raise
+            if type(a).__module__ != "pandas":
+                raise
+            v = asarray(a)
         return asarray(v, dtype)
 
 
 def _results(func, args, otypes):
     # (the function over the arguments' elements as Python objects, as the ufunc NumPy makes of it. A call that is to
     # give several outputs and returns no tuple of that many ends the loop, the rest left None, as NumPy's)
+    given = args
     args = [a if type(a) is ndarray or type(a) is int or type(a) is float else _array(a, object) for a in args]
     arrays = [a for a in args if type(a) is ndarray]
     shape, axes = arrays[0].shape if arrays else (), None
@@ -80,7 +91,7 @@ def _results(func, args, otypes):
                 "(%s)" % ",".join([str(n) for n in a.shape] + [""] * (a.ndim == 1)) if type(a) is ndarray else "()"
                 for a in args)) from None
     if len(shape) > 1 and not _builtins.all([a.flags.c_contiguous for a in arrays]):
-        axes = _axes(arrays, shape)
+        axes = _axes([(a, a is g and a.dtype == "O") for a, g in zip(args, given) if type(a) is ndarray], shape)
     size = _math.prod(shape)
     flat = []
     for a in args:

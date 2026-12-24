@@ -57,3 +57,10 @@ class Table:
 
 
 case("another class's own refusal", lambda: np.full(2, Table(), float))
+df = pd.DataFrame({"x": [1.5, 2.5, 3.5]})
+case("vectorize over an index", lambda: [told(np.vectorize(lambda i: i * 10)(i)) for i in (df.index, df[df.x > 2].index)])
+case("vectorize over an index and a column", lambda: told(np.vectorize(lambda i, x: i + x, otypes=[float])(df.index, df.x)))
+for name in ("category ints missing", "category floats missing", "dates category", "category missing"):
+    s = {"category ints missing": pd.Series(CAT([2, None])), "category floats missing": pd.Series(CAT([2.5, None]))}.get(name)
+    s = OBJECTS[name] if s is None else s
+    case(f"{name} in a list", lambda: [str(np.array([s], object).tolist()), np.vectorize(lambda x: type(x).__name__, otypes="O")([s]).tolist()])

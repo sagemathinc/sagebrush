@@ -2659,7 +2659,7 @@ export function stopIteration(value: any): any {
 // math.fsum(range(10**12)) say, can be interrupted)
 // (an array: by its items when it is an exact list or tuple, or a subclass keeping the base __iter__; a subclass with
 // its own __iter__ through the iteration protocol, as CPython's PySequence_Fast and PySequence_Tuple iterate it)
-const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
+export const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
 export function forEach(x: any, f: (v: any) => void) {
   if (arrayByItems(x)) {
     for (let i = 0; i < x.length; i++) {

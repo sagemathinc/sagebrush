@@ -1511,6 +1511,11 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         elif isinstance(fill_value, generic):
             if dtype.kind == "O":
                 fill_value = fill_value.item()
+        elif t is not float and t is not _builtins.bool and t is not complex and isinstance(fill_value, (int, float, complex)):
+            # (an instance of a subclass: its own array, cast)
+            v = asarray(fill_value)
+            if v.dtype.kind != "O":
+                fill_value = v.item() if dtype.kind == "O" else v
         elif t is not float and fill_value is not None \
                 and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray)):
             # (NumPy makes the array first)
@@ -1567,6 +1572,7 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         if _builtins.any([n < 0 or n > 2 ** 24 for n in dims]):
             from numpy._creation import check_shape
             check_shape(dims, dtype)
+        fill_value = _np.read_data(fill_value)
         held = _np.holds_object_item(fill_value)
         fill_value = _np.objects_discovered(fill_value) if held else asarray(fill_value)
     else:
@@ -1586,6 +1592,8 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
             # (an empty destination reads no item: the fill's shape alone)
             v = _np.zeros(v.shape, dtype)
         elif many and v.dtype.kind == "O" and dtype.kind != "O":
+            # (each element the array stores converts its item)
+            v = broadcast_to(v.reshape(v.shape[v.ndim - len(dims):]) if v.ndim > len(dims) else v, dims)
             # (an object array cast item by item as astype from object casts it, into a numeric or bool dtype with
             # something to fill (an empty destination casts nothing, as NumPy's); into a string dtype as before:
             # bytes decoded, not str() of them)

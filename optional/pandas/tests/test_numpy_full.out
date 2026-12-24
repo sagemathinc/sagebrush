@@ -230,3 +230,15 @@
 !! ValueError: setting an array element with a sequence
 == another class's own refusal
 !! NotImplementedError: its own
+== vectorize over an index
+[(dtype('int64'), (3,), [0, 10, 20]), (dtype('int64'), (2,), [10, 20])]
+== vectorize over an index and a column
+(dtype('float64'), (3,), [1.5, 3.5, 5.5])
+== category ints missing in a list
+['[[2.0, nan]]', [['float', 'float']]]
+== category floats missing in a list
+['[[2.5, nan]]', [['float', 'float']]]
+== dates category in a list
+["[[Timestamp('2020-01-01 00:00:00'), NaT]]", [['Timestamp', 'NaTType']]]
+== category missing in a list
+["[['u', nan]]", [['str', 'float']]]
