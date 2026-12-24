@@ -236,6 +236,16 @@ try {
   await press("z");
   ok(long15 && took15 < 3000 && (await box15()) === "", "T15: 3,000 lines are there at once, and Undo takes them back", [long15, took15]);
 
+  // (more often than there are steps: nothing else comes back, and Redo has all of it)
+  await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  for (const type of ["rawKeyDown", "char", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "a", code: "KeyA", windowsVirtualKeyCode: 65, ...(type === "char" ? { text: "a" } : {}) });
+  for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await sleep(100);
+  await paste(P, { text: "pasted", files: 0 }); await P.send("Input.insertText", { text: " and more" });
+  all15.length = 0; await run15("z", 8); await run15("Z", 8);
+  ok(all15[7] === "" && all15[15] === "pasted and more", "T15: Undo more often than there is something to undo, then Redo: all of it is there", all15);
+
   // ---- T16b: a file's line is apart from what's written, whatever ends it, and leaves the caret there
   const id16 = await fresh(P);
   await P.ev(`document.querySelector('#editor textarea').focus()`);

@@ -407,7 +407,8 @@ export class BlockEditor {
   }
   private history(redo: boolean): boolean {
     const from = redo ? this.steps.undone : this.steps.done, p = from.pop();
-    if (!p) return false;
+    // (nothing left: the browser's own Undo would put back what these steps know as gone)
+    if (!p) return true;
     (redo ? this.steps.done : this.steps.undone).push(p);
     const ta = this.ta, v = ta.value;
     ta.value = this.known = redo ? v.slice(0, p.at) + p.ins + v.slice(p.at + p.del.length) : v.slice(0, p.at) + p.del + v.slice(p.at + p.ins.length);
