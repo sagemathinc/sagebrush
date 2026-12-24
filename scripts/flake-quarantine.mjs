@@ -37,7 +37,7 @@
 //
 // The runs run pull requests' code, so nothing a run uploaded is read: its jobs, their conclusions and their logs come
 // from GitHub's own records, and a log is parsed as text here.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crateDirs, failingTests, lines, repoAt, resolveSources, touches } from "./flake-classify.mjs";
@@ -206,7 +206,46 @@ const sleepSync = (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer
 // the list's branch and pull request; raw: the answer's bytes)
 export const ghWith = (token, raw = false) => (args, input) =>
   execFileSync("gh", args, { encoding: raw ? "buffer" : "utf8", maxBuffer: raw ? 1 << 24 : 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+// (the same as a promise, for questions asked beside each other)
+export const ghAsk = (token) => (args) => new Promise((ok, no) => execFile("gh", args, { maxBuffer: 1 << 28, env: { ...process.env, GH_TOKEN: token } }, (e, out) => (e ? no(e) : ok(out))));
 const json = (s) => (s.trim() ? JSON.parse(s) : null);
+
+// What collect asks first, the runs of an event and the jobs of a run's each attempt, as gh's arguments.
+const paged = (path) => ["api", "--paginate", "--slurp", path];
+const runsPath = (repo, event, since) => `repos/${repo}/actions/workflows/ci.yml/runs?event=${event}&created=>=${since}&per_page=100`;
+// (a rerun's jobs in smaller pages: GitHub takes about 10 s to list 70 of them at once, and answers 502 past that)
+const jobsPaths = (repo, r) => Array.from({ length: r.run_attempt ?? 1 }, (_, i) => `repos/${repo}/actions/runs/${r.id}/attempts/${i + 1}/jobs?per_page=${i ? 30 : 100}`);
+// (the runs whose jobs are read, each once: a run that starts while the list is read moves the others down it, so one can
+// be at the end of a page and at the start of the next)
+const wanted = (runs, repo) => [...new Map(runs.filter((r) => r.status === "completed" && sourceOf(r, repo)).map((r) => [r.id, r])).values()];
+
+// gh, with those answers read ahead, `width` at a time: two days have hundreds of runs, a second or more each, and one after
+// another they took over 20 minutes (Dec 24 2026).  Only an answer is kept, given once; a question that failed here is
+// asked again by collect, which has the retries and says what stays unread.  ask is gh as a promise.
+export async function readAhead(gh, ask, repo, since, width = 8) {
+  const got = new Map();
+  const all = async (paths) => {
+    const left = [...paths];
+    await Promise.all(Array.from({ length: width }, async () => {
+      for (let p; (p = left.shift()) !== undefined; ) {
+        try {
+          got.set(p, await ask(paged(p)));
+        } catch {}
+      }
+    }));
+  };
+  const lists = ["pull_request", "push"].map((event) => runsPath(repo, event, since));
+  await all(lists);
+  const runs = lists.flatMap((p) => json(got.get(p) ?? "") ?? []).flatMap((p) => p.workflow_runs ?? []);
+  await all(wanted(runs, repo).flatMap((r) => jobsPaths(repo, r)));
+  return (args, input) => {
+    const p = args.at(-1);
+    if (input !== undefined || !got.has(p) || JSON.stringify(args) !== JSON.stringify(paged(p))) return gh(args, input);
+    const s = got.get(p);
+    got.delete(p);
+    return s;
+  };
+}
 
 // What a ci.yml run is to the detector: "train" or "stress" (a pull request from this repository whose head branch is
 // batch/*, batch/stress-* the stress sweep's), "push" (to master or a track/* branch), or null (not read: any other
@@ -315,7 +354,7 @@ export function flakesIn(runs, logOf, crates = {}, at = repoAt()) {
 // count.)  A run whose jobs GitHub doesn't give is left out and added to `unread`, so that one doesn't keep every other
 // run's flakes from being filed; `pause` waits that many ms before a question GitHub failed at is asked again.
 export function collect(gh, repo, since, crates, at = repoAt(), { unread = [], pause = sleepSync } = {}) {
-  const pages = (path) => json(gh(["api", "--paginate", "--slurp", path])) ?? [];
+  const pages = (path) => json(gh(paged(path))) ?? [];
   // (GitHub's own errors, 5xx, pass: asked three times in all)
   const again = (f) => {
     for (let n = 1; ; n++) {
@@ -327,16 +366,12 @@ export function collect(gh, repo, since, crates, at = repoAt(), { unread = [], p
       }
     }
   };
-  const runs = [];
-  for (const event of ["pull_request", "push"])
-    for (const p of pages(`repos/${repo}/actions/workflows/ci.yml/runs?event=${event}&created=>=${since}&per_page=100`))
-      for (const r of p.workflow_runs ?? []) if (r.status === "completed" && sourceOf(r, repo)) runs.push(r);
+  const runs = wanted(["pull_request", "push"].flatMap((event) => pages(runsPath(repo, event, since))).flatMap((p) => p.workflow_runs ?? []), repo);
   // every attempt's jobs (a job a rerun didn't rerun is listed once, by its id)
   const jobsOf = (r) => {
     const seen = new Map();
-    for (let n = 1; n <= (r.run_attempt ?? 1); n++)
-      // (a rerun's jobs in smaller pages: GitHub takes about 10 s to list 70 of them at once, and answers 502 past that)
-      for (const p of again(() => pages(`repos/${repo}/actions/runs/${r.id}/attempts/${n}/jobs?per_page=${n === 1 ? 100 : 30}`)))
+    for (const path of jobsPaths(repo, r))
+      for (const p of again(() => pages(path)))
         for (const j of p.jobs ?? []) seen.set(j.id, { id: j.id, name: j.name, conclusion: j.conclusion });
     return [...seen.values()];
   };
@@ -413,7 +448,7 @@ export function collect(gh, repo, since, crates, at = repoAt(), { unread = [], p
   return flakesIn(withJobs.map(({ r, jobs }) => ({ id: r.id, event: r.event, tree: commit(r.head_sha)?.commit?.tree?.sha ?? null, jobs, diff: diff(r) })), log, crates, at);
 }
 
-function main(argv) {
+async function main(argv) {
   const dry = argv.includes("--dry-run");
   const h = argv.indexOf("--hours");
   const hours = h >= 0 ? Number(argv[h + 1]) : 4;
@@ -421,12 +456,12 @@ function main(argv) {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("flake-quarantine: GITHUB_REPOSITORY isn't owner/name");
   if (!process.env.GITHUB_TOKEN) throw new Error("flake-quarantine: needs GITHUB_TOKEN");
-  const gh = ghWith(process.env.GITHUB_TOKEN);
+  const gh = ghWith(process.env.GITHUB_TOKEN), ask = ghAsk(process.env.GITHUB_TOKEN);
   const repoUrl = `https://github.com/${repo}`;
   const now = new Date(), today = day(now.toISOString());
   const since = new Date(now - hours * 3600000).toISOString().slice(0, 19) + "Z";
   const unread = [];
-  const flakes = collect(gh, repo, since, crateDirs(), repoAt(), { unread });
+  const flakes = collect(await readAhead(gh, ask, repo, since), repo, since, crateDirs(), repoAt(), { unread });
   // (red at the end, the other runs' flakes filed: a run left out isn't passed over in silence)
   if (unread.length) process.exitCode = 1;
   const issues = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues?labels=${LABEL}&state=all&since=${addDays(today, -60)}T00:00:00Z&per_page=100`]))
@@ -509,7 +544,7 @@ function propose(list, p, repo) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (e) {
     console.error(e.message);
     process.exit(1);

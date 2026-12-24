@@ -145,7 +145,8 @@ async function settled(w, c) {
   // decided, never "not scanned yet" (two reads in two transactions: the other order raced a scan between them))
   const scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
   if (!(scanned >= (await w.lastSeq()))) return false;
-  return (await outbox(w)) === 0 && c.debug().inflight === 0;
+  // (its own namespace's: a generation deleted since can leave a record it made and never sent, which says nothing here)
+  return !(await all(w.ws, "outbox")).some((r) => r.ns === ns) && c.debug().inflight === 0;
 }
 
 /** The op that made `path` is still to go: an undecided record, or past the scan's watermark. */
@@ -3430,7 +3431,10 @@ async function overtakenThree() {
     try {
       await emptied(d, () => d.a.write("/d/f.txt", "s1"), true);
       await d.up(d.c);
-      check(!Object.values(await filesOf(d.c)).includes("s0"), `${what("one behind")}: C doesn't bring the old text back: ` + J(await filesOf(d.c)));
+      // (C is up once its own changes are: what the others did may still be on its way in, so its old text goes a moment later)
+      const gone = await until(async () => !Object.values(await filesOf(d.c)).includes("s0"), 10_000);
+      const sent = (await serverOps(d.c)).mine.map((o) => [o.op, o.path]);
+      check(gone && !sent.some(([, p]) => p === "/d/f.txt"), `${what("one behind")}: C doesn't bring the old text back: ` + J([await filesOf(d.c), sent]));
       await d.up(d.a);
       await agree(d, "one behind", { "/d/f.txt": "s1" });
     } finally { await d.end(); }
@@ -3587,8 +3591,11 @@ async function overtakenThree() {
       await d.up(d.c);
       const again = await until(async () => (await serverOps(d.c)).all.some((o, i, l) => (o.op === "adopt" || o.op === "create") && o.path === nb && l.slice(0, i).some((x) => x.op === "forget")), 10_000);
       await d.up(d.a);
+      // (while A reads the deletion and what came after, the notebook is away for a moment: until it is back)
+      const cellsOf = async () => J(await d.a.read(nb).then((r) => r.content?.cells ?? r.content, (e) => String(e)));
       await sleep(500);
-      const text = J(await d.a.read(nb).then((r) => r.content?.cells ?? r.content, (e) => String(e)));
+      await until(async () => (await cellsOf()).includes("only here"), 10_000);
+      const text = await cellsOf();
       check(again && text.includes("only here"), `${what("a notebook " + size)}: its cells are still on A: ` + J([again, text.slice(0, 200), (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path])]));
     } finally { W.D11.chunk = chunk; await d.end(); }
   }
@@ -6048,6 +6055,8 @@ async function t14Large() {
 const ROW_ALLOWANCE = 1280;
 
 async function t14Figures() {
+  // (the first case of all: usage is the whole site's, one database underneath, so what earlier cases left would be freed
+  // while these rows are written, more of it than they take (every sample negative in all three tries on CI))
   // (LIMIT-PR128-1-R2: the widest row by construction (a refusal's code is ASCII [a-z0-9_], at most CODE.max); its
   // stored size measured in the live invariant's shape (the hardening review's ruling r3, option (i)): exactly three legal
   // maximum-width namespaces, each constant across its rows, every other field maximum-width and random; the peak of
@@ -8060,6 +8069,7 @@ async function docKeyExact() {
 
 // (one a line: two branches that each add one merge without a conflict)
 const CASES = {
+  t14Figures,
   sealedDocFrames,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,
@@ -8172,7 +8182,6 @@ const CASES = {
   t14Obsolete,
   t14Held,
   t14Large,
-  t14Figures,
   t14Review,
   t14Review2,
   t14Review3,

@@ -550,7 +550,15 @@ def cat(vals, dim):
     parts = [v for v in vals if _m._numel(v) != 0]
     if not parts:
         v = next(v for v in vals if type(v) is Sparse)
-        return v
+        dims = [_m._dims(x) for x in vals if tuple(_m._dims(x)) != (0, 0)]
+        if not dims:
+            return v
+        # (their sizes joined; of sizes that do not fit, 0-by-0)
+        m, n = (0, 0) if not _m._empties_fit(vals, dim) else (sum(d[0] for d in dims), dims[0][1]) if dim == 1 else \
+            (dims[0][0], sum(d[1] for d in dims))
+        none = np.zeros(0, dtype=np.int64)
+        r = make(m, n, none, none, np.zeros(0, dtype=bool if cls == "logical" else np.float64))
+        return _cast(r, cls) if cls != "logical" else r
     mats = [_as_sparse(v) for v in parts]
     for A in mats[1:]:
         if (dim == 2 and A.m != mats[0].m) or (dim == 1 and A.n != mats[0].n):
@@ -1129,6 +1137,9 @@ def _anyall_b(is_all):
                     if islogical(x):
                         return x
                     return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
+                if not args and x.m == x.n == 0:
+                    # (any's and all's pages: a scalar for a 0-by-0 matrix)
+                    d = "all"
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g
@@ -2806,7 +2817,7 @@ _NATIVE = {
 # class, or pass it on
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
 isnumeric isfloat islogical isinteger ischar iscell isstruct isstring iscellstr isobject is_function_handle
-disp display feval struct cell deal isfield whos exist clear jsonencode anynan typecast
+disp display feval struct cell deal isfield whos exist clear jsonencode anynan allfinite typecast
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs""".split())

@@ -294,6 +294,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: ends :: const F32_MAX = 3.4028234663852886e38; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "refuses nothing: the largest float32, past which np.array's fast path for a flat list steps aside (null) and the general path converts"
+ },
  "src/runtime/numpy.ts :: ends :: if (depth + r.shape.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -338,6 +343,16 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "An integer address cannot identify managed storage."
+  },
+ "src/runtime/numpy.ts :: flatFloat32 :: : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
+ },
+ "src/runtime/numpy.ts :: flatFloat32 :: if (typeof v === \"number\" ? Number.isInteger(v) || !(Math.abs(v) <= F32_MAX) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
  },
  "src/runtime/numpy.ts :: flatFromPy :: if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null; #0": {
   "class": "none",
