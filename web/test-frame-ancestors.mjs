@@ -256,7 +256,7 @@ try {
   // C-AGENTS: /agents/* given pagePolicy's default ('self') -> exactly the /agents URLs fail
   for (const [name, edit, want] of [
     ["C-XFO (no X-Frame-Options written)", (s) => once(s, "${xfo(csp)}", ""), (u) => !EMBEDDABLE.some((p) => u.startsWith(p))],
-    ["C-AGENTS (/agents/* framed by 'self')", (s) => once(s, `(h: string[]) => machinePagePolicy(h, "'none'")`, "machinePagePolicy"), (u) => u.startsWith("/agents/")],
+    ["C-AGENTS (/agents/* framed by 'self')", (s) => once(s, `"/agents/*" ? agentsPagePolicy :`, `"/agents/*" ? machinePagePolicy :`), (u) => u.startsWith("/agents/")],
   ]) {
     const m = await mutated(edit, name, "csp.ts");
     const { urls, wrong } = wrongOf(fx, m.headersFor), expect = urls.filter(want);
