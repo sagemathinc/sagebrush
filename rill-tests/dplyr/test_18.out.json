@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "data-pronoun-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  s\n1 6\n  x g s\n1 1 a 6\n2 2 b 6\n3 3 a 6\n  x g s\n1 1 a 2\n2 2 b 4\n3 3 a 6\n  x g\n1 2 b\n2 3 a\n  x g\n1 3 a\n2 2 b\n3 1 a\n  g s\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "data-pronoun-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x g s\n1 1 a 1\n2 2 b 2\n3 3 a 3\n  x g s\n1 1 a 1\n2 2 b 2\n3 3 a 3\n  x g s\n1 1 a 1\n2 2 b 2\n3 3 a 3\n  x g s\n1 1 a 2\n2 2 b 3\n3 3 a 4\n  x g                  s    t     u\n1 1 a rlang_data_pronoun TRUE FALSE\n2 2 b rlang_data_pronoun TRUE FALSE\n3 3 a rlang_data_pronoun TRUE FALSE\nℹ In argument: `s = f(.data)`.\nCaused by error in `.data$nope`:\n! Column `nope` not found in `.data`. \n"
+  },
+  {
+   "id": "env-pronoun-not-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x z\n1 1 1\n2 2 1\n3 3 1\n  x z\n1 1 2\n2 2 2\n3 3 2\n  x\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "mask-rm-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x z\n1 1 1\n2 2 2\n3 3 3\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = { ... }`.\nCaused by warning in `rm()`:\n! object 'x' not found \n  x     a    b\n1 1 FALSE TRUE\n2 2 FALSE TRUE\n3 3 FALSE TRUE\n  x     a    b\n1 1 FALSE TRUE\n2 2 FALSE TRUE\n3 3 FALSE TRUE\n"
+  },
+  {
+   "id": "mask-match-arg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = match.arg(type)`.\nCaused by error in `match.arg()`:\n! 'arg' must be of length 1 \nℹ In argument: `z = match.arg(type)`.\nCaused by error in `match.arg()`:\n! 'arg' should be one of  \n"
+  },
+  {
+   "id": "helper-outside-selection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`starts_with()` must be used within a *selecting* function.\nℹ See <https://tidyselect.r-lib.org/reference/faq-selection-context.html> for\n  details. \nℹ In argument: `z = contains(\"x\")`.\nCaused by error:\n! `contains()` must be used within a *selecting* function.\nℹ See <https://tidyselect.r-lib.org/reference/faq-selection-context.html> for\n  details. \n[1] \"rlang_error\" \"error\"       \"condition\"  \n[1] TRUE\n"
+  },
+  {
+   "id": "callback-warnings-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  z\n1 a NA\n2 b NA\n  g  z\n1 a NA\n2 b NA\n  g  z\n1 a NA\n2 b NA\n  g z\n1 a 2\n2 b 2\n[1] TRUE\n"
+  },
+  {
+   "id": "embraced-block-error-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_18.R",
+ "format": "rill-out",
+ "v": 1
+}

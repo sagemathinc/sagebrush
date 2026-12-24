@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, _Piped, column_name, evaluate, one_warning, pronoun_get, quosures
+from .mask import Dot, Mask, Quosure, _Piped, again, column_name, env_get, evaluate, pronoun_get, quosures, warning_once
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -33,14 +33,10 @@ def _unevaluated(f):
 
 def _trampolined(steps, preserve_visibility=False, held=True):
     """A verb whose generator `steps` yields the expressions the evaluator evaluates for it (.data, a pipe's sides):
-    the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack.  held:
-    its arguments' warnings become one (mask.py's one_warning)."""
-    def run(sess, call, args):
-        with one_warning(sess, held):
-            return (yield from steps(sess, call, args))
-
+    the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack.
+    held: its arguments' warnings become one (mask.py's warning_once), else they stay their own, slice()'s."""
     def verb(sess, call, args):
-        return Callback(run(sess, call, args), preserve_visibility=preserve_visibility)
+        return Callback(warning_once(sess, steps(sess, call, args), call, held), preserve_visibility=preserve_visibility)
     verb.unevaluated = True
     verb.__name__ = steps.__name__
     return verb
@@ -186,7 +182,7 @@ def select_(sess, call, args):
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
-        raise RlangError(err.message, call, "select")
+        raise again(RlangError(err.message, call, "select"), err)
     keep = groups.group_vars_of(data)
     if keep:
         # (a grouped tibble keeps its grouping columns, first, and says which it added; a renamed one is grouped
@@ -255,7 +251,10 @@ def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
         if isinstance(v, RList) or not isinstance(v, RVector):
             raise NotSupported("a mutate() value that isn't a vector")
         if v.attrs and "dim" in v.attrs:
-            raise NotSupported("a mutate() value with these attributes")
+            refusal = NotSupported("a mutate() value with these attributes")
+            # (R takes one of a dimension as a column: warning_once)
+            refusal.taken = len(v.attrs["dim"].data) == 1 and len(v.data) in (1, mask.size)
+            raise refusal
         mask.set(col, _recycled(v, n, hold))
         if hold is not None:
             # (after the set: a replaced buffer stays reserved while its replacement is built)
@@ -413,7 +412,7 @@ def _pipe(sess, call, args):
 
 
 # (visible as its call's value is: x %>% print() prints once)
-pipe = _trampolined(_pipe, preserve_visibility=True, held=False)
+pipe = _trampolined(_pipe, preserve_visibility=True)
 
 
 def _dot_replaced(e, value):
@@ -593,62 +592,43 @@ def _element_of_list(sess, call, args):
     return element_of_list(sess, call, args)
 
 
-def _absent(name):
-    def f(sess, call, args):
-        raise NotSupported("dplyr's %s()" % name)
-    f.unevaluated = True
-    return f
-
-
-# (functions dplyr 1.2.1 exports that Rill doesn't have: refused by name, not "could not find function")
-ENTRIES.update({k: _absent(k) for k in """
-    add_count add_row add_tally anti_join arrange_all arrange_at arrange_if as_data_frame bind_cols bind_rows
-    c_across case_match combine consecutive_id cross_join cumall cumany cummean cur_data cur_data_all cur_group
-    cur_group_id cur_group_rows data_frame distinct_all distinct_at distinct_if do explain filter_all filter_at
-    filter_if filter_out full_join group_cols group_data group_nest group_rows group_trim groups inner_join
-    is.grouped_df is.tbl is_grouped_df join_by left_join lst mutate_all mutate_at mutate_if near nest_by
-    nest_join ntile order_by recode recode_factor recode_values reframe rename_all rename_at rename_if
-    replace_values replace_when right_join rows_append rows_delete rows_insert rows_patch rows_update
-    rows_upsert rowwise sample_frac sample_n select_all select_at select_if semi_join slice_sample summarise_all
-    summarise_at summarise_each summarise_if summarize_all summarize_at summarize_if symdiff tbl_df tbl_vars
-    top_frac top_n transmute_all transmute_at transmute_if tribble type_sum union_all vars when_all when_any
-    with_groups
-    """.split()})
-
-
 def _refused(name):
     def refused(sess, call, args):
+        from .exports import HELPERS
+        if name in HELPERS:
+            # (a selection's helper outside one is dplyr's own error: errors._lacking)
+            from ..errors import _lacking
+            raise _lacking('could not find function "%s"' % name, name, call, sess)
         raise NotSupported("%s() of dplyr" % name)
-    return _unevaluated(refused)
+    f = _unevaluated(refused)
+    f.refused = True
+    return f
 
 
 # (dplyr 1.2.1's other exports, getNamespaceExports("dplyr"): they mask what R's do, and a call is refused in words
 # instead of "could not find function", an error of R's that try() would catch)
 LATER = """
-across add_count add_count_ add_row add_rownames add_tally add_tally_ all_equal all_of all_vars anti_join any_of
-any_vars arrange_ arrange_all arrange_at arrange_if as.tbl as_data_frame as_label auto_copy between bind_cols
-bind_rows c_across case_match case_when check_dbplyr coalesce collapse collect combine common_by compute
-consecutive_id contains copy_to count_ cross_join cumall cumany cume_dist cummean cur_column cur_data cur_data_all
-cur_group cur_group_id cur_group_rows data_frame db_analyze db_begin db_commit db_create_index db_create_indexes
-db_create_table db_data_type db_desc db_drop_table db_explain db_has_table db_insert_into db_list_tables
-db_query_fields db_query_rows db_rollback db_save_query db_write_table dense_rank dim_desc distinct distinct_
+add_count add_count_ add_row add_rownames add_tally add_tally_ all_equal all_of all_vars anti_join any_of any_vars
+arrange_ arrange_all arrange_at arrange_if as.tbl as_data_frame as_label auto_copy bind_cols bind_rows c_across
+case_match check_dbplyr collapse collect combine common_by compute consecutive_id contains copy_to count_ cross_join
+cumall cumany cummean cur_data cur_data_all cur_group cur_group_id cur_group_rows data_frame db_analyze db_begin
+db_commit db_create_index db_create_indexes db_create_table db_data_type db_desc db_drop_table db_explain db_has_table
+db_insert_into db_list_tables db_query_fields db_query_rows db_rollback db_save_query db_write_table dim_desc distinct_
 distinct_all distinct_at distinct_if distinct_prepare do do_ dplyr_col_modify dplyr_reconstruct dplyr_row_slice
 ends_with enexpr enexprs enquo enquos ensym ensyms everything explain expr filter_ filter_all filter_at filter_if
 filter_out full_join funs funs_ group_by_ group_by_all group_by_at group_by_drop_default group_by_if group_by_prepare
-group_cols group_data group_indices group_indices_ group_keys group_map group_modify group_nest group_rows group_size
-group_split group_trim group_walk grouped_df groups ident if_all if_any if_else inner_join is.grouped_df is.src is.tbl
-is_grouped_df join_by last_col last_dplyr_warnings lead left_join lst make_tbl matches min_rank mutate_ mutate_all
-mutate_at mutate_each mutate_each_ mutate_if n_groups na_if near nest_by nest_join new_grouped_df new_rowwise_df ntile
-num_range one_of order_by percent_rank pick progress_estimated pull quo quo_name quos recode recode_factor
-recode_values reframe relocate rename rename_ rename_all rename_at rename_if rename_with replace_values replace_when
-right_join row_number rows_append rows_delete rows_insert rows_patch rows_update rows_upsert rowwise same_src
-sample_frac sample_n select_ select_all select_at select_if semi_join show_query slice slice_ slice_head slice_max
-slice_min slice_sample slice_tail sql sql_escape_ident sql_escape_string sql_join sql_select sql_semi_join sql_set_op
-sql_subquery sql_translate_env src src_df src_local src_mysql src_postgres src_sqlite src_tbls starts_with summarise_
-summarise_all summarise_at summarise_each summarise_each_ summarise_if summarize_ summarize_all summarize_at
-summarize_each summarize_each_ summarize_if sym symdiff syms tally_ tbl tbl_df tbl_nongroup_vars tbl_ptype tbl_vars
-top_frac top_n transmute transmute_ transmute_all transmute_at transmute_if tribble type_sum union_all
-validate_grouped_df validate_rowwise_df vars when_all when_any where with_groups with_order wrap_dbplyr_obj""".split()
+group_cols group_data group_indices_ group_nest group_rows group_trim grouped_df groups ident inner_join is.grouped_df
+is.src is.tbl is_grouped_df join_by last_col last_dplyr_warnings left_join lst make_tbl matches mutate_ mutate_all
+mutate_at mutate_each mutate_each_ mutate_if near nest_by nest_join new_grouped_df new_rowwise_df ntile num_range
+one_of order_by progress_estimated quo quo_name quos recode recode_factor recode_values reframe rename_ rename_all
+rename_at rename_if replace_values replace_when right_join rows_append rows_delete rows_insert rows_patch rows_update
+rows_upsert rowwise same_src sample_frac sample_n select_ select_all select_at select_if semi_join show_query slice_
+slice_sample sql sql_escape_ident sql_escape_string sql_join sql_select sql_semi_join sql_set_op sql_subquery
+sql_translate_env src src_df src_local src_mysql src_postgres src_sqlite src_tbls starts_with summarise_ summarise_all
+summarise_at summarise_each summarise_each_ summarise_if summarize_ summarize_all summarize_at summarize_each
+summarize_each_ summarize_if sym symdiff syms tally_ tbl tbl_df tbl_nongroup_vars tbl_ptype tbl_vars top_frac top_n
+transmute_ transmute_all transmute_at transmute_if tribble type_sum union_all validate_grouped_df validate_rowwise_df
+vars when_all when_any with_groups with_order wrap_dbplyr_obj""".split()
 for _name in LATER:
     ENTRIES.setdefault(_name, _refused(_name))
 
@@ -663,4 +643,6 @@ METHODS = {
     "tail.tbl_df": tail_tbl_df,
     "$.rlang_data_pronoun": pronoun_get,
     "[[.rlang_data_pronoun": pronoun_get,
+    "$.rill_env_pronoun": env_get,
+    "[[.rill_env_pronoun": env_get,
 }

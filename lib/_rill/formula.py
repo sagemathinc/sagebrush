@@ -138,6 +138,10 @@ def class_of(v):
         if dim is not None:
             return ["matrix", "array"] if len(dim.data) == 2 else ["array"]
         return ["numeric" if v.type == "double" else v.type]
+    classes = getattr(v, "classes", None)
+    if type(classes) is tuple:
+        # (a condition whose classes are all known, conditions.Partial)
+        return list(classes)
     raise NotSupported("class() of this kind of value")
 
 

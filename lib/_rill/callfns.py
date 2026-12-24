@@ -275,14 +275,23 @@ def match_arg(sess, call):
     else:
         frame = sess.frame
         formal = args["arg"]
-        if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
-                sess._in_eval():
+        masked = sess.masked()
+        if not masked and (frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
+                sess._in_eval()):
             raise NotSupported("match.arg() without choices outside a function's own formal")
-        defaults = dict(frame.closure.definition.args[0][1].items)
-        default = defaults.get(formal.name, MISSING)
-        if default is MISSING:
-            raise NotSupported("match.arg() of a formal without a default")
-        choices = yield default
+        if masked:
+            # (a dplyr verb's argument is no function's code: R finds no choices, rill-tests/dplyr/test_18.R)
+            if v is NULL or not v.data and "several.ok" in args:
+                raise NotSupported("match.arg() of no choice in a dplyr verb's argument")
+            if not v.data:
+                raise fail("'arg' must be of length 1")
+            choices = RVector("character", [])
+        else:
+            defaults = dict(frame.closure.definition.args[0][1].items)
+            default = defaults.get(formal.name, MISSING)
+            if default is MISSING:
+                raise NotSupported("match.arg() of a formal without a default")
+            choices = yield default
     if not (isinstance(choices, RVector) and choices.type == "character"):
         raise NotSupported("match.arg() with choices that aren't strings")
     opts = choices.data
@@ -323,7 +332,10 @@ def match_arg(sess, call):
             hits.append(pre[0])
     if not hits:
         left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
-        raise fail("'arg' should be one of " + ", ".join(left + c + right for c in keys))
+        # (the choices but the empty strings; one left: 'arg' should be "a", and "one of " also with none left,
+        # R 4.5.3: env/test_11)
+        shown = [left + c + right for c in keys if c]
+        raise fail("'arg' should be " + "one of " * (len(shown) != 1) + ", ".join(shown))
     return pick(hits)
 
 
@@ -421,7 +433,7 @@ def closure_special(sess, name, call, konts):
         return sess._resume(Callback(ifelse(sess, call), frame_call=getattr(call, "written", call),
                                      frame_names=("ifelse",)), None, konts)
     if name == "Recall":
-        if sess._in_eval():
+        if sess._in_eval() or sess.masked():
             err = RError("'Recall' called from outside a closure", call)
             err.frames = ["Recall"]
             raise err
@@ -451,7 +463,7 @@ def closure_special(sess, name, call, konts):
         if isinstance(sess.frame, EnvFrame) and not sess._in_eval():
             # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
             raise NotSupported("on.exit() in local()")
-        if sess.scopes:
+        if sess.scopes or sess.data_columns is not None:
             # (it runs when with()'s eval() ends, or a dplyr verb's)
             raise NotSupported("on.exit() inside with()'s data")
         return sess._resume(Callback(on_exit(sess, call), preserve_visibility=True), None, konts)
@@ -475,7 +487,9 @@ def closure_special(sess, name, call, konts):
             sess.visible = True
             return "return", None, lgl([False])
         from .errors import context_call
-        raise RError(unfound, context_call(sess))
+        err = RError(unfound, context_call(sess))
+        err.callless = err.call is None and sess.masked()
+        raise err
     frame = sess.frame
     if frame is None and arg.name in sess.globals:
         # (R 4.5.3: x <- 1; missing(x) is FALSE, and TRUE where x is the empty symbol)

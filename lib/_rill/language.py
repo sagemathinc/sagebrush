@@ -224,6 +224,12 @@ def written(e):
         elif isinstance(e, _Literal):
             if e.written is None:
                 raise NotSupported("the expression of an argument a builtin passed")
+            if isinstance(e.written, Lang) and isinstance(e.written.fn, Sym):
+                from .apply import FUN_ARGS
+                if e.written is not FUN_ARGS[0]:
+                    # (?lapply gives X[[i]]; the variables and indices of Map(), mapply(), Reduce(), apply() and by()
+                    # are their own code's)
+                    raise NotSupported("the expression of an argument a builtin passed")
             return e.written
         else:
             return MISSING if e is EMPTY_DOT else e

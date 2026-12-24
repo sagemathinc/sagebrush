@@ -987,7 +987,7 @@ def _match_arg(sess, v, choices, formal, fn):
     if len(hits) != 1:
         # (with options(useFancyQuotes = FALSE), straight quotes: R 4.5.3)
         left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
-        raise fail("'arg' should be one of " + ", ".join(left + c + right for c in choices))
+        raise fail("'arg' should be " + "one of " * (len(choices) > 1) + ", ".join(left + c + right for c in choices))
     return hits[0]
 
 

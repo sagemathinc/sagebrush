@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "warnings-in-the-first-argument",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = first(as.numeric(\"a\"))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = lead(as.numeric(\"a\"))`.\nCaused by warning in `obj_check_vector()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = coalesce(as.numeric(\"a\"), 1)`.\nCaused by warning in `list2()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = if_else(as.numeric(\"a\") > 1, 1, 2)`.\nCaused by warning in `vec_if_else()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = na_if(as.numeric(\"a\"), 1)`.\nCaused by warning in `vec_cast()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = row_number(as.numeric(\"a\"))`.\nCaused by warning in `vec_rank()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = percent_rank(as.numeric(\"a\"))`.\nCaused by warning in `vec_rank()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = desc(as.numeric(\"a\"))`.\nCaused by warning in `obj_check_vector()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = mean(first(as.numeric(\"a\")))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = first(mean(as.numeric(\"a\")))`.\nCaused by warning in `mean()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = first(round(as.numeric(\"a\")))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = lag(sqrt(-x))`.\nCaused by warning in `sqrt()`:\n! NaNs produced \n",
+   "stdout": ""
+  },
+  {
+   "id": "warnings-in-the-other-arguments",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = lag(x, default = as.integer(\"a\"))`.\nCaused by warning in `shift()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = lead(...)`.\nCaused by warning in `check_number_whole()`:\n! n \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = nth(...)`.\nCaused by warning in `vec_check_size()`:\n! n \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = first(x, default = as.integer(\"a\"))`.\nCaused by warning in `check_nth_default()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = n_distinct(...)`.\nCaused by warning in `isTRUE()`:\n! na.rm \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = if_else(NA, 1, 2, missing = as.numeric(\"a\"))`.\nCaused by warning in `vec_if_else()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = na_if(x, as.integer(\"a\"))`.\nCaused by warning in `vec_cast()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = between(1, as.numeric(\"a\"), 2)`.\nCaused by warning in `between()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = lag(x, 1, as.integer(\"a\"))`.\nCaused by warning in `shift()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = coalesce(lag(as.numeric(\"a\")), 1)`.\nCaused by warning in `lag()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `across(x, ~first(as.numeric(\"a\")))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \n",
+   "stdout": ""
+  },
+  {
+   "id": "warnings-read-by-a-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = first(as.numeric(\"a\"))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nThere was 1 warning in `filter()`.\nℹ In argument: `between(x, as.numeric(\"a\"), 1)`.\nCaused by warning in `between()`:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = f(as.numeric(\"a\"))`.\nCaused by warning in `vec_size()`:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = coalesce(...)`.\nCaused by warning in `list2()`:\n! mine \n"
+  },
+  {
+   "id": "error-names-the-function",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `z = first(stop(\"u\"))`.\nCaused by error in `vec_size()`:\n! u\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-names-the-call",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `z = lag(stop(\"u\"))`.\nCaused by error in `lag()`:\n! u\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-in-a-default",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `z = lead(x, default = stop(\"u\"))`.\nCaused by error in `shift()`:\n! u\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "warnings-outside-a-verb",
+   "status": 0,
+   "stderr": "Warning message:\nIn lag(as.numeric(\"a\")) : NAs introduced by coercion\nWarning message:\nIn between(1, as.numeric(\"a\"), 2) : NAs introduced by coercion\n",
+   "stdout": ""
+  },
+  {
+   "id": "slice-keeps-its-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "  x\n1 1\n  x\n1 1\n2 2\nW: NAs introduced by coercion \n  x\n1 1\n"
+  },
+  {
+   "id": "names-of-a-data-frame-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x\n1 x...1\n2 x...1\n3 x...1\n"
+  },
+  {
+   "id": "sums-of-a-data-frame-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 3\n2 5\n3 7\n  x\n1 3\n2 3\n3 3\n"
+  },
+  {
+   "id": "lacking-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 1\n3 2\n"
+  },
+  {
+   "id": "lacking-in-if-any",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 2\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_24.R",
+ "format": "rill-out",
+ "v": 1
+}

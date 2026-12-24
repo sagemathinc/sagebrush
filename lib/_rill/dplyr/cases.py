@@ -18,7 +18,7 @@ from ..factors import is_factor
 from ..frames import is_df
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from .groups import _sort_key
-from .mask import _NO_CALL, CHOOSING, SIZES, mentions
+from .mask import CHOOSING, SIZES, mentions
 from .rlang import OUTSIDE, RlangError
 
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3}
@@ -273,7 +273,7 @@ def case_when_(sess, call, args):
     seen = len(sess.warnings)
     other = NULL if default is None else sess.evaluate(default)
     # (in a verb, R names an inner function for a warning of this argument's: dplyr 1.2.1)
-    sess.warnings[seen:] = [(Lang(Sym("vec_case_when"), []) if c is _NO_CALL else c, m) for c, m in sess.warnings[seen:]]
+    sess.warnings[seen:] = [(Lang(Sym("vec_case_when"), []) if c is None else c, m) for c, m in sess.warnings[seen:]]
     if not lefts:
         raise NotSupported("case_when() of NULL alone")
     for name, v in lefts:

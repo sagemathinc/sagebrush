@@ -90,6 +90,9 @@ def warnings(sess, call, args):
     if args:
         raise NotSupported("warnings() with arguments")
     batch = sess.last_warnings
+    for _, message in batch:
+        if getattr(message, "refusal", None) is not None:
+            raise message.refusal
     with mem.reserve(len(batch), "list", (len(batch), "character")):
         attrs = {}
         if batch:

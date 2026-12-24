@@ -17,12 +17,12 @@ import re
 
 from .. import mem
 from ..errors import stop_call
-from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
+from ..eval import PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, InlineClosure, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
+from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, again, caused, column_frame, enclosing,
                    inner_group, jumps, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
@@ -30,6 +30,8 @@ from .tidyselect import Names, SelectError, select_columns
 
 # (the column each running function of across()'s was given, innermost last: cur_column()'s answer)
 _COLUMN = []
+# (the running calls of functions of an across() that is a verb's whole argument, whose warnings name no call)
+UNNAMED = []
 _LAMBDA = {}
 
 
@@ -255,8 +257,12 @@ def _by_name(sess, e, params):
         args = [s for a in args for s in ([b for _, b in a.args] if _calls(a, "~") else [a])]
     if fn == "ls":
         return True
+    if fn in ("rowSums", "rowMeans", "nrow", "ncol", "dim"):
+        # (these give no column's name)
+        args = [s for a in args for s in ([b for _, b in a.args] if _calls(a, "data.frame") else [a])]
     if fn in ("data.frame", "tibble"):
-        if any(n is None and isinstance(a, Sym) and a.name in params for n, a in e.args):
+        # (an argument without a name names its column by its code)
+        if any(n is None and _symbols(a) & params for n, a in e.args):
             return True
     elif fn in _READ_WRITTEN and any(_symbols(a) & params for a in args) or fn in ("eval", "evalq"):
         return True
@@ -422,7 +428,7 @@ def _selected(sess, mask, dots, fn, plan=None, top=False, whole=False, site=None
     except SelectError as err:
         if err.message.startswith("Can't select columns with "):
             raise NotSupported("%s() of a position that isn't a whole number" % fn)
-        failed = RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), []))
+        failed = again(RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), [])), err)
         if fn == "pick":
             failed.in_group = _no_group
         raise failed
@@ -577,15 +583,23 @@ def _computed(sess, fn, col, value, f, name, apart):
         # (one that assigns its argument assigned the column itself in R: across(x, ~ { .x <- .x * 2; get("x") }) is
         # twice x)
         f.column = col if f.assigns else None
+    warned = len(sess.warnings)
+    unnamed = apart and not condition
+    if unnamed:
+        UNNAMED.append(call)
     try:
-        return call_function(sess, f, (), call)
+        v = call_function(sess, f, (), call)
+        if not unnamed and any(c is None for c, _ in sess.warnings[warned:]):
+            # (R names a call there that Rill doesn't know: refused where it is read)
+            sess.warnings[warned:] = [(PLAIN if c is None else c, m) for c, m in sess.warnings[warned:]]
+        return v
     except RlangError as err:
         if err.message == OUTSIDE:
             raise NotSupported("a dplyr function's error inside %s()'s function" % fn)
         if condition:
             raise
-        failed = RError("Can't compute column `%s`.\nCaused by error%s" % (name, err.top_level()[len("Error"):]),
-                        Lang(Sym(fn), []))
+        failed = again(RError("Can't compute column `%s`.\nCaused by error%s" % (name, err.top_level()[len("Error"):]),
+                              Lang(Sym(fn), [])), err)
         failed.in_group = lambda group, err=err: inner_group(err, group)
         raise failed
     except RError as err:
@@ -601,12 +615,14 @@ def _computed(sess, fn, col, value, f, name, apart):
         if condition:
             by_stop = inline and err.call is not None and not (err.message.startswith("object '") and
                                                                err.message.endswith(" not found"))
-            raise RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None)
+            raise again(RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None), err)
         where = "" if own and (apart or _of_its_argument(sess, err, f)) else "fn()" if own else _call_text(err.call)
-        raise RError("Can't compute column `%s`.%s"
-                     % (name, caused(" in `%s`" % where if where else "", err.message)), Lang(Sym(fn), []))
+        raise again(RError("Can't compute column `%s`.%s"
+                           % (name, caused(" in `%s`" % where if where else "", err.message)), Lang(Sym(fn), [])), err)
     finally:
         _COLUMN.pop()
+        if unnamed:
+            UNNAMED.pop()
 
 
 # ---------------------------------------------------------------- across(), pick(), if_any(), if_all()

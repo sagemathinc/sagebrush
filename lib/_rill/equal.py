@@ -454,7 +454,9 @@ def _identical_steps(sess, call, args):
         if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and not v.attrs
                 and v.data[0] is _FLAGS[name]):
             raise NotSupported("identical(%s =) other than %s" % (name, "TRUE" if _FLAGS[name] else "FALSE"))
-    return RVector("logical", [_identical(forced["x"], forced["y"])])
+    # (one .data pronoun, dplyr/mask.py, whose elements aren't read)
+    same = hasattr(forced["x"], "columns") and forced["x"] is forced["y"]
+    return RVector("logical", [same or _identical(forced["x"], forced["y"])])
 
 
 def identical(sess, call, args):
