@@ -396,6 +396,14 @@ class SeriesRing_(_ParentMethods):
             sage: R({1: 1, 3: 2}), L({-1: 1})
             (t + 2*t^3, u^-1)
 
+        A symbolic expression converts by the ring's own variable, but one with a variable in it
+        doesn't mix with a series; a symbolic constant does (Sage refuses that)::
+
+            sage: S.<q> = QQ[[]]; S(SR.var('q')^2 + 1), q == SR.var('q'), q == SR.var('v')
+            (1 + q^2, False, False)
+            sage: q + SR(3)  # sagebrush only
+            3 + q
+
         Arguments beyond those are refused, as Sage's (they were dropped)::
 
             sage: for f in (lambda: L([1], 0, 4, 5), lambda: R([1], 2, prec=3)):
@@ -437,7 +445,7 @@ class SeriesRing_(_ParentMethods):
                 r = Series(self, x._v, [self._base(c) for c in x._c], x._prec)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, (list, tuple)):
-            r = Series(self, 0, [self._base(c) for c in x], None)
+            r = Series(self, 0, [self._coefficient(c) for c in x], None)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, dict):
             # (exponent: coefficient, as Sage's R({1: 1}), x; it was converted as a scalar)
@@ -453,8 +461,12 @@ class SeriesRing_(_ParentMethods):
                 _admit_slots(span, "a series from a dict of exponents")
                 c = [self._base(0)] * span
                 for e, a in x.items():
-                    c[int(e) - lo] = self._base(a)
+                    c[int(e) - lo] = self._coefficient(a)
                 r = Series(self, lo, c, None)
+            return r.add_bigoh(prec) if prec is not None else r
+        if _is_symbolic(x):
+            from _sage_series_coerce import from_symbolic
+            r = from_symbolic(x, self)
             return r.add_bigoh(prec) if prec is not None else r
         # an element of the base (or of a ring that coerces into it) is a constant, whatever its
         # variable is called (a in QQ['a'][[x]], and x in QQ['x'][[x]]: Sage's a*x, x*x); another
@@ -474,6 +486,9 @@ class SeriesRing_(_ParentMethods):
     def _coefficient(self, c):
         """c in the base; an element of GF(p) that the base does not take, by its integer lift
         (Sage's S(GF(5)['x'].gen()) over K['x'] is the series x)."""
+        if _is_symbolic(c):
+            from _sage_series_coerce import from_symbolic
+            return from_symbolic(c, self._base)
         try:
             return self._base(c)
         except (TypeError, ValueError):
@@ -492,11 +507,46 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
+        if _foreign_symbol(x, self._base):
+            return False  # (a symbolic q converts, but is not equal to the series q)
         try:
             self(x)
             return True
         except (TypeError, ValueError):
             return False
+
+
+def _is_symbolic(o):
+    """Whether o is a symbolic expression, a truncated symbolic series included."""
+    return type(o).__name__ in ("Expression", "_SeriesExpr")
+
+
+def _symbolic_factor(R, o):
+    """o as a factor or divisor of a series in R: over the symbolic ring a truncated symbolic series
+    is one coefficient there (Sage's action), where R(o) and a sum expand it."""
+    if type(o).__name__ == "_SeriesExpr" and _symbolic_base(R._base):
+        return Series(R, 0, [R._coefficient(o)], None)
+    return o
+
+
+def _symbolic_base(B):
+    """Whether B is the symbolic ring or a ring of polynomials or series over it: symbolic
+    variables are among its elements."""
+    while type(B).__name__ != "_SymbolicRing":
+        if not hasattr(B, "base_ring"):
+            return False
+        k = B.base_ring()
+        if k is B or k is None:
+            return False
+        B = k
+    return True
+
+
+def _foreign_symbol(o, B):
+    """Whether o is a symbolic expression in some variable, and series over B take no such
+    coefficient: it doesn't mix with them, whatever the variable is called (Sage: the series q and
+    the symbolic q have no common parent, and are not equal)."""
+    return _is_symbolic(o) and not _symbolic_base(B) and (type(o).__name__ == "_SeriesExpr" or bool(o._names()))
 
 
 def _coerces_into(x, B):
@@ -1407,7 +1457,7 @@ class Series:
             from _sage_series_coerce import convert, embeds
             if embeds(self._R._base):
                 return self._R(convert(o, self._R._base))
-        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._unrelated(o):
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._unrelated(o) or _foreign_symbol(o, self._R._base):
             return None
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
@@ -1421,7 +1471,7 @@ class Series:
     def _unrelated(self, o):
         """Whether o has no canonical map into this ring, though the ring may
         convert it: a sequence or a matrix (the ring reads a list as
-        coefficients), a symbolic expression, or a polynomial in other
+        coefficients), or a polynomial in other
         variables than the series' and its base's (the ring renames them).
 
         EXAMPLES::
@@ -1447,8 +1497,6 @@ class Series:
             k = P.base_ring()
             return _names(P.ring()) != (self._R._name,) or (
                 k is not _sa().ZZ and _characteristic(k) != _characteristic(B) and not over_p(k))
-        if hasattr(o, "_s") and type(o).__name__ == "Expression":
-            return B is not _sa().SR
         if B is _sa().SR or not _poly_elt(o) or _poly_base(B) or (_coerces_into(o, B) and not _number_field(B)):
             return False
         P = o.parent()
@@ -1717,6 +1765,7 @@ class Series:
         if type(o).__name__ == "FFVector" or type(o).__name__ == "Vector" and o.base_ring() is not _sa().SR:
             from _sage_vectors import times
             return times(self, o)
+        o = _symbolic_factor(self._R, o)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:
@@ -1760,6 +1809,7 @@ class Series:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
 
     def __truediv__(self, o):
+        o = _symbolic_factor(self._R, o)
         self._check_var(o, "/")
         B = self._R._base
         if isinstance(o, str):
@@ -1932,6 +1982,7 @@ class Series:
         return self._over(F, laurent=True) / g._over(F, laurent=True)
 
     def __rtruediv__(self, o):
+        o = _symbolic_factor(self._R, o)
         if self._R._laurent and not isinstance(o, Series) and not _is_domain(self._R._base):
             raise ValueError("must be an integral domain")  # (Sage: 1/(1 + x) over Zmod(4))
         lifted = self._lift_base(o, "r/")
@@ -2156,7 +2207,7 @@ class Series:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if not isinstance(o, (int, Series)) and type(o).__name__ != "Expression" or isinstance(o, Series) and o._R != self._R:
+        if not isinstance(o, (int, Series)) and not _is_symbolic(o) or isinstance(o, Series) and o._R != self._R:
             from _sage_series_coerce import equal
             eq = equal(self, o)
             if eq is not None:

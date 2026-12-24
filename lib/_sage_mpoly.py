@@ -5785,7 +5785,7 @@ class MPolynomialIdeal:
         if "PolynomialRing" in type(base).__name__ or "olynomial" in str(base):
             raise NotImplementedError("change_ring of an ideal to %s is not available in sagebrush yet" % (base,))
         S = self._ring.change_ring(base)
-        return MPolynomialIdeal(S, [MPolynomial(S, {e: S._dom._conv(c) for e, c in g._d.items()}) for g in self._gens])
+        return MPolynomialIdeal(S, [MPolynomial(S, {e: S._dom._conv(c) for e, c in _integral(S, g._d).items()}) for g in self._gens])
 
     def _over_field(self, what):
         """Dimension, elimination and the like are written for a coefficient
