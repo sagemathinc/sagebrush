@@ -4935,13 +4935,6 @@ class Axes:
         if color is None:
             return [_color_spec(self._color()) for _ in builtin_range(nx)]
         cols = _rgba_rows(color)
-        # (a "none" stays no color whatever the alpha, as bar's here)
-        if _none_color(color):
-            cols = ["none"]
-        elif not isinstance(color, str):
-            given = color.tolist() if hasattr(color, "tolist") else list(color)
-            if len(given) == len(cols):
-                cols = ["none" if _none_color(g) else c for g, c in zip(given, cols)]
         if len(cols) == 1:
             try:
                 _to_rgba(color)
