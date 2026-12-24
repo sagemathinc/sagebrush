@@ -1569,11 +1569,12 @@ def _outer_closure(sess, target, x, y, xs, ys, extra, xn, yn, whole):
         if formal in whole:
             # (apply/test_43.R outer-empty-matrix)
             return whole[formal]
-        # (the names, then the class, before a factor's levels: apply/test_44.R outer-attribute-order-factors)
+        # (the names, then the class, before a factor's levels: apply/test_44.R outer-attribute-order-factors,
+        # apply/test_47.R outer-attribute-order-empty)
         attrs = dict(v.attrs or {})
         if "names" in attrs:
             attrs["names"] = RVector("character", [attrs["names"].data[i] for i in at()])
-        if "class" in attrs and nx * ny:
+        if "class" in attrs and v.data:
             own = ("names", "class")
             attrs = {k: attrs[k] for k in (*(k for k in own if k in attrs), *(k for k in attrs if k not in own))}
         return RVector(v.type, [v.data[i] for i in at()], attrs or None)
@@ -1582,7 +1583,7 @@ def _outer_closure(sess, target, x, y, xs, ys, extra, xn, yn, whole):
                 (None, extended("Y", ys, y, lambda: (j for j in range(ny) for i in range(nx))))]
         r = yield _invoke(target, args, [(n, sess._argument(v.expr) if isinstance(v, LazyArg) else v) for n, v in extra],
                           shown)
-        return _shaped(r, nx, ny, xn, yn)
+        return _shaped(sess, r, nx, ny, xn, yn)
 
 
 def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
@@ -1674,10 +1675,10 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     finally:
         if name != "warning":  # call.=FALSE deliberately leaves the call empty
             sess.warnings[seen:] = [(own(c), m) for c, m in sess.warnings[seen:]]
-    return _shaped(r, nx, ny, xn, yn)
+    return _shaped(sess, r, nx, ny, xn, yn)
 
 
-def _shaped(r, nx, ny, xn, yn):
+def _shaped(sess, r, nx, ny, xn, yn):
     """What FUN gave, under outer()'s dim and dimnames."""
     if r is NULL:
         raise _in_outer(RError("attempt to set an attribute on NULL", PLAIN))
@@ -1686,6 +1687,9 @@ def _shaped(r, nx, ny, xn, yn):
         raise _in_outer(RError("invalid first argument, must be vector (list or atomic)", PLAIN))
     if not isinstance(r, RVector) and (type(r) is not RList or "class" in (r.attrs or {})):
         raise NotSupported("outer() whose FUN returns this kind of value")
+    from .lengths import _method
+    if any(_method(sess, generic, r) for generic in ("dim<-", "dimnames<-")):
+        raise NotSupported("outer() whose FUN returns a class with a dim<- or dimnames<- method of its own")
     if len(r.data) != nx * ny:
         raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r.data)),
                                PLAIN))
@@ -1797,6 +1801,11 @@ def _match_fun(sess, fun, written=None):
         # first: a function bound there masks the builtin (sum <- prod; outer(3, 2, quote(sum)) is 6).
         name = fun.name if isinstance(fun, Sym) else fun.data[0]
         bound = _bound_function(sess, name)
+        if bound is None:
+            # (an attached object's: apply/test_47.R outer-attached-function)
+            bound = sess.attached_function(name)
+            if bound is not None and not isinstance(bound, (RBuiltin, RClosure)):
+                raise NotSupported("outer() with a function that is attached and not read yet")
         if isinstance(bound, RBuiltin):
             return bound.name
         if bound is not None:

@@ -539,7 +539,8 @@ def _iterate(sess, call, args, name, callback=None):
 def _is_array(how):
     """Each element of simplify =, compared with the text "array": True, False, or None for NA.  A factor counts by its
     labels, a list's and an expression's element if it is that one text or name, a name by its text (apply/test_43.R
-    sapply-simplify-*)."""
+    sapply-simplify-*).  A factor's element is NA where it has no level, not where its level is NA; a list's where it is
+    one NA text (apply/test_47.R simplify-na-*)."""
     if isinstance(how, (RClosure, RBuiltin, REnv)):
         raise RError("comparison (==) is possible only for atomic and list types", PLAIN)
     if has_class(how, "Date"):
@@ -551,11 +552,13 @@ def _is_array(how):
     if isinstance(how, RPairlist) or how.attrs and "class" in how.attrs and not has_class(how, "factor"):
         raise NotSupported("simplify = with a value of this class")
     if not isinstance(how, RVector):
-        return [isinstance(e, Sym) and e.name == "array" or
+        return [None if isinstance(e, RVector) and e.type == "character" and e.data == [None] else
+                isinstance(e, Sym) and e.name == "array" or
                 isinstance(e, RVector) and e.type == "character" and e.data == ["array"] for e in how.data]
-    from .factors import labels_of
-    data = labels_of(how) if has_class(how, "factor") else how.data
-    return [None if e is None else e == "array" for e in data]
+    if has_class(how, "factor"):
+        from .factors import labels_of
+        return [None if code is None else e == "array" for code, e in zip(how.data, labels_of(how))]
+    return [None if e is None else e == "array" for e in how.data]
 
 
 def _one_shape(result):
@@ -589,16 +592,25 @@ def _simplified(sess, result, how):
     return RVector(out.type, out.data, new)
 
 
+def _refuse_own_length(sess, values):
+    """Refuse to simplify results whose class has a length() or dim() method of the program's: R asks these methods."""
+    from .lengths import _method
+    if any(_method(sess, generic, v) for v in values for generic in ("length", "dim")):
+        raise NotSupported("simplifying results of a class with a length() or dim() method of its own")
+
+
 def _simplify_flag(sess, vals, key, result):
     """Whether sapply() and mapply() simplify: unless told a single FALSE, whatever its attributes.  Results of one length
     above 1 have the value compared with "array": several values are an error, NA and no value are one where the results
     are arrays of one shape (apply/test_43.R sapply-simplify-*)."""
     value = vals.get(key)
     if value is None:
+        _refuse_own_length(sess, result.data)
         return True
     if isinstance(value, RVector) and value.type == "logical" and len(value.data) == 1 and value.data[0] is not None and \
             not value.data[0]:
         return False
+    _refuse_own_length(sess, result.data)
     if _same_length(sess, result):
         flags = _is_array(value)
         if len(flags) > 1:
@@ -1058,6 +1070,7 @@ def _reduce(sess, call, vals, callback):
         if totals is None:
             return total
         result = RList(totals)
+        _refuse_own_length(sess, totals)
         if "simplify" in vals and all(_length(sess, v) == 1 for v in totals):
             # (read last, and only when every result has length one: apply/test_42.R reduce-order,
             # reduce-simplify-not-read)
