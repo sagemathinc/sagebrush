@@ -2424,6 +2424,11 @@
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/graphics/test_16.R#barplot-widths-cancel": {
+   "class": "layout-undocumented",
+   "reason": "the space between bars rests on the widths' plain mean (sum over count); for widths that nearly cancel R's mean has other last digits (design/rill.md, \"Drawn positions\")",
+   "sha256": "cbfcd7cda2de7bc7b8a17f704ef37b23053d19f6aaf080eb80df1b61dd40205f"
   }
  },
  "format": 1

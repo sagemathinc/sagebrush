@@ -119,8 +119,8 @@ def refuse_own_methods(sess, name, v, direct=True, at=(), given=None):
     if direct and (name in DISPATCHES or name in ("as.data.frame", "data.frame")):
         for g in ("as.data.frame" if name == "data.frame" else name, GROUP.get(name)):
             if g is not None:
-                # (print.table comes before a print.default of the program's own)
-                refuse_own_method(sess, g, classes if g == "print" else [*classes, "default"])
+                # (print.table and plot.table come before a print.default or plot.default of the program's own)
+                refuse_own_method(sess, g, classes if g in ("print", "plot") else [*classes, "default"])
     if name in CONSULTED:
         generics += [g for a, gs in CONSULTED[name].items() if a == "" or a in at for g in gs]
     if name in _DEPENDS:

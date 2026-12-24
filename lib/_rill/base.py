@@ -1156,6 +1156,10 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         if print_method(sess, v):
             return
     attrs = getattr(v, "attrs", None)
+    if attrs and "class" in attrs and list(attrs["class"].data) == ["histogram"]:
+        # (hist()'s value, which a print.histogram of the program's prints in R: refusals.txt)
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "print", ["histogram"])
     if attrs and "row.vars" in attrs and isinstance(v, RVector):
         from .ftables import print_ftable
         print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
@@ -1865,6 +1869,8 @@ PREFLIGHT["write.table"] = _preflight_connection
 PREFLIGHT["write.csv"] = _preflight_connection
 PREFLIGHT["write.csv2"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
+
+
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
@@ -2462,8 +2468,10 @@ FORMALS = {
     # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
     # (x's absence is plot()'s to report: plot(formula = y ~ x) has none)
     "plot": Closure("x", DOTS),
-    "points": Closure("x", "y", "type", DOTS, required=("x",)),
-    "lines": Closure("x", "y", "type", DOTS, required=("x",)),
+    # (nor is it an error here for points(), lines(), text(), hist() and barplot(): R evaluates the first argument the call
+    # has before it is, graphics.py's _without_first)
+    "points": Closure("x", "y", "type", DOTS),
+    "lines": Closure("x", "y", "type", DOTS),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     # (Q7: the graphics functions' formals, as their help pages give them)
     "layout": Closure("mat", "widths", "heights", "respect", required=("mat",)),
@@ -2479,28 +2487,27 @@ FORMALS = {
     "par": Closure(DOTS, "no.readonly"),
     "dev.off": Closure("which"),
     "graphics.off": Closure(),
-    "text": Closure("x", "y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font", DOTS, required=("x",)),
+    "text": Closure("x", "y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font", DOTS),
     "mtext": Closure("text", "side", "line", "outer", "at", "adj", "padj", "cex", "col", "font", DOTS, required=("text",)),
     "title": Closure("main", "sub", "xlab", "ylab", "line", "outer", DOTS),
     "axis": Closure("side", "at", "labels", "tick", "line", "pos", "outer", "font", "lty", "lwd", "lwd.ticks", "col",
-                    "col.ticks", "hadj", "padj", "gap.axis", DOTS, required=("side",)),
+                    "col.ticks", "hadj", "padj", "gap.axis", DOTS),
     "box": Closure("which", "lty", DOTS),
     "segments": Closure("x0", "y0", "x1", "y1", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
     "arrows": Closure("x0", "y0", "x1", "y1", "length", "angle", "code", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
     "rect": Closure("xleft", "ybottom", "xright", "ytop", "density", "angle", "col", "border", "lty", "lwd", DOTS,
                     required=("xleft", "ybottom", "xright", "ytop")),
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
-    "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
-                     required=("expr",)),
+    "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS),
     # (hist.default's, barplot.default's and boxplot.default's formals, ?hist, ?barplot, ?boxplot; boxplot's data
     # is its formula method's)
     "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
                     "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
-                    "warn.unused", DOTS, required=("x",)),
+                    "warn.unused", DOTS),
     "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density", "angle",
                        "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
                        "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
-                       "args.legend", DOTS, required=("height",)),
+                       "args.legend", DOTS),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
                        "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "ppoints": Closure("n", "a", required=("n",)),

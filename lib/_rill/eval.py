@@ -83,19 +83,26 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq"} | CALLBACK_DOTS
+             "seq",
+             # (graphics.py evaluates type before y, and the others once the device is open: graphics/test_14 points-order)
+             "points", "lines",
+             # (all but the first argument: the program's own text.default is looked for before they are read,
+             # test/rill-graphics)
+             "text", "hist", "barplot"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}, "points": {"y", "type"}, "lines": {"y", "type"},
                 # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
                 # graphics/test_15 unused-barplot, unused-hist, unused-boxplot)
                 "barplot": {"width", "space", "names.arg", "beside", "horiz", "density", "angle", "col", "border", "main",
                             "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "axes", "axisnames", "cex.axis", "cex.names",
-                            "plot", "axis.lty", "add", "ann", "args.legend"},
+                            "plot", "axis.lty", "add", "ann", "args.legend", "legend.text", "log", "inside", "offset"},
                 "hist": {"breaks", "freq", "probability", "include.lowest", "right", "col", "border", "main", "xlim",
-                         "ylim", "xlab", "ylab", "plot"},
+                         "ylim", "xlab", "ylab", "plot", "fuzz", "density", "angle", "axes", "labels", "nclass",
+                         "warn.unused"},
+                "text": {"y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font"},
                 "boxplot": {"range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log",
                             "pars", "ann", "horizontal", "add", "at", "data"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
@@ -120,7 +127,7 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
 # (the drawing functions with a method for formulas, ?plot.formula, that Rill hasn't: refused as soon as the formula is
 # seen, before an argument that would be looked up in its data)
 FORMULA_DRAWN = {"points", "lines", "text"}
-DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
+DRAW_ARGS = {"axis", "legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 DOTS_SYM = sym("...")
 EMPTY_DOT = object()
