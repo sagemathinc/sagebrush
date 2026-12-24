@@ -12,6 +12,7 @@ export const LATEX_LAZY = {
   COMMENTS_DOC: "dist/sagebrush-latex-comments-doc.js",
   AGENT: "dist/sagebrush-latex-agent.js",
   TABLES: "dist/sagebrush-latex-tables.js",
+  LENGTHS: "dist/sagebrush-latex-lengths.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
@@ -219,7 +220,8 @@ export const LATEX_LAZY_CAPS = {
   //  measured, + 64 each)
   //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
   //  its own place (14,713 / 6,135 measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 14777, gzip: 6199 },
+  //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14849, gzip: 6226 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -292,8 +294,12 @@ export const LATEX_LAZY_CAPS = {
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
-  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
-  TABLES: { label: "the LaTeX tables chunk", raw: 10770, gzip: 4659 },
+  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
+  //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
+  TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
+  // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
+  //  6,643 / 3,146 measured + 64)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6707, gzip: 3210 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

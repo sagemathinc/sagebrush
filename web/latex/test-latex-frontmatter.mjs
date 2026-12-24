@@ -6,8 +6,9 @@
 // \corref, \cortext, \sep, keyword and acknowledgments were unknown.
 //   bun web/latex/test-latex-frontmatter.mjs
 import katex from "katex";
-import { setKatex, installTables, installFrontmatter, installNatbib, installJournals } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installFrontmatter, installNatbib, installJournals } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { Engine, declaresFrontmatter } from "./engine/pipeline.mjs";
 import * as natbibCode from "./engine/natbib.mjs";
 import * as journalsCode from "./engine/journals.mjs";
