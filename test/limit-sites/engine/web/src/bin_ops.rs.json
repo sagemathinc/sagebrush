@@ -1,4 +1,9 @@
 {
+ "engine/web/src/bin_ops.rs ::  :: pub use mat_mul_wide::{mat_mul_wide_reply_len, mat_mul_wide_request_len, mat_mul_wide_reservation, WIDE_MAX_WORDS}; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
  "engine/web/src/bin_ops.rs ::  :: use crate::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN}; #0": {
   "class": "none",
   "owner": "engine web + finite-field polynomials",
@@ -249,6 +254,14 @@
   },
   "owner": "univariate polynomials (engine)",
   "reason": "SBW1 frame bytes divided between the two polynomial arguments after framing. The engine also reserves memory at the actual lengths."
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_subresultants\", kind: Kind::Subresultants, polys: 2, max_len: RESULTANT_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "The SBW1 frame bounds the request. Reserve the triangular reply separately at the input lengths."
  },
  "engine/web/src/bin_ops.rs :: request_cap :: assert!(matches!(request_cap(BIN_OPS[i].polys, BIN_OPS[i].max_len), Some(c) if c <= wire::FRAME_CAP)); #0": {
   "class": "none",

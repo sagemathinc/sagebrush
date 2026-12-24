@@ -1,0 +1,18 @@
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+ArithmeticError
+-1
+ArithmeticError
+z - 1
+z + 1
+ArithmeticError
+ArithmeticError
+-1
+ArithmeticError
+-z + 1
+-z - 1
+-2*z + 1
+ArithmeticError
+-1
