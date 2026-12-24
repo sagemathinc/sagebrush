@@ -40,6 +40,7 @@ import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
+import { AccountError } from "../agents/accounts.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
 import type { Models } from "../agents/models.ts";
@@ -105,7 +106,8 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       known(p.conversation);
       if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
       try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer, turn: p.turn }) }; }
-      catch (e) { if (e instanceof TurnOver) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
+      // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
+      catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
     },
   });
   // (taken back: it never runs, or it's said that it has begun; also one that hasn't come yet)
