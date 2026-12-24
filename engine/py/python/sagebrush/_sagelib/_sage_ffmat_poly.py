@@ -333,6 +333,46 @@ def _numeric_solve(M, b, check):
     return _symbolic(M).solve_right(_symbolic(b), check)
 
 
+def _solve_beside(M, b, check):
+    """M x = b where one side is over RR, CC, RDF, CDF, AA or QQbar and the other over polynomials of characteristic 0
+    (by the symbolic elimination), or M over fractions and b over another ring that meets theirs; None for the rest.
+
+    EXAMPLES::
+
+        sage: X, Y = QQ['x,y'].gens(); t = QQ['t'].gen()
+        sage: matrix([[1, X/Y]]).solve_right(vector([ZZ['x,y'].gen(1)])), matrix(RDF, [[2]]).solve_right(matrix([[t]]))
+        ((y, 0), [0.5*t])
+    """
+    from types import SimpleNamespace
+    from _sage_matrix import _ring_of_entries
+    R, S = M._base, b.base_ring()
+    if S is _sa().SR:
+        S = _ring_of_entries(b if hasattr(b, "_rows") else SimpleNamespace(_rows=[list(b)]), True) or S
+    if _ring_class(R) in ("num", "AA", "QQbar"):
+        if not _of_variables(b) or _characteristic(S) or _ring_class(R) != "num" and not all(x._is_rational() for r in M._rows for x in r):
+            return None
+        return _symbolic(M).solve_right(_symbolic(b), check)
+    if not _poly_fraction(R) or S is _sa().SR or S is b.base_ring() and _common_field(R, S) is not None or _ring_class(S) in ("num", "AA", "QQbar"):
+        return None
+    met = _meeting(R, S)
+    P = met and met is not NotImplemented and met[0]
+    if not P or P is _sa().SR or not _is_fraction_ring(P):
+        return None
+    A = _over_polynomials(P, M._rows, M.ncols())
+    if hasattr(b, "_rows"):
+        B = _over_polynomials(P, b._rows, b.ncols())
+    else:
+        B = [P(x) for x in b]
+        B = FFVector(P, B) if isinstance(A, FFMatrix) else _held_vector(P, B)
+    return A.solve_right(B, check)
+
+
+def _of_variables(b):
+    """Whether the matrix or vector b is over polynomials, or fractions of them."""
+    from _sage_matrix import _with_variables
+    return _with_variables(b)
+
+
 def _refuse_unrelated(M, b):
     """Sage's TypeError when the polynomials in M and in the right side b are of rings that don't meet (QQ[z] and
     QQ[x, y]): the symbolic elimination joined them."""
@@ -371,6 +411,13 @@ def _solve_in_ring(M, b, check=True, P=None):
     if S is sa.SR and not isinstance(b, (FFMatrix, FFVector)):
         from _sage_matrix import Matrix, _ring_of_entries
         S = _ring_of_entries(Matrix(S, [list(b)], len(b)) if vector else b) or S
+    if S in (sa.AA, sa.QQbar):
+        entries = list(b) if vector else [x for r in b._rows for x in r]
+        if all(isinstance(x, (int, _F)) or x._is_rational() for x in entries):
+            entries, S = [sa.QQ(x) for x in entries], sa.QQ
+            b = sa.vector(S, entries) if vector else sa.matrix(S, b.nrows(), b.ncols(), entries)
+    if _ring_class(S) == "num":
+        raise NotImplementedError("solving a system over %r with extend=False is not available in sagebrush yet for a right side over %r" % (P, S))
     if S is not P:
         met = _meeting(P, S)
         if met is False:
@@ -1092,13 +1139,14 @@ def _over_polynomials(R, rows, n):
     rational, p = B is _sa().ZZ or B is QQ, _characteristic(B)
 
     def rationals(p):
-        return Q([QQ(c) for c in p.list()])
+        p = [QQ(c) for c in p.list()]
+        return Q(p if Q.ngens() == 1 else QQ[Q.variable_names()[0]](p))
 
     def into(x):
-        if rational and Q.ngens() == 1 and _ring_class(getattr(getattr(x, "parent", int)(), "base_ring", int)()) == "nf" and _has_variables(x.parent()):
+        if rational and _ring_class(getattr(getattr(x, "parent", int)(), "base_ring", int)()) == "nf" and _has_variables(x.parent()):
             # (from K[x] by the coefficients, which must be rational)
             n, d = (x.numerator(), x.denominator()) if _fraction_entry(x) else (x, None)
-            if hasattr(n, "list") and n.parent().variable_name() == Q.variable_name():
+            if hasattr(n, "list") and n.parent().ngens() == 1 and n.parent().variable_name() == Q.variable_names()[0]:
                 return R(rationals(n)) if d is None else R(rationals(n), rationals(d)) if Q is not R else R(rationals(n) / rationals(d))
         if _prime_poly(getattr(x, "_ring", None)):
             x = Q([c.lift() for c in x.list()])

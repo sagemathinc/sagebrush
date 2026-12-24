@@ -162,5 +162,10 @@
   "class": "coverage",
   "owner": "matrices over polynomial rings",
   "reason": "elimination over the fractions of polynomials with irrational algebraic coefficients is not implemented"
+ },
+ "lib/_sage_ffmat_poly.py :: _solve_in_ring :: raise NotImplementedError(\"solving a system over %r with extend=False is not available in sagebrush yet for a right side over %r\" % (P, S)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "a solution in the ring needs exact division; Sage refuses inexact numbers here too"
  }
 }

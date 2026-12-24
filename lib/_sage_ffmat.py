@@ -3850,10 +3850,16 @@ class FFMatrix:
         if not extend and _has_variables(self._base) and (isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None) and not _poly_fraction(self._base):
             from _sage_ffmat_poly import _solve_in_ring
             return _solve_in_ring(self, b, check)
-        from _sage_matrix import _of_polynomials
-        if (isinstance(b, Matrix) or type(b).__name__ == "Vector") and b.base_ring() is _sa().SR and not _of_polynomials(b) and _has_variables(self._base) and not _characteristic(self._base):
+        from _sage_matrix import _with_variables
+        if (isinstance(b, Matrix) or type(b).__name__ == "Vector") and b.base_ring() is _sa().SR and not _with_variables(b) and _has_variables(self._base) and not _characteristic(self._base):
             from _sage_ffmat_poly import _symbolic
             return _symbolic(self).solve_right(_symbolic(b), check)
+        if (isinstance(b, Matrix) or type(b).__name__ == "Vector" or _vec_base(b) is not None or isinstance(b, FFMatrix)) and (
+                self._base is not b.base_ring()):
+            from _sage_ffmat_poly import _solve_beside
+            X = _solve_beside(self, b, check)
+            if X is not None:
+                return X
         if (_qq_mpoly(self._base) or _poly_fraction(self._base) and _qq_mpoly(self._base.ring())) and (
                 isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None or type(b).__name__ == "Vector") and _ring_class(b.base_ring()) in ("num", "AA", "QQbar"):
             from _sage_ffmat_poly import _numeric_solve

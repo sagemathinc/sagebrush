@@ -256,9 +256,22 @@ class _Dom:
     def _conv(self, x):
         """A raw coefficient from a base ring element (or int/rational)."""
         if self.p is not None:
+            if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
+                x = _sa().QQ(x)  # (AA(1/2) was 0 in GF(7)[x, y])
             if isinstance(x, _F) or type(x).__name__ == "Rational":
                 x = _F(x)
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
+            if type(x) is int:
+                return x % self.p
+            if isinstance(x, float) or _inexact_number(x):
+                # a real number only by its integer (0.5 was 0 in GF(7)[x, y])
+                try:
+                    n = int(x)
+                except (TypeError, ValueError, OverflowError):
+                    raise TypeError(_NO_MAPPING) from None
+                if n != x:
+                    raise TypeError(_NO_MAPPING)
+                return n % self.p
             return int(x) % self.p
         if self.generic:
             return self.base(x)
@@ -1022,6 +1035,27 @@ def _by_name(R, f):
     if isinstance(f, MPolynomial):
         return f if f._ring is R else _map_vars(f, R)
     return R(f)
+
+
+def _inexact_number(x):
+    """Whether x is a real or complex number of some precision (a decimal of
+    16 digits is no Python float).
+
+    EXAMPLES::
+
+        sage: R = GF(7)['x,y']; R(3.0), R(RealField(100)(9))
+        (3, 2)
+        sage: for c in (0.5, 0.3333333333333333, 3.141592653589793, RealField(100)(1/2), CC(1/2)):
+        ....:     try: print(R(c))
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+    """
+    from _sage_matrix import _inexact_parent
+    return _inexact_parent(x) is not None
 
 
 _NO_MAPPING = "Could not find a mapping of the passed element to this ring."
@@ -4838,8 +4872,13 @@ class _FractionField:
             S = num._num._ring
             if S is R or S == R:
                 return num
+            if S.characteristic() != R.characteristic():
+                return num
             try:
-                n, d = R(num._num), R(num._den)
+                try:
+                    n, d = _map_vars(num._num, R), _map_vars(num._den, R)  # (by name)
+                except (TypeError, ValueError):
+                    n, d = R(num._num), R(num._den)
             except (TypeError, ValueError):
                 return num  # (x/2 over QQ into Frac(ZZ[x, y]))
             if not d:

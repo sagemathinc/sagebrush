@@ -1884,6 +1884,11 @@ class Matrix:
                 self._over = P
                 if getattr(x, "_ring", None) is P and _is_polynomial(x):
                     return x
+                if type(x) is int:
+                    return P(x)
+                S = getattr(x, "parent", int)()
+                if _ffmat()._has_variables(S) and _ffmat()._ring_class(P.base_ring()) == "nf" and _ffmat()._characteristic(S):
+                    raise TypeError("unable to convert %s to an element of %r" % (x, P))
                 from _sage_ffmat_poly import _over_polynomials
                 try:
                     return _over_polynomials(P, [[x]], 1)._rows[0][0]
@@ -2208,7 +2213,8 @@ class Matrix:
             [               1.0                0.5]
             [0.3333333333333333               0.25]
         """
-        if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
+        if (getattr(R, "_is_generic_field", False) or _sa_ff_base(R)) and not (
+                _ffmat()._has_variables(R) and not _ffmat()._characteristic(R) and _with_variables(self)):
             return matrix(R, self.nrows(), self._nc, [x for r in self._constants(R) for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
@@ -3049,9 +3055,12 @@ class Matrix:
             if P is not None or self._base is not _sa().SR and (_of_polynomials(B) or _ffmat()._has_variables(B.base_ring())):
                 from _sage_ffmat_poly import _solve_in_ring
                 return _solve_in_ring(self, B, check, P)
-        if self._base is _sa().SR and (_is_ffvector(B) or _of_polynomials(B)) and self.base_ring() is _sa().SR:
+        if self._base is _sa().SR and (_is_ffvector(B) or hasattr(B, "base_ring") and _with_variables(B)) and not _with_variables(self):
             from _sage_ffmat_poly import _symbolic
             B = _symbolic(B)
+        elif isinstance(B, (Matrix, Vector)) and B.base_ring() is _sa().SR and self._base is _sa().SR and not _with_variables(B) and _with_variables(self):
+            from _sage_ffmat_poly import _symbolic
+            self = _symbolic(self)
         if self._base is _sa().SR and (isinstance(B, Vector) or _is_ffvector(B) or hasattr(B, "_rows")) and self._mpolys() is not None:
             from _sage_ffmat_poly import _mpoly_solve
             X = _mpoly_solve(self, B, check)
@@ -6093,6 +6102,15 @@ def _of_polynomials(z):
     return _is_polynomial(z)
 
 
+def _with_variables(z):
+    """Whether the matrix or vector z is over polynomials or their fractions, or has such an entry, over any ring."""
+    has = _ffmat()._has_variables
+    if has(z._base if hasattr(z, "_rows") else z.base_ring()):
+        return True
+    return any(_is_polynomial(x) or has(getattr(x, "parent", int)()) for r in (z._rows if hasattr(z, "_rows") else [z]) for x in r
+               if not isinstance(x, (int, _F)))
+
+
 def _crossed(x, y, op):
     """x op y in a third ring where theirs meet, one of them of polynomials
     (_sage_ffmat._elsewhere); None for any others."""
@@ -6797,7 +6815,7 @@ def zero_matrix(base, nrows=None, ncols=None):
         return _sage_padic.padic_matrix(base, nrows, nrows if ncols is None else ncols, 0)
     if _sage_ffmat._has_variables(base):
         return matrix(base, nrows, nrows if ncols is None else ncols, 0)
-    if base not in (sa.ZZ, sa.QQ):
+    if base is not sa.SR and base not in (sa.ZZ, sa.QQ):
         # zero_matrix(n) or zero_matrix(m, n)
         base, nrows, ncols = sa.ZZ, base, nrows
     nrows, ncols = _shape(nrows, nrows if ncols is None else ncols)

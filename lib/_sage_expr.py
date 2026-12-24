@@ -1146,11 +1146,11 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _is_constant_of(self, p):
-        """Whether the polynomial p is a constant equal to this a + b*I."""
+        """Whether the polynomial p is a constant, not a rational one, equal to this number."""
         if type(p).__name__ != "MPolynomial" or p.degree() > 0:
             return False
         c = p.constant_coefficient()
-        return type(c).__name__ == "NumberFieldElement" and bool(c == self)
+        return not isinstance(c, (int, _Fraction)) and bool(self._rel("==", c))
 
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
@@ -1183,7 +1183,7 @@ class Expression:
             # nor is a polynomial or a fraction over a ring where 1 + ... + 1 = 0.
             if op in ("==", "!=") and (hasattr(other, "_K") or getattr(other, "_sb_ring_element", False)
                                        and (other.parent().characteristic() or type(other).__name__ in ("MPolynomial", "MFraction"))):
-                return op == "!="
+                return self._is_constant_of(other) == (op == "==")
             raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.

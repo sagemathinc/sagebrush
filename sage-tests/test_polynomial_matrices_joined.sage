@@ -97,3 +97,19 @@ for B in (vector(RDF, [2, 1]), vector(RR, [2, 1]), vector(AA, [2, 1])):
     s = matrix([[X, 1], [0, 1]]).solve_right(B)
     print(s[0].numerator()/s[0].denominator() == 1/X if B.base_ring() is AA else len(s), s[1])
 print([bool(v == I) for v in (U, p, p + 2, p - p, kx)], [bool(I == v) for v in (U, p)], p + 2 != I, bool(K(2)*U^0 == SR(2)))
+# solving beside other rings: real matrices with polynomials on the right, fractions with a right side over ZZ[X,Y], K, SR
+t = QQ['t'].gen(); rr = RR['t'].gen(); zy = ZZ['X,Y'].gen(1); kt = K['t'].gen(); KW.<X1,Y1> = K[]
+for R in (RR, RDF, CC, CDF):
+    M = matrix(R, [[2, 0], [0, 4]])
+    for b in (matrix([[t], [t]]), matrix([[kt], [1]]), vector([t, 1])) + ((matrix([[rr], [rr]]),) if R is not CDF else ()):
+        s = M.solve_right(b); print(R, list(s.list()))
+    s = M.solve_right(matrix([[X], [Y]])); print(M.nrows(), s.nrows(), [bool(c.numerator()(1, 1)/c.denominator()(1, 1) == d) for c, d in zip(s.list(), (0.5, 0.25))] if hasattr(s[0, 0], 'numerator') and not s.base_ring() is SR else [True, True])
+for f in (lambda: matrix([[1, X/Y]]).solve_right(vector([zy])), lambda: matrix([[1, 1/X]]).solve_right(vector([1/zy])), lambda: matrix([[1, X/Y]]).solve_right(vector([V])), lambda: matrix([[1, X/Y]]).solve_right(matrix([[zy]])),
+          lambda: matrix([[X1, 1], [a, Y1]]).solve_right(vector(K, [2, 1])), lambda: matrix([[X1, 1], [a, Y1]]).solve_left(vector([X1, 1])), lambda: matrix([[X, 1]]).solve_right(vector([RR(1/4)])), lambda: matrix([[X, 1]]).solve_right(vector([0.25])),
+          lambda: matrix(RR, [[1/4, 1]]).solve_right(vector([t])), lambda: matrix(GF(7), 0, 2).change_ring(SR), lambda: matrix(K, 0, 2).change_ring(SR), lambda: zero_matrix(SR, 2), lambda: zero_matrix(SR, 0, 2),
+          lambda: matrix([[X, 1], [0, 1]]).solve_right(vector(AA, [1, 1]), extend=False), lambda: matrix([[t, 1], [0, 1]]).solve_right(vector(AA, [1, 1]), extend=False),
+          lambda: matrix([[2*kt, 1], [0, kt^2]]).change_ring(QQ['t,y']), lambda: matrix([[2*kt, 1/kt], [0, kt^2]]).change_ring(Frac(QQ['t,y']))):
+    try: s = f(); print(s.list())
+    except Exception as e: print(type(e).__name__)
+print(Frac(ZZ['z,x'])(1/QQ['x,y'].gen()), Frac(QQ['x,y'])(1/ZZ['z,x'].gen(1)), Frac(K['X,Y'])(1/X).parent())
+print([bool(v) for v in (sqrt(2) == KW(a), sqrt(2) != KW(a), sqrt(3) == KW(a), I == KW(a), I == QQbar['x,y'](QQbar(-1).sqrt()))])
