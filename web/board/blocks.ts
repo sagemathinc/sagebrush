@@ -196,6 +196,41 @@ export class BlockEditor {
     this.blocks = splitOne(v);
     this.renderAll();
   }
+  /** Its text with words added at the end (`v`: all of it): the block being written stays as it is, its caret too.
+   *  A `block` of its own goes above one where nothing is written yet, so that what is typed next comes after it. */
+  add(v: string, block = false) {
+    const old = this.value, i = this.active, b = this.blocks[i], n = this.blocks.length - 1;
+    if (i < 0 || !v.startsWith(old)) { this.value = v; return; }
+    const extra = v.slice(old.length), more = splitBlocks(extra);
+    if (!more.length) return;
+    if (block && i === n && !b.src.trim()) {
+      more[more.length - 1].sep = "\n\n";
+      const views = more.map((x) => this.view(x));
+      this.box.before(...views);
+      this.blocks.splice(i, 0, ...more);
+      this.views.splice(i, 0, ...views);
+      this.active += more.length;
+      this.offset = undefined;
+      this.ta.placeholder = "";
+    } else if (/^\n[ \t]*\n/.test(extra)) {
+      const views = more.map((x) => this.view(x));
+      this.views[n].after(...views);
+      this.blocks[n].sep = /^(?:[ \t]*\n)+/.exec(extra)![0];
+      this.blocks.push(...more);
+      this.views.push(...views);
+    } else if (i === n) {
+      // (words that go on in the block being written: the caret after them if it was at its end)
+      const s = this.ta.selectionStart, e = this.ta.selectionEnd, len = this.ta.value.length;
+      this.ta.value = b.src = b.src + extra;
+      if (s === len) this.ta.setSelectionRange(this.ta.value.length, this.ta.value.length); else this.ta.setSelectionRange(s, e);
+      this.paint();
+    } else {
+      const last = splitOne(this.blocks[n].src + extra), views = last.map((x) => this.view(x));
+      this.views[n].replaceWith(...views);
+      this.blocks.splice(n, 1, ...last);
+      this.views.splice(n, 1, ...views);
+    }
+  }
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
 
@@ -300,6 +335,9 @@ export class BlockEditor {
   private paste(e: ClipboardEvent) {
     e.preventDefault();
     const t = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
+    // (as if typed, so that Undo brings back what was there; an empty paste over words takes them out)
+    if (this.ta.selectionStart === this.ta.selectionEnd && !t) return;
+    if (document.activeElement === this.ta && document.execCommand(t ? "insertText" : "delete", false, t)) return;
     this.ta.setRangeText(t, this.ta.selectionStart, this.ta.selectionEnd, "end");
     this.input();
   }

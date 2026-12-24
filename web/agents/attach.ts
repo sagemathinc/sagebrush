@@ -74,8 +74,9 @@ export interface AttachHost {
   elsewhere?(conversation: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   /** the box that shows pictures, if it's to be this one, is there: waited for before a file's line is written */
   ready?(): Promise<void>;
-  /** files are on their way into that chat's text, or have come: a message there waits for them */
-  onWay?(conversation: string, on: boolean): void;
+  /** files (their names) are on their way into that chat's text: a message there waits for them; called back when they
+   *  have come, or were refused */
+  onWay?(conversation: string, names: string[]): () => void;
   /** Files are being attached to that chat, from now until this is called with false. */
   attaching?(conversation: string, on: boolean): void;
 }
@@ -196,8 +197,8 @@ async function attachFile(h: AttachHost, conversation: string, folder: string, f
 export function mountAttach(h: AttachHost) {
   const put = async (files: File[]) => {
     const chat = h.conversation();
-    h.onWay?.(chat, true);
-    try { await h.ready?.(); await attach(h, chat, files); } finally { h.onWay?.(chat, false); }
+    const come = h.onWay?.(chat, files.map((f) => safeName(f.name)));
+    try { await h.ready?.(); await attach(h, chat, files); } finally { come?.(); }
   };
   const take = (e: Event, dt: DataTransfer | null) => {
     const files = filesOf(dt), text = !!dt?.getData("text/plain");

@@ -128,6 +128,65 @@ try {
   const d11 = await lines(P, id11, 1);
   ok(/^before and after\n\nImage: `\/Attachments\//.test(d11), "T11: typing on while the image is saved: all of it kept, the image's path after it", d11);
 
+  // ---- T13: the caret stays where it was once a file has come: what is typed next is in the message
+  const typing = (P) => P.ev(`(() => { const t = document.activeElement; return t?.matches?.('#editor textarea') ? [t.value, t.selectionStart] : null; })()`);
+  const id13 = await fresh(P, "What is this?");
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await paste(P);
+  await lines(P, id13, 1);
+  await sleep(300);
+  const t13 = await typing(P);
+  await P.send("Input.insertText", { text: " and more" });
+  await sleep(500);
+  const d13 = await draftOfChat(P, id13);
+  ok(t13?.[0] === "What is this?" && t13[1] === 13 && /^What is this\? and more\n\nImage: `[^`]+`$/.test(d13), "T13: a picture pasted: the caret stays in the box, and what is typed next is in the message", { t13, d13 });
+  const id13b = await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await paste(P);
+  await lines(P, id13b, 1);
+  await sleep(300);
+  await P.send("Input.insertText", { text: "what is it?" });
+  await sleep(500);
+  const d13b = await draftOfChat(P, id13b);
+  ok(/^Image: `[^`]+`\n\nwhat is it\?$/.test(d13b), "T13: …and pasted into an empty box, what is typed next comes after it", d13b);
+
+  // ---- T14: a message isn't sent while its file is on its way, which is said; it goes with the file afterwards
+  const id14 = await fresh(P, "read this");
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await P.ev(`(() => { window.__release = null; navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))); return true; })()`);
+  await P.until(`typeof window.__release === "function"`);
+  await paste(P);
+  await sleep(600);
+  const adding = () => P.ev(`(() => { const a = document.querySelector('#adding'); return a?.checkVisibility() ? a.textContent : ''; })()`);
+  const say14 = await adding();
+  // (Ctrl+Enter: a note, which needs no agent)
+  const note = () => P.ev(`(document.querySelector('#editor textarea')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })), true)`);
+  const log = () => P.ev(`document.querySelector('#log')?.textContent ?? ''`);
+  await note();
+  await sleep(400);
+  const held = { log: await log(), box: await P.ev(`document.querySelector('#editor textarea')?.value ?? null`), toast: await P.ev(`document.querySelector('#toast')?.textContent ?? ''`) };
+  await fresh(P, "elsewhere");
+  const other14 = await adding();
+  await P.ev(`(window.__release(), true)`);
+  const d14 = await lines(P, id14, 1);
+  await sleep(300);
+  ok(say14 === "Adding shot.png…" && other14 === "", "T14: a file on its way is said by its name, in its own chat only", { say14, other14 });
+  ok(!held.log.includes("read this") && held.box === "read this" && /still being added/.test(held.toast) && /^read this\n\nImage: `/.test(d14), "T14: a message isn't sent without the file on its way into it: it stays, and why is said", { held, d14 });
+  await P.ev(`(document.querySelector('#editor textarea')?.focus(), true)`);
+  await note();
+  await sleep(600);
+  ok(/elsewhere/.test(await log()) && (await adding()) === "", "T14: …and with none on its way it goes as ever", await log());
+
+  // ---- T15: Undo takes a paste back, and the words it was pasted over are there again
+  const id15 = await fresh(P, "my own words");
+  await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.focus(); t.setSelectionRange(3, 6); return true; })()`);
+  await paste(P, { text: "pasted\ntext", files: 0 });
+  await sleep(500);
+  const d15 = await draftOfChat(P, id15);
+  await P.ev(`document.execCommand("undo")`);
+  await sleep(500);
+  ok(d15 === "my pasted\ntext words" && (await draftOfChat(P, id15)) === "my own words", "T15: a paste over words, then Undo: the words are there again", [d15, await draftOfChat(P, id15)]);
+
   // ---- T12: the workspace's own limit (a folder of 10,000 entries): the attachment is refused by it, nothing added
   const id12 = await fresh(P, "full");
   const filled = await P.ev(`(async () => {

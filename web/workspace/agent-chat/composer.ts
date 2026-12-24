@@ -29,7 +29,7 @@ export interface MessageBox {
   focus(): void;
   setPlaceholder(text: string): void;
   /** the text with words added at its end, the caret left where it is; without it, setting `value` does */
-  add?(text: string): void;
+  add?(text: string, /** they are a block of their own, not words that go on */ block?: boolean): void;
   /** takes files where the caret is, each shown in the text; not there in a box that can't */
   addFiles?(files: File[]): void;
 }
@@ -89,7 +89,12 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
       ends = at < 0 ? ["", ""] : [v.slice(0, at), v.slice(at + plain.length)];
     },
     get field() { return now.field; },
-    add(v: string) { if (now.add) { now.add(v); keysShown(v); } else box.value = v; },
+    add(v: string, block?: boolean) {
+      if (!now.add) { box.value = v; return; }
+      if (now === editor) { paste?.dismiss(); as = v; ends = ["", ""]; wrote = false; }
+      now.add(v, block);
+      keysShown(v);
+    },
     get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
     focus: () => now.focus(),
     setPlaceholder(t: string) { placeholder = t; now.setPlaceholder(t); },
