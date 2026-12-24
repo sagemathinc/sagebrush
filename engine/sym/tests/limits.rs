@@ -130,6 +130,11 @@ fn nothing_guessed() {
         let v = sagebrush_sym::err::catch(|| to_string(&limit(&parse(f), "x", &zero(), Dir::Plus)));
         assert!(v.is_err(), "{}: {:?}", f, v);
     }
+    // (from both sides: a value on the left alone is none)
+    for f in ["x/floor(x)", "(sin(x)+(1+x)^(1/3)-1)/floor(x)", "log(abs(x))^2/floor(x)+exp(1/x)", "abs((1+x)^20-1-x*log(abs(x)))/floor(x)"] {
+        let v = sagebrush_sym::err::catch(|| to_string(&limit(&parse(f), "x", &zero(), Dir::Both)));
+        assert!(v.is_err(), "{}: {:?}", f, v);
+    }
 }
 
 /// What the method must not decide, or decide otherwise (Sage 10.10's values):

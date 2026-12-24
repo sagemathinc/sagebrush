@@ -42,3 +42,6 @@ x/heaviside(x) no limit
 x*log(floor(x)) no limit
 arctan(1/floor(x))*sin(x) no limit
 0 1 0
+no limit
+no limit
+no limit

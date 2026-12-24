@@ -48,3 +48,8 @@ for f, a, d in [(x/floor(x), 0, '+'), ((x - 2)/floor(x - 2), 2, '+'), (sin(x)/ce
     except (RuntimeError, ValueError):
         print(f, "no limit")
 print(limit(x/floor(x), x=0, dir='-'), limit(x/floor(x), x=1, dir='+'), limit(x*log(ceil(x)), x=0, dir='+'))
+for f in [x/floor(x), (sin(x) + (1 + x)^(1/3) - 1)/floor(x), abs((1 + x)^20 - 1 - x*log(abs(x)))/floor(x)]:
+    try:
+        print(limit(f, x=0))
+    except (RuntimeError, ValueError):
+        print("no limit")
