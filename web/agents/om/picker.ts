@@ -136,27 +136,31 @@ export const allowedAlways = (): string[] => { try { const v = JSON.parse(localS
 const allowAlways = (id: string) => { try { localStorage.setItem(ALWAYS, JSON.stringify([...new Set([...allowedAlways(), id])])); } catch {} };
 /** The one inline question, one short line (the row above already names the model; the advice in its tooltip): allow
  *  for this chat (the primary), or always for this model; × (or another row) picks another. */
-function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void) {
+function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void, toHost?: string) {
   at.querySelector(".om-train")?.remove();
   const b = (cls: string, t: string, a: "chat" | "model" | null, title = "") => { const x = el("button", { type: "button", className: cls, textContent: t, title }); x.onclick = (e) => { e.stopPropagation(); box.remove(); done(a); }; return x; };
   const no = b("om-train-no", "×", null, "Not this one");
   no.setAttribute("aria-label", "Not this one");
   const box = el("div", { className: "om-train" },
     el("span", { className: "om-train-text", textContent: "Its providers may train on your prompts.", title: "Fine for public data, such as big tables of mathematical data." }),
-    el("div", { className: "om-train-btns" }, b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model"), no));
+    el("div", { className: "om-train-btns" }, ...(toHost ? [b("om-train-model primary", `Allow it on ${toHost}`, "model")] : [b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model")]), no));
   box.onclick = (e) => e.stopPropagation();
   at.append(box);
 }
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
+ *  `to`: one for a computer of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
+ *  kept in this browser, and it closes if the computer is forgotten (`gone`).
  *  The models IN this browser: only while this tab is open; the key stays here. */
-export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null> {
+export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }): Promise<(OpenModel & { _key?: string }) | null> {
+  const toHost = to?.host;
   style();
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
     const close = (v: OpenModel | null) => { dlg.remove(); done(v); };
+    to?.gone.addEventListener("abort", () => close(null), { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ["webllm", "This browser (WebLLM)"], ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -164,10 +168,10 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     // (every longer explanation, closed: what it is and does first, then the tab's own)
     const detBody = el("div", { className: "om-details-body" });
     const details = el("details", { className: "om-details" }, el("summary", { textContent: "Details" }), detBody);
-    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
+    const about = toHost ? `${toHost} runs it, with or without this page open. It reads and changes files in its chat's folder there; what more it may do is yours to say, in the chat's settings.` : "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
-    const use = el("button", { type: "button", className: "primary om-use", textContent: "Use this model", disabled: true });
+    const use = el("button", { type: "button", className: "primary om-use", textContent: toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
     const cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
@@ -179,19 +183,19 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     //  the choice, nor presses Use)
     let drawn = 0;
     const draw = () => {
-      try { localStorage.setItem(LAST, tab); } catch {}
+      if (!toHost) try { localStorage.setItem(LAST, tab); } catch {}
       tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
       const mine = ++drawn, live = () => mine === drawn && dlg.isConnected;
       setPick(null);
       const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
-      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det);
+      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det, toHost);
       else if (tab === "webllm") drawWebLLM(pane, now, sp, det);
-      else drawEndpoint(pane, now, sp, det);
+      else drawEndpoint(pane, now, sp, det, toHost);
     };
-    box.append(el("h2", { textContent: "Open model in this browser" }),
-      el("p", { className: "om-sub", textContent: "Runs in this tab. Your key stays in this browser." }),
+    box.append(el("h2", { textContent: toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+      el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "Runs in this tab. Your key stays in this browser." }),
       tabBar, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
@@ -404,14 +408,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       key.keep();
       if (allow === "model" && !toHost) allowAlways(m.id);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...(allow ? { allowCollection: true, _allow: allow } : {}) };
-    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
+    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
       setPick(null);
       const row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(m.id)}"]`) ?? list;
       const answer = (a: "chat" | "model" | null) => { asking = null; if (a) { pickWith(a); go(); } else { sel = null; for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); } };
       asking = { m, answer };
-      askTrain(row, shortName(m.name, m.id), answer);
+      askTrain(row, shortName(m.name, m.id), answer, toHost);
     } else pickWith(freeModel(m) ? "model" : null);
     if (m.open && m.hf && !(m.hf in lic)) void licence(m.hf).then(() => fill());
   };

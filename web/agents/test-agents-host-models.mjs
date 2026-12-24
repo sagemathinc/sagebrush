@@ -1,0 +1,238 @@
+// ci: web-artifacts.2 order=33 runner=bun chrome
+// A computer's open models in a chat's settings (page/host-models.ts), in headless Chromium against an assembled host and a
+// stand-in for OpenRouter: none at first; one added from the picker, its key given to the computer and kept nowhere in
+// the page; a chat answered by it; what more it may do, a switch at a time, by the person's own click and with the
+// computer's warning; one removed; a strict computer; an older one; one forgotten while the picker is open.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-models.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { newDevice, pairedClient } from "../../host/test/client.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-models-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+// (the host: its home a temp folder with a project in it, removed at the end unless KEEP=1; its own folder inside that
+//  home)
+const home = mkdtempSync(join(tmpdir(), "sb-agents-memhome-"));
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_REQUESTS = join(home, "requests.jsonl");
+process.env.STUB_HOLD = join(home, "hold");
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+// (what the test does before one of the page's calls is answered, with the host's verbs; what it gives is the answer)
+const before = {}, call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { const a = await before[name]?.(raw, this); return a ?? call0.call(this, name, raw, ctx); };
+// (a stand-in for OpenRouter as the computer calls it, and for a server of the person's own)
+const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
+const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
+  asked.push({ auth: req.headers.get("authorization") });
+  const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  return new Response(c({ role: "assistant", content: "Forty-two, says the model." }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+} });
+const OR0 = `http://127.0.0.1:${provider.port}/api/v1`;
+let H = startHost({ ...hostOpts, port: 0, openModels: { openRouterBase: OR0 } });
+const home2 = mkdtempSync(join(tmpdir(), "sb-agents-memhome2-"));
+const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0, openModels: { strict: true, openRouterBase: OR0 } });
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  let confirmed = "", leaveAsked = 0, sees = null, answerMe = {}, held = null;
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused" && held) held.push(m.params.requestId);
+    else if (m.method === "Fetch.requestPaused") cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }, { name: "access-control-allow-origin", value: "*" }], body: Buffer.from(JSON.stringify(answerMe)).toString("base64") } }));
+    // (the page's "leave this page?" on a reload: counted, and accepted)
+    else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; else confirmed = m.params.message; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
+    else if (sees && !m.id) sees(m);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  // (window.lag: so many ms for each message from a computer to come in, in their order)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const go = async (url) => {
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    await sleep(300);
+  };
+
+  // (SHOTS: a folder there is, for pictures of it)
+  const shots = process.env.SHOTS;
+  const shot = async (name, w = 1440, h = 900, mobile = false) => {
+    if (!shots) return;
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    await sleep(400);
+    writeFileSync(join(shots, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  };
+  const wide = () => send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  // ---- the agents: three on the first computer, one on the second, each with a turn behind it
+  const paired = async (h) => { const p = h.pairingLink(); return (await pairedClient({ url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code })).client; };
+  const agent = async (h, c, handle, tags) => {
+    const id = (await c.call("chat.create", { agent: "claude", title: handle })).result.conversation.id;
+    await c.call("messages.set", { conversation: id, handle, tags });
+    await c.call("chat.send", { conversation: id, id: `m-${handle}-000001`, text: "echo hello" });
+    for (let i = 0; i < 200 && !(h.chats.get(id)?.last > 0 && !h.chats.get(id).running); i++) await sleep(50);
+    return { id, call: async (name, args) => { const r = await h.tools.call(id, name, args); if (r.isError) throw new Error(`${name}: ${r.text}`); return r.text; } };
+  };
+  const [c1, c2] = [await paired(H), await paired(H2)];
+  let table2; before["messages.list"] = (raw, verbs) => { table2 = verbs; }; await c2.call("messages.list", {}); delete before["messages.list"];
+  const helper = await agent(H, c1, "helper", []), far = await agent(H2, c2, "faraway", []);
+  const verb = async (c, m, p = {}) => { const r = await c.call(m, p); if (r.error) throw new Error(`${m}: ${r.error.message}`); return r.result; };
+  const ID = H.transport.keys.id, ID2 = H2.transport.keys.id;
+
+  const text = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`);
+  const D = "dialog.win ", has = (q, re, ms) => seen(`${re}.test(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`, ms);
+  /** the person's own click (what a script's click isn't), on the button whose key starts so */
+  const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const mouse = async (q) => { const p = await at(q); if (!p) return false; for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); return true; };
+  const key = (k) => `${D}[data-key^="${k}"]`;
+  const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
+  const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
+  /** the page loaded again, at the helper's chat */
+  const go2 = async (n) => { await go(`${origin}/agents/?speed=20&n=${n}`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await ev(`document.querySelector('#threads [data-thread="${helper.id}"]').click()`); await until(`!!document.querySelector("#log .user .remember-msg")`, 15000); };
+  const shut = async () => { await press("close"); await until(`!document.querySelector("dialog.win")`); };
+
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  await go(`${origin}/agents/?speed=20&next=1`);
+  exceptions = [];
+  for (const [h, name] of [[H, "lab box"], [H2, "workshop"]]) {
+    await go(`${origin}/agents/?speed=20&n=${name.length}#${h.transport.pairing().query}`);
+    await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+    await ev(`document.querySelector("dialog[open] .sb-yes").click()`);
+    await until(`new RegExp(${JSON.stringify(name)}).test(document.querySelector("#threads").innerText)`, 15000);
+  }
+  await until(`!document.querySelector("dialog[open]")`, 10000).catch(() => ev(`document.querySelector("dialog[open]").close()`));
+
+
+  const OR = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }, { id: "tiny/agent-1b:free", name: "Tiny: Agent 1B (free)", context_length: 32768, pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 }] };
+  answerMe = OR; await send("Fetch.enable", { patterns: [{ urlPattern: "https://openrouter.ai/*" }] });
+  const S = "dialog.host-chat-dlg ", box = (k) => `${S}[data-k="${k}"]`;
+  const row = (label, v) => ev(`(() => { const s = [...document.querySelectorAll("dialog.host-chat-dlg .hcs-row")].find((r) => r.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); if (!s) return null; const v = ${JSON.stringify(v ?? null)}; if (v !== null) { s.value = v; s.onchange(); } return { value: s.value, all: [...s.options].map((o) => o.textContent) }; })()`);
+  const pick = async (q) => { await until(`(() => { const e = document.querySelector(${JSON.stringify(q)}); return e && !e.disabled; })()`, 8000); return mouse(q); };
+  const button = (t) => ev(`[...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === ${JSON.stringify(t)}).click()`);
+  const settings = async () => { await mouse("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); };
+  const models = () => H.models.list(), at0 = async (id) => { await ev(`document.querySelector('#threads [data-thread="${id}"]').click()`); await until(`document.querySelector('#threads [data-thread="${id}"]').classList.contains("on")`, 10000); };
+  const typeKey = async (q, t) => { await ev(`document.querySelector(${JSON.stringify(q)}).focus()`); await send("Input.insertText", { text: t }); };
+  const chat = (await c1.call("chat.create", { agent: "claude", title: "sums" })).result.conversation.id;
+  await until(`!!document.querySelector('#threads [data-thread="${chat}"]')`); await at0(chat);
+
+  // ---- none yet, then one from OpenRouter's list
+  await settings();
+  ok("O-offered", await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`) , "an open model is among the agents", await row("Agent"));
+  await row("Agent", "open");
+  ok("O-none", await has(S, /lab box has no open model yet/) && !(await row("Model")), "none yet: it says what one can be", await text(S));
+  await button("Done"); await sleep(200);
+  ok("O-needs-one", await ev(`!!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "claude", "Done without one changes nothing");
+  await pick(box("add"));
+  await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
+  ok("O-picker", await ev(`!/WebLLM|this browser\\b/i.test(document.querySelector(".om-dlg .om-tabs").innerText) && /Open model on lab box/.test(document.querySelector(".om-dlg h2").innerText) && !document.querySelector("dialog.host-chat-dlg")`), "the picker, for that computer: OpenRouter and an endpoint, not this browser's own", await text(".om-dlg"));
+  await shot("models-picker"); await wide();
+  await typeKey(".om-dlg .om-key", KEY);
+  await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click()`);
+  await pick(".om-dlg .om-use");
+  ok("O-added", await seen(`/^Tiny|^Agent/.test([...document.querySelectorAll("dialog.host-chat-dlg .hcs-row")].find((r) => r.firstChild.textContent === "Model")?.querySelector("select")?.selectedOptions[0]?.textContent ?? "")`) && models().length === 1 && models()[0].model === "tiny/agent-1b", "added there, and chosen in the chat's settings, which are back", [await text(S), models()]);
+  const om = models()[0]?.id;
+  ok("O-key", await has(S, /key …c3d4 on lab box, \$1\.50 left of \$2/, 8000).catch(() => false) || (await button("Cancel"), await settings(), await row("Agent", "open"), await has(S, /key …c3d4 on lab box, \$1\.50 left of \$2/)), "its key's last four characters and what is left on it", await text(S));
+  await shot("models-settings"); await wide();
+  await button("Done");
+  ok("O-set", await seen(`!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "open" && H.chats.get(chat).meta.model === om && await has("#who", /Open model[^]*(Tiny|Agent 1B)/), "the chat is on it", [H.chats.get(chat).meta, await text("#who")]);
+  await c1.call("chat.send", { conversation: chat, id: "m-open-0001", text: "What is 6 times 7?" });
+  ok("O-answers", await has("#log", /Forty-two, says the model\./, 15000) && asked.at(-1)?.auth === `Bearer ${KEY}`, "it answers there, asked with that key", await text("#log"));
+  const kept = await ev(`(async () => { const all = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.documentElement.outerHTML]; for (const d of await indexedDB.databases()) { const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const st of db.objectStoreNames) all.push(JSON.stringify(await new Promise((r) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); }))); db.close(); } return all.join().includes(${JSON.stringify(KEY)}); })()`);
+  ok("O-key-gone", kept === false, "the key is nowhere in the page or its storage");
+
+  // ---- what more it may do
+  await settings();
+  await ev(`document.querySelector(${JSON.stringify(box("run"))}).click()`); await sleep(300);
+  ok("O-person", models()[0].run === false && await ev(`!document.querySelector(${JSON.stringify(box("run"))}).checked`), "a script's click on a switch does nothing");
+  await pick(box("run"));
+  ok("O-run", await has(S, /this model's commands run as you and can read this host's keys/) && models()[0].run === true && await ev(`document.activeElement?.dataset.k === "run" && document.activeElement.checked`), "the person's lets it run commands, with the computer's own warning, and the caret stays", await text(S));
+  await shot("models-may"); await shot("models-phone", 390, 780, true); await wide();
+  await pick(box("run"));
+  ok("O-run-off", await seen(`document.querySelector(${JSON.stringify(box("run"))})?.checked === false && !document.querySelector("dialog.host-chat-dlg .hcs-warn")`) && models()[0].run === false, "and off again");
+  await pick(box("readChats")); await seen(`document.querySelector(${JSON.stringify(box("readChats"))})?.checked`); await pick(box("web"));
+  ok("O-each", await seen(`document.querySelector(${JSON.stringify(box("web"))})?.checked === false`) && models()[0].readChats && !models()[0].web && !models()[0].ghReads, "each on its own", models()[0]);
+
+  // ---- a free one is asked about; one removed
+  await pick(box("add")); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
+  await ev(`document.querySelector(".om-dlg .om-free-only").click()`); await typeKey(".om-dlg .om-key", KEY);
+  await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b:free"]').click()`);
+  ok("O-free", await has(".om-dlg .om-train", /may train on your prompts[^]*Allow it on lab box/) && !/this chat/.test(await text(".om-dlg .om-train")), "a free one asks first, for that computer", await text(".om-dlg .om-train"));
+  await ev(`document.querySelector(".om-dlg .om-train-model").click()`);
+  ok("O-free-added", await has(S, /its providers may train on what it's sent/) && models().find((m) => m.model.endsWith(":free"))?.allowCollection === true && !(await ev(`localStorage.getItem("sb-open-model-allow-always")`)), "allowed there, not in this browser", models());
+  await pick(box("drop"));
+  ok("O-removed", await seen(`!/may train on what/.test(document.querySelector("dialog.host-chat-dlg").innerText)`) && /with its key/.test(confirmed) && models().length === 1 && (await row("Model")).value === om, "removed after a question; the other one is there", [confirmed, models().length]);
+  before["models.set"] = () => ({ error: { code: -32602, message: "the disk is full" } });
+  await pick(box("ghReads"));
+  ok("O-refused", await seen(`/the disk is full/.test(document.body.innerText) && document.querySelector(${JSON.stringify(box("ghReads"))})?.checked === false && !document.querySelector(${JSON.stringify(box("ghReads"))}).disabled`), "a change it refuses: said, and the switch is as it is there"); delete before["models.set"];
+  await button("Cancel");
+
+  // ---- an endpoint, on a computer started strict; an older one
+  await at0(far.id); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
+  await pick(box("add")); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`, 15000); await ev(`document.querySelector('.om-dlg [data-tab="endpoint"]').click()`);
+  await typeKey(".om-dlg .om-url", OR0); await typeKey(".om-dlg .om-model", "local-7b"); await pick(".om-dlg .om-use");
+  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+; no key/) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict computer's switches stay off", await text(S));
+  await button("Cancel");
+  before["models.list"] = () => ({ error: { code: -32601, message: "no method" } });
+  await go(`${origin}/agents/?speed=20&n=older`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await at0(helper.id); await settings(); await sleep(500);
+  ok("O-older", (await row("Agent")).all.join() === "Claude Code,Codex", "a computer without open models offers none", await row("Agent")); delete before["models.list"];
+  await button("Cancel");
+
+  // ---- forgotten while the picker is open
+  await go(`${origin}/agents/?speed=20&n=gone`); await until(`!!document.querySelector('#threads [data-thread="${chat}"]')`, 15000); await at0(chat); await settings(); await pick(box("add")); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+  await typeKey(".om-dlg .om-key", KEY); const count = models().length;
+  ok("O-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
+  await ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten")), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  ok("O-forgotten", await seen(`!document.querySelector(".om-dlg") && !document.querySelector("dialog.host-chat-dlg")`) && models().length === count, "the picker goes with the computer, and the key typed in it", await text(".om-dlg"));
+
+  console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  try { await H.stop(); } catch {}
+  try { await H2.stop(); } catch {}
+  provider.stop(true);
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") for (const d of [home, home2]) rmSync(d, { recursive: true, force: true });
+}
+process.exit(code);
