@@ -987,10 +987,11 @@ export function createNotebook(root, opts = {}) {
     }
     return outs;
   }
+  // Even before done(), a departure save can see output already streamed by this run.
+  const savesOutput = (c) => !c.excluded && !(c.executing && !sameInput(c.ta.value, mode, c.executing));
   // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
   function cellOutputs(c) {
-    // Even before done(), a departure save can see output already streamed by this run.
-    if (c.excluded || (c.executing && !sameInput(c.ta.value, mode, c.executing))) return [];
+    if (!savesOutput(c)) return [];
     const outs = saveOutputs(c.out, countOfCell(c));
     // Loaded bundles can carry an old count, including after a move. Keep their data and metadata intact.
     if (c.position != null) for (const o of outs) if (o.output_type === "execute_result") o.execution_count = c.position;
@@ -1113,11 +1114,7 @@ export function createNotebook(root, opts = {}) {
   // made first).  Only a Run gesture's handler calls it (run(cell, true), runAll(true)), synchronously.
   function consentFor(ids) {
     if (!kernel?.remoteGate) return {};
-    if (!/^[0-9a-f]{64}$/.test(meta.seed ?? "")) {
-      meta = { ...meta, seed: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("") };
-      gateCfg = null;
-      schedule();
-    }
+    needSeed();
     return { consent: kernel.remoteGate.capture(ids) };
   }
   // (a remote kernel runs only in the reactive notebook: there is nothing to check a run against otherwise)
@@ -1974,6 +1971,7 @@ export function createNotebook(root, opts = {}) {
         }
         swap = setTimeout(() => {
           if (!it.buffer || it.superseded) return;
+          if (ours()) keepResult(own); // (what it has so far shows from here on)
           forgetInteracts(it.out);
           it.out.replaceChildren(...it.buffer.childNodes);
           it.buffer = null;
@@ -2038,10 +2036,47 @@ export function createNotebook(root, opts = {}) {
     cell.el.style.minHeight = "";
     clearInterval(cell.timer);
     disarmStop(cell);
+    const ran = underRun(cell);
     cell.el.classList.remove("queued", "running");
     runOver(cell);
+    cell.kept = null;
+    // (its result: saved soon, also while others still run, though not once for each of many quick ones, nor later than
+    //  what is typed waits for)
+    if (ran && cell.el.isConnected && !loading && !(timer > 0)) arm(underWayHere() ? RESULTS_WAIT : 500);
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
+  }
+  // A run that takes a cell's result off the page keeps it (outputs, count, metadata) until it ends: a save made meanwhile
+  // has that for the cell (snapshot), so a crash loses no result, and none is stored half done as if it were whole.
+  // `take`: the output's nodes themselves, moved out of the cell, read only if a save comes (a slider's reruns are many)
+  const underRun = (c) => c.el.classList.contains("queued") || c.el.classList.contains("running");
+  const underWayHere = () => !!cellsEl.querySelector(".cell.queued, .cell.running");
+  function keepResult(c, take = false) {
+    if (c.type !== "code" || (c.kept && underRun(c))) return;
+    const n = countOfCell(c), kept = c.kept = { n: n?.toString() ?? null, metadata: c.metadata, after: c.metadata };
+    if (!take || !savesOutput(c)) { kept.outputs = cellOutputs(c); return; }
+    const box = document.createElement("div");
+    box.sbLoaded = c.out.sbLoaded;
+    box.append(...c.out.childNodes);
+    kept.read = () => saveOutputs(box, n);
+  }
+  function keptOutputs(kept) {
+    if (kept.read) { kept.outputs = kept.read(); kept.read = null; }
+    return kept.outputs;
+  }
+  // (`after`: its metadata once the run cleared its marks; another by now was changed since: that, with the marks it had)
+  function keptMetadata(c) {
+    const { metadata, after } = c.kept;
+    if (c.metadata === after) return metadata;
+    const m = { metadata: c.metadata };
+    setHostOutputs(m, metadata?.sagebrush?.hostOutputs === true);
+    setFailed(m, metadata?.sagebrush?.failed === true);
+    return m.metadata;
+  }
+  function keptResult(c) {
+    // (its parts in resultOf's order: the document's text says whether anything changed)
+    const outputs = keptOutputs(c.kept).map((o) => (c.position != null && o.output_type === "execute_result" ? { ...o, execution_count: c.position } : { ...o }));
+    return { code: c.ta.value, outputs, n: c.position != null ? String(c.position) : c.kept.n };
   }
   // A cell the scheduler queued that never started (the page left the reactive notebook, into R): its marks go and
   // its count is as before, so it runs as any cell does when a person runs it. Not a cell a run of is on its way
@@ -2237,11 +2272,17 @@ export function createNotebook(root, opts = {}) {
       // (the output's height held while the cell runs again: its new output, usually as tall, fills it in place, and
       // nothing below moves up and back down, as it did on every slider move; let go when the run ends: settle)
       holdHeight(cell);
-      forgetInteracts(cell.out);
+      const had = underRun(cell) ? cell.kept : null;
+      forgetInteracts(cell.out); // (which settles the cell if it shows an interact's rerun: what it kept is this run's to keep)
+      if (had) cell.kept = had;
+      else keepResult(cell, true);
+      const kept = cell.kept;
       cell.out.textContent = "";
       cell.nBefore = undefined;
+      const same = cell.metadata === kept?.after;
       setHostOutputs(cell, !!runK?.remote);
       setFailed(cell, false);
+      if (kept && same) kept.after = cell.metadata;
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -2275,6 +2316,7 @@ export function createNotebook(root, opts = {}) {
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
+      cell.kept = null;
       setPrompt(cell, "[ ]");
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
@@ -2285,6 +2327,7 @@ export function createNotebook(root, opts = {}) {
     }
     if (!kernel) {
       clear();
+      cell.kept = null;
       cell.el.style.minHeight = "";
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
@@ -2342,6 +2385,7 @@ export function createNotebook(root, opts = {}) {
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode: runMode, cell: cell.id, count: ((n) => cell.position ?? n)(countNow()), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         begin();
+        if (!keep && !grouped) keepResult(cell); // (asked for again while an earlier run of it was under way: that one's result)
         if (deferClear && !replay) swapClear = setTimeout(replaceOutput, INTERACT_SWAP_MS);
         else if (!keep) replaceOutput();
         cell.el.classList.replace("queued", "running");
@@ -2524,11 +2568,7 @@ export function createNotebook(root, opts = {}) {
   // recomputes them exactly.  (Python's random, numpy.random, Sage's: not os.urandom.)
   async function cellSeed(cell) {
     if (!reactive() || !crypto.subtle) return null;
-    if (!/^[0-9a-f]{64}$/.test(meta.seed ?? "")) {
-      meta = { ...meta, seed: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("") };
-      gateCfg = null;
-      schedule();
-    }
+    needSeed();
     const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${meta.seed}:${cell.id}`));
     return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
@@ -2945,6 +2985,7 @@ export function createNotebook(root, opts = {}) {
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
     for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; clearTiming(c); setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
+    schedule(); // (the person's, while a cell runs too)
   }
 
   function autosize(ta) {
@@ -3990,7 +4031,7 @@ export function createNotebook(root, opts = {}) {
       case "down": move(cell, 1); return cell.menuBtn.focus();
       case "type": setType(cell, cell.type === "markdown" ? "code" : "markdown"); schedule(); return focusInput(cell);
       case "split": return split(cell);
-      case "clear": if (cell.type === "markdown") return focusInput(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; setPrompt(cell, "[ ]"); return cell.ta.focus();
+      case "clear": if (cell.type === "markdown") return focusInput(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; setPrompt(cell, "[ ]"); schedule(); return cell.ta.focus();
       case "delete": return remove(cell);
       case "manual": setManual(cell, !cell.metadata?.sagebrush?.manual); return cell.menuBtn.focus();
     }
@@ -4015,6 +4056,8 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- the document
   // A document is {mode, cells: [{id, type?, code, outputs?, n?, attachments?, metadata?}], ...meta}.
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
+  // (`timer`, for a run's own changes: something to save, at the run's end or on leaving, with no time set)
+  const AFTER_RUN = -1, RESULTS_WAIT = 2000;
   let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
@@ -4349,7 +4392,10 @@ export function createNotebook(root, opts = {}) {
     const doc = snapshot();
     return reactive() && store?.loadRecord ? useCounts(doc, shown.synced?.cells) : doc;
   }
-  function snapshot() {
+  // (`timed`: for a save made by the timer. A cell under way is in it with the result it had before; in any other, as on
+  //  leaving the page, one that has started is there with what it has so far)
+  function snapshot(timed = false) {
+    const held = (c) => c.kept && underRun(c) && (timed || !c.el.classList.contains("running"));
     return {
       ...meta, mode,
       cells: fitCells(cells().map((c) => ({
@@ -4357,18 +4403,35 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
-            : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
-        ...(c.metadata ? { metadata: c.metadata } : {}),
+            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(c.ms != null ? { ms: c.ms } : {}) }),
+        ...((metadata) => (metadata ? { metadata } : {}))(c.type === "code" && held(c) ? keptMetadata(c) : c.metadata),
       }))),
     };
   }
   // Changes (edits, cells added, moved or removed, new output) are reported
   // half a second after the last one, and only if the document changed.
   function schedule() {
-    if (loading) return;
+    if (!loading) arm(500);
+  }
+  function arm(ms) {
     clearTimeout(timer);
     emit("dirty");
-    timer = setTimeout(flush, 500);
+    timer = setTimeout(() => flush(undefined, true), ms);
+    guard();
+  }
+  // (the notebook's seed, made as a run needs it: saved with that run's result, so a countdown under way with nothing to
+  //  save (a notebook just opened) isn't left to save it)
+  function needSeed() {
+    if (/^[0-9a-f]{64}$/.test(meta.seed ?? "")) return;
+    if (timer > 0 && JSON.stringify(snapshot(true)) === lastJson) { clearTimeout(timer); timer = null; }
+    meta = { ...meta, seed: [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("") };
+    gateCfg = null;
+    dueAfterRun();
+  }
+  // What a run itself changes is saved with its result, or with what is typed meanwhile: it asks for no save of its own.
+  function dueAfterRun() {
+    if (timer || loading) return;
+    timer = AFTER_RUN;
     guard();
   }
   // The journal can merge an insertion or move into the save, after snapshot(). Its
@@ -4383,17 +4446,19 @@ export function createNotebook(root, opts = {}) {
       if (c.outputs) c.outputs = c.outputs.map((o) => o.output_type === "execute_result" ? { ...o, execution_count: n } : o);
     }
   }
-  function flush(replacement) { try { return flushNow(replacement); } finally { guard(); } }
-  function flushNow(replacement) {
+  function flush(replacement, timed = false) { try { return flushNow(replacement, timed); } finally { guard(); } }
+  function flushNow(replacement, timed) {
     clearTimeout(timer);
     timer = null;
     if (loading) return;
+    // (what the cells under way have so far isn't in this one: due still, so that leaving saves it)
+    if (timed && underWayHere()) timer = AFTER_RUN;
     // (images no cell refers to any more: let go)
     if (imageUrls) imageUrls.retain(referencedPaths({ cells: cells().map((c) => ({ type: c.type, attachments: c.attachments })) }, fileFolder));
     // (a journal's store that follows another tab's (focus takeover): nothing saved from here, nothing refused to say;
     // this page is read-only, so nothing typed waits, and it reloads the document when it writes)
     if (store?.journaled && store.readOnly === "other") return;
-    const doc = snapshot(), json = JSON.stringify(doc), mine = shown, seen = mine.remoteSeen;
+    const doc = snapshot(timed), json = JSON.stringify(doc), mine = shown, seen = mine.remoteSeen;
     if (json === lastJson) return;
     lastJson = json;
     // lastJson describes the editor so a later flush without edits leaves the replacement alone.
@@ -4401,7 +4466,7 @@ export function createNotebook(root, opts = {}) {
     // Stamp once, before history and storage take their separate paths.
     const autosaveId = store?.journaled ? undefined : nextAutosaveId();
     emit("change", doc, mine.synced?.doc ?? null, autosaveId ? { autosaveId } : undefined);
-    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null, autosaveId);
+    if (store) queueSave(mine, store, doc, json, seen, store.journaled && reactive() && !replacement ? numberMerged : null, autosaveId, timed);
   }
   // (a save the workspace's lock didn't let through in time, "busy" (notebook/stores.js LOCK_WAIT): kept by
   // document, and sent again as it was by the next saved(), whether that document is still shown or was left;
@@ -4481,7 +4546,7 @@ export function createNotebook(root, opts = {}) {
     const pending = done.then(() => {}, () => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
     unsettled.set(key, pending);
   }
-  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId) {
+  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId, timed = false) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
       // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
@@ -4502,7 +4567,7 @@ export function createNotebook(root, opts = {}) {
       const entry = { mine, doc, seen }, underWayKey = saveKey(st);
       if (!st.late) underWay.set(underWayKey, [...(underWay.get(underWayKey) ?? []), entry]);
       const start = () => {
-        if (mine === shown && seen !== mine.remoteSeen) { sent = snapshot(); entry.seen = mine.remoteSeen; try { stamp = st.stamp?.() ?? stamp; } catch {} }
+        if (mine === shown && seen !== mine.remoteSeen) { sent = snapshot(timed); entry.seen = mine.remoteSeen; try { stamp = st.stamp?.() ?? stamp; } catch {} }
         else if (mine.last && seen !== mine.remoteSeen) sent = mine.last;
         // (a later showing that follows this one has saved: this text is in that, or replaced there)
         if (mine.superseded && !st.late) return Promise.resolve({ superseded: true });
@@ -4700,12 +4765,22 @@ export function createNotebook(root, opts = {}) {
         await saveChain;
       }
       if (unkept.size) throw [...unkept.values()].at(-1).error;
-      if (!timer && !savesPending) return;
+      if ((!timer || timer === AFTER_RUN) && !savesPending) return;
     }
     throw new Error("changed elsewhere each time it was saved");
   }
   cellsEl.addEventListener("input", schedule);
-  const observer = new MutationObserver(schedule);
+  // (while a cell runs or waits to: a change in any cell's output, clock, count or Run button (Stop until the cell ends,
+  //  which is seen here once it no longer counts as under way), or in one under way but for its text, is
+  //  a run's own, however often it comes: a clock four times a second, a progress bar. What is typed waits for none of it.
+  //  Every cell that ends is seen to by settle)
+  const byRun = ({ target: t }) => {
+    const el = t.nodeType === 1 ? t : t.parentElement;
+    if (!el?.isConnected) return true;
+    const c = el.closest(".cell");
+    return !!c && (!!el.closest(".out, .time, .runb") || !!c.cell?.n.contains(el) || (underRun(c.cell) && !el.closest(".ed")));
+  };
+  const observer = new MutationObserver((rs) => { if (underWayHere() && rs.every(byRun)) dueAfterRun(); else schedule(); });
   observer.observe(cellsEl, { childList: true, subtree: true, characterData: true });
   const onHidden = () => { if (document.visibilityState === "hidden" && timer) flush(); };
   addEventListener("visibilitychange", onHidden);
@@ -5006,6 +5081,9 @@ export function createNotebook(root, opts = {}) {
       const named = "metadata" in rc || !!b;
       // (the note of a file's line ends (nbformat.js) goes with the text it is of, not with the metadata's merge: an edit
       //  there drops it, which is no change of the metadata)
+      // (a cell under way here: merged as it was before the run, whose cleared marks are its own until it ends)
+      const kept = c.type === "code" && underRun(c) ? c.kept : null, failedMark = sbOf(c).failed === true;
+      if (kept) c.metadata = keptMetadata(c);
       if (named && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) {
         const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
         const theirs = JSON.stringify(rm);
@@ -5014,6 +5092,15 @@ export function createNotebook(root, opts = {}) {
         if (mine || note !== rn) dirty = true;
         c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
         if (changed && !mine) showManual(c);
+      }
+      if (kept) {
+        kept.metadata = c.metadata;
+        setHostOutputs(c, localMark);
+        setFailed(c, failedMark);
+        kept.after = c.metadata;
+        // (its result replaced there meanwhile: that is the one it has until this run's)
+        const theirs = outputKey(rc.outputs ?? []);
+        if (theirs !== outputKey(keptOutputs(kept)) && b?.outputs !== theirs) { kept.outputs = rc.outputs ?? []; kept.n = countKey(rc.n ?? null); }
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
@@ -5129,7 +5216,7 @@ export function createNotebook(root, opts = {}) {
     relabel();
     // (a revert is not the store's document: the base stays until it is saved)
     if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
-    lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
+    lastJson = dirty ? null : JSON.stringify(snapshot(true)); // a merged change still has to be saved
     // (a save of it was refused, and what it had is in this record, written by another: no longer unsaved)
     const stored = record && prior && rev !== undefined && !dirty && !shown.inflight, refused = stored && failed.has(shown);
     if (refused) { failed.delete(shown); busy.delete(shown); shown.busyError = null; }

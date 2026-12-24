@@ -63,6 +63,31 @@ try {
   check(r?.peakAll === 3 && r?.endAll === 0 && r?.allEvents.filter((x) => x).length === 3 && r?.allEvents.filter((x) => !x).length === 3, "three cells run at once: each counted once (queued counts), all three under way at once, back to none", r);
   check(r?.midAll > 0, "…and still under way while the runs are out", r?.midAll);
   check(r?.twice?.midTwice === 1 && r?.twice?.end === 0, "a cell run again while its run is out: counted once, and none once it's done", r?.twice);
+  // (what is saved while a cell runs: what is typed, and for a cell under way the result it had; its new one at its end)
+  const m = r?.meanwhile ?? {}, text = (c) => c?.outputs?.map((o) => o.text).join("") ?? null, printed = (n) => "line\n".repeat(n);
+  const isOld = (c) => text(c) === "kept\n" && c.n === "3";
+  check(m.runAll?.mid?.length === 1 && text(m.runAll.mid[0].cells[0]) === printed(1) && m.runAll.mid[0].cells[0].n === "1" && isOld(m.runAll.mid[0].cells[1]) && isOld(m.runAll.mid[0].cells[2]), "Run all, saved as the first cell has ended: its new result, and the results the others had, running or waiting", m.runAll);
+  check(J(m.runAll?.last?.cells.map((c) => [text(c), c.n])) === J([[printed(1), "1"], [printed(32), "2"], [printed(2), "3"]]), "...and at the end the new ones", m.runAll?.last);
+  check(text(m.leave?.cells[0]) === printed(1) && /^(line\n){3,}$/.test(text(m.leave?.cells[1])) && isOld(m.leave?.cells[2]), "the page left during a run: what that cell has printed so far is saved, and a waiting cell's result kept", m.leave);
+  check(m.seed?.mid === 0 && m.seed.saves === 1 && m.seed.seed && text(m.seed.cell) === "", "a reactive notebook's first run, which makes its seed: one save, at its end", m.seed);
+  check(m.widget?.bar && m.widget.running && J(m.widget.mid) === J(["typed"]) && m.widget.saves === 2, "a progress bar moved by another cell's run: what is typed is saved meanwhile, once", m.widget);
+  check(m.merge?.mid?.length >= 1 && m.merge.mid.every((d) => isOld(d.cells[0]) && d.cells[0].metadata?.sagebrush?.failed === true) && text(m.merge.last.cells[0]) === printed(20) && J(m.merge.last.cells[0].metadata) === J({ tags: ["x", "theirs"] }) && J(m.merge.last.cells.slice(1).map((c) => c.code)) === J(["typed", "theirs"]), "a save merged with an edit from elsewhere during a run: both edits, and the run's own result", m.merge);
+  for (const when of ["timed", "left"]) check(J(m.imported?.[when]) === J(["imported", ["a", 1], null]), `a file's own metadata.sagebrush, saved during a run (${when}): as it was`, m.imported);
+  check(text(m.adopt?.saved) === "half\nwhole\n" && !m.adopt.saved.metadata && m.adopt.out === "half\nwhole\n" && m.adopt.n === "[3]", "a finished version put in place of half an output: only that", m.adopt);
+  check(/line/.test(m.callback?.shows) && m.callback.mid.cells[1].code === "typed" && J(m.callback.mid.cells[0].outputs) === J(m.callback.was.outputs) && /line\nline/.test(text(m.callback.last.cells[0])), "an interact's callback that prints: saved meanwhile without its half, and whole at its end", m.callback);
+  for (const kind of ["many", "manyReactive"]) {
+    const v = m[kind], cut = v?.mid?.at(-1), news = (d) => d.cells.slice(0, 30).filter((c) => text(c) === printed(2)).length;
+    check(v?.running > 5 && cut?.cells[30].code === "typed" && news(cut) >= 3 && v.mid.length <= 4, `${kind}: short cells run one after another, a text typed after the first: 2.6 s later saved, with the results there were, in a few saves`, { running: v?.running, saves: v?.mid?.map((d) => [d.cells[30].code, news(d)]), error: v?.error });
+    check(v?.last?.cells.slice(0, 30).every((c) => text(c) === printed(2)), `...and all of them at the end (${kind})`, v?.last?.cells.map((c) => c.n));
+  }
+  for (const kind of ["clear", "clearAll"]) check(m[kind]?.running && m[kind].mid.length === 1 && isOld(m[kind].mid[0].cells[0]) && !text(m[kind].mid[0].cells[1]) && !m[kind].mid[0].cells[1].n, `a cell's output cleared while another runs (${kind}): saved after the usual delay`, m[kind]);
+  for (const what of ["wait", "print"]) {
+    const v = m[what];
+    check(v?.before === 0 && /^running… \d/.test(v.clock) && v.mid.length === 1 && v.mid[0].cells[1].code === "typed" && isOld(v.mid[0].cells[0]), `typed while another cell runs (${what}): saved once, with the result that cell had; the run itself saves nothing, however much it prints`, v);
+    check(v?.saves === 2 && text(v.last.cells[0]) === (what === "wait" ? "" : printed(26)) && v.last.cells[0].n === "1", "...and once at its end, its new result", v);
+    check(v?.opened.length === 2 && v.opened.every((o) => !o.marks && o.out === "kept\n" && o.sent === 0), "...opened from the save made meanwhile: whole, not running, and nothing run by itself", v?.opened);
+  }
+  check(m.back?.opened === printed(m.back?.opened.length / 5) && m.back.opened.length > 0 && m.back.out === printed(20) && text(m.back.last.cells[0]) === printed(20) && m.back.last.cells[1].code === "typed", "left just after such a save and opened again: the run's result comes there, and is saved", m.back);
   check(r?.interact?.button === true && r.interact.afterClick === 1 && r.interact.midOwn === 1 && r.interact.end === 0, "an interact's rerun on a cell, then the cell's own run before it settles: counted once, none after", r?.interact);
   check(r?.settleOther?.during === 2 && r.settleOther.end === 0, "a cell settled with no run under way, while another cell runs: the other run still counts (no early false)", r?.settleOther);
   check(r?.reactive?.before === 1 && r.reactive.after === 1 && r.reactive.end === 0, "reactive: a cell settled by its syntax error while another runs: the other run still counts", r?.reactive);
