@@ -58,7 +58,7 @@ refused(@() numel(hist([1 2 3 4], [3 2 1])));
 show(hist([1 2 2 5 NaN Inf], [1 2 3]));
 % hist: 0-by-n is a matrix of n columns; ranges past realmax; what the page refuses
 show(hist(zeros(0, 3), [1 2 3 4])); show(hist(zeros(0, 1), [1 2])); show(hist([], [1 2]));
-[n, c] = hist([-1e308 -1e308; 1e308 1e308], 2); show(n); show(c);
+[n, c] = hist([-1e308 -1e308; 1e308 1e308], 2); show(n); show(c == [-5e307 5e307]);
 [n, c] = hist([-1.5e308 1.5e308], 1); show(n); show(c);
 show(hist([1e308 1.5e308], [1e308 1.5e308]));
 refused(@() numel(hist(ones(2, 2, 2))));

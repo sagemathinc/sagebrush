@@ -55,7 +55,7 @@ double 4x3 [0 0 0;0 0 0;0 0 0;0 0 0]
 double 1x2 [0 0]
 double 1x2 [0 0]
 double 2x2 [1 1;1 1]
-double 1x2 [-5e+307 5e+307]
+logical 1x2 [true true]
 double 1x1 2
 double 1x1 0
 double 1x2 [1 1]
