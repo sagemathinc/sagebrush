@@ -28,16 +28,18 @@ const TAURI = `(() => {
   const files = new Map([["/phone/nb/doc.ipynb", ${JSON.stringify(NB)}], ["/phone/nb/data.csv", "a,b\\n1,2\\n"]]);
   const enc = new TextEncoder(), dec = new TextDecoder();
   const get = (p) => { if (!files.has(p)) throw new Error("no such file: " + p); return files.get(p); };
-  window.__phone = { files, refused: [], fs: [] };
+  window.__phone = { files, refused: [], fs: [], start: ["/phone/nb/doc.ipynb"], names: {} };
   const fs = (name, f) => async (...a) => { window.__phone.fs.push(name + " " + a[0]); return f(...a); };
   window.__TAURI__ = {
     core: { invoke: async (c) => {
-      if (c === "startup_files") return ["/phone/nb/doc.ipynb"];
+      if (c === "startup_files") return window.__phone.start;
       if (/^(file|folder)_/.test(c)) { window.__phone.refused.push(c); throw new Error("Command " + c + " not found"); }
       return null;
     } },
     event: { listen: async () => () => {} },
     window: { getCurrentWindow: () => ({ setTitle: async () => {} }) },
+    // (Android's file_name(): the name the app holding a content: address gives; for another, its last part)
+    path: { basename: async (p) => { const n = window.__phone.names[p]; if (n === undefined) throw new Error("no name"); return n; } },
     fs: {
       readTextFile: fs("readTextFile", (p) => get(p)),
       writeTextFile: fs("writeTextFile", (p, t) => { files.set(p, t); }),
@@ -634,6 +636,71 @@ try {
   const said12 = await savedSays(), disk12 = await onDisk();
   check(said12 === "saved" && disk12 === "whole12", "a Save As that fails over the file shown, its path in another case: written whole again: " + JSON.stringify({ said12, disk12 }));
 
+  // Android's picker: a content: address, which doesn't say the file's name (#7745)
+  const pickFile = async (uri, name, text) => {
+    await ev(`(async () => { const p = window.__phone; p.fs.length = 0; p.files.set(${JSON.stringify(uri)}, ${JSON.stringify(text)}); ${name ? `p.names[${JSON.stringify(uri)}] = ${JSON.stringify(name)};` : ""} p.start = [${JSON.stringify(uri)}]; p.said = []; p.watch ??= new MutationObserver(() => p.said.push(document.querySelector("#status").textContent)); p.watch.observe(document.querySelector("#status"), { childList: true, characterData: true, subtree: true }); await window.__sbFilesWaiting(); return 1; })()`);
+    await sleep(300);
+    return ev(`({ name: document.querySelector("#nbname")?.value, cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), status: window.__phone.said.join(" | "), dirs: window.__phone.fs.filter((f) => f.startsWith("readDir")).length })`);
+  };
+  const nbOf = (code) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: code === null ? [] : [{ cell_type: "code", source: code, metadata: {}, outputs: [], execution_count: null }] });
+  const at = "content://com.android.providers.downloads.documents/document/";
+  const named = await pickFile(at + "42", "Homework 3.ipynb", nbOf("print(42)"));
+  check(named.name === "Homework 3" && named.cells.join() === "print(42)" && named.dirs === 0 && !/could not/.test(named.status), "a picked content: address opens as the notebook it is, by the name its app gives: " + JSON.stringify(named));
+  await ev(`(() => { const t = [...document.querySelectorAll(".cell textarea")].find((t) => t.value.includes("print(42)")); t.value = "print(43)"; t.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+  await ev("sagebrush.notebook.flush(), sagebrush.notebook.saved().then(() => 1)");
+  const kept = await ev(`({ stored: sagebrush.notebook.store?.id !== undefined, file: window.__phone.files.get(${JSON.stringify(at + "42")}).includes("print(42)"), wrote: window.__phone.fs.filter((f) => /^write\\w*File content:/.test(f)).length })`);
+  check(kept.stored && kept.file && kept.wrote === 0, "…as a copy, said so: a change is saved in the app, the picked file (as a rule read-only) never written: " + JSON.stringify(kept));
+  // (said where a phone shows it, and staying: not in the status line, which has no room and is soon replaced)
+  const bar = () => ev(`(() => { const b = document.querySelector("#copybar"), s = b.querySelector("span"), r = s.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(s); const q = t.getBoundingClientRect(); return { hidden: b.hidden, text: s.textContent, w: innerWidth, seen: q.width > 0 && q.left >= 0 && q.right <= innerWidth && q.height <= r.height + 1 && b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)) }; })()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await ev(`document.documentElement.classList.add("phone"), scrollTo(0, 0), 1`); await sleep(1200);
+  const bar1 = await bar();
+  check(!bar1.hidden && bar1.w === 360 && bar1.seen && /copy of Homework 3\.ipynb.*not in that file/.test(bar1.text), "…and the whole notice is in sight at 360 pixels, still there later: " + JSON.stringify(bar1));
+  await ev(`document.querySelector("#copybar button").click(), 1`);
+  check((await bar()).hidden, "…until it is closed");
+  await send("Emulation.clearDeviceMetricsOverride");
+  const empty = await pickFile(at + "43", "notebook.ipynb", nbOf(null));
+  check(empty.name === "notebook" && !empty.cells.join("").includes("nbformat"), "an empty notebook too: " + JSON.stringify(empty));
+  const unnamed = await pickFile(at + "44", null, nbOf("print(44)"));
+  check(unnamed.name === "44" && unnamed.cells.join() === "print(44)", "with no name to be had, a notebook is known by its text: " + JSON.stringify(unnamed));
+  const nan = await pickFile(at + "47", "foo", nbOf("x = 2").replace('"metadata":{}', '"metadata":{"k":NaN}'));
+  check(nan.name === "foo" && nan.cells.join() === "x = 2", "…a notebook with NaN in it too: " + JSON.stringify(nan));
+  const v1 = await pickFile(at + "48", null, JSON.stringify({ cells: [{ cell_type: "code", code: "print(42)", prompt_number: 1 }, { cell_type: "text", text: "hello" }] }));
+  check(v1.cells.join("|") === "print(42)|hello", "…and nbformat 1's, which names no version: " + JSON.stringify(v1));
+  const json = await pickFile(at + "49", "data.json", JSON.stringify({ cells: [1, 2], k: 3 }));
+  check(json.cells.length === 1 && json.cells[0].includes('"cells"'), "…but other JSON with \"cells\" is no notebook: " + JSON.stringify(json));
+  const sheets = await pickFile(at + "51", "sheet.json", JSON.stringify({ worksheets: [{ name: "Sheet1", rows: [1] }] }));
+  check(sheets.cells.length === 1 && sheets.cells[0].includes("Sheet1"), "…nor a spreadsheet's worksheets: " + JSON.stringify(sheets));
+  const script = await pickFile(at + "45", "prog.py", "x = 1\nprint(x)\n");
+  check(script.cells.join("\n").includes("print(x)") && script.name === "prog", "a Python file so picked opens as one: " + JSON.stringify(script));
+
+  // Save As there, under a name without .ipynb: the notebook, never its text in a cell; no file beside it
+  await ev(`(async () => { const p = window.__phone; p.fs.length = 0; p.names[${JSON.stringify(at + "46")}] = "foo"; window.__TAURI__.dialog = { save: async () => ${JSON.stringify(at + "46")} }; document.querySelector('[data-f="saveas"]').click(); return 1; })()`);
+  await until(`window.__phone.files.has(${JSON.stringify(at + "46")})`, 10000);
+  await sleep(500);
+  const savedAs = await ev(`({ name: document.querySelector("#nbname")?.value, cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), file: (window.__phone.files.get(${JSON.stringify(at + "46")}) ?? "").includes("nbformat") })`);
+  check(savedAs.name === "foo" && savedAs.file && savedAs.cells.join().includes("print(x)") && !savedAs.cells.join().includes("nbformat"), "Save As under a name without .ipynb stays the notebook: " + JSON.stringify(savedAs));
+  check((await bar()).hidden, "…and is no copy any more: the notice goes");
+
+  // the same file picked while its last save is still being written: opened with it
+  await ev(`(() => { const fs = window.__TAURI__.fs, w = fs.writeTextFile; window.__slow = null; fs.writeTextFile = async (p, t) => { await new Promise((ok) => (window.__slow = ok)); fs.writeTextFile = w; return w(p, t); }; const t = document.querySelector(".cell textarea"); t.value = "x = 'last edit'"; t.dispatchEvent(new Event("input", { bubbles: true })); sagebrush.notebook.flush(); return 1; })()`);
+  await until("!!window.__slow", 10000);
+  await ev(`(async () => { window.__TAURI__.dialog.open = async () => ${JSON.stringify(at + "46")}; document.querySelector('[data-f="openfile"]').click(); return 1; })()`);
+  await sleep(500); await ev("window.__slow(), 1");
+  await until(`!document.querySelector("#copybar").hidden`, 10000);
+  const picked = await ev("sagebrush.notebook.snapshot().cells.map((c) => c.code)");
+  check(picked.join().includes("last edit"), "a file picked again while its last save is being written opens with it: " + JSON.stringify(picked));
+
+  // Save As whose name comes late, another notebook opened meanwhile: the file gets the one it was asked for
+  await ev(`(async () => { const p = window.__phone; window.__basename = window.__TAURI__.path.basename; window.__TAURI__.path.basename = () => new Promise((r) => { window.__named = () => r("intended.ipynb"); }); window.__TAURI__.dialog = { save: async () => ${JSON.stringify(at + "50")} }; document.querySelector('[data-f="saveas"]').click(); return 1; })()`);
+  await until("window.__named", 10000);
+  await pickFile("/phone/nb/other.ipynb", null, nbOf("print('other notebook')"));
+  await ev("window.__named(), window.__TAURI__.path.basename = window.__basename, 1");
+  await until(`window.__phone.files.has(${JSON.stringify(at + "50")})`, 10000);
+  await sleep(500);
+  const lateAs = await ev(`({ file: window.__phone.files.get(${JSON.stringify(at + "50")}), cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), status: document.querySelector("#status").textContent })`);
+  check(lateAs.file.includes("last edit") && !lateAs.file.includes("other notebook") && lateAs.cells.join() === "print('other notebook')", "a Save As whose file's name comes late writes the notebook it was asked for, and the one opened meanwhile stays: " + JSON.stringify({ ...lateAs, file: lateAs.file.length }));
+
   // the page reloaded while the text shown is nowhere but here (its file changed since, its copy refused by the browser):
   // the browser asks first, and staying keeps it; once its copy is kept, a reload asks nothing
   await begin("total = 42"); await fsSet(`fs.writeTextFile = window.__w11; window.__phone.files.set(${JSON.stringify(FILE)}, "newer"); window.__here = 1; window.__keep = sagebrush.notebook.onDetachedConflict(async () => { throw new Error("browser storage full"); })`);
@@ -660,6 +727,6 @@ try {
 } finally {
   chrome.kill();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

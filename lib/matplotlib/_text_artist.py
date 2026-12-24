@@ -15,6 +15,17 @@ def _text_draw_errors(prim, rotation, ma_error):
     return prim
 
 
+def _text_look(kw):
+    """the options of a text's font family and parse_math= (its style, alpha and visible: _text_more)"""
+    o = {}
+    if not kw.get("parse_math", rcParams.get("text.parse_math", True)):
+        o["parse_math"] = False
+    family = next((kw[k] for k in ("fontfamily", "fontname", "name", "family") if kw.get(k) is not None), None)
+    if family is not None:
+        o["family"] = ", ".join(family) if isinstance(family, (list, tuple)) else str(family)
+    return o
+
+
 def _text_more(art, kw, ax):
     """a text's or annotation's color as given, box, alpha, visible, style and backgroundcolor, as matplotlib's Text takes
     them; a keyword it hasn't, its error (nothing drawn then)"""
@@ -59,8 +70,17 @@ class _TextArtist(_Artist, _Boxed):
         except _Later as e:  # (matplotlib's error when it is drawn)
             self._prim.options["later"] = e.args
 
+    def set_text(self, s):
+        _Artist.set_text(self, "" if s is None else s)
+
+    def get_position(self):
+        return (self._prim.x, self._prim.y)
+
+    def get_visible(self):
+        return not self._prim.options.get("hidden")
+
     def get_fontsize(self):
-        return self._prim.options["fontsize"] / PT
+        return round(self._prim.options["fontsize"] / PT, 12)
 
     def set_fontsize(self, size):
         from matplotlib._annotations import set_size
@@ -156,3 +176,9 @@ class _Annotation(_TextArtist):
     def set_position(self, xy):
         from matplotlib._annotations import set_text_position
         set_text_position(self._prim, xy)
+
+    def get_position(self):
+        # (in textcoords' units, as given)
+        o = self._prim.options
+        x, y = o.get("offset") or (self._prim.x, self._prim.y)
+        return (x / o.get("_tk", 1), y / o.get("_tk", 1))

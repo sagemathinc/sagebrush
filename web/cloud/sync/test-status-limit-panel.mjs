@@ -180,6 +180,6 @@ try {
   chrome.kill();
   server.close();
   rmSync(site, { recursive: true, force: true });
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 process.exit(code);

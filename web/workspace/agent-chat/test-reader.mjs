@@ -93,6 +93,14 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   t.entries.push(user("d", "four", { time: 400 }));
   items = M.readerItems(t);
   check(!M.isRead(items[3], st) && M.itemState(items[3]) === "waiting", "a new message: a new unread item, waiting for its turn");
+  {
+    // (one that couldn't go waits for no turn: it is the person's to send again)
+    const e = items[3].start, mode = e.mode;
+    Object.assign(e, { mode: "queued", unsent: true });
+    const its = M.readerItems(t);
+    check(M.itemState(its[3]) === "unsent", "a message that wasn't sent says so, never that it waits", M.itemState(its[3]));
+    e.mode = mode; delete e.unsent;
+  }
   st = M.markRead(items, items[3], st);
   t.entries.push(done("t4", ["r4"], 401));
   items = M.readerItems(t);

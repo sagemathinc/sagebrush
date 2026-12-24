@@ -1,0 +1,1202 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+strs equal [time, str] | [[False, True], [False, False]] ['bool', 'bool']
+strs equal Series [time, str] | [[False, True], [False, False]] ['bool', 'bool']
+strs equal Index [time, str] | [[False, True], [False, False]] ['bool', 'bool']
+Index [time, str] equal strs | [[False, True], [False, False]] ['bool', 'bool']
+strs not_equal [time, str] | [[True, False], [True, True]] ['bool', 'bool']
+strs not_equal Series [time, str] | [[True, False], [True, True]] ['bool', 'bool']
+strs not_equal Index [time, str] | [[True, False], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal strs | [[True, False], [True, True]] ['bool', 'bool']
+strs less [time, str] | TypeError
+strs less Series [time, str] | TypeError
+strs less Index [time, str] | TypeError
+Index [time, str] less strs | TypeError
+strs eq [time, str] | [[False, True], [False, False]] ['bool', 'bool']
+strs equal [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Series [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Index [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+Index [str, time] equal strs | [[True, False], [False, False]] ['bool', 'bool']
+strs not_equal [str, time] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [str, time] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [str, time] | [[False, True], [True, True]] ['bool', 'bool']
+Index [str, time] not_equal strs | [[False, True], [True, True]] ['bool', 'bool']
+strs less [str, time] | TypeError
+strs less Series [str, time] | TypeError
+strs less Index [str, time] | TypeError
+Index [str, time] less strs | TypeError
+strs eq [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Series [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Index [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] equal strs | [[False, False], [False, False]] ['bool', 'bool']
+strs not_equal [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [datetime, str] not_equal strs | [[True, True], [True, True]] ['bool', 'bool']
+strs less [datetime, str] | TypeError
+strs less Series [datetime, str] | TypeError
+strs less Index [datetime, str] | TypeError
+Index [datetime, str] less strs | TypeError
+strs eq [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Series [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Index [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, str] equal strs | [[False, False], [False, False]] ['bool', 'bool']
+strs not_equal [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, str] not_equal strs | [[True, True], [True, True]] ['bool', 'bool']
+strs less [int, str] | TypeError
+strs less Series [int, str] | TypeError
+strs less Index [int, str] | TypeError
+Index [int, str] less strs | TypeError
+strs eq [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal strs | [[False, False], [False, False]] ['bool', 'bool']
+strs not_equal [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal strs | [[True, True], [True, True]] ['bool', 'bool']
+strs less [float, None] | TypeError
+strs less Series [float, None] | TypeError
+strs less Index [float, None] | TypeError
+Index [float, None] less strs | TypeError
+strs eq [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Series [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Index [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, float] equal strs | [[False, False], [False, False]] ['bool', 'bool']
+strs not_equal [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal strs | [[True, True], [True, True]] ['bool', 'bool']
+strs less [int, float] | TypeError
+strs less Series [int, float] | TypeError
+strs less Index [int, float] | TypeError
+Index [int, float] less strs | TypeError
+strs eq [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Series [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Index [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+Index [bool, int] equal strs | [[False, False], [False, False]] ['bool', 'bool']
+strs not_equal [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal strs | [[True, True], [True, True]] ['bool', 'bool']
+strs less [bool, int] | TypeError
+strs less Series [bool, int] | TypeError
+strs less Index [bool, int] | TypeError
+Index [bool, int] less strs | TypeError
+strs eq [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Series [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Index [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal strs | [[True, False], [False, False]] ['bool', 'bool']
+strs not_equal [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal strs | [[False, True], [True, True]] ['bool', 'bool']
+strs less [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+strs less Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+strs less Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] less strs | [[False, False], [True, False]] ['bool', 'bool']
+strs eq [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Series [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Index [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal strs | [[True, False], [False, False]] ['bool', 'bool']
+strs not_equal [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal strs | [[False, True], [True, True]] ['bool', 'bool']
+strs less [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs less Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs less Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] less strs | [[False, False], [True, False]] ['bool', 'bool']
+strs eq [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Series [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal Index [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, None] equal strs | [[False, False], [False, False]] ['bool', 'bool']
+strs not_equal [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, None] not_equal strs | [[True, True], [True, True]] ['bool', 'bool']
+strs less [str, None] | [[True, False], [True, False]] ['bool', 'bool']
+strs less Series [str, None] | [[True, False], [True, False]] ['bool', 'bool']
+strs less Index [str, None] | [[True, False], [True, False]] ['bool', 'bool']
+Index [str, None] less strs | [[False, False], [False, False]] ['bool', 'bool']
+strs eq [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+strs equal [times] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Series [times] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal Index [times] | [[True, False], [False, False]] ['bool', 'bool']
+Index [times] equal strs | [[True, False], [False, False]] ['bool', 'bool']
+strs not_equal [times] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Series [times] | [[False, True], [True, True]] ['bool', 'bool']
+strs not_equal Index [times] | [[False, True], [True, True]] ['bool', 'bool']
+Index [times] not_equal strs | [[False, True], [True, True]] ['bool', 'bool']
+strs less [times] | TypeError
+strs less Series [times] | TypeError
+strs less Index [times] | TypeError
+Index [times] less strs | TypeError
+strs eq [times] | [[True, False], [False, False]] ['bool', 'bool']
+strs equal [strs] | [[True, True], [False, False]] ['bool', 'bool']
+strs equal Series [strs] | [[True, True], [False, False]] ['bool', 'bool']
+strs equal Index [strs] | [[True, True], [False, False]] ['bool', 'bool']
+Index [strs] equal strs | [[True, True], [False, False]] ['bool', 'bool']
+strs not_equal [strs] | [[False, False], [True, True]] ['bool', 'bool']
+strs not_equal Series [strs] | [[False, False], [True, True]] ['bool', 'bool']
+strs not_equal Index [strs] | [[False, False], [True, True]] ['bool', 'bool']
+Index [strs] not_equal strs | [[False, False], [True, True]] ['bool', 'bool']
+strs less [strs] | [[False, False], [False, True]] ['bool', 'bool']
+strs less Series [strs] | [[False, False], [False, True]] ['bool', 'bool']
+strs less Index [strs] | [[False, False], [False, True]] ['bool', 'bool']
+Index [strs] less strs | [[False, False], [True, False]] ['bool', 'bool']
+strs eq [strs] | [[True, True], [False, False]] ['bool', 'bool']
+strs equal [date, str] | [[False, True], [False, False]] ['bool', 'bool']
+strs equal Series [date, str] | [[False, True], [False, False]] ['bool', 'bool']
+strs equal Index [date, str] | [[False, True], [False, False]] ['bool', 'bool']
+Index [date, str] equal strs | [[False, True], [False, False]] ['bool', 'bool']
+strs not_equal [date, str] | [[True, False], [True, True]] ['bool', 'bool']
+strs not_equal Series [date, str] | [[True, False], [True, True]] ['bool', 'bool']
+strs not_equal Index [date, str] | [[True, False], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal strs | [[True, False], [True, True]] ['bool', 'bool']
+strs less [date, str] | TypeError
+strs less Series [date, str] | TypeError
+strs less Index [date, str] | TypeError
+Index [date, str] less strs | TypeError
+strs eq [date, str] | [[False, True], [False, False]] ['bool', 'bool']
+times equal [time, str] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Series [time, str] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Index [time, str] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, str] equal times | [[True, False], [False, False]] ['bool', 'bool']
+times not_equal [time, str] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Series [time, str] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Index [time, str] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal times | [[False, True], [True, True]] ['bool', 'bool']
+times less [time, str] | TypeError
+times less Series [time, str] | TypeError
+times less Index [time, str] | TypeError
+Index [time, str] less times | TypeError
+times eq [time, str] | [[True, False], [False, False]] ['bool', 'bool']
+times equal [str, time] | [[False, True], [False, True]] ['bool', 'bool']
+times equal Series [str, time] | [[False, True], [False, True]] ['bool', 'bool']
+times equal Index [str, time] | [[False, True], [False, True]] ['bool', 'bool']
+Index [str, time] equal times | [[False, True], [False, True]] ['bool', 'bool']
+times not_equal [str, time] | [[True, False], [True, False]] ['bool', 'bool']
+times not_equal Series [str, time] | [[True, False], [True, False]] ['bool', 'bool']
+times not_equal Index [str, time] | [[True, False], [True, False]] ['bool', 'bool']
+Index [str, time] not_equal times | [[True, False], [True, False]] ['bool', 'bool']
+times less [str, time] | TypeError
+times less Series [str, time] | TypeError
+times less Index [str, time] | TypeError
+Index [str, time] less times | TypeError
+times eq [str, time] | [[False, True], [False, True]] ['bool', 'bool']
+times equal [datetime, str] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Series [datetime, str] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Index [datetime, str] | [[True, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] equal times | [[True, False], [False, False]] ['bool', 'bool']
+times not_equal [datetime, str] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Series [datetime, str] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Index [datetime, str] | [[False, True], [True, True]] ['bool', 'bool']
+Index [datetime, str] not_equal times | [[False, True], [True, True]] ['bool', 'bool']
+times less [datetime, str] | TypeError
+times less Series [datetime, str] | TypeError
+times less Index [datetime, str] | TypeError
+Index [datetime, str] less times | TypeError
+times eq [datetime, str] | [[True, False], [False, False]] ['bool', 'bool']
+times equal [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Series [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Index [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, str] equal times | [[False, False], [False, False]] ['bool', 'bool']
+times not_equal [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Series [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Index [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, str] not_equal times | [[True, True], [True, True]] ['bool', 'bool']
+times less [int, str] | TypeError
+times less Series [int, str] | TypeError
+times less Index [int, str] | TypeError
+Index [int, str] less times | TypeError
+times eq [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+times equal [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal times | [[False, False], [False, False]] ['bool', 'bool']
+times not_equal [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Series [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Index [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal times | [[True, True], [True, True]] ['bool', 'bool']
+times less [float, None] | TypeError
+times less Series [float, None] | TypeError
+times less Index [float, None] | TypeError
+Index [float, None] less times | TypeError
+times eq [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+times equal [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Series [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Index [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, float] equal times | [[False, False], [False, False]] ['bool', 'bool']
+times not_equal [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Series [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Index [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal times | [[True, True], [True, True]] ['bool', 'bool']
+times less [int, float] | TypeError
+times less Series [int, float] | TypeError
+times less Index [int, float] | TypeError
+Index [int, float] less times | TypeError
+times eq [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+times equal [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Series [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Index [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+Index [bool, int] equal times | [[False, False], [False, False]] ['bool', 'bool']
+times not_equal [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Series [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Index [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal times | [[True, True], [True, True]] ['bool', 'bool']
+times less [bool, int] | TypeError
+times less Series [bool, int] | TypeError
+times less Index [bool, int] | TypeError
+Index [bool, int] less times | TypeError
+times eq [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+times equal [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Series [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Index [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal times | [[True, False], [False, False]] ['bool', 'bool']
+times not_equal [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Series [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Index [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal times | [[False, True], [True, True]] ['bool', 'bool']
+times less [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+times less Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+times less Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] less times | [[False, False], [True, False]] ['bool', 'bool']
+times eq [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+times equal [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Series [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Index [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal times | [[True, False], [False, False]] ['bool', 'bool']
+times not_equal [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Series [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Index [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal times | [[False, True], [True, True]] ['bool', 'bool']
+times less [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+times less Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+times less Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] less times | [[False, False], [True, False]] ['bool', 'bool']
+times eq [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+times equal [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Series [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Index [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, None] equal times | [[False, False], [False, False]] ['bool', 'bool']
+times not_equal [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Series [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Index [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, None] not_equal times | [[True, True], [True, True]] ['bool', 'bool']
+times less [str, None] | TypeError
+times less Series [str, None] | TypeError
+times less Index [str, None] | TypeError
+Index [str, None] less times | TypeError
+times eq [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+times equal [times] | [[True, True], [False, True]] ['bool', 'bool']
+times equal Series [times] | [[True, True], [False, True]] ['bool', 'bool']
+times equal Index [times] | [[True, True], [False, True]] ['bool', 'bool']
+Index [times] equal times | [[True, True], [False, True]] ['bool', 'bool']
+times not_equal [times] | [[False, False], [True, False]] ['bool', 'bool']
+times not_equal Series [times] | [[False, False], [True, False]] ['bool', 'bool']
+times not_equal Index [times] | [[False, False], [True, False]] ['bool', 'bool']
+Index [times] not_equal times | [[False, False], [True, False]] ['bool', 'bool']
+times less [times] | [[False, False], [False, False]] ['bool', 'bool']
+times less Series [times] | [[False, False], [False, False]] ['bool', 'bool']
+times less Index [times] | [[False, False], [False, False]] ['bool', 'bool']
+Index [times] less times | [[False, False], [True, False]] ['bool', 'bool']
+times eq [times] | [[True, True], [False, True]] ['bool', 'bool']
+times equal [strs] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Series [strs] | [[True, False], [False, False]] ['bool', 'bool']
+times equal Index [strs] | [[True, False], [False, False]] ['bool', 'bool']
+Index [strs] equal times | [[True, False], [False, False]] ['bool', 'bool']
+times not_equal [strs] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Series [strs] | [[False, True], [True, True]] ['bool', 'bool']
+times not_equal Index [strs] | [[False, True], [True, True]] ['bool', 'bool']
+Index [strs] not_equal times | [[False, True], [True, True]] ['bool', 'bool']
+times less [strs] | TypeError
+times less Series [strs] | TypeError
+times less Index [strs] | TypeError
+Index [strs] less times | TypeError
+times eq [strs] | [[True, False], [False, False]] ['bool', 'bool']
+times equal [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Series [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+times equal Index [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [date, str] equal times | [[False, False], [False, False]] ['bool', 'bool']
+times not_equal [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Series [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+times not_equal Index [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal times | [[True, True], [True, True]] ['bool', 'bool']
+times less [date, str] | TypeError
+times less Series [date, str] | TypeError
+times less Index [date, str] | TypeError
+Index [date, str] less times | TypeError
+times eq [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal [time, str] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal Series [time, str] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal Index [time, str] | [[True, True], [False, False]] ['bool', 'bool']
+Index [time, str] equal time, str | [[True, True], [False, False]] ['bool', 'bool']
+time, str not_equal [time, str] | [[False, False], [True, True]] ['bool', 'bool']
+time, str not_equal Series [time, str] | [[False, False], [True, True]] ['bool', 'bool']
+time, str not_equal Index [time, str] | [[False, False], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal time, str | [[False, False], [True, True]] ['bool', 'bool']
+time, str less [time, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str less Series [time, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str less Index [time, str] | [[False, False], [False, True]] ['bool', 'bool']
+Index [time, str] less time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str eq [time, str] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Series [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Index [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+Index [str, time] equal time, str | [[True, False], [False, False]] ['bool', 'bool']
+time, str not_equal [str, time] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [str, time] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [str, time] | [[False, True], [True, True]] ['bool', 'bool']
+Index [str, time] not_equal time, str | [[False, True], [True, True]] ['bool', 'bool']
+time, str less [str, time] | TypeError
+time, str less Series [str, time] | TypeError
+time, str less Index [str, time] | TypeError
+Index [str, time] less time, str | TypeError
+time, str eq [str, time] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal [datetime, str] | [[True, False], [False, True]] ['bool', 'bool']
+time, str equal Series [datetime, str] | [[True, False], [False, True]] ['bool', 'bool']
+time, str equal Index [datetime, str] | [[True, False], [False, True]] ['bool', 'bool']
+Index [datetime, str] equal time, str | [[True, False], [False, True]] ['bool', 'bool']
+time, str not_equal [datetime, str] | [[False, True], [True, False]] ['bool', 'bool']
+time, str not_equal Series [datetime, str] | [[False, True], [True, False]] ['bool', 'bool']
+time, str not_equal Index [datetime, str] | [[False, True], [True, False]] ['bool', 'bool']
+Index [datetime, str] not_equal time, str | [[False, True], [True, False]] ['bool', 'bool']
+time, str less [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+time, str less Series [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+time, str less Index [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] less time, str | [[False, True], [False, False]] ['bool', 'bool']
+time, str eq [datetime, str] | [[True, False], [False, True]] ['bool', 'bool']
+time, str equal [int, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str equal Series [int, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str equal Index [int, str] | [[False, False], [False, True]] ['bool', 'bool']
+Index [int, str] equal time, str | [[False, False], [False, True]] ['bool', 'bool']
+time, str not_equal [int, str] | [[True, True], [True, False]] ['bool', 'bool']
+time, str not_equal Series [int, str] | [[True, True], [True, False]] ['bool', 'bool']
+time, str not_equal Index [int, str] | [[True, True], [True, False]] ['bool', 'bool']
+Index [int, str] not_equal time, str | [[True, True], [True, False]] ['bool', 'bool']
+time, str less [int, str] | TypeError
+time, str less Series [int, str] | TypeError
+time, str less Index [int, str] | TypeError
+Index [int, str] less time, str | TypeError
+time, str eq [int, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str equal [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str not_equal [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal time, str | [[True, True], [True, True]] ['bool', 'bool']
+time, str less [float, None] | TypeError
+time, str less Series [float, None] | TypeError
+time, str less Index [float, None] | TypeError
+Index [float, None] less time, str | TypeError
+time, str eq [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Series [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Index [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, float] equal time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str not_equal [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal time, str | [[True, True], [True, True]] ['bool', 'bool']
+time, str less [int, float] | TypeError
+time, str less Series [int, float] | TypeError
+time, str less Index [int, float] | TypeError
+Index [int, float] less time, str | TypeError
+time, str eq [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Series [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Index [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+Index [bool, int] equal time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str not_equal [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal time, str | [[True, True], [True, True]] ['bool', 'bool']
+time, str less [bool, int] | TypeError
+time, str less Series [bool, int] | TypeError
+time, str less Index [bool, int] | TypeError
+Index [bool, int] less time, str | TypeError
+time, str eq [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Series [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Index [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal time, str | [[True, False], [False, False]] ['bool', 'bool']
+time, str not_equal [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [time, NaT] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal time, str | [[False, True], [True, True]] ['bool', 'bool']
+time, str less [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+time, str less Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+time, str less Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] less time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str eq [time, NaT] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Series [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Index [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal time, str | [[True, False], [False, False]] ['bool', 'bool']
+time, str not_equal [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [time, None] | [[False, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal time, str | [[False, True], [True, True]] ['bool', 'bool']
+time, str less [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str less Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str less Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] less time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str eq [time, None] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Series [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal Index [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, None] equal time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str not_equal [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, None] not_equal time, str | [[True, True], [True, True]] ['bool', 'bool']
+time, str less [str, None] | TypeError
+time, str less Series [str, None] | TypeError
+time, str less Index [str, None] | TypeError
+Index [str, None] less time, str | TypeError
+time, str eq [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+time, str equal [times] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Series [times] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal Index [times] | [[True, False], [False, False]] ['bool', 'bool']
+Index [times] equal time, str | [[True, False], [False, False]] ['bool', 'bool']
+time, str not_equal [times] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Series [times] | [[False, True], [True, True]] ['bool', 'bool']
+time, str not_equal Index [times] | [[False, True], [True, True]] ['bool', 'bool']
+Index [times] not_equal time, str | [[False, True], [True, True]] ['bool', 'bool']
+time, str less [times] | TypeError
+time, str less Series [times] | TypeError
+time, str less Index [times] | TypeError
+Index [times] less time, str | TypeError
+time, str eq [times] | [[True, False], [False, False]] ['bool', 'bool']
+time, str equal [strs] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal Series [strs] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal Index [strs] | [[True, True], [False, False]] ['bool', 'bool']
+Index [strs] equal time, str | [[True, True], [False, False]] ['bool', 'bool']
+time, str not_equal [strs] | [[False, False], [True, True]] ['bool', 'bool']
+time, str not_equal Series [strs] | [[False, False], [True, True]] ['bool', 'bool']
+time, str not_equal Index [strs] | [[False, False], [True, True]] ['bool', 'bool']
+Index [strs] not_equal time, str | [[False, False], [True, True]] ['bool', 'bool']
+time, str less [strs] | [[False, False], [False, True]] ['bool', 'bool']
+time, str less Series [strs] | [[False, False], [False, True]] ['bool', 'bool']
+time, str less Index [strs] | [[False, False], [False, True]] ['bool', 'bool']
+Index [strs] less time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str eq [strs] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal [date, str] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal Series [date, str] | [[True, True], [False, False]] ['bool', 'bool']
+time, str equal Index [date, str] | [[True, True], [False, False]] ['bool', 'bool']
+Index [date, str] equal time, str | [[True, True], [False, False]] ['bool', 'bool']
+time, str not_equal [date, str] | [[False, False], [True, True]] ['bool', 'bool']
+time, str not_equal Series [date, str] | [[False, False], [True, True]] ['bool', 'bool']
+time, str not_equal Index [date, str] | [[False, False], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal time, str | [[False, False], [True, True]] ['bool', 'bool']
+time, str less [date, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str less Series [date, str] | [[False, False], [False, True]] ['bool', 'bool']
+time, str less Index [date, str] | [[False, False], [False, True]] ['bool', 'bool']
+Index [date, str] less time, str | [[False, False], [False, False]] ['bool', 'bool']
+time, str eq [date, str] | [[True, True], [False, False]] ['bool', 'bool']
+ints equal [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, str] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [time, str] | TypeError
+ints less Series [time, str] | TypeError
+ints less Index [time, str] | TypeError
+Index [time, str] less ints | TypeError
+ints eq [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, time] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, time] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [str, time] | TypeError
+ints less Series [str, time] | TypeError
+ints less Index [str, time] | TypeError
+Index [str, time] less ints | TypeError
+ints eq [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [datetime, str] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [datetime, str] | TypeError
+ints less Series [datetime, str] | TypeError
+ints less Index [datetime, str] | TypeError
+Index [datetime, str] less ints | TypeError
+ints eq [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+ints equal Series [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+ints equal Index [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+Index [int, str] equal ints | [[True, False], [False, False]] ['bool', 'bool']
+ints not_equal [int, str] | [[False, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [int, str] | [[False, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [int, str] | [[False, True], [True, True]] ['bool', 'bool']
+Index [int, str] not_equal ints | [[False, True], [True, True]] ['bool', 'bool']
+ints less [int, str] | TypeError
+ints less Series [int, str] | TypeError
+ints less Index [int, str] | TypeError
+Index [int, str] less ints | TypeError
+ints eq [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+ints equal [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+ints less Series [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+ints less Index [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+Index [float, None] less ints | [[False, False], [True, False]] ['bool', 'bool']
+ints eq [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+ints equal Series [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+ints equal Index [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+Index [int, float] equal ints | [[True, False], [False, False]] ['bool', 'bool']
+ints not_equal [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal ints | [[False, True], [True, True]] ['bool', 'bool']
+ints less [int, float] | [[False, True], [False, True]] ['bool', 'bool']
+ints less Series [int, float] | [[False, True], [False, True]] ['bool', 'bool']
+ints less Index [int, float] | [[False, True], [False, True]] ['bool', 'bool']
+Index [int, float] less ints | [[False, False], [True, False]] ['bool', 'bool']
+ints eq [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+ints equal [bool, int] | [[True, True], [False, False]] ['bool', 'bool']
+ints equal Series [bool, int] | [[True, True], [False, False]] ['bool', 'bool']
+ints equal Index [bool, int] | [[True, True], [False, False]] ['bool', 'bool']
+Index [bool, int] equal ints | [[True, True], [False, False]] ['bool', 'bool']
+ints not_equal [bool, int] | [[False, False], [True, True]] ['bool', 'bool']
+ints not_equal Series [bool, int] | [[False, False], [True, True]] ['bool', 'bool']
+ints not_equal Index [bool, int] | [[False, False], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal ints | [[False, False], [True, True]] ['bool', 'bool']
+ints less [bool, int] | [[False, False], [False, True]] ['bool', 'bool']
+ints less Series [bool, int] | [[False, False], [False, True]] ['bool', 'bool']
+ints less Index [bool, int] | [[False, False], [False, True]] ['bool', 'bool']
+Index [bool, int] less ints | [[False, False], [True, False]] ['bool', 'bool']
+ints eq [bool, int] | [[True, True], [False, False]] ['bool', 'bool']
+ints equal [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [time, NaT] | TypeError
+ints less Series [time, NaT] | TypeError
+ints less Index [time, NaT] | TypeError
+Index [time, NaT] less ints | TypeError
+ints eq [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [time, None] | TypeError
+ints less Series [time, None] | TypeError
+ints less Index [time, None] | TypeError
+Index [time, None] less ints | TypeError
+ints eq [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, None] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, None] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [str, None] | TypeError
+ints less Series [str, None] | TypeError
+ints less Index [str, None] | TypeError
+Index [str, None] less ints | TypeError
+ints eq [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [times] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [times] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [times] | [[False, False], [False, False]] ['bool', 'bool']
+Index [times] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [times] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [times] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [times] | [[True, True], [True, True]] ['bool', 'bool']
+Index [times] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [times] | TypeError
+ints less Series [times] | TypeError
+ints less Index [times] | TypeError
+Index [times] less ints | TypeError
+ints eq [times] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [strs] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [strs] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [strs] | [[False, False], [False, False]] ['bool', 'bool']
+Index [strs] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [strs] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [strs] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [strs] | [[True, True], [True, True]] ['bool', 'bool']
+Index [strs] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [strs] | TypeError
+ints less Series [strs] | TypeError
+ints less Index [strs] | TypeError
+Index [strs] less ints | TypeError
+ints eq [strs] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Series [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+ints equal Index [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [date, str] equal ints | [[False, False], [False, False]] ['bool', 'bool']
+ints not_equal [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Series [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+ints not_equal Index [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal ints | [[True, True], [True, True]] ['bool', 'bool']
+ints less [date, str] | TypeError
+ints less Series [date, str] | TypeError
+ints less Index [date, str] | TypeError
+Index [date, str] less ints | TypeError
+ints eq [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, str] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [time, str] | TypeError
+floats less Series [time, str] | TypeError
+floats less Index [time, str] | TypeError
+Index [time, str] less floats | TypeError
+floats eq [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, time] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, time] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [str, time] | TypeError
+floats less Series [str, time] | TypeError
+floats less Index [str, time] | TypeError
+Index [str, time] less floats | TypeError
+floats eq [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [datetime, str] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [datetime, str] | TypeError
+floats less Series [datetime, str] | TypeError
+floats less Index [datetime, str] | TypeError
+Index [datetime, str] less floats | TypeError
+floats eq [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, str] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, str] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [int, str] | TypeError
+floats less Series [int, str] | TypeError
+floats less Index [int, str] | TypeError
+Index [int, str] less floats | TypeError
+floats eq [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+floats equal Series [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+floats equal Index [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal floats | [[True, False], [False, False]] ['bool', 'bool']
+floats not_equal [float, None] | [[False, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [float, None] | [[False, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [float, None] | [[False, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal floats | [[False, True], [True, True]] ['bool', 'bool']
+floats less [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats less Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats less Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] less floats | [[False, False], [False, False]] ['bool', 'bool']
+floats eq [float, None] | [[True, False], [False, False]] ['bool', 'bool']
+floats equal [int, float] | [[False, True], [False, False]] ['bool', 'bool']
+floats equal Series [int, float] | [[False, True], [False, False]] ['bool', 'bool']
+floats equal Index [int, float] | [[False, True], [False, False]] ['bool', 'bool']
+Index [int, float] equal floats | [[False, True], [False, False]] ['bool', 'bool']
+floats not_equal [int, float] | [[True, False], [True, True]] ['bool', 'bool']
+floats not_equal Series [int, float] | [[True, False], [True, True]] ['bool', 'bool']
+floats not_equal Index [int, float] | [[True, False], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal floats | [[True, False], [True, True]] ['bool', 'bool']
+floats less [int, float] | [[False, False], [False, True]] ['bool', 'bool']
+floats less Series [int, float] | [[False, False], [False, True]] ['bool', 'bool']
+floats less Index [int, float] | [[False, False], [False, True]] ['bool', 'bool']
+Index [int, float] less floats | [[True, False], [False, False]] ['bool', 'bool']
+floats eq [int, float] | [[False, True], [False, False]] ['bool', 'bool']
+floats equal [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+Index [bool, int] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [bool, int] | [[False, False], [False, True]] ['bool', 'bool']
+floats less Series [bool, int] | [[False, False], [False, True]] ['bool', 'bool']
+floats less Index [bool, int] | [[False, False], [False, True]] ['bool', 'bool']
+Index [bool, int] less floats | [[True, True], [False, False]] ['bool', 'bool']
+floats eq [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [time, NaT] | TypeError
+floats less Series [time, NaT] | TypeError
+floats less Index [time, NaT] | TypeError
+Index [time, NaT] less floats | TypeError
+floats eq [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [time, None] | TypeError
+floats less Series [time, None] | TypeError
+floats less Index [time, None] | TypeError
+Index [time, None] less floats | TypeError
+floats eq [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, None] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, None] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [str, None] | TypeError
+floats less Series [str, None] | TypeError
+floats less Index [str, None] | TypeError
+Index [str, None] less floats | TypeError
+floats eq [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [times] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [times] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [times] | [[False, False], [False, False]] ['bool', 'bool']
+Index [times] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [times] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [times] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [times] | [[True, True], [True, True]] ['bool', 'bool']
+Index [times] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [times] | TypeError
+floats less Series [times] | TypeError
+floats less Index [times] | TypeError
+Index [times] less floats | TypeError
+floats eq [times] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [strs] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [strs] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [strs] | [[False, False], [False, False]] ['bool', 'bool']
+Index [strs] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [strs] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [strs] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [strs] | [[True, True], [True, True]] ['bool', 'bool']
+Index [strs] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [strs] | TypeError
+floats less Series [strs] | TypeError
+floats less Index [strs] | TypeError
+Index [strs] less floats | TypeError
+floats eq [strs] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Series [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+floats equal Index [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [date, str] equal floats | [[False, False], [False, False]] ['bool', 'bool']
+floats not_equal [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Series [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+floats not_equal Index [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal floats | [[True, True], [True, True]] ['bool', 'bool']
+floats less [date, str] | TypeError
+floats less Series [date, str] | TypeError
+floats less Index [date, str] | TypeError
+Index [date, str] less floats | TypeError
+floats eq [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, str] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [time, str] | TypeError
+str, time less Series [time, str] | TypeError
+str, time less Index [time, str] | TypeError
+Index [time, str] less str, time | TypeError
+str, time eq [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [str, time] | [[True, True], [False, True]] ['bool', 'bool']
+str, time equal Series [str, time] | [[True, True], [False, True]] ['bool', 'bool']
+str, time equal Index [str, time] | [[True, True], [False, True]] ['bool', 'bool']
+Index [str, time] equal str, time | [[True, True], [False, True]] ['bool', 'bool']
+str, time not_equal [str, time] | [[False, False], [True, False]] ['bool', 'bool']
+str, time not_equal Series [str, time] | [[False, False], [True, False]] ['bool', 'bool']
+str, time not_equal Index [str, time] | [[False, False], [True, False]] ['bool', 'bool']
+Index [str, time] not_equal str, time | [[False, False], [True, False]] ['bool', 'bool']
+str, time less [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+str, time less Series [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+str, time less Index [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, time] less str, time | [[False, False], [True, False]] ['bool', 'bool']
+str, time eq [str, time] | [[True, True], [False, True]] ['bool', 'bool']
+str, time equal [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [datetime, str] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [datetime, str] | TypeError
+str, time less Series [datetime, str] | TypeError
+str, time less Index [datetime, str] | TypeError
+Index [datetime, str] less str, time | TypeError
+str, time eq [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, str] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [int, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, str] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [int, str] | TypeError
+str, time less Series [int, str] | TypeError
+str, time less Index [int, str] | TypeError
+Index [int, str] less str, time | TypeError
+str, time eq [int, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [float, None] | TypeError
+str, time less Series [float, None] | TypeError
+str, time less Index [float, None] | TypeError
+Index [float, None] less str, time | TypeError
+str, time eq [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+Index [int, float] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [int, float] | [[True, True], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [int, float] | TypeError
+str, time less Series [int, float] | TypeError
+str, time less Index [int, float] | TypeError
+Index [int, float] less str, time | TypeError
+str, time eq [int, float] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+Index [bool, int] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [bool, int] | [[True, True], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [bool, int] | TypeError
+str, time less Series [bool, int] | TypeError
+str, time less Index [bool, int] | TypeError
+Index [bool, int] less str, time | TypeError
+str, time eq [bool, int] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [time, NaT] | TypeError
+str, time less Series [time, NaT] | TypeError
+str, time less Index [time, NaT] | TypeError
+Index [time, NaT] less str, time | TypeError
+str, time eq [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [time, None] | TypeError
+str, time less Series [time, None] | TypeError
+str, time less Index [time, None] | TypeError
+Index [time, None] less str, time | TypeError
+str, time eq [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal [str, None] | [[False, False], [True, False]] ['bool', 'bool']
+str, time equal Series [str, None] | [[False, False], [True, False]] ['bool', 'bool']
+str, time equal Index [str, None] | [[False, False], [True, False]] ['bool', 'bool']
+Index [str, None] equal str, time | [[False, False], [True, False]] ['bool', 'bool']
+str, time not_equal [str, None] | [[True, True], [False, True]] ['bool', 'bool']
+str, time not_equal Series [str, None] | [[True, True], [False, True]] ['bool', 'bool']
+str, time not_equal Index [str, None] | [[True, True], [False, True]] ['bool', 'bool']
+Index [str, None] not_equal str, time | [[True, True], [False, True]] ['bool', 'bool']
+str, time less [str, None] | [[True, False], [False, False]] ['bool', 'bool']
+str, time less Series [str, None] | [[True, False], [False, False]] ['bool', 'bool']
+str, time less Index [str, None] | [[True, False], [False, False]] ['bool', 'bool']
+Index [str, None] less str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time eq [str, None] | [[False, False], [True, False]] ['bool', 'bool']
+str, time equal [times] | [[False, True], [False, True]] ['bool', 'bool']
+str, time equal Series [times] | [[False, True], [False, True]] ['bool', 'bool']
+str, time equal Index [times] | [[False, True], [False, True]] ['bool', 'bool']
+Index [times] equal str, time | [[False, True], [False, True]] ['bool', 'bool']
+str, time not_equal [times] | [[True, False], [True, False]] ['bool', 'bool']
+str, time not_equal Series [times] | [[True, False], [True, False]] ['bool', 'bool']
+str, time not_equal Index [times] | [[True, False], [True, False]] ['bool', 'bool']
+Index [times] not_equal str, time | [[True, False], [True, False]] ['bool', 'bool']
+str, time less [times] | TypeError
+str, time less Series [times] | TypeError
+str, time less Index [times] | TypeError
+Index [times] less str, time | TypeError
+str, time eq [times] | [[False, True], [False, True]] ['bool', 'bool']
+str, time equal [strs] | [[True, False], [False, False]] ['bool', 'bool']
+str, time equal Series [strs] | [[True, False], [False, False]] ['bool', 'bool']
+str, time equal Index [strs] | [[True, False], [False, False]] ['bool', 'bool']
+Index [strs] equal str, time | [[True, False], [False, False]] ['bool', 'bool']
+str, time not_equal [strs] | [[False, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [strs] | [[False, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [strs] | [[False, True], [True, True]] ['bool', 'bool']
+Index [strs] not_equal str, time | [[False, True], [True, True]] ['bool', 'bool']
+str, time less [strs] | TypeError
+str, time less Series [strs] | TypeError
+str, time less Index [strs] | TypeError
+Index [strs] less str, time | TypeError
+str, time eq [strs] | [[True, False], [False, False]] ['bool', 'bool']
+str, time equal [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Series [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+str, time equal Index [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [date, str] equal str, time | [[False, False], [False, False]] ['bool', 'bool']
+str, time not_equal [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Series [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+str, time not_equal Index [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal str, time | [[True, True], [True, True]] ['bool', 'bool']
+str, time less [date, str] | TypeError
+str, time less Series [date, str] | TypeError
+str, time less Index [date, str] | TypeError
+Index [date, str] less str, time | TypeError
+str, time eq [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, str] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [time, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, str] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [time, str] | TypeError
+bools less Series [time, str] | TypeError
+bools less Index [time, str] | TypeError
+Index [time, str] less bools | TypeError
+bools eq [time, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, time] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [str, time] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, time] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [str, time] | TypeError
+bools less Series [str, time] | TypeError
+bools less Index [str, time] | TypeError
+Index [str, time] less bools | TypeError
+bools eq [str, time] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [datetime, str] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [datetime, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [datetime, str] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [datetime, str] | TypeError
+bools less Series [datetime, str] | TypeError
+bools less Index [datetime, str] | TypeError
+Index [datetime, str] less bools | TypeError
+bools eq [datetime, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal Series [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal Index [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+Index [int, str] equal bools | [[True, False], [False, False]] ['bool', 'bool']
+bools not_equal [int, str] | [[False, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [int, str] | [[False, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [int, str] | [[False, True], [True, True]] ['bool', 'bool']
+Index [int, str] not_equal bools | [[False, True], [True, True]] ['bool', 'bool']
+bools less [int, str] | TypeError
+bools less Series [int, str] | TypeError
+bools less Index [int, str] | TypeError
+Index [int, str] less bools | TypeError
+bools eq [int, str] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [float, None] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [float, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [float, None] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [float, None] | [[True, False], [True, False]] ['bool', 'bool']
+bools less Series [float, None] | [[True, False], [True, False]] ['bool', 'bool']
+bools less Index [float, None] | [[True, False], [True, False]] ['bool', 'bool']
+Index [float, None] less bools | [[False, False], [False, False]] ['bool', 'bool']
+bools eq [float, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal Series [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal Index [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+Index [int, float] equal bools | [[True, False], [False, False]] ['bool', 'bool']
+bools not_equal [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+Index [int, float] not_equal bools | [[False, True], [True, True]] ['bool', 'bool']
+bools less [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+bools less Series [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+bools less Index [int, float] | [[False, True], [True, True]] ['bool', 'bool']
+Index [int, float] less bools | [[False, False], [False, False]] ['bool', 'bool']
+bools eq [int, float] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal [bool, int] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal Series [bool, int] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal Index [bool, int] | [[True, False], [False, False]] ['bool', 'bool']
+Index [bool, int] equal bools | [[True, False], [False, False]] ['bool', 'bool']
+bools not_equal [bool, int] | [[False, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [bool, int] | [[False, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [bool, int] | [[False, True], [True, True]] ['bool', 'bool']
+Index [bool, int] not_equal bools | [[False, True], [True, True]] ['bool', 'bool']
+bools less [bool, int] | [[False, True], [True, True]] ['bool', 'bool']
+bools less Series [bool, int] | [[False, True], [True, True]] ['bool', 'bool']
+bools less Index [bool, int] | [[False, True], [True, True]] ['bool', 'bool']
+Index [bool, int] less bools | [[False, False], [False, False]] ['bool', 'bool']
+bools eq [bool, int] | [[True, False], [False, False]] ['bool', 'bool']
+bools equal [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, NaT] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [time, NaT] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, NaT] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [time, NaT] | TypeError
+bools less Series [time, NaT] | TypeError
+bools less Index [time, NaT] | TypeError
+Index [time, NaT] less bools | TypeError
+bools eq [time, NaT] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [time, None] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [time, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [time, None] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [time, None] | TypeError
+bools less Series [time, None] | TypeError
+bools less Index [time, None] | TypeError
+Index [time, None] less bools | TypeError
+bools eq [time, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+Index [str, None] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [str, None] | [[True, True], [True, True]] ['bool', 'bool']
+Index [str, None] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [str, None] | TypeError
+bools less Series [str, None] | TypeError
+bools less Index [str, None] | TypeError
+Index [str, None] less bools | TypeError
+bools eq [str, None] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [times] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [times] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [times] | [[False, False], [False, False]] ['bool', 'bool']
+Index [times] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [times] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [times] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [times] | [[True, True], [True, True]] ['bool', 'bool']
+Index [times] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [times] | TypeError
+bools less Series [times] | TypeError
+bools less Index [times] | TypeError
+Index [times] less bools | TypeError
+bools eq [times] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [strs] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [strs] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [strs] | [[False, False], [False, False]] ['bool', 'bool']
+Index [strs] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [strs] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [strs] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [strs] | [[True, True], [True, True]] ['bool', 'bool']
+Index [strs] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [strs] | TypeError
+bools less Series [strs] | TypeError
+bools less Index [strs] | TypeError
+Index [strs] less bools | TypeError
+bools eq [strs] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Series [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+bools equal Index [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+Index [date, str] equal bools | [[False, False], [False, False]] ['bool', 'bool']
+bools not_equal [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Series [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+bools not_equal Index [date, str] | [[True, True], [True, True]] ['bool', 'bool']
+Index [date, str] not_equal bools | [[True, True], [True, True]] ['bool', 'bool']
+bools less [date, str] | TypeError
+bools less Series [date, str] | TypeError
+bools less Index [date, str] | TypeError
+Index [date, str] less bools | TypeError
+bools eq [date, str] | [[False, False], [False, False]] ['bool', 'bool']
+[[False, True], [False, False]] [[False, True], [False, False]] [['2024-01-01', 'region'], ['2024-01-02', 'East']]
