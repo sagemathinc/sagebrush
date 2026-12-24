@@ -194,11 +194,6 @@
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
  },
- "lib/_sage_padic.py :: _factory :: raise ValueError(\"show_prec must be either a boolean, 'none'%s when printing mode is %s\" #0": {
-  "class": "none",
-  "owner": "p-adics",
-  "reason": "Printer settings and format validation do not bound arithmetic."
- },
  "lib/_sage_padic.py :: _factory :: return _parent(p, prec, field, mode, p == 2 or print_pos is not False, print_max_terms, alphabet, name, sep, show_prec) #0": {
   "class": "none",
   "owner": "p-adics",
