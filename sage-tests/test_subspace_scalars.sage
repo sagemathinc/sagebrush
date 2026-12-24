@@ -67,3 +67,14 @@ for N in (matrix(ZZ, [[1, 2, 3]]), matrix(QQ, [[1, 2, 3]]), matrix(GF(7), [[1, 2
 for A in (QQ, GF(7), SR, R, R.fraction_field(), K):
     u, v = vector(A, [1, 2]), vector(A, [3, 4]); s = Sequence([u, v])
     print(s, s[1] is v, s.universe() == v.parent(), Sequence([u, v, vector(A, [1, 2, 3])]).universe() == u.parent())
+# a vector beside a matrix is no scalar: + and - are refused, the product is a vector
+import operator as op; x = SR.var('x')
+M = matrix([[1, 2], [3, 4]]); N = matrix(QQ, [[1, 1/2], [3, 4]]); L = matrix(QQ, [[1, 2]]).right_kernel()
+for v in (vector([1, 2]), vector(QQ, [1/2, 2]), L.basis()[0], VectorSpace(QQ, 2).gen(1), L(0), vector(QQ, [0, 0]), vector([x, 1])):
+    for A in (M, N, matrix(QQ, 1, 2, [1, 2]), matrix([[x, 1], [1, x]])):
+        if A.base_ring() is SR and v.parent() == L: continue
+        r = []
+        for f in (lambda: v + A, lambda: A + v, lambda: v - A, lambda: A - v, lambda: v*A, lambda: A*v, lambda: op.iadd(v, A), lambda: A == v):
+            try: r.append(str(f()))
+            except (TypeError, ValueError) as e: r.append(type(e).__name__)
+        print(v, r)

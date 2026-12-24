@@ -1065,6 +1065,8 @@ def _polynomial_scalar(c):
     they are (a polynomial, a rational function)."""
     if isinstance(c, (int, _F, float, complex, str)) or c is None or type(c).__name__ in ("Rational", "Expression"):
         return False
+    if getattr(type(c), "_sb_vector", False):
+        return False  # (a vector's space has gen() and base_ring() too)
     P = getattr(c, "parent", None)
     return callable(P) and hasattr(P(), "gen") and hasattr(P(), "base_ring") and _ffmat()._ring_class(P()) is None
 
