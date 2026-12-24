@@ -102,13 +102,16 @@ export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...opt
 
 /** A text for Marked with a mark after the white space of JavaScript's that ends a line and is text in CommonMark (a
  * no-break space, say): Marked trims a list's text with trimEnd(), which takes it, and it was then a paragraph of its own
- * after the list. (Not in a line with a |: a table's rows are trimmed so too, and are rows for it.) `open` takes the marks out again. The text itself where there is none. */
+ * after the list. (Not in a line with a |: a table's rows are trimmed so too, and are rows for it.) `open` takes the marks out again. The text itself where there
+ * is none, or no character is free for the mark. */
 export function sealed(text: string): { text: string; open: (s: string) => string } {
   const ends = /((?:^|[\r\n])[^|\r\n]*[^\S\t-\r ])(?=[ \t]*(?:[\r\n]|$))/g;
   if (!ends.test(text)) return { text, open: (s) => s };
-  // (a character the text doesn't have)
+  // (a private-use character the text doesn't have, never one a page is written with; none free: no marks)
+  const used = new Set(text.match(/[\ue000-\uf8ff]/g));
   let c = 0xe000;
-  while (text.includes(String.fromCharCode(c))) c++;
+  while (c <= 0xf8ff && used.has(String.fromCharCode(c))) c++;
+  if (c > 0xf8ff) return { text, open: (s) => s };
   const mark = String.fromCharCode(c);
   return { text: text.replace(ends, `$1${mark}`), open: (s) => s.replaceAll(mark, "") };
 }

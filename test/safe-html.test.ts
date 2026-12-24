@@ -473,3 +473,18 @@ test("Markdown: headings at a list's end, underlined over several lines, or with
   // (nested as deep as without the no-break space)
   assert.equal(render("- ".repeat(300) + "a\u00a0").split("<li>").length, 301);
 });
+
+test("Markdown: the mark after a line's last no-break space is never a character of the page's own", () => {
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String.fromCharCode(from + i)).join("");
+  const privateUse = range(0xe000, 0xf8ff), list = "- a\u00a0\n", link = "[a](https://example.org/ 't data-z=1 u')\n\n";
+  const shownLink = '<p><a href="https://example.org/" title="t data-z=1 u" target="_blank" rel="noopener noreferrer">a</a></p>\n';
+  // (one left: that one; none: the text without marks, all of it shown)
+  assert.equal(render(`${privateUse.slice(0, -1)}\n\n${link}${list}`), `<p>${privateUse.slice(0, -1)}</p>\n${shownLink}<ul>\n<li>a\u00a0</li>\n</ul>\n`);
+  assert.equal(render(`${privateUse}\n\n${link}${list}`), `<p>${privateUse}</p>\n${shownLink}<ul>\n<li>a</li>\n</ul>\n<p>\u00a0</p>\n`);
+  // (every character from there on, and round to those before the quotation mark, which the text doesn't have)
+  const html = render(`${range(0xe000, 0xffff)}${range(0, 0x21)}\n\n${link}${list}`);
+  assert.ok(html.includes(shownLink));
+  assert.deepEqual(problems(html), []);
+  // (every code unit there is)
+  assert.ok(render(`${range(0, 0xffff)}\n\n${link}${list}`).includes("data-z=1"));
+});
