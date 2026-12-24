@@ -110,9 +110,9 @@ NROW <- sum
 u("NROW")
 sum <- max
 u("sum")
-#-- another-functions-name-refused
+#-- another-own-function
 sign <- sum
-aggregate(c(5, 6), list(c(1, 1)), FUN = "sign")
+aggregate(5, list(1), FUN = "sign")
 #-- dot-and-names-on-the-left
 e <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"), log = c(1, 1, 2))
 aggregate(log(y) ~ ., e, sum)
@@ -139,3 +139,143 @@ aggregate(1:8, list(c("b", "a", "b", NA, "a", "b", "a", "b"), c(2, 1, 1, 1, 2, 2
 aggregate(1:6, list(c(2, 1, 2, 1, 2, 1), c("b", NA, "a", "b", "b", "b")), paste, collapse = "-")
 #-- a28-missing-in-last-of-three
 aggregate(1:6, list(c(2, 1, 2, 1, 2, 1), c("b", "a", "a", "b", "b", "b"), c(TRUE, NA, FALSE, TRUE, TRUE, NA)), paste, collapse = "-")
+#-- own-functions-first-more
+v <- c(5, 6, 9)
+b <- list(c(1, 1, 1))
+`NCOL` <- sum
+`NROW` <- sum
+`IQR` <- sum
+`mad` <- sum
+`sd` <- sum
+`var` <- sum
+`prod` <- sum
+`max` <- sum
+`min` <- sum
+`mean` <- sum
+`median` <- sum
+`length` <- sum
+`which.max` <- sum
+`which.min` <- sum
+`anyDuplicated` <- sum
+`anyNA` <- sum
+`class` <- sum
+`mode` <- sum
+`typeof` <- sum
+`storage.mode` <- sum
+`is.array` <- sum
+`is.call` <- sum
+`is.character` <- sum
+`is.data.frame` <- sum
+`is.double` <- sum
+`is.factor` <- sum
+`is.function` <- sum
+`is.integer` <- sum
+`is.list` <- sum
+`is.logical` <- sum
+`is.matrix` <- sum
+`is.null` <- sum
+`is.numeric` <- sum
+`is.object` <- sum
+`is.vector` <- sum
+`isFALSE` <- sum
+`isTRUE` <- sum
+`nlevels` <- sum
+`deparse` <- sum
+for (n in c("NCOL", "NROW", "IQR", "mad", "sd", "var", "prod", "max", "min", "mean", "median", "length", "which.max", "which.min", "anyDuplicated", "anyNA", "class", "mode", "typeof", "storage.mode", "is.array", "is.call", "is.character", "is.data.frame", "is.double", "is.factor", "is.function", "is.integer", "is.list", "is.logical", "is.matrix", "is.null", "is.numeric", "is.object", "is.vector", "isFALSE", "isTRUE", "nlevels", "deparse"))
+  cat(n, aggregate(v, b, FUN = n)$x, aggregate(v ~ b[[1]], FUN = n)[[2]], "\n")
+#-- global-functions-first
+v <- c(5, 6, 9)
+b <- list(c(1, 1, 1))
+`combn` <- sum
+`data` <- sum
+`demo` <- sum
+`dev.off` <- sum
+`example` <- sum
+`find` <- sum
+`graphics.off` <- sum
+`help` <- sum
+`help.search` <- sum
+`help.start` <- sum
+`nclass.Sturges` <- sum
+`read.csv` <- sum
+`stack` <- sum
+`unstack` <- sum
+`?` <- sum
+for (n in c("combn", "data", "demo", "dev.off", "example", "find", "graphics.off", "help", "help.search", "help.start", "nclass.Sturges", "read.csv", "stack", "unstack", "?"))
+  cat(n, aggregate(v, b, FUN = n)$x, aggregate(v ~ b[[1]], FUN = n)[[2]], "\n")
+#-- fun-as-a-symbol
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+f(aggregate(y ~ g, d, quote(sum))); f(aggregate(d["y"], d["g"], as.name("sum"))); f(aggregate(d$y, d["g"], quote(sum)))
+s <- quote(max)
+f(aggregate(y ~ g, d, s)); f(aggregate(y ~ g, d, quote(nofun))); f(aggregate(d$y, d["g"], quote(nofun)))
+max <- sum
+aggregate(y ~ g, d, s)$y; aggregate(d["y"], d["g"], s)$y; aggregate(d$y, d["g"], s)$x
+#-- fun-is-a-global-FUN
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+FUN <- sum
+f(aggregate(y ~ g, d, 1)); f(aggregate(y ~ g, d, NULL)); f(aggregate(y ~ g, d, quote(sum(1)))); f(aggregate(d["y"], d["g"], 1)); f(aggregate(d$y, d["g"], 1))
+FUN <- 3
+f(aggregate(y ~ g, d, 1)); f(aggregate(y ~ g, d, FUN))
+#-- fun-missing-or-empty-string
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+f(aggregate(y ~ g, d, NA_character_)); f(aggregate(d["y"], d["g"], NA_character_)); f(aggregate(d$y, d["g"], NA_character_))
+f(aggregate(y ~ g, d, "")); f(aggregate(d["y"], d["g"], ""))
+tryCatch(aggregate(y ~ g, d, NA_character_), error = function(e, ...) 0)
+#-- flags-order
+d <- data.frame(y = 1:2, g = c(1, 1))
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+v <- 1; aggregate(y ~ g, d, max, v, simplify = {v <- 10; TRUE})$y
+v <- 1; aggregate(d["y"], d["g"], max, v, simplify = {v <- 10; TRUE})$y
+aggregate(d$y, d["g"], sum, simplify = {cat("simplify\n"); TRUE}, drop = {cat("drop\n"); TRUE}, {cat("extra\n"); 5})
+f(aggregate(y ~ g, d, sum, drop = stop("D"), simplify = stop("S"))); f(aggregate(y ~ g, d, sum, stop("X"), simplify = stop("S")))
+f(aggregate(data.frame(p = 1:2, q = c("a", "b")), d["g"], sum, simplify = {cat("simplify\n"); TRUE}))
+#-- flags-of-other-values
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+for (s in list(1, 2L, -1, "TRUE", NA, c(TRUE, TRUE), logical(0), NULL)) {
+  f(aggregate(y ~ g, d, max, simplify = s)$y); f(aggregate(d["y"], d["g"], max, drop = s)$y)
+}
+#-- drop-false-without-an-empty-group
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+aggregate(y ~ g, d, sum, drop = FALSE); aggregate(d["y"], d["g"], sum, drop = 0)
+aggregate(1:4, list(c(2, 1, 2, 1), c("b", "a", "a", "b")), sum, drop = FALSE)
+aggregate(1:3, list(factor(c("v", "u", "v")), c(1, 1, 1)), sum, drop = FALSE)
+aggregate(1:3, list(c("a", NA, "b"), c(1, 2, 1)), sum, drop = FALSE)
+#-- drop-false-with-an-empty-group
+aggregate(1:3, list(c("a", "a", "b"), c(1, 2, 1)), sum, drop = FALSE)
+#-- drop-false-with-an-empty-level
+aggregate(1:2, list(factor(c("a", "b"), levels = c("a", "b", "c"))), sum, drop = FALSE)
+#-- by-a-formula-in-a-variable
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+w <- y ~ g
+aggregate(d, w, sum); aggregate(d, by = w, FUN = "max"); f(aggregate(d, w, 1)); f(aggregate(d, w))
+y <- 1:2; g <- c(1, 1)
+aggregate(data.frame(a = integer()), w, sum)
+k <- function(z, ...) w
+aggregate(d, {cat("by\n"); k(1)}, {cat("fun\n"); sum}, {cat("extra\n"); 1})
+#-- by-a-formula-flags-not-read
+d <- data.frame(y = c(1, 2, 4), g = c("a", "a", "b"))
+aggregate(d, y ~ g, sum, drop = {cat("drop\n"); FALSE}, simplify = {cat("simplify\n"); "x"})
+#-- dot-and-repeated-names
+a <- data.frame(y = 1:2, g = c(1, 1), g = 1:2, check.names = FALSE)
+f <- function(z, ...) tryCatch(print(z), error = function(e, ...) cat(conditionMessage(e), "\n"))
+f(aggregate(log(y) ~ ., a, sum)); f(aggregate(y ~ ., a, sum)); f(aggregate(y ~ g, a, sum)); f(aggregate(. ~ y, a, sum)); f(aggregate(. ~ g, a, sum))
+#-- dot-and-a-repeated-name-on-the-left
+a <- data.frame(y = 1:2, g = c(1, 1), g = 1:2, check.names = FALSE)
+aggregate(log(g) ~ ., a, sum)
+#-- long-terms-as-names
+d <- data.frame(y = 1:2, g = c(1, 1))
+n <- function(z, ...) cat(paste0("[", names(z), "]"), sep = "\n")
+n(aggregate(y ~ {g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g}, d, sum))
+n(aggregate(y ~ abs({g; g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g}), d, sum))
+n(aggregate(y ~ abs(g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g), d, sum))
+n(aggregate(y ~ abs(g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g), d, sum))
+n(aggregate(y ~ c("a  b", "c\nd", "    ")[g], d, length))
+#-- fun-identity
+aggregate(c(5, 6), list(c(1, 1)), identity)
+#-- lapply-without-its-function
+aggregate(c(5, 6), list(c(1, 1)), lapply)

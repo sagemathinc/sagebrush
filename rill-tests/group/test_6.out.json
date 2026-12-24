@@ -169,10 +169,10 @@
    "stdout": "mean 6.666667 \nmedian 6 \nmax 9 \nmin 5 \nlength 3 \nsd 2.081666 \nvar 4.333333 \nprod 270 \nIQR 2 \nmad 1.4826 \nNROW 3 \nsum 20 \n"
   },
   {
-   "id": "another-functions-name-refused",
+   "id": "another-own-function",
    "status": 0,
    "stderr": "",
-   "stdout": "  Group.1 x.1 x.2\n1       1   1   1\n"
+   "stdout": "  Group.1 x\n1       1 1\n"
   },
   {
    "id": "dot-and-names-on-the-left",
@@ -221,6 +221,108 @@
    "status": 0,
    "stderr": "",
    "stdout": "  Group.1 Group.2 Group.3   x\n1       2       a   FALSE   3\n2       1       b    TRUE   4\n3       2       b    TRUE 1-5\n"
+  },
+  {
+   "id": "own-functions-first-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NCOL 1 1 \nNROW 3 3 \nIQR 2 2 \nmad 1.4826 1.4826 \nsd 2.081666 2.081666 \nvar 4.333333 4.333333 \nprod 270 270 \nmax 9 9 \nmin 5 5 \nmean 6.666667 6.666667 \nmedian 6 6 \nlength 3 3 \nwhich.max 3 3 \nwhich.min 1 1 \nanyDuplicated 0 0 \nanyNA FALSE FALSE \nclass numeric numeric \nmode numeric numeric \ntypeof double double \nstorage.mode double double \nis.array FALSE FALSE \nis.call FALSE FALSE \nis.character FALSE FALSE \nis.data.frame FALSE FALSE \nis.double TRUE TRUE \nis.factor FALSE FALSE \nis.function FALSE FALSE \nis.integer FALSE FALSE \nis.list FALSE FALSE \nis.logical FALSE FALSE \nis.matrix FALSE FALSE \nis.null FALSE FALSE \nis.numeric TRUE TRUE \nis.object FALSE FALSE \nis.vector TRUE TRUE \nisFALSE FALSE FALSE \nisTRUE FALSE FALSE \nnlevels 0 0 \ndeparse c(5, 6, 9) c(5, 6, 9) \n"
+  },
+  {
+   "id": "global-functions-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "combn 20 20 \ndata 20 20 \ndemo 20 20 \ndev.off 20 20 \nexample 20 20 \nfind 20 20 \ngraphics.off 20 20 \nhelp 20 20 \nhelp.search 20 20 \nhelp.start 20 20 \nnclass.Sturges 20 20 \nread.csv 20 20 \nstack 20 20 \nunstack 20 20 \n? 20 20 \n"
+  },
+  {
+   "id": "fun-as-a-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  g x\n1 a 3\n2 b 4\n  g y\n1 a 2\n2 b 4\nobject 'nofun' of mode 'function' was not found \nobject 'nofun' of mode 'function' was not found \n[1] 2 4\n[1] 3 4\n[1] 2 4\n"
+  },
+  {
+   "id": "fun-is-a-global-FUN",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n'1' is not a function, character or symbol \n'1' is not a function, character or symbol \nobject 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "fun-missing-or-empty-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'NA' of mode 'function' was not found \nobject 'NA' of mode 'function' was not found \nobject 'NA' of mode 'function' was not found \ninvalid first argument \ninvalid first argument \n[1] 0\n"
+  },
+  {
+   "id": "flags-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\ndrop\nextra\nsimplify\n  g x\n1 1 8\nD \nX \nsimplify\ninvalid 'type' (character) of argument \n"
+  },
+  {
+   "id": "flags-of-other-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n[1] 2 4\n[1] 2 4\n[1] 2 4\n[1] 2 4\n[1] 2 4\ninvalid 'x' type in 'x && y' \ninvalid argument type \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n'length = 2' in coercion to 'logical(1)' \n'length = 2' in coercion to 'logical(1)' \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \ninvalid 'x' type in 'x && y' \ninvalid argument type \n"
+  },
+  {
+   "id": "drop-false-without-an-empty-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  Group.1 Group.2 x\n1       1       a 2\n2       2       a 3\n3       1       b 4\n4       2       b 1\n  Group.1 Group.2 x\n1       u       1 2\n2       v       1 4\n  Group.1 Group.2 x\n1       a       1 1\n2       b       1 3\n"
+  },
+  {
+   "id": "drop-false-with-an-empty-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2  x\n1       a       1  1\n2       b       1  3\n3       a       2  2\n4       b       2 NA\n"
+  },
+  {
+   "id": "drop-false-with-an-empty-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1  x\n1       a  1\n2       b  2\n3       c NA\n"
+  },
+  {
+   "id": "by-a-formula-in-a-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 2\n2 b 4\n'1' is not a function, character or symbol \nargument \"FUN\" is missing, with no default \n  g y\n1 1 3\nfun\nby\nextra\n  g y\n1 a 4\n2 b 5\n"
+  },
+  {
+   "id": "by-a-formula-flags-not-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n"
+  },
+  {
+   "id": "dot-and-repeated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "duplicated name 'g' in data frame using '.' \nduplicated name 'g' in data frame using '.' \n  g y\n1 1 3\n  y g\n1 1 1\n2 2 1\n  g y\n1 1 3\n"
+  },
+  {
+   "id": "dot-and-a-repeated-name-on-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y g log(g)\n1 1 1      0\n2 2 1      0\n"
+  },
+  {
+   "id": "long-terms-as-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[{     g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g }]\n[y]\n[abs({     g     g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g })]\n[y]\n[abs(g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g)]\n[y]\n[abs(g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g +      g + g + g + g + g)]\n[y]\n[c(\"a  b\", \"c\\nd\", \"    \")[g]]\n[y]\n"
+  },
+  {
+   "id": "fun-identity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.1 x.2\n1       1   5   6\n"
+  },
+  {
+   "id": "lapply-without-its-function",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : argument \"FUN\" is missing, with no default\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN -> match.fun\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/group/test_6.R",

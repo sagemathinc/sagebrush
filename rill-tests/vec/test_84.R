@@ -50,3 +50,20 @@ max(100000L, 1, character(0))
 max(logical(0), 100000L, character(0))
 max(numeric(0), TRUE, character(0))
 max(numeric(0), TRUE, FALSE, "0")
+#-- text-after-print
+options(scipen = 10, digits = 3); print(1)
+min(100000L, numeric(0), character(0), "15"); max(100000L, numeric(0), character(0)); max(character(0), pi); max("0", 1/3)
+options(scipen = 0, digits = 7); print("a")
+max(100000L, numeric(0), character(0)); max(character(0), pi)
+print(pi, digits = 3); max(character(0), pi)
+#-- text-after-a-table-list-and-matrix
+options(scipen = 3); data.frame(a = 1); cat(max(character(0), 1e5), "\n"); options(scipen = 0); list(1); cat(max(character(0), 1e5), "\n")
+options(scipen = 3); matrix(1:2); cat(max(character(0), 1e5), "\n"); options(scipen = 0); factor("a"); cat(max(character(0), 1e5), "\n")
+#-- text-the-same-under-both-options
+options(digits = 4); cat(max(character(0), 2.5), min("a", 100), "\n"); str(1.5); cat(max(character(0), 2.5), "\n")
+#-- text-after-options-refused
+options(digits = 3); cat(max(character(0), pi), "\n")
+#-- text-after-str
+str(1); cat(max(character(0), pi), "\n")
+#-- text-after-format
+x <- format(c(1.5, pi), digits = 3); cat(max(character(0), pi), "\n")

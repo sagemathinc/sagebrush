@@ -987,6 +987,8 @@ def _format(sess, call, args):
         if k is None or not 1 <= k <= 22:
             raise RError("invalid value %d for 'digits' argument" % (-_INT_MAX - 1 if k is None else k), call)
         digits = k
+        # (max() may write a number at these digits then: vec/test_84 text-after-format)
+        sess.printed_options.add((k, sess.options["scipen"]))
     nsmall = _from_string(_arg(args, "nsmall"), sess, call)
     if nsmall is MISSING:
         nsmall = 0

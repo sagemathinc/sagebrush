@@ -535,6 +535,8 @@ class Session:
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
+        # (the digits and scipen that may be the last value printed's, as pairs: summary._num_str)
+        self.printed_options = {(7, 0)}
         # (the condition handlers established, innermost first, as (conditions.Handler, the rest) or None, and the
         # restarts likewise; the last error's text, geterrmessage())
         self.handlers = self.restarts = None

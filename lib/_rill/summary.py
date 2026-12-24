@@ -588,12 +588,17 @@ def prod(sess, call, args):
 
 # ---------------------------------------------------------------- min and max
 
-def _num_str(x, vtype):
-    """A number as min and max compare it with strings: R's printed form, 7 significant digits (TRUE is "1")."""
+def _num_str(x, vtype, printed):
+    """A number as min and max compare it with strings: R's printed form (TRUE is "1"), under the digits and scipen of
+    the last value printed.  printed: the pairs these may be (Session.printed_options); refused where their texts
+    differ."""
     if vtype in ("logical", "integer"):
         return str(int(x))
     from . import fmt
-    return fmt.format_real([x])[0]
+    texts = {fmt.format_real([x], *pair)[0] for pair in printed}
+    if len(texts) > 1:
+        raise NotSupported("max() or min() of a number and a string after a change of options(digits =) or (scipen =)")
+    return texts.pop()
 
 
 def _extreme(sess, call, args, which):
@@ -618,6 +623,7 @@ def _extreme(sess, call, args, which):
         # (an integer is then written as a double if a double argument, empty or not, came before the character one:
         # max(100000L, numeric(0), character(0)) is "1e+05")
         text = double = False
+        printed = sess.printed_options
         for v in vs:
             got = _arg_extreme(v, which, na_rm, key)
             if got == "na":
@@ -628,9 +634,9 @@ def _extreme(sess, call, args, which):
                     cur = (cur[0], cur[1], "double")
             double = double or v.type == "double"
             if text:
-                cur, got = _as_text(cur), _as_text(got)
+                cur, got = _as_text(cur, printed), _as_text(got, printed)
             if got is not None:
-                cur = got if cur is None else _better(cur, got, which, key)
+                cur = got if cur is None else _better(cur, got, which, key, printed)
         if cur is None:
             if t == "character":
                 sess.warn("no non-missing arguments, returning NA", call)
@@ -639,7 +645,7 @@ def _extreme(sess, call, args, which):
             sess.warn("no non-missing arguments to %s; returning %s" % (which, "Inf" if inf > 0 else "-Inf"), call)
             return RVector("double", [inf])
         if t == "character":
-            return RVector("character", [cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2])])
+            return RVector("character", [cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2], printed)])
         return RVector(rtype, [float(cur[1]) if rtype == "double" else int(cur[1])])
 
 
@@ -672,11 +678,11 @@ def _arg_extreme(v, which, na_rm, key):
     return None if best is None else ("num", best, v.type)
 
 
-def _as_text(x):
-    return x if x is None or x[0] == "str" else ("str", _num_str(x[1], x[2]))
+def _as_text(x, printed):
+    return x if x is None or x[0] == "str" else ("str", _num_str(x[1], x[2], printed))
 
 
-def _better(cur, new, which, key):
+def _better(cur, new, which, key, printed):
     """The running result after one more argument's extreme: compared as numbers while both are numbers (NaN
     sticks), else as strings; the earlier one kept on a tie (max(-0, 0) is -0)."""
     if cur[0] == "num" and new[0] == "num":
@@ -688,8 +694,8 @@ def _better(cur, new, which, key):
         if not wins:
             return cur
         return new if new[2] == "double" or cur[2] != "double" else ("num", new[1], "double")
-    a = cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2])
-    b = new[1] if new[0] == "str" else _num_str(new[1], new[2])
+    a = cur[1] if cur[0] == "str" else _num_str(cur[1], cur[2], printed)
+    b = new[1] if new[0] == "str" else _num_str(new[1], new[2], printed)
     ka, kb = key(a), key(b)
     return ("str", b) if (kb < ka if which == "min" else kb > ka) else ("str", a)
 

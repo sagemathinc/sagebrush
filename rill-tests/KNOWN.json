@@ -1430,20 +1430,10 @@
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
-  "rill-tests/group/test_6.R#ag2-formula-drop-na": {
-   "class": "not-implemented",
-   "reason": "aggregate(drop =) other than TRUE (B)",
-   "sha256": "b64add866fe6f6cb3b03eb42645eef4f4b9101e6687a7fa59eecc5ae474c80c7"
-  },
   "rill-tests/group/test_6.R#ag2-by-name-na": {
    "class": "not-implemented",
    "reason": "aggregate() by a list with a name that is NA (B)",
    "sha256": "5b44b73bdc0b042c722e59cd70857a6ad83a01dcdaaae7bccac1606437b52591"
-  },
-  "rill-tests/group/test_6.R#another-functions-name-refused": {
-   "class": "not-implemented",
-   "reason": "aggregate(FUN = \"name\") where the program and R both have a function of that name (B)",
-   "sha256": "8de1e3bc02d2adc4cb009a1e321eeb969fd02d75f8a94595a0a2d5c278142348"
   },
   "rill-tests/group/test_6.R#formula-by-refused": {
    "class": "not-implemented",
@@ -1569,6 +1559,46 @@
    "class": "not-implemented",
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
+  },
+  "rill-tests/group/test_6.R#drop-false-with-an-empty-group": {
+   "class": "not-implemented",
+   "reason": "aggregate(drop = FALSE) where a combination of the grouping values has no row (B)",
+   "sha256": "3e567ff28f5dbc0ab06a1ada5532bb639b39bb10aad343cf256fb248c56a0c62"
+  },
+  "rill-tests/group/test_6.R#drop-false-with-an-empty-level": {
+   "class": "not-implemented",
+   "reason": "aggregate(drop = FALSE) where a combination of the grouping values has no row (B)",
+   "sha256": "3e567ff28f5dbc0ab06a1ada5532bb639b39bb10aad343cf256fb248c56a0c62"
+  },
+  "rill-tests/group/test_6.R#dot-and-a-repeated-name-on-the-left": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with `.` where a column named on the left is repeated (B)",
+   "sha256": "d06869dc3f6da6e8cdf34c4df36bb7422ecaa9077ff3cdc6c7f2aa7b7f1f42c0"
+  },
+  "rill-tests/group/test_6.R#fun-identity": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = identity) (B)",
+   "sha256": "7a4fe1aa831d865edff6e63b9abf0577ac61156f79acbd026115bdbe56111db6"
+  },
+  "rill-tests/group/test_6.R#lapply-without-its-function": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = lapply) without its other arguments (B)",
+   "sha256": "2e738a06d1e5acd939a09e0dd39a4f2d6f701a8aad429c44392e54e6c9b984f7"
+  },
+  "rill-tests/vec/test_84.R#text-after-options-refused": {
+   "class": "not-implemented",
+   "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/vec/test_84.R#text-after-str": {
+   "class": "not-implemented",
+   "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
+   "sha256": "23adf801f09372c80a7a6527bd759d9c851d0dd0127bf754463184c60b6d3613"
+  },
+  "rill-tests/vec/test_84.R#text-after-format": {
+   "class": "not-implemented",
+   "reason": "max() or min() of a number and a string after options(digits =), str() or format(digits =): R writes the number under the options of the last print (B)",
+   "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
   }
  },
  "format": 1
