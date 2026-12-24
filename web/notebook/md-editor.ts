@@ -9,10 +9,25 @@ import css from "../mdedit/editor.css" with { type: "text" };
 
 // (its colors are the notebook's, its headings as big as the shown cell's)
 const CELL_CSS = `
-.sbnb .cell .me { padding: 2px 10px; overflow: visible; --dim: var(--muted); --dim2: var(--muted); --line2: var(--line); }
+/* a cell's text laid out as it is shown (notebook.css .mdout), so that nothing moves as the cell is opened or closed */
+.sbnb .cell .me { padding: 0 10px; overflow: visible; --dim: var(--muted); --dim2: var(--muted); --line2: var(--line); }
+.sbnb .cell .me-c { min-height: 0; line-height: inherit; }
 .sbnb .cell .me-c :is(h1, h2, h3, h4, h5, h6) { margin: .6em 0 .3em; line-height: 1.25; } .sbnb .cell .me-c h1 { font-size: 1.7em; } .sbnb .cell .me-c h2 { font-size: 1.4em; } .sbnb .cell .me-c h3 { font-size: 1.2em; }
-.sbnb .cell .me-c > :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw), .sbnb .cell .me-c blockquote > :not(:last-child) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c .me-mb { margin: 1.3em 0; } .sbnb .cell .me-mb:not(.me-on) { line-height: 0; } .sbnb .cell .me-mb .me-atom { line-height: 1.5; } .sbnb .cell .me-c :is(.math.display, .katex-display) { margin: 0; }
-.sbnb .cell .me > .me-more { position: absolute; bottom: 2px; right: 4px; z-index: 1; border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-more, .sbnb .cell .me > .me-more[aria-expanded=true] { opacity: 1; }
+.sbnb .cell .me-c :is(h5, h6) { line-height: inherit; } .sbnb .cell .me-c h5 { font-size: .83em; margin: 1.67em 0; } .sbnb .cell .me-c h6 { font-size: .67em; margin: 2.33em 0; }
+.sbnb .cell .me-c :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c > :last-child { margin-bottom: .5em; }
+.sbnb .cell .me-c :is(ul, ol) { padding-left: 40px; } .sbnb .cell .me-c .me-li > p { margin: 0; } .sbnb .cell .me-c .me-loose > li { margin: 0; } .sbnb .cell .me-c .me-loose > li > .me-li > p, .sbnb .cell .me-c .me-loose > li > .me-li > p:last-child { margin: .5em 0; }
+.sbnb .cell .me-c li.me-task { list-style: inherit; } .sbnb .cell .me-c li.me-task > .me-li > p:first-child { text-indent: 23.9px; } .sbnb .cell .me-c .me-ck { left: 4px; top: 3px; margin: 3px 3px 3px 0; width: 13px; height: 13px; }
+.sbnb .cell .me-c li.me-done > .me-li > p:first-child { color: inherit; }
+.sbnb .cell .me-c :not(pre) > code { font: .92em ui-monospace, Menlo, monospace; background: var(--code); padding: 1px 5px; }
+.sbnb .cell .me-c blockquote { padding-left: 12px; }
+.sbnb .cell .me-c :is(th, td) { padding: 3px 9px; min-width: 0; } .sbnb .cell .me-c th { background: none; }
+.sbnb .cell .me-c .me-cb { position: relative; border: 0; border-radius: 6px; font-size: 13.5px; } .sbnb .cell .me-cb pre { padding: 8px 12px; } .sbnb .cell .me-cb.me-fold pre { max-height: none; } .sbnb .cell .me-cb.me-long { box-shadow: none; } .sbnb .cell .me-cb .me-foldb { display: none; }
+/* (a block of code's language and buttons lie over its corner, as the person is in it) */
+.sbnb .cell .me-cb .me-ch { position: absolute; top: 2px; right: 4px; z-index: 1; padding: 0 .3em; background: var(--code); border-radius: 5px; opacity: 0; } .sbnb .cell .me-cb .me-ch .me-sp { display: none; } .sbnb .cell .me-cb:is(:hover, :focus-within) .me-ch { opacity: 1; }
+.sbnb .cell .me-c .me-hr { height: 1px; margin: .5em 0; } .sbnb .cell .me-c .me-hr hr { top: 0; border-top: 1px solid var(--line); }
+.sbnb .cell .me-c .me-mb { margin: .6em 0; } .sbnb .cell .me-c .me-atom.me-m.me-d { padding: 0; } .sbnb .cell .me-mb:not(.me-on) { line-height: 0; } .sbnb .cell .me-mb .me-atom { line-height: 1.5; } .sbnb .cell .me-c .math.display { margin: 0; } .sbnb .cell .me-c .katex-display { margin: 1em 0; }
+/* (on the cell's lower edge, as its toolbar is on the upper: a cell of one line has room for both) */
+.sbnb .cell .me > .me-more { position: absolute; bottom: -9px; right: 10px; z-index: 1; border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-more, .sbnb .cell .me > .me-more[aria-expanded=true] { opacity: 1; }
 /* a board's note, laid out as the note shows its text (board.css), in the board's colors */
 .board-editing .me { padding: 0; overflow: visible; cursor: text; --fg: var(--board-editor-ink); --dim: var(--board-ink-faint); --dim2: var(--board-ink-soft); --line: var(--board-hairline); --line2: var(--board-border-strong); --accent: var(--board-accent); --code: var(--board-code-bg); --bg: var(--board-surface); }
 .board-editing .me-c { line-height: inherit; min-height: 1.45em; }
@@ -71,10 +86,13 @@ export interface Parts {
 export type Cell = ReturnType<typeof open>;
 
 export function open(o: Parts) {
-  if (!document.querySelector("style[data-me]")) {
+  // (the editor's own styles are the page's one copy; the cell's come after them, whichever place opened an editor first:
+  //  on the Agents page the message box may have)
+  for (const [k, text] of [["", css], ["cell", CELL_CSS]]) {
+    if (document.querySelector(`style[data-me="${k}"]`)) continue;
     const s = document.createElement("style");
-    s.dataset.me = "";
-    s.textContent = css + CELL_CSS;
+    s.dataset.me = k;
+    s.textContent = text;
     document.head.append(s);
   }
   const box = document.createElement("div");

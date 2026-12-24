@@ -38,10 +38,12 @@ export type Parts = {
 };
 
 export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: boolean): boolean; menu(at: HTMLElement, byKey: boolean): void } {
-  if (!document.querySelector("style[data-me]")) {
+  // (the editor's own styles once; this box's by themselves: a notebook's cell in the page has its own, md-editor.ts there)
+  for (const [k, text] of [["", css], ["box", PAGE_CSS]]) {
+    if (document.querySelector(`style[data-me="${k}"]`)) continue;
     const s = document.createElement("style");
-    s.dataset.me = "";
-    s.textContent = css + PAGE_CSS;
+    s.dataset.me = k;
+    s.textContent = text;
     document.head.append(s);
   }
   let setting = false;
