@@ -283,6 +283,61 @@ row("dia corners", lambda: (lambda a: (a @ np.ones(3), a.T @ np.ones(2), a.tocsr
 row("fraction stack", lambda: s.vstack([s.coo_array(([.6, .6], ([0, 0], [0, 0])), shape=(1, 1)), s.coo_array([[1.]])], dtype=int))
 row("dense order", lambda: (np.array([[1], [2]]) - P, P - np.array([1, 2, 3]), P + np.array([[1, 2, 3]]), s.dok_array([[1, 0]]) + np.array([[1, 2]])))
 
+# Reductions with out=, a cancelling mean, and the width of the accumulator.
+big = 2**53 - 2
+for c in ("array", "matrix"):
+    for f in formats:
+        F = getattr(s, f + "_" + c)
+        row("cancelling mean %s_%s" % (f, c), lambda: tuple(F([[big, 3, -big]]).mean(axis=k) for k in (None, 0, 1))
+            + (F([[big, 3, -big]]).mean(dtype=int),))
+        for name in "sum", "mean":
+            for axis in None, 0, 1:
+                for shape in ((), (1,), (2,), (1, 1), (1, 2)) + ((2, 1),) * (axis != 0):
+                    def reduce():
+                        o = np.zeros(shape, dtype=int)
+                        y = getattr(F([[1., 3.], [2., 6.]]), name)(axis=axis, out=o)
+                        return y, o, y is o
+                    row("%s into %s %s_%s axis=%s" % (name, shape, f, c, axis), reduce)
+        for shape in (1,), (1, 1):
+            row("int8 sum into float %s %s_%s" % (shape, f, c),
+                lambda: F([[100, 100]]).sum(axis=1, dtype="int8", out=np.zeros(shape)))
+        for dtype in "complex64", "float32", "int8":
+            for divisor in 3., 1e-50, 0.:
+                row("%s_%s %s / sparse %s" % (f, c, dtype, divisor), lambda: F([[1]], dtype=dtype) / F([[divisor]]))
+        for name, value in (("wide", np.array([3, 300], dtype="int32")), ("complex", np.array([2j])), ("300", 300),
+                            ("0-d", np.array(300)), ("2-d", np.array([[1, 2], [3, 4]])), ("nan", np.array([np.nan]))):
+            def diagonal():
+                a = F([[1, 0], [0, 2]], dtype="int8")
+                try:
+                    a.setdiag(value)
+                except Exception as e:
+                    return type(e).__name__, str(a.toarray().tolist())
+                return a
+            row("setdiag %s %s_%s" % (name, f, c), diagonal)
+        for axes in None, (1, 0), (0, 1), (3, 0), (0, -2), (0, 0), (0,), 5:
+            row("transpose %s %s_%s" % (axes, f, c), lambda: np.transpose(F([[1, 2]]), axes))
+        m = s.csr_matrix([[2, 7]]).todense()
+        for name, op in (("a + m", lambda a: a + m), ("m + a", lambda a: m + a), ("a - m", lambda a: a - m), ("m - a", lambda a: m - a)):
+            row("%s %s_%s" % (name, f, c), lambda: op(F([[1, 2]])))
+for name, op in (("<", lambda a, b: a < b), ("<=", lambda a, b: a <= b), (">", lambda a, b: a > b), (">=", lambda a, b: a >= b)):
+    for z in complex(1, nan), complex(nan, 1), 2 + 1j, 2 - 1j, inf * 1j:
+        row("complex %r %s dense" % (z, name), lambda: op(R([[z]]), np.array([[2.]])))
+z = bsr(np.ones((2, 2))) - bsr(np.ones((2, 2)))
+for name, op in (("+", lambda a, b: a + b), ("-", lambda a, b: a - b), ("*", lambda a, b: a.multiply(b))):
+    row("empty bsr " + name, lambda: op(z, z))
+    row("empty bsr %s bsr" % name, lambda: op(z, bsr(np.ones((2, 2)))))
+
+# LinearOperator: boolean counts, 0-d operands, and the precision of scaled adjoints.
+v = np.ones(2, dtype=bool)
+B = linalg.aslinearoperator(R(np.ones((2, 2), dtype=bool)))
+row("boolean operator", lambda: (B @ v, B.rdot(v), B.T @ v, B.H @ v, (B / 2) @ v, (B / 2).T @ v, (B / 2).H @ v, (B + B).T @ v, (B @ B).T @ v))
+for dtype in "float32", "complex64", "int8", "float64":
+    A = linalg.aslinearoperator(R([[3, 1], [0, 2]], dtype=dtype))
+    x = np.ones(2, dtype=dtype)
+    row("scaled operator " + dtype, lambda: ((A / 2) @ x, (A / 2).T @ x, (A / 2).H @ x, (2 * A).H @ x, (A * 2j).H @ x, ((A / 2) / 4).H @ x))
+    row("0-d divisor " + dtype, lambda: ((A / np.array(2)) @ x, (A / np.array(2)).H @ x))
+    row("0-d dot " + dtype, lambda: A.dot(np.array(2)))
+    row("0-d rdot " + dtype, lambda: A.rdot(np.array(2)))
 
 # Larger operands, canonical or not, against sums of digests.
 def big(cls, dtype, seed, raw):

@@ -152,5 +152,5 @@ test("scipy.sparse.csgraph loads at its first use: by attribute, import and star
     "try: s.nothing",
     "except AttributeError as e: print(str(e)[:48])",
   ].join("\n")], { encoding: "utf8" });
-  assert.deepEqual(out.trim().split("\n"), ["False True True True", "1 True True", "True True", "Module 'scipy.sparse' has no attribute 'nothing'"]);
+  assert.deepEqual(out.trim().split("\n"), ["False True True True", "1 True True", "True True", "module 'scipy.sparse' has no attribute 'nothing'"]);
 });

@@ -22,7 +22,7 @@ def __getattr__(name):
     if name == "csgraph":
         __import__("scipy.sparse.csgraph")
         return globals()[name]
-    raise _missing("Module 'scipy.sparse' has no attribute %r" % name, name, __name__)
+    raise _missing("module 'scipy.sparse' has no attribute %r" % name, name, __name__)
 
 
 def __dir__():

@@ -61,6 +61,20 @@ const mutants: [string, string][] = [
   ["index dtype", "A._width = lambda t: 0"],
   ["dia product", "A._Sparse._dia_triples = A._Sparse._triples"],
   ["numpy csr_array", "np.transpose = lambda a: np.asarray(a).T"],
+  ["cancelling mean csr_array", "A._Sparse.mean = lambda a, axis=None, dtype=None: a.astype(float)._scale(1 / 3).sum(axis=axis)"],
+  ["complex (1+nanj) < dense", "A._Sparse.__lt__ = lambda a, b: ~(a.toarray() >= b)"],
+  ["complex (1+nanj) <= dense", "A._Sparse.__le__ = lambda a, b: ~(a.toarray() > b)"],
+  ["setdiag wide lil_array", "old = A._Sparse.__setitem__; A._Sparse.__setitem__ = lambda a, k, v: old(a, k, v.item())"],
+  ["setdiag 300 lil_array", "old = A._Sparse.__setitem__; A._Sparse.__setitem__ = lambda a, k, v: old(a, k, v.astype('int8'))"],
+  ["int8 sum into float (1,) csr_array", "old = A._Sparse.sum; A._Sparse.sum = lambda a, axis=None, dtype=None, out=None: old(a, axis=axis, out=out)"],
+  ["mean into (2,) csr_array axis=1", "old = A._Sparse.mean; A._Sparse.mean = lambda a, axis=None, out=None: (old(a, axis=axis, out=out), out)[1]"],
+  ["csr_array complex64 / sparse 1e-50", "old = A._Sparse.__truediv__; A._Sparse.__truediv__ = lambda a, b: old(a.astype('complex128'), b)"],
+  ["transpose (3, 0) coo_array", "old = A._Sparse.transpose; A._Sparse.transpose = lambda a, axes=None: old(a)"],
+  ["a + m dok_array", "old = A._Sparse.__add__; A._Dictionary.__add__ = lambda a, b: np.asarray(old(a, b))"],
+  ["boolean operator", "O.LinearOperator.rdot = lambda op, x: (op.T @ x) > 0"],
+  ["scaled operator float32", "O._ScaledLinearOperator._rmatvec = lambda op, x: op.args[0].rmatvec(x) * np.float64(op.args[1])"],
+  ["0-d divisor int8", "O._is_scalar = np.isscalar"],
+  ["0-d dot int8", "O.LinearOperator.dot = lambda op, x: op @ x"],
 ];
 
 test("undoing a fix changes its row", async () => {
@@ -91,19 +105,17 @@ test("np.shape, np.ndim and np.transpose ask foreign objects, and answer scalars
   const got = run("-c", `
 import numpy as np
 class Frame:
-    # (as a pandas DataFrame's: no axes)
+    # (NumPy always passes axes)
     shape, ndim = (2, 3), 2
     def transpose(self, *args):
-        if args:
-            raise NotImplementedError("axes")
-        return "transposed"
+        return args
 class Odd:
     transpose = None
-print(np.transpose(Frame()), np.transpose(Frame(), None), np.shape(Frame()), np.ndim(Frame()), np.transpose(Odd()).shape)
+print(np.transpose(Frame()), np.transpose(Frame(), (1, 0)), np.shape(Frame()), np.ndim(Frame()), np.transpose(Odd()).shape)
 print([(np.shape(x), np.ndim(x)) for x in (3, 2.5, 1j, True, None, "ab", [[1, 2]], (1, 2), range(3), np.float64(1), np.ones((2, 1)))])
 print(np.transpose([[1, 2]]).tolist(), np.transpose(np.ones((2, 3)), (1, 0)).shape)
 `);
-  assert.equal(got, "transposed transposed (2, 3) 2 ()\n"
+  assert.equal(got, "(None,) ((1, 0),) (2, 3) 2 ()\n"
     + "[((), 0), ((), 0), ((), 0), ((), 0), ((), 0), ((), 0), ((1, 2), 2), ((2,), 1), ((3,), 1), ((), 0), ((2, 1), 2)]\n"
     + "[[1], [2]] (3, 2)\n");
 });

@@ -1257,6 +1257,817 @@ dok backwards (coo_array float64 (2, 3) 3 [[0.0, 3.0, 0.0], [2.0, 0.0, 1.0]] [[1
 dia corners (ndarray float64 (2,) [13.0, 6.0], ndarray float64 (3,) [5.0, 5.0, 9.0], csr_array int64 (2, 3) 4 [[4, 0, 9], [1, 5, 0]] [[0, 2, 4], [0, 2, 0, 1]])
 fraction stack coo_array int64 (2, 1) 3 [[0], [1]] [[0, 0, 1], [0, 0, 0]]
 dense order (ndarray int64 (2, 3) [[0, 1, -1], [2, -1, 2]], ndarray int64 (2, 3) [[0, -2, -1], [-1, 1, -3]], ndarray int64 (2, 3) [[2, 2, 5], [1, 5, 3]], ndarray int64 (1, 2) [[2, 2]])
+cancelling mean csr_array (float64 float64 () 1.0, ndarray float64 (3,) [9007199254740990.0, 3.0, -9007199254740990.0], ndarray float64 (1,) [1.0], int64 int64 () 1)
+sum into () csr_array axis=None (ndarray int64 () 12, ndarray int64 () 12, bool True)
+sum into (1,) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (2,) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (1, 1) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (1, 2) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (2, 1) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into () csr_array axis=0 ValueError: out dimensions do not match shape
+sum into (1,) csr_array axis=0 ValueError: out dimensions do not match shape
+sum into (2,) csr_array axis=0 (ndarray int64 (2,) [3, 9], ndarray int64 (2,) [3, 9], bool True)
+sum into (1, 1) csr_array axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) csr_array axis=0 ValueError: out dimensions do not match shape
+sum into () csr_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 1
+sum into (1,) csr_array axis=1 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (2,) csr_array axis=1 (ndarray int64 (2,) [4, 8], ndarray int64 (2,) [4, 8], bool True)
+sum into (1, 1) csr_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into (1, 2) csr_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into (2, 1) csr_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+mean into () csr_array axis=None (ndarray float64 () 3.0, ndarray int64 () 3, bool False)
+mean into (1,) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (2,) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (1, 1) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (1, 2) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (2, 1) csr_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into () csr_array axis=0 ValueError: out dimensions do not match shape
+mean into (1,) csr_array axis=0 ValueError: out dimensions do not match shape
+mean into (2,) csr_array axis=0 (ndarray float64 (2,) [1.0, 4.0], ndarray int64 (2,) [1, 4], bool False)
+mean into (1, 1) csr_array axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) csr_array axis=0 ValueError: out dimensions do not match shape
+mean into () csr_array axis=1 ValueError: out dimensions do not match shape
+mean into (1,) csr_array axis=1 ValueError: out dimensions do not match shape
+mean into (2,) csr_array axis=1 (ndarray float64 (2,) [2.0, 4.0], ndarray int64 (2,) [2, 4], bool False)
+mean into (1, 1) csr_array axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) csr_array axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) csr_array axis=1 ValueError: out dimensions do not match shape
+int8 sum into float (1,) csr_array ndarray float64 (1,) [-56.0]
+int8 sum into float (1, 1) csr_array ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+csr_array complex64 / sparse 3.0 ndarray complex64 (1, 1) [[(0.3333333432674408+0j)]]
+csr_array complex64 / sparse 1e-50 ndarray complex64 (1, 1) [[(inf+0j)]]
+csr_array complex64 / sparse 0.0 ndarray complex64 (1, 1) [[(nan+nanj)]]
+csr_array float32 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+csr_array float32 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+csr_array float32 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+csr_array int8 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+csr_array int8 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+csr_array int8 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+setdiag wide csr_array csr_array int8 (2, 2) 2 [[3, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag complex csr_array csr_array int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+setdiag 300 csr_array csr_array int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 0-d csr_array csr_array int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 2-d csr_array (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan csr_array csr_array int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+transpose None csr_array csc_array int64 (2, 1) 2 [[1], [2]] [[0, 2], [0, 1]]
+transpose (1, 0) csr_array csc_array int64 (2, 1) 2 [[1], [2]] [[0, 2], [0, 1]]
+transpose (0, 1) csr_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) csr_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) csr_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) csr_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) csr_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 csr_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m csr_array ndarray int64 (1, 2) [[3, 9]]
+m + a csr_array ndarray int64 (1, 2) [[3, 9]]
+a - m csr_array ndarray int64 (1, 2) [[-1, -5]]
+m - a csr_array ndarray int64 (1, 2) [[1, 5]]
+cancelling mean csc_array (float64 float64 () 1.0, ndarray float64 (3,) [9007199254740990.0, 3.0, -9007199254740990.0], ndarray float64 (1,) [1.0], int64 int64 () 1)
+sum into () csc_array axis=None (ndarray int64 () 12, ndarray int64 () 12, bool True)
+sum into (1,) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (2,) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (1, 1) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (1, 2) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (2, 1) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into () csc_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 1
+sum into (1,) csc_array axis=0 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (2,) csc_array axis=0 (ndarray int64 (2,) [3, 9], ndarray int64 (2,) [3, 9], bool True)
+sum into (1, 1) csc_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into (1, 2) csc_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into () csc_array axis=1 ValueError: out dimensions do not match shape
+sum into (1,) csc_array axis=1 ValueError: out dimensions do not match shape
+sum into (2,) csc_array axis=1 (ndarray int64 (2,) [4, 8], ndarray int64 (2,) [4, 8], bool True)
+sum into (1, 1) csc_array axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) csc_array axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) csc_array axis=1 ValueError: out dimensions do not match shape
+mean into () csc_array axis=None (ndarray float64 () 3.0, ndarray int64 () 3, bool False)
+mean into (1,) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (2,) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (1, 1) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (1, 2) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (2, 1) csc_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into () csc_array axis=0 ValueError: out dimensions do not match shape
+mean into (1,) csc_array axis=0 ValueError: out dimensions do not match shape
+mean into (2,) csc_array axis=0 (ndarray float64 (2,) [1.0, 4.0], ndarray int64 (2,) [1, 4], bool False)
+mean into (1, 1) csc_array axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) csc_array axis=0 ValueError: out dimensions do not match shape
+mean into () csc_array axis=1 ValueError: out dimensions do not match shape
+mean into (1,) csc_array axis=1 ValueError: out dimensions do not match shape
+mean into (2,) csc_array axis=1 (ndarray float64 (2,) [2.0, 4.0], ndarray int64 (2,) [2, 4], bool False)
+mean into (1, 1) csc_array axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) csc_array axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) csc_array axis=1 ValueError: out dimensions do not match shape
+int8 sum into float (1,) csc_array ndarray int8 (1,) [-56]
+int8 sum into float (1, 1) csc_array ValueError: out dimensions do not match shape
+csc_array complex64 / sparse 3.0 ndarray complex64 (1, 1) [[(0.3333333432674408+0j)]]
+csc_array complex64 / sparse 1e-50 ndarray complex64 (1, 1) [[(inf+0j)]]
+csc_array complex64 / sparse 0.0 ndarray complex64 (1, 1) [[(nan+nanj)]]
+csc_array float32 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+csc_array float32 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+csc_array float32 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+csc_array int8 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+csc_array int8 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+csc_array int8 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+setdiag wide csc_array csc_array int8 (2, 2) 2 [[3, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag complex csc_array csc_array int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+setdiag 300 csc_array csc_array int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 0-d csc_array csc_array int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 2-d csc_array (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan csc_array csc_array int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+transpose None csc_array csr_array int64 (2, 1) 2 [[1], [2]] [[0, 1, 2], [0, 0]]
+transpose (1, 0) csc_array csr_array int64 (2, 1) 2 [[1], [2]] [[0, 1, 2], [0, 0]]
+transpose (0, 1) csc_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) csc_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) csc_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) csc_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) csc_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 csc_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m csc_array ndarray int64 (1, 2) [[3, 9]]
+m + a csc_array ndarray int64 (1, 2) [[3, 9]]
+a - m csc_array ndarray int64 (1, 2) [[-1, -5]]
+m - a csc_array ndarray int64 (1, 2) [[1, 5]]
+cancelling mean coo_array (float64 float64 () 1.0, ndarray float64 (3,) [9007199254740990.0, 3.0, -9007199254740990.0], ndarray float64 (1,) [1.0], int64 int64 () 1)
+sum into () coo_array axis=None (ndarray int64 () 12, ndarray int64 () 12, bool True)
+sum into (1,) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (2,) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (1, 1) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (1, 2) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (2, 1) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into () coo_array axis=0 ValueError: out dimensions do not match shape
+sum into (1,) coo_array axis=0 ValueError: out dimensions do not match shape
+sum into (2,) coo_array axis=0 (ndarray int64 (2,) [3, 9], ndarray int64 (2,) [3, 9], bool True)
+sum into (1, 1) coo_array axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) coo_array axis=0 ValueError: out dimensions do not match shape
+sum into () coo_array axis=1 ValueError: out dimensions do not match shape
+sum into (1,) coo_array axis=1 ValueError: out dimensions do not match shape
+sum into (2,) coo_array axis=1 (ndarray int64 (2,) [4, 8], ndarray int64 (2,) [4, 8], bool True)
+sum into (1, 1) coo_array axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) coo_array axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) coo_array axis=1 ValueError: out dimensions do not match shape
+mean into () coo_array axis=None (ndarray float64 () 3.0, ndarray int64 () 3, bool False)
+mean into (1,) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (2,) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (1, 1) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (1, 2) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (2, 1) coo_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into () coo_array axis=0 ValueError: out dimensions do not match shape
+mean into (1,) coo_array axis=0 ValueError: out dimensions do not match shape
+mean into (2,) coo_array axis=0 (ndarray float64 (2,) [1.0, 4.0], ndarray int64 (2,) [1, 4], bool False)
+mean into (1, 1) coo_array axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) coo_array axis=0 ValueError: out dimensions do not match shape
+mean into () coo_array axis=1 ValueError: out dimensions do not match shape
+mean into (1,) coo_array axis=1 ValueError: out dimensions do not match shape
+mean into (2,) coo_array axis=1 (ndarray float64 (2,) [2.0, 4.0], ndarray int64 (2,) [2, 4], bool False)
+mean into (1, 1) coo_array axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) coo_array axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) coo_array axis=1 ValueError: out dimensions do not match shape
+int8 sum into float (1,) coo_array ndarray int8 (1,) [-56]
+int8 sum into float (1, 1) coo_array ValueError: out dimensions do not match shape
+coo_array complex64 / sparse 3.0 ndarray complex64 (1, 1) [[(0.3333333432674408+0j)]]
+coo_array complex64 / sparse 1e-50 ndarray complex64 (1, 1) [[(inf+0j)]]
+coo_array complex64 / sparse 0.0 ndarray complex64 (1, 1) [[(nan+nanj)]]
+coo_array float32 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+coo_array float32 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+coo_array float32 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+coo_array int8 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+coo_array int8 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+coo_array int8 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+setdiag wide coo_array coo_array int32 (2, 2) 2 [[3, 0], [0, 300]] [[0, 1], [0, 1]]
+setdiag complex coo_array coo_array complex128 (2, 2) 2 [[2j, 0j], [0j, (2+0j)]] [[1, 0], [1, 0]]
+setdiag 300 coo_array coo_array int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1], [0, 1]]
+setdiag 0-d coo_array coo_array int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1], [0, 1]]
+setdiag 2-d coo_array (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan coo_array coo_array float64 (2, 2) 2 [[nan, 0.0], [0.0, 2.0]] [[1, 0], [1, 0]]
+transpose None coo_array coo_array int64 (2, 1) 2 [[1], [2]] [[0, 1], [0, 0]]
+transpose (1, 0) coo_array coo_array int64 (2, 1) 2 [[1], [2]] [[0, 1], [0, 0]]
+transpose (0, 1) coo_array coo_array int64 (1, 2) 2 [[1, 2]] [[0, 0], [0, 1]]
+transpose (3, 0) coo_array IndexError: tuple index out of range
+transpose (0, -2) coo_array coo_array int64 (1, 1) 2 [[3]] [[0, 0], [0, 0]]
+transpose (0, 0) coo_array ValueError: repeated axis in transpose
+transpose (0,) coo_array ValueError: axes don't match matrix dimensions
+transpose 5 coo_array ValueError: axes don't match matrix dimensions
+a + m coo_array ndarray int64 (1, 2) [[3, 9]]
+m + a coo_array ndarray int64 (1, 2) [[3, 9]]
+a - m coo_array ndarray int64 (1, 2) [[-1, -5]]
+m - a coo_array ndarray int64 (1, 2) [[1, 5]]
+cancelling mean lil_array (float64 float64 () 1.0, ndarray float64 (3,) [9007199254740990.0, 3.0, -9007199254740990.0], ndarray float64 (1,) [1.0], int64 int64 () 1)
+sum into () lil_array axis=None (ndarray int64 () 12, ndarray int64 () 12, bool True)
+sum into (1,) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (2,) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (1, 1) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (1, 2) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (2, 1) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into () lil_array axis=0 ValueError: out dimensions do not match shape
+sum into (1,) lil_array axis=0 ValueError: out dimensions do not match shape
+sum into (2,) lil_array axis=0 (ndarray int64 (2,) [3, 9], ndarray int64 (2,) [3, 9], bool True)
+sum into (1, 1) lil_array axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) lil_array axis=0 ValueError: out dimensions do not match shape
+sum into () lil_array axis=1 ValueError: out dimensions do not match shape
+sum into (1,) lil_array axis=1 ValueError: out dimensions do not match shape
+sum into (2,) lil_array axis=1 (ndarray int64 (2,) [4, 8], ndarray int64 (2,) [4, 8], bool True)
+sum into (1, 1) lil_array axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) lil_array axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) lil_array axis=1 ValueError: out dimensions do not match shape
+mean into () lil_array axis=None (ndarray float64 () 3.0, ndarray int64 () 3, bool False)
+mean into (1,) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (2,) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (1, 1) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (1, 2) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (2, 1) lil_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into () lil_array axis=0 ValueError: out dimensions do not match shape
+mean into (1,) lil_array axis=0 ValueError: out dimensions do not match shape
+mean into (2,) lil_array axis=0 (ndarray float64 (2,) [1.0, 4.0], ndarray int64 (2,) [1, 4], bool False)
+mean into (1, 1) lil_array axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) lil_array axis=0 ValueError: out dimensions do not match shape
+mean into () lil_array axis=1 ValueError: out dimensions do not match shape
+mean into (1,) lil_array axis=1 ValueError: out dimensions do not match shape
+mean into (2,) lil_array axis=1 (ndarray float64 (2,) [2.0, 4.0], ndarray int64 (2,) [2, 4], bool False)
+mean into (1, 1) lil_array axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) lil_array axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) lil_array axis=1 ValueError: out dimensions do not match shape
+int8 sum into float (1,) lil_array ndarray int8 (1,) [-56]
+int8 sum into float (1, 1) lil_array ValueError: out dimensions do not match shape
+lil_array complex64 / sparse 3.0 ndarray complex64 (1, 1) [[(0.3333333432674408+0j)]]
+lil_array complex64 / sparse 1e-50 ndarray complex64 (1, 1) [[(inf+0j)]]
+lil_array complex64 / sparse 0.0 ndarray complex64 (1, 1) [[(nan+nanj)]]
+lil_array float32 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+lil_array float32 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+lil_array float32 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+lil_array int8 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+lil_array int8 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+lil_array int8 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+setdiag wide lil_array lil_array int8 (2, 2) 2 [[3, 0], [0, 44]] [[0], [1]]
+setdiag complex lil_array lil_array int8 (2, 2) 1 [[0, 0], [0, 2]] [[], [1]]
+setdiag 300 lil_array (str OverflowError, str [[1, 0], [0, 2]])
+setdiag 0-d lil_array (str OverflowError, str [[1, 0], [0, 2]])
+setdiag 2-d lil_array (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan lil_array lil_array int8 (2, 2) 1 [[0, 0], [0, 2]] [[], [1]]
+transpose None lil_array lil_array int64 (2, 1) 2 [[1], [2]] [[0], [0]]
+transpose (1, 0) lil_array lil_array int64 (2, 1) 2 [[1], [2]] [[0], [0]]
+transpose (0, 1) lil_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) lil_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) lil_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) lil_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) lil_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 lil_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m lil_array ndarray int64 (1, 2) [[3, 9]]
+m + a lil_array ndarray int64 (1, 2) [[3, 9]]
+a - m lil_array ndarray int64 (1, 2) [[-1, -5]]
+m - a lil_array ndarray int64 (1, 2) [[1, 5]]
+cancelling mean dok_array (float64 float64 () 1.0, ndarray float64 (3,) [9007199254740990.0, 3.0, -9007199254740990.0], ndarray float64 (1,) [1.0], int64 int64 () 1)
+sum into () dok_array axis=None (ndarray int64 () 12, ndarray int64 () 12, bool True)
+sum into (1,) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (2,) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (1, 1) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (1, 2) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (2, 1) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into () dok_array axis=0 ValueError: out dimensions do not match shape
+sum into (1,) dok_array axis=0 ValueError: out dimensions do not match shape
+sum into (2,) dok_array axis=0 (ndarray int64 (2,) [3, 9], ndarray int64 (2,) [3, 9], bool True)
+sum into (1, 1) dok_array axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) dok_array axis=0 ValueError: out dimensions do not match shape
+sum into () dok_array axis=1 ValueError: out dimensions do not match shape
+sum into (1,) dok_array axis=1 ValueError: out dimensions do not match shape
+sum into (2,) dok_array axis=1 (ndarray int64 (2,) [4, 8], ndarray int64 (2,) [4, 8], bool True)
+sum into (1, 1) dok_array axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) dok_array axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) dok_array axis=1 ValueError: out dimensions do not match shape
+mean into () dok_array axis=None (ndarray float64 () 3.0, ndarray int64 () 3, bool False)
+mean into (1,) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (2,) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (1, 1) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (1, 2) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (2, 1) dok_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into () dok_array axis=0 ValueError: out dimensions do not match shape
+mean into (1,) dok_array axis=0 ValueError: out dimensions do not match shape
+mean into (2,) dok_array axis=0 (ndarray float64 (2,) [1.0, 4.0], ndarray int64 (2,) [1, 4], bool False)
+mean into (1, 1) dok_array axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) dok_array axis=0 ValueError: out dimensions do not match shape
+mean into () dok_array axis=1 ValueError: out dimensions do not match shape
+mean into (1,) dok_array axis=1 ValueError: out dimensions do not match shape
+mean into (2,) dok_array axis=1 (ndarray float64 (2,) [2.0, 4.0], ndarray int64 (2,) [2, 4], bool False)
+mean into (1, 1) dok_array axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) dok_array axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) dok_array axis=1 ValueError: out dimensions do not match shape
+int8 sum into float (1,) dok_array ndarray int8 (1,) [-56]
+int8 sum into float (1, 1) dok_array ValueError: out dimensions do not match shape
+dok_array complex64 / sparse 3.0 ndarray complex64 (1, 1) [[(0.3333333432674408+0j)]]
+dok_array complex64 / sparse 1e-50 ndarray complex64 (1, 1) [[(inf+0j)]]
+dok_array complex64 / sparse 0.0 ndarray complex64 (1, 1) [[(nan+nanj)]]
+dok_array float32 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+dok_array float32 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+dok_array float32 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+dok_array int8 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+dok_array int8 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+dok_array int8 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+setdiag wide dok_array dok_array int8 (2, 2) 2 [[3, 0], [0, 44]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+setdiag complex dok_array dok_array int8 (2, 2) 1 [[0, 0], [0, 2]] [(np.int32(1), np.int32(1))]
+setdiag 300 dok_array dok_array int8 (2, 2) 2 [[44, 0], [0, 44]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+setdiag 0-d dok_array dok_array int8 (2, 2) 2 [[44, 0], [0, 44]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+setdiag 2-d dok_array (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan dok_array dok_array int8 (2, 2) 1 [[0, 0], [0, 2]] [(np.int32(1), np.int32(1))]
+transpose None dok_array dok_array int64 (2, 1) 2 [[1], [2]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+transpose (1, 0) dok_array dok_array int64 (2, 1) 2 [[1], [2]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+transpose (0, 1) dok_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) dok_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) dok_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) dok_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) dok_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 dok_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m dok_array matrix int64 (1, 2) [[3, 9]]
+m + a dok_array matrix int64 (1, 2) [[3, 9]]
+a - m dok_array ndarray int64 (1, 2) [[-1, -5]]
+m - a dok_array ndarray int64 (1, 2) [[1, 5]]
+cancelling mean dia_array (float64 float64 () 1.0, ndarray float64 (3,) [9007199254740990.0, 3.0, -9007199254740990.0], ndarray float64 (1,) [1.0], int64 int64 () 1)
+sum into () dia_array axis=None (ndarray int64 () 12, ndarray int64 () 12, bool True)
+sum into (1,) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (2,) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+sum into (1, 1) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (1, 2) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into (2, 1) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+sum into () dia_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 1
+sum into (1,) dia_array axis=0 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (2,) dia_array axis=0 (ndarray int64 (2,) [3, 9], ndarray int64 (2,) [3, 9], bool True)
+sum into (1, 1) dia_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into (1, 2) dia_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into () dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 1
+sum into (1,) dia_array axis=1 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (2,) dia_array axis=1 (ndarray int64 (2,) [4, 8], ndarray int64 (2,) [4, 8], bool True)
+sum into (1, 1) dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into (1, 2) dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+sum into (2, 1) dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+mean into () dia_array axis=None (ndarray int64 () 3, ndarray int64 () 3, bool True)
+mean into (1,) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (2,) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 0
+mean into (1, 1) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (1, 2) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into (2, 1) dia_array axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 0
+mean into () dia_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 1
+mean into (1,) dia_array axis=0 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+mean into (2,) dia_array axis=0 (ndarray int64 (2,) [1, 4], ndarray int64 (2,) [1, 4], bool True)
+mean into (1, 1) dia_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+mean into (1, 2) dia_array axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+mean into () dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 1
+mean into (1,) dia_array axis=1 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+mean into (2,) dia_array axis=1 (ndarray int64 (2,) [2, 4], ndarray int64 (2,) [2, 4], bool True)
+mean into (1, 1) dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+mean into (1, 2) dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+mean into (2, 1) dia_array axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+int8 sum into float (1,) dia_array ndarray float64 (1,) [-56.0]
+int8 sum into float (1, 1) dia_array ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 2 but expected 1
+dia_array complex64 / sparse 3.0 ndarray complex64 (1, 1) [[(0.3333333432674408+0j)]]
+dia_array complex64 / sparse 1e-50 ndarray complex64 (1, 1) [[(inf+0j)]]
+dia_array complex64 / sparse 0.0 ndarray complex64 (1, 1) [[(nan+nanj)]]
+dia_array float32 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+dia_array float32 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+dia_array float32 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+dia_array int8 / sparse 3.0 ndarray float64 (1, 1) [[0.3333333333333333]]
+dia_array int8 / sparse 1e-50 ndarray float64 (1, 1) [[1e+50]]
+dia_array int8 / sparse 0.0 ndarray float64 (1, 1) [[inf]]
+setdiag wide dia_array dia_array int8 (2, 2) 2 [[3, 0], [0, 44]] [0]
+setdiag complex dia_array dia_array int8 (2, 2) 2 [[0, 0], [0, 2]] [0]
+setdiag 300 dia_array dia_array int8 (2, 2) 2 [[44, 0], [0, 44]] [0]
+setdiag 0-d dia_array dia_array int8 (2, 2) 2 [[44, 0], [0, 44]] [0]
+setdiag 2-d dia_array (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan dia_array dia_array int8 (2, 2) 2 [[0, 0], [0, 2]] [0]
+transpose None dia_array dia_array int64 (2, 1) 2 [[1], [2]] [0, -1]
+transpose (1, 0) dia_array dia_array int64 (2, 1) 2 [[1], [2]] [0, -1]
+transpose (0, 1) dia_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) dia_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) dia_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) dia_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) dia_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 dia_array ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m dia_array ndarray int64 (1, 2) [[3, 9]]
+m + a dia_array ndarray int64 (1, 2) [[3, 9]]
+a - m dia_array ndarray int64 (1, 2) [[-1, -5]]
+m - a dia_array ndarray int64 (1, 2) [[1, 5]]
+cancelling mean csr_matrix (float64 float64 () 1.0, matrix float64 (1, 3) [[9007199254740990.0, 3.0, -9007199254740990.0]], matrix float64 (1, 1) [[1.0]], int64 int64 () 1)
+sum into () csr_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) csr_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) csr_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) csr_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into (1, 2) csr_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+sum into (2, 1) csr_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+sum into () csr_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1,) csr_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (2,) csr_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 1) csr_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) csr_matrix axis=0 (ndarray int64 (1, 2) [[3, 9]], ndarray int64 (1, 2) [[3, 9]], bool True)
+sum into () csr_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) csr_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) csr_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) csr_matrix axis=1 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (1, 2) csr_matrix axis=1 ValueError: non-broadcastable operand with shape (2,1) doesn't match the broadcast shape (2,2)
+sum into (2, 1) csr_matrix axis=1 AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into () csr_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) csr_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) csr_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) csr_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into (1, 2) csr_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+mean into (2, 1) csr_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+mean into () csr_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1,) csr_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (2,) csr_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 1) csr_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) csr_matrix axis=0 (ndarray float64 (1, 2) [[1.0, 4.0]], ndarray int64 (1, 2) [[1, 4]], bool False)
+mean into () csr_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1,) csr_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2,) csr_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 1) csr_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) csr_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) csr_matrix axis=1 (ndarray float64 (2, 1) [[2.0], [4.0]], ndarray int64 (2, 1) [[2], [4]], bool False)
+int8 sum into float (1,) csr_matrix ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+int8 sum into float (1, 1) csr_matrix AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+csr_matrix complex64 / sparse 3.0 matrix complex64 (1, 1) [[(0.3333333432674408+0j)]]
+csr_matrix complex64 / sparse 1e-50 matrix complex64 (1, 1) [[(inf+0j)]]
+csr_matrix complex64 / sparse 0.0 matrix complex64 (1, 1) [[(nan+nanj)]]
+csr_matrix float32 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+csr_matrix float32 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+csr_matrix float32 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+csr_matrix int8 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+csr_matrix int8 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+csr_matrix int8 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+setdiag wide csr_matrix csr_matrix int8 (2, 2) 2 [[3, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag complex csr_matrix csr_matrix int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+setdiag 300 csr_matrix csr_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 0-d csr_matrix csr_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 2-d csr_matrix (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan csr_matrix csr_matrix int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+transpose None csr_matrix csc_matrix int64 (2, 1) 2 [[1], [2]] [[0, 2], [0, 1]]
+transpose (1, 0) csr_matrix csc_matrix int64 (2, 1) 2 [[1], [2]] [[0, 2], [0, 1]]
+transpose (0, 1) csr_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) csr_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) csr_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) csr_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) csr_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 csr_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m csr_matrix matrix int64 (1, 2) [[3, 9]]
+m + a csr_matrix matrix int64 (1, 2) [[3, 9]]
+a - m csr_matrix matrix int64 (1, 2) [[-1, -5]]
+m - a csr_matrix matrix int64 (1, 2) [[1, 5]]
+cancelling mean csc_matrix (float64 float64 () 1.0, matrix float64 (1, 3) [[9007199254740990.0, 3.0, -9007199254740990.0]], matrix float64 (1, 1) [[1.0]], int64 int64 () 1)
+sum into () csc_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) csc_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) csc_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) csc_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into (1, 2) csc_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+sum into (2, 1) csc_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+sum into () csc_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) csc_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) csc_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) csc_matrix axis=0 ValueError: output operand requires a reduction along dimension 1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (1, 2) csc_matrix axis=0 AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into () csc_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1,) csc_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2,) csc_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 1) csc_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) csc_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) csc_matrix axis=1 (ndarray int64 (2, 1) [[4], [8]], ndarray int64 (2, 1) [[4], [8]], bool True)
+mean into () csc_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) csc_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) csc_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) csc_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into (1, 2) csc_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+mean into (2, 1) csc_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+mean into () csc_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1,) csc_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (2,) csc_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 1) csc_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) csc_matrix axis=0 (ndarray float64 (1, 2) [[1.0, 4.0]], ndarray int64 (1, 2) [[1, 4]], bool False)
+mean into () csc_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1,) csc_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2,) csc_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 1) csc_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) csc_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) csc_matrix axis=1 (ndarray float64 (2, 1) [[2.0], [4.0]], ndarray int64 (2, 1) [[2], [4]], bool False)
+int8 sum into float (1,) csc_matrix ValueError: out dimensions do not match shape
+int8 sum into float (1, 1) csc_matrix ndarray int8 (1, 1) [[-56]]
+csc_matrix complex64 / sparse 3.0 matrix complex64 (1, 1) [[(0.3333333432674408+0j)]]
+csc_matrix complex64 / sparse 1e-50 matrix complex64 (1, 1) [[(inf+0j)]]
+csc_matrix complex64 / sparse 0.0 matrix complex64 (1, 1) [[(nan+nanj)]]
+csc_matrix float32 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+csc_matrix float32 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+csc_matrix float32 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+csc_matrix int8 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+csc_matrix int8 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+csc_matrix int8 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+setdiag wide csc_matrix csc_matrix int8 (2, 2) 2 [[3, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag complex csc_matrix csc_matrix int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+setdiag 300 csc_matrix csc_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 0-d csc_matrix csc_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1, 2], [0, 1]]
+setdiag 2-d csc_matrix (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan csc_matrix csc_matrix int8 (2, 2) 2 [[0, 0], [0, 2]] [[0, 1, 2], [0, 1]]
+transpose None csc_matrix csr_matrix int64 (2, 1) 2 [[1], [2]] [[0, 1, 2], [0, 0]]
+transpose (1, 0) csc_matrix csr_matrix int64 (2, 1) 2 [[1], [2]] [[0, 1, 2], [0, 0]]
+transpose (0, 1) csc_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) csc_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) csc_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) csc_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) csc_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 csc_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m csc_matrix matrix int64 (1, 2) [[3, 9]]
+m + a csc_matrix matrix int64 (1, 2) [[3, 9]]
+a - m csc_matrix matrix int64 (1, 2) [[-1, -5]]
+m - a csc_matrix matrix int64 (1, 2) [[1, 5]]
+cancelling mean coo_matrix (float64 float64 () 1.0, matrix float64 (1, 3) [[9007199254740990.0, 3.0, -9007199254740990.0]], matrix float64 (1, 1) [[1.0]], int64 int64 () 1)
+sum into () coo_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) coo_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) coo_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) coo_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into (1, 2) coo_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+sum into (2, 1) coo_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+sum into () coo_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1,) coo_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (2,) coo_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 1) coo_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) coo_matrix axis=0 (ndarray int64 (1, 2) [[3, 9]], ndarray int64 (1, 2) [[3, 9]], bool True)
+sum into () coo_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1,) coo_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2,) coo_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 1) coo_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) coo_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) coo_matrix axis=1 (ndarray int64 (2, 1) [[4], [8]], ndarray int64 (2, 1) [[4], [8]], bool True)
+mean into () coo_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) coo_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) coo_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) coo_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into (1, 2) coo_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+mean into (2, 1) coo_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+mean into () coo_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1,) coo_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (2,) coo_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 1) coo_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) coo_matrix axis=0 (ndarray float64 (1, 2) [[1.0, 4.0]], ndarray int64 (1, 2) [[1, 4]], bool False)
+mean into () coo_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1,) coo_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2,) coo_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 1) coo_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) coo_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) coo_matrix axis=1 (ndarray float64 (2, 1) [[2.0], [4.0]], ndarray int64 (2, 1) [[2], [4]], bool False)
+int8 sum into float (1,) coo_matrix ValueError: out dimensions do not match shape
+int8 sum into float (1, 1) coo_matrix ndarray int8 (1, 1) [[-56]]
+coo_matrix complex64 / sparse 3.0 matrix complex64 (1, 1) [[(0.3333333432674408+0j)]]
+coo_matrix complex64 / sparse 1e-50 matrix complex64 (1, 1) [[(inf+0j)]]
+coo_matrix complex64 / sparse 0.0 matrix complex64 (1, 1) [[(nan+nanj)]]
+coo_matrix float32 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+coo_matrix float32 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+coo_matrix float32 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+coo_matrix int8 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+coo_matrix int8 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+coo_matrix int8 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+setdiag wide coo_matrix coo_matrix int32 (2, 2) 2 [[3, 0], [0, 300]] [[0, 1], [0, 1]]
+setdiag complex coo_matrix coo_matrix complex128 (2, 2) 2 [[2j, 0j], [0j, (2+0j)]] [[1, 0], [1, 0]]
+setdiag 300 coo_matrix coo_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1], [0, 1]]
+setdiag 0-d coo_matrix coo_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [[0, 1], [0, 1]]
+setdiag 2-d coo_matrix (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan coo_matrix coo_matrix float64 (2, 2) 2 [[nan, 0.0], [0.0, 2.0]] [[1, 0], [1, 0]]
+transpose None coo_matrix coo_matrix int64 (2, 1) 2 [[1], [2]] [[0, 1], [0, 0]]
+transpose (1, 0) coo_matrix coo_matrix int64 (2, 1) 2 [[1], [2]] [[0, 1], [0, 0]]
+transpose (0, 1) coo_matrix ValueError: Sparse matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) coo_matrix ValueError: Sparse matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) coo_matrix ValueError: Sparse matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) coo_matrix ValueError: Sparse matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) coo_matrix ValueError: Sparse matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 coo_matrix ValueError: Sparse matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m coo_matrix matrix int64 (1, 2) [[3, 9]]
+m + a coo_matrix matrix int64 (1, 2) [[3, 9]]
+a - m coo_matrix matrix int64 (1, 2) [[-1, -5]]
+m - a coo_matrix matrix int64 (1, 2) [[1, 5]]
+cancelling mean lil_matrix (float64 float64 () 1.0, matrix float64 (1, 3) [[9007199254740990.0, 3.0, -9007199254740990.0]], matrix float64 (1, 1) [[1.0]], int64 int64 () 1)
+sum into () lil_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) lil_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) lil_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) lil_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into (1, 2) lil_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+sum into (2, 1) lil_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+sum into () lil_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1,) lil_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (2,) lil_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 1) lil_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) lil_matrix axis=0 (ndarray int64 (1, 2) [[3, 9]], ndarray int64 (1, 2) [[3, 9]], bool True)
+sum into () lil_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1,) lil_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2,) lil_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 1) lil_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) lil_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) lil_matrix axis=1 (ndarray int64 (2, 1) [[4], [8]], ndarray int64 (2, 1) [[4], [8]], bool True)
+mean into () lil_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) lil_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) lil_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) lil_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into (1, 2) lil_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+mean into (2, 1) lil_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+mean into () lil_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1,) lil_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (2,) lil_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 1) lil_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) lil_matrix axis=0 (ndarray float64 (1, 2) [[1.0, 4.0]], ndarray int64 (1, 2) [[1, 4]], bool False)
+mean into () lil_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1,) lil_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2,) lil_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 1) lil_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) lil_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) lil_matrix axis=1 (ndarray float64 (2, 1) [[2.0], [4.0]], ndarray int64 (2, 1) [[2], [4]], bool False)
+int8 sum into float (1,) lil_matrix ValueError: out dimensions do not match shape
+int8 sum into float (1, 1) lil_matrix ndarray int8 (1, 1) [[-56]]
+lil_matrix complex64 / sparse 3.0 matrix complex64 (1, 1) [[(0.3333333432674408+0j)]]
+lil_matrix complex64 / sparse 1e-50 matrix complex64 (1, 1) [[(inf+0j)]]
+lil_matrix complex64 / sparse 0.0 matrix complex64 (1, 1) [[(nan+nanj)]]
+lil_matrix float32 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+lil_matrix float32 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+lil_matrix float32 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+lil_matrix int8 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+lil_matrix int8 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+lil_matrix int8 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+setdiag wide lil_matrix lil_matrix int8 (2, 2) 2 [[3, 0], [0, 44]] [[0], [1]]
+setdiag complex lil_matrix lil_matrix int8 (2, 2) 1 [[0, 0], [0, 2]] [[], [1]]
+setdiag 300 lil_matrix (str OverflowError, str [[1, 0], [0, 2]])
+setdiag 0-d lil_matrix (str OverflowError, str [[1, 0], [0, 2]])
+setdiag 2-d lil_matrix (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan lil_matrix lil_matrix int8 (2, 2) 1 [[0, 0], [0, 2]] [[], [1]]
+transpose None lil_matrix lil_matrix int64 (2, 1) 2 [[1], [2]] [[0], [0]]
+transpose (1, 0) lil_matrix lil_matrix int64 (2, 1) 2 [[1], [2]] [[0], [0]]
+transpose (0, 1) lil_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) lil_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) lil_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) lil_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) lil_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 lil_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m lil_matrix matrix int64 (1, 2) [[3, 9]]
+m + a lil_matrix matrix int64 (1, 2) [[3, 9]]
+a - m lil_matrix matrix int64 (1, 2) [[-1, -5]]
+m - a lil_matrix matrix int64 (1, 2) [[1, 5]]
+cancelling mean dok_matrix (float64 float64 () 1.0, matrix float64 (1, 3) [[9007199254740990.0, 3.0, -9007199254740990.0]], matrix float64 (1, 1) [[1.0]], int64 int64 () 1)
+sum into () dok_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) dok_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) dok_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) dok_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into (1, 2) dok_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+sum into (2, 1) dok_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+sum into () dok_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1,) dok_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (2,) dok_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 1) dok_matrix axis=0 ValueError: out dimensions do not match shape
+sum into (1, 2) dok_matrix axis=0 (ndarray int64 (1, 2) [[3, 9]], ndarray int64 (1, 2) [[3, 9]], bool True)
+sum into () dok_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1,) dok_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2,) dok_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 1) dok_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (1, 2) dok_matrix axis=1 ValueError: out dimensions do not match shape
+sum into (2, 1) dok_matrix axis=1 (ndarray int64 (2, 1) [[4], [8]], ndarray int64 (2, 1) [[4], [8]], bool True)
+mean into () dok_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) dok_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) dok_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) dok_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into (1, 2) dok_matrix axis=None ValueError: operands could not be broadcast together with remapped shapes [original->remapped]: (1,2)->(1,2) (1,4)
+mean into (2, 1) dok_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+mean into () dok_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1,) dok_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (2,) dok_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 1) dok_matrix axis=0 ValueError: out dimensions do not match shape
+mean into (1, 2) dok_matrix axis=0 (ndarray float64 (1, 2) [[1.0, 4.0]], ndarray int64 (1, 2) [[1, 4]], bool False)
+mean into () dok_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1,) dok_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2,) dok_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 1) dok_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (1, 2) dok_matrix axis=1 ValueError: out dimensions do not match shape
+mean into (2, 1) dok_matrix axis=1 (ndarray float64 (2, 1) [[2.0], [4.0]], ndarray int64 (2, 1) [[2], [4]], bool False)
+int8 sum into float (1,) dok_matrix ValueError: out dimensions do not match shape
+int8 sum into float (1, 1) dok_matrix ndarray int8 (1, 1) [[-56]]
+dok_matrix complex64 / sparse 3.0 matrix complex64 (1, 1) [[(0.3333333432674408+0j)]]
+dok_matrix complex64 / sparse 1e-50 matrix complex64 (1, 1) [[(inf+0j)]]
+dok_matrix complex64 / sparse 0.0 matrix complex64 (1, 1) [[(nan+nanj)]]
+dok_matrix float32 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+dok_matrix float32 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+dok_matrix float32 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+dok_matrix int8 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+dok_matrix int8 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+dok_matrix int8 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+setdiag wide dok_matrix dok_matrix int8 (2, 2) 2 [[3, 0], [0, 44]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+setdiag complex dok_matrix dok_matrix int8 (2, 2) 1 [[0, 0], [0, 2]] [(np.int32(1), np.int32(1))]
+setdiag 300 dok_matrix dok_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+setdiag 0-d dok_matrix dok_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(1))]
+setdiag 2-d dok_matrix (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan dok_matrix dok_matrix int8 (2, 2) 1 [[0, 0], [0, 2]] [(np.int32(1), np.int32(1))]
+transpose None dok_matrix dok_matrix int64 (2, 1) 2 [[1], [2]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+transpose (1, 0) dok_matrix dok_matrix int64 (2, 1) 2 [[1], [2]] [(np.int32(0), np.int32(0)), (np.int32(1), np.int32(0))]
+transpose (0, 1) dok_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) dok_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) dok_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) dok_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) dok_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 dok_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m dok_matrix matrix int64 (1, 2) [[3, 9]]
+m + a dok_matrix matrix int64 (1, 2) [[3, 9]]
+a - m dok_matrix matrix int64 (1, 2) [[-1, -5]]
+m - a dok_matrix matrix int64 (1, 2) [[1, 5]]
+cancelling mean dia_matrix (float64 float64 () 1.0, matrix float64 (1, 3) [[9007199254740990.0, 3.0, -9007199254740990.0]], matrix float64 (1, 1) [[1.0]], int64 int64 () 1)
+sum into () dia_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) dia_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) dia_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) dia_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into (1, 2) dia_matrix axis=None ValueError: operand was set up as a reduction along axis 1, but the length of the axis is 2 (it has to be 1)
+sum into (2, 1) dia_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+sum into () dia_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) dia_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) dia_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) dia_matrix axis=0 ValueError: output operand requires a reduction along dimension 1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (1, 2) dia_matrix axis=0 AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+sum into () dia_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+sum into (1,) dia_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (2,) dia_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+sum into (1, 1) dia_matrix axis=1 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+sum into (1, 2) dia_matrix axis=1 ValueError: non-broadcastable operand with shape (2,1) doesn't match the broadcast shape (2,2)
+sum into (2, 1) dia_matrix axis=1 AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into () dia_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) dia_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) dia_matrix axis=None ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) dia_matrix axis=None AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into (1, 2) dia_matrix axis=None ValueError: operand was set up as a reduction along axis 1, but the length of the axis is 2 (it has to be 1)
+mean into (2, 1) dia_matrix axis=None ValueError: operand was set up as a reduction along axis 0, but the length of the axis is 2 (it has to be 1)
+mean into () dia_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) dia_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) dia_matrix axis=0 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) dia_matrix axis=0 ValueError: output operand requires a reduction along dimension 1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+mean into (1, 2) dia_matrix axis=0 AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+mean into () dia_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 0 but expected 2 (must match the operand's when keepdims=True)
+mean into (1,) dia_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (2,) dia_matrix axis=1 ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+mean into (1, 1) dia_matrix axis=1 ValueError: output operand requires a reduction along dimension 0, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.
+mean into (1, 2) dia_matrix axis=1 ValueError: non-broadcastable operand with shape (2,1) doesn't match the broadcast shape (2,2)
+mean into (2, 1) dia_matrix axis=1 AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+int8 sum into float (1,) dia_matrix ValueError: output parameter for reduction operation add has the wrong number of dimensions: Found 1 but expected 2 (must match the operand's when keepdims=True)
+int8 sum into float (1, 1) dia_matrix AttributeError: 'numpy.ndarray' object has no attribute '_collapse'
+dia_matrix complex64 / sparse 3.0 matrix complex64 (1, 1) [[(0.3333333432674408+0j)]]
+dia_matrix complex64 / sparse 1e-50 matrix complex64 (1, 1) [[(inf+0j)]]
+dia_matrix complex64 / sparse 0.0 matrix complex64 (1, 1) [[(nan+nanj)]]
+dia_matrix float32 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+dia_matrix float32 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+dia_matrix float32 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+dia_matrix int8 / sparse 3.0 matrix float64 (1, 1) [[0.3333333333333333]]
+dia_matrix int8 / sparse 1e-50 matrix float64 (1, 1) [[1e+50]]
+dia_matrix int8 / sparse 0.0 matrix float64 (1, 1) [[inf]]
+setdiag wide dia_matrix dia_matrix int8 (2, 2) 2 [[3, 0], [0, 44]] [0]
+setdiag complex dia_matrix dia_matrix int8 (2, 2) 2 [[0, 0], [0, 2]] [0]
+setdiag 300 dia_matrix dia_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [0]
+setdiag 0-d dia_matrix dia_matrix int8 (2, 2) 2 [[44, 0], [0, 44]] [0]
+setdiag 2-d dia_matrix (str ValueError, str [[1, 0], [0, 2]])
+setdiag nan dia_matrix dia_matrix int8 (2, 2) 2 [[0, 0], [0, 2]] [0]
+transpose None dia_matrix dia_matrix int64 (2, 1) 2 [[1], [2]] [0, -1]
+transpose (1, 0) dia_matrix dia_matrix int64 (2, 1) 2 [[1], [2]] [0, -1]
+transpose (0, 1) dia_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (3, 0) dia_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, -2) dia_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0, 0) dia_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose (0,) dia_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+transpose 5 dia_matrix ValueError: Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.
+a + m dia_matrix matrix int64 (1, 2) [[3, 9]]
+m + a dia_matrix matrix int64 (1, 2) [[3, 9]]
+a - m dia_matrix matrix int64 (1, 2) [[-1, -5]]
+m - a dia_matrix matrix int64 (1, 2) [[1, 5]]
+complex (1+nanj) < dense ndarray bool (1, 1) [[False]]
+complex (nan+1j) < dense ndarray bool (1, 1) [[False]]
+complex (2+1j) < dense ndarray bool (1, 1) [[False]]
+complex (2-1j) < dense ndarray bool (1, 1) [[True]]
+complex (nan+infj) < dense ndarray bool (1, 1) [[False]]
+complex (1+nanj) <= dense ndarray bool (1, 1) [[False]]
+complex (nan+1j) <= dense ndarray bool (1, 1) [[False]]
+complex (2+1j) <= dense ndarray bool (1, 1) [[False]]
+complex (2-1j) <= dense ndarray bool (1, 1) [[True]]
+complex (nan+infj) <= dense ndarray bool (1, 1) [[False]]
+complex (1+nanj) > dense ndarray bool (1, 1) [[False]]
+complex (nan+1j) > dense ndarray bool (1, 1) [[False]]
+complex (2+1j) > dense ndarray bool (1, 1) [[True]]
+complex (2-1j) > dense ndarray bool (1, 1) [[False]]
+complex (nan+infj) > dense ndarray bool (1, 1) [[False]]
+complex (1+nanj) >= dense ndarray bool (1, 1) [[False]]
+complex (nan+1j) >= dense ndarray bool (1, 1) [[False]]
+complex (2+1j) >= dense ndarray bool (1, 1) [[True]]
+complex (2-1j) >= dense ndarray bool (1, 1) [[False]]
+complex (nan+infj) >= dense ndarray bool (1, 1) [[False]]
+empty bsr + bsr_array float64 (2, 2) 0 [[0.0, 0.0], [0.0, 0.0]] [[0, 0], []]
+empty bsr + bsr bsr_array float64 (2, 2) 4 [[1.0, 1.0], [1.0, 1.0]] [[0, 1], [0]]
+empty bsr - bsr_array float64 (2, 2) 0 [[0.0, 0.0], [0.0, 0.0]] [[0, 0], []]
+empty bsr - bsr bsr_array float64 (2, 2) 4 [[-1.0, -1.0], [-1.0, -1.0]] [[0, 1], [0]]
+empty bsr * bsr_array float64 (2, 2) 0 [[0.0, 0.0], [0.0, 0.0]] [[0, 0], []]
+empty bsr * bsr bsr_array float64 (2, 2) 0 [[0.0, 0.0], [0.0, 0.0]] [[0, 0], []]
+boolean operator (ndarray bool (2,) [True, True], ndarray int8 (2,) [2, 2], ndarray int8 (2,) [2, 2], ndarray bool (2,) [True, True], ndarray float64 (2,) [0.5, 0.5], ndarray float64 (2,) [1.0, 1.0], ndarray float64 (2,) [0.5, 0.5], ndarray int8 (2,) [4, 4], ndarray int8 (2,) [4, 4])
+scaled operator float32 (ndarray float32 (2,) [2.0, 1.0], ndarray float32 (2,) [1.5, 1.5], ndarray float32 (2,) [1.5, 1.5], ndarray float32 (2,) [6.0, 6.0], ndarray complex64 (2,) [-6j, -6j], ndarray float32 (2,) [0.375, 0.375])
+0-d divisor float32 (ndarray float64 (2,) [2.0, 1.0], ndarray float64 (2,) [1.5, 1.5])
+0-d dot float32 ValueError: scalar expected as alpha
+0-d rdot float32 ValueError: scalar expected as alpha
+scaled operator complex64 (ndarray complex64 (2,) [(2+0j), (1+0j)], ndarray complex64 (2,) [(1.5-0j), (1.5-0j)], ndarray complex64 (2,) [(1.5+0j), (1.5+0j)], ndarray complex64 (2,) [(6+0j), (6+0j)], ndarray complex64 (2,) [-6j, -6j], ndarray complex64 (2,) [(0.375+0j), (0.375+0j)])
+0-d divisor complex64 (ndarray complex128 (2,) [(2+0j), (1+0j)], ndarray complex128 (2,) [(1.5+0j), (1.5+0j)])
+0-d dot complex64 ValueError: scalar expected as alpha
+0-d rdot complex64 ValueError: scalar expected as alpha
+scaled operator int8 (ndarray float64 (2,) [2.0, 1.0], ndarray float64 (2,) [1.5, 1.5], ndarray float64 (2,) [1.5, 1.5], ndarray int8 (2,) [6, 6], ndarray complex128 (2,) [-6j, -6j], ndarray float64 (2,) [0.375, 0.375])
+0-d divisor int8 (ndarray float64 (2,) [2.0, 1.0], ndarray float64 (2,) [1.5, 1.5])
+0-d dot int8 ValueError: scalar expected as alpha
+0-d rdot int8 ValueError: scalar expected as alpha
+scaled operator float64 (ndarray float64 (2,) [2.0, 1.0], ndarray float64 (2,) [1.5, 1.5], ndarray float64 (2,) [1.5, 1.5], ndarray float64 (2,) [6.0, 6.0], ndarray complex128 (2,) [-6j, -6j], ndarray float64 (2,) [0.375, 0.375])
+0-d divisor float64 (ndarray float64 (2,) [2.0, 1.0], ndarray float64 (2,) [1.5, 1.5])
+0-d dot float64 ValueError: scalar expected as alpha
+0-d rdot float64 ValueError: scalar expected as alpha
 big bool csr_array False ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csr_array', 'bool', '(189+0j)', '(2683+0j)', '(3961+0j)') ('csr_array', 'bool', '(1701+0j)', '(24833+0j)', '(35037+0j)') ('csr_array', 'bool', '(3090+0j)', '(45763+0j)', '(64713+0j)') ('csr_array', 'bool', '(855+0j)', '(12643+0j)', '(16849+0j)') ('csr_array', 'bool', '(4809+0j)', '(94299+0j)', '(101587+0j)') ('csc_array', 'bool', '(3095+0j)', '(43597+0j)', '(46314+0j)') ('int64', (30,), '(987+0j)') ('int64', (40,), '(1016+0j)') ('float64', (40,), '(1016+0j)') ('float64', (40, 2), '(2020+0j)') ('float64', (40, 30), '(5755+0j)') ('csr_array', 'bool', '(1891+0j)', '(26883+0j)', '(38998+0j)') ('csc_array', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)')
 big bool csr_array True ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csr_array', 'bool', '(189+0j)', '(2791+0j)', '(3961+0j)') ('csr_array', 'bool', '(1701+0j)', '(23903+0j)', '(35037+0j)') ('csr_array', 'bool', '(3090+0j)', '(44746+0j)', '(64713+0j)') ('csr_array', 'bool', '(855+0j)', '(11985+0j)', '(16849+0j)') ('csr_array', 'bool', '(4809+0j)', '(96344+0j)', '(101587+0j)') ('csc_array', 'bool', '(3095+0j)', '(43673+0j)', '(46314+0j)') ('int64', (30,), '(1156+0j)') ('int64', (40,), '(1176+0j)') ('float64', (40,), '(1176+0j)') ('float64', (40, 2), '(2367+0j)') ('float64', (40, 30), '(5889+0j)') ('csr_array', 'bool', '(1891+0j)', '(26855+0j)', '(38998+0j)') ('csc_array', 'bool', '(1891+0j)', '(37002+0j)', '(28871+0j)')
 big bool csc_matrix False ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(189+0j)', '(3601+0j)', '(2902+0j)') ('csc_matrix', 'bool', '(1701+0j)', '(33898+0j)', '(25969+0j)') ('csc_matrix', 'bool', '(3090+0j)', '(59449+0j)', '(46031+0j)') ('csc_matrix', 'bool', '(855+0j)', '(18170+0j)', '(13074+0j)') ('csc_matrix', 'bool', '(4809+0j)', '(93087+0j)', '(98864+0j)') ('csr_matrix', 'bool', '(3095+0j)', '(45555+0j)', '(47177+0j)') ('int64', (1, 30), '(987+0j)') ('int64', (40, 1), '(1016+0j)') ('float64', (40,), '(1016+0j)') ('float64', (40, 2), '(2020+0j)') ('float64', (40, 30), '(5755+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)') ('csc_matrix', 'bool', '(1891+0j)', '(38039+0j)', '(28871+0j)')

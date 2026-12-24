@@ -9,6 +9,15 @@ def _unsupported(what):
     raise NotImplementedError("scipy.sparse.linalg: %s is not in Sagebrush's scipy yet" % what)
 
 
+def _is_scalar(x):
+    return np.isscalar(x) or isinstance(x, np.ndarray) and x.ndim == 0
+
+
+def _conj(x):
+    # (np.conj, unlike the method, makes a boolean array int8)
+    return x.conjugate() if issparse(x) else np.conj(x)
+
+
 def _dense(A):
     if isinstance(A, LinearOperator):
         m, n = A.shape
@@ -120,7 +129,7 @@ class LinearOperator:
     def dot(self, x):
         if isinstance(x, LinearOperator):
             return _ProductLinearOperator(self, x)
-        if np.isscalar(x):
+        if _is_scalar(x):
             return _ScaledLinearOperator(self, x)
         if not issparse(x):
             x = np.asarray(x)
@@ -136,12 +145,12 @@ class LinearOperator:
     __mul__ = dot
 
     def __matmul__(self, other):
-        if np.isscalar(other) or getattr(other, "ndim", None) == 0:
+        if _is_scalar(other):
             raise ValueError("Scalar operands are not allowed, use '*' instead")
         return self.dot(other)
 
     def __rmatmul__(self, other):
-        if np.isscalar(other):
+        if _is_scalar(other):
             raise ValueError("Scalar operands are not allowed, use '*' instead")
         return self.rdot(other)
 
@@ -152,7 +161,7 @@ class LinearOperator:
         """x @ self, through the transpose."""
         if isinstance(x, LinearOperator):
             return _ProductLinearOperator(x, self)
-        if np.isscalar(x):
+        if _is_scalar(x):
             return _ScaledLinearOperator(self, x)
         if not issparse(x):
             x = np.asarray(x)
@@ -172,7 +181,7 @@ class LinearOperator:
         return _SumLinearOperator(self, other)
 
     def __truediv__(self, other):
-        if not np.isscalar(other):
+        if not _is_scalar(other):
             raise ValueError("Can only divide a linear operator by a scalar.")
         return _ScaledLinearOperator(self, 1.0 / other)
 
@@ -235,9 +244,7 @@ class MatrixLinearOperator(LinearOperator):
             if self.A.dtype.kind != "c":
                 return self.A.T @ x
             # Transpose first: a LIL or DOK transpose keeps its format, and its conjugate is CSR.
-            return self.A.T.conjugate() @ x
-        # (np.conj, unlike the method, makes a boolean matrix int8)
-        return np.conj(self.A.T) @ x
+        return _conj(self.A.T) @ x
 
     def _rmatvec(self, x):
         return self._rmatmat(x)
@@ -280,16 +287,16 @@ class _TransposedLinearOperator(LinearOperator):
         self.op = op
 
     def _matvec(self, x):
-        return self.op.rmatvec(x.conj()).conj()
+        return _conj(self.op.rmatvec(_conj(x)))
 
     def _rmatvec(self, x):
-        return self.op.matvec(x.conj()).conj()
+        return _conj(self.op.matvec(_conj(x)))
 
     def _matmat(self, x):
-        return self.op.rmatmat(x.conj()).conj()
+        return _conj(self.op.rmatmat(_conj(x)))
 
     def _rmatmat(self, x):
-        return self.op.matmat(x.conj()).conj()
+        return _conj(self.op.matmat(_conj(x)))
 
 
 class _ProductLinearOperator(LinearOperator):
@@ -300,10 +307,16 @@ class _ProductLinearOperator(LinearOperator):
         self.args = (A, B)
 
     def _matvec(self, x):
-        A, B = self.args
-        return A @ (B @ x)
+        return self.args[0].matvec(self.args[1].matvec(x))
 
-    _matmat = _matvec
+    def _rmatvec(self, x):
+        return self.args[1].rmatvec(self.args[0].rmatvec(x))
+
+    def _matmat(self, x):
+        return self.args[0].matmat(self.args[1].matmat(x))
+
+    def _rmatmat(self, x):
+        return self.args[1].rmatmat(self.args[0].rmatmat(x))
 
     def _adjoint(self):
         A, B = self.args
@@ -318,10 +331,16 @@ class _SumLinearOperator(LinearOperator):
         self.args = (A, B)
 
     def _matvec(self, x):
-        A, B = self.args
-        return (A @ x) + (B @ x)
+        return self.args[0].matvec(x) + self.args[1].matvec(x)
 
-    _matmat = _matvec
+    def _rmatvec(self, x):
+        return self.args[0].rmatvec(x) + self.args[1].rmatvec(x)
+
+    def _matmat(self, x):
+        return self.args[0].matmat(x) + self.args[1].matmat(x)
+
+    def _rmatmat(self, x):
+        return self.args[0].rmatmat(x) + self.args[1].rmatmat(x)
 
     def _adjoint(self):
         A, B = self.args
@@ -330,18 +349,29 @@ class _SumLinearOperator(LinearOperator):
 
 class _ScaledLinearOperator(LinearOperator):
     def __init__(self, A, scale):
-        super().__init__(np.result_type(A.dtype, scale), A.shape)
+        if not np.isscalar(scale):
+            raise ValueError("scalar expected as alpha")
+        if isinstance(A, _ScaledLinearOperator):
+            A, first = A.args
+            scale = scale * first
+        super().__init__(np.result_type(scale, A.dtype), A.shape)
         self.args = (A, scale)
 
     def _matvec(self, x):
-        A, scale = self.args
-        return (A @ x) * scale
+        return self.args[1] * self.args[0].matvec(x)
 
-    _matmat = _matvec
+    def _rmatvec(self, x):
+        return self.args[1].conjugate() * self.args[0].rmatvec(x)
+
+    def _matmat(self, x):
+        return self.args[1] * self.args[0].matmat(x)
+
+    def _rmatmat(self, x):
+        return self.args[1].conjugate() * self.args[0].rmatmat(x)
 
     def _adjoint(self):
         A, scale = self.args
-        return A.H * np.conj(scale)
+        return A.H * scale.conjugate()
 
 
 def aslinearoperator(A):

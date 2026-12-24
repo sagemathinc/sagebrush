@@ -6162,7 +6162,7 @@ def transpose(a, axes=None):
         if method is not None:
             # (a TypeError sends NumPy back to the array, too)
             try:
-                return method() if axes is None else method(axes)
+                return method(axes)
             except TypeError:
                 pass
     return _method_result(a, _np.transpose(asarray(a), axes))

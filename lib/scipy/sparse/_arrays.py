@@ -800,13 +800,19 @@ class _Sparse:
                 raise ValueError("axes don't match matrix dimensions")
             if len(set(axes)) != self.ndim:
                 raise ValueError("repeated axis in transpose")
-            if tuple(k % self.ndim for k in axes) != (1, 0):
+            shape = tuple(self.shape[k] for k in axes)
+            if self.ndim == 1:
                 return self.copy() if copy else self._with_data(self.data)
-            axes = None
+            other = self.copy() if copy else self
+            result = self._with_data(other.data)
+            result.shape, result._canonical = shape, False
+            result.row, result.col = ((other.row, other.col)[k] for k in axes)
+            return result
         if self.ndim == 1 and (axes is None or self.format == "dok"):
             return self.copy() if copy or self.format == "dok" else self
-        if axes is not None and tuple(axes) != (1, 0):
-            raise ValueError("Sparse arrays/matrices do not support an 'axes' parameter because swapping dimensions is the only logical permutation.")
+        if axes is not None and (not hasattr(axes, "__len__") or tuple(axes) != (1, 0)):
+            raise ValueError("Sparse %s do not support an 'axes' parameter because swapping dimensions is the only logical permutation."
+                             % ("matrices" if self.format == "coo" else "arrays/matrices"))
         if self.ndim == 1:
             return self.copy() if copy else self
         fmt = {"csr": "csc", "csc": "csr"}.get(self.format, self.format)
@@ -1011,6 +1017,9 @@ class _Sparse:
                 outer = True
         rows, cols, shape, _ = self._selection(key, assigning=True)
         single = len(key) == self.ndim and all(np.isscalar(k) for k in key)
+        if isinstance(value, np.generic) and self.format != "coo":
+            # (cast as an array is: an integer wraps)
+            value = value.astype(self.dtype)
         if self.format == "lil":
             if (issparse(value) and len(key) == 2 and all(isinstance(k, slice) and k == slice(None) for k in key)
                     and value.shape == self.shape):
@@ -1025,6 +1034,8 @@ class _Sparse:
                     if value.size != 1:
                         raise ValueError("Trying to assign a sequence to an item")
                 if isinstance(value, np.ndarray):
+                    if value.size != 1:
+                        raise ValueError("can only convert an array of size 1 to a Python scalar")
                     value = value.item()
                 if self.dtype.kind in "iu" and isinstance(value, (complex, np.complexfloating)):
                     value = int(value)
@@ -1301,11 +1312,11 @@ class _Sparse:
             raise ValueError("axis out of range for ndim")
         return axis % self.ndim if self.ndim == 2 else None
 
-    def _reduce_result(self, a, axis, out):
+    def _reduce_result(self, a, axis, out, within=False):
         if self._matrix and axis is not None:
             a = a.reshape((1, -1) if axis == 0 else (-1, 1))
         if out is not None:
-            return self._deliver(a, out)
+            return self._reduce_into(a, (), None, out) if within else self._deliver(a, out)
         return matrix(a) if self._matrix and axis is not None else a
 
     def count_nonzero(self, axis=None):
@@ -1341,59 +1352,82 @@ class _Sparse:
         major = (self.format == "csr" and axis == 1) or (self.format == "csc" and axis == 0)
         return counts.astype(self._index) if major and (not nonzero or data.all()) else counts
 
+    def _within(self, axis):
+        """Whether SciPy sums along this axis row by row (or column by column), and ends in NumPy's own reduction."""
+        return self.format == "dia" or self.ndim == 2 and (self.format == "csr" and axis in (1, -1)
+                                                          or self.format == "csc" and axis in (0, -2))
+
     def sum(self, axis=None, dtype=None, out=None):
-        if axis is None and dtype is None and self.format in ("coo", "csr", "csc"):
-            # Coalesce in the storage dtype before promoting the sum.
-            self.sum_duplicates()
-            return self.data.sum(out=out)
-        # Within a compressed row or column repeated entries are cast before they are added, otherwise after.
-        within = self.ndim == 2 and (self.format == "csr" and axis in (1, -1) or self.format == "csc" and axis in (0, -2))
+        within = self._within(axis)
         axis = self._axis(axis)
-        if dtype is not None:
-            total = (self if within else self._dedupe()).astype(dtype, copy=False).sum(axis=axis, out=out)
-            return total if out is not None else total.astype(dtype)
-        if axis is None:
-            if self.format == "dia":
-                rows = self.sum(axis=1)
-                return (rows.A if self._matrix else rows).sum(out=out)
-            if not self.nnz:
-                return np.zeros(1, dtype=self.dtype).sum(out=out)
-            # Coalesce in the storage dtype before promoting the sum.
-            if self.format in ("lil", "dok"):
-                values = self._dict.values() if self.format == "dok" else [v for row in self.data for v in row]
-                return np.array(list(values), dtype=self.dtype).sum(out=out)
-            return (self._dedupe().data if isinstance(self, _Numeric) else self._triples()[2]).sum(out=out)
         kind = self.dtype.kind
-        dtype = np.dtype(np.int64 if kind in "bi" else np.uint64) if kind in "biu" else self.dtype
+        wide = np.dtype(np.int64 if kind in "bi" else np.uint64) if kind in "biu" else self.dtype
+        if dtype is not None:
+            dtype = np.dtype(dtype)
+            if not within:
+                # Repeated entries are added in the storage dtype, then cast, then summed in the wider one.
+                total = self._dedupe().astype(dtype, copy=False).sum(axis=axis, out=out)
+                return total if total.dtype == dtype else total.astype(dtype)
+            wide = dtype
+        if axis is None and self.format != "dia":
+            if not self.nnz:
+                values = np.zeros(1, dtype=self.dtype)
+            elif self.format == "dok":
+                values = np.array(list(self._dict.values()), dtype=self.dtype)
+            elif self.format == "lil":
+                values = np.array([v for row in self.data for v in row], dtype=self.dtype)
+            else:
+                # Coalesce in the storage dtype before promoting the sum.
+                values = self._dedupe().data
+            return self._reduce_all(values, None, out)
+        along = 1 if axis is None else axis
         if self.format in ("coo", "csr", "csc"):
-            index, data = self._coordinate_lists()[1 - axis], self.data
+            index, data = self._coordinate_lists()[1 - along], self.data
         else:
             entries = list(self._entries())
-            index = [e[1 - axis] for e in entries]
+            index = [e[1 - along] for e in entries]
             data = np.array([e[2] for e in entries], dtype=self.dtype)
-        values = _totals(index, data.astype(dtype), self.shape[1 - axis])
-        return self._reduce_result(values, axis, out)
+        values = _totals(index, data.astype(wide), self.shape[1 - along])
+        return self._reduce_all(values, dtype, out) if axis is None else self._reduce_result(values, axis, out, within)
+
+    def _reduce_all(self, values, dtype, out):
+        """The sum of all the values."""
+        if out is None:
+            return values.sum(dtype=dtype)
+        values = values.reshape((1, -1)) if self._matrix else values.ravel()
+        return self._reduce_into(values, None, dtype, out)
+
+    def _reduce_into(self, values, axis, dtype, out):
+        # NumPy's reduction checks and casts for out. SciPy's legacy matrices fail after it, on their own result.
+        values.sum(axis=axis, dtype=dtype, out=out, keepdims=self._matrix)
+        if self._matrix:
+            raise AttributeError("%r object has no attribute '_collapse'" % "numpy.ndarray")
+        return out
 
     def mean(self, axis=None, dtype=None, out=None):
         axis = self._axis(axis)
         n = self.shape[axis] if axis is not None else self.shape[-1] * (self.shape[0] if self.ndim == 2 else 1)
-        within = np.dtype(float) if self.dtype.kind in "biu" else self.dtype
-        if dtype is not None and np.dtype(dtype).kind in "fc":
-            # SciPy rounds to the array's own precision before a wider dtype.
-            within = np.result_type(within, dtype)
-        a = self.astype(within, copy=False)
+        own = np.dtype(float) if self.dtype.kind in "biu" else self.dtype
         if self.dtype.kind in "biu" and n:
-            # The sum of integers is exact below 2**53, so one division rounds correctly. SciPy scales
-            # every element by 1/n first.
-            result = a.sum(axis=axis)
-            if out is None:
-                result = matrix(result.A / n) if isinstance(result, matrix) else result / n
+            # The sum of integers is exact, so one division rounds correctly. SciPy scales every element by 1/n first.
+            rows, cols, data = self._triples()
+            if axis is None:
+                result = self._reduce_all(np.array([sum(data.tolist()) / n]), None, out)
             else:
-                values = result.A if isinstance(result, matrix) else result
-                result = self._deliver(np.asarray(values / n), out)
+                totals = [0] * self.shape[1 - axis]
+                for k, v in zip((cols if axis == 0 else rows).tolist(), data.tolist()):
+                    totals[k] += v
+                values = np.array([v / n for v in totals], dtype=float)
+                result = self._reduce_result(values, axis, out, self.format == "dia")
         else:
-            result = a._scale(1.0 / n).sum(axis=axis, out=out)
-        return result if dtype is None or out is not None else result.astype(dtype)
+            wide = own
+            if dtype is not None and np.dtype(dtype).kind in "fc":
+                # SciPy rounds to the array's own precision before a wider dtype.
+                wide = np.result_type(own, dtype)
+            result = self.astype(wide, copy=False)._scale(1.0 / n).sum(axis=None if axis is None else (axis,), out=out)
+        if out is not None:
+            return result if self.format == "dia" or result.dtype == own else result.astype(own)
+        return result if dtype is None else result.astype(dtype)
 
     def _deliver(self, values, out):
         if out.shape != values.shape:
@@ -1492,7 +1526,8 @@ class _Sparse:
         if not issparse(other):
             return self.multiply(np.divide(1, other))
         a = self.tocsr()
-        if a.dtype.kind != "c":
+        real = a.dtype.kind != "c"
+        if real:
             a = a.astype(float, copy=False)
         if a.shape != other.shape:
             raise ValueError("inconsistent shapes %s and %s" % (a.shape, other.shape))
@@ -1500,9 +1535,9 @@ class _Sparse:
         # and so drops the imaginary part of a complex quotient. Here the result is complex, as with dense arrays.
         with np.errstate(all="ignore"):
             quotient = a._binopt(other, _quotient).tocoo()
-        out = np.full(self.shape, np.nan, dtype=quotient.dtype)
-        out[other.nonzero()] = 0
-        out[quotient.coords] = quotient.data
+            out = np.full(self.shape, np.nan, dtype=quotient.dtype if real else a.dtype)
+            out[other.nonzero()] = 0
+            out[quotient.coords] = quotient.data.astype(out.dtype, copy=False)
         return matrix(out) if self._matrix else out
 
     def _cell_quotient(self, other):
@@ -1657,7 +1692,7 @@ class _Sparse:
             y = np.concatenate([y, zero])[np.array(right, dtype=np.int64)]
         data = op(x, y)
         minor, ptr = np.asarray(minor, dtype=np.int64), np.asarray(ptr, dtype=np.int64)
-        keep = (data != 0).reshape((len(data), -1)).any(axis=1) if data.ndim > 1 else data != 0
+        keep = (data != 0).any(axis=(1, 2)) if data.ndim > 1 else data != 0
         if not keep.all():
             data, minor, ptr = data[keep], minor[keep], _compact(ptr, keep)
         return _pack(self, self.shape, data, minor, ptr, max(self._index, b._index, key=_width))
@@ -1848,8 +1883,7 @@ class _Sparse:
         return self.__add__(other)
 
     def __sub__(self, other):
-        dense = isinstance(other, matrix)
-        if dense:
+        if isinstance(other, matrix):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1866,11 +1900,10 @@ class _Sparse:
         if not isinstance(other, np.ndarray):
             return NotImplemented
         a = self.toarray() - _stretched(other, self.shape)
-        return matrix(a) if self._matrix or dense else a
+        return matrix(a) if self._matrix else a
 
     def __rsub__(self, other):
-        dense = isinstance(other, matrix)
-        if dense:
+        if isinstance(other, matrix):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1879,7 +1912,7 @@ class _Sparse:
         if not isinstance(other, np.ndarray):
             return NotImplemented
         a = _stretched(other, self.shape) - self.toarray()
-        return matrix(a) if self._matrix or dense else a
+        return matrix(a) if self._matrix else a
 
     def _complement(self):
         """True where this compressed boolean array has no entry."""
@@ -1941,8 +1974,6 @@ class _Sparse:
                 return type(self)(np.ones(self.shape, dtype=bool))
             return a._scalar_binopt(other, _failing(op))._complement()
         if not issparse(other):
-            if self.dtype.kind == "c" or other.dtype.kind == "c":
-                op = _ordering(op)
             result = op(self.toarray(), other)
             return matrix(result) if (self._matrix or dense) and isinstance(result, np.ndarray) else result
         if not op(0, 0):
@@ -2379,7 +2410,7 @@ class _Blocks(_Compressed):
                                      ).astype(self._index)
 
     def eliminate_zeros(self):
-        keep = (self.data != 0).reshape((len(self.data), -1)).any(axis=1)
+        keep = (self.data != 0).any(axis=(1, 2))
         self._rearrange(keep, self.data[keep])
 
     def sort_indices(self):
@@ -2502,11 +2533,12 @@ class _Dictionary(_Sparse):
 
     def __add__(self, other):
         # A dictionary keeps its format, whatever the other operand's.
-        if isinstance(other, matrix):
+        dense = isinstance(other, matrix)
+        if dense:
             other = other.A
         if isinstance(other, np.ndarray) and other.ndim:
             total = self.toarray() + other
-            return matrix(total) if self._matrix else total
+            return matrix(total) if self._matrix or dense else total
         result = type(self)(self.shape, dtype=self.dtype)
         if _scalarlike(other):
             other = _operand(other)
