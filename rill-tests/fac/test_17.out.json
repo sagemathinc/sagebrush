@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "droplevels-keeps-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"u\"\n"
+  },
+  {
+   "id": "droplevels-except-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  2 variables:\n $ p: Factor w/ 1 level \"a\": 1\n $ q: Factor w/ 2 levels \"c\",\"d\": 1\n'data.frame':\t1 obs. of  2 variables:\n $ p: Factor w/ 2 levels \"a\",\"b\": 1\n $ q: Factor w/ 1 level \"c\": 1\n'data.frame':\t1 obs. of  2 variables:\n $ p: Factor w/ 1 level \"a\": 1\n $ q: Factor w/ 1 level \"c\": 1\n"
+  },
+  {
+   "id": "droplevels-except-past-the-columns-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"undefined columns selected\"\n"
+  }
+ ],
+ "file": "rill-tests/fac/test_17.R",
+ "format": "rill-out",
+ "v": 1
+}

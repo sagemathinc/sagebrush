@@ -1,0 +1,565 @@
+{
+ "cases": [
+  {
+   "id": "ag2-names-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 1\n2       2 2\n"
+  },
+  {
+   "id": "ag2-masked-default-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 3\n"
+  },
+  {
+   "id": "ag2-fun-not-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'TRUE' is not a function, character or symbol \n'2.5' is not a function, character or symbol \n'1e+10' is not a function, character or symbol \n'1L' is not a function, character or symbol \n'NA' is not a function, character or symbol \n"
+  },
+  {
+   "id": "ag2-fun-from-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 y\n1       1 3\n"
+  },
+  {
+   "id": "ag2-by-and-fun-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"FUN\" is missing, with no default \nargument \"FUN\" is missing, with no default \n'1' is not a function, character or symbol \n"
+  },
+  {
+   "id": "ag2-no-rows-and-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no rows to aggregate \n'1' is not a function, character or symbol \nno rows to aggregate \n"
+  },
+  {
+   "id": "ag2-numbers-by-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1      -1 5\n2       2 3\n3       9 2\n4      10 1\n5     100 4\n"
+  },
+  {
+   "id": "ag2-extra-arguments-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nb\n  Group.1 x\n1       1 2\n2       2 2\n"
+  },
+  {
+   "id": "ag2-extra-argument-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "forced\nunused argument (foo = 1) \n"
+  },
+  {
+   "id": "ag2-types-differ",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : num  1.5 5\n'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : num  1 5.5\n"
+  },
+  {
+   "id": "ag2-terms-functions-formals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3 columns\n2 columns\n"
+  },
+  {
+   "id": "ag2-terms-nested-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"paste(paste(g), h)\" \"paste(paste(g, h))\" \"y\"                 \n"
+  },
+  {
+   "id": "ag2-lengths-differ-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "variable lengths differ (found for 'value total') \n"
+  },
+  {
+   "id": "ag2-na-in-group-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 4\n2 b 4\n  g h y\n1 a 1 1\n2 b 2 4\n  g y z\n1 a 3 1\n2 b 4 1\n  g y z\n1 a 2 2\n2 b 1 1\n"
+  },
+  {
+   "id": "ag2-na-action-null-exclude",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 2\n2 b 1\n  g y\n1 a 1\n2 b 1\n  g y\n1 a 2\n2 b 1\n"
+  },
+  {
+   "id": "ag2-formula-errors-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"FUN\" is missing, with no default \nobject 'nosuch' not found \nobject 'nosuch' of mode 'function' was not found \n"
+  },
+  {
+   "id": "ag2-formula-terms-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "left\nright\nB     cat(\"right\\n\")     y B|\nB     cat(\"left\\n\")     y B\n\n 1 2 1 2 \n"
+  },
+  {
+   "id": "ag2-formula-drop-simplify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  g y\n1 a 2\n2 b 1\n"
+  },
+  {
+   "id": "ag2-formula-drop-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "ag2-formula-fun-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \n'1' is not a function, character or symbol \n"
+  },
+  {
+   "id": "ag2-by-name-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  <NA> x\n1    1 1\n2    2 2\n  Group.1 <NA> x\n1       1    3 1\n2       2    4 2\n"
+  },
+  {
+   "id": "ag2-dot-after-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    log(y)\n1 a 0.6931472\n2 b 1.3862944\n  g y * 2\n1 a     6\n2 b     8\n  g p\n1 a 6\n2 b 8\n  g (y)\n1 a   3\n2 b   4\n"
+  },
+  {
+   "id": "ag2-formula-group-all-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no rows to aggregate \n"
+  },
+  {
+   "id": "ag2-warning-extra-order",
+   "status": 0,
+   "stderr": "Warning message:\n12z \n",
+   "stdout": "c\ni\na\n"
+  },
+  {
+   "id": "ag2-formula-variable-before-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' not found \nobject 'nosuch' not found \n"
+  },
+  {
+   "id": "ag2-formula-left-before-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q   c(cat(\"q \"), y) c(cat(\"p \"), y)\n1               1               1\n2               2               2\n"
+  },
+  {
+   "id": "ag2-global-function-same-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 2\n  g y\n1 1 2\n  Group.1  y\n1       1 11\n"
+  },
+  {
+   "id": "own-functions-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mean 6.666667 \nmedian 6 \nmax 9 \nmin 5 \nlength 3 \nsd 2.081666 \nvar 4.333333 \nprod 270 \nIQR 2 \nmad 1.4826 \nNROW 3 \nsum 20 \n"
+  },
+  {
+   "id": "another-own-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 1\n"
+  },
+  {
+   "id": "dot-and-names-on-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    log(y)\n1 a 0.6931472\n2 b 1.3862944\n  g log rev(y)\n1 a   1      6\n2 b   2      1\n  y g log e[[\"y\"]]\n1 1 a   1        1\n2 2 a   1        2\n3 4 b   2        4\n  g y         k\n1 a 3 0.0000000\n2 b 4 0.6931472\n"
+  },
+  {
+   "id": "no-rows-before-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"by\" is missing, with no default \nobject 'nosuch' not found \nby\nno rows to aggregate \nno rows to aggregate \nno rows to aggregate \n"
+  },
+  {
+   "id": "formula-flags-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fun\ndrop\nextra\n  g y\n1 a 8\n2 b 9\nno rows to aggregate \n"
+  },
+  {
+   "id": "formula-by-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must be a list \n"
+  },
+  {
+   "id": "formula-fun-other-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \nobject 'x y' of mode 'function' was not found \n"
+  },
+  {
+   "id": "three-vectors-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2 Group.3   x\n1       b       1   FALSE 3-8\n2       a       2   FALSE   5\n3       a       1    TRUE 2-7\n4       b       2    TRUE 1-6\n"
+  },
+  {
+   "id": "a28-missing-in-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2   x\n1       2       a   3\n2       1       b 4-6\n3       2       b 1-5\n"
+  },
+  {
+   "id": "a28-missing-in-last-of-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2 Group.3   x\n1       2       a   FALSE   3\n2       1       b    TRUE   4\n3       2       b    TRUE 1-5\n"
+  },
+  {
+   "id": "own-functions-first-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NCOL 1 1 \nNROW 3 3 \nIQR 2 2 \nmad 1.4826 1.4826 \nsd 2.081666 2.081666 \nvar 4.333333 4.333333 \nprod 270 270 \nmax 9 9 \nmin 5 5 \nmean 6.666667 6.666667 \nmedian 6 6 \nlength 3 3 \nwhich.max 3 3 \nwhich.min 1 1 \nanyDuplicated 0 0 \nanyNA FALSE FALSE \nclass numeric numeric \nmode numeric numeric \ntypeof double double \nstorage.mode double double \nis.array FALSE FALSE \nis.call FALSE FALSE \nis.character FALSE FALSE \nis.data.frame FALSE FALSE \nis.double TRUE TRUE \nis.factor FALSE FALSE \nis.function FALSE FALSE \nis.integer FALSE FALSE \nis.list FALSE FALSE \nis.logical FALSE FALSE \nis.matrix FALSE FALSE \nis.null FALSE FALSE \nis.numeric TRUE TRUE \nis.object FALSE FALSE \nis.vector TRUE TRUE \nisFALSE FALSE FALSE \nisTRUE FALSE FALSE \nnlevels 0 0 \ndeparse c(5, 6, 9) c(5, 6, 9) \n"
+  },
+  {
+   "id": "global-functions-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "combn 20 20 \ndata 20 20 \ndemo 20 20 \ndev.off 20 20 \nexample 20 20 \nfind 20 20 \ngraphics.off 20 20 \nhelp 20 20 \nhelp.search 20 20 \nhelp.start 20 20 \nnclass.Sturges 20 20 \nread.csv 20 20 \nstack 20 20 \nunstack 20 20 \n? 20 20 \n"
+  },
+  {
+   "id": "fun-as-a-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  g x\n1 a 3\n2 b 4\n  g y\n1 a 2\n2 b 4\nobject 'nofun' of mode 'function' was not found \nobject 'nofun' of mode 'function' was not found \n[1] 2 4\n[1] 3 4\n[1] 2 4\n"
+  },
+  {
+   "id": "fun-is-a-global-FUN",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n'1' is not a function, character or symbol \n'1' is not a function, character or symbol \nobject 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "fun-missing-or-empty-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'NA' of mode 'function' was not found \nobject 'NA' of mode 'function' was not found \nobject 'NA' of mode 'function' was not found \ninvalid first argument \ninvalid first argument \n[1] 0\n"
+  },
+  {
+   "id": "flags-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\ndrop\nextra\nsimplify\n  g x\n1 1 8\nD \nX \nsimplify\ninvalid 'type' (character) of argument \n"
+  },
+  {
+   "id": "flags-of-other-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n[1] 2 4\n[1] 2 4\n[1] 2 4\n[1] 2 4\n[1] 2 4\ninvalid 'x' type in 'x && y' \ninvalid argument type \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n'length = 2' in coercion to 'logical(1)' \n'length = 2' in coercion to 'logical(1)' \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \ninvalid 'x' type in 'x && y' \ninvalid argument type \n"
+  },
+  {
+   "id": "drop-false-without-an-empty-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  Group.1 Group.2 x\n1       1       a 2\n2       2       a 3\n3       1       b 4\n4       2       b 1\n  Group.1 Group.2 x\n1       u       1 2\n2       v       1 4\n  Group.1 Group.2 x\n1       a       1 1\n2       b       1 3\n"
+  },
+  {
+   "id": "drop-false-with-an-empty-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2  x\n1       a       1  1\n2       b       1  3\n3       a       2  2\n4       b       2 NA\n"
+  },
+  {
+   "id": "drop-false-with-an-empty-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1  x\n1       a  1\n2       b  2\n3       c NA\n"
+  },
+  {
+   "id": "by-a-formula-in-a-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 2\n2 b 4\n'1' is not a function, character or symbol \nargument \"FUN\" is missing, with no default \n  g y\n1 1 3\nfun\nby\nextra\n  g y\n1 a 4\n2 b 5\n"
+  },
+  {
+   "id": "by-a-formula-flags-not-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n"
+  },
+  {
+   "id": "dot-and-repeated-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "duplicated name 'g' in data frame using '.' \nduplicated name 'g' in data frame using '.' \n  g y\n1 1 3\n  y g\n1 1 1\n2 2 1\n  g y\n1 1 3\n"
+  },
+  {
+   "id": "dot-and-a-repeated-name-on-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y g log(g)\n1 1 1      0\n2 2 1      0\n"
+  },
+  {
+   "id": "long-terms-as-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[{     g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g }]\n[y]\n[abs({     g     g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g })]\n[y]\n[abs(g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g)]\n[y]\n[abs(g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g + g +      g + g + g + g + g)]\n[y]\n[c(\"a  b\", \"c\\nd\", \"    \")[g]]\n[y]\n"
+  },
+  {
+   "id": "fun-identity",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.1 x.2\n1       1   5   6\n"
+  },
+  {
+   "id": "lapply-without-its-function",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : argument \"FUN\" is missing, with no default\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "whose-function-values",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In FUN(X[[i]], ...) : NaNs produced\n2: In FUN(X[[i]], ...) : coercing argument of type 'double' to logical\n3: In FUN(X[[i]], ...) : coercing argument of type 'double' to logical\n4: In FUN(X[[i]], ...) : NaNs produced\n",
+   "stdout": "75 names, the global function for:  ; an error for:  \n"
+  },
+  {
+   "id": "whose-function-values-2",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In FUN(X[[i]], ...) : NaNs produced\n2: In FUN(X[[i]], ...) : NaNs produced\n3: In FUN(X[[i]], ...) : NaNs produced\n",
+   "stdout": "68 names, the global function for:  ; an error for:  \n"
+  },
+  {
+   "id": "whose-function-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "94 names, the global function for:  ; an error for: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 \n"
+  },
+  {
+   "id": "whose-function-utils",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12345\n[1] 12345\n[1] 12345\n"
+  },
+  {
+   "id": "whose-function-modifyList",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "whose-function-str",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num 12345\n  Group.1    x\n1       1 NULL\n"
+  },
+  {
+   "id": "simplify-after-the-first-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\ns\n[1] 5\n[1] 6\n  g p q\n1 a 1 5\n2 b 2 6\n[1] 1\n[1] 2\ns\n[1] 5\n[1] 6\n  g p q\n1 a 1 5\n2 b 2 6\n[1] 1\n[1] 2\ns\n[1] 5\n[1] 6\n[1] 1\n[1] 2\n  g a q p\n1 a 1 5 1\n2 b 2 6 2\n[1] 1\n[1] 2\nE: S \n"
+  },
+  {
+   "id": "drop-of-no-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \nE: invalid argument type \nE: invalid argument type \nE: invalid 'x' type in 'x && y' \nE: invalid 'x' type in 'x && y' \nE: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "flags-with-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       a 1\n2       b 2\n  Group.1 x\n1       a 1\n2       b 2\n  Group.1 x\n1       a 1\n2       b 2\n  Group.1 x\n1       a 1\n2       b 2\n  Group.1 x\n1       a 1\n2       b 2\n"
+  },
+  {
+   "id": "flags-without-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 a\n2 b\n  g\n1 a\n2 b\n  Group.1 Group.2\n1       1       1\n2       2       2\n  g\n1 a\n2 b\n  g\n1 a\n2 b\n"
+  },
+  {
+   "id": "fun-without-its-other-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument \"table\" is missing, with no default \nE: argument \"size\" is missing, with no default \nE: argument \"size\" is missing, with no default \nE: argument \"size\" is missing, with no default \nE: argument \"lambda\" is missing, with no default \nE: argument \"lambda\" is missing, with no default \nE: argument \"lambda\" is missing, with no default \nE: argument \"prob\" is missing, with no default \nE: argument \"df\" is missing, with no default \nE: argument \"table\" is missing, with no default \n[1] 0.1640625 0.0546875\n[1] 2 1\nE: argument \"table\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-without-its-other-arguments-uncaught",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : argument \"size\" is missing, with no default\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6\n"
+  },
+  {
+   "id": "fun-local-of-the-program",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6\n"
+  },
+  {
+   "id": "dot-and-the-response-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n2 2 7\n  g h y\n1 1 1 1\n2 2 1 3\n3 1 2 2\n4 2 2 4\n  g y.1 y\n1 1   5 1\n2 1   6 2\n3 2   7 3\n4 2   8 4\n  g y.1 y\n1 1   5 1\n2 1   6 2\n3 2   7 3\n4 2   8 4\nE: duplicated name 'g' in data frame using '.' \nE: duplicated name 'g' in data frame using '.' \nE: duplicated name 'y' in data frame using '.' \n"
+  },
+  {
+   "id": "fun-with-a-missing-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "run\nE: argument \"prob\" is missing, with no default \nrun\nE: argument \"prob\" is missing, with no default \nrun\nE: argument \"prob\" is missing, with no default \nrun\nE: argument \"df2\" is missing, with no default \nrun\nE: argument \"df2\" is missing, with no default \nrun\nE: argument \"df2\" is missing, with no default \nrun\nE: argument \"stop\" is missing, with no default \nrun\nE: unused argument (k = 2) \n"
+  },
+  {
+   "id": "fun-with-an-argument-too-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "run\nE: unused argument (2) \nrun\nE: unused argument (k = \"a\") \nrun\nE: unused argument (2) \nrun\nE: 2 arguments passed to 'cos' which requires 1 \nrun\nE: unused argument (k = \"a\") \n"
+  },
+  {
+   "id": "fun-gsub-with-another-argument",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : argument \"x\" is missing, with no default\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-vapply-with-another-argument",
+   "status": 1,
+   "stderr": "Error: object 'a' of mode 'function' was not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-evalq-with-another-argument",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : object 'X' not found\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-attr-with-another-argument",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : unused argument (a = 1)\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-cbind-with-another-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.1 x.2 x.3\n1       1   5   1   2\n2       2   6   1   2\n"
+  },
+  {
+   "id": "fun-with-two-arguments-too-many",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : unused argument (2)\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "the-arguments-before-a-missing-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: argument \"size\" is missing, with no default \nsize E: argument \"prob\" is missing, with no default \nE: argument \"start\" is missing, with no default \nq df2   Group.1         x\n1       1 0.5000000\n2       2 0.4226497\nE: argument \"size\" is missing, with no default \nsorted E: argument \"vec\" is missing, with no default \ntz E: argument \"time2\" is missing, with no default \nafter E: argument \"values\" is missing, with no default \nm E: argument \"STATS\" is missing, with no default \nE: argument \"MARGIN\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"split\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"y\" is missing, with no default \nE: argument \"df\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-with-arguments-too-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b E: unused arguments (1, 2) \nb E: unused argument (2) \na b E: 3 arguments passed to 'length' which requires 1 \nb E: unused argument (2) \nb d E: unused arguments (zz = \"u\", 1:3) \na b E: unused argument (2) \na b E: 3 arguments passed to 'cos' which requires 1 \na b E: unused arguments (k = 1, j = NA) \nE: formal argument \"na.rm\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "gl-without-its-second-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: first element used of 'length.out' argument \nE: argument \"k\" is missing, with no default \nE: argument \"k\" is missing, with no default \nW: first element used of 'length.out' argument \nW: NAs introduced by coercion \nE: argument must be coercible to non-negative integer \nW: first element used of 'length.out' argument \nE: argument \"k\" is missing, with no default \nW: first element used of 'length.out' argument \nE: argument must be coercible to non-negative integer \nE: argument must be coercible to non-negative integer \n[1] 42\nW: NAs introduced by coercion \nE: argument \"stop\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-with-an-error-of-its-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'X[[i]]' is not a function, character or symbol \nE: one of 'x1' and 'y1' must be given \nE: one of 'x1' and 'y1' must be given \nE: argument \"y0\" is missing, with no default \nE: argument \"x\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"FUN\" is missing, with no default \nE: argument \"args\" is missing, with no default \nE: argument \"ybottom\" is missing, with no default \n"
+  },
+  {
+   "id": "fun-merge-uncaught",
+   "status": 1,
+   "stderr": "Error in merge.default(X[[i]], ...) : \n  argument \"y\" is missing, with no default\nCalls: aggregate ... merge.data.frame -> nrow -> as.data.frame -> as.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-filter-uncaught",
+   "status": 1,
+   "stderr": "Error: 'X[[i]]' is not a function, character or symbol\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-units-uncaught",
+   "status": 1,
+   "stderr": "Error: no applicable method for 'units<-' applied to an object of class \"c('integer', 'numeric')\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-units-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no applicable method for 'units<-' applied to an object of class \\\"c('integer', 'numeric')\\\"\"\n"
+  },
+  {
+   "id": "fun-which-max-uncaught",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : unused arguments (1, 2)\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-arrows-uncaught",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : one of 'x1' and 'y1' must be given\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fun-substr-with-arguments-too-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c E: unused argument (3) \nstart stop   Group.1  x\n1       1 bc\n2       2 ef\nx a fixed   Group.1   x\n1       1 xay\n2       2 xay\n"
+  },
+  {
+   "id": "repeated-argument-of-round",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1\n[1] 0\n[1] 1\n[1] 0\n[1] 1\n"
+  },
+  {
+   "id": "difftime-of-a-flag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"do not know how to convert 'time1' to class “POSIXct”\"\n[1] 0\n"
+  },
+  {
+   "id": "factor-without-an-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no applicable method for 'units<-' applied to an object of class \\\"factor\\\"\"\n"
+  },
+  {
+   "id": "sweep-by-a-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'x' must have named dimnames\"\n"
+  },
+  {
+   "id": "findinterval-with-two-flags",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'length = 2' in coercion to 'logical(1)'\"\n"
+  }
+ ],
+ "file": "rill-tests/group/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

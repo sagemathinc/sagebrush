@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "data-order-of-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list package lib.loc overwrite envir verbose [1] \"cars\"\n[1] \"l\"\nlib.loc verbose overwrite envir [1] \"cars\"\npackage verbose overwrite envir [1] \"cars\"\n[1] \"v\"\n"
+  },
+  {
+   "id": "data-list-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x \n\"cars\" \n[1] TRUE\n              x       y \n\"women\"  \"cars\"  \"iris\" \n[1] \"women\" \"cars\" \n[1] \"cars\"  \"women\"\n[1] \"cars\"  \"women\"\n"
+  },
+  {
+   "id": "data-list-other-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: is.character(list) is not TRUE \nE: is.character(list) is not TRUE \nE: is.character(list) is not TRUE \nE: is.character(list) is not TRUE \nE: is.character(list) is not TRUE \n"
+  }
+ ],
+ "file": "rill-tests/datasets/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

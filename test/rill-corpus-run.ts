@@ -1,4 +1,4 @@
-// The Rill corpus replay (design/rill.md §7), shared by test/rill-corpus-{1..4}.test.ts: each partition runs the case
+// The Rill corpus replay (design/rill.md §7), shared by test/rill-corpus-{1..8}.test.ts: each partition runs the case
 // files of rill-tests/SCOPE.json whose name hashes to it, one CLI process per file, each case in a fresh Rill session
 // (lib/_rill run_cases), and compares stdout, the exit status and stderr with the recorded R output byte for byte (§7.2:
 // the only normalization is dropping Rscript's final "Execution halted" line).  A case listed in rill-tests/KNOWN.json
@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 export const ROOT = join(__dirname, "..", "..");
 export const TESTS = join(ROOT, "rill-tests");
-export const PARTITIONS = 4;
+export const PARTITIONS = 8;
 const CLI = join(__dirname, "..", "src", "cli.js");
 
 export type Outcome = { stdout: string; stderr: string; status: number };
