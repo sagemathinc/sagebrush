@@ -2424,6 +2424,46 @@
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-assigns-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that assigns its argument (B)",
+   "sha256": "0a08f5b06b248a59aea880f9c80e665bb529595a782580309bf750a79b633fac"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-quotes-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that quotes its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left-bound": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-as-across-function": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-function-named-dot-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-with-two-sides": {
+   "class": "not-implemented",
+   "reason": "across() of a two-sided formula, an error in dplyr (B)",
+   "sha256": "5162e1b487a3e1b40bc10ca5a3f0105b42009c3affdf1ea100028a1de732fe4f"
+  },
+  "rill-tests/dplyr/test_15.R#dot-as-a-field-name": {
+   "class": "not-implemented",
+   "reason": "$ with the name `.` (B)",
+   "sha256": "1bd9c4822589ffc037db37ce3db22bf5134240a1b2597bfe6da7190e6c40d98f"
   }
  },
  "format": 1
