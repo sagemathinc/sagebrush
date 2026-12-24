@@ -297,6 +297,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if type(x).__name__ in ("Vector", "FFVector"):
+            # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
+            return Polynomial_nf(self, [self._base(x)])
         if isinstance(x, (list, tuple)):
             from _sage_poly import _numbers
             return Polynomial_nf(self, list(_numbers(x, self._base)))
