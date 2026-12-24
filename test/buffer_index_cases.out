@@ -3475,3 +3475,18 @@ float logged -> (12.0, ['get text', 'release text'])
 float logged log -> ['get text', 'release text']
 float strided -> TypeError "float() argument must be a string or a real number, not 'memoryview'"
 float released -> TypeError "float() argument must be a string or a real number, not 'memoryview'"
+array b float index -> TypeError '__index__ returned non-int (type float)'
+array b second float index -> TypeError '__index__ returned non-int (type float)'
+array b text index -> TypeError '__index__ returned non-int (type str)'
+array i float index -> TypeError '__index__ returned non-int (type float)'
+array i second float index -> TypeError '__index__ returned non-int (type float)'
+array i text index -> TypeError '__index__ returned non-int (type str)'
+array Q float index -> TypeError '__index__ returned non-int (type float)'
+array Q second float index -> TypeError '__index__ returned non-int (type float)'
+array Q text index -> TypeError '__index__ returned non-int (type str)'
+sub replacement bytearray -> b'1,c'
+sub replacement bytearray again -> (b'cbc', (b'cbcccc', 4), b'[a]b[a]')
+sub replacement memoryview -> b'1,c'
+sub replacement memoryview again -> ValueError 'cannot hash writable memoryview object'
+sub replacement array -> b'1,c'
+sub replacement array again -> (b'cbc', (b'cbcccc', 4), b'[a]b[a]')

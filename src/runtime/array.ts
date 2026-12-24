@@ -51,9 +51,8 @@ export class PyArray {
     if (typeof v === "boolean") x = BigInt(+v);
     else if (O.isPyInt(v)) x = BigInt(v);
     else {
-      const f = Ty.lookupDunder(v, "__index__");
-      if (f === undefined) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
-      x = BigInt(f(v));
+      if (Ty.lookupDunder(v, "__index__") === undefined) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
+      x = BigInt(O.index(v));
     }
     const [lo, hi] = RANGES[this.tc];
     if (x < lo || x > hi) {

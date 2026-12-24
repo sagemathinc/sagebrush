@@ -821,3 +821,15 @@ for f in (int, float):
     logged(f"{f.__name__} logged", lambda: f(Logged("text", b" 12 ")))
     show(f"{f.__name__} strided", lambda: f(memoryview(b"1_2_")[::2]))
     show(f"{f.__name__} released", lambda: f(gone))
+
+
+# __index__ of an array's item that gives no int; a replacement read after the subject's buffer is taken
+for tc in "biQ":
+    a = array.array(tc, [1])
+    show(f"array {tc} float index", lambda: a.append(Steps(1.5)))
+    show(f"array {tc} second float index", lambda: a.append(Steps(1, 1.5)))
+    show(f"array {tc} text index", lambda: a.__setitem__(0, Steps("x")))
+for new in (bytearray, lambda b: memoryview(bytearray(b)), lambda b: array.array("b", b)):
+    y = new(b"1")
+    show(f"sub replacement {type(y).__name__}", lambda: re.sub(b"a", y, Logged("subject", b"1,a", lambda: y.__setitem__(0, 99))))
+    show(f"sub replacement {type(y).__name__} again", lambda: (re.sub(b"a", y, b"aba"), re.subn(b"a*", y, b"baac"), re.sub(b"a", new(b"[\\g<0>]"), b"aba")))

@@ -696,7 +696,12 @@ export class PyPattern {
     if (this.isBytes) {
       if (got === undefined) return raise(T.TypeError, "cannot use a bytes pattern on a string-like object");
       const b = got[0];
-      return [Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1"), got[1]];
+      try {
+        return [Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1"), got[1]];
+      } catch (e) {
+        got[1](); // (too long for a string)
+        throw e;
+      }
     }
     if (got !== undefined) {
       got[1]();
@@ -925,6 +930,8 @@ function replOf(p: PyPattern, repl: any): Repl {
   const literal = !own.includes("\\") && (b === undefined || O.bufferViewOf(repl) !== undefined);
   if (!literal) hashTemplate(repl);
   const source = templateSource(repl, b);
+  // (one that can be written into is read at each match, after the subject's buffer is taken)
+  if (literal && p.isBytes && b !== undefined && typeOf(repl) !== T.bytes) return { literal: repl };
   if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, source) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)

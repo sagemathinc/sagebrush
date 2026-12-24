@@ -1068,8 +1068,11 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             if (f === undefined) {
               // (a buffer: its bytes, a strided one's too)
               const b = bytesHooks.take(v, true) ?? raise(T.TypeError, `%b requires a bytes-like object, or an object that implements __bytes__, not '${typeOf(v).$name}'`);
-              body = Buffer.from(b[0]).toString("latin1");
-              b[1]();
+              try {
+                body = Buffer.from(b[0]).toString("latin1");
+              } finally {
+                b[1]();
+              }
             } else {
               const r = lookupSpecial(v, "__bytes__")(v);
               body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
