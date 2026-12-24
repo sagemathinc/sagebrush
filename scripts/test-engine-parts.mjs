@@ -1,6 +1,6 @@
 // ci: checks.3 order=153
 // The engine jobs' parts (Dec 5 2026: engine-native and engine-cpython split by a matrix, each part on a runner of its
-// own, so neither is the longest job on make test's critical path; engine-modes, Dec 24 2026, so a slow runner ends it in time): every row runs in exactly one part, and the
+// own, so neither is the longest job on make test's critical path; engine-modes and modes, Dec 24 2026, so a slow runner ends them in time): every row runs in exactly one part, and the
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -136,8 +136,21 @@ assert.deepEqual(modeRuns, [
 n++;
 ok(em.steps.every((s) => !s.if || modeRuns.some(([c]) => c === s.if)), "engine-modes: every other step runs in both parts");
 
+// ---- modes: the .sage files in one part, the other groups in the other (test-ci-loops runs their loop)
+const md = ci.jobs.modes;
+ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage; magma, matlab, numeric, aux, none cancelling another");
+const groupRuns = md.steps.filter((s) => /-tests\/|bench\//.test(s.run ?? "")).map((s) => [s.if, s.run.match(/python3 [\w/-]+\.py/g)]);
+assert.deepEqual(groupRuns, [
+  ["matrix.part == 'sage'", ["python3 sage-tests/run.py"]],
+  ["matrix.part == 'magma, matlab, numeric, aux'", [
+    "python3 magma-tests/run.py", "python3 matlab-tests/run.py", "python3 bench/mpmath/compare.py", "python3 pypi-tests/run.py", "python3 sage-tests/run_calculus.py",
+  ]],
+], "modes: the six runs, each in one part");
+n++;
+ok(md.steps.every((s) => ("if" in s) === groupRuns.some(([c]) => c === s.if)), "modes: every other step runs in both parts");
+
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));
-ok(runs["engine-native"] === 3 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 2, `ci-local plans 3 runs of engine-native, 2 of engine-cpython and 2 of engine-modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]})`);
+ok(runs["engine-native"] === 3 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 2 && runs.modes === 2, `ci-local plans 3 runs of engine-native, 2 of engine-cpython, 2 of engine-modes and 2 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
 console.log(`engine parts: ${n} checks ok`);
