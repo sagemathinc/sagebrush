@@ -426,6 +426,9 @@ def _written(arg):
         return "NULL"
     if not isinstance(e, Lang):
         raise NotSupported("data() of this argument")
+    if any(isinstance(a, RVector) and a.type == "integer" for _, a in e.args):
+        # (R writes it without the L)
+        raise NotSupported("data() of a whole number's expression")
     lines = deparse_lines(e)
     if len(lines) != 1:
         raise NotSupported("data() of a long expression")
@@ -455,6 +458,8 @@ def data_(sess, call, args):
             if not isinstance(v, RVector) or v.type != "character":
                 raise RError("is.character(list) is not TRUE", call)
             # (its names name the result's elements, "" for those in `...`; data-list-names)
+            if v.attrs and "dimnames" in v.attrs:
+                raise NotSupported("data(list =) an array with names")
             nm = names_of(v)
             titles = None if nm is None else [""] * len(names) + list(nm.data)
             names += v.data

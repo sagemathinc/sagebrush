@@ -339,6 +339,9 @@ def _check_column(v, what):
     if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and not f.is_factor(v)
                                                               and set(v.attrs) != {"names"}):
         raise NotSupported("aggregate() of %s of this kind" % what)
+    if v.type != "integer" and f.is_factor(v):
+        # (a quotient of factors)
+        raise NotSupported("aggregate() of a factor whose codes aren't its levels' positions")
 
 
 def _key_strings(v):
@@ -487,6 +490,11 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
                 from .eval import _argument_order
                 first = [j - 1 for j in _argument_order(name, sig, given, len(given)) if j]
                 runs = first + [j for j in runs if j not in first]
+                if name == "weighted.mean":
+                    # (w, then na.rm, and never what falls to its `...`: weighted-mean-reads-in-aggregate)
+                    runs = [given.index(k) - 1 for k in ("w", "na.rm") if k in given]
+                    kept = sorted(runs)
+                    extra, runs = [extra[j] for j in kept], [kept.index(j) for j in runs]
     for i in runs:
         extra[i] = v = (extra[i][0], force_arg(sess, extra[i][1]))
         if early and not (isinstance(v[1], RVector) and len(v[1].data) == 1 and not v[1].attrs and

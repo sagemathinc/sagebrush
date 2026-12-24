@@ -197,6 +197,14 @@ def range_(sess, call, args):
 def _range_held(sess, call, args):
     from . import dates, summary
     first = next((v for name, v in args if name != "na.rm"), NULL)
+    if any(name == "finite" and v is first for name, v in args) and not (
+            isinstance(first, RVector) and first.data and first.data[0]):
+        flag = _arg(args, "na.rm")
+        then = next((v for name, v in args if name not in ("na.rm", "finite")), NULL)
+        if isinstance(flag, RVector) and flag.attrs and "names" in flag.attrs and (
+                _is_factor_value(then) or has_class(then, "difftime")):
+            # (one with a name is a value among the others then: range-finite-first-and-a-named-flag)
+            raise NotSupported("range() with finite = first and a named na.rm =")
     f = summary.factor_summary(sess, call, args, "range")
     if f is not None:
         return f
@@ -224,8 +232,8 @@ def _range_held(sess, call, args):
             return dates.range_(sess, call, [(None, v) for name, v in dots if name != "recursive"] + flags)
         # (finite = is a value too, and no time difference: R's error)
         return dates.summary(sess, call, [(None, v) for _, v in dots] + flags, "range")
-    # (use.names = twice is the error even beside recursive =, in either order, R 4.5.3)
-    if sum(name == "use.names" for name, _ in dots) > 1:
+    # (use.names = NULL after the first of these is dropped too; use.names = twice is the error even beside recursive =, in either order, R 4.5.3)
+    if sum(name == "use.names" and (k == 0 or v is not NULL) for k, (name, v) in enumerate(dots)) > 1:
         raise RError("repeated formal argument 'use.names'", PLAIN)
     if given:
         raise RError("repeated formal argument 'recursive'", PLAIN)
@@ -432,6 +440,9 @@ def diff(sess, call, args):
     factor = x is not NULL and bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag, times, reach = _steps(sess, _arg(args, "lag"), _arg(args, "differences"), call)
+    if reach > INT_MAX and all(isinstance(_arg(args, k), RVector) and _arg(args, k).type == "integer"
+                               for k in ("lag", "differences")):
+        raise NotSupported("diff() of a lag and differences whose product is past the integers")
     if x is NULL:
         return NULL
     dim = x.attrs.get("dim") if x.attrs else None

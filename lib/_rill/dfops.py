@@ -896,7 +896,9 @@ def _droplevels(sess, name, f, e, args):
         if k == "except" and isinstance(v, RVector) and not v.attrs and None not in v.data and \
                 (v.type == "character" or v.type in ("integer", "double") and all(p >= 1 for p in v.data)):
             names = _names(df)
-            if v.type != "character" and any(int(p) > len(names) for p in v.data):
+            past = [p for p in v.data if p >= len(names) + 1] if v.type != "character" else []
+            if len(past) > 1 or past and past[0] >= len(names) + 2:
+                # (one just past the last column is no column, and no error: droplevels-except-just-past)
                 raise NotSupported("droplevels(except =) with a number past the columns")
             kept = {names.index(p) for p in v.data if p in names} if v.type == "character" else {int(p) - 1 for p in v.data}
         elif k == "exclude":

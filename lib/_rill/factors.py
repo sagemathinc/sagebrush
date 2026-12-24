@@ -14,7 +14,7 @@ import bisect
 import math
 
 from . import collate, mem
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, LazyArg, NotSupported, RError, force_arg
 from .values import MISSING, NULL, RVector, has_class, int_, unmatched
 
 
@@ -43,6 +43,17 @@ def labels_of(f):
         err.frames = ["as.character", "as.character.factor"]
         raise err
     return [None if c is None else lev[c - 1] for c in f.data]
+
+
+def vector_labels(f):
+    """labels_of() where R makes f a plain vector, as.vector() or matrix(): a factor divided by an ordered one, whose
+    codes are doubles, has the levels at its quotients then (as-vector-of-a-quotient)."""
+    if f.type == "double":
+        lev = levels_of(f)
+        if any(c is not None and not (c == c and 1 <= c <= len(lev) and c == int(c)) for c in f.data):
+            raise NotSupported("the values of a factor whose codes aren't its levels' positions")
+        return [None if c is None else lev[int(c) - 1] for c in f.data]
+    return labels_of(f)
 
 
 def make(codes, levels, ordered=False, names=None):
@@ -212,7 +223,7 @@ def as_vector(sess, call, args):
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):
-            return RVector("character", labels_of(x))
+            return RVector("character", vector_labels(x))
     # (as.vector is a closure: a coercion's warning names its call, inside with() too, R 4.5.3's
     # "In as.vector(c("1", "x"), "numeric") : NAs introduced by coercion")
     from .access import _to
@@ -273,12 +284,18 @@ def cut(sess, call, args):
     if isinstance(br, RVector) and br.type == "logical" and len(br.data) == 1:
         # (NA, and TRUE and FALSE, which are 1 and 0; cut-logical-breaks)
         raise RError("invalid number of intervals", call)
+    if is_factor(br) and len(br.data) == 1:
+        raise NotSupported("cut() with a factor as the number of intervals")
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
     right = True if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")
     lowest = False if _arg(args, "include.lowest") is MISSING else _flag(_arg(args, "include.lowest"), "cut(include.lowest =)")
     ordered = False if _arg(args, "ordered_result") is MISSING else _flag(_arg(args, "ordered_result"), "cut(ordered_result =)")
     dl = _arg(args, "dig.lab")
+    if isinstance(dl, LazyArg):
+        # (read for the labels it writes alone: cut-reads-dig-lab-for-its-labels)
+        lab = _arg(args, "labels")
+        dl = force_arg(sess, dl) if lab is MISSING or lab is NULL else MISSING
     if dl is MISSING:
         dl = int_([3])  # (the page's usage: dig.lab = 3)
     elif dl is not NULL and not (isinstance(dl, RVector) and (
