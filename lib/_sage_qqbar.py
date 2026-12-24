@@ -2073,6 +2073,16 @@ def _convert(x):
     raise TypeError("Illegal initializer for algebraic number")
 
 
+def _turns(e):
+    """q with 0 <= q < 1 for e = e^(2*pi*I*q), written as a power of e (e^(2/7*I*pi)); None for any other e."""
+    import _sage_expr
+    op = e._op()
+    if op[0] != "pow" or op[1] != "ce":
+        return None
+    q = _sage_expr.Expression(op[2]) / (_sage_expr.I * _sage_expr.pi)
+    return _F(q.pyobject()) / 2 % 1 if q._s.startswith("n") else None
+
+
 def _from_expr(e):
     s = e._s
     if s.startswith("n"):
@@ -2097,6 +2107,9 @@ def _from_expr(e):
             r = r * _convert(a)
         return r
     if tag == "pow":
+        q = _turns(e)
+        if q is not None:
+            return _root_of_unity(q.denominator) ** (q.numerator % q.denominator)
         b, x = _convert(args[0]), _convert(args[1])
         if not x._is_rational():
             raise TypeError("Illegal initializer for algebraic number")

@@ -560,6 +560,13 @@ class NumberField_absolute(_ParentMethods):
             return x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
         if isinstance(x, (int, _F, _sa().Rational)):
             return True
+        if type(x).__name__ == "Expression" and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
+            # (sqrt(2), an entry of a matrix with x in it, in QQ(sqrt(2)): the conversion is exact)
+            try:
+                self(x)
+            except (ValueError, TypeError, ArithmeticError):
+                return False
+            return True
         if _inexact_number(x) and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
             if (self._embedding_key is not None and self._embedding_key[0] == "complex"
                     and self._chosen_root()._is_real()):

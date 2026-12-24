@@ -101,13 +101,111 @@ def _quadratic_parts(x):
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
 
 
-def _from_expression(e, K):
-    """The constant e of SR in the quadratic field K, by its embedding (sqrt(2) in QuadraticField(2) is the
-    generator, as Sage), or a rational e in any field; None when K is not quadratic, TypeError when e is not in K."""
+# The largest order of a cyclotomic field in which a constant of SR is computed.
+_MAX_EXPRESSION_ORDER = 1000
+
+
+def _discriminant(b):
+    """(D, f) with sqrt(b) = f*sqrt(D) for a rational b, D the discriminant of QQ(sqrt(b))."""
+    b = _F(b)
+    m = b.numerator * b.denominator
+    s = int(_sa().squarefree_part(m))
+    f = _F(_sa().isqrt(m // s), b.denominator)
+    return (s, f) if s % 4 == 1 else (4 * s, f / 2)
+
+
+def _circle(t):
+    """q for the angle 2*pi*q, else None."""
+    from _sage_expr import Expression, pi
+    q = Expression(t) / (2 * pi)
+    return _F(q.pyobject()) if q._s.startswith("n") else None
+
+
+def _expression_order(e):
+    """An n such that the constant e of SR is in QQ(zeta_n), for an e made by +, * and integer powers from
+    rationals, square roots of rationals, I, e^(2/7*I*pi), cos(2/7*pi) and sin(2/7*pi); 0 for any other e, and past _MAX_EXPRESSION_ORDER."""
+    from math import lcm
+    from _sage_expr import Expression
+    from _sage_qqbar import _turns
+    op = e._op()
+    tag, args = op[0], op[1:]
+    if e._s.startswith("n"):
+        return 1
+    if tag == "complex":
+        return 4
+    n = 0
+    if tag == "pow":
+        q = _turns(e)
+        b, k = Expression(args[0]), Expression(args[1])
+        if q is not None:
+            n = q.denominator
+        elif k._s.startswith("n"):
+            k = _F(k.pyobject())
+            if k.denominator == 1:
+                n = _expression_order(b)
+            elif k.denominator == 2 and b._s.startswith("n") and max(abs(_F(b.pyobject()).numerator), _F(b.pyobject()).denominator) <= _MAX_EXPRESSION_ORDER ** 2:
+                n = abs(_discriminant(b.pyobject())[0])
+    elif tag in ("fun:cos", "fun:sin"):
+        q = _circle(args[0])
+        n = 0 if q is None else lcm(q.denominator, 4)
+    elif tag in ("add", "mul"):
+        n = lcm(*(_expression_order(Expression(t)) for t in args))
+    return n if n <= _MAX_EXPRESSION_ORDER else 0
+
+
+def _in_cyclotomic(e, K):
+    """The constant e of SR in the cyclotomic field K, whose order is a multiple of _expression_order(e)."""
+    from _sage_expr import Expression
+    from _sage_qqbar import _turns
+    op = e._op()
+    tag, args = op[0], op[1:]
+    n = _cyclo_order(K)
+
+    def roots(terms):  # the sum of c e^(2 pi I q), for q in (1/n) ZZ
+        return K._element_class(K, [_F(c) for c in _cyclo_fold([(int(q * n) % n, c) for q, c in terms], n)])
+
+    def zeta(q):
+        return roots([(q, 1)])
     if e._s.startswith("n"):
         return K(e.pyobject())
-    if K._n != 2:
-        return None
+    if tag == "complex":
+        a, b = (_F(v) for v in e._s[1:].split(";")[:2])
+        return K(a) + K(b) * zeta(_F(1, 4))
+    if tag == "pow":
+        q = _turns(e)
+        if q is not None:
+            return zeta(q)
+        b, k = Expression(args[0]), _F(Expression(args[1]).pyobject())
+        if k.denominator == 1:
+            return _in_cyclotomic(b, K) ** int(k)
+        # (Gauss: the sum of (D/a) e^(2 pi I a/|D|) is sqrt(D), the positive one or I times it)
+        D, f = _discriminant(b.pyobject())
+        r = K(1) if D == 1 else roots([(_F(a, abs(D)), int(_sa().kronecker(D, a))) for a in range(1, abs(D))])
+        return (r * K(f)) ** k.numerator
+    if tag in ("fun:cos", "fun:sin"):
+        z = zeta(_circle(args[0]))
+        return (z + 1 / z) / 2 if tag == "fun:cos" else (z - 1 / z) / 2 * -zeta(_F(1, 4))
+    r = [_in_cyclotomic(Expression(t), K) for t in args]
+    y = r[0]
+    for t in r[1:]:
+        y = y + t if tag == "add" else y * t
+    return y
+
+
+def _from_expression(e, K):
+    """The constant e of SR in the field K, by its embedding (sqrt(2) in QuadraticField(2) is the generator, as
+    Sage); None when e has no exact algebraic value here, TypeError when e is not in K."""
+    if e._s.startswith("n"):
+        return K(e.pyobject())
+    n = _cyclo_order(K)
+    from math import lcm
+    m = lcm(n or 0, _expression_order(e) if n else 0)
+    if m and (m == n or m <= _MAX_EXPRESSION_ORDER):
+        y = _in_cyclotomic(e, K if m == n else CyclotomicField(m))
+        y = _cyclo_convert(y, K)
+        if y is None:
+            raise TypeError("unable to convert %r to %r" % (e, K))
+        return y
     from _sage_qqbar import QQbar
     try:
         z = QQbar(e)
@@ -116,6 +214,12 @@ def _from_expression(e, K):
     m = z.minpoly()
     if m.degree() == 1:
         return K(-_F(m[0]))
+    if K._n != 2:
+        # (the root of e's minimal polynomial in K that is e)
+        for y in m.roots(K, multiplicities=False) if K._n % m.degree() == 0 else ():
+            if QQbar(y) == z:
+                return y
+        raise TypeError("unable to convert %r to %r" % (e, K))
     g = K.gen()
     D = _quadratic_parts(g)[2]
     if m.degree() == 2:
