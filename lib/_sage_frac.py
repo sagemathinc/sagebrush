@@ -651,7 +651,9 @@ def _quotient_pair(a, b, op, reverse):
     P = _ring_over(C, S._R, T._R)
     move = lambda p: _over(p, P)
     f, g = move(S._f), move(T._f)
-    if not g % f and not (reverse and not f % g):
+    if f == g and S._name == T._name and (P is S._R or P is T._R):
+        Q = S if P is S._R else T  # (the ring one of them is in already, not another one equal to it)
+    elif not g % f and not (reverse and not f % g):
         Q = S if P is S._R else QuotientRing_(P, f, S._name)
     elif not f % g:
         Q = T if P is T._R else QuotientRing_(P, g, T._name)
