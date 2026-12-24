@@ -1,5 +1,5 @@
-// Magma rows: IsZero and IsOne of vectors, sequences and matrices, and matrices over a finite field whose ring is
-// read from their entries.  Every expected output is Magma 2.18-5's.
+// Magma rows: IsZero and IsOne of vectors, sequences and matrices, and matrices over two finite fields in one
+// another's sequences.  Every expected output is Magma 2.18-5's.
 import { test, assert, WALL, CLI } from "./_shared";
 
 const HEAD = `F<w> := GF(8); V := VectorSpace(Rationals(), 2);
@@ -38,14 +38,14 @@ test("IsZero and IsOne of a value they don't take are errors, not false", () => 
   ]);
 });
 
-test("Matrix takes the finite field of its entries as its ring", () => {
+test("a matrix is in a sequence over another field when its entries go into that field", () => {
+  const M = (F: string, a = "1") => `Matrix(${F}, 2, 2, [${a}, 2, 0, 1])`;
   same([
-    ["M := Matrix(2, 2, [w, 1, 0, w^2]); M; Parent(M); Determinant(M); Eltseq(M);",
-      "[  w   1]\n[  0 w^2]\nFull Matrix Algebra of degree 2 over GF(2^3)\nw^3\n[ w, 1, 0, w^2 ]"],
-    ["M := Matrix([[w, 1], [0, w]]); M eq Matrix(F, 2, 2, [w, 1, 0, w]); M^2; M[1]; IsZero(M - M);", "true\n[w^2   0]\n[  0 w^2]\n(  w   1)\ntrue"],
-    ["Matrix(2, 2, [<1, 1, w>, <2, 2, w^2>]); Matrix(2, 1, [1, GF(7)!3]);", "[  w   0]\n[  0 w^2]\n[1]\n[3]"],
-    ["Q := [GF(5)|]; Q[2] := 1; Matrix(1, 2, Q);", "Runtime error in 'Matrix': Sequence argument(s) must be complete"],
-    ["X := Matrix(1, 1, [GF(3)|0]); D := Matrix(1, 1, [GF(9)|1]); X in [D]; X notin [D];", "false\ntrue"],
-    ["M := Matrix(2, 2, [GF(7)|1, 2, 3, 4]); M^-1; Rank(M); M[1]*M; Matrix(2, 2, [GF(7)|x^2 : x in [1..4]]);", "[5 1]\n[5 3]\n2\n(0 3)\n[1 4]\n[2 2]"],
+    [`X := ${M("GF(3)")}; D := ${M("GF(9)")}; X in [D]; X notin [D]; D in [X]; X in [X];`, "true\nfalse\ntrue\ntrue"],
+    [`E := ${M("GF(9)", "GF(9).1")}; E in [X]; E notin [X]; X in [E]; E in [D, E];`, "false\ntrue\nfalse\ntrue"],
+    [`${M("GF(27)")} in [D]; ${M("GF(27)")} in [X];`, "false\ntrue"],
+    [`X in [${M("GF(5)")}];`, "Runtime error in 'in': No valid universe containing all elements"],
+    ["X := Matrix(2, 2, [GF(3)|1, 2, 0, 1]); D := Matrix(2, 2, [GF(9)|1, 2, 0, 1]); X in [D]; X notin [D]; X eq D; X in {D};", "true\nfalse\ntrue\ntrue"],
+    ["B := Matrix(2, 3, [GF(5)|1, 2, 3, 4, 5, 6]); B*Transpose(B); #{Matrix(1, 1, [GF(9)|1])};", "[4 2]\n[2 2]\n1"],
   ]);
 });

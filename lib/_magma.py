@@ -5845,7 +5845,7 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
-            r = _matalg().contains(x, s, U)
+            r = _matalg().contains(x, s, U, op, pos)
             if r is not None:
                 return r
     if isinstance(s, (MSeq, MSet)) and (_is_perm_group(s.universe) or isinstance(x, _MPerm)):
@@ -15423,16 +15423,6 @@ def _matrix_fits(R, x):
     return R is _QQ or _Fraction(x).denominator == 1
 
 
-def _entries_field(Q):
-    """The finite field of the entries Matrix infers its ring from (flat, in rows or in triples <i, j, x>), or None."""
-    for x in Q:
-        for y in x if isinstance(x, MSeq) else x[2:] if isinstance(x, MTuple) and len(x) == 3 else (x,):
-            if y is _UNDEF:
-                raise MagmaError("Sequence argument(s) must be complete", "'Matrix'", True)
-            return Parent(y) if _is_ff(y) else None
-    return None
-
-
 def Matrix(*args):
     R = None
     # Vector rows need both dimensions unless all three parameters are inferred.
@@ -15441,10 +15431,6 @@ def Matrix(*args):
             raise _bad_types("Matrix", args)
     if args and isinstance(args[0], _MFinField):
         return _ffm_matrix(args[0], args[1:])
-    if len(args) in (1, 3) and isinstance(args[-1], MSeq):
-        F = _entries_field(args[-1])
-        if F is not None and (len(args) == 3 or isinstance(args[-1][0], MSeq)):
-            return _ffm_matrix(F, args)
     if args and args[0] in (_ZZ, _QQ):
         R, args = args[0], args[1:]
     base = _sa.ZZ if R is _ZZ else _sa.QQ if R is _QQ else None
