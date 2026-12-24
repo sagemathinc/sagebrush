@@ -1,0 +1,21 @@
+[package]
+name = "sagebrush-kernels-geev"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "LAPACK's dgeev (modified BSD), ported: numpy.linalg.eig's kernel, a WebAssembly module of its own (lib/numpy/_geev_wasm.py), loaded at the first eig"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+# (for size: as fast here as opt-level 3, with a fifth fewer bytes)
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
+
+[workspace]

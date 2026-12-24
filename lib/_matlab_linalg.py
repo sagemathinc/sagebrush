@@ -172,8 +172,8 @@ def eig_(nargout, x, *args):
     [V, D, W] (W's columns the left eigenvectors, W'*A = D*W'), eig(A, B)
     for A*V = B*V*D (and W'*A = D*W'*B), the balanceOption, the algorithm
     "chol" and the outputForm "vector" or "matrix".  Real matrices: the
-    symmetric eigenproblem (tred2 and tql2) or the general one (orthes and
-    hqr2), from JAMA, in Sagebrush's numpy; the general one balances A first,
+    symmetric eigenproblem (tred2 and tql2, from JAMA) or the general one
+    (LAPACK's dgeev), in Sagebrush's numpy; the general one balances A first,
     as the page's default "balance" does, and "nobalance" turns it off.  eig(A, B) with a
     symmetric A and a symmetric positive definite B is the page's "chol"
     algorithm: the symmetric problem of L^-1 A L^-T, B = L L', V B-normalized
@@ -247,7 +247,7 @@ def eig_(nargout, x, *args):
             w, V = np.linalg.eigh(A)
             W = V
         else:
-            w, V = np.linalg._eig(A, algo != "nobalance")
+            w, V = np.linalg._eig(A, algo != "nobalance") if nargout > 1 else (np.linalg._eigvals(A, algo != "nobalance"), A)
     else:
         if algo == "qz":
             raise _err("eig: the QZ algorithm is not supported in Sagebrush.")
