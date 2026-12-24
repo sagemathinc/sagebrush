@@ -19,7 +19,7 @@ export type Known = { text: string; crlfEnd?: boolean } | { why: string } | { ab
  * candidate paths the host should look at next: unknown ones for each name, in order, up to the first that might
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
-type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean } | null };
+type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean; whole?: boolean } | null };
 export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => { text: string; crlfEnd?: boolean } | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);

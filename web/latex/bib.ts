@@ -234,7 +234,7 @@ export function bibToBbl(bibs: string[], cited: Cited, style?: LabelStyle, numbe
  * `read` (undefined for one not read; `crlfEnd`: its bytes end with CRLF, which its text, LF only, doesn't show): null if
  * none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
-export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean } | null };
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number; nat?: { style: string; numbers: boolean; whole?: boolean } | null };
 /** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), and natbib's style there, else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
@@ -242,6 +242,7 @@ export function bblFor(texts: string[], read: (name: string) => string | { text:
   const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   // (natbib's part: the render's, not known before its chunk is there)
   const nat = cited?.nat !== undefined ? cited.nat : natGuess(texts), c = { ...(cited ?? citedKeys(texts)), nat };
-  const style = nat && !numberedElsewhere(texts) ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined;
+  // (by number the labels are for \citet's names, whatever a \citestyle says; REVTeX's whole years, and rmp's list then by full first names)
+  const base = nat && (nat.numbers || !numberedElsewhere(texts)) ? labelStyle(nat.style.replace(/\.bst$/, "")) : undefined, style = base?.rev && nat?.whole ? { ...base, year4: undefined, first: "full" as const } : base;
   return bibs.length ? { bbl: bibToBbl(bibs, c, style, nat?.numbers), cited: c } : null;
 }

@@ -33,6 +33,16 @@ const PMARK = 16;
 //  Machine's sb@setcitestyle. Only where the renderer's citations are by number too, sb:natref, the options' mode: it doesn't
 //  follow \setcitestyle and its like, and prints achemso's labels as they are, and "[Doe, 2001]" for
 //  both of an author's papers of a year would tell them apart no more)
+// (how REVTeX's class options cite, as pdflatex does for some 640 lists of them: soc, AIP's, AAPM's or SOR's raised numbers, and
+//  auth, their style with authors' names; j, the journal that counts, the first the class knows (revtex4: the last in its own order,
+//  rmp always); ay, by author and year)
+export const revMode = (cls, opt) => {
+  const o = String(opt).split(",").map((x) => x.trim()), v = cls.slice(6), old = v === "4";
+  const soc = old ? "" : v === "4-1" ? (o.includes("aip") ? "aip" : "") : o.find((x) => /^(aip|aapm|sor)$/.test(x)) ?? "";
+  const m = o.filter((x) => /^(author-(year|numerical)|numerical)$/.test(x)), auth = !!soc && soc !== "aapm" && /^a/.test(m.at(-1) ?? "");
+  const j = soc ? "" : old ? (o.includes("rmp") ? "rmp" : o.includes("prb") && !o.some((x) => /^pr([cdel]|stab)$/.test(x)) ? "prb" : "") : o.find((x) => (v === "4-1" ? /^(pr[a-el]|prst(ab|per)|rmp)$/ : /^(pr[a-elx]|prab|prper|prapplied|prfluids|prmaterials|physrev|rmp)$/).test(x)) ?? "";
+  return { soc, auth, j, ay: j === "rmp" || (auth && !m.includes("author-numerical")) };
+};
 const natLoad = (m, num, els) => { for (const k of ["sb:natnum", "sb:natref"]) m.setS(k, num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
 const natLab = (m) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") && m.getS("sb:natref") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }));
 const SAGE_MAX_CODE = 65536;   // UTF-8 bytes of one \sage / \sageplot argument (plan r4 section 8: 64 KiB per item)
@@ -1100,7 +1110,7 @@ export class Machine extends CoreMachine {
           this.setS("sb:natbib", "1", true);
           // (by number, letters dropped: elsarticle unless [authoryear], acmart, and REVTeX but for rmp and [author-year];
           //  achemso's citations are its labels here, letters kept)
-          { const els = cls === "elsarticle", has = (o) => lastClassOpt(co, o) !== null; natLoad(this, els ? !has("authoryear") : cls === "acmart" || (/^revtex/.test(cls) && !has("rmp") && !has("author-year")), els); if (cls === "acmart") this.setS("sb:acm", "1", true); }   // (its own two \citestyles)
+          { const els = cls === "elsarticle", has = (o) => lastClassOpt(co, o) !== null; natLoad(this, els ? !has("authoryear") : cls === "acmart" || (/^revtex/.test(cls) && !revMode(cls, co).ay), els); if (cls === "acmart") this.setS("sb:acm", "1", true); }   // (its own two \citestyles)
           if (cls !== "achemso") natAlts(this, /^revtex/.test(cls) ? REV_ALT : []);
           if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: this.passed("natbib", ["numbers", ...pass].join(",")) });
           else if (cls !== "achemso") this.mark({ k: "natbib", opt: this.passed("natbib", pass.join(",")) });

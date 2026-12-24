@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -138,7 +138,7 @@ const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection:
 // natbib's citations (engine/natbib.mjs) are a chunk too, installed by the host (installNatbib): until then a document
 // that loads natbib is cited as LaTeX's own \cite would and the render says it needs it (needNatbib)
 let natbib = false;
-export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK }); natbib = true; }
+export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK, revMode }); natbib = true; }
 // the tables' code (engine/tables.mjs) is a chunk too, installed by the host (installTables) as the figures are: until
 // then a table is a placeholder and the render says it needs it (needTables)
 let tables = false;

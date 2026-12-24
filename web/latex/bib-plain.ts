@@ -263,7 +263,7 @@ function sortText(s: string, keepCase = false): string {
 function sortNames(s: string, year = "", style?: LabelStyle): string {
   const one = (name: string, i: number, list: string[]) => {
     // (a style's only name "others" sorts as a name; plain's as "et al")
-    if ((i || !style) && i === list.length - 1 && name === "others") return style?.last ? "zzzzz" : "et al";
+    if ((i || !style) && i === list.length - 1 && name === "others") return style?.acm ? (style.first === "none" ? "et al" : " et al") : style?.last ? "zzzzz" : "et al";
     const { first, von, last, jr } = splitName(name);
     return sortText([style?.noVon ? looseWords(last) : space(looseWords(von), looseWords(last)), style?.first === "initials" ? initialsOf(first) : style?.first === "none" ? "" : looseWords(first), looseWords(jr)].join("  ").trim());
   };
@@ -275,16 +275,19 @@ function sortNames(s: string, year = "", style?: LabelStyle): string {
 
 type Field = (name: string) => string;
 
+const edited = (type: string, style?: LabelStyle) => type === "book" || type === "inbook" || (!!style?.acm && (type === "article" || type === "manual"));
+
 function sortAuthor(type: string, f: Field, style?: LabelStyle): string {
   // Manuals and proceedings use the organization ahead of the key (sort-organization).
   const orgOrKey = () => {
+    if (style?.acm) return f("organization") || f("key");
     // (the author-year styles sorted by title, or without it in their labels, don't use the organization)
     const org = style && (style.tie === "title" || style.org === "key") ? "" : f("organization");
     return org ? org.replace(/^The /, "") : f("key");
   };
   if (type === "proceedings") return f("editor") ? sortNames(f("editor"), f("year"), style) : sortText(orgOrKey());
   if (f("author")) return sortNames(f("author"), f("year"), style);
-  if ((type === "book" || type === "inbook") && f("editor")) return sortNames(f("editor"), f("year"), style);
+  if (edited(type, style) && f("editor")) return sortNames(f("editor"), f("year"), style);
   return sortText(type === "manual" ? orgOrKey() : f("key"));
 }
 
@@ -573,8 +576,9 @@ function formatEntry(type: string, f: Field, cite: string, bare: boolean): strin
  * `bareLetter`: the year's letter as it is, not in \natexlab, so natbib shows it when it cites by number too.
  * `year4`: REVTeX 4.1's and 4.2's label the year by its last four letters or digits, "submitted 2004" as 2004; `noYear`: what
  * stands for no year; `rev`: "One, Two et al." for "One, Two, et al."; `three`: three authors named in full in the short form too.
+ * `acm`: ACM's: an article's and a manual's editors too for want of authors, "others" after a year and before every name, an organization whole.
  * `fonts`: it sets the label's names ("all"), or only "et al.", in a font, so no entry's key equals them (labelParts). */
-export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true; bareLetter?: true; year4?: true; noYear?: string; rev?: true; three?: true; fonts?: "all" | "etal" };
+export type LabelStyle = { sort: boolean; tie: "key" | "title" | "cite"; amp: boolean; initials: boolean; zz: false | "year" | "only"; last: boolean; first: "full" | "initials" | "none"; org: "short" | "full" | "key"; noVon?: true; misc?: true; keyYear?: true; noLong?: true; comma?: true; bareLetter?: true; year4?: true; noYear?: string; rev?: true; three?: true; acm?: true; fonts?: "all" | "etal" };
 
 // The styles whose labels natbib reads as authors and a year, each in the order TeX Live's bibtex gives with it (random
 // entries, compared style by style; chicago's and mnras's nearly). "&" where the style writes one.
@@ -587,7 +591,7 @@ const STYLES: [RegExp, LabelStyle][] = [
   [/^IEEEtranM?N$/, { ...cites, misc: true }],
   [/^apsrevM?$/, { ...cites, org: "key", fonts: "all", rev: true }],
   [/^apsrev4-[12]$/, { ...cites, org: "key", fonts: "all", rev: true, year4: true }],
-  [/^(?:aipnum4-[12]|aapmrev4-2)$/, { ...cites, org: "key", fonts: "all", rev: true, year4: true, three: true, keyYear: true }],
+  [/^(?:aipnum4-[12]|aapmrev4-2|sornum4-2)$/, { ...cites, org: "key", fonts: "all", rev: true, year4: true, three: true, keyYear: true }],
   [/^(?:(?:upm)?plainnat|plainnm|gammas)$/, keys],
   [/^abbrvnat$/, { ...keys, first: "initials" }],
   [/^agu(?:full)?(?:04)?$/, { ...keys, first: "initials", org: "key", fonts: "all" }],
@@ -604,6 +608,7 @@ const STYLES: [RegExp, LabelStyle][] = [
   [/^apsrmpM?$/, { ...titles, noVon: true, fonts: "all", rev: true }],
   [/^apsrmp4-[12]$/, { ...titles, noVon: true, fonts: "all", rev: true, year4: true, noYear: "????" }],
   [/^aipauth4-[12]$/, { ...titles, noVon: true, fonts: "all", rev: true, year4: true, three: true, keyYear: true }],
+  [/^ACM-Reference-Format$/, { ...titles, org: "full", keyYear: true, noLong: true, bareLetter: true, year4: true, noYear: "{[n.\\,d.]}", acm: true }],
   [/^erae$/, { ...titles, noVon: true }],
   [/^newcastle$/, { ...titles, noVon: true, fonts: "etal" }],
   [/^(?:cas-model2-names|elsarticle-harv)$/, { ...titles, noVon: true, bareLetter: true }],
@@ -646,7 +651,7 @@ function prefix(s: string, n: number): string {
 function labelParts(type: string, f: Field, key: string, style: LabelStyle): { short: string; long: string; year: string } {
   const author = names(f("author")), editor = names(f("editor"));
   const y = style.year4 ? sortText(f("year"), true).slice(-4).trim() : f("year"), none = style.noYear ?? "";
-  const people = type === "proceedings" ? editor : author.length || !(type === "book" || type === "inbook") ? author : editor;
+  const people = type === "proceedings" ? editor : author.length || !edited(type, style) ? author : editor;
   if (!people.length) {
     const orged = style.org !== "key" && (type === "manual" || type === "proceedings" || (style.misc && type === "misc"));
     if (f("key") && !(orged && style.org === "full" && f("organization"))) return { short: f("key"), long: "", year: (style.keyYear ? y : "") || none };
@@ -700,8 +705,11 @@ export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lower
   const labels = style ? entries.map(({ type, f, key }) => labelParts(type, f, key, style)) : [];
   const id = (l: { short: string; long: string; year: string }) => l.short + "\n" + l.year + (style?.org === "full" ? "\n" + l.long : "");
   const letters = new Map<number, number>(), runs = new Map<string, number[]>();
-  labels.forEach((l, i) => {
-    const group = sortText(l.short) + "\n" + sortText(l.year), run = runs.get(group);
+  // (ACM's letters go by the last names alone, then as listed)
+  const last = style?.acm ? entries.map(({ type, f }) => sortAuthor(type, f, { ...style, first: "none" })) : [], order = labels.map((_, i) => i);
+  if (last.length) order.sort((i, j) => last[i] < last[j] ? -1 : last[i] > last[j] ? 1 : i - j);
+  order.forEach((i) => {
+    const l = labels[i], group = sortText(l.short) + "\n" + sortText(l.year), run = runs.get(group);
     if (!run || id(labels[run[0]]) !== id(l)) { runs.set(group, [i]); return; }
     if (run.length === 1) letters.set(run[0], 0);
     letters.set(i, run.push(i) - 1);

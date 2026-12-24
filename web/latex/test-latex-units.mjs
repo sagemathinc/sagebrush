@@ -2196,6 +2196,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       {
         const E = (...ls) => "\\begin{thebibliography}{9}\n" + ls.map(([k, l]) => "\\bibitem" + (l === null ? "" : "[" + l + "]") + "{" + k + "} " + k.toUpperCase() + ".\n").join("") + "\\end{thebibliography}\n";
         const A = ["a", "Ann(2000)"], B = ["b", "Bob(2001)"], L = ["a", "Ann(2000)Ann and Al"], C = ["c", "Cat(2002)"], D = ["d", "Dee(2003)"], N = "\\usepackage{natbib}", S = (n) => "\\bibliographystyle{" + n + "}";
+        const GR = "QA \\cite{a}. QB \\onlinecite{a}. QC \\textcite{a,b,c}. QD \\cite{a,b,c}. QE \\onlinecite{a,b,c}. QF \\citet{c}. QG \\cite[p. 2]{a}. QH \\citep{a}. QI";
         const REV = "\\cite{a,b} \\onlinecite{a} \\onlinecite{a,b} \\onlinecite{a,b,c,d} \\onlinecite{a,b,d} \\textcite{a,b}";
         const PT = "\\citep{a,b} \\citet{a,b} ", yr = (...ys) => E(...ys.map((y, i) => ["ab"[i], "Ann(" + y + ")"]));
         const bad = [];
@@ -2272,6 +2273,20 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["[superbib]{revtex4-2}", "", "\\cite{a,b} \\onlinecite{a,b,c}", E(L, B, C), "[1, 2] 1\u20133 References 1 A. 2 B. 3 C."],
           ["[rmp]{revtex4-2}", "", REV, E(L, B, C, D), "(Ann, 2000; Bob, 2001) Ann, 2000 Ann, 2000 and Bob, 2001 Ann, 2000; Bob, 2001; Cat, 2002; and Dee, 2003 Ann, 2000; Bob, 2001; and Dee, 2003 Ann (2000) and Bob (2001) References A. B. C. D."],
           ["[aip,author-year]{revtex4-1}", "", "\\cite{a,b} \\onlinecite{a,b} \\textcite{a,b}", E(L, B), "Ann (2000); Bob (2001) Ann, 2000; Bob, 2001 Ann (2000); Bob (2001) References A. B."],
+          // (which options count, and in what order; a grouped last author has no "and" before it)
+          ["[prb,rmp]{revtex4}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA (Ann, 2000). QB Ann, 2000. QC Ann (2000); Bob (2001, 2002). QD (Ann, 2000; Bob, 2001, 2002). QE Ann, 2000; Bob, 2001, 2002. QF Bob (2002). QG (Ann, 2000, p. 2). QH (Ann, 2000). QI References A. B. C."],
+          ["[prl,prb]{revtex4}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA [1]. QB 1. QC Ann [1], Bob [2, 3]. QD [1–3]. QE 1–3. QF Bob [3]. QG [1, p. 2]. QH [1]. QI References [1] A. [2] B. [3] C."],
+          ["{revtex4-1}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA [1]. QB 1. QC Ann [1], Bob [2, 3]. QD [1–3]. QE 1–3. QF Bob [3]. QG [1, p. 2]. QH [1]. QI References [1] A. [2] B. [3] C."],
+          ["[prb,author-year]{revtex4-1}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
+          ["[aapm,author-year]{revtex4-1}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA [1]. QB 1. QC Ann [1], Bob [2, 3]. QD [1–3]. QE 1–3. QF Bob [3]. QG [1, p. 2]. QH [1]. QI References [1] A. [2] B. [3] C."],
+          ["[prb,rmp]{revtex4-1}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
+          ["[prl,prb]{revtex4-1}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA [1]. QB 1. QC Ann [1], Bob [2, 3]. QD [1–3]. QE 1–3. QF Bob [3]. QG [1, p. 2]. QH [1]. QI References [1] A. [2] B. [3] C."],
+          ["[aps,author-year]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA [1]. QB 1. QC Ann [1], Bob [2, 3]. QD [1–3]. QE 1–3. QF Bob [3]. QG [1, p. 2]. QH [1]. QI References [1] A. [2] B. [3] C."],
+          ["[aapm,author-year]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
+          ["[aip,author-year,numerical]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
+          ["[aip,numerical,author-year]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA Ann (2000). QB Ann, 2000. QC Ann (2000); Bob (2001, 2002). QD Ann (2000); Bob (2001, 2002). QE Ann, 2000; Bob, 2001, 2002. QF Bob (2002). QG (Ann, 2000, p. 2). QH (Ann, 2000). QI References A. B. C."],
+          ["[sor,author-numerical,author-year]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
+          ["[aip,rmp]{revtex4-2}", "", GR, E(["a", "Ann(2000)"], ["b", "Bob(2001)"], ["c", "Bob(2002)"]), "QA1 . QB 1. QC Ann1, Bob2,3 . QD1–3 . QE 1–3. QF Bob3 . QG1 (p. 2). QH1 . QI References 1 A. 2 B. 3 C."],
           ["[natbib=false]{acmart}", "", "\\cite{a}", E(["a", "AB"]), "[AB] References [AB] A."],
           ["[prb,author-year]{revtex4}", "", "\\cite{a,b} \\onlinecite{a,b}", E(L, B), "1,2 1,2 References 1 A. 2 B."],
           ["[rmp]{revtex4-2}", "", "\\onlinecite{c,b,e} \\onlinecite{b,e,a} \\textcite{a,b,e}", E(L, B, ["e", "Bob(2004)"], C), "Bob, 2001, 2004; and Cat, 2002 Ann, 2000; Bob, 2001, 2004 Ann (2000); Bob (2001, 2004) References A. B. E. C."],
@@ -3070,7 +3085,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         [N + bp("n"), K], [N + bp("s"), K], [M + bp("a"), K], [N + sty("plain"), K], [M + sty("plainnat"), K], [M + sty("nosuch"), X], [M + sty("acmauthoryear"), X], [M + set("authoryear") + set("super"), X], [M + bp("a") + bp("s"), X], [M + sty("plainnat") + sty("plain"), X], [N + sty("nosuch"), K], [M + "{" + set("authoryear") + "}", X], [M + "{" + bp("a") + "}", K], [N + "{" + sty("plain") + "}", K],
         [N + "\\AtBeginDocument{" + set("numbers") + "}", K], ["\\usepackage[numbers,authoryear]{natbib}", K], ["\\usepackage[super]{natbib}", X], [N, X, "[numbers]{article}"], [M, K, "[authoryear]{article}"], [M + "\\usepackage[authoryear]{natbib}", X], [M + "\\newcommand{\\md}{authoryear}" + set("\\md"), K],
         ["", X, "{elsarticle}"], ["", K, "[authoryear]{elsarticle}"], ["\\biboptions{authoryear}", K, "{elsarticle}"], ["\\biboptions{sort}", X, "{elsarticle}"], [sty("acmauthoryear"), X, "{elsarticle}"], [set("numbers") + "\\biboptions{authoryear}", X, "{elsarticle}"], [set("numbers"), K, "[authoryear]{elsarticle}"],
-        ["", X, "{revtex4-2}"], ["", K, "[rmp]{revtex4-2}"], ["", K, "[aip,author-year]{revtex4-2}"], ["", K, "[sor,author-year]{revtex4-2}"], ["", K, "[sor,author-year]{revtex4-1}"], ["", K, "[aps,author-year]{revtex4-2}"], ["", K, "{achemso}"], ["", X, "{acmart}"], [sty("acmauthoryear"), K, "{acmart}"], [sty("acmnumeric"), X, "{acmart}"], [sty("acmauthoryear") + sty("acmnumeric"), X, "{acmart}"], [N + sty("acmnumeric"), K], ["", X, "[aip]{revtex4-2}"], [N, K, "[natbib=false]{acmart}"]];
+        ["", X, "{revtex4-2}"], ["", K, "[rmp]{revtex4-2}"], ["", K, "[aip,author-year]{revtex4-2}"], ["", K, "[sor,author-year]{revtex4-2}"], ["", X, "[sor,author-year]{revtex4-1}"], ["", X, "[aps,author-year]{revtex4-2}"], ["", X, "[aip,author-year,numerical]{revtex4-2}"], ["", K, "[aip,numerical,author-year]{revtex4-1}"], ["", X, "[prb,rmp]{revtex4-1}"], ["", K, "[prb,rmp]{revtex4}"], ["", K, "{achemso}"], ["", X, "{acmart}"], [sty("acmauthoryear"), K, "{acmart}"], [sty("acmnumeric"), X, "{acmart}"], [sty("acmauthoryear") + sty("acmnumeric"), X, "{acmart}"], [N + sty("acmnumeric"), K], ["", X, "[aip]{revtex4-2}"], [N, K, "[natbib=false]{acmart}"]];
       for (const [pre, want, cls = "{article}"] of mode) { const got = one(cls, pre, Z); if (got !== want) bad.push([cls, pre, got, want]); }
       // (in the document: from there on, for the group; over the document's own definition, except by a \citestyle natbib doesn't know)
       const own = "\\def\\natexlab#1{(#1)}", seen = [[M, set("authoryear") + Z, K], [N, "{" + set("numbers") + Z + "}" + Z, K + K], [N, Z + bp("n") + Z, K + K], [M, "\\let\\sv\\natexlab" + set("authoryear") + "2001\\sv{z}", X], [M, "{" + set("authoryear") + Z + "}" + Z, K + X], [M, set("authoryear") + Z + set("numbers") + Z, K + X], [M, own + set("square") + Z, X], [M, own + sty("nosuch") + Z, "2001(z)"]];
@@ -3123,6 +3138,37 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const want = ["A: 1; Baker et al [2]; [3]; One, Two et al [4].", "A: 1; Baker et al [2]; [3]; One, Two et al [4].", "A: 1; Baker et al [2]; [3]; One, Two et al [4].", "A: 1; Baker, Dunn, and Fox2; 3; One, Two et al4.", "A: Young, 2005; Baker et al (submitted 2003); (Gray); One, Two et al (2001A).",
         "A: Young, 2005; Baker et al (2003); (Gray, ????); One, Two et al (001A).", "A: 1; Baker, Dunn, and Fox2; 3; One, Two et al4.", "A: Young, 2005; Baker, Dunn, and Fox (2003); Gray; One, Two et al (001A).", "A: 4; Baker, Dunn, and Fox1; 2; One, Two et al3."];
       check("bib-revtex-own-style", JSON.stringify(got) === JSON.stringify(want), got);
+    }
+    // (what else pdflatex and bibtex make of these classes: SOR's styles; a year whole where REVTeX's control entry says so, rmp's
+    //  list then by full first names; ACM's own style, its names, order and bare letters; a \\citestyle keeps the names)
+    {
+      const NR = "@article{z, author={Zed Young}, title={Zeta}, journal={J}, year=2005}\n@article{t, author={Ann Baker and Carl Dunn and Eve Fox}, title={Tau}, journal={J}, year={submitted 2003}}\n@misc{n, author={Di Gray}, title={Nu}}\n@misc{o, author={Al One and Bo Two and others}, title={Om}, year={2001A}}\n@article{y, author={Ann Young}, title={Al}, journal={J}, year={in press}}\n@article{x, author={Al Young and Bo Lee}, title={Xi}, journal={J}, year=2004}\n@article{e, editor={Ed Art}, title={Ed}, journal={J}, year=2017}\n@article{w, author={Ann Young}, title={Zo}, journal={J}, year={in press}}\n@proceedings{p, organization={The Org}, title={Pro}, year=2014}\n@article{x2, author={Al Young and others}, title={Xb}, journal={J}, year=2004}\n@article{x3, author={Al Young}, title={Xc}, journal={J}, year=2005}\n@article{x4, author={Al Young and Bo Ames}, title={Xd}, journal={J}, year=2003}\n@manual{m, editor={Di Moss}, title={Man}, year=2010}\n@article{l1, author={Al Lee and Bo Zorn and Cy Dee}, title={L}, journal={J}, year=2002}\n@article{l2, author={Zed Lee and Bo Ames and Cy Dee}, title={L}, journal={J}, year=2002}\n", bad = [];
+      for (const [cls, st, body, want] of [
+        ["[sor,author-year]{revtex4-2}", "", "\\onlinecite{z}; \\textcite{t}; \\cite{n}; \\citet*{o}", "A: Young, 2005; Baker, Dunn, and Fox (2003); Gray; One, Two et al (001A) QQ"],
+        ["[sor,author-numerical]{revtex4-2}", "", "\\onlinecite{z}; \\textcite{t}; \\cite{n}; \\citet*{o}", "A: 4; Baker, Dunn, and Fox1 ;2 ; One, Two et al3 QQ"],
+        ["[rmp]{revtex4-2}", "", "\\onlinecite{z}; \\textcite{t}; \\cite{n}; \\citet*{o}", "A: Young, 2005; Baker et al (submitted 2003); (Gray, ????); One, Two et al (2001A) QQ"],
+        ["[rmp]{revtex4-2}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: (Young and Lee, 2004; Young, in press); Young (in press, 2005); submitted 2003 QQ"],
+        ["[rmp,nolongbibliography]{revtex4-2}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: (Young, ress; Young and Lee, 2004); Young (ress, 2005); 2003 QQ"],
+        ["[rmp,longbibliography]{revtex4-1}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: (Young and Lee, 2004; Young, in press); Young (in press, 2005); submitted 2003 QQ"],
+        ["[longbibliography]{revtex4-1}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: [1, 2]; Young [1, 3]; submitted 2003 QQ"],
+        ["[longbibliography]{revtex4-2}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: [1, 2]; Young [1, 3]; 2003 QQ"],
+        ["{acmart}", "ACM-Reference-Format", "\\cite{z}; \\citet{t,y}; \\citeyear{y}; \\citeyear{o}; \\citeauthor{e,p}; \\citet{x}; \\citeyear{n}", "A: [8]; Baker et al [2], Young [6]; ress; 001A; Art, The Org; Young and Lee [7]; [n.d.] QQ"],
+        ["{acmart}\\citestyle{acmnumeric}", "ACM-Reference-Format", "\\cite{z}; \\citet{t,y,w}; \\citeyear{y,w}; \\citeyear{o}; \\citeauthor{e,p}; \\citet{x}; \\citeyear{n}", "A: [9]; Baker et al [2], Young [6, 7]; ressa, ressb; 001A; Art, The Org; Young and Lee [8]; [n.d.] QQ"],
+        ["[aapm,aip,author-year]{revtex4-2}", "", "\\onlinecite{z}; \\textcite{t}; \\cite{n}; \\citet*{o}", "A: 1; Baker, Dunn, and Fox2 ;3 ; One, Two et al4 QQ"],
+        ["[aip,aapm,author-year]{revtex4-2}", "", "\\onlinecite{z}; \\textcite{t}; \\cite{n}; \\citet*{o}", "A: Young, 2005; Baker, Dunn, and Fox (2003); Gray; One, Two et al (001A) QQ"],
+        ["[aip,longbibliography]{revtex4-1}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A:1,2 ; Young1,3 ; 2003 QQ"],
+        ["[aip]{revtex4}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: [1, 2]; Young [1, 3]; submitted 2003 QQ"],
+        ["[rmp]{revtex4-2}\\usepackage{natbib}", "", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: (Young and Lee, 2004; Young, in press); Young (in press, 2005); submitted 2003 QQ"],
+        ["[rmp]{revtex4-2}", "apsrmp4-2", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: (Young, ress; Young and Lee, 2004); Young (ress, 2005); 2003 QQ"],
+        ["[rmp,longbibliography]{revtex4-1}", "apsrev4-1", "\\cite{y,x}; \\citet{z,y}; \\citeyear{t}", "A: (Young, ress; Young and Lee, 2004); Young (ress, 2005); 2003 QQ"],
+        ["{acmart}", "ACM-Reference-Format", "\\citet{x,x2,x3,x4}; \\citeauthor{m}; \\citeyear{l1}; \\citeyear{l2}; \\cite{l1}", "A: Young [4], Young et al [5], Young and Ames [6], Young and Lee [7]; Moss; 2002b; 2002a; [1] QQ"],
+        ["{acmart}\\citestyle{acmnumeric}", "plainnat", "\\citet{t,z}; \\cite{x}", "A: Baker et al [1], Young [3]; [2] QQ"],
+      ]) {
+        const main = "\\documentclass" + cls + "\n\\begin{document}\n" + "A: " + body + " QQ\n" + (st ? "\\bibliographystyle{" + st + "}" : "") + "\\bibliography{nr}\n\\end{document}\n", known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/nr.bib", { text: NR }]]);
+        const got = /A: .*?QQ/.exec(renderInputs((c) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, c), (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })).r.chunks.join("").replace(/&nbsp;|\u00a0/g, " ").replace(/et al\./g, "et al").replace(/<[^>]+>/g, ""))?.[0];
+        if (got?.replace(/\s/g, "") !== want.replace(/\s/g, "")) bad.push([cls, st, body, got, want]);
+      }
+      check("bib-revtex-years-and-acm-style", bad.length === 0, bad);
     }
     check("bib-author-year-not-for-plain-or-without-natbib", !/2005a/.test(pl) && /\[1\]/.test(pl) && !/2005a/.test(no) && /\[1\]/.test(no), { pl: pl.slice(0, 300), no: no.slice(0, 300) });
   }
