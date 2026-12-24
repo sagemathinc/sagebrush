@@ -388,7 +388,7 @@
   "class": "none",
   "owner": "linear algebra/runtime memory",
   "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
- },
+  },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

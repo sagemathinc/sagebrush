@@ -181,7 +181,7 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "a sparse matrix's nzmax, MATLAB's storage count: refuses nothing"
- },
+  },
  "lib/_matlab_sparse.py :: sparse_ :: S.cap = room #0": {
   "class": "none",
   "owner": "MATLAB front end",
