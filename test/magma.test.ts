@@ -72,9 +72,9 @@ test("a notebook or kernel cell (no recovery) still stops at its first error, an
   assert.doesNotMatch(undeclared.stdout, /\n2\n/);
   // one of Magma's intrinsics that Sagebrush lacks: said so, also when a
   // function reads it (where the function reads it), and never run
-  const lacking = run("function f(E) return HyperellipticCurve(E); end function;\nf(1);\n");
+  const lacking = run("function f(E) return K3Surface(E); end function;\nf(1);\n");
   assert.equal(lacking.status, 1);
-  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return HyperellipticCurve\(E\); end function;\n {24}\^\nUser error: 'HyperellipticCurve' is a Magma intrinsic not implemented in Sagebrush\n$/);
+  assert.match(lacking.stdout, /^\nIn file "<cell>", line 1, column 22:\n>> function f\(E\) return K3Surface\(E\); end function;\n {24}\^\nUser error: 'K3Surface' is a Magma intrinsic not implemented in Sagebrush\n$/);
   const runtime = run("1;\nerror \"stop\";\n2;\n");
   assert.equal(runtime.status, 1);
   assert.equal(runtime.stdout, "1\nRuntime error: stop\n");
@@ -709,7 +709,7 @@ test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := map< A -> B | x :-> (function(y) return y; end function)(x) >;"), /_m\._not_supported\("a function expression inside a map rule"/);
 });
 
-test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit, and Python's sys.exit() or sys.exit(0), only end theirs", async () => {
+test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit ends it quietly; Python's sys.exit always fails its cell", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -730,15 +730,16 @@ test("notebook session: a Magma cell's error fails its cell, said as Magma says 
   for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i][0], ...cells[i][1] });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
-  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, false, false, true, true, false]);
+  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, true, true, true, true, false]);
   assert.equal(out(1, "stdout"), "42\n");
   assert.match(out(2, "stdout"), /User error: Identifier 'NotAnIntrinsic' has not been declared or assigned/);
-  assert.match(out(3, "stdout"), /Runtime error: no/);
+  assert.equal(out(3, "stdout"), "Runtime error: no\n");
+  assert.equal(out(3, "stderr"), "");
   assert.match(out(4, "stdout"), /Runtime error/);
   assert.match(out(5, "stderr"), /User error: bad syntax/);
   assert.equal(out(6, "stdout"), "43\n");
   assert.equal(out(7, "stdout"), "before\n");
-  assert.equal(out(10, "stderr"), "a message\n");
+  assert.equal(out(10, "stderr"), "SystemExit: a message\n");
   // (the session goes on, x as it was)
   assert.equal(out(11, "stdout"), "42\n");
 });
@@ -783,14 +784,14 @@ test("notebook session: an exit status as text is at most 4096 characters, and o
   await s.handle({ id: 3, code: "print('after')" });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const done = (id: number) => msgs.find((m) => m.id === id && m.done);
-  assert.equal(out(1, "stderr"), "x".repeat(4096) + "… (995904 more characters)\n");
+  assert.equal(out(1, "stderr"), "SystemExit: " + "x".repeat(4096) + "… (995904 more characters)\n");
   assert.ok(done(1)?.error);
-  assert.equal(out(2, "stderr"), "(an exit status that could not be written as text)\n");
+  assert.equal(out(2, "stderr"), "SystemExit: (an exit status that could not be written as text)\n");
   assert.ok(done(2)?.error, "it ends, failed");
   assert.equal(out(3, "stdout"), "after\n");
 });
 
-test("notebook session: an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
+test("notebook session: at the Console an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -800,7 +801,7 @@ test("notebook session: an exit status is an integer or not by its Python type (
     // (an int subclass's __bool__ is not asked: its integer as stored is the status, CORR-AD9-1)
     "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(3))", "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(0))",
     "import sys\nclass Bad(int):\n    def __bool__(self): raise RuntimeError('no')\nsys.exit(Bad(0))"];
-  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i] });
+  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], repl: true });
   const err = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stderr").map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
   // (as CPython: a float is no integer status, written; an integer, however large, is not written; True is 1, False 0)
@@ -1730,8 +1731,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   assert.equal(grid, "RngIntElt\n0\n".repeat(18) + "end\n", grid);
   // (two emptied sets of different number fields, or one and a set Magma
   // finds no universe with, are Magma's error, never the left one's field;
-  // integers and rationals go into it; a mix Magma resolves by a larger
-  // structure, Z[u] with Q[t], refused, not guessed: the correctness review CORR-011-1)
+  // integers and rationals go into it; Z[u] with Q[t] meet in
+  // Q[t], as Magma has it: the correctness review CORR-011-1)
   const two = "P<t>:=PolynomialRing(Rationals()); K<a>:=NumberField(t^2-2); L<b>:=NumberField(t^2-3); S:={a}; T:={b}; Exclude(~S,a); Exclude(~T,b); ";
   const bad = ["join", "meet", "diff", "sdiff"].flatMap((op) => [`R:=S ${op} T;`, `R:=T ${op} S;`]).concat(["R:=S join {b};", "R:={b} diff S;", "R:=S meet {b};", "R:=S join {GF(7)|};"]);
   for (const e of bad) {
@@ -1741,8 +1742,8 @@ test("a number put in a collection over a number field, a real field or a matrix
   const good = run(["R:=S join S; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1}; Include(~R,2); Type(Setseq(R)[1]);", "R:=S join {1/2}; Type(Setseq(R)[1]);",
     "R:=T sdiff {1}; Type(Setseq(R)[1]);"].map((e) => two + e).join("\n"));
   assert.equal(good, "FldNumElt\nFldNumElt\nFldNumElt\nFldNumElt\nend\n", good);
-  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T;");
-  assert.ok(mix.replace(/\s+/g, " ").includes("a set operation on an emptied set of a structure's elements and this other set is not supported yet"), mix);
+  const mix = run("Z<u>:=PolynomialRing(Integers()); P<t>:=PolynomialRing(Rationals()); S:={u}; T:={t}; Exclude(~S,u); Exclude(~T,t); R:=S join T; Universe(R) eq P; Include(~R,1/2); Type(Setseq(R)[1]); R:=T join S; Universe(R) eq P;");
+  assert.equal(mix, "true\nRngUPolElt\ntrue\nend\n", mix);
   // (a declared empty universe that is the witness's own structure, and
   // rationals into a real field or Q[y], keep it, as Magma's: checked
   // against Magma 2.18, the correctness review's narrowing on a4d77d7b)
@@ -2161,7 +2162,7 @@ test("an intrinsic Sagebrush lacks, captured by a function, never acts as a valu
   const cli = join(__dirname, "..", "src", "cli.js");
   const names: string[] = JSON.parse(spawnSync(process.execPath, [cli, "-c", "import json, _magma_docsearch as D; print(json.dumps(D.bound_names()))"], { encoding: "utf8" }).stdout);
   assert.ok(names.length > 100);
-  const X = "HyperellipticCurve";
+  const X = "K3Surface";
   // (each use in a function of its own, called; a marker before each)
   const uses = [
     ...names.flatMap((n) => [`${n}(${X})`, `${n}(1, ${X})`]),
@@ -2578,14 +2579,14 @@ test("a collection over a vector space is admitted by its total entries before a
   assert.deepEqual(lines, ["seq refused 0", "set refused 0", "append refused 0", "include refused 0", "insert refused 0", "index admitted 1", "assign refused 0", "fewer admitted " + k1], r.stdout + r.stderr);
 });
 
-test("IsIsomorphic as Magma's for quadratic fields and the symmetric and dihedral groups; its isomorphism refused", () => {
+test("IsIsomorphic as Magma's for number fields of any degree and the symmetric and dihedral groups; its isomorphism refused", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   // (the expected text is Magma 2.18's for the same lines; with false there is
   // no second value, as Magma's; with true Magma prints the isomorphism,
   // which Sagebrush refuses, so a true result is assigned before it is shown)
   const run = (src: string) => spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + "\n\"end\";\n", encoding: "utf8" }).stdout as string;
-  assert.equal(run("IsIsomorphic(QuadraticField(2), QuadraticField(3));\nb := IsIsomorphic(QuadraticField(5), QuadraticField(45)); b;\nb := IsIsomorphic(QuadraticField(-1), QuadraticField(-4)); b;\nP<x> := PolynomialRing(Rationals());\nb := IsIsomorphic(NumberField(x^2 - 5), QuadraticField(5)); b;\nb := IsIsomorphic(NumberField(x^2 + x + 1), QuadraticField(-3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(2)); b;\nb := IsIsomorphic(CyclotomicField(4), QuadraticField(-1)); b;\nb := IsIsomorphic(CyclotomicField(3), QuadraticField(-3)); b;\nb := IsIsomorphic(CyclotomicField(6), CyclotomicField(3)); b;\nb := IsIsomorphic(CyclotomicField(3), CyclotomicField(4)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), QuadraticField(2)); b;\nIsIsomorphic(CyclotomicField(5), QuadraticField(5));\nIsIsomorphic(Sym(4), Sym(5));\nIsIsomorphic(DihedralGroup(4), DihedralGroup(5));\nIsIsomorphic(Sym(4), DihedralGroup(12));\nIsIsomorphic(Sym(5), DihedralGroup(60));\nIsIsomorphic(Sym(3), DihedralGroup(4));\nb := IsIsomorphic(Sym(3), DihedralGroup(3)); b;\nb := IsIsomorphic(DihedralGroup(3), Sym(3)); b;\nb := IsIsomorphic(DihedralGroup(7), DihedralGroup(7)); b;\nb := IsIsomorphic(Sym(4), Sym(4)); b;\nb, f := IsIsomorphic(Sym(4), Sym(5)); b;\nb := IsIsomorphic(CyclotomicField(2), CyclotomicField(1)); b;\nIsIsomorphic(CyclotomicField(1), QuadraticField(2));"), "false\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nend\n");
+  assert.equal(run("IsIsomorphic(QuadraticField(2), QuadraticField(3));\nb := IsIsomorphic(QuadraticField(5), QuadraticField(45)); b;\nb := IsIsomorphic(QuadraticField(-1), QuadraticField(-4)); b;\nP<x> := PolynomialRing(Rationals());\nb := IsIsomorphic(NumberField(x^2 - 5), QuadraticField(5)); b;\nb := IsIsomorphic(NumberField(x^2 + x + 1), QuadraticField(-3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(3)); b;\nb := IsIsomorphic(NumberField(x^2 - 12), QuadraticField(2)); b;\nb := IsIsomorphic(CyclotomicField(4), QuadraticField(-1)); b;\nb := IsIsomorphic(CyclotomicField(3), QuadraticField(-3)); b;\nb := IsIsomorphic(CyclotomicField(6), CyclotomicField(3)); b;\nb := IsIsomorphic(CyclotomicField(3), CyclotomicField(4)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), QuadraticField(2)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 16)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 3)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 2)); b;\nb := IsIsomorphic(NumberField(x^3 - 2), NumberField(x^3 - 2)); b;\nIsIsomorphic(CyclotomicField(5), QuadraticField(5));\nIsIsomorphic(Sym(4), Sym(5));\nIsIsomorphic(DihedralGroup(4), DihedralGroup(5));\nIsIsomorphic(Sym(4), DihedralGroup(12));\nIsIsomorphic(Sym(5), DihedralGroup(60));\nIsIsomorphic(Sym(3), DihedralGroup(4));\nb := IsIsomorphic(Sym(3), DihedralGroup(3)); b;\nb := IsIsomorphic(DihedralGroup(3), Sym(3)); b;\nb := IsIsomorphic(DihedralGroup(7), DihedralGroup(7)); b;\nb := IsIsomorphic(Sym(4), Sym(4)); b;\nb, f := IsIsomorphic(Sym(4), Sym(5)); b;\nb := IsIsomorphic(CyclotomicField(2), CyclotomicField(1)); b;\nIsIsomorphic(CyclotomicField(1), QuadraticField(2));"), "false\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nend\n");
   const errs: [string, string][] = [
     ["x := IsIsomorphic(QuadraticField(2), Sym(3));", "Runtime error in 'IsIsomorphic': Bad argument types Argument types given: FldQuad[FldRat], GrpPerm"],
     ["x := IsIsomorphic(Rationals(), QuadraticField(2));", "Runtime error in 'IsIsomorphic': Bad argument types Argument types given: FldRat, FldQuad[FldRat]"],
@@ -2597,7 +2598,6 @@ test("IsIsomorphic as Magma's for quadratic fields and the symmetric and dihedra
     ["IsIsomorphic(Sym(3), DihedralGroup(3));", "the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet"],
     ["b, f := IsIsomorphic(Sym(3), Sym(3));", "the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet"],
     ["IsIsomorphic(QuadraticField(5), QuadraticField(20));", "the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet"],
-    ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x^3-2), NumberField(x^3-2));", "IsIsomorphic of number fields of degree more than 2 is not supported yet"],
     ["y := IsIsomorphic(VectorSpace(Rationals(),2), VectorSpace(Rationals(),2));", "IsIsomorphic of a ModTupFld and a ModTupFld is not supported yet"],
     // (Magma lowers a linear NumberField to the rationals: refused in both orders, the correctness review CORR-530-1)
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), QuadraticField(2));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],

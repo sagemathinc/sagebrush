@@ -382,7 +382,9 @@
   .board-made .view-source { font: inherit; font-size: 12px; border: 1px solid var(--line, #cfd5c8); background: transparent; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   .board-made .gone { color: var(--muted); }
   .board-source { margin: 0 18px 16px; }
-  .nb-notice { margin: 8px 12px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
+  .nb-notice, .nb-refusal { margin: 8px 12px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
+  .nb-refusal { position: sticky; top: 0; z-index: 5; color: inherit; background: #fdecea; }
+  .nb-refusal[hidden] { display: none; }
   /* (the notebook's wrapper, not its root: a container query styles what is inside the container, and .sbnb is the root) */
   .nb-artifact { container-type: inline-size; container-name: sbnb-pane; }
   /* (the notebook's compact layout by the pane's width: notebook.css's @media (max-width: 640px) declarations, for the
@@ -467,6 +469,10 @@
   #task-view .task-head h2 { font-size: 18px; margin: 0; }
   #task-view .task-head .link, #task-view .proposal-card { border: 0; background: none; color: var(--accent2); text-decoration: underline; cursor: pointer; padding: 0; }
   #task-view .proposal-card { display: block; margin: 16px auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-decoration: none; text-align: left; width: 100%; }
+  #task-view .proposal-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #task-view .proposal-card .cta { flex: none; padding: 4px 10px; border-radius: 8px; background: var(--accent2); color: #fff; font-weight: 600; }
+  #task-view .proposal-card .done { flex: none; color: var(--muted); }
+  #delegate-switch.unavailable { color: var(--muted, #6b6a63); }
   #task-view .reason, #task-view .skipped { color: var(--muted); font-size: 13px; }
   #task-view .steer { margin: 10px 0; }
   #task-view .steer .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -608,6 +614,9 @@
   .ft-row.cut { opacity: .5; } .ft-row.off { color: var(--muted); } .ft-row.off .ft-ic { filter: grayscale(1); opacity: .6; }
   .ft-row.dropto { background: rgba(26,115,232,.2); box-shadow: inset 0 0 0 2px var(--accent2, #1a73e8); }
   .ft-pending { font-size: 11px; color: var(--muted); font-style: italic; margin-left: 4px; } /* "moving…" */
+  .ft-state { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; } .ft-err { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--bad, #b3261e); } /* where a Cloud file is; what's wrong with it */
+  .ft-keep { flex: none; border: 1px solid var(--line, #ddd); background: none; color: var(--muted); font: inherit; font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 6px; cursor: pointer; } .ft-keep[aria-pressed=true] { color: var(--ink); background: rgba(0,0,0,.06); }
+  .ft-trash-more { margin: 8px 0; }
   .ft-row.ft-trashrow .ft-name { color: var(--muted); } /* the Trash row at the bottom of a folder */
   .ft-trash .host-box.ft-trash-box { max-width: min(900px, 94vw); width: min(900px, 94vw); } .ft-trash-kept { font-size: 12.5px; }
   .ft-trash-list { max-height: 46vh; overflow-y: auto; overflow-x: hidden; margin: 6px 0; }

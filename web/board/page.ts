@@ -351,6 +351,9 @@ let unsaved: string | null = null;
   const made = q.getAll("new"), recent = !made.length, asked = (recent ? q.getAll("recent") : made)[0];
   if (asked !== undefined && !embedded()) {
     const mode = MODES.includes(asked) ? asked : "python";
+    // (a notebook's language that boards don't have: the board is Python's, said on it)
+    const other = ({ r: "R", octave: "MATLAB (GNU Octave)" } as Record<string, string>)[asked];
+    if (other) carryNotice(`Boards don't run ${other}. This board is in Python; choose another language from its menu.`);
     let id: string | null = null;
     if (ws) {
       try { id = (recent ? await latestInWorkspace(ws, mode) : null) ?? (await makeInWorkspace(ws, blankBoard(mode), true, undefined, { person: true })); } catch (e) { console.warn("workspace:", e); }
@@ -1149,6 +1152,9 @@ function openTex(e: Entry, tab: boolean): boolean {
   return true;
 }
 function openEntry(e: Entry, how: "here" | "tab") {
+  // (a file: in the LaTeX editor or the code page, as the file panel opens one (openFile below); a gallery's LaTeX copy
+  //  is one, #18167. Neither: nothing to open it in here)
+  if (e.kind === "file") return void (openTex(e, how === "tab") || openCode(e, how === "tab"));
   const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)

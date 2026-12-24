@@ -76,6 +76,28 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
 });
 
+test("a NumPy array never pins its buffer's size: a finished operation leaves it free; an array it shrank under is refused", () => {
+  const np = (body: string) => run("import array, numpy as np\n" + body);
+  // (as NumPy: the temporary arrays are gone)
+  assert.equal(np("b = bytearray(b'abc')\nr = []\nfor i in range(3):\n    r.append(int(np.frombuffer(b, 'u1').sum() + np.asarray(b).sum()))\n    b += b'x'\nprint(r, bytes(b))"), "[588, 828, 1068] b'abcxxx'");
+  assert.equal(np("c = array.array('d', [1, 2])\nr = np.sum(c), np.mean(c), np.array(c).max()\nc.append(3)\ndel c[:1]\nprint([float(x) for x in r], list(c))"), "[3.0, 1.5, 2.0] [2.0, 3.0]");
+  // (NumPy refuses each re-size: the array is alive)
+  assert.equal(np("b = bytearray(b'ab')\na = np.frombuffer(b, 'u1')\nb.append(33)\nb[0] = 7\na[1] = 8\nprint(a.tolist(), b.hex())"), "[7, 8] 070821");
+  const use = "out = []\nfor f in (lambda: a.sum(), lambda: a[0], lambda: a + 1, lambda: a.__setitem__(0, 5), lambda: a.tolist(), lambda: a[:1].sum(), lambda: a.tobytes()):\n    try: out.append(f())\n    except BufferError: out.append('BufferError')\nprint(set(out), ";
+  assert.equal(np("b = bytearray(b'abcd')\na = np.frombuffer(b, 'u1')\ndel b[1:]\n" + use + "bytes(b))"), "{'BufferError'} b'a'");
+  assert.equal(np("c = array.array('q', [1, 2, 3])\na = np.asarray(c)\nc.pop(0)\n" + use + "list(c))"), "{'BufferError'} [2, 3]");
+});
+
+test("NumPy: an assignment between overlapping 1-D arrays of different item sizes reads its source first", () => {
+  const body = (copy: string) => `import numpy as np\nb = bytearray([5, 6, 7, 8] + [0] * 12)\nnp.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b)${copy}\nprint(b.hex())`;
+  for (const copy of ["", ".copy()"]) assert.equal(run(body(copy)), "05000000060000000700000008000000");
+});
+
+test("NumPy: byte-swapped complex lexsort keys are ordered as argsort and native keys are; a write at the cursor of an empty array is refused", () => {
+  assert.equal(run("import numpy as np\nfor t in ('<c8', '>c8', '<c16', '>c16'):\n    a = np.array([0, 2j, 2, 1+1j], t)\n    print(np.lexsort((a,)).tolist(), np.argsort(a).tolist())"), Array(4).fill("[0, 1, 3, 2] [0, 1, 3, 2]").join("\n"));
+  assert.equal(run("import numpy as np, warnings\nwarnings.simplefilter('ignore')\na = np.zeros(0)\ntry: a.flat[True] = 1\nexcept IndexError as e: print(e)"), "index 0 is out of bounds for size 0");
+});
+
 test("drawing an infinite hist bar adds no 'invalid value encountered in dot' warning (Matplotlib 3.11.1 adds one); as steps, Matplotlib's", () => {
   const prog = (kw: string) => `import warnings\nimport matplotlib.pyplot as plt\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True${kw})\nprint([str(c.message) for c in w])`;
   // (the deviation: Matplotlib 3.11.1 prints ['overflow encountered in divide', 'invalid value encountered in dot'])
@@ -84,35 +106,6 @@ test("drawing an infinite hist bar adds no 'invalid value encountered in dot' wa
   assert.equal(run(prog(", cumulative=True")), "['overflow encountered in divide']");
   // (as Matplotlib's)
   assert.equal(run(prog(", histtype='step'")), "['overflow encountered in divide']");
-});
-
-test("autoscale(False) keeps the view the data give at that moment (Matplotlib 3.11.1 keeps the view last resolved, #7354)", () => {
-  const mpl = (body: string) => run("import matplotlib.pyplot as plt\nr = lambda t: tuple(round(float(v), 6) for v in t)\n" + body);
-  // (the issue's rows: a shared x axis, its other Axes' limits set with emit=False in between)
-  // (Matplotlib 3.11.1 prints (-0.25, 5.25) (1.0, 2.0))
-  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\nb.plot([0, 5], [0, 5])\nb.get_xlim()\na.set_xlim(1, 2, emit=False)\nb.plot([1, 10], [1, 5])\nb.autoscale(False, axis='x')\nprint(r(b.get_xlim()), r(a.get_xlim()))"), "(-0.5, 10.5) (1.0, 2.0)");
-  // (no read since the data came: Matplotlib keeps the view never resolved)
-  // (Matplotlib 3.11.1 prints (0.0, 1.0) (0.0, 1.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False)\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(-0.25, 5.25) (-0.25, 5.25)");
-  // (Matplotlib 3.11.1 prints (0.0, 1.0) (-1.0, 21.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False, axis='x')\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(-0.25, 5.25) (-1.0, 21.0)");
-  // (a view set (auto=True) or expanded by ticks, then read)
-  // (Matplotlib 3.11.1 prints (2.0, 4.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.set_xlim(2, 4, auto=True)\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.55, 10.45)");
-  // (Matplotlib 3.11.1 prints (-2.0, 2.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.set_xticks([-2, 2])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.55, 10.45)");
-  // (tight margins pending when the view was read)
-  // (Matplotlib 3.11.1 prints (-0.25, 5.25))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.get_xlim()\na.autoscale(tight=True)\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(0.0, 10.0)");
-  // (an image's view read)
-  // (Matplotlib 3.11.1 prints (-0.5, 1.5))
-  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.imshow([[1, 2], [3, 4]])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.5, 10.525)");
-  // (both Axes sharing x turned off, the second one's data pending)
-  // (Matplotlib 3.11.1 prints (-0.25, 5.25) (-0.25, 5.25))
-  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\na.plot([0, 5], [0, 5])\na.get_xlim()\nb.plot([1, 10], [1, 10])\na.autoscale(False, 'x')\nb.autoscale(False, 'x')\nprint(r(a.get_xlim()), r(b.get_xlim()))"), "(-0.5, 10.5) (-0.5, 10.5)");
-  // (an inverted axis made logarithmic, then read)
-  // (Matplotlib 3.11.1 prints (1.0, 0.0))
-  assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(11.220185, 0.891251)");
 });
 
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
@@ -159,6 +152,9 @@ test("NumPy: the nearer complex product and power", () => {
   assert.equal(Number(out[0]), ours);
   assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
   assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
+  // (the same in the imaginary part, by any route; products that don't cancel exactly are NumPy's)
+  assert.equal(run("import numpy as np\na = np.array([0.1+0.3j, 0.5+0.7j])\nb = a.conj()\nprint((a*b).imag.tolist(), np.multiply(b, a).imag.tolist(), (a.flat*b).imag.tolist())\nprint((a*np.array([1.1+0.2j, 0.3-0.9j])).tolist())"),
+    "[0.0, 0.0] [0.0, 0.0] [0.0, 0.0]\n[(0.05000000000000002+0.35000000000000003j), (0.78-0.24000000000000002j)]");
 });
 
 // (pandas is an optional package: from the repository's own copy)
@@ -197,6 +193,7 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
   const out = run(PANDAS + [
     "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
     "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
+    "print(np.unique([1., 1., 0., -0.]).tolist(), np.intersect1d([1., 1., 0., -0.], ['-0.0']).tolist())",
     "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
     "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
     "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
@@ -208,6 +205,7 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
   assert.deepEqual(out, [
     "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
     "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
+    "[0.0, 1.0] []", // NumPy: [-0.0, 1.0] ['-0.0'] with AVX2, the same as here without
     "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);

@@ -1750,7 +1750,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
   method(c, "__str__", (self: any) => {
     const msg = str(self.msg ?? null);
-    const file = typeof self.filename === "string" ? self.filename.slice(self.filename.lastIndexOf("/") + 1) : null;
+    // (a str subclass its own characters, whatever its methods say, as CPython reads it)
+    const name: any = unbox(self.filename ?? null);
+    const file = typeof name === "string" ? name.slice(name.lastIndexOf("/") + 1) : null;
     const line = O.isPyInt(self.lineno) && typeof self.lineno !== "boolean" ? str(self.lineno) : null;
     if (file !== null && line !== null) return `${msg} (${file}, line ${line})`;
     if (file !== null) return `${msg} (${file})`;
@@ -2023,6 +2025,20 @@ function scanInt(t: IntText, base: number): IntScan {
   // passes, leading, trailing and body: never by a position, which the
   // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
+  // Signed hex coefficient lists from the engine: validate a plain
+  // token in one pass. Stay within a polling interval, accounting
+  // for the scan even on a miss. intOfScan still admits the digits.
+  if (base === 16 && typeof t === "string" && n < POLL) {
+    if (/^-?[0-9a-fA-F]+$/.test(t)) {
+      r.ok = true;
+      r.neg = t[0] === "-";
+      r.start = r.neg ? 1 : 0;
+      r.end = n;
+      r.digits = n - r.start;
+      return r;
+    }
+    work = n;
+  }
   const poll = () => {
     if (++work >= POLL) {
       work = 0;
@@ -2537,7 +2553,7 @@ function needStr(x: any, what = "must be str"): string {
 }
 // (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
 // subclass's payload)
-function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+export function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
   if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
@@ -2595,6 +2611,19 @@ function rsplitWhitespace(s: string, maxsplit: number): string[] {
   }
   return out.reverse();
 }
+// (PySequence_Fast's: what is not iterable is "can only join an iterable"; an iterator's own errors are kept)
+// (a subclass of list or tuple is iterated, its own __iter__ with it)
+const plainList = (x: any): boolean => Array.isArray(x) && (x as any).$cls === undefined;
+function joinItems(items: any): any[] {
+  let it: any;
+  try {
+    it = O.iter(items);
+  } catch (e: any) {
+    if (isinstance(toPyExc(e), T.TypeError)) raise(T.TypeError, "can only join an iterable");
+    throw e;
+  }
+  return O.toArray(it);
+}
 // start and end as UTF-16 offsets, from code-point positions (a start past
 // the end stays past it)
 function clampRange(s: string, start: any, end: any): [number, number] {
@@ -2610,7 +2639,7 @@ function clampRange(s: string, start: any, end: any): [number, number] {
   return [a > n ? s.length + 1 : SP.unitOf(p, a), SP.unitOf(p, Math.max(b, 0))];
 }
 method(S, "join", (sep: string, items: any) => {
-  const parts = Array.isArray(items) ? items : O.toArray(items);
+  const parts = plainList(items) ? items : joinItems(items);
   let out = parts;
   for (let i = 0; i < parts.length; i++) {
     if (typeof parts[i] === "string") continue;
@@ -2657,7 +2686,37 @@ method(S, "splitlines", (s: string, keepends: any = false) => {
 method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, true));
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
-method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
+// A method whose arguments CPython's _PyArg_UnpackKeywords reads: the first `need` by position only and required, the
+// others also by name; its messages
+export function clinicMethod(cls: PyType, name: string, params: string[], need: number, f: any): void {
+  const n = params.length;
+  const call = (self: any, pos: any[], names: string[], values: any[]): any => {
+    const given = pos.length + names.length;
+    if (given > n) raise(T.TypeError, `${name}() takes at most ${n} argument${n === 1 ? "" : "s"} (${given} given)`);
+    if (pos.length < need) raise(T.TypeError, `${name}() takes at least ${need} positional argument${need === 1 ? "" : "s"} (${pos.length} given)`);
+    if (names.length === 0) return f(self, ...pos);
+    const a = pos.slice();
+    for (let i = 0; i < names.length; i++) {
+      const j = params.indexOf(names[i]);
+      if (j < need) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+      if (j < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${names[i]}') and position (${j + 1})`);
+      a[j] = values[i];
+    }
+    for (let i = 0; i < a.length; i++) if (!(i in a)) a[i] = undefined;
+    return f(self, ...a);
+  };
+  const m = method(cls, name, (self: any, ...pos: any[]) => call(self, pos, [], []), sig(["self", ...params], { posonly: need + 1 }), [1, Infinity]);
+  m.$argRange = [1 + need, 1 + n];
+  const plain = m.$kw;
+  m.$kw = (pos: any[], names: string[], values: any[]): any => {
+    if (pos.length === 0) raise(T.TypeError, `unbound method ${cls.$name}.${name}() needs an argument`);
+    // (a receiver of another type is refused as by any method)
+    if (!isinstance(pos[0], cls)) return plain !== undefined ? plain(pos.slice(0, 1), [], []) : m(pos[0]);
+    return call(pos[0], pos.slice(1), names, values);
+  };
+}
+// (count by keyword too, as Python 3.13's)
+clinicMethod(S, "replace", ["old", "new", "count"], 2, (s: string, a: string, b: string, count: any = -1) => {
   a = needStr(a, "replace() argument 1 must be str");
   b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
@@ -2689,7 +2748,11 @@ function findImpl(s: string, sub: any, start: any, end: any, rev: boolean, name:
   sub = AC.strArg(name, "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
   if (b - a < sub.length || a > s.length) return -1;
-  const j = rev ? SP.lastIndexOf(s, sub, b - sub.length) : SP.indexOf(s, sub, a);
+  // (only the asked-for part is searched: a miss there would otherwise read on to the string's end, for each call)
+  const part = b < s.length || (rev && a > 0);
+  const t = part ? s.slice(a, b) : s;
+  let j = rev ? SP.lastIndexOf(t, sub, t.length - sub.length) : SP.indexOf(t, sub, part ? 0 : a);
+  if (part && j >= 0) j += a;
   if (j < a || j + sub.length > b) return -1;
   const p = SP.pairs(s);
   return p === null ? j : SP.cpOf(p, j);
@@ -2999,7 +3062,7 @@ method(S, "expandtabs", (s: string, ts: any = 8) => {
 });
 method(S, "format", (s: string, ...args: any[]) => strFormat(s, args, new Map()));
 S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(pos[0], pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
-method(S, "format_map", (s: string, m: any) => strFormat(s, [], m));
+method(S, "format_map", (s: string, m: any) => strFormat(s, [], m, true));
 method(S, "__len__", (s: string) => SP.cpLen(s));
 method(S, "__contains__", (s: string, x: any) => O.contains(s, x));
 method(S, "__getitem__", (s: string, k: any) => O.getitem(s, k));
@@ -3034,7 +3097,8 @@ function decimalFieldIndex(field: string): number | bigint | null {
 }
 
 // str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
+// (mapping: str.format_map's, which has no positional arguments)
+export function strFormat(s: string, args: any[], kw: any, mapping = false): string | StrLayout {
   let out = "";
   // (a template that is one field and nothing else: its __format__ result itself, a str
   // subclass's instance too, as CPython's unicode writer hands back its sole string; an
@@ -3046,11 +3110,13 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
     let first: any = m[1];
     let v: any;
     if (first === "") {
+      if (mapping) raise(T.ValueError, "Format string contains positional fields");
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
     } else {
       const index = decimalFieldIndex(first);
       if (index !== null) {
+        if (mapping) raise(T.ValueError, "Format string contains positional fields");
         if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
         auto = -1;
         first = index;
@@ -3063,18 +3129,22 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
       if (!kw.has(first)) throw markRaised(T.KeyError(first));
       v = kw.get(first);
     } else v = O.getitem(kw, first);
-    let rest = m[2];
-    while (rest.length) {
-      const a = /^\.([^.[]+)/.exec(rest);
-      if (a) {
-        v = getattr(v, a[1]);
-        rest = rest.slice(a[0].length);
-        continue;
-      }
-      const b = /^\[([^\]]+)\]/.exec(rest);
-      if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, decimalFieldIndex(b[1]) ?? b[1]);
-      rest = rest.slice(b[0].length);
+    const rest = m[2];
+    for (let k = 0; k < rest.length; ) {
+      if (rest[k] === ".") {
+        let e = k + 1;
+        while (e < rest.length && rest[e] !== "." && rest[e] !== "[") e++;
+        if (e === k + 1) raise(T.ValueError, "Empty attribute in format string");
+        v = getattr(v, rest.slice(k + 1, e));
+        k = e;
+      } else if (rest[k] === "[") {
+        const e = rest.indexOf("]", k);
+        if (e < 0) raise(T.ValueError, "Missing ']' in format string");
+        if (e === k + 1) raise(T.ValueError, "Empty attribute in format string");
+        const key = rest.slice(k + 1, e);
+        v = O.getitem(v, decimalFieldIndex(key) ?? key);
+        k = e + 1;
+      } else raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
     }
     return v;
   };
@@ -3090,25 +3160,57 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
           i += 2;
           continue;
         }
-        let j = i + 1, level = 1;
-        while (j < t.length && level > 0) {
-          if (t[j] === "{") level++;
-          else if (t[j] === "}") level--;
-          j++;
+        if (i + 1 === t.length) raise(T.ValueError, "Single '{' encountered in format string");
+        // (the field as CPython's parse_field reads it: its name up to '!', ':' or '}', what is in brackets apart; one
+        // character of conversion; the specification up to the '}' that balances)
+        let j = i + 1;
+        for (; j < t.length; j++) {
+          const f = t[j];
+          if (f === "{") raise(T.ValueError, "unexpected '{' in field name");
+          if (f === "[") {
+            j = t.indexOf("]", j);
+            if (j < 0) j = t.length;
+          } else if (f === "}" || f === ":" || f === "!") break;
         }
-        if (level > 0) raise(T.ValueError, "expected '}' before end of string");
-        const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
-        if (m === null) raise(T.ValueError, "invalid format string");
-        const v = formatConvert(lookup(m[1]), m[2] ?? null);
-        let spec = m[3] ?? "";
-        if (spec.includes("{")) {
+        if (j >= t.length) raise(T.ValueError, "expected '}' before end of string");
+        const name = t.slice(i + 1, j);
+        let conv: string | null = null, spec = "", more = t[j] === ":", stop = t[j++];
+        if (stop === "!") {
+          if (j >= t.length) raise(T.ValueError, "end of string while looking for conversion specifier");
+          conv = String.fromCodePoint(t.codePointAt(j)!);
+          j += conv.length;
+          more = true;
+          if (j < t.length) {
+            stop = t[j++];
+            if (stop === "}") more = false;
+            else if (stop !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
+          }
+        }
+        if (more) {
+          const from = j;
+          let level = 1;
+          for (; j < t.length && level > 0; j++) {
+            if (t[j] === "{") level++;
+            else if (t[j] === "}") level--;
+          }
+          if (level > 0) raise(T.ValueError, "unmatched '{' in format spec");
+          spec = t.slice(from, j - 1);
+        }
+        const looked = lookup(name);
+        if (conv === "\0") conv = null; // (CPython's own mark of none)
+        if (conv !== null && conv !== "r" && conv !== "s" && conv !== "a") {
+          const c = conv.codePointAt(0)!;
+          raise(T.ValueError, `Unknown conversion specifier ${c > 32 && c < 127 ? conv : `\\x${c.toString(16)}`}`);
+        }
+        const v = formatConvert(looked, conv);
+        if (spec.includes("{") || spec.includes("}")) {
           if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         const f = format(v, spec);
-        if (depth === 0 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
+        if (depth === 1 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
         r += unbox(f);
         seams.push(r.length);
         i = j;
@@ -3123,7 +3225,8 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
     }
     return SP.checkSeams(r, seams);
   };
-  out = expand(s, 0);
+  // (a field's specification may have fields of its own, theirs none)
+  out = expand(s, 1);
   return sole ?? out;
 }
 
@@ -4277,7 +4380,8 @@ bindClass(PyByteArray, bytearray);
 method(bytesType, "__bytes__", (b: PyBytes) => (typeOf(b) === bytesType ? b : new PyBytes(b.a.slice(0, b.n))));
 for (const bt of [bytesType, bytearray]) {
   method(bt, "decode", (b: PyBytes, encoding: any = "utf-8", errors: any = "strict") => decode(b, encoding, errors), sig(["self", "encoding", "errors"]));
-  method(bt, "hex", (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
+  clinicMethod(bt, "hex", ["sep", "bytes_per_sep"], 0, (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
+  method(bt, "__contains__", (b: PyBytes, x: any) => O.bytesContains(b, x));
   // translate(table, /, delete=b'') as CPython's: table a 256-byte buffer or
   // None, delete a buffer, each C-contiguous (a strided memoryview is
   // CPython's BufferError); the result the receiver's base type (an exact
@@ -4367,6 +4471,9 @@ const NO_RELEASE = () => {};
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  // (an ndarray's raw bytes, when it is C-contiguous)
+  const raw = O.ndarrayBytes.of?.(s, true);
+  if (raw !== undefined) return raw === null ? undefined : [raw, NO_RELEASE];
   if (!pyExporter(s)) {
     // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
     if (s instanceof PyByteArray) {
@@ -4400,6 +4507,29 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
 }
 // (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
 // included)
+// (an array whose bytes are apart, NumPy's, copied; a memoryview or a Python exporter of such has none)
+const plainBuffer = (s: any): [Uint8Array, () => void] | undefined => {
+  if (typeOf(s) === T.memoryview || pyExporter(s)) return undefined;
+  const b = O.bufferOf(s);
+  return b === undefined ? undefined : [b, NO_RELEASE];
+};
+O.bytesHooks.cleared = (e) => keptThroughRelease(e);
+O.bytesHooks.take = (x, apart = false) => {
+  const t = typeOf(x);
+  if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), NO_RELEASE];
+  if (!isBuffer(x)) return undefined;
+  const refuse = () => raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  const copied = (v: any): [Uint8Array, () => void] => [O.bufferOf(v)!.slice(), NO_RELEASE];
+  if (!pyExporter(x)) return simpleBuffer(x) ?? plainBuffer(x) ?? (apart ? copied(x) : refuse());
+  // (through a memoryview: a Python __buffer__'s own errors, and its release)
+  const m = callObj(T.memoryview, [x]), release = () => void callObj(getattr(m, "release"), []);
+  const b = O.bufferViewOf(m);
+  if (b !== undefined) return [b, release];
+  const c = apart ? copied(m) : undefined;
+  release();
+  if (c !== undefined) return c;
+  return refuse();
+};
 const isBuffer = (s: any): boolean =>
   s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
 
@@ -4449,14 +4579,91 @@ const grow = (b: PyByteArray, extra: number) => {
   }
 };
 method(bytearray, "append", (b: PyByteArray, x: any) => {
-  if (!O.isPyInt(x)) raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
-  if (x < 0 || x > 255) raise(T.ValueError, "byte must be in range(0, 256)");
+  const v = O.byteValue(x);
   checkResizable(b);
   grow(b, 1);
-  b.a[b.n++] = Number(x);
+  b.a[b.n++] = v;
   return null;
 });
+// (each as CPython's Objects/bytearrayobject.c: the arguments converted first, an index past either end clamped, a
+// re-size refused while the buffer is exported)
+method(bytearray, "insert", (b: PyByteArray, index: any, item: any) => {
+  let i = Number(AC.ssizeArg(index));
+  const v = O.byteValue(item);
+  checkResizable(b);
+  if (i < 0) i = Math.max(0, i + b.n);
+  if (i > b.n) i = b.n;
+  grow(b, 1);
+  b.a.copyWithin(i + 1, i, b.n++);
+  b.a[i] = v;
+  return null;
+});
+method(bytearray, "remove", (b: PyByteArray, value: any) => {
+  const v = O.byteValue(value);
+  const i = b.a.subarray(0, b.n).indexOf(v);
+  if (i < 0) raise(T.ValueError, "value not found in bytearray");
+  checkResizable(b);
+  b.a.copyWithin(i, i + 1, b.n--);
+  return null;
+});
+method(bytearray, "reverse", (b: PyByteArray) => {
+  b.a.subarray(0, b.n).reverse();
+  return null;
+});
+method(bytearray, "clear", (b: PyByteArray) => {
+  if (b.n === 0) return null;
+  checkResizable(b);
+  b.a = new Uint8Array(0);
+  b.n = 0;
+  return null;
+});
+method(bytearray, "copy", (b: PyByteArray) => new PyByteArray(b.a.slice(0, b.n)));
+// (Python 3.14's: the bytes added are zeros)
+method(bytearray, "resize", (b: PyByteArray, size: any) => {
+  const given = AC.ssizeArg(size), n = Number(given);
+  if (n < 0) raise(T.ValueError, `Can only resize to positive sizes, got ${given}`);
+  if (n === b.n) return null;
+  checkResizable(b);
+  if (n > b.n) {
+    if (n > 2 ** 33) raise(T.MemoryError);
+    grow(b, n - b.n);
+    b.a.fill(0, b.n, n);
+  }
+  b.n = n;
+  return null;
+});
+// b += x in place, so that every name of b sees it, as CPython's bytearray_iconcat: x a C-contiguous buffer, any
+// failure to have one a TypeError; b itself is a buffer exported while b is re-sized
+method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
+  // (never an ndarray's: NumPy adds the items there)
+  const buf = isBuffer(x) && O.ndarrayBytes.of?.(x, true) === undefined ? simpleBuffer(x) : undefined;
+  if (buf === undefined) return raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
+  try {
+    const n = buf[0].length;
+    if (n === 0) return b;
+    checkResizable(b);
+    grow(b, n);
+    b.a.set(buf[0], b.n);
+    b.n += n;
+    return b;
+  } finally {
+    buf[1]();
+  }
+});
 method(bytearray, "extend", (b: PyByteArray, x: any) => {
+  if (typeof x === "string" || x instanceof StrLayout) {
+    // (its items as any iterable's; a str's own, of which none is an integer)
+    const out: number[] = [], it = O.iter(x);
+    for (let v = it.$next(); v !== DONE; v = it.$next()) {
+      if (typeof v === "string") raise(T.TypeError, `expected iterable of integers; got: '${typeName(x)}'`);
+      out.push(O.byteValue(v));
+    }
+    x = new PyBytes(Uint8Array.from(out));
+  } else if (!(x instanceof PyBytes) && isBuffer(x)) {
+    const b = simpleBuffer(x) ?? plainBuffer(x) ?? raise(T.TypeError, `can't set bytearray slice from ${typeName(x)}`);
+    x = new PyBytes(b[0].slice());
+    b[1]();
+  }
   // an iterable of bytes, never a count (extend(5) added five zero bytes)
   if (O.isPyInt(x) || (typeof x === "object" && x !== null && O.bufferOf(x) === undefined
       && lookupDunder(x, "__iter__") === undefined && lookupDunder(x, "__getitem__") === undefined)) {
@@ -4901,6 +5108,7 @@ const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' obje
 const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
 const setDictOf = (o: any, v: any): void => {
   if (!hasInstanceDict(o)) noDict(o);
+  if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
   // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
@@ -4940,7 +5148,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     replace: ["b", "b", "i"], removeprefix: ["b"], removesuffix: ["b"], center: ["i", "c"], ljust: ["i", "c"], rjust: ["i", "c"],
     zfill: ["i"], expandtabs: ["t"], splitlines: ["p"],
   };
-  const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
+  const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "istitle", "isascii", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
   // (the methods whose bytes semantics are ASCII's, as CPython's bytes_methods.c: only A-Z and a-z are letters and
   // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
   // byte, 0x80-0xff too, is neither and stays as it is.  Each takes the receiver's bytes and the arguments as
@@ -5025,6 +5233,18 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     isspace: (b) => all(b, ws),
     islower: (b) => onlyCase(b, lo, up),
     isupper: (b) => onlyCase(b, up, lo),
+    // (upper-case letters only after what is no letter, lower-case ones only after a letter, and a letter at all)
+    istitle: (b) => {
+      let cased = false, prev = false;
+      for (let i = 0; i < b.length; i++) {
+        const u = up(b[i]), l = lo(b[i]);
+        if ((u && prev) || (l && !prev)) return false;
+        prev = u || l;
+        cased ||= prev;
+      }
+      return cased;
+    },
+    isascii: (b) => b.every((k) => k < 128),
     strip: (b, chars = null) => (chars === null ? stripB(b, true, true) : undefined),
     lstrip: (b, chars = null) => (chars === null ? stripB(b, true, false) : undefined),
     rstrip: (b, chars = null) => (chars === null ? stripB(b, false, true) : undefined),
@@ -5067,10 +5287,14 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
-        if (name === "join") return back(f(latin(self), O.toArray(args[0]).map((v, i) => {
-          const b = typeof v === "string" ? undefined : O.bufferOf(v);
+        if (name === "join") return back(f(latin(self), (plainList(args[0]) ? args[0] : joinItems(args[0])).map((v: any, i: number) => {
+          const t = typeOf(v);
+          if (t === bytesType || t === bytearray) return latin(v);
+          const b = typeof v === "string" ? undefined : isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined;
           if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
-          return latinOf(b);
+          const s = latinOf(b[0]);
+          b[1]();
+          return s;
         })), Cls);
         // (bytes' startswith and endswith: a bytes-like object or a tuple of
         // them, each checked only when reached, with CPython's messages)
@@ -5194,14 +5418,18 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       };
       // (str's signature and positional counts, as CPython's bytes methods': excess arguments a TypeError before any
       // is converted, whichever implementation runs)
-      method(bt, name, m, f.$sig ?? null, f.$argRange);
+      method(bt, name, m, name === "replace" ? null : f.$sig ?? null, f.$argRange);
     }
   }
   const fromhex = (cls: any, s: any) => {
     // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
     // array; a byte past ASCII is a non-hexadecimal one at its position)
     if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
-    if (typeof s !== "string") {
+    if (typeof s === "string") {
+      // (a str's first character past ASCII is refused before anything else is read, as CPython's)
+      const bad = s.search(/[^\x00-\x7f]/);
+      if (bad >= 0) raise(T.ValueError, `non-hexadecimal number found in fromhex() arg at position ${bad}`);
+    } else {
       // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE: a strided memoryview CPython's BufferError; a
       // Python-level exporter (PEP 688) through its __buffer__(0), the view released after with __release_buffer__)
       let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);
@@ -5230,10 +5458,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       for (let i = 0; i < buf.length; i++) t += String.fromCharCode(buf[i]);
       s = t;
     }
-    // Whitespace may only separate bytes.
+    // Whitespace (ASCII's only, as CPython's Py_ISSPACE) may only separate bytes.
     const out: number[] = [];
     for (let i = 0; i < s.length; ) {
-      if (/\s/.test(s[i])) {
+      if (/[\t-\r ]/.test(s[i])) {
         i++;
         continue;
       }
@@ -5668,11 +5896,14 @@ export function simpleNamespace(fields: Record<string, any>): any {
 // bytes_per_sep > 0, from the left when < 0.
 export function bytesHex(a: Uint8Array, sep: any = undefined, bps: any = undefined): string {
   const h = Buffer.from(a).toString("hex");
-  if (sep === undefined || sep === null) return h;
-  if (sep instanceof PyBytes) sep = decode(sep, "ascii");
+  const k = bps === undefined ? 1 : Number(AC.cIntArg(bps));
+  if (sep === undefined) return h;
+  // (as CPython's _Py_strhex_impl: len(sep) first, then its type)
+  if (O.len(sep) !== 1) raise(T.ValueError, "sep must be length 1.");
+  sep = unbox(sep);
+  if (sep instanceof PyBytes && !(sep instanceof PyByteArray)) sep = String.fromCharCode(sep.a[0]);
   if (typeof sep !== "string") raise(T.TypeError, "sep must be str or bytes.");
-  if ([...sep].length !== 1) raise(T.ValueError, "sep must be length 1.");
-  let k = bps === undefined ? 1 : Number(bps);
+  if (sep.charCodeAt(0) > 127) raise(T.ValueError, "sep must be ASCII.");
   if (k === 0 || a.length === 0) return h;
   const groups: string[] = [];
   const n = a.length, size = Math.abs(k);
