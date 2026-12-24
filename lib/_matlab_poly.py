@@ -674,29 +674,32 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         # (sum's own classes: single for single data, double for any other)
         cls = "single" if class_(vals) == "single" else "double"
         fillv = _accum_fill(fill, cls)
-        out = np.zeros(total, dtype=np.complex128 if V.dtype.kind == "c" else np.float64)
+        W = V if nv != 1 else np.full(n, V[0])
         with np.errstate(over="ignore", invalid="ignore"):
-            np.add.at(out, at, V if nv != 1 else V[0])
+            out = np.bincount(at, weights=W.real.astype(np.float64), minlength=total)
+            if V.dtype.kind == "c":
+                out = out + 1j * np.bincount(at, weights=W.imag.astype(np.float64), minlength=total)
         if fillv != 0:
             hit = np.zeros(total, dtype=bool)
             hit[at] = True
             out = np.where(hit, out, fillv)
         return _finish(_m._canon(out.reshape(_m._stored(dims))), cls)
-    # the groups: positions -> the rows, in the order given
-    groups = {}
-    for i, p in enumerate(at.tolist()):
-        groups.setdefault(p, []).append(i)
+    # the groups: the rows sorted by position, each group's in the order given; the groups in the order they first appear
+    by = np.argsort(at, kind="stable")
+    ps = at[by]
+    starts = np.nonzero(np.concatenate([np.ones(min(n, 1), dtype=bool), ps[1:] != ps[:-1]]))[0]
+    raw = _m._arr(vals).reshape(-1)
+    raw = raw[by] if nv != 1 else np.full(n, raw[0], dtype=raw.dtype)
+    spans = sorted(zip(by[starts].tolist(), ps[starts].tolist(), starts.tolist(), starts.tolist()[1:] + [n]))
     results = {}
     cls = None
-    for p, idx in groups.items():
-        # (the group's values as a column, in their order, in the data's class)
-        if nv != 1:
-            col = _m.index(vals, [np.array([float(i + 1) for i in idx]).reshape((1, len(idx)))])
-        else:
-            col = _m.index(vals, [np.ones((1, len(idx)))])
-        if len(idx) > 1 and _dims(col)[0] == 1:
-            col = _m.transpose(col)
-        r = _m._call(func, [col])
+    for _, p, i, j in spans:
+        # (the group's values as a column, in the data's class)
+        r = _m._call(func, [_m._unmat_like(raw[i:j].reshape((-1, 1)).copy(), vals)])
+        if type(r) is float and (cls is None or cls == "double"):
+            cls = "double"
+            results[p] = r
+            continue
         if _numel(r) != 1 or not (_isnumlike(r) or type(r) is Cell):
             raise _err("accumarray: the function must return a numeric, logical or char scalar, or a scalar cell, for each group, "
                        "not a %s of size %s." % (class_(r), "-by-".join(str(x) for x in _dims(r))))
@@ -718,7 +721,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         return Cell(items, tuple(dims))
     # (no groups at all: double)
     cls = cls or "double"
-    vs = {p: _farr(r).reshape(-1)[0] for p, r in results.items()}
+    vs = {p: r if type(r) is float else _farr(r).reshape(-1)[0] for p, r in results.items()}
     out = np.full(total, _accum_fill(fill, cls), dtype=np.complex128 if any(isinstance(v, np.complexfloating) for v in vs.values()) else None)
     for p, v in vs.items():
         out[p] = v
@@ -733,8 +736,11 @@ def _accum_fill(fill, cls):
     if _numel(fill) != 1 or not _isnumlike(fill):
         raise _err("accumarray: the fill value must be a numeric, logical or char scalar.")
     v = _farr(fill).reshape(-1)[0]
-    if cls not in ("double", "single") and v != v:
-        raise _err("accumarray: a NaN fill value needs double or single results, not %s." % cls)
+    if cls not in ("double", "single"):
+        # (its page: the fill value's class must match the results'; one they can hold is converted)
+        lo, hi = (0, 1) if cls == "logical" else (0, 65535) if cls == "char" else _m._INTS[cls][1:]
+        if v != v or v.imag != 0 or v.real != np.floor(v.real) or not lo <= v.real <= hi:
+            raise _err("accumarray: the fill value %g is not a value of the function's results' class, %s." % (v.real, cls))
     return v
 
 

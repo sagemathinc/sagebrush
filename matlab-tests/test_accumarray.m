@@ -30,6 +30,11 @@ refused(@() accumarray([1;2], [1;2;3]));
 refused(@() accumarray([1;2;1], [1;2;3], [], @(x) [1 2]));
 refused(@() accumarray([1 1;2 2;3 1], [1;2;3], [1 5]));
 refused(@() accumarray([4;2], 1, [3 1]));
+% groups in the data's class, their values in order; the groups' order
+show(accumarray([2;1;2], int8([100;2;100]), [], @(x) x(end)));
+show(accumarray([1;2;1], [1+2i;2;3]));
+c = accumarray([2;1;2;2], [4;3;2;1], [], @(x) {x}); show(c{1}); show(c{2});
+show(accumarray([1;3], [1;2], [], @(x) x > 0, true));
 function refused(f)
   try
     f(); fprintf('answered\n');

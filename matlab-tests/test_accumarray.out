@@ -25,3 +25,8 @@ refused
 refused
 refused
 refused
+int8 2x1 [2;100]
+double 2x1 [4+2i;2+0i]
+double 1x1 3
+double 3x1 [4;2;1]
+logical 3x1 [true;true;true]

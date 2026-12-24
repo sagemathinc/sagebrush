@@ -26,6 +26,8 @@ refused(@() rmmissing([1 NaN], 3));
 refused(@() trapz([1 2 3], 1:3, 0));
 refused(@() cumtrapz([1 2 3], 1:3, -1));
 refused(@() accumarray([2;5], 1, [1 5]));
+% accumarray: a fill value the results' class can't hold is refused
+try, accumarray([1;3], [1;2], [], @(x) x > 0, 5), fprintf('answered\n'); catch, fprintf('refused\n'); end
 function refused(f)
   try
     f(); fprintf('answered\n');
