@@ -8,6 +8,7 @@
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
+import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
@@ -37,10 +38,21 @@ let homeOpen: string | null = null; // (Home's tab shown, kept while a chat is s
 let placePushed = ""; // (the place the address last said: a different one is a new history entry)
 let placeReady = false; // (the address is the page's own once the start has read it: startPlace)
 
+type HomeTab = Pick<Artifact, "id" | "kind" | "title" | "path" | "lang" | "location"> & { preview?: boolean };
+const tabOf = ({ id, kind, title, path, lang, location, preview }: HomeTab): HomeTab => ({ id, kind, title, path, lang, location, ...(preview ? { preview } : {}) });
+let homeWas: HomeTab[] = []; // (Home's tabs as this page last read or wrote them)
+
 export function saveHome() {
   if (over) return; // (a later page's tabs are the newer ones)
   const open = fileMode && FILES.artifacts.some((a) => a.id === openArtifact) ? openArtifact : homeOpen;
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: FILES.artifacts.map((x) => { const { id, kind, title, path, lang, location } = x, preview = (x as { preview?: boolean }).preview; return { id, kind, title, path, lang, location, ...(preview ? { preview } : {}) }; }), open })); } catch {}
+  // (what this tab of the browser opened or closed since it last read or wrote them, on what another wrote meanwhile)
+  const mine = FILES.artifacts.map(tabOf);
+  let theirs: HomeTab[] = [];
+  try { const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? "null"); if (Array.isArray(v?.tabs)) theirs = v.tabs.filter((x: any) => typeof x?.id === "string"); } catch {}
+  const tabs = mergeList3(homeWas, mine, theirs, (x) => x.id), shown = mine.find((x) => x.id === open);
+  // (the one shown here stays, though another closed it)
+  if (shown && !tabs.some((x) => x.id === open)) tabs.push(shown);
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open })); homeWas = mine; } catch {}
 }
 if (uiNext()) {
   try {
@@ -49,6 +61,7 @@ if (uiNext()) {
       // (a file of another place (a Cloud volume, a machine: location-file.ts) keeps its place's id)
       FILES.artifacts = v.tabs.filter((x: any) => x && typeof x.id === "string" && typeof x.path === "string" && ["notebook", "board", "markdown", "code"].includes(x.kind))
         .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
+      homeWas = FILES.artifacts.map(tabOf);
       // (null: Home was left with no file shown, and opens so)
       homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
     }

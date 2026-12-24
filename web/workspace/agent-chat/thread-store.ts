@@ -344,8 +344,8 @@ const brief = (j: string): string => {
 };
 /** The pieces of a chat that a merge takes from one copy or the other as a whole: its own fields (its title, its pin),
  *  each artifact ("a:" and its id), each closed tab ("c:"), and in the Turns view its view ("r:v"), each star ("r:s:") and
- *  each unread mark ("r:u:"). An open model's working folder is one piece (GROUP): its name, the clear it was
- *  named at and the folders before it; the files opened again (omBack) are put together by the merge, whichever is later.
+ *  each unread mark ("r:u:"). An open model's working folder is one piece (GROUP): its name and the clear it was
+ *  named at; the folders before it (omOld) and the files opened again (omBack) are put together by the merge, whichever is later.
  *  A clone's summary is no piece of its model's: its going, as the context is cleared, is no change of model. */
 const GROUP = "omFolder";
 function eachPiece(t: Partial<Thread>, f: (k: string, v: unknown) => void) {

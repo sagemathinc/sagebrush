@@ -8,7 +8,7 @@
 // started from; a change made elsewhere meanwhile shown, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
-import type { Artifact } from "../../workspace/agent-chat/events";
+import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
@@ -21,7 +21,7 @@ import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
-import { type Host, saveDownload, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
+import { closeTab, type Host, hostKey, saveDownload, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
@@ -52,25 +52,43 @@ const SHOWN = /^(png|jpe?g|gif|webp|svg|pdf)$/;
 /** An artifact's id for a location's file: one tab per file, whichever chat opened it. */
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
 
-/** The tab of a file at `path` of the place `place` (a location's id). */
-export function placeArtifact(place: string, path: string): Artifact {
-  const kind = place === "browser" ? kindOf(path) : "file";
-  const title = path.split("/").pop()!;
-  if (kind !== "file") return kind === "notebook" ? { id: path, kind: "notebook", title, path: path, body: "notebook", turn_id: "" } : { id: path, kind: "board", title, path: path, body: "board", turn_id: "" };
-  const ext = extOf(path);
-  // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
-  const id = locationArtifactId(place, path);
-  return TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: path, location: place, body: "", turn_id: "" } : ext === "ipynb" ? { id, kind: "notebook", title, path: path, location: place, body: "", turn_id: "" } : /\.board\.json$/i.test(path) ? { id, kind: "board", title, path: path, location: place, body: "", turn_id: "" } : { id, kind: "code", title, path: path, location: place, body: "", turn_id: "", lang: ext };
+/** This browser's files that open in an editor of their own (LaTeX, the 3D view), as the sidebar opens them: by path. */
+export const ownEditor = (path: string) => (!!__SB_LATEX__ && /\.tex$/i.test(path)) || /\.space\.json$/i.test(path);
+
+/** This browser's files whose tab is known by their path, however they were opened (the sidebar, an address, an agent, in
+ *  whichever browser tab): notebooks, boards, and what the page's own editors show. Any other is a location's. */
+const byPath = (path: string) => kindOf(path) !== "file" || ownEditor(path) || TEXT_KINDS.has(extOf(path)) || !!langOf(path);
+const pathArtifact = (path: string): Artifact => {
+  const title = path.split("/").pop()!, kind = kindOf(path), ext = extOf(path);
+  // (no copy of the file in the chat's record: the pane reads it from the workspace by its path)
+  if (kind === "notebook" || kind === "board") return { id: path, kind, title, path, body: kind, turn_id: "" };
+  return TEXT_KINDS.has(ext) ? { id: path, kind: "markdown", title, path, body: "", turn_id: "" } : { id: path, kind: "code", title, path, body: "", turn_id: "", lang: ext };
+};
+/** Whether `a` is a tab of this browser's file as a location's, of a kind known by its path (made before that was so). */
+export const oldForm = (a: Artifact) => !!a.location && !!a.path && a.id === locationArtifactId(a.location, a.path) && byPath(a.path) && locations().some((l) => l.kind === "browser" && l.id === a.location);
+/** The id of the one tab `t` is to have of this browser's file at `path`: its path, any tab of the other form closed
+ *  first; that one while it can't be closed, or has the person's unsaved text. */
+export function oneTab(t: Thread, path: string): string | Promise<string> {
+  const isOpen = (a: Artifact) => t.artifacts.includes(a) && !(t.closed ?? []).includes(a.id);
+  const old = t.artifacts.filter((a) => a.path === path && oldForm(a) && isOpen(a));
+  if (!old.length) return path;
+  return (async () => {
+    for (const a of old) {
+      if (!hosts.has(hostKey(t.id, a.id)) && readKept(keptKey(a.location!, path)) !== null) return a.id;
+      if (t === paneOf()) await closeTab(t.id, a.id);
+      else t.closed = [...(t.closed ?? []), a.id];
+      if (isOpen(a)) return a.id;
+    }
+    return path;
+  })();
 }
 
-/** The tab of a file moved to `path` of `place` (or renamed there): as the Files tree opens it there (This browser's
- *  Markdown, code and .tex in its own editors: side.ts openFromSide). */
-export function movedArtifact(place: string, path: string): Artifact {
-  const ext = extOf(path), a = placeArtifact(place, path);
-  if (place !== "browser" || !uiNext() || !a.location) return a;
-  const { location: _l, ...own } = a;
-  if (TEXT_KINDS.has(ext)) return { ...own, id: path };
-  return (ext === "tex" ? __SB_LATEX__ : langOf(path)) ? { ...own, id: path, kind: "code", lang: ext } : a;
+/** The tab of a file at `path` of the place `place` (a location's id), however it's opened, or moved there. */
+export function placeArtifact(place: string, path: string): Artifact {
+  if (place === "browser" && byPath(path)) return pathArtifact(path);
+  const title = path.split("/").pop()!, ext = extOf(path), tab = { id: locationArtifactId(place, path), title, path, location: place, body: "", turn_id: "" };
+  // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
+  return TEXT_KINDS.has(ext) ? { ...tab, kind: "markdown" } : ext === "ipynb" ? { ...tab, kind: "notebook" } : /\.board\.json$/i.test(path) ? { ...tab, kind: "board" } : { ...tab, kind: "code", lang: ext };
 }
 
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
@@ -96,23 +114,28 @@ function following(l: FileLocation): FileLocation {
 
 /** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
  *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
- *  tab is there when that chat is shown again). This browser's notebook or board opens as the Files section opens it
- *  (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double click.
- *  `into`: the chat the person opened it from, where another may be shown by now. */
+ *  tab is there, and shown, when that chat is shown again). This browser's notebook or board opens as the Files section
+ *  opens it (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double
+ *  click. `into`: the chat the person opened it from, where another may be shown by now. */
 export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}, into?: OpenInto) {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
   const art = placeArtifact(loc.id, e.path);
+  // (one tab of it, whichever way it was opened: `art`'s, or one of the other form that can't be closed now)
+  const its = async (t: Thread) => { const id = art.location ? art.id : await oneTab(t, e.path); return t.artifacts.find((a) => a.id === id) ?? art; };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
-  if (threadId === undefined) return void placeFor(into).then((t) => t && addTab(t, art, how));
+  if (threadId === undefined) return void placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
   const thread = state.threads.find((t) => t.id === threadId);
   if (!thread) return;
-  const shown = thread === paneOf();
-  if (!shown) {
-    if (!thread.artifacts.some((a) => a.id === art.id)) { thread.artifacts.push(art); thread === FILES ? saveHome() : save(); }
-    return;
-  }
-  // (an agent's open isn't the person's)
-  void addTab(thread, art, { ...how, agent: true });
+  void its(thread).then((a) => {
+    // (an agent's open isn't the person's)
+    if (thread === paneOf()) return addTab(thread, a, { ...how, agent: true });
+    // (its tab open again if it was closed, and the last one: the one shown once the chat is)
+    const closed = !!thread.closed?.includes(a.id);
+    if (!closed && thread.artifacts.at(-1) === a) return;
+    if (closed) thread.closed = thread.closed!.filter((x) => x !== a.id);
+    thread.artifacts = [...thread.artifacts.filter((x) => x !== a), a];
+    save();
+  });
 }
 
 const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", away: "Can't reach it", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };
@@ -164,7 +187,7 @@ const viewOf = (a: Artifact): "text" | "notebook" | null => {
  *  beside the file, said. `out`: the text as the file would have it. */
 async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", out = v.text): Promise<void> {
   v = { ...v, as: view };
-  if (viewOf(movedArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
+  if (viewOf(placeArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
   // (with this page, which asks before it's left, till the copy is made)
   const k = keptKey(place, path);
   handTo(k, v);

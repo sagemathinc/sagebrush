@@ -300,12 +300,14 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 // (merged by their own rules below, the same in any order, so none needs the time it changed at (thread-store.ts's pieces);
 //  every other field of a chat three ways, as a whole. `queue` follows from the messages themselves, each with its last
 //  word (`v`); `removed` only ever grows; the runs' places (agent_seq, agent_since, agent_name, agent_gap, agent_runs, and
-//  agent_instance, the latest run) go by the agent's own numbers; omBack's files are only ever added, till a later clear)
-export const OWN = new Set(["omBack", "id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
+//  agent_instance, the latest run) go by the agent's own numbers; the folders before the one now (omOld), and omBack's
+//  files till a later clear, are only ever added)
+export const OWN = new Set(["omBack", "omOld", "id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
-// (an open model's working folder (web/agents/om/folder.ts): its name, the clear it was named at, the folders before it
-//  say one thing together, so they come from one copy; the files of older folders opened again (omBack) are both copies')
-export const FOLDER = ["omFolder", "omFolderAt", "omOld"];
+// (an open model's working folder (web/agents/om/folder.ts): its name and the clear it was named at say one thing
+//  together, so they come from one copy; the folders before it (omOld, with the other copy's own) and the files of older
+//  ones opened again (omBack) are both copies')
+export const FOLDER = ["omFolder", "omFolderAt"];
 /** When a clear ("Context cleared") was, by its own time, the same in every copy (its place among the entries may not be);
  *  -1: before any. */
 const clearAt = (entries: Entry[], id: unknown) => (id ? (entries.find((e): e is UserEntry => e.kind === "user" && e.id === id)?.time ?? -1) : -1);
@@ -351,6 +353,15 @@ export function writtenLast(entries: Entry[]): (x: Artifact | undefined, y: Arti
   };
 }
 
+/** Every folder either copy has named, but the one the merged chat has now: each is one the agent isn't told of after a
+ *  clear, whichever copy named it. As they are when both copies say the same; else in an order that is the same for both tabs. */
+function oldOf(M: Record<string, unknown>, T: Record<string, unknown>, now: unknown): string[] | undefined {
+  if (same(M.omOld, T.omOld) && M.omFolder === T.omFolder) return T.omOld as string[] | undefined;
+  const all = new Set([T, M].flatMap((x) => [...(Array.isArray(x.omOld) ? x.omOld : []), x.omFolder]).filter((f): f is string => typeof f === "string" && f !== "" && f !== now));
+  const by = (x: string) => JSON.stringify(x);
+  return [...all].sort((x, y) => (by(x) < by(y) ? -1 : 1));
+}
+
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
  *  parts. `old`: `mine` is a copy from elsewhere (a page before this one, a tab gone): of a field nothing ranks, theirs.
@@ -379,6 +390,8 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   }
   const side = folderSide(M, T, B, entries, old, folder);
   for (const k of FOLDER) if (side[k] !== undefined) out[k] = side[k];
+  const before = oldOf(M, T, out.omFolder);
+  if (before) out.omOld = before;
   const back = backOf(M.omBack, T.omBack, entries);
   if (back) out.omBack = back;
   if (removed.size) out.removed = removed.size === theirs.removed?.length ? theirs.removed : [...removed].sort();

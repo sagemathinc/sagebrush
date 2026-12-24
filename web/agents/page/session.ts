@@ -10,6 +10,7 @@ import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, 
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { fileMode } from "./home";
+import { closedElsewhere } from "./pane";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,8 @@ function chatsChanged(ids: string[], removed: string[]) {
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
   if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
   if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
+  // (a file closed there is closed here too, as its ✕ here would, never opened again by this tab's having it shown)
+  if (ids.includes(state.current)) closedElsewhere(state.current);
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }
