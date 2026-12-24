@@ -1152,6 +1152,17 @@ f, g = _njit.dispatcher(fnv), _njit.dispatcher(few)
 print(all(f(3000) == fnv(3000) and g(100000) == few(100000) for _ in range(300)))
 print(_njit.stats(f)[0] < 100, _njit.stats(g))
 print("past 2**53" in _njit.report())
+import numpy as np
+def cubes(a, out):
+    s = 0
+    for i in range(len(a)):
+        s += int(a[i])**3
+        out[0] += 1
+    return s
+a, h = np.arange(900000, 903000), _njit.dispatcher(cubes)
+o, p = np.zeros(1, np.int64), np.zeros(1, np.int64)
+print(all(h(a, o) == cubes(a, p) for _ in range(300)), o[0] == p[0] == 900000, _njit.stats(h)[0] > 200)
 `).trim().split("\n");
-  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True"]);
+  // (a loop that also reads and stores gains by being compiled; the calls run both ways store once)
+  assert.deepEqual(out, ["True", "True (300, 0, 0)", "True", "True True True"]);
 });

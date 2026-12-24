@@ -1,5 +1,6 @@
 import type { Ty } from "./ir";
 import type { Compiled } from "./emit-js";
+import type { Weighing } from "./wide";
 
 export type Guard = () => boolean;
 export interface Spec {
@@ -12,9 +13,9 @@ export interface Spec {
   again?: number;
   undone?: number;
   rest?: number;
-  /** It has met integers past 2**53 (its calls are timed then), and how often in a row they took most of a call. */
+  /** It has met integers past 2**53: its calls are timed from then on, and weighed (wide.ts). */
   wide?: boolean;
-  slow?: number;
+  weighing?: Weighing;
   /** Calls left to the interpreter before the names it was refused with are looked at again. */
   idle?: number;
   calls?: number;
@@ -38,6 +39,8 @@ export interface Dispatcher {
   /** Compiled without the person having marked it: a NaN's object is then part of the result (see exactNaN). */
   exact: boolean;
   bigints: number;
+  /** The call just made was undone, to be repeated and timed by the interpreter. */
+  repeat?: { s: Spec; ms: number };
   why: Map<string, number>;
 }
 

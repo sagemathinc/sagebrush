@@ -200,6 +200,7 @@ export function tryCall(d: Dispatcher, args: any[]) {
   if (s.rest) { s.rest--; return; }
   const r = invoke(s.code, args, d, s);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
+  if (r.repeat !== undefined) { d.repeat = { s, ms: r.repeat }; return; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
   d.deopts++;
@@ -216,6 +217,6 @@ function describe(t: Ty): string {
 const WIDE = "Most of its integers are past 2**53, where compiled code is not faster";
 const SMALL = "It has no loop, so it would not be faster compiled";
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
-  const runs = !!s.code && (always.on || !(s.small || s.slow));
-  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? (s.slow ? WIDE : SMALL)]);
+  const runs = !!s.code && (always.on || !(s.small || s.weighing?.worse));
+  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? (s.weighing?.worse ? WIDE : SMALL)]);
 });
