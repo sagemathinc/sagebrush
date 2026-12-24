@@ -7,6 +7,7 @@
 //! negative powers as a denominator (1/2*x^2/y, 1/2/x, (x + 1)/(x - 1)).
 
 use crate::expr::*;
+use crate::func::{own_latex, shown_name};
 use crate::num::Num;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -743,6 +744,8 @@ fn sage(e: &Expr) -> (String, u8) {
             }
             (s, P_ADD)
         }
+        // ((I)*Infinity, an infinity in a direction, as Sage)
+        Kind::Mul(v) if crate::infarith::directed(e).is_some() => (format!("({})*Infinity", sage(&v[0]).0), P_ATOM),
         Kind::Mul(v) => print_mul(v),
         Kind::Pow(b, x) => print_pow(b, x, true),
         Kind::Fun(f, a) => (print_fun(f, a), P_ATOM),
@@ -800,15 +803,18 @@ fn rel_side(e: &Expr) -> String {
     }
 }
 
+fn distinct_symbols(a: &[Expr]) -> bool {
+    a.iter().all(|x| matches!(x.kind, Kind::Sym(_))) && (0..a.len()).all(|i| (0..i).all(|j| a[i] != a[j]))
+}
+
 fn print_fun(f: &Fun, a: &[Expr]) -> String {
     let args: Vec<String> = a.iter().map(|x| sage_inner(x).0).collect();
     match f {
         Fun::Deriv(name, idx) => {
+            let name = shown_name(name);
             // diff(f(x, y), x) when the arguments are distinct symbols, else
             // D[0](f)(r*cos(ph), r*sin(ph)), as Sage prints them
-            let distinct = a.iter().all(|x| matches!(x.kind, Kind::Sym(_)))
-                && (0..a.len()).all(|i| (0..i).all(|j| a[i] != a[j]));
-            if distinct {
+            if distinct_symbols(a) {
                 format!("diff({}({}), {})", name, args.join(", "), idx.iter().map(|i| a.get(*i as usize).map(to_string).unwrap_or_default()).collect::<Vec<_>>().join(", "))
             } else {
                 let ix: Vec<String> = idx.iter().map(|i| i.to_string()).collect();
@@ -939,8 +945,54 @@ fn latex_fun_name(f: &Fun) -> String {
         Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc | Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Coth | Fun::Log => format!("\\{}", f.name()),
         Fun::Asin | Fun::Acos | Fun::Atan => format!("\\{}", f.name()),
         Fun::Abs => "{\\left|".into(),
+        Fun::User(n) => own_latex(n).map_or_else(|| latex_formal_name(shown_name(n)), str::to_string),
+        Fun::Deriv(n, _) => latex_fun_name(&Fun::from_name(n).unwrap_or_else(|| Fun::User(n.clone()))),
         _ => format!("{{\\rm {}}}", f.name()),
     }
+}
+
+/// A formal function's name as Sage writes it: \alpha, f, {\rm foo}, and
+/// f_{1} for f1 and f_1, {\rm foo}_{{\rm bar}} for foo_bar.
+fn latex_formal_name(s: &str) -> String {
+    let word = |s: &str| {
+        if GREEK.contains(&s) || GREEK_FUNCTIONS.contains(&s) {
+            format!("\\{s}")
+        } else if s.chars().count() > 1 && !s.chars().all(|c| c.is_ascii_digit()) {
+            format!("{{\\rm {s}}}")
+        } else {
+            s.to_string()
+        }
+    };
+    // (in one pass: a name may have a million underscores; one at its end is left out)
+    let t = s.strip_suffix('_').unwrap_or(s);
+    let mut parts: Vec<String> = t.split('_').map(word).collect();
+    let last = t.rsplit('_').next().unwrap_or(t);
+    let stem = last.trim_end_matches(|c: char| c.is_ascii_digit());
+    if t.len() == s.len() && !stem.is_empty() && stem.len() < last.len() {
+        parts.pop();
+        parts.extend([word(stem), last[stem.len()..].to_string()]);
+    }
+    parts.join("_{") + &"}".repeat(parts.len() - 1)
+}
+
+/// The formal derivative D[idx](f)(a): \frac{\partial^{2}}{\partial x\partial y}f(x, y)
+/// at distinct symbols, \mathrm{D}_{0, 1}(f)(...) elsewhere, as Sage.
+fn latex_deriv(f: &Fun, idx: &[u32], a: &[Expr], args: &[String]) -> String {
+    let (name, args) = (latex_fun_name(f), args.join(", "));
+    if !distinct_symbols(a) || idx.iter().any(|&i| i as usize >= a.len()) {
+        let ix: Vec<String> = idx.iter().map(|i| i.to_string()).collect();
+        return format!("\\mathrm{{D}}_{{{}}}\\left({name}\\right)\\left({args}\\right)", ix.join(", "));
+    }
+    // (the indices are sorted)
+    let below: String = idx
+        .chunk_by(|i, j| i == j)
+        .map(|c| {
+            let x = latex(&a[c[0] as usize]).0;
+            if c.len() == 1 { format!("\\partial {x}") } else { format!("(\\partial {x})^{{{}}}", c.len()) }
+        })
+        .collect();
+    let order = if idx.len() == 1 { String::new() } else { format!("^{{{}}}", idx.len()) };
+    format!("\\frac{{\\partial{order}}}{{{below}}}{name}\\left({args}\\right)")
 }
 
 fn latex(e: &Expr) -> (String, u8) {
@@ -999,6 +1051,7 @@ fn latex(e: &Expr) -> (String, u8) {
             }
             (s, P_ADD)
         }
+        Kind::Mul(v) if crate::infarith::directed(e).is_some() => (format!("({}) \\infty", latex(&v[0]).0), P_ATOM),
         Kind::Mul(v) => latex_mul(v),
         // (a negative exponent: over 1, as Sage writes it)
         Kind::Pow(b, x) if over_one(b, x).is_some() => latex_mul(std::slice::from_ref(e)),
@@ -1008,6 +1061,9 @@ fn latex(e: &Expr) -> (String, u8) {
             let args: Vec<String> = a.iter().map(|x| latex(x).0).collect();
             if let Some(s) = crate::special::latex(f, &args) {
                 return (s, P_ATOM);
+            }
+            if let Fun::Deriv(_, idx) = f {
+                return (latex_deriv(f, idx, a, &args), P_ATOM);
             }
             (format!("{}\\left({}\\right)", latex_fun_name(f), args.join(", ")), P_ATOM)
         }
@@ -1025,11 +1081,14 @@ fn latex(e: &Expr) -> (String, u8) {
     }
 }
 
+const GREEK: [&str; 24] = [
+    "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau",
+    "upsilon", "phi", "chi", "psi", "omega", "Gamma",
+];
+/// (also Greek as a function's name)
+const GREEK_FUNCTIONS: [&str; 10] = ["Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Phi", "Psi", "Omega", "varphi"];
+
 fn latex_symbol(s: &str) -> String {
-    const GREEK: [&str; 24] = [
-        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau",
-        "upsilon", "phi", "chi", "psi", "omega", "Gamma",
-    ];
     if GREEK.contains(&s) {
         return format!("\\{}", s);
     }

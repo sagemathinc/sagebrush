@@ -25,7 +25,7 @@ import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 import { rememberNumpy } from "./jit/dispatch";
 import { intDigits } from "./runtime/format";
-import { sourceText } from "./runtime/source-coding";
+import { readSource } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -781,8 +781,8 @@ const fileRead = (p: string) => {
       return fsOSError(e, p);
     }
     // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
-    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
-    return sourceText(bytes);
+    // browser's fs, web/shims/fs.ts, so never decoded with Buffer's toString)
+    return readSource(bytes, p, "string");
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
@@ -887,12 +887,16 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
-    if (absentFrom(d, leaf)) continue;
+    const absent = absentFrom(d, leaf);
     const pkg = pathJoin(d, leaf, "__init__.py");
+    const isPackage = !absent && fileExists(pkg);
+    // A negative listing skips both probes. A package wins over a sibling .py.
+    if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
-    if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
+    if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
     const file = pathJoin(d, leaf + ".py");
-    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(file), file, name, false);
+    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, file, name, false);
     // (absolute, as CPython's: a relative sys.path entry against the current directory)
     if (dirExists(pathJoin(d, leaf))) portions.push(resolvePath(cwdPath(pathJoin(d, leaf))));
   }
@@ -902,6 +906,13 @@ R.loader.load = (name: string) => {
   if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
   return portions.length ? namespacePackage(name, portions) : null;
 };
+// A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
+// it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
+function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {
+  const text = fileRead(file);
+  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), text);
+  return execFile(text, file, name, isPackage);
+}
 // The portions of namespace package `leaf` in `dirs`, or null if a module or package of the name is there
 function nsPortions(dirs: string[], leaf: string): string[] | null {
   const portions: string[] = [];

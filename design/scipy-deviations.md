@@ -17,6 +17,33 @@ Pinned by `test/scipy-special.test.ts` ("real log Gamma near both zeros within t
 
 Ruling: December 21, 2026, as a general rule. Where the reference's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value. The case is recorded here as an intentional divergence, with the high-precision value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 11.
 
+## scipy.signal: extending a signal of one sample or none
+
+`upfirdn`'s compiled loop, which `resample_poly` and `decimate` use too, extends a signal at its ends without checking
+that it has the samples the mode needs. Where SciPy 1.18.1 divides by 0 the process ends (SIGFPE); where it reads
+outside the signal the result is whatever is in memory. Sagebrush gives the only sample there is, as `numpy.pad` does
+in its mode `reflect`, and refuses to extend an empty signal. (Mode `constant` works on an empty signal in both, and
+`line` with one sample is NaN in both: its slope is 0/0.)
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `upfirdn([1, 2, 3], [2], mode='reflect')`, or `'antireflect'` | the process ends with SIGFPE | `[12., 12., 12.]` |
+| `upfirdn([1, 2, 3], [2], mode='smooth')` | undefined | `[12., 12., 12.]` |
+| `resample_poly([7.], 2, 3, padtype='reflect')` | the process ends with SIGFPE | as with `padtype='edge'` |
+| `upfirdn([1, 2, 3], [], mode='wrap')`, or `'symmetric'`, `'antisymmetric'` | the process ends with SIGFPE | `ValueError` |
+| `upfirdn([1, 2, 3], [], mode='edge')`, or `'smooth'`, `'reflect'`, `'antireflect'`, `'line'` | undefined | `ValueError` |
+| `resample_poly([], 2, 3, padtype='wrap')` | the process ends with SIGFPE | `[]` |
+
+Two more results that SciPy leaves undefined:
+
+- `axis=True` in `upfirdn` when another axis has fewer than the n samples of the output: SciPy makes every axis n long
+  (it sets the shape through a boolean index) and fills the rows past the input's from memory outside the input.
+  Sagebrush raises `ValueError`. With n samples or more along the other axes the result is defined, and the same.
+- `lfilter` with a recursive filter, `zi` and no samples along the axis: SciPy never writes the final state. Sagebrush
+  returns `zi`, which no sample has changed.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
 ## `BPoly.construct_fast` evaluates in the Bernstein basis
 
 `BPoly(c, x)` and `BPoly.construct_fast(c, x)` are documented as the same object, the second without checks of its arguments. In SciPy 1.18.1 the object that `construct_fast` returns reads its coefficients as powers of $x - x_i$, although it is a `BPoly`. Its derivative, antiderivative and integrals follow the same wrong reading.
@@ -64,3 +91,20 @@ What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `
 Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same check (`design/matlab.md`).
 
 Ruling: December 23, 2026 (project ruling, #23445), under the general rule of December 21, 2026.
+
+## A residual function that returns one buffer from every call
+
+`root` and `least_squares` in SciPy 1.18.1 keep the array that the residual function returns, not a copy. A function that fills one buffer and returns it then overwrites the values SciPy kept. The differences between two evaluations are zero, and SciPy reports convergence at the starting point. Sagebrush copies each result.
+
+With `buf = np.zeros(1)` and `def f(x): buf[0] = x[0] - 2; return buf`:
+
+| Call | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `least_squares(f, [1.], jac='3-point')` | `x = [1.]`, `jac = [[0.]]`, success | `x` within $10^{-6}$ of $2$, success |
+| `least_squares(f, [1.], jac='3-point', method='lm')` | the same | the same |
+
+Proof. The residual is $x - 2$, so its only zero is $x = 2$, its derivative is $1$ everywhere, and $x = 1$ is neither a solution nor a stationary point of $\frac12(x-2)^2$. The results here equal those for `lambda x: f(x).copy()`, in value and in the number of evaluations; SciPy agrees with them for that function.
+
+Pinned by `test/scipy-optimize.test.ts` ("a residual function that reuses its buffer converges").
+
+Ruling: under the general rule of December 21, 2026: the reference reports success at a point that isn't a solution.
