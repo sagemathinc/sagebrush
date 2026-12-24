@@ -37,9 +37,13 @@ try {
   // (the site's shared KaTeX, sagebrush-math.js, as the worker imports it: renderToString and the layout tree)
   const katexPath = join(here, "..", "..", "node_modules", "katex", "dist", "katex.mjs");
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
-  // (the math fix-ups' chunk, which imports nothing: a label KaTeX can't typeset asks for it, #18158)
-  const mathfix = await Bun.build({ entrypoints: [join(here, "engine/mathfix.mjs")], outdir: built, naming: "sagebrush-latex-math.js", target: "browser", format: "esm", minify: true, define });
-  if (!mathfix.success) throw new Error("bundling engine/mathfix.mjs: " + mathfix.logs.join("; "));
+  // (the math fix-ups' chunk: a label KaTeX can't typeset asks for it, #18158; the journals', natbib's and the front
+  //  matter's, for AASTeX's bibliography)
+  const more = ["mathfix:math", "journals", "natbib", "frontmatter"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
+  for (const [m, name] of more) {
+    const r = await Bun.build({ entrypoints: [join(here, "engine", m + ".mjs")], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
+    if (!r.success) throw new Error("bundling " + m + ": " + r.logs.join("; "));
+  }
   const FAILS = 'throw new Error("HTTP 404");\n';
 
   // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
@@ -52,7 +56,7 @@ try {
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
     }
-    copyFileSync(join(built, "sagebrush-latex-math.js"), join(dir, "sagebrush-latex-math.js"));
+    for (const [, f] of more) if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     log.length = 0; globalThis.sbLog = log;
     const seen = (d) => Object.defineProperty(d, "cold", { get() { log.push("render"); return false; } });
     const out = [];
@@ -158,6 +162,18 @@ try {
     const pyc = "\\documentclass{article}\n\\usepackage{pythontex}\n\\begin{document}\n\\py{show()}\n\\bibliographystyle{plain}\\bibliography{refs}\n\\end{document}\n";
     const pc = await ask({ text: pyc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyc, ["\\begin{tabular}{l}See \\cite{knuth}\\end{tabular}"]) }, inputs: { docPath: "/p/main.tex", version: 1, known } }), pt = html(pc).replace(/<[^>]*>/g, "");
     check("tables-pythontex-cite", pc?.ok && /See \[1\]/.test(pt) && pt.includes("Donald Knuth") && !pt.includes("Ann Other"), { problems: probs(pc), pt: pt.slice(0, 300) });
+    // (a \\cite only a chunk's render brings makes the .bbl again: the chunk its new entry needs comes too (a journal's name,
+    //  \\apj in AASTeX), and a chunk that failed before it is still said, once)
+    const kj = [["/p/main.bbl", { absent: true }], ["/p/refs.bib", { text: "@article{knuth, author={Donald Knuth}, title={The Paper $\\mathds{1}$}, journal={\\apj}, year=1984}\n" }]];
+    const aas = pyc.replace("{article}", "{aastex631}").replace("\\py{show()}", "\\py{show()} " + pic("\\draw (0,0) -- (1,1);")).replace("\\begin{document}", "\\usepackage{tikz}\n" + B + "\\begin{document}");
+    const late = (opt) => ask({ text: aas, sage: { wrapper: WRAPPER_VERSION, saved: saved(aas, ["See \\cite{knuth}"]) }, inputs: { docPath: "/p/main.tex", version: 1, known: kj } }, opt);
+    const jr = await late(), jt = html(jr).replace(/<[^>]*>/g, "");
+    check("late-cite-entry-chunk", jr?.ok && jt.includes("Donald Knuth") && /ApJ|Astrophysical Journal/.test(jt) && !/\bapj\b/.test(jt) && jt.includes("\u{1d7d9}") && !probs(jr).length, { problems: probs(jr), jt: jt.slice(0, 500) });
+    // (and a \\nocite{*} such a render brings: every entry, in the first response)
+    const all = await ask({ text: pyc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyc, ["Text \\nocite{*}"]) }, inputs: { docPath: "/p/main.tex", version: 1, known } }), at = html(all).replace(/<[^>]*>/g, "");
+    check("late-nocite-all", all?.ok && at.includes("Donald Knuth") && at.includes("Ann Other") && !probs(all).length, { problems: probs(all), at: at.slice(0, 300) });
+    const jf = await late({ fail: ["sagebrush-latex-figures.js"] }), ft = html(jf).replace(/<[^>]*>/g, "");
+    check("late-cite-failed-chunk-said", jf?.ok && ft.includes("Donald Knuth") && ft.split("could not be loaded").length === 2 && probs(jf).filter((p) => p.kind === "figures").length === 1, { problems: probs(jf), ft: ft.slice(0, 500) });
     const plain = await ask({ text: doc("plain % \\begin{tabular}{l}x\\end{tabular}\n$\\begin{array}{c}1\\end{array}$") }, { fail: [file] });
     check("tables-not-needed", plain?.ok && !probs(plain).length, probs(plain));
   }
