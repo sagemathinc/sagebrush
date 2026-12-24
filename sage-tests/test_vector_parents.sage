@@ -115,3 +115,20 @@ for w in [vector(L1, [1, 2]), vector(AA, [1, 2]), vector(QQbar, [1, 2]), vector(
     T('%s * K1' % w.base_ring(), lambda: w * vector(K1, [c, 1]))
 T('K1 mat L1 vec', lambda: matrix(K1, [[1, 0], [0, 1]]) * vector(L1, [1, 2]))
 T('L1 vec K1 mat', lambda: vector(L1, [1, 2]) * matrix(K1, [[1, 0], [0, 1]]))
+# vectors of a subspace over SR: parent and membership; a cross product leaves the subspace
+def show(tag, f):
+    try: print(tag, '@', f())
+    except Exception as e: print(tag, '@', type(e).__name__)
+a, b = var('a b')
+Ms = [('num', matrix(SR, [[1, 2], [2, 4]])), ('sqrt', matrix(SR, [[sqrt(2), 2], [2, 2*sqrt(2)]])), ('pi', matrix(SR, [[1, pi, 0], [2, 2*pi, 0], [0, 0, 0]])), ('sym', matrix(SR, [[a, b], [2*a, 2*b]]))]
+for n, M in Ms:
+    V = M.right_kernel()
+    for v in V.basis():
+        show(n + ' v', lambda: (v, v.parent() == V, v in V, v.base_ring()))
+        for s, w in [('3*v', 3*v), ('v + v', v + v), ('v - v', v - v), ('v/2', v/2), ('-v', -v)]:
+            show(n + ' ' + s, lambda: (w, w.parent() == V, w in V))
+        show(n + ' ones', lambda: vector(SR, [1]*len(v)) in V)
+        show(n + ' v + ones', lambda: (v + vector(SR, [1]*len(v))).parent())
+for V in [matrix(SR, [[1, pi, 0], [2, 2*pi, 0], [0, 0, 0]]).right_kernel(), (QQ^3).subspace([[1, 0, 2], [0, 1, 1]])]:
+    v, w = V.basis()
+    show('cross', lambda: (v.cross_product(w), v.cross_product(w).parent(), v.cross_product(w) in V))

@@ -711,7 +711,9 @@ class Vector(list):
         a, b = self, other if isinstance(other, (list, tuple)) else _bounded_list(other, 7)
         if not (len(a) == len(b) and len(a) in (3, 7)):
             raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (len(a), len(b)))
-        return _over_qq(Vector(_norm(x) for x in _ffmat()._cross(a, b)), self, other)
+        r = _over_qq(Vector(_norm(x) for x in _ffmat()._cross(a, b)), self, other)
+        r._space = None  # (not in the subspace that holds self and other)
+        return r
 
     def base_ring(self):
         """ZZ, QQ or QQbar, from the entries.
