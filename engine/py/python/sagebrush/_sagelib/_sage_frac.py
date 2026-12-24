@@ -686,7 +686,8 @@ class FractionFieldElement:
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
-        if type(o).__name__ == "Expression" and type(self._num).__name__ in _UNIVARIATE + ("PolynomialInexact",):
+        # (a constant of QQ(i), such as I, is compared as a number below)
+        if type(o).__name__ == "Expression" and not o._s.startswith("z") and type(self._num).__name__ in _UNIVARIATE + ("PolynomialInexact",):
             f = self._symbolic(o)
             return False if f is None else f == o
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
@@ -705,11 +706,11 @@ class FractionFieldElement:
             return False
 
     def _symbolic(self, o):
-        """self in SR, to compare with the expression o; None where they have
-        no comparison there (I is in QQ(i), and GF(7) isn't in SR)."""
+        """self in SR, to compare with the expression o; None where it isn't
+        there (over GF(7))."""
         SR = _sa().SR
         try:
-            return None if o._s.startswith("z") else SR(self._num) / SR(self._den)
+            return SR(self._num) / SR(self._den)
         except TypeError:
             return None
 

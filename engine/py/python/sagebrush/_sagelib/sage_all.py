@@ -4136,7 +4136,7 @@ def _polynomial_first(args, start):
     i = next(i for i, a in enumerate(args) if _poly_like(a))
     if type(args[i]).__name__ == "MPolynomial":
         return args
-    if any(isinstance(a, _Fraction) for a in args[:i]) and not (start and any(a == 0 for a in args[:i])):
+    if any(isinstance(a, _Fraction) for a in args[:i]):
         args = (args[i], *args[:i], *args[i + 1:])
     return args if len(args) > 1 else (args[0], start)
 
@@ -4651,11 +4651,12 @@ def inverse_mod(a, m):
         sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
         443480982
 
-    For a polynomial over a finite or number field, AA or QQbar, its
-    inverse_mod::
+    For a polynomial in one variable, its inverse_mod::
 
         sage: R.<v> = QQbar[]; inverse_mod(v, v^2 + 1)
         -v
+        sage: x = polygen(QQ); inverse_mod(2*x + 1, x^2 + 1)
+        -2/5*x + 1/5
     """
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
@@ -4672,9 +4673,14 @@ def inverse_mod(a, m):
             return pow(a, -1, abs(m))
         except ValueError:
             raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
-    if type(a).__name__ in ("Polynomial_ff", "Polynomial_nf"):
-        return a.inverse_mod(m)
+    if type(a).__name__ in _UNIVARIATE:
+        # ([m], one polynomial in a list, is m)
+        return a.inverse_mod(m[0] if isinstance(m, (list, tuple)) and len(m) == 1 and type(m[0]).__name__ in _UNIVARIATE else m)
     return pow(a, -1, m)
+
+
+# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field, AA, QQbar)
+_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
 
 
 def power_mod(a, k, m):
@@ -4686,9 +4692,22 @@ def power_mod(a, k, m):
         (1, 5)
         sage: R.<g> = GF(7)[]; power_mod(g, -3, g^2 + 2)
         2*g
+
+    Polynomials are taken to their common ring, and the exponent is converted
+    to an integer after the modulus is looked at, as Sage does::
+
+        sage: x = polygen(QQ); power_mod(3, -1, x^2), power_mod(x, QQ(-1), 2*x + 1)
+        (1/3, -2)
+        sage: power_mod(x, 1/2, R(1)*0)
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: modulus must be nonzero
     """
-    if type(a).__name__ in ("Polynomial_ff", "Polynomial_nf") and isinstance(k, int) and k < 0:
-        return pow(a.inverse_mod(m), -k, m)
+    if type(a).__name__ in _UNIVARIATE or type(m).__name__ in _UNIVARIATE:
+        import _sage_frac_more
+        r = _sage_frac_more.polynomial_power_mod(a, k, m)
+        if r is not None:
+            return r
     return pow(a, k, m)
 
 

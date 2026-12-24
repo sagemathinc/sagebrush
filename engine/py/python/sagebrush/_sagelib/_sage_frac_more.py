@@ -554,3 +554,113 @@ class FieldIdeal(PrincipalIdeal):
         """
         f = self._R(f)
         return f - f if self._g else f
+
+
+# ------------------------------------------------------------------ powers and inverses modulo a polynomial
+
+def polynomial_power_mod(a, k, m):
+    """a^k modulo m in the common ring of a and m, one of them a polynomial in
+    one variable, for power_mod; None where that ring is another kind.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ); power_mod(x + 1, 5, x^2 + 1), power_mod(x, 0, 2*x)  # indirect doctest
+        (-4*x - 4, 1)
+        sage: u = polygen(AA, 'u'); power_mod(u, -1, QQ['u'].gen()^2 + 1/2)
+        -2*u
+    """
+    import sage_all as sa
+    if isinstance(m, (int, _F)) and not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    R = (a + m).parent() if a is not m else a.parent()
+    one = R(1)
+    if type(one).__name__ not in sa._UNIVARIATE:
+        return None
+    a, m = R(a), R(m)
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if m == one:
+        return R(0)
+    if type(one).__name__ == "Polynomial_ff":
+        pow(one, 1, m)  # (a leading coefficient that is no unit: refused for every exponent)
+    k = int(sa.Integer(k))
+    if k < 0:
+        a, k = a.inverse_mod(m), -k
+    if type(one).__name__ != "Polynomial":
+        return pow(a, k, m) if k else one
+    r, a = one, a % m
+    while k:
+        if k & 1:
+            r = r * a % m
+        k >>= 1
+        if k:
+            a = a * a % m
+    return r
+
+
+def polynomial_inverse_mod(self, m):
+    """Polynomial.inverse_mod, over QQ and ZZ."""
+    from math import gcd
+    import sage_all as sa
+    R = self._ring
+    try:
+        # (a list is refused: Sage gives 0 for [1, 0, 1])
+        P = getattr(m, "_ring", R)
+        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or P._name != R._name):
+            raise TypeError
+        m = R(m if P is R else [R._base(c) for c in m.list()])
+    except (TypeError, ValueError):
+        raise TypeError("Could not find a mapping of the passed element to this ring.") from None
+    refusal = ArithmeticError("element is non-invertible")
+    if not _over_zz(R):
+        if self.degree() == 0 and not m:
+            return R(1 / _F(self[0]))
+        g, s, t = self.xgcd(m)
+        if g.degree() != 0:
+            raise refusal
+        return s % m if m.degree() else R(0)
+    if len(self._c) == 1 and abs(self._c[0]) == 1:
+        return self
+    if not self or not m:
+        if len(m._c) == 1 and abs(m._c[0]) == 1:
+            return R(0)
+        raise refusal
+    from _sage_poly import PolynomialRing, QQ
+    name = R.variable_name()
+    if m.degree() == 0:
+        n = abs(m._c[0])
+        if n == 1:
+            return R(0)
+        u = PolynomialRing(sa.Zmod(n), name)(self).inverse_mod(0)
+        return R([c - n if 2 * c > n else c for c in map(int, u.list())])
+    S = PolynomialRing(QQ, name, _internal=True)
+    g, s, t = S(self).xgcd(S(m))
+    if g.degree() != 0:
+        raise refusal
+    s = s % S(m)
+    d = 1
+    for c in s._c:
+        c = _F(c).denominator
+        d = d * c // gcd(d, c)
+    if d == 1 and not (R(s) * self - 1) % m:
+        return R(s)
+    # (modulo a prime p that doesn't divide m's leading coefficient the reduced
+    # inverse is unique: there is none if p divides the denominator of s.  For
+    # the others there is one unless self and m have a factor in common modulo p)
+    lc = abs(m._c[-1])
+    e = gcd(d, lc)
+    while e > 1:
+        d //= e
+        e = gcd(d, lc)
+    if d > 1:
+        raise refusal
+    for p, _ in sa.factor(sa.ZZ(lc)):
+        T = PolynomialRing(sa.GF(p), name)
+        if T(self).gcd(T(m)).degree() != 0:
+            raise refusal
+    if self.degree() == 0:
+        k = abs(self._c[0])
+        if all(c % k == 0 for c in m._c[1:]):
+            # (m is a unit c modulo k: 1 - m/c is a multiple of k)
+            return R([c // self._c[0] for c in (1 - m * pow(m._c[0], -1, k))._c])
+    raise NotImplementedError("inverse_mod over ZZ where the reduced inverse over QQ is not integral")

@@ -28,5 +28,10 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's TypeError for operands with no common ring"
+ },
+ "lib/_sage_frac_more.py :: polynomial_inverse_mod :: raise NotImplementedError(\"inverse_mod over ZZ where the reduced inverse over QQ is not integral\") #0": {
+  "class": "coverage",
+  "owner": "univariate polynomials",
+  "reason": "over ZZ, modulo a polynomial with a leading coefficient that is no unit, where an inverse exists but only at a higher degree; independent of size"
  }
 }

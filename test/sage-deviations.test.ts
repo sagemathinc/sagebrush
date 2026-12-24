@@ -210,9 +210,11 @@ test("partial fractions over ZZ add up to the fraction (Sage 10.10's don't besid
     "Z.<z> = ZZ[]; R.<x> = QQ[]; A.<u> = AA[]",
     "for f in (z^3/((z - 1)*(2*z - 3)^2), z^4/((z - 1)*(2*z - 3)^2)):",
     "    q, p = f.partial_fraction_decomposition(); print(q, q + sum(p) == f)",
-    "print(u//QQbar['u'].gen(), R(2).content())",
+    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(A(0)))",
+    "try: inverse_mod(x, [1, 0, 1])",
+    "except TypeError: print('TypeError')",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  // (Sage 10.10: 1 and z + 3 with the same fractions, a TypeError and an AttributeError)
-  assert.equal(out, "0 True\n0 True\n1 1\n");
+  // (Sage 10.10: 1 and z + 3 with the same fractions; an AttributeError, two times a NotImplementedError and a ValueError; 0)
+  assert.equal(out, "0 True\n0 True\n1 0 0 0\nTypeError\n");
 });

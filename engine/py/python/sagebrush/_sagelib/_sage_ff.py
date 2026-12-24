@@ -5648,6 +5648,11 @@ class Polynomial_ff:
             raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % ((P, P) if P is not None else (self._ring, b.parent())))
         if type(b).__name__ == "AlgebraicNumber" and type(self._ring._base).__name__ == "_AlgebraicRealField":
             b = self._ring._base(b)  # (// converts the divisor into AA, as Sage's)
+        elif not _is_ff_base(self._ring._base):
+            import _sage_poly
+            if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b)) and b.parent() is not self._ring:
+                # (nor has it a common ring for two polynomials, as Sage's)
+                raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % (self._ring, b.parent()))
         return self.quo_rem(b)[0]
 
     def __mod__(self, b):
@@ -5891,9 +5896,13 @@ class Polynomial_ff:
             sage: (5*f) % S([1, 5])
             1
         """
-        R, B = self._ring, self._ring._base
-        m = self._modulus(m)
         f = self
+        if _is_ff_base(self._ring._base):
+            m = self._modulus(m)
+        else:
+            # (over AA and QQbar in the common ring, as Sage's)
+            f, m = self._common(m)
+        R, B = f._ring, f._ring._base
         if len(f._c) == 1 and (not m or not B.is_field()):
             # (a unit is one modulo anything)
             try:
@@ -5957,7 +5966,18 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x + 1).divides(x^2 - 1), (x + 2).divides(x^2 - 1)
             (True, False)
         """
-        return not (self._coerce(b) % self)
+        a, b = (self, self._coerce(b)) if _is_ff_base(self._ring._base) else self._common(b)
+        return not b % a
+
+    def is_one(self):
+        """Whether 1.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(7)[]; R(8).is_one(), x.is_one()
+            (True, False)
+        """
+        return self == 1
 
     def is_squarefree(self):
         """Whether self has no repeated factor.
@@ -6083,7 +6103,8 @@ class Polynomial_ff:
         if not self._c:
             raise ArithmeticError("square-free decomposition of 0 is not defined")
         self._need_field("the squarefree decomposition")
-        return _FFFactorization(_sqf_items(self.monic()), self._c[-1], self._ring)
+        unit = self._c[-1]
+        return _FFFactorization(_sqf_items(self.monic()), unit if _is_ff_base(self._ring._base) else self._ring(unit), self._ring)
 
     def radical(self):
         """The product of the squarefree parts, with the leading coefficient

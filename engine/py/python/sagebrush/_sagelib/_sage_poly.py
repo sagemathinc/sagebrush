@@ -2276,6 +2276,23 @@ class Polynomial:
         from _sagebrush_lib import poly
         return _from_tokens(self._qq_ring(), poly.qscale(self._c, 1 / lc, raw=True))
 
+    def inverse_mod(self, m):
+        """self^-1 modulo m, which is converted into this ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (2*x + 1).inverse_mod(x^2 + 1), R(2).inverse_mod(0)
+            (-2/5*x + 1/5, 1/2)
+            sage: S.<z> = ZZ[]; z.inverse_mod(2*z^2 + 1), (3*z + 2).inverse_mod(3)
+            (-2*z, -1)
+            sage: x.inverse_mod(x^2)
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: element is non-invertible
+        """
+        import _sage_frac_more
+        return _sage_frac_more.polynomial_inverse_mod(self, m)
+
     def content(self):
         """The gcd of the coefficients (over ZZ), with the sign of the leading
         one, as Sage's content().
@@ -2578,12 +2595,17 @@ class Polynomial:
             return r
         o = self._coerce(other)
         if o is None:
-            # (a polynomial in the same variable over another ring, RR or AA:
-            # its coefficients read over QQ, the result in that ring)
+            # (a polynomial in the same variable over another ring, RR or AA: the
+            # result is in that ring, over RR the exact resultant rounded)
             try:
                 if str(other.parent().gen()) != self._ring._name:
                     raise TypeError
-                o = other.change_ring(QQ)
+                B = other.base_ring()
+                if type(B).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+                    return _sa().PolynomialRing(B, self._ring._name)(self.list()).resultant(other)
+                # (a real number's exact value: QQ(0.1) is the simplest fraction that rounds to it)
+                exact = _F if B is _sa().RDF else lambda c: c.exact_rational() if hasattr(c, "exact_rational") else c
+                o = Polynomial(self._qq_ring(), [_F(exact(c)) for c in other.list()])
             except (AttributeError, TypeError, ValueError, ArithmeticError):
                 raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name) from None
             return other.base_ring()(self.resultant(o))
@@ -2890,7 +2912,9 @@ class Polynomial:
                 g = parts[0][0]
                 items = [(Polynomial(g._ring, [_F(a) * lc for a in g._c]), 1)] + parts[1:]
                 unit = _F(1)
-        return PolyFactorization(items, _norm(unit) if self._ring._base is ZZ else _rational(unit), field=True, by_exponent=True)
+        # (over QQ the unit is a constant polynomial, and that of a constant its value, as Sage's)
+        unit = _norm(unit) if self._ring._base is ZZ else Polynomial(self._ring, [unit]) if parts else _rational(unit)
+        return PolyFactorization(items, unit, field=True, by_exponent=True)
 
     def roots(self, ring=None, multiplicities=True):
         """The roots in the base ring (or `ring`, ZZ or QQ): [(root, m)].

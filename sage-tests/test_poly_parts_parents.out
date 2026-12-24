@@ -106,3 +106,50 @@ False True False True True
 True True False False True True
 True True False False False True
 (1/x) == 2/x | (1/x) != (1/x)
+# constants of QQ(i)
+I [(True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True)]
+1 [(False, False, True), (False, False, True), (False, False, True), (True, True, False), (False, False, True)]
+I + 1 [(False, False, True), (True, True, False), (False, False, True), (False, False, True), (False, False, True)]
+(v + I)/v [(False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True)]
+1 [(False, False, True), (False, False, True), (False, False, True), (True, True, False), (False, False, True)]
+3 [(False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False)]
+# // has no common ring for AA and QQbar
+TypeError
+TypeError
+TypeError
+TypeError
+(u - I, -1) | <class 'tuple'>
+True | <class 'bool'>
+False | <class 'bool'>
+# exact resultants
+1.00000000000000 | Real Field with 53 bits of precision
+1.00000000000000 | Real Field with 53 bits of precision
+1.3961158844848538e+16 | Real Double Field
+6.1 | Real Double Field
+6.0047995031606613333333333333e15 | Real Field with 100 bits of precision
+2.3333333333333333333333333333 | Real Field with 100 bits of precision
+1.0872651299896269?e16 | Algebraic Real Field
+3.414213562373095? | Algebraic Real Field
+4503599627370496*I + 4503599627370496 | Algebraic Field
+I + 2 | Algebraic Field
+# units of square-free decompositions
+2 | Univariate Polynomial Ring in x over Rational Field
+(2) * x^2 True
+1 | Univariate Polynomial Ring in x over Rational Field
+x^2 - 1 True
+3 | Rational Field
+3 True
+1 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(3*t + 3) * t^2 True
+3 | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(3) * t^2 True
+-2 | Univariate Polynomial Ring in u over Algebraic Real Field
+(-2) * u^2 True
+3 | Univariate Polynomial Ring in v over Algebraic Field
+(3) * v^2 True
+3 | Finite Field of size 7
+(3) * g^2 True
+-2 | Integer Ring
+(-2) * z^2 True
+0 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in z over Rational Field

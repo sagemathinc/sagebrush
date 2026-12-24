@@ -85,3 +85,21 @@ print("# fractions beside symbolic expressions")
 print(bool(1/x == 1/X), bool(1/X == 1/x), bool(1/x != 1/X), bool(1/x == X), bool((x + 1)/(x - 1) == (X + 1)/(X - 1)), bool(x/x == SR(1)))
 print(bool(1/t == 1/SR.var('t')), bool(1/v == 1/SR.var('v')), bool(1/GF(7)['x'].gen() == 1/X), bool(1/x == pi), 1/x == I, 1/X in [1/x])
 print(1/x == 2/X, "|", 1/x != 1/X)
+
+print("# constants of QQ(i)")
+for w in ((i*v)/v, v/v, ((1 + i)*v)/v, (v + i)/v, x/x, (3*x)/x):
+    print(w, [(bool(w == c), bool(c == w), bool(w != c)) for c in (I, 1 + I, I/2, SR(1), SR(3))])
+
+print("# // has no common ring for AA and QQbar")
+for f in (lambda: u//V, lambda: (u + 1)//(V + i), lambda: V//u, lambda: u//QQ['u'].gen(), lambda: (u^2).quo_rem(V + i), lambda: u.divides(V),
+          lambda: (V + i).divides(u)):
+    show(f)
+
+print("# exact resultants")
+for h in (RX([-1 + 2^(-52), 1]), RDF['x']([0.1, 3]), RealField(100)['x']([1/3, 1]), AA['x']([AA(2).sqrt(), 1]), QQbar['x']([i, 1])):
+    P((2^52*(x - 1)).resultant(h)); P((x - 2).resultant(h))
+
+print("# units of square-free decompositions")
+for f in (2*x^2, x^2 - 1, R(3), 3*t^2*(t + 1), 3*t^2, -2*u^2, 3*v^2, 3*g^2, -2*z^2):
+    P(f.squarefree_decomposition().unit()); print(f.squarefree_decomposition(), prod(f.squarefree_decomposition()) == f)
+P(lcm(QQ(0), x)); P(lcm([QQ(0), z, z + 1]))

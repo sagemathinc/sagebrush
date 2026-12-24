@@ -1080,10 +1080,14 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(m, _sage_nf.NumberFieldElement) and m._K is not self._ring._base:
             m = self._ring._base(m)
+        if isinstance(m, str):
+            m = self._ring(m)
         m = self._coerce_strict(m, "inverse_mod")
+        if self.degree() == 0 and not m:
+            return self._ring(1 / self._c[0])
         g, s, t = self.xgcd(m)
         if g.degree() != 0:
-            raise ValueError("the polynomials are not coprime")
+            raise ArithmeticError("element is non-invertible")
         return s % m
 
     def divides(self, b):
@@ -1226,7 +1230,7 @@ class Polynomial_nf:
             groups[1] = groups[1] * unit
             unit = self._ring._base(1)
         items = sorted(groups.items())
-        return NFFactorization([(g, e) for e, g in items], unit, self._ring)
+        return NFFactorization([(g, e) for e, g in items], self._ring(unit), self._ring)
 
 
 def _exact_int(e):
