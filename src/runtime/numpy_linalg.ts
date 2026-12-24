@@ -396,6 +396,8 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
 // call would be slower by the module's loading (as LU_ND_MIN's rule). For the factors alone (modes "r" and "raw") and
 // lstsq, whose unblocked code is slower, from 96 x 96 on.
 const QR_ND_MIN = 160 ** 3, QR_RAW_ND_MIN = 96 ** 3;
+// The largest m n min(m, n) of a real QR that scipy.linalg.qr computes in SciPy's summation orders
+const SCIPY_QR_MAX = 512;
 const qrNd = (m: number, n: number, min = QR_RAW_ND_MIN) => m * n * Math.min(m, n) >= min && useNd() && ndHasQr();
 
 // ndQr between two polls: the module can't be interrupted while it runs,
@@ -1929,7 +1931,10 @@ function genEig(A: Float64Array, n: number, nobalance = false): [Float64Array, F
   return eigNormalize(n, d, e, V);
 }
 
-function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[], number[], number[][]] {
+// `schur`: run LAPACK dlahqr's iteration and write the real Schur form there; V its vectors. "values" and "vectors"
+// run it on the active block alone, for the eigenvalues in its deflation order (and V): the same values.
+function genEigCore(A: Float64Array, n: number, schur?: Float64Array | "values" | "vectors"): [number[], number[], number[][]] {
+  const part = typeof schur === "string", withV = schur !== "values";
   const g = schur ? null : wasmGenEig(A, n);
   if (g === "noconv") linalgError("Eigenvalues did not converge");
   if (g) {
@@ -1977,7 +1982,7 @@ function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[]
       H[m][m - 1] = scale * g;
     }
   }
-  for (let m = high - 1; m >= low + 1; m--) {
+  for (let m = high - 1; withV && m >= low + 1; m--) {
     pollInterrupt();
     if (H[m][m - 1] !== 0 && (!schur || ort[m] !== 0)) {
       for (let i = m + 1; i <= high; i++) ort[i] = H[i][m - 1];
@@ -2067,17 +2072,17 @@ function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[]
         r = Math.sqrt(p * p + q * q);
         p /= r;
         q /= r;
-        for (let j = N - 1; j < nn; j++) {
+        for (let j = N - 1, end = part ? N + 1 : nn; j < end; j++) {
           z = H[N - 1][j];
           H[N - 1][j] = q * z + p * H[N][j];
           H[N][j] = q * H[N][j] - p * z;
         }
-        for (let i = 0; i <= N; i++) {
+        for (let i = part ? l : 0; i <= N; i++) {
           z = H[i][N - 1];
           H[i][N - 1] = q * z + p * H[i][N];
           H[i][N] = q * H[i][N] - p * z;
         }
-        for (let i = low; i <= high; i++) {
+        for (let i = low; withV && i <= high; i++) {
           z = V[i][N - 1];
           V[i][N - 1] = q * z + p * V[i][N];
           V[i][N] = q * V[i][N] - p * z;
@@ -2173,37 +2178,32 @@ function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[]
           z = r / s;
           q /= p;
           r /= p;
-          for (let j = k; j < nn; j++) {
-            p = H[k][j] + q * H[k + 1][j];
+          const H0 = H[k], H1 = H[k + 1], H2 = notlast ? H[k + 2] : H1;
+          for (let j = k, end = part ? N + 1 : nn; j < end; j++) {
+            p = H0[j] + q * H1[j];
             if (notlast) {
-              p += r * H[k + 2][j];
-              H[k + 2][j] -= p * z;
+              p += r * H2[j];
+              H2[j] -= p * z;
             }
-            H[k][j] -= p * x;
-            H[k + 1][j] -= p * y;
+            H0[j] -= p * x;
+            H1[j] -= p * y;
           }
-          for (let i = 0; i <= Math.min(N, k + 3); i++) {
-            p = x * H[i][k] + y * H[i][k + 1];
+          const right = (R: number[]) => {
+            let u = x * R[k] + y * R[k + 1];
             if (notlast) {
-              p += z * H[i][k + 2];
-              H[i][k + 2] -= p * r;
+              u += z * R[k + 2];
+              R[k + 2] -= u * r;
             }
-            H[i][k] -= p;
-            H[i][k + 1] -= p * q;
-          }
-          for (let i = low; i <= high; i++) {
-            p = x * V[i][k] + y * V[i][k + 1];
-            if (notlast) {
-              p += z * V[i][k + 2];
-              V[i][k + 2] -= p * r;
-            }
-            V[i][k] -= p;
-            V[i][k + 1] -= p * q;
-          }
+            R[k] -= u;
+            R[k + 1] -= u * q;
+          };
+          for (let i = part ? l : 0, end = Math.min(N, k + 3); i <= end; i++) right(H[i]);
+          for (let i = low; withV && i <= high; i++) right(V[i]);
         }
       }
     }
   }
+  if (part) return [d, e, V];
   if (schur) {
     for (let i = 0; i < n; i++) {
       for (let j = i; j < n; j++) schur[i * n + j] = H[i][j];
@@ -2306,6 +2306,26 @@ function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[]
     }
   }
   return [d, e, V];
+}
+
+// The index in w of the number nearest to each of `target`, none used twice, the first of equals (n complex numbers,
+// interleaved, in each)
+function pairSpectra(w: Float64Array, target: Float64Array, n: number): Int32Array {
+  const left = Array.from({ length: n }, (_, i) => i), out = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if ((i & 255) === 255) pollInterrupt();
+    let best = 0, least = Infinity;
+    for (let h = 0; h < left.length; h++) {
+      const j = left[h], x = FD.v8hypot(w[2 * j] - target[2 * i], w[2 * j + 1] - target[2 * i + 1]);
+      if (x < least) {
+        least = x;
+        best = h;
+      }
+    }
+    out[i] = left[best];
+    left.splice(best, 1);
+  }
+  return out;
 }
 
 // complex eigenvectors: columns (re, im) pairs; normalize each to unit norm as LAPACK
@@ -3010,12 +3030,30 @@ newBuiltinModule("_nplinalg", (m) => {
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
+  const indices = (ix: Int32Array): NDArray => {
+    const r = empty([ix.length], toDtype("int64"));
+    r.data.set(ix);
+    return r;
+  };
   fn("scipy_qr", (a: NDArray, rq: boolean, mode: string, pivoting: boolean) => {
     const [m, n] = dims(a), k = Math.min(m, n), size = rq ? n : m;
     if (a.ndim !== 2 || !["float32", "float64", "complex64", "complex128"].includes(a.dt.name))
       raise(T.TypeError, "expected a real or complex floating-point matrix");
     const d = a.dt.cplx ? 2 : 1;
     const nq = mode === "raw" || mode === "r" ? 0 : mode === "economic" ? k : size;
+    // A real matrix, without pivoting: the QR that numpy.linalg.qr runs (float32 computed in double, and rounded). A
+    // very small one takes SciPy's own summation orders below, so a pivot that is rounding error has SciPy's sign.
+    if (d === 1 && !rq && !pivoting && m * n * k > SCIPY_QR_MAX) {
+      const min = nq ? QR_ND_MIN : QR_RAW_ND_MIN;
+      work(m * n + qrUnits(m, n, nq, min) + 2 * m * n + m * nq + n + k, "qr");
+      const [A] = mat(a), F = qrJob(nq ? "q" : "r", A, m, n, nq, min);
+      const [h, t, p, Q] = [empty([m, n], a.dt), empty([k], a.dt), empty([n], toDtype("int32")), empty([m, nq], a.dt)];
+      ndTranspose(F.f64, F.a, n, m, h.data as Float64Array, 0);
+      if (nq) ndTranspose(F.f64, F.c, nq, m, Q.data as Float64Array, 0);
+      t.data.set(F.f64.subarray(F.tau, F.tau + k));
+      for (let i = 0; i < n; i++) p.data[i] = i;
+      return tuple([h, t, p, Q]);
+    }
     // Contiguous input, packed copy and output, Q and its output,
     // permutation, norms, tau, matrix-vector and panel workspaces.
     work(d * (3 * m * n + 2 * nq * size + 8 * (m + n) + qrPanelWork(m, n)), rq ? "rq" : "qr");
@@ -3172,6 +3210,31 @@ newBuiltinModule("_nplinalg", (m) => {
     const [, , v] = genEigCore(B, n, T);
     for (let i = 0; i < n; i++) Z.set(v[i], p[i] * n);
     return tuple([out(T, [n, n]), out(Z, [n, n])]);
+  });
+  // scipy.linalg.eig: (the column of w that is i-th in the order in which dlahqr finds the eigenvalues, and whether
+  // the vector there points against its Schur vector). a's eigenvalues are w and, unless v is None, the columns of v
+  // its vectors, both complex, in any order.
+  fn("eig_order", (a: NDArray, w: NDArray, v: any) => {
+    const [m, n] = dims(a), vectors = v instanceof NDArray;
+    if (m !== n || w.size !== n || w.dt.name !== "complex128" || (vectors && v.dt.name !== "complex128") || (vectors && (v.ndim !== 2 || v.shape[0] !== n || v.shape[1] !== n))) linalgError("expected square matrix");
+    work(16 * n * n + 16 * n, "eig");
+    const [A] = mat(a), W = npcopy(w).data as Float64Array, V = vectors ? npcopy(v).data as Float64Array : null;
+    const [B, p] = balance(A, n, true), [d, e, Z] = genEigCore(B, n, vectors ? "vectors" : "values");
+    const T0 = Float64Array.from({ length: 2 * n }, (_, i) => (i % 2 ? e : d)[i >> 1]);
+    const ix = pairSpectra(W, T0, n), flip = empty([n], toDtype("bool"));
+    if (V) for (let i = 0; i < n; i++) if (W[2 * ix[i] + 1] === 0) {
+      let t = 0;
+      for (let k = 0; k < n; k++) t += Z[k][i] * V[2 * (p[k] * n + ix[i])];
+      flip.data[i] = t < 0 ? 1 : 0;
+    }
+    return tuple([indices(ix), flip]);
+  });
+  // For each of the complex numbers `target`, the index of the nearest one in w not taken before (the first of equals)
+  fn("pair_spectra", (w: NDArray, target: NDArray) => {
+    const n = w.size;
+    if (target.size !== n || w.dt.name !== "complex128" || target.dt.name !== "complex128") raise(T.ValueError, "pair_spectra: two complex128 arrays of one size expected");
+    work(6 * n, "eig");
+    return indices(pairSpectra(npcopy(w).data as Float64Array, npcopy(target).data as Float64Array, n));
   });
   // Upper bidiagonal reduction for scipy.linalg.svd. Apply the reflectors to
   // identity columns in reverse order, then rotate their transposes in bdsqr.

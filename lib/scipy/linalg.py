@@ -167,17 +167,6 @@ def _dense_solve(a, b):
 
 # ---------------------------------------------------------------- eigenvalues
 
-def _match(w, target):
-    """Pair two computations of the same spectrum without reusing columns."""
-    available = list(range(len(w)))
-    indices = []
-    for value in target:
-        j = min(available, key=lambda k: abs(w[k] - value))
-        indices.append(j)
-        available.remove(j)
-    return indices
-
-
 def _in_range(a):
     """(a / 2**k, k), k an exponent for each matrix of the stack a: 0 unless
     the squares of its entries would overflow or underflow.  Entries that are
@@ -351,7 +340,12 @@ def _eig_uneven(a):
     return w, v
 
 
-def _eig_both(a):
+# (the largest matrix that LAPACK's dhseqr gives to dlahqr)
+_DOUBLE_SHIFT = 75
+
+
+def _eig_both(a, vectors=True):
+    import _nplinalg
     single = _single(a)
     a1 = _work(a)
     if _uneven(a1) and np.isfinite(a1).all():
@@ -364,25 +358,15 @@ def _eig_both(a):
     v = np.asarray(v)
     if a.dtype.kind != "c" and v.dtype.kind == "c" and not w.imag.any():
         v = v.real.copy()
-    # Follow the real double-shift QR deflation order. Keep eigenvectors
-    # computed with balancing, particularly for poorly scaled problems.
-    if a.dtype.kind != "c" and len(a) > 2:
-        t, z = schur(_work(a))
-        order = []
-        i = 0
-        while i < len(t):
-            if i+1 < len(t) and t[i+1, i]:
-                b = _math.sqrt(abs(t[i, i+1])) * _math.sqrt(abs(t[i+1, i]))
-                order.extend([complex(t[i, i], b), complex(t[i, i], -b)])
-                i += 2
-            else:
-                order.append(t[i, i])
-                i += 1
-        ix = _match(w, order)
+    # Up to 75 rows LAPACK's dhseqr finds the eigenvalues by the double-shift
+    # QR iteration: take its order, and its vectors' signs. (Larger matrices
+    # go to another iteration there, whose order isn't followed.)
+    if a.dtype.kind != "c" and 2 < len(a) <= _DOUBLE_SHIFT:
+        scale = _lapack_scale(a1)
+        ix, flip = _nplinalg.eig_order(a1 / scale, w / scale, v.astype(np.complex128) if vectors else None)
         w, v = w[ix], v[:, ix]
-        for i in range(len(w)):
-            if w[i].imag == 0 and (z[:, i] @ v[:, i]).real < 0:
-                v[:, i] *= -1
+        if flip.any():
+            v[:, flip] *= -1
     return _back(w, single), _back(v, single)
 
 
@@ -508,18 +492,19 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
                 m = _dense_solve(_work(b), m)
             except LinAlgError:
                 raise _unsupported("a nondiagonal pencil with singular b") from None
-        w, vr = _eig_both(m)
+        w, vr = _eig_both(m, right)
         alpha, beta = w, np.ones_like(w)
         if b is not None and homogeneous_eigvals:
             beta *= abs(b[0, 0])
             alpha = w * beta
         if left:
+            import _nplinalg
             u, vl = _eig_both(_adj(m))
-            vl = vl[:, _match(u, w.conj())] if len(w) else vl
+            vl = vl[:, _nplinalg.pair_spectra(u.astype(np.complex128), w.conj().astype(np.complex128))] if len(w) else vl
             if b is not None:
                 vl = _dense_solve(_adj(_work(b)), vl)
                 vl /= norm(vl, axis=0)
-            elif m.dtype.kind != "c" and len(w):
+            elif m.dtype.kind != "c" and 0 < len(w) <= _DOUBLE_SHIFT:
                 # Orient each real eigenvector along the corresponding
                 # Schur vector. In a conjugate pair use the larger component.
                 t, z = schur(m)
@@ -689,6 +674,9 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
             m = _adj(solve_triangular(l, _adj(tmp), lower=True))
         else:
             m = _adj(l) @ m @ l
+    if m.dtype.kind == "c":
+        # (LAPACK doesn't look at the diagonal's imaginary parts)
+        m[range(n), range(n)] = np.diag(m).real
     graded = np.tril(m) if lower else np.triu(m)
     if b is None and _graded(graded):
         w, v = _eigh_uneven(graded, lower)
