@@ -1783,7 +1783,7 @@ def _norm_plain(M, p):
     rows = [[number(x) for x in r] for r in M._rows]
     sign = _inf_sign(p)
     if p == "frob" or p == "fro":
-        value = math.hypot(*[abs(x) for r in rows for x in r])
+        value = math.nan if any(x != x for r in rows for x in r) else math.hypot(*[abs(x) for r in rows for x in r])
     elif p in (1, -1) or sign:
         sums = [sum(abs(x) for x in line) for line in (rows if sign else zip(*rows))]
         value = math.nan if any(x != x for x in sums) else max(sums) if sign == 1 or p == 1 else min(sums)

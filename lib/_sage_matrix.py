@@ -4018,7 +4018,7 @@ class Matrix:
             sage: matrix(SR, [[x, 1]]).norm()
             Traceback (most recent call last):
             ...
-            TypeError: unable to convert the entries of a matrix over Symbolic Ring to numbers
+            TypeError: unable to convert x to a number
         """
         from _sage_rdf import _matrix_norm
         return _matrix_norm(self, p)
