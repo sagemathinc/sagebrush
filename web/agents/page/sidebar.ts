@@ -124,6 +124,7 @@ export function setNewHere(f: () => void) { newHere = f; }
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 export function renderSidebar() {
+  for (const f of hooks.sideRender) f();
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;

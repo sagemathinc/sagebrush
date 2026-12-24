@@ -883,6 +883,18 @@
   body.board-on main, body.board-on #artifacts, body.board-on #sep-pane, body.board-on #home { display: none !important; }
   body.ui-next.board-on nav.side .brand #brand { background: none; }
   body.board-on #board-page { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+  /* what runs, and what can wake an agent (page/activity.ts; the window's own styles come with it, activity/view.ts) */
+  #activity-btn { position: relative; flex: none; display: inline-grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+  #activity-btn[hidden], .composer .row #chat-activity[hidden], #activity-strip[hidden] { display: none; }
+  #activity-btn:hover { background: #e8e5db; color: var(--ink); }
+  #activity-btn.on { color: var(--accent); }
+  #activity-btn .bcount { position: absolute; top: -3px; right: -2px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #b45309; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+  #activity-btn .bcount[hidden] { display: none; }
+  .composer .row #chat-activity { width: auto; min-width: 34px; padding: 0 8px; gap: 4px; border-radius: 17px; font-size: 13px; }
+  #activity-strip { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
+  #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
+  #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
 </style>
 </head>
 <body class="agents-host">
