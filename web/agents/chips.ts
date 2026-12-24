@@ -127,34 +127,69 @@ export function markAddresses(escaped: string, p: ChipPlaces): string {
   }
   return marked ? t.innerHTML : escaped;
 }
-/** Copying a selection with chips or formulas in it: each chip as its canonical text, and each formula, whole if any of
- *  it is selected, as its TeX once ($...$; what's drawn has it twice, sign by sign). */
+const MATH = ".math[data-tex]";
+const elementAt = (n: Node) => (n instanceof Element ? n : n.parentElement);
+/** A formula's TeX in its dollars; as \(...\) where dollars beside what is around it wouldn't be read as math. */
+function texOf(m: HTMLElement): string {
+  const tex = m.dataset.tex ?? "";
+  if (m.classList.contains("display")) return `$$${tex}$$`;
+  const beside = (n: Node | null, last: boolean) => (n instanceof Element && n.matches(MATH) ? "$" : (last ? n?.textContent?.slice(-1) : n?.textContent?.[0]) ?? "");
+  return tex.includes("$") || /[\w$\\]/.test(beside(m.previousSibling, true)) || /[\w$]/.test(beside(m.nextSibling, false)) ? `\\(${tex}\\)` : `$${tex}$`;
+}
+/** The selection without a formula at either end of it that nothing is selected of, and with the whole of one that
+ *  something is; and its formulas. */
+function withFormulas(s: Selection): { range: Range; math: HTMLElement[] } {
+  const was = s.getRangeAt(0), r = was.cloneRange(), from = elementAt(r.startContainer)?.closest(MATH), to = elementAt(r.endContainer)?.closest(MATH);
+  const some = (m: Element) => { const x = document.createRange(); x.selectNodeContents(m); if (m === from) x.setStart(was.startContainer, was.startOffset); if (m === to) x.setEnd(was.endContainer, was.endOffset); return x.toString() !== ""; };
+  const start = !!from && some(from), end = !!to && some(to);
+  if (from) if (start) r.setStartBefore(from); else r.setStartAfter(from);
+  if (to && (to !== from || end)) if (end) r.setEndAfter(to); else r.setEndBefore(to);
+  return { range: r, math: r.collapsed ? [] : [...(elementAt(r.commonAncestorContainer)?.querySelectorAll<HTMLElement>(MATH) ?? [])].filter((m) => r.intersectsNode(m)) };
+}
+/** Copying a selection with chips or formulas in it: each chip as its canonical text; each formula, whole if any of it is
+ *  selected, as its TeX once (what's drawn has it twice, sign by sign). */
 export function installChipCopy() {
   document.addEventListener("copy", (e) => {
     const s = getSelection();
     if (e.defaultPrevented || !s || s.isCollapsed || !e.clipboardData) return;
-    const r = s.getRangeAt(0).cloneRange();
-    const elAt = (n: Node) => (n instanceof Element ? n : n.parentElement);
-    const whole = elAt(r.commonAncestorContainer)?.closest<HTMLElement>(".sb-chip");
+    const r = s.getRangeAt(0);
+    const whole = elementAt(r.commonAncestorContainer)?.closest<HTMLElement>(".sb-chip");
     if (whole) { e.preventDefault(); e.clipboardData.setData("text/plain", whole.dataset.addr ?? ""); return; }
-    const MATH = ".math[data-tex]", from = elAt(r.startContainer)?.closest(MATH), to = elAt(r.endContainer)?.closest(MATH);
-    if (from) r.setStartBefore(from);
-    if (to) r.setEndAfter(to);
+    const { range, math } = withFormulas(s);
+    if (math.length) return copyDrawn(s, range, math);
     const frag = r.cloneContents();
-    const chips = frag.querySelectorAll<HTMLElement>(".sb-chip"), math = frag.querySelectorAll<HTMLElement>(MATH);
-    if (!chips.length && !math.length) return;
+    const chips = frag.querySelectorAll<HTMLElement>(".sb-chip");
+    if (!chips.length) return;
     for (const c of chips) c.replaceWith(c.dataset.addr ?? "");
-    for (const m of math) { const d = m.classList.contains("display") ? "$$" : "$"; m.textContent = d + m.dataset.tex + d; }
     const box = document.createElement("div");
-    // (the line ends of the source are blanks here if they are where it's shown)
-    box.style.cssText = `position:fixed;left:-9999px;top:0;white-space:${math.length ? getComputedStyle(elAt(r.commonAncestorContainer)!).whiteSpace : "pre-wrap"}`;
+    box.style.cssText = "position:fixed;left:-9999px;top:0;white-space:pre-wrap";
     box.append(frag);
-    // (as HTML too, for programs that take bold and lists: the formulas as their TeX there)
-    if (math.length && !chips.length) e.clipboardData.setData("text/html", box.innerHTML);
     document.body.append(box);
     const text = box.innerText;
     box.remove();
     e.preventDefault();
     e.clipboardData.setData("text/plain", text);
+  });
+}
+/** The browser's own copy, as text and as HTML, with the formulas and chips as their text for the moment it takes: the
+ *  words, blanks, bold and lists around them are as in any other copy. */
+function copyDrawn(s: Selection, range: Range, math: HTMLElement[]) {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = s;
+  const chips = [...(elementAt(range.commonAncestorContainer)?.querySelectorAll<HTMLElement>(".sb-chip") ?? [])].filter((c) => range.intersectsNode(c));
+  const texts = [...math.map((m) => [m, texOf(m)] as const), ...chips.map((c) => [c, c.dataset.addr ?? ""] as const)];
+  const drawn = texts.map(([e, text]) => {
+    const as = el("span", "", text), was = [...e.childNodes], style = e.getAttribute("style");
+    as.style.whiteSpace = "pre"; // (a line's end in TeX ends a comment there)
+    e.replaceChildren(as);
+    if (e.classList.contains("sb-chip")) e.style.display = "inline"; // (a box of its own is copied as a line)
+    return { e, as, was, style };
+  });
+  s.removeAllRanges(); s.addRange(range);
+  const at = s.getRangeAt(0).cloneRange();
+  setTimeout(() => {
+    const same = s.rangeCount > 0 && s.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, at) === 0 && s.getRangeAt(0).compareBoundaryPoints(Range.END_TO_END, at) === 0;
+    for (const { e, as, was, style } of drawn) if (as.parentNode === e) { e.replaceChildren(...was); if (style === null) e.removeAttribute("style"); else e.setAttribute("style", style); }
+    // (the selection as the person made it, unless it's another by now)
+    if (same && anchorNode?.isConnected && focusNode?.isConnected) s.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
   });
 }
