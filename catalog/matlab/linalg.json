@@ -348,5 +348,31 @@
     "tags": [
       "linear algebra"
     ]
+  },
+  {
+    "name": "vecnorm",
+    "kind": "function",
+    "signature": "N = vecnorm(A)\nN = vecnorm(A, p)\nN = vecnorm(A, p, dim)",
+    "summary": "The norm of each column of a matrix, or of each vector along a dimension.",
+    "doc": "p is a positive scalar or Inf, 2 by default.",
+    "examples": [
+      {
+        "code": "vecnorm([2 0 1; -1 1 0; -3 3 0])",
+        "expected": "\nans =\n\n    3.7417    3.1623    1.0000\n\n"
+      },
+      {
+        "code": "vecnorm([3 4; 6 8], 1, 2)",
+        "expected": "\nans =\n\n     7\n    14\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "norm",
+      "sum"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
   }
 ]

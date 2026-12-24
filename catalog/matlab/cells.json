@@ -147,5 +147,75 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "subsasgn",
+    "kind": "function",
+    "signature": "C = subsasgn(A, S, B)",
+    "summary": "An array after a value is assigned to the part of it that a structure from substruct describes.",
+    "doc": "subsasgn(A, substruct('.', 'data', '()', {2}), 25) is A after A.data(2) = 25. Deleting elements, with [] assigned to '()', is refused.",
+    "examples": [
+      {
+        "code": "A.data = [5 10 15];\nA = subsasgn(A, substruct('.', 'data', '()', {2}), 25);\nA.data",
+        "expected": "\nans =\n\n     5    25    15\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "subsref",
+      "substruct"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "subsref",
+    "kind": "function",
+    "signature": "B = subsref(A, S)\n[B1, B2, ...] = subsref(A, S)",
+    "summary": "The part of an array that a structure from substruct describes.",
+    "doc": "Indexes the result of an expression without a variable for it. ':' as text is all of a dimension.",
+    "examples": [
+      {
+        "code": "subsref(magic(4), substruct('()', {2, ':'}))",
+        "expected": "\nans =\n\n     5    11    10     8\n\n"
+      },
+      {
+        "code": "A.data = [5 10 15];\nsubsref(A, substruct('.', 'data', '()', {2}))",
+        "expected": "\nans =\n\n    10\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "subsasgn",
+      "substruct"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "substruct",
+    "kind": "function",
+    "signature": "S = substruct(type1, subs1, ..., typeN, subsN)",
+    "summary": "The structure array that describes indexing for subsref and subsasgn.",
+    "doc": "Each type is '()', '{}' or '.', with a cell array of subscripts, or a field's name for '.'.",
+    "examples": [
+      {
+        "code": "S = substruct('{}', {1}, '.', 'x');\nS(2)",
+        "expected": "\nans = \n\n  struct with fields:\n\n    type: '.'\n    subs: 'x'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "subsasgn",
+      "subsref"
+    ],
+    "tags": [
+      "data types"
+    ]
   }
 ]
