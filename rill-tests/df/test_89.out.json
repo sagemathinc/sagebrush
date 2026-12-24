@@ -377,6 +377,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0\n"
+  },
+  {
+   "id": "merge-reads-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"by.x\"          \"by.y\"          \"incomparables\" \"all.x\"        \n[5] \"all.y\"         \"no.dups\"       \"sort\"         \n"
+  },
+  {
+   "id": "merge-reads-shared-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"by\"            \"incomparables\" \"all\"           \"suffixes\"     \n[5] \"no.dups\"       \"sort\"         \n"
+  },
+  {
+   "id": "merge-reads-without-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"by\"       \"suffixes\"\n[1] \"by\"\n"
+  },
+  {
+   "id": "merge-reads-until-the-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'by' must specify a uniquely valid column\"\n[1] \"by.x\"\n"
+  },
+  {
+   "id": "merge-second-frame-after-the-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"y\"   \"all\"\n"
+  },
+  {
+   "id": "empty-name-and-a-column-Row.names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Row.names\" \".x\"        \".y\"       \n"
+  },
+  {
+   "id": "merge-reads-one-side-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"by.x\"  \"by\"    \"all.x\" \"all\"  \n[1] \"by\"    \"by.y\"  \"all\"   \"all.y\"\n"
   }
  ],
  "file": "rill-tests/df/test_89.R",

@@ -260,3 +260,23 @@ x <- data.frame(k = 1, v = 2); names(x)[2] <- ""; names(merge(x, data.frame(k = 
 x <- data.frame(k = 1, v = 2); names(x)[2] <- ""; names(merge(x, x, by = 0))
 #-- arguments-that-do-not-count
 x <- data.frame(k = 1); n <- 0; z <- merge(x, x, by = NULL, incomparables = {n <- 1; NA}); z <- merge(x, x, unused = {n <- n + 2; TRUE}); n
+#-- merge-reads-in-order
+x <- data.frame(k = 1:2, v = 3:4); y <- data.frame(k = 2:3, w = 5:6); o <- character(0); t <- function(n, v) { o <<- c(o, n); v }
+z <- merge(x, y, unused = t("unused", 1), sort = t("sort", TRUE), suffixes = t("suffixes", c("a", "b")), no.dups = t("no.dups", TRUE), incomparables = t("incomparables", NULL), all.y = t("all.y", FALSE), all.x = t("all.x", FALSE), all = t("all", NA), by.y = t("by.y", "k"), by.x = t("by.x", "k"), by = t("by", "k")); o
+#-- merge-reads-shared-names
+x <- data.frame(k = 1:2, v = 3:4); y <- data.frame(k = 2:3, w = 5:6); o <- character(0); t <- function(n, v) { o <<- c(o, n); v }
+z <- merge(x, x, by = t("by", "k"), sort = t("sort", TRUE), suffixes = t("suffixes", c("a", "b")), no.dups = t("no.dups", TRUE), all = t("all", TRUE), incomparables = t("incomparables", 2)); o
+#-- merge-reads-without-keys
+x <- data.frame(k = 1:2, v = 3:4); y <- data.frame(k = 2:3, w = 5:6); o <- character(0); t <- function(n, v) { o <<- c(o, n); v }
+z <- merge(x, y, by = t("by", NULL), sort = t("sort", TRUE), suffixes = t("suffixes", c("a", "b")), no.dups = t("no.dups", TRUE), all = t("all", FALSE), incomparables = t("incomparables", 1)); o; o <- character(0); z <- merge(x["k"], x["v"], by = t("by", NULL), sort = t("sort", TRUE), suffixes = t("suffixes", c("a", "b")), no.dups = t("no.dups", TRUE)); o
+#-- merge-reads-until-the-error
+x <- data.frame(k = 1:2, v = 3:4); y <- data.frame(k = 2:3, w = 5:6); o <- character(0); t <- function(n, v) { o <<- c(o, n); v }
+r <- tryCatch(merge(x, y, by.x = t("by.x", "z"), by.y = t("by.y", "k"), all = t("all", TRUE)), error = function(e) conditionMessage(e)); r; o
+#-- merge-second-frame-after-the-first
+x <- data.frame(k = 1:2, v = 3:4); y <- data.frame(k = 2:3, w = 5:6); o <- character(0); t <- function(n, v) { o <<- c(o, n); v }
+z <- merge(y = t("y", y), all = t("all", TRUE), x = t("x", x)); o
+#-- empty-name-and-a-column-Row.names
+x <- data.frame(Row.names = 1, v = 2); names(x)[2] <- ""; names(merge(x, x, by = "Row.names"))
+#-- merge-reads-one-side-first
+x <- data.frame(k = 1:2, v = 3:4); y <- data.frame(k = 2:3, w = 5:6); o <- character(0); t <- function(n, v) { o <<- c(o, n); v }
+z <- merge(x, y, by = t("by", "k"), by.x = t("by.x", "k"), all = t("all", TRUE), all.x = t("all.x", FALSE)); o; o <- character(0); z <- merge(x, y, by = t("by", "k"), by.y = t("by.y", "k"), all = t("all", TRUE), all.y = t("all.y", FALSE)); o

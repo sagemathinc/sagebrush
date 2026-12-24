@@ -7991,6 +7991,9 @@ test("sapply(), mapply(), Reduce() and outer() refuse results whose class has a 
   const rows: [string, string][] = [
     [size + "sapply(1:2, f)", own], [size + "mapply(f, 1:2)", own], [size + "Reduce(f, 1:3, accumulate = TRUE)", own],
     ["dim.foo <- function(x) c(1L, 2L); sapply(1:2, function(i) structure(1:2, class = \"foo\"), simplify = \"array\")", own],
+    // (hidden by a value that is no function)
+    [size + "g <- function() { length.foo <- 0; sapply(1:2, f) }; g()", own],
+    ["`dim<-.foo` <- function(x, value) 99; g <- function() { `dim<-.foo` <- 0; outer(1, 2, function(x, y) structure(x + y, class = \"foo\")) }; g()", outer],
     ["`dim<-.foo` <- function(x, value) 99; outer(1, 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
     ["`dimnames<-.foo` <- function(x, value) 99; outer(c(a = 1), 2, function(x, y) structure(x + y, class = \"foo\"))", outer],
   ];

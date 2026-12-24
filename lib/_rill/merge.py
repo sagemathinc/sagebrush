@@ -22,7 +22,7 @@ from . import collate, mem
 from .dates import text_of
 from .dfbind import _Column
 from .dfops import CARRIED
-from .eval import NotSupported, RError, method_call, plain_error
+from .eval import NotSupported, RError, force_arg, method_call, plain_error
 from .factors import is_factor, labels_of, levels_of
 from .frames import (_auto_rows, _column_ok, _flag, _is_date_column, _is_time_column, _take, class_last, is_df, make_df,
                      make_unique, nrow_of, unique_bytes)
@@ -369,7 +369,7 @@ def _cross(x, y, suffixes):
 
 def merge(sess, call, args):
     given = dict(args)
-    x, y = _frame(given["x"]), _frame(given["y"])
+    x, y = _frame(given["x"]), _frame(force_arg(sess, given["y"]))
     nx, ny = x.attrs["names"].data, y.attrs["names"].data
     if None in nx or None in ny:
         raise NotSupported("merge() of a data frame with a missing column name")
@@ -378,24 +378,34 @@ def merge(sess, call, args):
 
 
 def _merged(sess, call, given, x, y, nx, ny):
-    by = given.get("by")
-    if by is None:
+    # (each argument is evaluated where it is read, once, in R's order; without key columns only by and suffixes, and
+    # suffixes only for names that both frames have: merge-reads-*)
+    def read(name, default=None):
+        return force_arg(sess, given[name]) if name in given else default
+
+    def flag(name, default):
+        return _flag(read(name), "merge(%s =)" % name) if name in given else default
+
+    def suffixes_for(xs, ys):
+        return _suffixes(None if set(xs).isdisjoint(ys) else read("suffixes"))
+
+    def both():
         common = set(ny)
-        by = RVector("character", [s for s in dict.fromkeys(nx) if s in common])
+        return read("by") if "by" in given else RVector("character", [s for s in dict.fromkeys(nx) if s in common])
+
     # (by.x first, as its error shows: by-x-checked-first-*)
-    bx, by_ = _by(given.get("by.x", by), nx), _by(given.get("by.y", by), ny)
+    by = both() if "by.x" not in given else None
+    bx = _by(read("by.x", by), nx)
+    if by is None and "by.y" not in given:
+        by = both()
+    by_ = _by(read("by.y", by), ny)
     if len(bx) != len(by_):
         err = RError("'by.x' and 'by.y' specify different numbers of columns", method_call(call, "merge.data.frame"))
         err.frames = ["merge", "merge.data.frame"]
         raise err
-    every = _flag(given["all"], "merge(all =)") if "all" in given else False
-    all_x, all_y = (_flag(given[k], "merge(%s =)" % k) if k in given else every for k in ("all.x", "all.y"))
-    sort = _flag(given["sort"], "merge(sort =)") if "sort" in given else True
-    no_dups = _flag(given["no.dups"], "merge(no.dups =)") if "no.dups" in given else True
-    suffixes = _suffixes(given.get("suffixes"))
     if not bx:
-        return _cross(x, y, suffixes)
-    inc = given.get("incomparables", NULL)
+        return _cross(x, y, suffixes_for(nx, ny))
+    inc = read("incomparables", NULL)
     if inc is not NULL and len(bx) > 1:
         # (FALSE too: incomparables-false-several-keys)
         err = RError("'incomparables' is supported only for merging on a single column",
@@ -406,15 +416,23 @@ def _merged(sess, call, given, x, y, nx, ny):
         # ("For historical reasons, FALSE is equivalent to NULL", ?match)
         inc = NULL
 
+    all_x = flag("all.x", None)
+    every = flag("all", False) if all_x is None or "all.y" not in given else False
+    if all_x is None:
+        all_x = every
+    all_y = flag("all.y", every)
     if any(j != _ROWS and is_factor(f.data[j]) and None in levels_of(f.data[j])
            for f, at in ((x, bx), (y, by_)) for j in at):
         raise NotSupported("merge() by a factor that has NA as a level")
     keys = [_ROW_NAMES if j == _ROWS else nx[j] for j in bx]
     left, right = ([j for j in range(len(names)) if j not in at] for names, at in ((nx, set(bx)), (ny, set(by_))))
     rest = [nx[j] for j in left], [ny[j] for j in right]
+    suffixes = suffixes_for(*rest)
+    no_dups = flag("no.dups", True)
+    sort = flag("sort", True)
     with _new_names(keys, *rest, suffixes, no_dups):
         named = _names(keys, *rest, suffixes, no_dups)
-        _all_named(*(rest if _ROW_NAMES in keys else named), keys)
+        _all_named(*(rest if _ROWS in bx or _ROWS in by_ else named), keys)
         return _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, named)
 
 
