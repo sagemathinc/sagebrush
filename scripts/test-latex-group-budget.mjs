@@ -89,28 +89,31 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
 // (math 4,436 / 2,025 B: Dec 19 2026, a document's own math symbols (\DeclareMathSymbol): 4,372 / 1,961 measured + 64)
 // (math 5,390 / 2,374 B: Dec 20 2026, a \mathalpha letter in a math alphabet: 5,326 / 2,310 measured + 64, Node's gzip)
+// (math 7,663 / 3,021 B: Dec 18 2026, the math fix-ups, a lazy chunk of their own: 7,599 / 2,957 measured + 64)
+// (math 7,663 / 3,034 B: Dec 22 2026, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
+// (math 9,694 / 3,879 B: Dec 24 2026, both together, 9,630 / 3,815 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
-  AGENT: [72448, 24788],
+  AGENT: [72715, 24876],
   ALGORITHMS: [9046, 3612],
   BEAMER: [14849, 6226],
-  BIB: [14813, 6051],
+  BIB: [20289, 8276],
   COMMENTS: [16384, 6144],
   COMMENTS_DOC: [41864, 16405],
   DOC: [3584, 1792],
   DOCNAMES: [17223, 7315],
   EXAM: [5887, 2782],
-  FIGURES: [71949, 27172],
+  FIGURES: [74595, 28484],
   FRONTMATTER: [14219, 5587],
   GEOMETRY: [6979, 3180],
   HL: [4474, 2419],
   INTERACT: [10264, 4129],
   JOURNALS: [2064, 858],
   LENGTHS: [6707, 3210],
-  MATH: [5390, 2374],
+  MATH: [9694, 3879],
   NAMES: [96791, 36027],
-  NATBIB: [8388, 3770],
+  NATBIB: [8566, 3838],
   PRESENT: [16384, 6144],
   PYTHONTEX: [5120, 2304],
   REFNAMES: [3359, 1650],

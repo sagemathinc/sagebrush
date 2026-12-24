@@ -1,0 +1,69 @@
+// ci: web-artifacts.2 order=30 runner=bun
+// The page's lists of what can wake the person's agents (agents/activity/data.ts), with computers of this test's own: asked
+// for as one connects and once for several changes; a change that comes while they're asked for; an answer that didn't come,
+// asked for again by itself with what was known kept; an older host; one forgotten. And what a proposal's text is shown as:
+// what doesn't show written out, counted as the host counts it.
+//   bun web/agents/test-agents-activity-data.mjs
+import { ended, inChat, openActivity } from "./activity/data.ts";
+import { HIDDEN_SRC, written } from "./activity/view.ts";
+import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
+import { invisibleIn } from "../../host/src/sensors/sensors.ts";
+
+let fails = 0, checks = 0;
+const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+// (its waits a hundredth as long, in this test's clock)
+const real = globalThis.setTimeout, sleep = (ms) => new Promise((r) => real(r, ms));
+let waits = [];
+globalThis.setTimeout = (f, ms = 0, ...a) => { waits.push(ms); return real(f, ms / 100, ...a); };
+
+const item = (id, conversation, x = {}) => ({ id, source: "sensor", kind: "script", conversation, what: id, state: "active", created: 1, until: null, next: null, last: null, wakes24h: 0, checked: null, ...x });
+const proposal = (id, conversation) => ({ id, conversation, replaces: false, sha: "0".repeat(64), at: 1, invisible: { n: 0, marks: [] }, spec: { kind: "prompt", title: id, prompt: "x", schedule: { kind: "interval", minutes: 60 } } });
+function computer(id) {
+  const said = [], c = {
+    r: { id, name: id }, said, items: [], proposals: [], answer: null,
+    link: { client: null, gen: 0, down: "off", state: new Set(), notify: new Set() },
+    on() {
+      c.link.client = { call: async (m, p) => { said.push(m); const its = { "sensor.list": { items: c.items, paused: false, held: [], budget: { limit: 50, used: 1, daily: null, formula: "" } }, "sensor.pending": { proposals: c.proposals } }[m]; const r = (await c.answer?.(m, p)) ?? { result: its ?? {} }; await sleep(2); return r; } };
+      c.link.gen++; for (const f of [...c.link.state]) f();
+    },
+    off() { c.link.client = null; for (const f of [...c.link.state]) f(); },
+    tell(m = "sensor.changed") { for (const f of [...c.link.notify]) f(m, {}); },
+  };
+  return c;
+}
+const a = computer("a"), b = computer("b");
+let hosts = [a.r], told = 0, dialed = 0;
+const act = openActivity({ hosts: () => hosts, link: (r) => (r.id === "a" ? a : b).link, open: async () => (dialed++, false), changed: () => told++ });
+act.sync();
+ok(act.get("a").on === false && act.get("a").has === undefined && !a.said.length, "a computer that isn't connected: nothing is asked");
+a.items = [item("s1", "c1"), item("w1", "c1", { source: "watch", state: "ended: expired" })]; a.proposals = [proposal("s2", "c2")];
+a.on(); await sleep(20);
+ok(act.get("a").has && act.waiting() === 1 && a.said.join() === "sensor.list,sensor.pending", "connected: its lists are read", a.said);
+ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(act.get("a"), "c2").proposals.length === 1 && !inChat(undefined, "c1").items.length, "a chat's own: what's live, and what waits");
+a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(); a.tell("board.changed"); await sleep(20);
+ok(a.said.length === 2, "several changes at once: asked for once", a.said);
+a.said.length = 0; void act.load("a"); a.proposals = []; void act.load("a"); void act.load("a"); await sleep(30);
+ok(a.said.length === 4 && act.waiting() === 0, "a change while they're on their way: asked for once more, and the last answer holds", a.said);
+{
+  waits = []; let n = 0; a.items = []; a.answer = () => (n++ < 4 ? { timeout: true } : null); told = 0;
+  await act.load("a");
+  ok(act.get("a").failed === "no answer" && act.get("a").items.length === 2 && told > 0, "no answer: said, and what was known stays", act.get("a"));
+  await sleep(300);
+  ok(act.get("a").failed === undefined && act.get("a").items.length === 0 && waits[0] === 5000 && waits[1] === 10_000, "asked again by itself, less and less often", waits);
+  a.answer = null;
+}
+a.off();
+ok(!act.get("a").on && act.get("a").has === true, "it drops: shown as it was");
+ok("no" in (await act.call("a", "sensor.pause", { paused: true })) && dialed === 1, "something asked of it dials it, and says when it can't");
+hosts = [a.r, b.r]; b.answer = () => ({ error: { code: -32601, message: "no" } }); act.sync(); b.on(); await sleep(20);
+ok(act.get("b").has === false && !act.get("b").failed && /older host program/.test((await act.call("b", "sensor.list")).no), "an older host: said to be one");
+hosts = [b.r]; act.sync();
+ok(!act.get("a") && !a.link.state.size && !a.link.notify.size && "no" in (await act.call("a", "sensor.list")), "one forgotten: nothing of it is left");
+
+// ---- a proposal's text
+ok(HIDDEN_SRC === INVISIBLE_SRC, "what doesn't show is what the host says doesn't");
+const T = "a\u202eb\r\nc\rd\u200b\ufeff\u{E0101}\t e\u0000";
+ok(written(T).map((x) => x.text).join("") === "aU+202Eb\r\ncU+000DdU+200BU+FEFFU+E0101\t eU+0000" && written(T).filter((x) => x.hidden).length === invisibleIn(T).n, "each is written out by its name, as many as the host counts; a Windows line's end and a tab are left", written(T));
+ok(written("// a\u2028b\u2029").filter((x) => x.hidden).length === 2 && written("").length === 0 && written("plain").length === 1, "the line separators, which end a comment in JavaScript, too");
+console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
+process.exit(fails ? 1 : 0);
