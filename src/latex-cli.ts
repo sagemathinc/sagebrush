@@ -19,6 +19,7 @@ import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
 import {
   setKatex,
   installBeamer,
+  installExam,
   installFigures,
   installTables,
   installFrontmatter,
@@ -33,6 +34,7 @@ import {
 } from "../web/latex/engine/render.mjs";
 import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
+import * as examCode from "../web/latex/engine/exam.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as tablesCode from "../web/latex/engine/tables.mjs";
 import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
@@ -61,6 +63,7 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (and TikZ's drawing, engine/figures.mjs, and journal classes' front matter, engine/frontmatter.mjs: the same, chunks
 //  in the browser, here always)
 installBeamer(beamerCode);
+installExam(examCode);
 installFigures(figuresCode);
 installTables(tablesCode);
 installFrontmatter(frontmatterCode);
