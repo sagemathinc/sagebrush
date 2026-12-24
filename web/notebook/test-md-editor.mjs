@@ -40,7 +40,7 @@ try {
   const at = (a, f) => ev(([a, f]) => sagebrush.notebook.cells()[1].blocks.focus({ a, f }), [a, f]), menus = () => ev(() => document.querySelectorAll(".me-menu, .me-colors").length);
   await three("one two"); await write(); await made(); await at(4, 7);
   eq("no row of buttons, one small button", await ev(() => [document.querySelectorAll(".cell .me-tools").length, [...document.querySelectorAll(".cell .me button")].map((b) => b.textContent).join()]), [0, "…"]);
-  await pg.click(".cell .me-more"); eq("no file item: a cell takes none here", await ev(() => [!!document.querySelector(".me-menu [data-k=strong]"), !!document.querySelector(".me-menu [data-k=file]")]), [true, false]);
+  await pg.click(".cell .me-more"); eq("its keys are plain text, not the page's key caps", await ev(() => [...document.querySelectorAll(".me-menu kbd")].filter((k) => { const c = getComputedStyle(k); return parseFloat(c.borderBottomWidth) || c.boxShadow !== "none" || (!k.textContent && k.offsetWidth); }).length), 0); eq("no file item: a cell takes none here", await ev(() => [!!document.querySelector(".me-menu [data-k=strong]"), !!document.querySelector(".me-menu [data-k=file]")]), [true, false]);
   await pg.click(".me-menu [data-k=strong]"); eq("bold by the menu", [(await cell(1)).text, (await cell(1)).focus, await menus()], ["one **two**", true, 0]);
   await pg.click(".cell .me-more"); eq("...checked in it", await ev(() => document.querySelector(".me-menu [data-k=strong]").getAttribute("aria-checked")), "true");
   await press("Escape"); eq("Escape closes the menu, not the cell", [await menus(), (await cell(1)).focus, await ev(() => document.activeElement.isContentEditable)], [0, true, true]);
