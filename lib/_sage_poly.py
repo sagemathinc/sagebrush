@@ -2453,6 +2453,45 @@ class Polynomial:
             var = var[0]
         return _sa().PolynomialRing(self._ring._base, str(var))(self._c)
 
+    def _residue_resultant(self, other):
+        """The resultant with a polynomial over GF(q) or Z/n, else None.
+        Residues are never lifted into ZZ or QQ: Sage reduces a polynomial
+        over ZZ and answers there; one over QQ has no common parent with it.
+
+        EXAMPLES::
+
+            sage: t = ZZ['x'].gen(); x = GF(7)['x'].gen()
+            sage: r = (t^2 + 3).resultant(x + 5); r, r.parent()
+            (0, Finite Field of size 7)
+            sage: (4*t^3 + t + 1).resultant(Zmod(4)['x']([1, 2, 3]))
+            2
+            sage: (QQ['x'].gen()/2).resultant(x)
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+        """
+        if _is_polynomial(other) or not hasattr(other, "parent"):
+            return None
+        P = other.parent()
+        if not hasattr(P, "variable_name") or not hasattr(P, "base_ring") or not hasattr(other, "list"):
+            return None
+        B = P.base_ring()
+        if not hasattr(B, "characteristic") or not B.characteristic():
+            return None
+        if P.variable_name() != self._ring._name or self._ring._base is not ZZ:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._ring, P))
+        a = P(self)
+        if B.is_field():
+            return a.resultant(other)
+        if B.characteristic() == 1:
+            return B(0)
+        if not a or not other:
+            raise ValueError("The Sylvester matrix is not defined for zero polynomials")
+        # (Z/n: a determinant commutes with reduction, and lifting the reduced
+        # pair keeps both degrees)
+        f, g = (Polynomial(self._ring, [int(c) for c in h.list()]) for h in (a, other))
+        return B(f.resultant(g))
+
     def resultant(self, other):
         """The resultant, by modular reduction after clearing denominators.
 
@@ -2487,6 +2526,9 @@ class Polynomial:
         if type(other) is fractions.Fraction:
             # (a Python Fraction is not a Sage number: Sage refuses it here)
             raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
+        r = self._residue_resultant(other)
+        if r is not None:
+            return r
         o = self._coerce(other)
         if o is None:
             # (a polynomial in the same variable over another ring: its
@@ -2518,6 +2560,71 @@ class Polynomial:
         d = da ** (len(B) - 1) * db ** (len(A) - 1) if r else 1
         g = _sa().gcd(r, d)
         return _sa().Rational._from_coprime_ints(r // g, d // g)
+
+    def subresultants(self, other):
+        """Nonzero Sylvester subresultants, in increasing index below the
+        smaller degree. A degree gap can give two proportional rows.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (x^2 + 1).subresultants(x)
+            [1]
+            sage: f, g = 3*x^5 + 2*x + 1, 5*x^4 + 2
+            sage: g.subresultants(f)
+            [3637, 320*x + 400, 20*x + 25]
+            sage: (f/2).subresultants(g/3)
+            [3637/3888, 40/81*x + 50/81, 10/9*x + 25/18]
+            sage: f.subresultants(f), g.subresultants(2)
+            ([], [])
+            sage: R(0).subresultants(x)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+        """
+        import _capacity
+        import _memguard
+        from _sagebrush_lib import poly
+        f, g = self, self._coerce(other)
+        if g is None:
+            raise TypeError("expected a polynomial or a number")
+        if not f or not g:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
+        if f.degree() < g.degree():
+            f, g = g, f
+        m, n = len(f._c) - 1, len(g._c) - 1
+        if not n:
+            return []
+        ring = self._qq_ring() if f._ring._base is QQ or g._ring._base is QQ else self._ring
+        da, a = f._integral()
+        db, b = g._integral()
+        # Sum the minor sizes over j: sum(j+1)(n-j) = N(n+2)/3.
+        # Include the denominator and the hex reply alongside the result.
+        count = n * (n + 1) // 2
+        x = max(abs(c).bit_length() for c in a) + len(a).bit_length() + (da - 1).bit_length()
+        y = max(abs(c).bit_length() for c in b) + len(b).bit_length() + (db - 1).bit_length()
+        bits = count * ((n + 2) * x + (3 * m - 2 * n + 2) * y) // 3
+        need = 4096 + 256 * count + bits + 128 * (m + n)
+        limit = _capacity.poly_share()
+        if limit is None:
+            limit = _ENGINE_POLY_DEFAULT_BYTES
+        if need > limit:
+            raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
+        # The engine has trimmed each row. As in _from_tokens, build
+        # each coefficient just once, keeping integral ones as ints.
+        from math import gcd
+        rat = _sa().Rational._from_coprime_ints
+        out = []
+        for j, row in poly._subresultants(a, b):
+            d = da ** (n - j) * db ** (m - j)
+            if d != 1:
+                for i, c in enumerate(row):
+                    h = gcd(c, d)
+                    row[i] = c // h if h == d else rat(c // h, d // h)
+            p = Polynomial.__new__(Polynomial)
+            p._ring, p._c = ring, row
+            out.append(p)
+        return out
 
     def discriminant(self):
         """The discriminant.
