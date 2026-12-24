@@ -9,8 +9,8 @@ it (base._lazy).
 - A data frame is taken as as.matrix() takes it: every column logical, integer or double, else "'x' must be
   numeric or complex". Arrays of other than two dimensions, complex values and dims other than 1 are refused."""
 from . import mem
-from .eval import PLAIN, NotSupported, RError, plain_error
-from .values import NULL, Lang, RList, RVector, Sym, sym
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, plain_error
+from .values import INNER, NULL, Lang, RList, RVector, Sym, sym
 from .summary import _LD
 
 
@@ -21,9 +21,8 @@ def _err(message, call, what):
     return err
 
 
-def _forced(sess, v):
-    from .eval import LazyArg
-    return sess.evaluate(v.expr) if isinstance(v, LazyArg) else v
+def _forced(v):
+    return (yield v.expr) if isinstance(v, LazyArg) else v
 
 
 def _table(x, call, what):
@@ -48,6 +47,11 @@ def _table(x, call, what):
         rows = None if _is_auto_rows(rn) else [str(r) for r in rn.data]
         return cols, rows, list(x.attrs["names"].data) or None, n
     from .mat import dimnames, dims
+    if isinstance(x, RVector) and x.attrs and ("class" in x.attrs or "scaled:center" in x.attrs or "scaled:scale" in x.attrs):
+        from .tablefns import bare, unscaled
+        x = unscaled(bare(x))
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
+        raise _err("'x' must be an array of at least two dimensions", call, what)
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) != 2:
         raise NotSupported("%s() of an array of other than two dimensions" % what)
     d = dims(x) if isinstance(x, RVector) else None
@@ -62,7 +66,7 @@ def _table(x, call, what):
     if x.type not in ("logical", "integer", "double"):
         raise _err("'x' must be numeric or complex", call, what)
     nr, nc = d
-    rn, cn = dimnames(x)
+    rn, cn = dimnames(x, named=True)
     cols = _MatrixColumns(x.type, x.data, nr, nc)
     return cols, (None if rn is None else list(rn.data)), (None if cn is None else list(cn.data)), nr
 
@@ -100,11 +104,35 @@ def _reduce(kind, values, na_rm, mean):
 
 
 def _sums(sess, call, args, what, by_row, mean):
-    """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them."""
+    callback = Callback(None, jump_call=call)
+    steps = callback.steps = _sum_steps(sess, callback, call, args, what, by_row, mean)
+    if any(isinstance(v, LazyArg) for _, v in args):
+        return callback
+    # (outer() and aggregate() give it values, and take its own)
+    try:
+        next(steps)
+    except StopIteration as end:
+        return end.value
+
+
+def _sum_steps(sess, callback, call, args, what, by_row, mean):
+    """x forced first, then (once x is an array) dims, then na.rm, as R's closures force them, on the evaluator's own
+    stack (Callback)."""
     a = dict(args)
-    x = _forced(sess, a.get("x"))
+    # (an error in x keeps its own call; without one it is a plain "Error: ", since the call R 4.5.3 names there isn't the
+    # program's: rill-tests/lang, conditions)
+    callback.frame_call, callback.frame_names, callback.depth = PLAIN, (getattr(call, "alias", None) or what, INNER), 2
+    x = yield from _forced(a.get("x"))
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) > 2:
+        callback.frame_call, callback.frame_names, callback.depth = call, (what,), 1
+        given = {}
+        for k in ("dims", "na.rm"):
+            if k in a:
+                given[k] = yield from _forced(a[k])
+        return _array_sums(sess, x, given, what, by_row, mean)
     cols, rows, names, n = _table(x, call, what)
-    dims_arg = _forced(sess, a["dims"]) if "dims" in a else None
+    callback.frame_call, callback.frame_names, callback.depth = call, (what,), 1
+    dims_arg = (yield from _forced(a["dims"])) if "dims" in a else None
     if dims_arg is NULL:
         raise _err("invalid 'dims'", call, what)
     if dims_arg is not None:
@@ -115,7 +143,7 @@ def _sums(sess, call, args, what, by_row, mean):
             raise _err("invalid 'dims'", call, what)
     na_rm = False
     if "na.rm" in a:
-        v = _forced(sess, a["na.rm"])
+        v = yield from _forced(a["na.rm"])
         if v is NULL or (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is None):
             raise _err("invalid 'na.rm' argument", call, what)
         if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and not v.attrs):
@@ -133,6 +161,33 @@ def _sums(sess, call, args, what, by_row, mean):
         else:
             out = [_reduce(t, v, na_rm, mean) for t, v in cols]
         return RVector("double", out, {"names": RVector("character", list(labels))} if labels else None)
+
+
+def _array_sums(sess, x, a, what, by_row, mean):
+    """The same of an array of three dimensions and more: over its first dims for the rows, over the others for the
+    columns (?rowSums)."""
+    from .margins import _slices, shaped
+    from .tablefns import bare
+    x = bare(x)
+    n = len(x.attrs["dim"].data)
+
+    def one(v, kinds):
+        return isinstance(v, RVector) and v.type in kinds and len(v.data) == 1 and v.data[0] is not None and not v.attrs
+    k, na_rm = a.get("dims", RVector("integer", [1])), a.get("na.rm", RVector("logical", [False]))
+    if not one(k, ("integer", "double")) or not 1 <= k.data[0] < n or k.data[0] != int(k.data[0]) or \
+            not one(na_rm, ("logical",)) or x.type not in ("logical", "integer", "double") or \
+            set(x.attrs) - {"dim", "dimnames"} or not x.data:
+        raise NotSupported("%s() of an array with these arguments" % what)
+    k = int(k.data[0])
+    keep = list(range(k)) if by_row else list(range(k, n))
+    with mem.reserve(2 * len(x.data), "integer"):
+        kind = "double" if x.type == "double" else "integer"
+        out = [_reduce(kind, [x.data[i] for i in at], na_rm.data[0], mean) for at in _slices(x.attrs["dim"].data, keep)]
+        out = shaped("double", out, x, keep)
+    if len(keep) == 1 and out.attrs:
+        dn = out.attrs.get("dimnames")
+        return RVector("double", out.data, {"names": dn.data[0]} if dn is not None and dn.data[0] is not NULL else None)
+    return out
 
 
 def col_sums(sess, call, args):
@@ -318,12 +373,14 @@ def _set_names(sess, x, value, which, call, own=None):
         err = RError("length of 'dimnames' [%d] not equal to array extent" % (which + 1), PLAIN)
         err.frames = (what,)
         raise err
-    parts = list(dimnames(x))
+    parts = list(dimnames(x, named=True))
     parts[which] = None if value is NULL else RVector("character", list(value.data))
     attrs = {k: v for k, v in x.attrs.items() if k != "dimnames"}
     # (a matrix that had dimnames keeps the list, even of two NULLs, R 4.5.3)
     if parts[0] is not None or parts[1] is not None or "dimnames" in x.attrs:
-        attrs["dimnames"] = RList([NULL if p is None else p for p in parts])
+        # (and the names of its dimnames)
+        attrs["dimnames"] = RList([NULL if p is None else p for p in parts],
+                                  x.attrs["dimnames"].attrs if "dimnames" in x.attrs else None)
     return RVector(x.type, x.data, attrs)
 
 
@@ -368,7 +425,7 @@ def row_names_assign(sess, call, args):
 def dimnames_assign(sess, call, args):
     """`dimnames<-`(x, value) of a matrix, an array or a table (R 4.5.3, rill-tests/table/): value is NULL, or a list
     of at most one entry per extent, each NULL or as many names as the extent, as strings; an empty entry is NULL.
-    A data frame's are its row and column names. Refused: entries with attributes, and leaving a table's extent without names."""
+    A data frame's are its row and column names. Refused: entries with attributes."""
     if len(args) != 2:
         raise NotSupported("dimnames<- with arguments other than x and value")
     # (by position, whatever their names, R 4.5.3: `dimnames<-`(value = list("a", "b"), x = m) sets the list's)
@@ -385,7 +442,8 @@ def dimnames_assign(sess, call, args):
             # rill-tests/table/test_7.R tab7-direct-error; do.call()'s and lapply()'s are under those)
             if type(call) is not Lang:
                 raise NotSupported("an error of `dimnames<-`() called by another function") from err
-            err.call = sess._context_call()
+            from .errors import context_call
+            err.call = context_call(sess)
         raise
 
 
@@ -407,14 +465,12 @@ def _set_dimnames(sess, call, x, value):
         refuse_own_method(sess, "dimnames<-", attrs["class"].data)
     if not isinstance(x, RVector) or "class" in attrs and "table" not in attrs["class"].data or set(attrs) - {"dim", "dimnames", "class"}:
         raise NotSupported("dimnames<- of an array with other attributes")
-    extents, table = attrs["dim"].data, "class" in attrs
+    extents = attrs["dim"].data
     given = [] if value is NULL else value.data
     if len(given) > len(extents):
         raise RError("length of 'dimnames' [%d] must match that of 'dims' [%d]" % (len(given), len(extents)), call)
     out = dict(attrs)
     if not given:
-        if table:
-            raise NotSupported("removing a table's dimnames")
         out.pop("dimnames", None)
         return RVector(x.type, x.data, out)
     if value.attrs and set(value.attrs) - {"names"}:
@@ -436,8 +492,6 @@ def _set_dimnames(sess, call, x, value):
                     raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
                 e = RVector("character", list(labels_of(e)) if factor else coerce(e, "character")) \
                     if e.data else NULL
-            if e is NULL and table and d:
-                raise NotSupported("leaving a table's extent without names")
             parts.append(e)
         out["dimnames"] = RList(parts, {"names": RVector("character", list(names.data)
                                                          + [""] * (len(extents) - len(given)))} if names is not None else None)

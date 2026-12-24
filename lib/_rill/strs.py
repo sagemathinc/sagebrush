@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, PLAIN_MATCH, RList, RVector, has_class
+from .values import MISSING, NULL, PLAIN_MATCH, Lang, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -391,6 +391,9 @@ def str_lines(x, scipen=0, width=WIDTH):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
+        elif isinstance(v, Lang) and not v.attrs and len(fmt.deparse(v, scipen)) <= 50:
+            # (a longer call is cut to the width in a way not checked here)
+            out.append(prefix + "language " + fmt.deparse(v, scipen))
         else:
             raise NotSupported("str() of this kind of value")
     return out
@@ -540,6 +543,7 @@ def str_need(x, scipen=0, width=WIDTH):
 def str_(sess, call, args):
     """str(object): its lines, then invisible NULL.  The object is the argument named so or else the first one;
     without one it is R's error, named for str.default."""
+    sess.digits_set = True
     x = next((v for name, v in args if name == "object"), MISSING)
     if x is MISSING:
         raise RError('argument "object" is missing, with no default', call)

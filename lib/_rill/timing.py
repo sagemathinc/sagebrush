@@ -73,11 +73,11 @@ def _system_time(sess, call, args):
         if not done:
             text = "Timing stopped at: %s\n" % " ".join(
                 "NA" if s is None else s for s in _as_chars(shown(taken), "system.time()"))
-            if sess.uncaught and not any(k[0] in ("catching", "catch_error") for ks in sess.stacks for k in ks):
-                # (R prints an error nothing catches first, then unwinds)
-                sess.after_error.append(text)
-            else:
-                sess.write_err(text)
+            if sess.uncaught is not None:
+                # (R 4.5.3 prints an error nothing catches first, then unwinds)
+                from .errors import report_first
+                report_first(sess, sess.uncaught)
+            sess.write_err(text)
     return taken
 
 

@@ -1354,7 +1354,7 @@ def print_table(sess, v, opts, max_print, gap, right, na):
     would fill it exactly)."""
     d, dn = v.attrs.get("dim"), v.attrs.get("dimnames")
     if d is None or len(d.data) != 2 or 0 not in d.data and (
-            gap != 1 or len(v.data) > max_print or dn is None or dn.attrs or any(None in x.data for x in dn.data) or
+            gap != 1 or len(v.data) > max_print or dn is None or dn.attrs or any(x is NULL or None in x.data for x in dn.data) or
             na is not None and getattr(na, "data", None) != [""]):
         # (as.table()'s, or one printed with arguments)
         from . import tables
@@ -1393,8 +1393,6 @@ def print_summary_default(sess, v, digits=None, limit=None):
     from .base import _print_reservation
     # (a character summary, a logical vector's, keeps its order: R 4.5.3, stats-sum-14 in rill-tests/stats/test_6.R)
     names, vals = _count_last(v) if v.type == "double" else (v.attrs.get("names", NULL), v.data)
-    if names is NULL:
-        raise NotSupported("printing a summary without names")
     if names is not v.attrs.get("names", NULL):
         v = RVector(v.type, vals, {**v.attrs, "names": names})
     names = v.attrs["names"].data if "names" in v.attrs else [""] * len(v.data)
@@ -1416,6 +1414,12 @@ def print_summary_default(sess, v, digits=None, limit=None):
         else:
             raise NotSupported("printing this summary")
         n = len(strs)
+        if "names" not in v.attrs:
+            # (names(x) <- NULL, unname(x): the strings alone, R 4.5.3: rill-tests/table/test_12.R)
+            if limit is not None and n > limit or len(set(map(len, strs))) > 1:
+                raise NotSupported("printing this summary without its names")
+            fmt.print_value(RVector("character", strs), sess.write_out, opts, quote=False)
+            return
         if limit is None or n <= limit + 1:
             fmt._print_named(strs, names, sess.write_out, opts)
             return

@@ -20,7 +20,7 @@ import math
 
 from . import mem
 from .apply import _invoke
-from .eval import PLAIN, Callback, Caught, NotSupported, RError, _condition
+from .eval import PLAIN, Callback, Caught, Catching, NotSupported, RError, _condition
 from .formula import class_of
 from .frames import is_df, nrow_of
 from .onneed import flag, needed, on_need, value
@@ -119,14 +119,21 @@ def _array_ind(sess, call, args):
 
 # ---------------------------------------------------------------- kronecker
 
-def _operand(given, formal, call, name):
+def _operand(sess, given, formal, call, name):
     """An operand's value; an error in kronecker()'s first is reported as by R's look for its method (not in %x%'s)."""
     if given.get(formal, MISSING) is MISSING:
         raise RError('argument "%s" is missing, with no default' % formal, call)
-    v = yield Callback.catching(given[formal]) if name == "kronecker" and formal == "X" else given[formal]
-    if isinstance(v, Caught):
-        raise RError("error in evaluating the argument '%s' in selecting a method for function 'kronecker': %s" % (
-            formal, v.message), PLAIN)
+    if name == "kronecker" and formal == "X":
+        from .conditions import Handler, established, own_method
+        token = object()
+        v = yield from established(sess, [Handler("error", None, token)], Catching(given[formal], token, PLAIN))
+        if isinstance(v, Caught):
+            if v.error is None or own_method(sess, "conditionMessage", v.condition) is not None:
+                raise NotSupported("kronecker() of an argument that signals a condition of the program's own")
+            raise RError("error in evaluating the argument 'X' in selecting a method for function 'kronecker': "
+                         + v.error.message, PLAIN)
+    else:
+        v = yield given[formal]
     if v is NULL:
         raise RError("attempt to set an attribute on NULL", PLAIN)
     if not isinstance(v, RVector) or v.attrs and v.attrs.keys() - PLAIN_ATTRS:
@@ -156,8 +163,8 @@ def _labels(x, rank):
 def _kronecker(sess, call, args, name="kronecker"):
     given = {k: v for k, v in args if k in ("X", "Y", "FUN", "make.dimnames")}
     extra = [(k, v) for k, v in args if k not in given]
-    x = yield from _operand(given, "X", call, name)
-    y = yield from _operand(given, "Y", call, name)
+    x = yield from _operand(sess, given, "X", call, name)
+    y = yield from _operand(sess, given, "Y", call, name)
     label = given.get("make.dimnames", False)
     if label is not False:
         given["make.dimnames"] = yield from value(label, "kronecker")

@@ -22,7 +22,8 @@ import contextlib
 import re
 
 from ..eval import EMPTY_DOT, MISSING, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Entry, _Literal, _Promise
-from ..fmt import DEPARSE_CUTOFF, deparse, deparse_lines, deparse_symbol, syntactic
+from ..deparse import deparse, deparse_lines
+from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from .rlang import RlangError
 
@@ -87,7 +88,7 @@ class Quosure(_Entry):
         self.env = env
 
     def enter(self, sess, konts):
-        konts.append(("environment", sess.frame, sess.scopes, sess.data_columns, UNFORCED))
+        konts.append(("environment", sess.frame, sess.scopes, sess.data_columns, UNFORCED, None))
         sess.frame, sess.data_columns = self.env, None
         sess.scopes = [MASKS[-1]] if MASKS and MASKS[-1] is not None else []
         return "eval", self.expr, None
@@ -514,7 +515,8 @@ def failing_call(sess, err, expr):
     own code is no call's, though a function called the verb or wrote the code (dplyr 1.2.1).  A variable that isn't
     found is the code's own when the code names it, and a function's when only the promise of its argument does:
     f <- function(x = nope) mutate(d, z = x) is "in `f()`", with {{ x }} it is not."""
-    stop, call = sess.stop_call(), err.call
+    from ..errors import stop_call
+    stop, call = stop_call(sess), err.call
     own = call is None or call is stop
     name = re.match("(?:object '(.*)' not found|argument \"(.*)\" is missing, with no default)$", err.message)
     if name and call is not None:
@@ -575,5 +577,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         arg = argument_text(argname, expr)
         where = failing_call(sess, err, expr)
         within = "" if group is None else "\u2139 In group %s.\n" % group
-        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
-                         call, verb)
+        wrapped = RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
+                             call, verb)
+        wrapped.lacking = err.lacking
+        raise wrapped

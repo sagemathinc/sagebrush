@@ -24,7 +24,7 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
 from .frames import is_df
-from .marks import INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
+from .marks import CONDITION_CLASSES, INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, user_marked
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
@@ -103,6 +103,12 @@ def _set_class(sess, call, x, value):
         raise NotSupported("a class that isn't a character vector")
     if not value.data:
         return _set_class(sess, call, x, NULL)
+    if isinstance(x, RList) and "condition" in value.data and not any(
+            c is None or _rs_class(c) and c not in CONDITION_CLASSES for c in (*value.data, *_classes(x))):
+        # (a condition of the user's own: structure(class = c("mine", "condition"), list(message = m, call = NULL)))
+        attrs = dict(x.attrs) if x.attrs else {}
+        attrs["class"] = RVector("character", list(value.data))
+        return _rebuild(x, attrs)
     if any(c is None or _rs_class(c) for c in value.data):
         raise NotSupported("setting the class %s this way" % ", ".join('"%s"' % c for c in value.data if c is not None))
     if "noquote" in value.data and (len(value.data) > 1 or isinstance(x, RList) or value.attrs):
@@ -142,7 +148,9 @@ def _set_dimnames(sess, call, x, value):
         # (no names for an extent are NULL, R 4.5.3: dimnames of matrix(integer(), 0, 1) set to list(character(), "k"))
         value = RList([NULL if isinstance(e, RVector) and e.type == "character" and not e.data else e for e in value.data],
                       value.attrs)
-    if dim is None or not isinstance(value, RList) or value.attrs or len(value.data) != len(dim.data) or not all(
+    if isinstance(value, RList) and value.attrs and (set(value.attrs) != {"names"} or None in value.attrs["names"].data):
+        raise NotSupported("these dimnames set this way")
+    if dim is None or not isinstance(value, RList) or len(value.data) != len(dim.data) or not all(
             e is NULL or (isinstance(e, RVector) and e.type == "character" and not e.attrs and len(e.data) == d)
             for e, d in zip(value.data, dim.data)):
         raise NotSupported("these dimnames set this way")
@@ -214,11 +222,13 @@ STRUCTURE_ALIASES = {".Names": "names", ".Dim": "dim", ".Dimnames": "dimnames", 
 
 
 def structure(sess, call, args):
-    if not args or args[0][0] not in (None, ".Data"):
-        raise NotSupported("structure() without .Data first")
-    x = _checked_value(args[0][1], "structure()")
+    # (structure(class = "a", list(1)) too: .Data is the argument of that name, else the first without one)
+    at = next((i for name in (".Data", None) for i, (n, _) in enumerate(args) if n == name), None)
+    if at is None:
+        raise NotSupported("structure() without .Data")
+    x = _checked_value(args[at][1], "structure()")
     items = list(x.attrs.items()) if x.attrs else []
-    for name, v in args[1:]:
+    for name, v in args[:at] + args[at + 1:]:
         if name is None or name == "":
             raise NotSupported("structure() with an unnamed attribute")
         items.append((STRUCTURE_ALIASES.get(name, name), v))
@@ -308,7 +318,10 @@ def attributes(sess, call, args):
         with mem.reserve(len(names), "character"):
             return RList([RVector(v.type, v.data) if k == "row.names" else v for k, v in attrs.items()],
                          {"names": RVector("character", names)})
-    if "row.names" in attrs or any(_rs_class(c) and c not in ("factor", "proc_time") for c in _classes(x)):
+    if "row.names" in attrs or any(_rs_class(c) and c not in ("factor", "proc_time") for c in _classes(x)) and not (
+            type(x) is RVector and _classes(x) in (["table"], ["xtabs", "table"], ["table", "matrix", "array"],
+                                                   ["table", "array"])
+            and set(attrs) <= {"names", "dim", "dimnames", "class", "call"}):
         # (the order and form R gives a Date's, ... attributes in aren't what Rill keeps)
         raise NotSupported("attributes() of a %s" % (_classes(x) or ["value with row names"])[0])
     names = list(attrs)

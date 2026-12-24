@@ -7,6 +7,8 @@ INTERNAL_ATTRS = frozenset((
     "term.labels", "response", "groups", "factors", "terms", "order", "predvars", "origin", "offset", "na.action",
     "dataClasses", "contrasts", "tzone", "tsp", "assign", "qr", "comment", "label", "rank", "call", "specials",
     "srcref", "contrasts.arg", "xlevels", "scaled:center", "scaled:scale",
+    # (ftable()'s, ftables.py)
+    "row.vars", "col.vars",
     # (the datasets' own: Puromycin's reference, ...; datasets.py)
     "reference", "automatic",
     # (expand.grid()'s, dfops.py)
@@ -72,6 +74,11 @@ R_METHOD_CLASSES = frozenset((
 ))
 
 
+# R's classes of conditions, which a condition of the user's own lists after its class (?conditions)
+CONDITION_CLASSES = frozenset(("condition", "error", "warning", "message", "simpleError", "simpleWarning", "simpleMessage",
+                               "simpleCondition"))
+
+
 def marked(attrs):
     """Whether attrs hold an attribute or a class only the user can have made."""
     if any(k not in INTERNAL_ATTRS for k in attrs):
@@ -79,4 +86,4 @@ def marked(attrs):
     cls = attrs.get("class")
     # (a proc_time, timing.py, reaches only the builtins checked on one, as a class of the user's does)
     return cls is not None and any(c not in INTERNAL_CLASSES and c not in R_METHOD_CLASSES or c == "proc_time"
-                                   for c in cls.data)
+                                   for c in getattr(cls.data, "known", cls.data))
