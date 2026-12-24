@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** The Worker's script: `entry` (in this directory) bundled as the tests run it. */
 export function buildEntry(entry = "test-entry.ts") {
-  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 }
 
 /** Sharing's D1 migrations, every file in order, applied to `db`. */
