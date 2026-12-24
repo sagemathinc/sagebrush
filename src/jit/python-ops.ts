@@ -83,6 +83,8 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   const int = math && MATH_INT.has(fn);
   if (math ? !test && !int && !mathKernels.has(key) && !MATH_FLOAT.has(fn) : !test && !Object.hasOwn(UFUNCS, fn))
     return refuse(`it calls ${kind}, which is not supported`);
+  // (a NumPy bool is no index)
+  if (int && ts.some(t => tyKey(t) === "bool:np")) return refuse(`${kind} of a NumPy bool is not supported`);
   // A union's members are all numbers here (or all bools), and these
   // functions take each as a float: its tag does not matter.
   const float = (t: Ty) => t.k === "scalar" ? t.rep === "f64" : t.k === "union" && t.members.every(m => m.rep === "f64");

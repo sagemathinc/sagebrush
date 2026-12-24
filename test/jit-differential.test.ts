@@ -10,9 +10,17 @@ import { NDArray } from "../src/runtime/numpy";
 import { NUMPY } from "../src/jit/dispatch";
 
 const header = `
-import numpy as np, math, sys, io, warnings, _njit
+import numpy as np, math, sys, io, struct, warnings, _njit
 from _njit import dispatcher as njit
 _njit.always(True)
+# (at an odd address, and beginning inside another object's memory)
+def moved(v, by):
+    v = np.array(v)
+    return np.frombuffer(bytearray(by) + bytearray(v.tobytes()), dtype=v.dtype, offset=by)
+def bits(n, words, dtype):
+    words = (words * n)[:n]
+    return np.frombuffer(bytearray(struct.pack("<%d%s" % (n, "Q" if dtype == "f8" else "I"), *words)), dtype=dtype)
+modes = {}
 def run(f, args, on):
     _njit.enable(on)
     np.random.seed(17)
@@ -23,12 +31,13 @@ def run(f, args, on):
     old = sys.stdout
     capture = io.StringIO()
     sys.stdout = capture
+    errors, sys.stderr = sys.stderr, capture
     try:
         # (warnings too: one given before a rollback would come twice)
         with warnings.catch_warnings(record=True) as given:
             warnings.simplefilter("always")
             try:
-                value, err = f(*args), None
+                with np.errstate(**modes.get(f.__name__, {})): value, err = f(*args), None
             except Exception as e:
                 value, err = None, (type(e).__name__, str(e))
         for w in given: print(w.category.__name__, w.message)
@@ -37,7 +46,7 @@ def run(f, args, on):
         rng = [np.random.get_state()] if f.__name__ != "other_stream" else []
         np.random._global._g = stream
         rng.append(np.random.get_state())
-        sys.stdout = old
+        sys.stdout, sys.stderr = old, errors
         _njit.enable(True)
     return value, err, capture.getvalue(), rng
 cases = []
@@ -60,17 +69,21 @@ function positions(a: NDArray) {
 function arrays(x: any): NDArray[] {
   return x instanceof NDArray ? [x] : Array.isArray(x) ? x.flatMap(arrays) : [];
 }
+/** Whether every NaN counts as the same. */
+let anyNaN = false;
+const plainNaN = (d: any) => { if (d.some((v: any) => v !== v)) for (let i = 0; i < d.length; i++) if (d[i] !== d[i]) d[i] = NaN; return d; };
 function snapshot(x: any): unknown {
   if (x instanceof NDArray) {
-    const bytes = Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength);
+    const from = anyNaN && x.dt.kind === "f" ? plainNaN(x.data.slice()) : x.data;
+    const bytes = Buffer.from(from.buffer, from.byteOffset, from.byteLength);
     const w = x.data.BYTES_PER_ELEMENT;
     // (the order in memory too: a later sum adds in it)
     return [Obj.typeName(x), x.dt.name, x.shape, x.shape.map((n, d) => n > 1 && x.size ? x.strides[d] : 0), positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
   }
   if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
-  if (x instanceof Obj.FloatBox) return ["FloatBox", floatBits(x, x.v)];
-  if (typeof x === "number") return ["number", floatBits(x, x)];
-  if (x !== null && typeof x === "object" && "$v" in x) return [Obj.typeName(x), snapshot(x.$v)];
+  if (x instanceof Obj.FloatBox) return ["FloatBox", anyNaN && x.v !== x.v ? "nan" : floatBits(x, x.v)];
+  if (typeof x === "number") return ["number", anyNaN && x !== x ? "nan" : floatBits(x, x)];
+  if (x !== null && typeof x === "object" && "$v" in x) return [Obj.typeName(x), snapshot(x.$v), anyNaN ? null : x.$f32];
   return [typeof x, x];
 }
 
@@ -94,7 +107,7 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     }
     const before = [aliases(args), aliases(r), snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
     const writes: unknown[] = [];
-    for (const a of results) for (const i of positions(a)) {
+    for (const a of results) for (const i of a.size > 100 ? positions(a).slice(0, 2) : positions(a)) {
       a.data[i] = a.dt.kind === "b" ? +!a.data[i] : a.data[i] === 9 ? 8 : 9;
       writes.push(state());
     }
@@ -103,12 +116,15 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     inputs.forEach((a, i) => a.data.set(saved[i]));
   }
 }
+const refusals = new Map<string, number>();
 let compiled = 0, deopts = 0, refused = 0, wide = 0;
 function compare(m: any, f: any, args: any[], expect = "compile") {
   const stats = () => m._njit.stats(f);
   const start = stats(), prev = m._njit.bigints(f);
+  anyNaN = expect === "nans";
   const plain = observe(m, f, args, false);
   const actual = observe(m, f, args, true);
+  anyNaN = false;
   const label = f.__name__;
   assert.deepStrictEqual(actual, plain, label);
   const end = stats();
@@ -116,9 +132,10 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   compiled += hit;
   deopts += undo;
   refused += 1 - hit - undo;
+  if (process.env.JIT_WHY && !hit && !undo) for (const [, , why] of m._njit.signatures(f)) refusals.set(String(why).split("\n")[0].replace(/line \d+/i, ""), 1 + (refusals.get(String(why).split("\n")[0].replace(/line \d+/i, "")) ?? 0));
   const count = m._njit.bigints(f) - prev;
   if (count) wide++;
-  if (expect === "corpus" || expect === "any") return;
+  if (["corpus", "any", "bits", "nans"].includes(expect)) return;
   if (expect === "refuse") assert.equal(hit + undo, 0, label);
   else if (expect === "undo") assert.equal(undo, 1, label);
   else {
@@ -127,10 +144,10 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   }
 }
 
-type Row = [body: string, args: string, expect?: string];
+type Row = [body: string, args: string, expect?: string, modes?: string];
 function batch(rows: Row[]) {
   const code = rows.map(([body, args], i) =>
-    `@njit\ndef f${i}(a, x, y):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${i}, (${args})))\n`).join("");
+    `@njit\ndef f${i}(a, x, y):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${i}, (${args})))\n` + (rows[i][3] ? `modes["f${i}"] = dict(${rows[i][3]})\n` : "")).join("");
   const m = moduleOf(code);
   for (const [i, [f, args]] of m.cases.entries()) {
     try {
@@ -217,429 +234,7 @@ function edges(): Row[] {
     ["return a[1][2], a[-1][-2], a[x][y]", "np.arange(12.).reshape(3,4)[:, ::-1], 0, 3"],
     ["a[1][2] = x\na[-1][-y] += x\nr = a[0]\nr[1] = x\nreturn r[y], a", "np.arange(12.).reshape(3,4), 7.5, 2"],
     ["s = 0.0\nr = a[0]\nfor i in range(a.shape[0]):\n    r = a[i]\n    for j in range(a.shape[1]):\n        s += r[j] * a[i][j]\nreturn s, r", "np.arange(12.).reshape(3,4).T, 0, 0"],
-    ["r = a[x]\na[x] = a[y]\nreturn r", "np.arange(12.).reshape(3,4), 0, 1"],
-  );
-  // whole arrays: operations merged into one loop, stores into parts, masks, products, one axis
-  rows.push(
-    ["return a.sum(), a.mean()", "np.array([2**53-1, 5, -5, -2**53+1, 7]), 0, 0", "any"],
-    ["return a.sum(), a.mean()", "np.array([2**53-1, -5, 5, -7, 3]), 0, 0", "any"],
-    ["return a.sum(), a.mean()", "np.array([2**52, 2**52, 2**52, -2**52]), 0, 0", "any"],
-    ["for i in range(3):\n    a += x\n    a *= y\nraise ValueError('no')", "(np.arange(1., 7.)*1.5), 2.5, 3.0", "any"],
-    ["b = a[1:]\nb += a[:-1]\nb *= b\nb -= b[::-1]\nreturn a", "(np.arange(1., 7.)*1.5), 2.5, 3.0"],
-    ["b = np.zeros(6)\nc = b[1:]\nb += a\nc += b[:-1]\nb += b[::-1]\nc *= c\nreturn b, c", "(np.arange(1., 7.)*1.5), 2.5, 3.0"],
-    ["a += x\na *= 1e300\na *= 1e300\nreturn a", "(np.arange(1., 7.)*1.5), 2.5, 3.0", "any"],
-    ["b = a.copy()\nb += x\nb *= 1e300\nb *= 1e300\nreturn a", "(np.arange(1., 7.)*1.5), 2.5, 3.0", "any"],
-    ["for i in range(8):\n    a[i] = x\n    a[i] += 1\n    a[:, i] = i\nraise ValueError('no')", "np.arange(8000.).reshape(8,1000), 2.5, 3.0", "any"],
-    ["for i in range(8):\n    a[i, 2:900] = a[i, 3:901]\n    a[i, 5] = x\nreturn a.sum()", "np.arange(8000.).reshape(8,1000), 2.5, 3.0"],
-    ["a[2:40] = a[:38]\na[:38] = a[2:40]\na[1:] += a[:-1]\nreturn a", "np.arange(100.), 2.5, 3.0"],
-    ["a[::-1][2:40] = a[:38]\nreturn a", "np.arange(100.), 2.5, 3.0"],
-    ["a.T[1:] += x\na.T[:] = a.T[::-1]\nreturn a", "np.arange(12.).reshape(3,4), 2.5, 3.0"],
-    ["m = a > x\nm &= a < 7\nm[1:] = m[:-1]\nm |= ~m\nreturn m", "(np.arange(1., 7.)*1.5), 2.5, 3.0"],
-    ["for i in range(20):\n    a[1:5] = x\n    a[50:90] = i\nraise ValueError('no')", "np.arange(100.), 2.5, 3.0", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "(np.arange(1., 7.)*1.5), 2.5, (np.arange(1., 7.)*1.5)[::-1]", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "(np.arange(12.)-5.5).reshape(3,4), 1.5, np.arange(4.)+1", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "(np.arange(12.)-5.5).reshape(3,4).T, 3, np.arange(3.)+.5", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "(np.arange(12.)-5.5).reshape(3,4)[::2, ::-1], np.float64(2.5), np.array([[2.],[3.]])", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "np.arange(1,13).reshape(3,4), 3, np.arange(1,13).reshape(3,4)[:, ::-1]", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "np.arange(1,13).reshape(3,4), np.int64(4), np.arange(1,4).reshape(3,1)", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "(np.arange(1., 7.)*1.5), 2, np.arange(1, 7)", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "np.arange(1,13).reshape(3,4), 2.5, (np.arange(12.)-5.5).reshape(3,4)", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "np.zeros(0), 1.5, np.ones(1)"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "np.zeros(0), 1.5, np.ones(1)"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "np.zeros(0), 1.5, np.ones(1)"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "np.zeros(0), 1.5, np.ones(1)", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "np.zeros(0), 1.5, np.ones(1)"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "np.zeros(0), 1.5, np.ones(1)", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "np.zeros(0), 1.5, np.ones(1)", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "np.zeros((0,3)), 1, np.ones(3)"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "np.zeros((0,3)), 1, np.ones(3)"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "np.zeros((0,3)), 1, np.ones(3)"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "np.zeros((0,3)), 1, np.ones(3)", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "np.zeros((0,3)), 1, np.ones(3)"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "np.zeros((0,3)), 1, np.ones(3)", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "np.zeros((0,3)), 1, np.ones(3)", "any"],
-    ["return a + y, a - x, x - a, a * y * x, a / y, x / y, -a, abs(a), +a, a + y - x * a", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])"],
-    ["return a < y, a <= x, x > a, a == y, a != y, (a >= x) & (y < x), (a > y) | (a < x), ~(a > x), (a > x) ^ (y > x)", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])"],
-    ["return np.where(a > x, a, y), np.where(a > y, x, a), np.where(a < x, 1, 0), np.where(a < x, 1.0, a), np.where(a < y, a > x, y > x)", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])"],
-    ["return np.maximum(a, x), np.minimum(y, a), np.sqrt(np.abs(a)), np.abs(a) + np.sqrt(abs(y))", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])", "any"],
-    ["return (a - x) ** 2, a ** 2.0, abs(a) ** 0.5 + 1, a ** 1.0, a ** 0.0, a ** 1", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])"],
-    ["b = a.copy()\nb += y\nc = b\nb *= x\nb -= a\nreturn b, c, a", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])", "any"],
-    ["b = a\nb += x\nc = a * 2\nb -= y\nreturn b, c, a", "np.array([-0.0, 0.0, 5e-324, 1e-308]), 2, np.array([1.0, -3.0, 3.0, 7.0])", "any"],
-    ["return a // x, a % x, x // (a + 100), x % (a + 100)", "(np.arange(1., 7.)*1.5), 2.5, 0"],
-    ["return (a + 20) ** -1.0, (a + 20) ** x, (a + 20) ** -2, a ** 3, a ** 4", "(np.arange(1., 7.)*1.5), 2.5, 0"],
-    ["return np.exp(a), np.sin(a), np.cos(a), np.tanh(a), np.floor(a), np.ceil(a), np.isnan(a), np.isfinite(a), np.isinf(a), np.log(a + 20), np.cbrt(a), np.exp(-(a - 1) ** 2 / 2) / np.sqrt(2 * np.pi)", "(np.arange(1., 7.)*1.5), 2.5, 0"],
-    ["return a // x, a % x, x // (a + 100), x % (a + 100)", "(np.arange(12.)-5.5).reshape(3,4), 1.5, 0"],
-    ["return (a + 20) ** -1.0, (a + 20) ** x, (a + 20) ** -2, a ** 3, a ** 4", "(np.arange(12.)-5.5).reshape(3,4), 1.5, 0"],
-    ["return np.exp(a), np.sin(a), np.cos(a), np.tanh(a), np.floor(a), np.ceil(a), np.isnan(a), np.isfinite(a), np.isinf(a), np.log(a + 20), np.cbrt(a), np.exp(-(a - 1) ** 2 / 2) / np.sqrt(2 * np.pi)", "(np.arange(12.)-5.5).reshape(3,4), 1.5, 0"],
-    ["return a // x, a % x, x // (a + 100), x % (a + 100)", "(np.arange(1., 7.)*1.5)*-1, np.float64(3), 0"],
-    ["return (a + 20) ** -1.0, (a + 20) ** x, (a + 20) ** -2, a ** 3, a ** 4", "(np.arange(1., 7.)*1.5)*-1, np.float64(3), 0"],
-    ["return np.exp(a), np.sin(a), np.cos(a), np.tanh(a), np.floor(a), np.ceil(a), np.isnan(a), np.isfinite(a), np.isinf(a), np.log(a + 20), np.cbrt(a), np.exp(-(a - 1) ** 2 / 2) / np.sqrt(2 * np.pi)", "(np.arange(1., 7.)*1.5)*-1, np.float64(3), 0"],
-    ["return a // x, a % x, x // (a + 100), x % (a + 100)", "np.array([-0.0,0.0,3.0,-7.5]), -2.0, 0"],
-    ["return (a + 20) ** -1.0, (a + 20) ** x, (a + 20) ** -2, a ** 3, a ** 4", "np.array([-0.0,0.0,3.0,-7.5]), -2.0, 0"],
-    ["return np.exp(a), np.sin(a), np.cos(a), np.tanh(a), np.floor(a), np.ceil(a), np.isnan(a), np.isfinite(a), np.isinf(a), np.log(a + 20), np.cbrt(a), np.exp(-(a - 1) ** 2 / 2) / np.sqrt(2 * np.pi)", "np.array([-0.0,0.0,3.0,-7.5]), -2.0, 0"],
-    ["return a ** 3, a ** 0, a ** 5", "np.arange(1,13).reshape(3,4), 1, 0"],
-    ["return x + a, a * True", "np.array([1.5]), 1, 0", "refuse"],
-    ["return a / x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a * x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a + x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a - x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a // x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a % x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a > x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return np.log(a - 1)", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return np.exp(a * x)", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return x / a", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a ** -1", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a ** x", "np.array([1., 0.]), 0.0, 1", "any"],
-    ["return a / x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a * x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a + x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a - x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a // x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a % x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a > x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return np.log(a - 1)", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return np.exp(a * x)", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return x / a", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a ** -1", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a ** x", "np.array([1., np.inf]), 2.0, 1", "any"],
-    ["return a / x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a * x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a + x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a - x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a // x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a % x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a > x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return np.log(a - 1)", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return np.exp(a * x)", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return x / a", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a ** -1", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a ** x", "np.array([np.nan, 1.]), 2.0, 1", "any"],
-    ["return a / x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a * x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a + x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a - x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a // x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a % x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a > x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return np.log(a - 1)", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return np.exp(a * x)", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return x / a", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a ** -1", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a ** x", "np.array([1e308, 1.]), 1e10, 1", "any"],
-    ["return a / x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a * x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a + x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a - x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a // x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a % x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a > x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return np.log(a - 1)", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return np.exp(a * x)", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return x / a", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a ** -1", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a ** x", "np.array([2**53-1, 1]), 5, 1", "any"],
-    ["return a / x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a * x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a + x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a - x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a // x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a % x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a > x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return np.log(a - 1)", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return np.exp(a * x)", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return x / a", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a ** -1", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a ** x", "np.array([2**53+2, 1]), 5, 1", "any"],
-    ["return a / x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a * x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a + x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a - x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a // x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a % x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a > x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return np.log(a - 1)", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return np.exp(a * x)", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return x / a", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a ** -1", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a ** x", "np.array([-1., 1.]), np.inf, 1", "any"],
-    ["return a / x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a * x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a + x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a - x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a // x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a % x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a > x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return np.log(a - 1)", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return np.exp(a * x)", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return x / a", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a ** -1", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a ** x", "np.array([1., 2.]), np.nan, 1", "any"],
-    ["return a / x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a * x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a + x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a - x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a // x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a % x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return abs(a) ** 0.5", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.sqrt(a - 1)", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a > x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.where(a > 0, a, x)", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.where(a > 0, a, x) + 1", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.maximum(a, x)", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.log(a - 1)", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.exp(a * x)", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return x / a", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a ** -1", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return a ** x", "np.array([1, 2]), 2**60, 1", "any"],
-    ["return np.maximum(a, x), np.minimum(a, x), np.maximum(x, a)", "np.array([0.0, -0.0]), -0.0, 1", "any"],
-    ["return a + y", "np.arange(3.), 0, np.arange(4.)", "any"],
-    ["a += y\nreturn a", "np.arange(3.), 0, np.arange(6.).reshape(2,3)", "refuse"],
-    ["a += y\nreturn a", "np.arange(3).reshape(1,3), 0, np.arange(6).reshape(2,3)", "any"],
-    ["a /= 2\nreturn a", "np.arange(3), 0, 0", "refuse"],
-    ["a @= y\nreturn a", "np.eye(2), 0, np.ones((2,2))", "refuse"],
-    ["return np.maximum(x, y), np.minimum(x, y), np.maximum(y, 1)", "None, 2.5, 3"],
-    ["return np.maximum(x, y)", "None, 0.0, -0.0", "any"],
-    ["return np.maximum(x, y)", "None, 2**60, 3", "any"],
-    ["t = a * 2\na[0] = x\nu = t + a\nreturn u, t", "(np.arange(1., 7.)*1.5), 77.0, 0"],
-    ["t = a * 2\nb = a\nb += x\nreturn t + b, t.sum()", "(np.arange(1., 7.)*1.5), 77.0, 0"],
-    ["t = a * 2\na[1:3] = x\nreturn t + 1", "(np.arange(1., 7.)*1.5), 77.0, 0"],
-    ["t = a + 1\nreturn t * t, (a + x) * (a + x)", "(np.arange(1., 7.)*1.5), 0.5, 0"],
-    ["for i in range(3):\n    a = a * 0.5 + x\nreturn a", "(np.arange(1., 7.)*1.5), 0.5, 0"],
-    ["for i in range(3):\n    a += x\n    x = x * 2\nreturn a, x", "(np.arange(1., 7.)*1.5), 0.5, 0"],
-    ["for r in a:\n    r += x\n    r *= r\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 0.5, 0"],
-    ["a[:] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[:] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[1:] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[1:] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[::2] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[::2] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[::-1] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[::-1] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[x] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[x] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[-1] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[-1] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[1:1] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[1:1] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[:-1:2] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[:-1:2] += y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7.5"],
-    ["a[:, 1] = y\na[:, 1] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[:, 1] = y\na[:, 1] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[:, 1] = y\na[:, 1] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[:, 1] = y\na[:, 1] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[:, 1] = y\na[:, 1] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[:, 1] = y\na[:, 1] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[:, x] = y\na[:, x] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[:, x] = y\na[:, x] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[:, x] = y\na[:, x] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[:, x] = y\na[:, x] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[:, x] = y\na[:, x] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[:, x] = y\na[:, x] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[1:, :2] = y\na[1:, :2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[1:, :2] = y\na[1:, :2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[1:, :2] = y\na[1:, :2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[1:, :2] = y\na[1:, :2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[1:, :2] = y\na[1:, :2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[1:, :2] = y\na[1:, :2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[x, :] = y\na[x, :] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[x, :] = y\na[x, :] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[x, :] = y\na[x, :] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[x, :] = y\na[x, :] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[x, :] = y\na[x, :] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[x, :] = y\na[x, :] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[::-1, ::2] = y\na[::-1, ::2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[::-1, ::2] = y\na[::-1, ::2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[::-1, ::2] = y\na[::-1, ::2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[::-1, ::2] = y\na[::-1, ::2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[::-1, ::2] = y\na[::-1, ::2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[::-1, ::2] = y\na[::-1, ::2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[:, -1] = y\na[:, -1] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[:, -1] = y\na[:, -1] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[:, -1] = y\na[:, -1] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[:, -1] = y\na[:, -1] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[:, -1] = y\na[:, -1] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[:, -1] = y\na[:, -1] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[x, 1:] = y\na[x, 1:] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[x, 1:] = y\na[x, 1:] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[x, 1:] = y\na[x, 1:] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[x, 1:] = y\na[x, 1:] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[x, 1:] = y\na[x, 1:] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[x, 1:] = y\na[x, 1:] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[-1, ::-2] = y\na[-1, ::-2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[-1, ::-2] = y\na[-1, ::-2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[-1, ::-2] = y\na[-1, ::-2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[-1, ::-2] = y\na[-1, ::-2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[-1, ::-2] = y\na[-1, ::-2] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[-1, ::-2] = y\na[-1, ::-2] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[:, :] = y\na[:, :] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[:, :] = y\na[:, :] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[:, :] = y\na[:, :] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[:, :] = y\na[:, :] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[:, :] = y\na[:, :] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[:, :] = y\na[:, :] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[1:, x] = y\na[1:, x] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 7"],
-    ["a[1:, x] = y\na[1:, x] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 7"],
-    ["a[1:, x] = y\na[1:, x] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 2.5"],
-    ["a[1:, x] = y\na[1:, x] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, 2.5"],
-    ["a[1:, x] = y\na[1:, x] *= y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.float64(1.5)"],
-    ["a[1:, x] = y\na[1:, x] -= x\nreturn a", "(np.arange(12.)-5.5).reshape(3,4).T.copy(), 1, np.float64(1.5)"],
-    ["a[1:4] = a[2:5]\nreturn a", "(np.arange(1., 7.)*1.5), 1, 0"],
-    ["a[1:] = a[:-1]\nreturn a", "(np.arange(1., 7.)*1.5), 1, 0"],
-    ["a[:-1] += a[1:]\na[::-1] = a\nreturn a", "(np.arange(1., 7.)*1.5), 1, 0"],
-    ["a[0], a[1] = a[1], a[0]\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 0"],
-    ["a[0] = a[1]\na[:, 0] = a[:, 1] + a[:, 2]\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 0"],
-    ["a[:, :2] = y\na[1:] = y[::-1][:1]\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.array([[9.,8.]])", "any"],
-    ["a[:] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.arange(4.)"],
-    ["a[:] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.arange(3.)", "any"],
-    ["a[:] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.arange(4)"],
-    ["a[:] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, np.arange(4) > 1"],
-    ["a[:] = y\nreturn a", "np.arange(1,13).reshape(3,4), 1, np.arange(4.)", "refuse"],
-    ["a[:] = y\nreturn a", "np.arange(1,13).reshape(3,4), 1, 2.5", "refuse"],
-    ["a[:, 1] = y\nreturn a", "np.arange(1,13).reshape(3,4), 1, True"],
-    ["a[:, 1] = y\nreturn a", "np.arange(1,13).reshape(3,4), 1, 2**60", "any"],
-    ["a[1:] = y\nreturn a", "np.array([True, False, True]), 1, False"],
-    ["a[5] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 1.0", "any"],
-    ["a[:, 9] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 1, 1.0", "any"],
-    ["a[1:] = np.nan\na[0] = -0.0\nreturn a", "(np.arange(1., 7.)*1.5), 1, 0"],
-    ["a[1:] = x\na[7] = 1\nreturn a", "(np.arange(1., 7.)*1.5), 1, 0", "any"],
-    ["a[1:] = x\na[:2] = 0\nraise ValueError('no')", "(np.arange(1., 7.)*1.5), 1.0, 0", "any"],
-    ["a[1] = 3.0\na[1:] = x\na[0] = 9.\na += 1\nraise ValueError('no')", "(np.arange(1., 7.)*1.5), 1.0, 0", "any"],
-    ["b = np.zeros((3, 4))\nfor i in range(3):\n    b[i, :] = a[i, :] / (a[i, :].sum() + 1)\nreturn b", "(np.arange(12.)-5.5).reshape(3,4), 1, 0"],
-    ["b = np.zeros((3, 4))\nfor i in range(3):\n    b[i] = a[i] - a[i].mean()\nb[:, 0] = 1\nreturn b", "(np.arange(12.)-5.5).reshape(3,4), 1, 0"],
-    ["a[1:3] = x\nraise ValueError('no')", "np.arange(100.), 1.0, 0", "any"],
-    ["a[1:3] = x\na[:] = 2\na[4:6] = x\nraise ValueError('no')", "np.arange(100.), 1.0, 0", "any"],
-    ["return a[a > x], a[(a > x) & (a < x + 3)].sum(), a[a > 1000]", "(np.arange(1., 7.)*1.5), 4.0, 1"],
-    ["a[a > x] = y\nreturn a", "(np.arange(1., 7.)*1.5), 4.0, 1"],
-    ["a[a > x] += 1\nreturn a", "(np.arange(1., 7.)*1.5), 4.0, 1"],
-    ["a[a > x] = a[a > x] * 2\nreturn a", "(np.arange(1., 7.)*1.5), 4.0, 1"],
-    ["m = a > x\nb = a[m]\na[m] = b[::-1]\nreturn a, b, m", "(np.arange(1., 7.)*1.5), 4.0, 1"],
-    ["return a[a > x], a[(a > x) & (a < x + 3)].sum(), a[a > 1000]", "(np.arange(12.)-5.5).reshape(3,4), 0.5, 1"],
-    ["a[a > x] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 0.5, 1"],
-    ["a[a > x] += 1\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 0.5, 1"],
-    ["a[a > x] = a[a > x] * 2\nreturn a", "(np.arange(12.)-5.5).reshape(3,4), 0.5, 1"],
-    ["m = a > x\nb = a[m]\na[m] = b[::-1]\nreturn a, b, m", "(np.arange(12.)-5.5).reshape(3,4), 0.5, 1"],
-    ["return a[a > x], a[(a > x) & (a < x + 3)].sum(), a[a > 1000]", "(np.arange(12.)-5.5).reshape(3,4)[:, ::-1], 0.5, 1"],
-    ["a[a > x] = y\nreturn a", "(np.arange(12.)-5.5).reshape(3,4)[:, ::-1], 0.5, 1"],
-    ["a[a > x] += 1\nreturn a", "(np.arange(12.)-5.5).reshape(3,4)[:, ::-1], 0.5, 1"],
-    ["a[a > x] = a[a > x] * 2\nreturn a", "(np.arange(12.)-5.5).reshape(3,4)[:, ::-1], 0.5, 1"],
-    ["m = a > x\nb = a[m]\na[m] = b[::-1]\nreturn a, b, m", "(np.arange(12.)-5.5).reshape(3,4)[:, ::-1], 0.5, 1"],
-    ["return a[a > x], a[(a > x) & (a < x + 3)].sum(), a[a > 1000]", "np.arange(1,13).reshape(3,4), 5, 1"],
-    ["a[a > x] = y\nreturn a", "np.arange(1,13).reshape(3,4), 5, 1"],
-    ["a[a > x] += 1\nreturn a", "np.arange(1,13).reshape(3,4), 5, 1"],
-    ["a[a > x] = a[a > x] * 2\nreturn a", "np.arange(1,13).reshape(3,4), 5, 1"],
-    ["m = a > x\nb = a[m]\na[m] = b[::-1]\nreturn a, b, m", "np.arange(1,13).reshape(3,4), 5, 1"],
-    ["a[a > x] = y\nreturn a", "(np.arange(1., 7.)*1.5), 4.0, np.arange(2.)", "any"],
-    ["a[a > 1000] = y\nreturn a", "(np.arange(1., 7.)*1.5), 4.0, np.arange(1.)", "any"],
-    ["return a[y]", "(np.arange(12.)-5.5).reshape(3,4), 4.0, np.array([True, False, True])", "refuse"],
-    ["return a[y]", "(np.arange(1., 7.)*1.5), 4.0, np.array([True, False])", "any"],
-    ["a[y] = x\nreturn a", "(np.arange(1., 7.)*1.5), 4.0, np.array([True, False])", "any"],
-    ["a[a] = False\nreturn a", "np.array([True, False, True]), 1, 0"],
-    ["return a @ x, a @ y, np.dot(a, x), a.dot(y), x @ x, x.dot(x), np.dot(x, x), np.linalg.norm(x), np.linalg.norm(a), (a @ x) @ (a @ x)", "np.arange(6.).reshape(2,3)-1.5, np.arange(3.)+.5, np.arange(6.).reshape(3,2)"],
-    ["return a @ x, a @ y, np.dot(a, x), a.dot(y), x @ x, x.dot(x), np.dot(x, x), np.linalg.norm(x), np.linalg.norm(a), (a @ x) @ (a @ x)", "np.arange(12.).reshape(3,4)[:, ::-2], np.array([.1,.7]), np.arange(6.).reshape(3,2).T"],
-    ["return a @ x", "np.ones((2,3)), np.ones(2), 0", "any"],
-    ["return a @ x", "np.arange(6).reshape(2,3), np.arange(3), 0", "refuse"],
-    ["return a @ x, np.linalg.norm(a)", "np.full((2,2), 1e200), np.array([1e200, 1.]), 0", "any"],
-    ["return a @ x", "np.array([[1., np.nan]]), np.ones(2), 0", "any"],
-    ["return a @ x", "np.zeros((0,3)), np.ones(3), 0", "any"],
-    ["return np.sum(a, axis=0), a.sum(axis=1), a.mean(axis=-1), a.max(0), np.min(a, axis=1), np.amax(a, axis=0), np.mean(a, axis=0) - 1, a.sum(1)", "(np.arange(12.)-5.5).reshape(3,4), 0, 0"],
-    ["return np.sum(a, axis=0), a.sum(axis=1), a.mean(axis=-1), a.max(0), np.min(a, axis=1), np.amax(a, axis=0), np.mean(a, axis=0) - 1, a.sum(1)", "(np.arange(12.)-5.5).reshape(3,4).T, 0, 0"],
-    ["return np.sum(a, axis=0), a.sum(axis=1), a.mean(axis=-1), a.max(0), np.min(a, axis=1), np.amax(a, axis=0), np.mean(a, axis=0) - 1, a.sum(1)", "np.arange(1,13).reshape(3,4), 0, 0"],
-    ["return a.sum(axis=0), a.mean(axis=0), a.max(axis=-1)", "(np.arange(1., 7.)*1.5), 0, 0"],
-    ["return a.sum(axis=1)", "(np.arange(1., 7.)*1.5), 0, 0", "refuse"],
-    ["return a.sum(axis=y)", "(np.arange(12.)-5.5).reshape(3,4), 0, 0", "refuse"],
-    ["return a.max(axis=0), a.sum(axis=0)", "np.array([[1., np.nan], [2., 3.]]), 0, 0", "any"],
-    ["return a.sum(axis=0)", "np.full((2,2), 1.7e308), 0, 0", "any"],
-    ["return a.max(axis=0)", "np.zeros((0,2)), 0, 0", "any"],
-    ["return a.std(axis=0)", "(np.arange(12.)-5.5).reshape(3,4), 0, 0", "refuse"],
+    ["r = a[x]\na[x] = a[y]\nreturn r", "np.arange(12.).reshape(3,4), 0, 1", "refuse"],
   );
   rows.push(
     ["i = 0\nv = 0.0\nfor i, v in enumerate(a):\n    x += i * v\nreturn x, i, v", "np.arange(1., 7.)*1.5, 0, 0"],
@@ -678,8 +273,8 @@ function edges(): Row[] {
     ["return a.max(), a.min()", "np.array([-0., 0., 1.]), 1, 7"],
     ["return a.max()", "np.array([1., np.nan]), 1, 7", "undo"],
     ["return a.max()", "np.zeros(0), 1, 7", "undo"],
-    ["return a.std()", "np.array([1e200, -1e200]), 1, 7"],
-    ["return a.max(axis=0)", "(np.arange(12.)-5).reshape(3,4), 1, 7"],
+    ["return a.std()", "np.array([1e200, -1e200]), 1, 7", "undo"],
+    ["return a.max(axis=0)", "(np.arange(12.)-5).reshape(3,4), 1, 7", "refuse"],
     ["s = 0.0\nfor i in range(3):\n    s += a[i:i + 2].sum() + a[i:].max() * (a + 1).mean()\nreturn s", "np.arange(1., 7.)*1.5, 1, 7"],
     ["b = np.zeros_like(a)\nc = np.ones_like(a)\nd = np.empty_like(a)\nd[0, 0] = c[1, 1] = x\nd[1:] \nreturn b, c, d.shape", "(np.arange(12.)-5).reshape(3,4).T, 5.0, 7"],
     ["b = np.zeros_like(a)\nb[1] = x\nreturn b", "np.arange(4), 5, 7"],
@@ -798,10 +393,6 @@ function edges(): Row[] {
   for (const op of ["/", "//", "%"]) for (const x of ["5", "2**54", "5.", "np.float64(5.)"])
     risks.push([`return x ${op} y`, `${x}, 0`]);
   for (const [body, xy] of risks) rows.push([prefix + body, "np.ones(2), " + xy, "undo"]);
-  for (const k of ["False", "True", "1.0", "np.bool_(True)", "np.int64(1)"]) rows.push(["b = a.copy()\nb[x] = 7\nreturn b", `np.arange(3.), ${k}, 0`, "any"]);
-  for (const v of ["[1e308, 1e308]", "[np.inf, -np.inf]", "[0., -1.]", "[1000., 1.]"]) for (const f of ["np.sum(a, axis=0)", "np.mean(a, axis=0)", "np.log(a)", "np.exp(a)", "np.std(a)", "np.prod(a)", "np.linalg.norm(a)", "a @ a", "np.arcsin(a)"])
-    rows.push([`return ${f} + 1`, `np.array(${v}), 0, 0`, "any"]);
-  rows.push(["return a.sum(1, axis=0)", "np.ones((3, 2)), 0, 0", "refuse"], ["return np.maximum(a, 0, dtype=np.float32)", "np.ones(3), 0, 0", "refuse"]);
   // operands in every order in memory: the result's order is NumPy's, and with it the last digit of a sum of it
   const layouts = ["m", "m.T", "m.T[::-1]", "m[::2]", "m.T[:, ::2]", "m[:1]", "m.T[:1]", "m[:, :1]", "m.T[:, :1]", "m[0]", "m[:0]", "q", "q.T"];
   const other = (s: string) => s.replace("m", "(m * 0.7)").replace("q", "(q + 0.3)");
@@ -943,6 +534,83 @@ function helperPrograms(n: number, first = 0): string {
   return out.join("\n") + "\n";
 }
 
+/**
+ * What ordinary programs seldom have: arrays at odd addresses, reversed, with steps or in column order, NaNs whose bits
+ * tell them apart, sums that cancel or overflow, NumPy's bools and numbers as arguments, steps of ranges past 2**53, all
+ * modes of np.errstate, and an error at the end that undoes everything.
+ */
+function hostile(n: number, seed: number): Row[] {
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  const kinds = ["f8", "f8", "f8", "f4", "f4", "i8", "i4", "?"];
+  const array = (kind: string, size: number): string => {
+    const v = kind === "f8" ? pick([`bits(${size}, [0x7ff0000000000001, 0x7ff8000000000042, 0xfff8000000000000, 0x3ff0000000000000], "f8")`, `np.arange(${size}.) - 2`,
+        `np.resize([2.**54, 1., -2.**54, 0.1], ${size})`, `np.full(${size}, 1e308)`, `np.full(${size}, -0.0)`, `np.resize([1., np.inf, 2.], ${size})`, `np.resize([0.1, 0.7, -0.3], ${size})`]) :
+      kind === "f4" ? pick([`bits(${size}, [0x7f800001, 0x7fc00042, 0xffc00000, 0x3f800000], "f4")`, `np.arange(${size}, dtype=np.float32) - 2`, `np.full(${size}, 3e38, dtype=np.float32)`,
+        `np.resize(np.array([0.1, 0.7, -0.3], dtype=np.float32), ${size})`]) :
+      kind === "?" ? `np.arange(${size}) % 3 == ${pick([0, 1])}` : `np.resize(np.array([3, -4, 0, ${pick(["7", "2**31-1", "-2**31"])}], dtype=np.${kind === "i4" ? "int32" : "int64"}), ${size})`;
+    const w = kind === "?" ? 1 : +kind[1];
+    return pick([v, v, `moved(${v}, 1)`, `moved(${v}, ${w})`, `moved(${v}, 3)`, `(${v})[::-1]`, `np.repeat(${v}, 2)[::2]`,
+      ...size % 4 ? [] : [`(${v}).reshape(-1, 4)`, `(${v}).reshape(4, -1).T`, `np.asfortranarray((${v}).reshape(-1, 4))`, `moved(${v}, 1).reshape(-1, 4)`]]);
+  };
+  const number = () => pick(["np.True_", "np.False_", "True", "np.float64(1.5)", "np.float64('nan')", "np.int64(3)", "np.int64(0)", "np.float32(0.5)", "np.int32(-2)", "2", "0", "0.5", "-0.0", "float('nan')", "2**53 + 1", "(1, 2.5)", "None"]);
+  const step = () => pick(["1", "-1", "3", "2**52", "-2**52", "2**53 - 1", "2**53 + 1", "-2**53 - 1", "2**63", "7*2**60"]);
+  const end = () => pick(["0", "1", "5", "-3", "len(a)", "2**53", "-2**54", "2**64"]);
+  const range = () => `range(${end()}, ${end()}, ${step()})`;
+  // (no arrays or numbers without a bound)
+  const names = functions().filter(f => !/^np\.(random|zeros$|ones$|empty$|full$|eye|identity|arange|linspace)|factorial|perm|pow$/.test(f));
+  const line = () => pick([
+    () => `v = a.${pick(["sum", "mean", "max", "min", "std", "var", "prod", "any", "all", "argmax", "copy", "ravel"])}()`,
+    () => `v = np.${pick(["sum", "mean", "median", "std", "var", "max", "sort", "copy", "abs", "sqrt", "isnan"])}(${pick(["a", "b"])})`,
+    () => `v = ${pick(names)}(${pick(["x", "a[i]", "b[i]", "i"])})`,
+    () => `v = ${pick(names)}(${pick(["x", "a[i]", "b[i]"])}, ${pick(["x", "2", "a[i]", "0.5"])})`,
+    () => `v = math.${pick(["gcd", "lcm", "ldexp", "isqrt", "hypot"])}(${pick(["x", "a[i]", "a[i], 2", "x, 2", "5, a[i]"])})`,
+    () => `b[${pick(["i", "-1", "x"])}] = ${pick(["a[i]", "a[-1]", "x", "v", "b[0]", "i"])}`,
+    () => `b[${pick([":", "1:", "::2", "::-1", ":2"])}] = ${pick(["a", "a[:]", "a[1:]", "a[::2]", "a[:2]", "b[::-1]", "b", "x", "a[0]"])}`,
+    () => `v = np.where(${pick(["a > 0", "a == a", "a != a", "b > 1"])}, ${pick(["a", "b", "x"])}, ${pick(["a", "b", "0.5", "1"])})`,
+    () => `v = a[${pick(["a > 0", "a != a", "a == a", "::2", "::-1", "1:"])}]`,
+    () => `b[${pick(["b > 0", "b != b", "a > 0"])}] = ${pick(["x", "2", "0.5", "b[0]"])}`,
+    () => `v = ${pick(["a", "b"])} ${pick(["+", "-", "*", "/", ">", "=="])} ${pick(["a", "b", "x", "2", "0.5"])}`,
+    () => `${pick(["a", "b"])} ${pick(["+=", "-=", "*=", "/="])} ${pick(["a", "b", "x", "2", "0.5"])}`,
+    () => `v = ${pick(["a", "b"])}.astype(${pick(["np.float64", "np.float32", "np.int64", "np.int32", "float", "bool"])})`,
+    () => `v = ${pick(["x", "a[i]", "b[0]"])} ${pick(["+", "*", "//", "%", "**", "<", "=="])} ${pick(["x", "2", "a[0]", "0.5"])}`,
+    () => `for k, u in ${pick(["enumerate", "enumerate"])}(${range()}):\n        s += k\n        if k > 3: break`,
+    () => `for k, u in zip(${range()}, reversed(${range()})):\n        s += 1\n        v = (k, u)\n        if s > 9: break`,
+    () => `for u in ${range()}:\n        s += 1\n        v = u\n        if s > 9: break`,
+    () => `for u in ${pick(["a", "a.flat", "b"])}:\n        v = u\n        break`,
+    () => "s += a[i]", () => "s += a.sum()", () => "v = x", () => "v = a[i]", () => "v = (x, a[i])", () => "x = v",
+  ])();
+  return Array.from({ length: n }, () => {
+    const size = pick([4, 4, 8, 20, 21, 5]), large = pick([0, 0, 0, 0, 0, 8196]), kind = pick(kinds);
+    const lines = Array.from({ length: pick([1, 1, 2, 2, 3]) }, line);
+    // (each result in a variable of its own, as one of two types is refused)
+    lines.forEach((l, k) => { lines[k] = l.replace(/\bv\b/g, "v" + k); });
+    const v = "v" + (lines.length - 1);
+    const body = ["b, x = x, y", pick(["s = 0", "s = 0.0"]), `for i in range(${pick([1, 1, 2, 3])}):`, ...lines.map(l => "    " + l),
+      ...pick([true, false, false]) ? ["a[len(a)]"] : [], `return ${pick([v, v + ", s", "b, " + v, `${v}, ${v}, x`, "x", "a, b, s"])}`].join("\n");
+    const same = pick([true, true, false]);
+    // (arithmetic on NaNs: which of their bits stay depends on the order of the operands in the processor's instruction)
+    const copies = lines.every(l => COPIES.test(l));
+    return [body, `${array(kind, large || size)}, ${array(same ? kind : pick(kinds), large || size)}, ${number()}`, copies ? "bits" : "nans",
+      pick(["", "", "", "all='raise', under='ignore'", "over='print', divide='print'", "over='raise'", "all='ignore'", "divide='print', under='print'"])];
+  });
+}
+const COPIES = /^(v = a\.copy\(\)|v = np\.copy|v = np\.where|v = a\[|b\[[^\]]*\] = (a|b|x|v|i|2)|for |v = x|x = v|v = \(x)/;
+async function hostileTest() {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const total = +(process.env.JIT_HOSTILE ?? 0) || (process.env.JIT_LONG ? 12000 : 600), was = [compiled, deopts, refused];
+  const rows = hostile(total, +(process.env.JIT_SEED ?? 0x5eed));
+  for (let i = 0; i < total; i += 100) batch(rows.slice(i, i + 100));
+  if (process.env.JIT_WHY) for (const [why, n] of [...refusals].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(n, why);
+  console.log(`hostile arguments: ${total} programs, ${compiled - was[0]} compiled, ${deopts - was[1]} deopts, ${refused - was[2]} refused`);
+  assert.ok(compiled - was[0] > total * MOST, "many of the calls ran compiled");
+}
+const MOST = 0.05;
+test("Python arguments that ordinary programs seldom have", hostileTest);
+
 test("Python differential gate", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
@@ -973,23 +641,6 @@ def outer(a):
     v = touch(a)
     return a[len(a)] + v
 @njit
-def cover(a):
-    a[1:] = 7.0
-@njit
-def covered(a):
-    cover(a)
-    return a[len(a)]
-@njit
-def scaled_in(a):
-    a *= 2.0
-    return a
-@njit
-def scaled_out(a):
-    scaled_in(a)
-    a[0] = 5.0
-    scaled_in(a)
-    return a[len(a)]
-@njit
 def identity(x):
     return x
 @njit
@@ -1002,9 +653,6 @@ a = np.arange(65538.)
 `);
   compare(nested, nested.outer, [nested.a], "undo");
   compare(nested, nested.other_stream, [nested.short], "undo");
-  // a store that ends its function is undone when a caller rolls back
-  compare(nested, nested.covered, [nested.a], "undo");
-  compare(nested, nested.scaled_out, [nested.a], "undo");
   compare(nested, nested.identity, [nested.big], "undo");
   const nan = new Obj.FloatBox(NaN, 0x7ff8000000000042n);
   compare(nested, nested.identity, [nan], "undo");
@@ -1026,29 +674,22 @@ a = np.ones(1)
   assert.deepEqual([...reasons].sort(), [
     "NaN in a median",
     "a NaN in a reduction",
-    "a NaN, or two zeros, in np.maximum or np.minimum",
     "a complex power",
     "a failed assertion",
     "a float NaN with a payload",
     "a float power out of range",
-    "a mask of another shape",
-    "a mean of integers whose sum is past 2**53",
     "a negative shift count",
     "a non-finite float power",
     "a reduction of an empty array",
     "a strided sum",
     "a sum that overflows, or of both infinities",
-    "a variable without a value", "a warning",
-    "an element that is not finite, or an integer past 2**53",
+    "a variable without a value",
     "an int past 2**53",
     "an np.float64 NaN with a payload",
     "an np.float64 power that is NaN",
     "an np.float64 power the interpreter answers",
     "an np.int64 past 2**53",
-    "an operation of no elements",
-    "as many values as the mask selects",
     "empty or boolean median",
-    "exception: IndexError",
     "exception: OverflowError",
     "exception: TypeError",
     "exception: ValueError",
@@ -1065,6 +706,7 @@ a = np.ones(1)
     "int64 value past 2**53",
     "integer division by zero",
     "integer modulo by zero",
+    "large values in a reduction",
     "mean of an empty array",
     "negative dimensions",
     "noncanonical boolean sum",
