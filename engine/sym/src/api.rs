@@ -427,12 +427,17 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         }),
         "parse" => one_(crate::parse::parse(arg(0))),
         // arithmetic
-        "add" => one_(add2(&d(arg(0)), &d(arg(1)))),
-        "sub" => one_(sub(&d(arg(0)), &d(arg(1)))),
-        "mul" => one_(mul2(&d(arg(0)), &d(arg(1)))),
-        "div" => one_(div(&d(arg(0)), &d(arg(1)))),
-        "pow" => one_(pow(&d(arg(0)), &d(arg(1)))),
-        "neg" => one_(neg(&d(arg(0)))),
+        "add" | "sub" | "mul" | "div" | "pow" => {
+            let (x, y) = (d(arg(0)), d(arg(1)));
+            one_(crate::infarith::arith(op, &x, &y).unwrap_or_else(|| match op {
+                "add" => add2(&x, &y),
+                "sub" => sub(&x, &y),
+                "mul" => mul2(&x, &y),
+                "div" => div(&x, &y),
+                _ => pow(&x, &y),
+            }))
+        }
+        "neg" => one_(crate::infarith::minus(&d(arg(0)))),
         "fun" => one_(crate::parse::call(arg(0), a[1..].iter().map(|s| d(s)).collect())),
         // the name function(name) gives its calls: never a built-in's
         "formal_name" => vec![crate::func::formal_name(arg(0))],
@@ -455,6 +460,8 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "operator" => {
             let e = d(arg(0));
             let (tag, ch): (String, Vec<Expr>) = match &e.kind {
+                // (an infinity in a direction has no operands, as in Sage)
+                _ if crate::infarith::directed(&e).is_some() => ("constant".into(), vec![]),
                 Kind::Num(Num::Mp(_)) => ("mp".into(), vec![]),
                 Kind::Num(Num::Mpc(_)) => ("mpc".into(), vec![]),
                 Kind::Num(n) => (if n.is_exact() { if n.is_real() { "rational" } else { "complex" } } else { "float" }.into(), vec![]),

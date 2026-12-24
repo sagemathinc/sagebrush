@@ -843,6 +843,7 @@ SHIM_NAMES = {
     'ErrorErasureChannel': '_sage_coding',
     'EuclideanSpace_': '_sage_manifolds',
     'Expression': '_sage_expr',
+    'FDerivativeOperator': '_sage_expr',
     'FFMatrix': '_sage_ffmat',
     'FFMatrixSpace': '_sage_ffmat',
     'FFSubspace': '_sage_ffmat',

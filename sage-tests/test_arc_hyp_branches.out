@@ -230,3 +230,4 @@ arccosh(-1*oo) parts | +infinity
 arctanh(x) at -1 | -Infinity
 exp(arctanh(oo)) | -1.00000000000000*I
 arctanh(1) > 0 | True
+arctanh near -1 | [-3.81206529283064, -10.7437812984463, -18.7149738751185, -3.81206529283064, -10.7437812984463, -18.7149738751185]

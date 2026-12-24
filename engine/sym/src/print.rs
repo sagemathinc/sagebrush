@@ -7,7 +7,7 @@
 //! negative powers as a denominator (1/2*x^2/y, 1/2/x, (x + 1)/(x - 1)).
 
 use crate::expr::*;
-use crate::func::{shown_name, LATEX_MARK};
+use crate::func::{own_latex, shown_name};
 use crate::num::Num;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -744,6 +744,8 @@ fn sage(e: &Expr) -> (String, u8) {
             }
             (s, P_ADD)
         }
+        // ((I)*Infinity, an infinity in a direction, as Sage)
+        Kind::Mul(v) if crate::infarith::directed(e).is_some() => (format!("({})*Infinity", sage(&v[0]).0), P_ATOM),
         Kind::Mul(v) => print_mul(v),
         Kind::Pow(b, x) => print_pow(b, x, true),
         Kind::Fun(f, a) => (print_fun(f, a), P_ATOM),
@@ -943,10 +945,7 @@ fn latex_fun_name(f: &Fun) -> String {
         Fun::Sin | Fun::Cos | Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc | Fun::Sinh | Fun::Cosh | Fun::Tanh | Fun::Coth | Fun::Log => format!("\\{}", f.name()),
         Fun::Asin | Fun::Acos | Fun::Atan => format!("\\{}", f.name()),
         Fun::Abs => "{\\left|".into(),
-        Fun::User(n) => match n.split_once(LATEX_MARK) {
-            Some((_, l)) => l.to_string(),
-            None => latex_formal_name(shown_name(n)),
-        },
+        Fun::User(n) => own_latex(n).map_or_else(|| latex_formal_name(shown_name(n)), str::to_string),
         Fun::Deriv(n, _) => latex_fun_name(&Fun::from_name(n).unwrap_or_else(|| Fun::User(n.clone()))),
         _ => format!("{{\\rm {}}}", f.name()),
     }
@@ -964,12 +963,16 @@ fn latex_formal_name(s: &str) -> String {
             s.to_string()
         }
     };
-    if let Some((a, b)) = s.split_once('_') {
-        let b = latex_formal_name(b);
-        return if b.is_empty() { word(a) } else { format!("{}_{{{b}}}", word(a)) };
+    // (in one pass: a name may have a million underscores; one at its end is left out)
+    let t = s.strip_suffix('_').unwrap_or(s);
+    let mut parts: Vec<String> = t.split('_').map(word).collect();
+    let last = t.rsplit('_').next().unwrap_or(t);
+    let stem = last.trim_end_matches(|c: char| c.is_ascii_digit());
+    if t.len() == s.len() && !stem.is_empty() && stem.len() < last.len() {
+        parts.pop();
+        parts.extend([word(stem), last[stem.len()..].to_string()]);
     }
-    let stem = s.trim_end_matches(|c: char| c.is_ascii_digit());
-    if stem.is_empty() || stem.len() == s.len() { word(s) } else { format!("{}_{{{}}}", word(stem), &s[stem.len()..]) }
+    parts.join("_{") + &"}".repeat(parts.len() - 1)
 }
 
 /// The formal derivative D[idx](f)(a): \frac{\partial^{2}}{\partial x\partial y}f(x, y)
@@ -1048,6 +1051,7 @@ fn latex(e: &Expr) -> (String, u8) {
             }
             (s, P_ADD)
         }
+        Kind::Mul(v) if crate::infarith::directed(e).is_some() => (format!("({}) \\infty", latex(&v[0]).0), P_ATOM),
         Kind::Mul(v) => latex_mul(v),
         // (a negative exponent: over 1, as Sage writes it)
         Kind::Pow(b, x) if over_one(b, x).is_some() => latex_mul(std::slice::from_ref(e)),

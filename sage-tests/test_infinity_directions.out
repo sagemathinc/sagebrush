@@ -1,0 +1,296 @@
+(I*log(-oo)).imag_part().n() | +infinity
+(I*arccosh(oo)).imag_part().n() | +infinity
+I*arctanh(1) | (I)*Infinity
+(I*arctanh(1)).imag_part().n() | +infinity
+arctanh(1) | +Infinity
+arctanh(-1) | -Infinity
+arccosh(oo) | +Infinity
+log(-oo) | +Infinity
+function('H',nargs=1)==function('H') | False
+function('H',nargs=1)(x)==function('H')(x) | H(x) == H(x)
+function('H',nargs=1)(x).operator()(x,x) | ERR TypeError Symbolic function H takes exactly 1 arguments (2 given)
+function('H')(x).operator()(x,x) | H(x, x)
+function('H',nargs=1)(x).operator().number_of_arguments() | 1
+function('H')(x).operator().number_of_arguments() | 0
+latex(function('q',latex_name='')(x)) | q\left(x\right)
+function('q',latex_name='')(x)-function('q',latex_name='zz')(x) | -q(x) + q(x)
+function('q',latex_name='')(x)-function('q')(x) | -q(x) + q(x)
+function('q',latex_name='')==function('q') | False
+function('sin')(x).diff(x).operator() | D[0](sin)
+function('sin')(x).diff(x) | diff(sin(x), x)
+function('sin')(x).diff(x).operator()(x) | diff(sin(x), x)
+function('sin')('1') | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+function('log')('1') | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+function('exp')('1') | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+function('sin')(1) | sin(1)
+function('foo')('1') | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+legendre_P(2,x)-function('legendre_P')(2,x) | 3/2*x^2 - legendre_P(2, x) - 1/2
+function('legendre_P')(2,x) | legendre_P(2, x)
+function('H',nargs='1') | ERR TypeError an integer is required
+function('H',nargs=None) | ERR TypeError an integer is required
+function('H',nargs=2^35) | ERR OverflowError value too large to convert to int
+function('H',nargs=-1) | H
+function('H',nargs=0) | H
+function('H',nargs=1.0) | H
+function('H',nargs=1/2) | H
+function('H',nargs=True) | H
+function('H',nargs=2^31) | ERR OverflowError value too large to convert to int
+function('H',nargs=2^31-1) | H
+arctanh(CC(1+2^-27)) | 9.70406052970188 - 1.57079632679490*I
+x*arctanh(1)-arctanh(1) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+arctanh(1)+arctanh(1) | +Infinity
+arctanh(1)*arctanh(-1) | -Infinity
+x*arctanh(1) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+arctanh(1)+x | +Infinity
+arctanh(CC(oo)) | NaN + NaN*I
+arctanh(CC(-oo)) | NaN + NaN*I
+arccosh(CC(-oo)) | NaN + NaN*I
+arccosh(CC(oo)) | NaN + NaN*I
+arctanh(SR(ComplexField(100)(1))) | NaN + NaN*I
+arctanh(SR(ComplexField(100)(-1))) | NaN + NaN*I
+arccosh(SR(RealField(100)(1))) | 0.00000000000000000000000000000
+arccosh(SR(1.0)) | 0.000000000000000
+arccosh(SR(-1.0)) | 3.14159265358979*I
+arctanh(SR(1.0)) | NaN + NaN*I
+arctanh(SR(-1.0)) | NaN + NaN*I
+arctanh(1.0) | +infinity
+arctanh(RealField(100)(1)) | +infinity
+arctanh(CC(2^1023)) | 1.11253692925360e-308 - 1.57079632679490*I
+arctanh(CC(2^1000)) | 9.33263618503219e-302 - 1.57079632679490*I
+arctanh(CC(-2^1023)) | -1.11253692925360e-308 + 1.57079632679490*I
+arctanh(CC(0,2^1023)) | 1.57079632679490*I
+arctanh(CC(2^1023,2^1023)) | 5.56268464626800e-309 + 1.57079632679490*I
+arctanh(SR(ComplexField(100)(0))) | 0
+arccosh(SR(ComplexField(100)(0))) | 1/2*I*pi
+arctanh(CC(0)) | 0.000000000000000
+arccosh(CC(0)) | 1.57079632679490*I
+arctanh(SR(CC(0))) | 0
+arccosh(SR(CC(0))) | 1/2*I*pi
+arccosh(SR(RealField(100)(0))) | 1/2*I*pi
+arctanh(SR(RealField(100)(0))) | 0
+I*SR(oo) | (I)*Infinity
+x*SR(oo) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+x*oo | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+SR(oo)*x | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+x*SR(oo)-SR(oo) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+pi*SR(oo) | +Infinity
+-pi*SR(oo) | -Infinity
+sqrt(2)*SR(oo) | +Infinity
+I*I*SR(oo) | -Infinity
+2*I*SR(oo) | (I)*Infinity
+(I*SR(oo))+1 | (I)*Infinity
+(I*SR(oo))+SR(oo) | ERR RuntimeError indeterminate expression: infinity - infinity encountered.
+(I*SR(oo))+I*SR(oo) | (I)*Infinity
+(I*SR(oo))*I | -Infinity
+(I*SR(oo)).imag_part() | +Infinity
+(I*SR(oo)).real_part() | 0
+(I*SR(oo)).abs() | abs((I)*Infinity)
+abs(I*SR(oo)) | abs((I)*Infinity)
+(I*SR(oo)).conjugate() | (-I)*Infinity
+((1+I)*SR(oo)).imag_part() | +Infinity
+((1-I)*SR(oo)).imag_part() | -Infinity
+((1-I)*SR(oo)).real_part() | +Infinity
+(I*SR(oo))^2 | -Infinity
+SR(oo)^2 | +Infinity
+1/SR(oo) | 0
+x/SR(oo) | 0
+SR(oo)/x | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+SR(oo)+x | +Infinity
+SR(oo)*sin(x) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+x+I*SR(oo) | (I)*Infinity
+(I*SR(oo)).n() | ERR TypeError Python infinity cannot have complex phase.
+((1+I)*SR(oo)).n() | ERR TypeError Python infinity cannot have complex phase.
+-I*SR(oo) | (-I)*Infinity
+log(I*SR(oo)) | log((I)*Infinity)
+sqrt(I*SR(oo)) | (sqrt(I))*Infinity
+latex(I*SR(oo)) | (i) \infty
+(I*log(SR(oo))) | I*log(+Infinity)
+(sqrt(2)*I)*SR(oo) | (I)*Infinity
+I*pi*SR(oo) | (I)*Infinity
+I*sqrt(2)*SR(oo) | (I)*Infinity
+(1+pi*I)*SR(oo) | ((I*pi + 1)/abs(I*pi + 1))*Infinity
+SR(oo)*e | +Infinity
+SR(oo)*x^2 | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+SR(oo)*(x^2+1) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+SR(oo)*sqrt(x) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+SR(oo)*SR(1.5) | +Infinity
+SR(oo)*CC(0,1) | (1.00000000000000*I)*Infinity
+SR(oo)*CC(1,1) | (0.707106781186548 + 0.707106781186548*I)*Infinity
+SR(oo)*CDF(1,1) | (0.7071067811865476 + 0.7071067811865476*I)*Infinity
+bool(I*SR(oo)==I*SR(oo)) | True
+bool(I*SR(oo)==SR(oo)) | False
+I*SR(oo)-I*SR(oo) | ERR RuntimeError indeterminate expression: infinity - infinity encountered.
+x*SR(oo)*0 | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
+SR(oo)*log(2) | (log(2)/abs(log(2)))*Infinity
+legendre_P(var('n'),x)-function('legendre_P')(var('n'),x) | 0
+bool(legendre_P(var('n'),x)==function('legendre_P')(var('n'),x)) | True
+polylog(var('n'),x)-function('polylog')(var('n'),x) | -polylog(n, x) + polylog(n, x)
+zeta(x)-function('zeta')(x) | -zeta(x) + zeta(x)
+function('H',nargs=1.0)(x,x) | ERR TypeError Symbolic function H takes exactly 1 arguments (2 given)
+function('H',nargs=1/2)(x,x) | H(x, x)
+function('H',nargs=2)(x) | ERR TypeError Symbolic function H takes exactly 2 arguments (1 given)
+function('H',nargs=2)() | ERR TypeError Symbolic function H takes exactly 2 arguments (0 given)
+function('H')() | H()
+function('H',nargs=[1]) | ERR TypeError an integer is required
+function('H',nargs=1.5)(x) | H(x)
+function('H',nargs=1.5).number_of_arguments() | 1
+function('H',nargs=SR(2)).number_of_arguments() | 2
+function('H',nargs=-2^31) | H
+function('H',nargs=-2^31-1) | ERR OverflowError value too large to convert to int
+function('H',nargs=oo) | ERR TypeError an integer is required
+function('foo')(None) | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'NoneType'> to Symbolic Ring
+function('foo')([1]) | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'list'> to Symbolic Ring
+function('foo')((1,2)) | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'tuple'> to Symbolic Ring
+function('foo')(True) | foo(1)
+function('foo')(1.5) | foo(1.50000000000000)
+function('foo')({}) | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'dict'> to Symbolic Ring
+function('foo')(vector([1,2])) | ERR TypeError cannot coerce arguments: no canonical coercion from Ambient free module of rank 2 over the
+function('foo')(matrix([[1]])) | ERR TypeError cannot coerce arguments: no canonical coercion from Full MatrixSpace of 1 by 1 dense matri
+function('foo')(QQ['t'].gen()) | foo(t)
+function('foo')(SR('a')) | foo(a)
+function('foo')(x==1) | foo(x == 1)
+function('foo')(b'1') | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'bytes'> to Symbolic Ring
+function('foo')(object) | ERR TypeError cannot coerce arguments: no canonical coercion from <class 'type'> to Symbolic Ring
+function('foo')(1+2*I) | foo(2*I + 1)
+function('foo')(oo) | foo(+Infinity)
+function('foo')(CC(1,1)) | foo(1.00000000000000 + 1.00000000000000*I)
+function('foo')(RDF(1)) | foo(1.0)
+function('f')(x,y).diff(x).operator() | D[0](f)
+function('f')(x,y).diff(x,y,y).operator() | D[0, 1, 1](f)
+function('f')(x,y).diff(x,y,y).operator()(x,x) | D[0, 1, 1](f)(x, x)
+function('f')(x,y).diff(x).operator()(1,2) | D[0](f)(1, 2)
+function('f')(x,y).diff(x).operator().function() | f
+function('f')(x,y).diff(x,y).operator().parameter_set() | [0, 1]
+function('f')(x,y).diff(x).operator()==function('f')(x,y).diff(x).operator() | False
+function('f')(x,y).diff(x).operator()==function('f') | False
+function('f')(x,y).diff(x).operator()==function('f')(x,y).diff(y).operator() | False
+function('f')(x,y).diff(x).operator().change_function(function('g')) | D[0](g)
+function('f')(x,y).diff(x).operator().change_function(function('g'))(x,y) | diff(g(x, y), x)
+function('f')(x^2).diff(x) | 2*x*D[0](f)(x^2)
+function('f')(x).diff(x).operator()() | ERR IndexError tuple index out of range
+function('f')(x).diff(x).operator()(x,y) | diff(f(x, y), x)
+function('f',nargs=1)(x).diff(x).operator()(x,y) | ERR TypeError Symbolic function f takes exactly 1 arguments (2 given)
+function('f',nargs=1)(x).diff(x)-function('f')(x).diff(x) | -diff(f(x), x) + diff(f(x), x)
+function('f',latex_name='F')(x).diff(x).operator().function()==function('f',latex_name='F') | True
+function('f',nargs=1,latex_name='F')==function('f',latex_name='F') | False
+function('f',nargs=1)==function('f',nargs=1) | True
+function('f',nargs=0)==function('f') | True
+function('f',nargs=1)(x)-function('f',nargs=1)(x) | 0
+latex(function('f',nargs=1,latex_name='F')(x)) | F\left(x\right)
+latex(function('f',latex_name='').diff if False else function('f',latex_name='')(x).diff(x)) | \frac{\partial}{\partial x}f\left(x\right)
+hash(function('f')(x,y).diff(x).operator())==hash(function('f')(x,y).diff(x).operator()) | False
+function('f')(x).diff(x).subs(x=1) | D[0](f)(1)
+function('f')(x).diff(x).subs(x=1).operator() | D[0](f)
+arctanh(RR(oo)) | NaN
+arctanh(RR(-oo)) | NaN
+arccosh(RR(oo)) | +infinity
+arccosh(RR(-oo)) | NaN
+arctanh(SR(RR(oo))) | NaN + NaN*I
+arctanh(SR(RR(-oo))) | NaN + NaN*I
+arccosh(SR(RR(oo))) | NaN + NaN*I
+arccosh(SR(RR(-oo))) | NaN + NaN*I
+arctanh(CC(oo,1)) | NaN + NaN*I
+arctanh(CC(0,oo)) | 1.57079632679490*I
+arccosh(CC(0,oo)) | NaN + NaN*I
+arccosh(CC(1,oo)) | NaN + NaN*I
+arctanh(RDF(1)) | +infinity
+arctanh(SR(RDF(1))) | NaN + NaN*I
+arctanh(SR(CDF(1))) | NaN + NaN*I
+arctanh(CDF(1)) | +infinity - 1.5707963267948966*I
+arccosh(SR(RDF(1))) | 0.0
+arctanh(-1.0) | -infinity
+arctanh(float(1)) | inf
+arctanh(CDF(oo)) | -1.5707963267948966*I
+arccosh(CDF(-oo)) | +infinity + 3.141592653589793*I
+arctanh(SR(CDF(oo))) | NaN + NaN*I
+arctanh(CC(1+2^-52)) | 18.3684002848386 - 1.57079632679490*I
+arctanh(CC(1+2^-40)) | 14.2095172014791 - 1.57079632679490*I
+arctanh(CC(-1-2^-30)) | -10.7437812989120 + 1.57079632679490*I
+arctanh(CC(1+2^-10)) | 3.81255357411945 - 1.57079632679490*I
+arctanh(CC(1.5)) | 0.804718956217050 - 1.57079632679490*I
+arctanh(CC(3)) | 0.346573590279973 - 1.57079632679490*I
+arctanh(CC(1e10)) | 1.00000000000000e-10 - 1.57079632679490*I
+arctanh(CC(1e200)) | 1.00000000000000e-200 - 1.57079632679490*I
+arctanh(CC(1.5e307)) | 6.66666666666667e-308 - 1.57079632679490*I
+arctanh(CC(1e200,1e200)) | 5.00000000000000e-201 + 1.57079632679490*I
+arctanh(CC(-1e200,1e200)) | -5.00000000000000e-201 + 1.57079632679490*I
+arctanh(CC(1e200,-1e200)) | 5.00000000000000e-201 - 1.57079632679490*I
+arctanh(CC(-1e200,-1e200)) | -5.00000000000000e-201 - 1.57079632679490*I
+arctanh(CC(1e200,1)) | 1.00000000000000e-200 + 1.57079632679490*I
+arctanh(CC(-2^1023,2^1023)) | -5.56268464626800e-309 + 1.57079632679490*I
+arctanh(CC(2^1022)) | 2.22507385850720e-308 - 1.57079632679490*I
+arctanh(CC(1.0000001,1e-9)) | 8.40559644171714 + 1.56579649370448*I
+arctanh(CC(1.0000001,1e-20)) | 8.40562144046720 + 1.57079632679485*I
+arctanh(CC(0.9999999)) | 8.40562139102231
+arctanh(CC(1+2^-27,2^-60)) | 9.70406052970188 + 1.57079632673669*I
+arccosh(CC(-1-2^-27)) | 0.000122070312424209 + 3.14159265358979*I
+arccosh(CC(-1-2^-40)) | 1.34869915234851e-6 + 3.14159265358979*I
+arccosh(CC(1+2^-27)) | 0.000122070312424209
+arccosh(CC(-1-2^-52)) | 2.10734242554470e-8 + 3.14159265358979*I
+arccosh(CC(-1.5)) | 0.962423650119207 + 3.14159265358979*I
+arccosh(CC(2^1023)) | 709.782712893384
+arccosh(CC(-2^1023)) | 709.782712893384 + 3.14159265358979*I
+arccosh(CC(1e200,1e200)) | 461.556739369649 + 0.785398163397448*I
+arctanh(SR(ComplexField(100)(2))) | 0.54930614433405484569762261846 - 1.5707963267948966192313216916*I
+arctanh(SR(RealField(100)(1))) | NaN + NaN*I
+arctanh(SR(RealField(100)(-1))) | NaN + NaN*I
+arctanh(SR(RealField(100)(oo))) | NaN + NaN*I
+arctanh(SR(ComplexField(100)(oo))) | NaN + NaN*I
+arccosh(SR(ComplexField(100)(1))) | 0.00000000000000000000000000000
+arccosh(SR(ComplexField(100)(-1))) | 3.1415926535897932384626433833*I
+arccosh(SR(RealField(100)(-1))) | 3.1415926535897932384626433833*I
+arccosh(SR(RealField(100)(oo))) | NaN + NaN*I
+arccosh(SR(RealField(100)(-oo))) | NaN + NaN*I
+arccosh(SR(RealField(100)(-2))) | 1.3169578969248167086250463473 + 3.1415926535897932384626433833*I
+arctanh(SR(RealField(100)(2))) | 0.54930614433405484569762261846 - 1.5707963267948966192313216916*I
+arctanh(SR(RealField(100)(1/2))) | 0.54930614433405484569762261846
+arccosh(SR(ComplexField(100)(2,1))) | 1.4693517443681852732558443174 + 0.50735630321714456304182969455*I
+arctanh(SR(ComplexField(100)(2,1))) | 0.40235947810852509365018983331 + 1.3389725222944935611241935759*I
+arctanh(SR(ComplexField(100)(0,2))) | 1.1071487177940905030170654602*I
+arccosh(SR(1.0*I)) | 0.881373587019543 + 1.57079632679490*I
+arcsinh(SR(ComplexField(100)(0))) | 0
+arctanh(SR(0.0)) | 0
+arccosh(SR(0.0)) | 1/2*I*pi
+arctanh(CDF(-1)) | -infinity + 1.5707963267948966*I
+arctanh(CDF(-oo)) | 1.5707963267948966*I
+arctanh(CDF(0,oo)) | 1.5707963267948966*I
+arccosh(CDF(oo)) | +infinity
+arccosh(CDF(0,oo)) | +infinity + 1.5707963267948966*I
+arctanh(RDF(oo)) | NaN
+arctanh(RDF(-1)) | -infinity
+arctanh(complex(1)) | (inf-1.5707963267948966j)
+arctanh(CC(0,-oo)) | -1.57079632679490*I
+arcsinh(CDF(oo)) | +infinity
+arcsinh(CC(oo)) | +infinity
+arcsinh(RR(oo)) | +infinity
+arcsinh(SR(RR(oo))) | +infinity
+arcsinh(SR(CC(oo))) | +infinity
+arcsinh(CDF(0)) | 0.0
+arccosh(CDF(0)) | 1.5707963267948966*I
+arctanh(CDF(0)) | 0.0
+arccosh(SR(RDF(0))) | 1/2*I*pi
+arctanh(SR(CDF(0))) | 0
+arcsinh(CC(0)) | 0.000000000000000
+arctanh(SR(CC(0,oo))) | 1.57079632679490*I
+(I*SR(oo)).operands() | []
+(I*SR(oo)).operator() | None
+bool(I*SR(oo)==1) | False
+bool(I*SR(oo)!=1) | True
+float(I*SR(oo)) | ERR TypeError unable to simplify to float approximation
+-(I*SR(oo)) | (-I)*Infinity
+(I*SR(oo)).subs(x=1) | (I)*Infinity
+sum([oo,1]) | +Infinity
+limit(x*(1+I),x=oo) | Infinity
+limit(I*x,x=oo) | Infinity
+limit(-I*x^2,x=oo) | Infinity
+limit(x,x=oo)*I | (I)*Infinity
+latex(function('a_b_1')(x)) | a_{b_{1}}\left(x\right)
+latex(function('f1_')(x)) | {\rm f1}\left(x\right)
+latex(function('a__b')(x)) | a_{_{b}}\left(x\right)
+latex(function('f_1')(x)) | f_{1}\left(x\right)
+latex(function('_a')(x)) | _{a}\left(x\right)
+latex(function('alpha_12b')(x)) | \alpha_{{\rm 12b}}\left(x\right)
+latex(function('a_')(x)) | a\left(x\right)
+latex(function('a__')(x)) | a_{}\left(x\right)
+latex(function('x12_y34')(x)) | {\rm x12}_{y_{34}}\left(x\right)
+len(latex(function('a'+'_b'*300)(x))) | 1215

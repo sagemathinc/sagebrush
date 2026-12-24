@@ -162,6 +162,15 @@ part −sign(x)π/2, and arccosh(−x) + iπ. The differences below are where Sa
 | `arccosh(RR(-2))` | `NaN` | `1.31695789692482 + 3.14159265358979*I` | Sage's own `arccosh(CC(-2))` and `arccosh(RDF(-2))` |
 | `arctanh(SR(1e200))` | `-1.57079632679490*I` | `1.00000000000000e-200 - 1.57079632679490*I` | The real part is atanh(1/x), about 1/x; Sage's own `arctanh(CC(1e200))` has it |
 | `arctanh(ComplexField(100)(2^-300, 3)).real()` | `1.4693679385278593849609206715e-39` | `4.9090934652977265530957719550e-92` | For small x the real part is x/(1 + y²) = 2^-300/10 |
+| `arctanh(SR(ComplexField(100)(2^40)))` | `9.0949470177292823791503906250e-13 - 1.5707963267948966192313216916*I` | `9.0949470177292823791503931327e-13 - 1.5707963267948966192313216916*I` | atanh(2^-40) = 2^-40 + 2^-120/3 + ...; Sage's real part is 2^-40 |
+
+### Infinities in symbolic expressions
+
+An infinity times a constant keeps its direction, as in Sage: `I*SR(oo)` is `(I)*Infinity`. Sage writes the direction of
+a real constant as c/|c| (`SR(oo)*(pi - 3)` is `((pi - 3)/abs(pi - 3))*Infinity`); Sagebrush gives the number it is,
+`+Infinity`. An expression without a value is a `RuntimeError` in Sage's symbolic ring (`SR(oo) - SR(oo)`) and a
+`SignError` in its infinity ring (`oo - oo`). `oo` is one object for the two here, so both raise `SignError`, which is
+also a `RuntimeError`.
 
 ## `function('sin')` is not sin
 
@@ -174,6 +183,10 @@ In Sagebrush it stays undefined there too.
 | `bool(function('sin')(x) == sin(x))` | `True` | `False` |
 | `integrate(function('sin')(x), x)` | `-cos(x)` | `integrate(sin(x), x)` |
 | `function('sin')(pi/2).simplify_full()` | `1` | `sin(1/2*pi)` |
+| `bool(function('H', nargs=1)(x) == function('H')(x))` | `True` | `False` |
+
+The last row is the same thing: the two functions differ (`function('H', nargs=1) == function('H')` is `False` in Sage
+too, and the difference of the two terms isn't 0), but Maxima gets one name.
 
 Pinned by `test/sage-deviations.test.ts`.
 

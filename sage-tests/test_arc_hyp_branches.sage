@@ -51,3 +51,4 @@ for s in [1, -1]:
     show('arctanh(x) at %s' % s, lambda: arctanh(x).subs(x=s))
 show('exp(arctanh(oo))', lambda: exp(arctanh(oo)).n())
 show('arctanh(1) > 0', lambda: bool(arctanh(1) > 0))
+show('arctanh near -1', lambda: [arctanh(CC(-1 + 2^-k)) for k in (10, 30, 53)] + [arctanh(SR(-1.0 + 2^-k)) for k in (10, 30, 53)])
