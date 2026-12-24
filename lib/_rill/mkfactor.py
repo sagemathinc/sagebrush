@@ -424,11 +424,33 @@ def _numbered(texts):
     return code
 
 
+# the functions factor() asks a method for of a value with a class of its own, with the levels given or not
+# (F-own-methods), and those it asks of any value
+_ASKED = {False: ("names", "as.character", "as.vector", "unique", "levels", "length", "xtfrm", "as.integer", "as.double",
+                  "is.numeric"),
+          True: ("names", "as.character", "as.vector", "length", "mtfrm")}
+
+
+def _refuse_methods(sess, x, given):
+    """Refuse a method of the program's own that R would call on x: R's functions see those bound in the global
+    environment."""
+    if x is NULL or sess is None:
+        # (without a session one of Rill's own functions makes its factor)
+        return
+    from .s3 import dispatch_class, find_method
+    marked = "class" in (getattr(x, "attrs", None) or ())
+    for generic in _ASKED[given] if marked else () if given else ("unique",):
+        for c in (*dispatch_class(x), "default"):
+            if find_method(sess, "%s.%s" % (generic, c), None, False) is not None:
+                raise NotSupported("factor() with the program's own %s.%s()" % (generic, c))
+
+
 def factor(sess, call, args, force_ordered=False):
     x, levels, labels, exclude, ordered, nmax = (
         _arg(args, name) for name in ("x", "levels", "labels", "exclude", "ordered", "nmax"))
     if x is MISSING:
         x = RVector("character", [])
+    _refuse_methods(sess, x, levels is not MISSING)
     n = _count(x)
     with _reservation(n, x, levels, labels, exclude):
         if levels is MISSING:
