@@ -52,3 +52,16 @@ show(lambda: True + None); show(lambda: True == None); show(lambda: True + True)
     "TypeError unsupported operand type(s) for +: 'bool' and 'str'", "'ab'", "[]", "TypeError '<' not supported between instances of 'bool' and 'str'",
     "TypeError unsupported operand type(s) for +: 'int' and 'str'", "TypeError unsupported operand type(s) for +: 'bool' and 'NoneType'", "False", "2", "-0.0"]);
 });
+
+test("sum() past a C long: from there CPython adds without compensation", () => {
+  assert.deepEqual(py(`
+L = 2**63
+for t, start in (((L - 1, True, 0.0, True, -L), 0), ((L - 1, True, 0j, True, -L), 0), ((False, L, -L, 1e16, 1., -1e16), 0),
+                 ((-L, -1, 0.0, True, L), 0), ((L - 2, True, 0.0, 1.0, -L), 0), ((True, 0., 1., -2**53), 2**53 - 1), ((2**70, True, -2**70), 0.0),
+                 ((2**70, True, -2**70), 0j), ((2**62, 2**62, True, -2**63), 0), ((1e16, 1.0, -1e16), 0), ((2**70, 1e16, 1.0, -1e16), -2**70)):
+    a, b, c = sum(t, start), sum(iter(t), start), sum((x for x in t), start)
+    print(a, repr(a) == repr(b) == repr(c))
+try: sum([10**400], 0.0)
+except OverflowError as e: print(e)
+`), ["0.0 True", "0j True", "0.0 True", "0.0 True", "1.0 True", "1.0 True", "1.0 True", "(1+0j) True", "1 True", "1.0 True", "0.0 True", "int too large to convert to float"]);
+});
