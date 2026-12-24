@@ -72,8 +72,6 @@ export abstract class BaseParser {
   fill = 0;
   call_invalid_rules = false;
   flags = 0;
-  /** `from __future__ import barry_as_FLUFL` */
-  barry: boolean;
   feature_version = 14;
   known_err_token: Token | null = null;
   last_stmt_location = { lineno: 0, col_offset: 0, end_lineno: 0, end_col_offset: 0 };
@@ -94,8 +92,7 @@ export abstract class BaseParser {
   /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
   int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number; barry?: boolean } = {}) {
-    this.barry = !!opts.barry;
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number } = {}) {
     this.tok = new TokState(source, opts);
     this.warn = opts.warn ?? null;
     this.interactive = !!opts.interactive;

@@ -711,8 +711,6 @@ export class CodeObject {
   optimize = -1;
   /** compiled under `from __future__ import annotations` by compile()'s flag, or its caller's code */
   future = false;
-  /** compiled by compile() with barry_as_FLUFL's flag */
-  barry = false;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
@@ -735,7 +733,7 @@ function sourceOf(src: any, fn: string): [string, string] {
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
-const compiledAs = (src: any, future: boolean) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future, barry: src.barry } : { warned: false, future });
+const compiledAs = (src: any, future: boolean) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future });
 export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = false): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
@@ -800,7 +798,7 @@ function compileFilename(f: any): [string, any] {
   if (text.includes("\0")) raise(T.ValueError, "embedded null character");
   return [text, obj];
 }
-function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = false, barry = false): CodeObject {
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = false): CodeObject {
   const [filename, filenameObj] = compileFilename(rawFilename);
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
   if (typeof mode !== "string") mode = Obj.unbox(mode);
@@ -809,11 +807,10 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const [text] = sourceOf(src, "compile");
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, barry });
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
-  code.barry = barry;
   code.future = future || (src instanceof CodeObject && src.future);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
   return code;
@@ -837,13 +834,12 @@ function compileArgs(pos: any[], name: string, names: string[] = [], values: any
   return args;
 }
 // (Include/cpython/compile.h: PyCF_ONLY_AST, a tree rather than code; PyCF_TYPE_COMMENTS and PyCF_OPTIMIZED_AST's own bit,
-// what the tree holds; every flag compile() takes, the __future__ features' included, CO_FUTURE_ANNOTATIONS and
-// CO_FUTURE_BARRY_AS_BDFL the ones that change Python 3.14's code)
+// what the tree holds; every flag compile() takes, the __future__ features' included, CO_FUTURE_ANNOTATIONS the one
+// that changes Python 3.14's code)
 const PyCF_ONLY_AST = 0x400;
 const PyCF_TYPE_COMMENTS = 0x1000;
 const PyCF_OPTIMIZED = 0x8000;
 const CO_FUTURE_ANNOTATIONS = 0x1000000;
-const CO_FUTURE_BARRY_AS_BDFL = 0x400000;
 const COMPILE_FLAGS = 0x1fef610;
 // (inherited: whether the calling code has `from __future__ import annotations`)
 function compileWith(args: any[], inherited: boolean): any {
@@ -860,9 +856,8 @@ function compileWith(args: any[], inherited: boolean): any {
   if (optimize < -1 || optimize > 2) raise(T.ValueError, "compile(): invalid optimize value");
   if ((flags & PyCF_ONLY_AST) === 0) {
     if (Obj.unbox(mode) === "func_type") raise(T.ValueError, "compile() mode 'func_type' requires flag PyCF_ONLY_AST");
-    return compileSource(src, filename, mode, false, optimize, (flags & CO_FUTURE_ANNOTATIONS) !== 0 || (inherited && !alone), (flags & CO_FUTURE_BARRY_AS_BDFL) !== 0);
+    return compileSource(src, filename, mode, false, optimize, (flags & CO_FUTURE_ANNOTATIONS) !== 0 || (inherited && !alone));
   }
-  if ((flags & CO_FUTURE_BARRY_AS_BDFL) !== 0) raise(T.NotImplementedError, "compile() to a tree (PyCF_ONLY_AST) with barry_as_FLUFL's flag is not supported");
   // (ast.parse is this compile: lib/ast.py)
   return Obj.callKw(Obj.getattr(M.importModule("ast"), "parse"), [src, filename, mode], ["type_comments", "feature_version", "optimize"], [(flags & PyCF_TYPE_COMMENTS) !== 0, version, (flags & PyCF_OPTIMIZED) !== 0 ? Math.max(optimize, 0) : -1]);
 }

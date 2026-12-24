@@ -59,14 +59,13 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
 /** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
 /** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
-/** opts.barry: `from __future__ import barry_as_FLUFL` holds from the start (compile()'s flag). */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
-export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; barry?: boolean; optimize?: number } = {}): A.Module {
+export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   const lines = source.split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive, barry: opts.barry });
+    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;

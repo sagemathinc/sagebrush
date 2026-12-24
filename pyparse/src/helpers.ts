@@ -172,10 +172,8 @@ export function _PyPegen_ensure_real(p: P, exp: any): any {
 export const _PyPegen_make_module = (_p: P, a: Seq) => AST._PyAST_Module(a, [], null);
 export const _PyPegen_interactive_exit = (_p: P) => null;
 
-/** PEP 401: under `from __future__ import barry_as_FLUFL`, or compile()'s flag for it, "<>" is the inequality and "!=" is refused. */
-export function _PyPegen_check_barry_as_flufl(p: P, t: Token): number {
-  if (p.barry && t.str !== "<>") RAISE_SYNTAX_ERROR(p, "with Barry as BDFL, use '<>' instead of '!='");
-  return t.str === (p.barry ? "<>" : "!=") ? 0 : 1;
+export function _PyPegen_check_barry_as_flufl(_p: P, t: Token): number {
+  return t.str === "!=" ? 0 : 1;
 }
 
 export function _PyPegen_check_legacy_stmt(_p: P, name: any): boolean {
@@ -309,7 +307,6 @@ export function _PyPegen_nonparen_genexp_in_call(p: P, args: any, comprehensions
 }
 
 export function _PyPegen_checked_future_import(p: P, module: string, names: any[], level: number, l: number, c: number, el: number, ec: number, _a: any): any {
-  if (level === 0 && module === "__future__" && names.some((n) => n.name === "barry_as_FLUFL")) p.barry = true;
   return AST._PyAST_ImportFrom(module, names, level, l, c, el, ec, null);
 }
 
