@@ -1267,6 +1267,60 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
   check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
   check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
   check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
+  // (\[..\] with a \tag: the same; a \label after it is the section's, and so is one in $$..$$, which has no \tag in LaTeX)
+  const tagged = (o, c) => tdoc("\\section{S}" + o + "x\\tag{Z}\\label{e}" + c + "\\label{s}\nSee \\ref{e}, \\eqref{e}, \\ref{s}.");
+  check("tag-in-bracket-display", tagged("\\[", "\\]").startsWith("See Z, (Z), 1."), tagged("\\[", "\\]"));
+  check("tag-in-dollars-is-not-a-label", tagged("$$", "$$").startsWith("See 1, (1), 1."), tagged("$$", "$$"));
+  const brk = tdoc("\\begin{equation*}\\begin{aligned}a\\\\tag{b}\\end{aligned}\\tag{Z}\\label{e}\\end{equation*}\nSee \\ref{e}.");
+  check("tag-not-after-a-line-break", brk.startsWith("See Z."), brk);
+  // (Codex round 1 of #23016, each text pdflatex's: a footnote's label in the display is the footnote's; a longer command
+  //  isn't \tag; an unbraced tag makes a label in align, gather and multline alone; \theequation in a tag; its spaces)
+  for (const [n, b, want] of [
+    ["footnote-label", "\\section{S}\\[x\\footnote{Note\\label{f}}\\tag{Z}\\label{e}\\]See \\ref{f}, \\eqref{e}.", "See 1, (Z)."],
+    ["second-footnote-label", "\\section{S}Q\\footnote{q}\\begin{equation}x\\footnote{Note\\label{f}}\\tag{Z}\\label{e}\\end{equation}See \\ref{f}, \\eqref{e}.", "See 2, (Z)."],
+    ["only-a-footnote-label", "\\begin{equation*}x\\footnote{Note\\label{e}}\\tag{Z}\\end{equation*}See \\ref{e}.", "See 1."],
+    ["longer-name", "\\[\\tagger(x)\\tag{Z}\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See Z, (Z)."],
+    ["unbraced", "\\[x\\tag Z\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See ??, (??)."],
+    ["unbraced-equation", "\\begin{equation}x\\tag Z\\label{e}\\end{equation}See \\ref{e}.", "See ??."],
+    ["unbraced-gather", "\\begin{gather}x\\tag Z\\label{e}\\end{gather}See \\ref{e}.", "See Z."],
+    ["theequation", "\\begin{equation}a\\end{equation}\\[x\\tag{\\theequation}\\label{e}\\]See \\ref{e}, \\eqref{e}.", "See 1, (1)."],
+    ["theequation-numbered", "\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation a}\\label{e}\\end{equation}\\begin{equation}c\\label{c}\\end{equation}See \\ref{e}, \\ref{c}.", "See 1a, 2."],
+    ["theequation-align", "\\begin{align}p\\\\x\\tag{\\theequation'}\\label{e}\\end{align}See \\ref{e}.", "See 1’."],
+    ["alph-equation", "\\setcounter{equation}{2}\\[x\\tag{\\alph{equation}}\\label{e}\\]See \\ref{e}.", "See b."],
+    ["forward-in-a-tag", "See $\\eqref{e}$. \\[x\\tag{\\ref{a}a}\\label{e}\\]\\begin{equation}y\\label{a}\\end{equation} Then \\eqref{e}.", "See (1a)."],
+    ["forward-cite-in-a-tag", "See $\\eqref{e}$. \\[x\\tag{A\\cite{k}}\\label{e}\\] Then.\\begin{thebibliography}{9}\\bibitem{k}K\\end{thebibliography}", "See (A[1])."],
+  ]) { const t = tdoc(b, "\\DeclareMathOperator{\\tagger}{tag}"); check("tag-" + n, t.startsWith(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  // (\numberthis and its like: the counter's change inside the formula, then the tag)
+  const nt = (c) => "\\newcommand\\numberthis{" + c + "\\tag{\\theequation}}\\begin{equation}z\\end{equation}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{a}\\\\e&=f\\\\g&=h\\numberthis\\label{b}\\end{align*}\\begin{equation}y\\label{c}\\end{equation}\\[u\\numberthis\\label{d}\\]\\[\\setcounter{equation}{8}k\\tag{\\theequation}\\label{f}\\]See \\ref{a}, \\ref{b}, \\ref{c}, \\ref{d}, \\ref{f}.";
+  for (const [n, c] of [["addtocounter", "\\addtocounter{equation}{1}"], ["stepcounter", "\\stepcounter{equation}"], ["refstepcounter", "\\refstepcounter{equation}"]]) { const t = tdoc(nt(c)); check("tag-numberthis-" + n, t.startsWith("See 2, 3, 4, 5, 8."), t); }
+  // (Codex round 2: \theequation in a tag has the section or chapter the equations are numbered within, a document's own
+  //  \arabic{equation} hasn't; each text pdflatex's)
+  {
+    const wdoc = (cls, pre, body) => { const h = shown(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("")); return h.slice(h.lastIndexOf("See ")).split(".}")[0]; };
+    const nw = "\\numberwithin{equation}{section}", end = "\\begin{equation}y\\label{f}\\end{equation}\nSee \\eqref{e}, \\eqref{f}.";
+    for (const [n, cls, pre, body, want] of [
+      ["section", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-refstep", "article", nw, "\\section{S}\\[x\\refstepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-numberthis", "article", nw + "\\newcommand\\numberthis{\\addtocounter{equation}{1}\\tag{\\theequation}}", "\\section{S}\\section{T}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{e}\\end{align*}" + end, "See (2.1), (2.2)."],
+      ["section-prime", "article", nw, "\\section{S}\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation$'$}\\label{e}\\end{equation}" + end, "(1.2)."],
+      ["section-arabic", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\arabic{equation}}\\label{e}\\]" + end, "See (1), (1.2)."],
+      ["own-format", "article", "\\renewcommand{\\theequation}{E\\arabic{equation}}", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]\nSee \\eqref{e}.", "See (E1)."],
+      ["chapter", "book", "", "\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["before-a-chapter", "book", "", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1), (2)."],
+      ["appendix", "book", "", "\\appendix\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (A.1), (A.2)."],
+    ]) { const t = wdoc(cls, pre, body); check("tag-theequation-" + n, t.includes(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  }
+  // (a footnote in a formula: the mark there, after a superscript too, its text at the foot, the next one's number)
+  const fnm = new Engine().update("\\documentclass{article}\\begin{document}$x^2\\footnote{Two $y\\footnote{In}$ $z$.}+\\text{w\\footnote{Tx}}$ C\\footnote{Six}\\end{document}").chunks.join("");
+  check("footnote-in-math", !fnm.includes("katex-error") && ["Two ", "In", "Tx", "Six"].every((x) => fnm.slice(fnm.indexOf('<div class="footnotes">')).includes("</sup> " + x)) && !fnm.slice(0, fnm.indexOf('<div class="footnotes">')).includes("Tx") && />4<\/a><\/sup>/.test(fnm), fnm.replace(/<math[^]*?<\/math>/g, "").slice(-900));
+  const sp = tdoc("\\[x\\tag{ Z }\\label{e}\\]See [\\ref{e}], \\eqref{e}.").replace(/\u00a0/g, " ");
+  check("tag-spaces", sp.startsWith("See [ Z ], ( Z )."), sp.slice(0, 60));
+  // (the labels a tag looks at are its display's only: thousands of displays in a document with as many labels)
+  {
+    const big = (n) => { const t = "\\documentclass{article}\\usepackage{amsmath}\\begin{document}" + Array.from({ length: n }, (_, i) => "\\label{l" + i + "}T \\[x\\]\n\n").join("") + "\\end{document}"; new Engine().update(t, { cold: true }); const t0 = performance.now(); new Engine().update(t, { cold: true }); return performance.now() - t0; };
+    const a = Math.min(big(1000), big(1000)), b = Math.min(big(4000), big(4000));
+    check("displays-linear-in-labels", b < 12 * a + 200, { a, b });
+  }
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
@@ -2302,6 +2356,54 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
       check(name, t.endsWith(want) && !r.problems.some((p) => /url|href/.test(p.name)), [t, r.problems.map((p) => p.kind + ":" + p.name)]);
     }
+  }
+  // (url's \path, \Url, \urldef and \DeclareUrlCommand and hyperref's \nolinkurl: the address as written, "%" no comment;
+  //  each line pdflatex's. Without the packages \path is no command, and said; TikZ's own in a picture stays its own)
+  {
+    const run = (pk, b) => { const r = new Engine().update("\\documentclass{article}" + (pk && "\\usepackage{" + pk + "}") + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }); return [r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim(), r.problems.map((p) => p.kind + ":" + p.name).join()]; };
+    for (const [pk, b, want] of [
+      ["url", "A \\path{src/a_b%c#d.txt} B", "A src/a_b%c#d.txt B"],
+      ["url", "A \\path|C:\\a_b| B", "A C:\\a_b B"],
+      ["url", "A \\path+a{b+ B", "A a{b B"],
+      ["hyperref", "A \\path|a%b| \\path{src/a_b~c.txt} B", "A a%b src/a_b~c.txt B"],
+      ["url", "\\path{a\\_b} \\path{a\\b} \\path{a b c} B", "a\\_b a\\b abc B"],
+      ["url", "A\\footnote{\\path{x\\y_z}} B", "A 1 B 1 x\\y_z"],
+      ["hyperref", "A \\nolinkurl{a_b%c#d} \\nolinkurl{a\\_b\\%c} B", "A a_b%c#d a_b%c B"],
+      ["url", "\\urldef{\\myurl}\\url{http://a.b/c%d_e}A \\myurl\\ B", "A http://a.b/c%d_e B"],
+      ["url", "\\urldef\\myurl\\path{a_b%c}A\\footnote{See \\myurl.} B", "A 1 B 1 See a_b%c."],
+      ["url", "\\urldef{\\a}\\path|a%b_c|\\a B", "a%b_c B"],
+      ["url", "\\DeclareUrlCommand\\email{\\urlstyle{rm}}A \\email{a_b@c.d} \\email|a%b| B", "A a_b@c.d a%b B"],
+      ["url", "\\DeclareUrlCommand\\p{\\def\\x{in}}\\def\\x{out}\\p{c} \\x", "c out"],
+      ["url", "\\path{C:\\d\\} B", "C:\\d\\ B"],
+      ["url", "\\DeclareUrlCommand\\q{Q:}\\q{c} B", "Q: c B"],
+      ["url", "\\newcommand{\\email}{\\begingroup\\urlstyle{rm}\\Url}A \\email{a_b%c@d} B", "A a_b%c@d B"],
+      ["url", "A \\url(a%b( B", "A a%b B"],
+      ["hyperref", "A {\\catcode37=12 \\nolinkurl{test}} B %hidden", "A test B"],
+      ["url", "{\\catcode37=12 \\url{x} \\path{y}} A %hidden", "x y A"],
+      ["url", "\\urldef{\\site}{\\url}{a%b}A \\site{} B", "A a%b B"],
+      ["hyperref", "\\def\\base{one}\\urldef{\\site}\\url{\\base/a}\\def\\base{two}A \\site{} B", "A one/a B"],
+      ["hyperref", "\\urldef{\\site}\\nolinkurl{a\\%b}A \\site{} B", "A a%b B"],
+      ["url", "\\urldef{\\site}\\path{a##b###c}A \\site{} \\path{a##b} B", "A a#b##c a##b B"],
+      ["url", "A \\path~a%b~ \\path(c%d( \\path[e%f[ \\path^g%h^ \\path xi%jx B", "A a%b c%d e%f g%h i%j B"],
+      ["url", "\\DeclareUrlCommand\\f{}A \\f~a%b~ \\f_c%d_ B", "A a%b c%d B"],
+      ["url", "\\newcommand\\file[1]{\\path|#1|}A \\file{a_b} \\textbf{\\path|x_y| z} B", "A a_b x_y z B"],
+      ["url", "\\newcommand\\g[1]{\\url|#1|}A \\g{a/b} B", "A a/b B"],
+      ["hyperref", "\\let\\showme\\nolinkurl A \\showme{a%b} B", "A a%b B"],
+      ["hyperref", "A \\nolinkurl{a b c} \\nolinkurl{a##b} \\nolinkurl{a\\\\b} B", "A abc a#b a\\b B"],
+      ["bookmark", "A \\path{a_b%c} B", "A a_b%c B"],
+      ["hyperref", "A \\url|a/b| B", "A | a/b| B"],
+      ["hyperref", "\\newcommand{\\file}{Project Plan.pdf}\\urldef{\\plan}\\url{\\file}A \\plan{} \\nolinkurl{\\file} B", "A ProjectPlan.pdf ProjectPlan.pdf B"],
+      ["hyperref", "\\newcommand{\\file}[1]{\\nolinkurl{x#1}}A \\file{a##b\\#c##1} B", "A xa#b#c#1 B"],
+    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "package:bookmark" : ""), [t, e]); }
+    for (const [b, want, hy] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"],
+      ["A \\nolinkurl{Project Plan.pdf} B", "A Project Plan.pdf B", 1], ["\\urldef{\\p}\\url{Project Plan.pdf}\\urldef{\\q}\\nolinkurl{a b}A \\p{} \\q{} B", "A Project Plan.pdf a b B", 1]])
+      for (const [o, pre] of [["", "\\usepackage[obeyspaces]{url}"], ["", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"], ["[obeyspaces]", "\\usepackage{url}"]]) {
+        const r = new Engine().update("\\documentclass" + o + "{article}" + pre + (hy ? "\\usepackage{hyperref}" : "") + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").trim(); check("url-command-obeyspaces " + o + pre + b, t === want && !r.problems.length, [t, r.problems]);
+      }
+    check("url-command-path-without-the-package", run("", "\\path{a}")[1] === "command:path", run("", "\\path{a}"));
+    check("url-command-path-alone-said", run("url", "\\path a")[1] === "command:path", run("url", "\\path a"));
+    for (const pic of ["\\begin{tikzpicture}\\path (0,0) -- (1,1) (2,0) -- (3,1);\\path[draw] (0,0) -- (1,1);\\path |a| b;\\end{tikzpicture}", "\\tikz\\path (0,0) -- (1,1); C", "\\tikz \\path node {green}; C"]) { const [a, b] = ["tikz", "url,tikz"].map((p) => run(p, pic + " D").join()); check("url-command-tikz-path " + pic, a === b, [a, b]); }
+    { const [t, e] = run("url,tikz", "\\begin{tikzpicture}\\path (0,0);\\end{tikzpicture} \\path{a_b}"); check("url-command-path-after-a-picture", t === "a_b" && !e.includes("path"), [t, e]); }
   }
   // (\arabic, \roman, \Roman, \alph, \Alph and \fnsymbol of a counter in the text and in a \the of the document's own: they
   //  were unknown commands (installed where the machine never read them), so \renewcommand\theqn{\arabic{qn}} printed

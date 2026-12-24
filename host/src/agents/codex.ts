@@ -236,7 +236,7 @@ export class CodexDriver {
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
    *  nothing of what the conversation was given before). */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: () => void): Turn {
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
@@ -376,6 +376,7 @@ export class CodexDriver {
     const start = async (t: string) => {
       codexTurn = null; early = []; asked = t; prompted = false;
       const o = this.o.opts?.(chat) ?? {};
+      try { handing?.(); } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
       if (r.error) return finish("failed", String(r.error.message), isLimitError(r.error));

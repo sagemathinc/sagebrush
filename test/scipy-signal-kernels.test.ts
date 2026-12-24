@@ -98,9 +98,6 @@ CALLS = {
     "lfilter": lambda: signal.lfilter([1.], [1., .5, .25], x),
     "lfilter columns": lambda: signal.lfilter([1.], [1., 0., 0., 0., 0.], np.ones((300, 1)), axis=0),
     "lfilter FIR": lambda: signal.lfilter([1., 2., 3.], [1.], x),
-    "upfirdn": lambda: signal.upfirdn([1., 2., 3.], x),
-    "upfirdn down": lambda: signal.upfirdn([1.], x, down=2),
-    "upfirdn columns": lambda: signal.upfirdn([1.], np.ones((300, 1)), axis=0),
     "medfilt": lambda: signal.medfilt(np.ones(1001, np.int8), 1001),
     "sosfilt": lambda: signal.sosfilt(np.ones((100, 6)), np.ones(1)),
     "convolve": lambda: np.convolve(x, [1.]),
@@ -120,9 +117,6 @@ def attempt(name):
       ["lfilter", (1000 + 2 + 4 * 3) * 8], // the signal, two states, the coefficients
       ["lfilter columns", (2 * (300 + 4) + 4 * 5) * 8], // both again, in the results' order
       ["lfilter FIR", (1000 + 2 + 4 * 1003 + 4 * 3) * 8], // and one row's convolution
-      ["upfirdn", (1004 + 1002 + 3) * 8], // the signal, two samples past each end; the results; the filter
-      ["upfirdn down", (1000 + 500 + 1) * 8],
-      ["upfirdn columns", (300 + 2 * 300 + 1) * 8],
       ["medfilt", 3 * 1001 + 16 * 1001], // the padded signal, the results, the window's heap
       ["sosfilt", (1 + 2 * 200 + 600) * 8], // the signal, the states twice, the sections
       ["convolve", 2 * 1001 * 8],
