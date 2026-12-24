@@ -8519,8 +8519,8 @@ async function syncedAfterRebuildBetween() {
   // (a rebuild that starts between two pages of the log and reads the rest itself: said "synced" when it is done, without
   // waiting for the idle pull)
   const tag = "synced after a rebuild between two pages";
-  const { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, index = W.confirmedIndex(b), ns = nsOf(cb);
-  let c = null, open = null, pages = 0, begun = false, kept = false;
+  const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b), ns = nsOf(cb);
+  let c = null, open = null, pages = 0;
   class ByOne extends WebSocket {
     set onmessage(f) {
       super.onmessage = (e) => {
@@ -8531,17 +8531,14 @@ async function syncedAfterRebuildBetween() {
   }
   try {
     await stop(cb);
-    const from = cb.debug().cursor;
     for (const d of ["/b1", "/b2", "/b3"]) await a.mkdir(d);
     await until(() => settled(a, ca));
     const gate = new Promise((ok) => { open = ok; });
-    // (the rebuild reads the log only once the first page is kept)
-    W.REBUILD.before = async (phase) => { if (phase === "log" && !begun) { begun = true; await until(() => kept && c.debug().cursor > from, 5000); } };
-    c = viewClient(b, { WebSocket: ByOne, onIndex: async (page) => { if (!pages++) await gate; const r = await index(page); kept = true; return r; } });
+    c = viewClient(b, { WebSocket: ByOne, onIndex: async (page) => { if (!pages++) await gate; return index(page); } });
     check(await until(() => pages > 0), `${tag}: (the first page is here, not yet kept)`);
     await new Promise((ok, no) => { const tx = b.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, "refused").then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
     c.kick();
-    check(await until(() => begun), `${tag}: (the rebuild is under way)`);
+    check(await until(() => c.conn?.rebuilding), `${tag}: (the rebuild is under way)`);
     open();
     check(await until(async () => c.status.state === "synced" && (await settled(b, c)), 15_000), `${tag}: synced once it is done: ` + J([c.status, c.debug(), pages]));
     check(pages === 1 && c.stats.rebuildPasses === 1, `${tag}: (one page read live, the rest by the rebuild): ` + J([pages, c.stats.rebuildPasses]));
@@ -8550,7 +8547,6 @@ async function syncedAfterRebuildBetween() {
     await until(() => settled(a, ca));
     check(!!(await seen(b, c, "/after")) && (await until(() => c.status.state === "synced")), `${tag}: and what it makes after`);
   } finally {
-    W.REBUILD.before = before;
     open?.();
     await stop(ca);
     if (c) await stop(c);
