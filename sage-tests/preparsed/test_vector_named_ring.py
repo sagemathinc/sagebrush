@@ -6,7 +6,7 @@ def t(f):
 x=QQ['x'].gen(); y=GF(_sage_const_5 )['x'].gen()
 for R in [GF(_sage_const_2 )['x,y'], QQ['x,y'], Frac(QQ['x,y']), LaurentSeriesRing(QQ,'q'), QQ['x'].quotient(x**_sage_const_2 +_sage_const_1 ), GF(_sage_const_5 )['x'].quotient(y**_sage_const_2 +_sage_const_2 ), RIF, RDF, CC, GF(_sage_const_4 ,'b'), Zmod(_sage_const_6 ), QQ['x'], GF(_sage_const_3 )['x'], QQ[['s']], ZZ, SR]:
     for a in [(R,_sage_const_2 ,[_sage_const_1 ,_sage_const_0 ]), (R,_sage_const_2 ), (R,{_sage_const_1 :_sage_const_1 }), (R,_sage_const_3 ,{_sage_const_1 :_sage_const_1 }), (R,[_sage_const_1 ,_sage_const_0 ])]:
-        print(R, len(a), t(lambda: vector(*a).base_ring() is R), t(lambda: vector(*a)[_sage_const_0 ].parent() == R), t(lambda: vector(*a)), t(lambda: vector(*a)+vector(*a)), t(lambda: _sage_const_5 *vector(*a)))
+        print(R, len(a), t(lambda: vector(*a).base_ring() is R), t(lambda: parent(vector(*a)[_sage_const_0 ]) == R), t(lambda: vector(*a)), t(lambda: vector(*a)+vector(*a)), t(lambda: _sage_const_5 *vector(*a)))
     print(t(lambda: vector(R,_sage_const_3 ,[_sage_const_1 ,_sage_const_2 ])), t(lambda: vector(R,['a',_sage_const_1 ])))
 for V in [QQ**_sage_const_3 , QQ**_sage_const_1 , GF(_sage_const_5 )**_sage_const_3 , VectorSpace(GF(_sage_const_4 ,'b'),_sage_const_2 ), VectorSpace(RDF,_sage_const_2 ), (QQ**_sage_const_3 ).subspace([[_sage_const_1 ,_sage_const_2 ,_sage_const_3 ]]), (GF(_sage_const_5 )**_sage_const_3 ).subspace([[_sage_const_1 ,_sage_const_2 ,_sage_const_3 ]])]:
     n=V.degree()
