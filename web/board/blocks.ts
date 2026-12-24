@@ -97,6 +97,16 @@ export function splitBlocks(text: string): Block[] {
 // (at least one block: an empty text is one empty block)
 const splitOne = (text: string): Block[] => { const b = splitBlocks(text); return b.length ? b : [{ src: "", sep: "" }]; };
 
+/** …and all of it: blank lines at its ends are empty blocks there, so joined again it's the same text. */
+function cut(text: string): Block[] {
+  const bs = splitBlocks(text);
+  if (!bs.length) return [{ src: text, sep: "" }];
+  const body = joinBlocks(bs), at = text.indexOf(body), end = text.slice(at + body.length);
+  if (end) { bs[bs.length - 1].sep = end; bs.push({ src: "", sep: "" }); }
+  if (at) bs.unshift({ src: "", sep: text.slice(0, at) });
+  return bs;
+}
+
 export function joinBlocks(bs: Block[]): string {
   return bs.map((b, i) => b.src + (i < bs.length - 1 ? b.sep : "")).join("");
 }
@@ -110,6 +120,14 @@ function marker(src: string): string | null {
 function nextItem(src: string): string {
   const m = ITEM.exec(src)!, n = /^(\d+)([.)])$/.exec(m[2]);
   return m[1] + (n ? `${+n[1] + 1}${n[2]}` : m[2]) + " ";
+}
+
+/** What makes one text the other: at `at`, `del` goes and `ins` comes (`c`: not after it, where the caret is known). */
+function change(was: string, now: string, c = now.length) {
+  let z = 0, a = 0;
+  for (const m = Math.min(was.length, now.length - c); z < m && was[was.length - 1 - z] === now[now.length - 1 - z]; ) z++;
+  for (const m = Math.min(was.length, now.length) - z; a < m && was[a] === now[a]; ) a++;
+  return { at: a, del: was.slice(a, was.length - z), ins: now.slice(a, now.length - z) };
 }
 
 // A field as tall as its lines, exactly: scrollHeight is a whole number of
@@ -133,7 +151,8 @@ export interface BlockEditorOptions {
   /** Keep empty blocks (blank lines) where Enter makes them, rather than dropping them: the agents page's composer,
    *  where space between parts of a message is wanted while writing it (William, Dec 15) */
   keepEmpty?: boolean;
-  /** Ctrl/Cmd+A selects the whole text, not the block's alone: it's one field, as its Markdown, until it's left */
+  /** Ctrl/Cmd+A selects the whole text, not the block's alone: all of it is one field, as its Markdown, while some of it
+   *  is selected. Undo and Redo are the whole text's then too, over all its blocks. (With keepEmpty) */
   selectsAll?: boolean;
   /** after every change of the text */
   onChange?: (value: string) => void;
@@ -174,6 +193,16 @@ export class BlockEditor {
     });
     // (what an input method composes is a step of its own, from here on)
     this.ta.addEventListener("compositionstart", () => { this.open = false; });
+    if (o.selectsAll) {
+      this.ta.addEventListener("compositionstart", () => { this.composing = true; });
+      this.ta.addEventListener("compositionend", () => { this.composing = false; queueMicrotask(() => this.settle()); });
+      // (nothing is moved under a press: words may be selected with it)
+      this.ta.addEventListener("pointerdown", () => {
+        const up = () => { removeEventListener("pointerup", up); removeEventListener("pointercancel", up); this.held = false; setTimeout(() => this.settle()); };
+        this.held = true;
+        addEventListener("pointerup", up); addEventListener("pointercancel", up);
+      });
+    }
     this.ta.addEventListener("keydown", (e) => this.key(e));
     this.ta.addEventListener("paste", (e) => this.paste(e));
     // (focus gone elsewhere: the block is shown again)
@@ -205,12 +234,40 @@ export class BlockEditor {
   get value() { return joinBlocks(this.blocks); }
   set value(v: string) {
     this.active = -1;
+    this.whole = undefined;
+    if (this.o.selectsAll) this.steps = { done: [], undone: [] };
     this.blocks = splitOne(v);
     this.renderAll();
   }
   /** Its text with words added at the end (`v`: all of it): the block being written stays as it is, its caret too.
    *  A `block` of its own goes above one where nothing is written yet, so that what is typed next comes after it. */
   add(v: string, block = false) {
+    if (!this.o.selectsAll || this.active < 0) return this.addTo(v, block);
+    // (all of it one field: added to its blocks, then selected as it was)
+    const sel = this.whole && [this.ta.selectionStart, this.ta.selectionEnd];
+    if (this.whole) this.settle(this.value.length);
+    const at = this.fieldOffset, n = this.ta.value.length;
+    this.addTo(v, block);
+    if (this.active >= 0) this.keepSteps(at, n);
+    if (sel) { this.selectAll(); this.ta.setSelectionRange(sel[0], sel[1]); }
+  }
+  /** What came from elsewhere is no step: of those there are the last ones stay that are of the block being written
+   *  alone (it was at `at`, `n` long). */
+  private keepSteps(at: number, n: number) {
+    const by = this.fieldOffset - at, mine = (l: Step[], redo: boolean) => {
+      let i = l.length;
+      for (let k = n; i > 0; i--) {
+        const p = l[i - 1], [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
+        if (p.at < at || p.at + go.length > at + k) break;
+        k += come.length - go.length;
+        if (p.s < at || p.e > at + (redo ? k + go.length - come.length : k)) break;
+      }
+      return l.slice(i).map((p) => ({ ...p, at: p.at + by, s: p.s + by, e: p.e + by }));
+    };
+    this.steps = { done: mine(this.steps.done, false), undone: mine(this.steps.undone, true) };
+    this.open = false;
+  }
+  private addTo(v: string, block: boolean) {
     const old = this.value, i = this.active, b = this.blocks[i], n = this.blocks.length - 1;
     if (i < 0 || !v.startsWith(old)) { this.value = v; return; }
     const extra = v.slice(old.length), more = splitBlocks(extra);
@@ -307,7 +364,7 @@ export class BlockEditor {
       this.offset = undefined;
       const b = this.blocks[i], again = this.left?.b === b && this.left.src === b.src;
       this.ta.value = this.known = b.src;
-      this.steps = again ? this.left!.steps : { done: [], undone: [] };
+      if (!this.o.selectsAll) this.steps = again ? this.left!.steps : { done: [], undone: [] };
       this.open = false;
       this.views[i].replaceWith(this.box);
       this.views[i] = this.box;
@@ -317,6 +374,7 @@ export class BlockEditor {
     this.ta.focus({ preventScroll: true });
     const k = typeof caret === "number" ? Math.min(caret, this.ta.value.length) : this.caretAt(caret.x, caret.y) ?? this.ta.value.length;
     this.ta.setSelectionRange(k, k);
+    this.settle();
   }
 
   // The block written in is shown again (cut again into blocks: a paste or
@@ -326,7 +384,12 @@ export class BlockEditor {
     const i = this.active;
     if (i < 0) return keep;
     this.active = -1;
-    const b = this.blocks[i], parts = splitBlocks(b.src);
+    if (this.whole) {
+      this.blocks = this.cutAgain();
+      this.renderAll();
+      return keep;
+    }
+    const b = this.blocks[i], parts = (this.o.selectsAll ? cut : splitBlocks)(b.src);
     if (parts.length) parts[parts.length - 1].sep = b.sep;
     // (an empty block goes, unless it is the only one)
     const now = parts.length || this.blocks.length === 1 || this.o.keepEmpty ? (parts.length ? parts : [{ src: "", sep: b.sep }]) : [];
@@ -340,7 +403,7 @@ export class BlockEditor {
   }
 
   private paint() {
-    if (this.ta.value !== this.known) { this.steps = { done: [], undone: [] }; this.known = this.ta.value; this.open = false; }
+    if (this.ta.value !== this.known) { if (!this.o.selectsAll) this.steps = { done: [], undone: [] }; this.known = this.ta.value; this.open = false; }
     this.pre.innerHTML = (this.o.highlight ?? ((s: string) => highlightMarkdown(s, false)))(this.ta.value);
     // (its kind as it is typed: "# " makes it a heading; first, so the field is measured in the heading's font)
     const k = kindOf(this.ta.value), h = /^ {0,3}(#{1,6})/.exec(this.ta.value);
@@ -352,6 +415,7 @@ export class BlockEditor {
     this.blocks[this.active].src = this.ta.value;
     this.paint();
     this.o.onChange?.(this.value);
+    if (this.whole) queueMicrotask(() => this.settle());
   }
 
   private paste(e: ClipboardEvent) {
@@ -367,7 +431,8 @@ export class BlockEditor {
   }
 
   /** Undo and Redo of the block being written, its own: a paste is put in all at once (the browser's way of doing that
-   *  draws a long text again for each of its lines), which the browser's Undo doesn't know, and its Redo doesn't outlive. */
+   *  draws a long text again for each of its lines), which the browser's Undo doesn't know, and its Redo doesn't outlive.
+   *  (selectsAll: the whole text's, each at its place in all of it) */
   private steps: Steps = { done: [], undone: [] };
   /** the text those steps lead to: with another put there (paint), they're no longer of it */
   private known = "";
@@ -378,12 +443,16 @@ export class BlockEditor {
   private left?: { b: Block; src: string; steps: Steps };
   /** `own`: a change an input method makes to what it's composing, which is no text of its own yet. */
   private step(x: Step, open: boolean, own = false) {
+    const o = this.o.selectsAll ? this.fieldOffset : 0;
+    this.record({ ...x, at: x.at + o, s: x.s + o, e: x.e + o }, open, own);
+  }
+  private record(x: Step, open: boolean, own = false) {
     const { done } = this.steps, p = this.open && open ? done.at(-1) : undefined, end = x.at + x.del.length;
     this.steps.undone = [];
     this.open = open;
     // (as in the browser's own fields: typed text that goes, by Backspace or typed over, begins a step of its own, and
     //  what's typed next where it was goes on in it; only the first of that where nothing else is left)
-    if (p && !p.ins && !x.del && this.known === x.ins) this.open = false;
+    if (p && !p.ins && !x.del && this.known === x.ins && (!this.o.selectsAll || this.blocks.length === 1)) this.open = false;
     if (p && (own || !x.del) && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
     else if (p && !p.ins && !x.ins && end === p.at) { p.at = x.at; p.del = x.del + p.del; }
     else if (p && !p.ins && !x.ins && x.at === p.at) p.del += x.del;
@@ -396,56 +465,116 @@ export class BlockEditor {
     const was = this.known, now = this.ta.value, c = this.ta.selectionEnd, sel = this.sel;
     this.sel = undefined;
     if (was === now) return;
-    let z = 0, a = 0;
-    for (const m = Math.min(was.length, now.length - c); z < m && was[was.length - 1 - z] === now[now.length - 1 - z]; ) z++;
-    for (const m = Math.min(was.length, now.length) - z; a < m && was[a] === now[a]; ) a++;
-    const x = { at: a, del: was.slice(a, was.length - z), ins: now.slice(a, now.length - z) };
+    const x = change(was, now, c), a = x.at;
     this.known = now;
     // (its own Undo or Redo of what was typed, by a command no key or menu gave: the same step)
     if (/^history/.test(how)) {
-      const redo = how === "historyRedo", from = redo ? this.steps.undone : this.steps.done, p = from.at(-1);
-      if (p && now === (redo ? was.slice(0, p.at) + p.ins + was.slice(p.at + p.del.length) : was.slice(0, p.at) + p.del + was.slice(p.at + p.ins.length))) {
+      const redo = how === "historyRedo", from = redo ? this.steps.undone : this.steps.done, p = from.at(-1), at = p ? p.at - (this.o.selectsAll ? this.fieldOffset : 0) : 0;
+      if (p && at >= 0 && now === (redo ? was.slice(0, at) + p.ins + was.slice(at + p.del.length) : was.slice(0, at) + p.del + was.slice(at + p.ins.length))) {
         (redo ? this.steps.done : this.steps.undone).push(from.pop()!);
         this.open = false;
         return;
       }
     }
     const [s, e] = sel ?? [a, a + x.del.length];
+    // (over words that were selected: a step of its own)
+    if (this.o.selectsAll && sel && s !== e) this.open = false;
     this.step({ ...x, s, e }, /^(insertText|insertLineBreak|insertCompositionText|insertFromComposition|deleteContent|deleteComposition)/.test(how), /Composition/.test(how));
   }
   private history(redo: boolean): boolean {
     const from = redo ? this.steps.undone : this.steps.done, p = from.pop();
     // (nothing left: the browser's own Undo would put back what these steps know as gone)
     if (!p) return true;
+    const all = this.o.selectsAll, ta = this.ta, v = all ? this.value : ta.value, [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
+    // (not what it was made in: nothing here is of that text)
+    if (v.slice(p.at, p.at + go.length) !== go) { this.steps = { done: [], undone: [] }; return true; }
     (redo ? this.steps.done : this.steps.undone).push(p);
-    const ta = this.ta, v = ta.value;
-    ta.value = this.known = redo ? v.slice(0, p.at) + p.ins + v.slice(p.at + p.del.length) : v.slice(0, p.at) + p.del + v.slice(p.at + p.ins.length);
+    const now = v.slice(0, p.at) + come + v.slice(p.at + go.length), [s, e] = redo ? [p.at + come.length, p.at + come.length] : [p.s, p.e];
     this.open = false;
-    if (redo) ta.setSelectionRange(p.at + p.ins.length, p.at + p.ins.length); else ta.setSelectionRange(p.s, p.e);
+    const o = all ? this.fieldOffset : 0, n = o + ta.value.length;
+    if (all && (this.whole || p.at < o || p.at + go.length > n || s < o || e > n + come.length - go.length)) {
+      this.arrange(cut(now), s, e);
+      this.o.onChange?.(this.value);
+      return true;
+    }
+    ta.value = this.known = now.slice(o, n + come.length - go.length);
+    ta.setSelectionRange(s - o, e - o);
     this.input();
     return true;
   }
 
-  /** The whole text in the field, selected: what's typed, cut or copied then is all of it. */
+  // ---- the whole text selected (selectsAll): one field, while some of it is
+
+  /** the blocks there were as it became one */
+  private whole?: Block[];
+  private composing = false;
+  private held = false;
+  private moved = () => this.settle();
   private selectAll() {
-    if (this.blocks.length > 1) {
-      const v = this.value;
-      // (the others taken from around the field, which stays where it is: its focus isn't lost)
-      for (const x of this.views) if (x !== this.box) x.remove();
-      this.blocks = [{ src: v, sep: "" }];
-      this.views = [this.box];
-      this.active = 0;
-      this.offset = undefined;
-      this.ta.value = v;
-      this.paint();
+    if (this.blocks.length > 1) this.arrange(this.blocks, 0, this.value.length);
+    else { this.ta.select(); this.open = false; }
+  }
+  /** Its blocks again: as they were, if nothing of it was changed. */
+  private cutAgain(): Block[] {
+    const was = this.whole!, v = this.ta.value;
+    this.whole = undefined;
+    document.removeEventListener("selectionchange", this.moved);
+    return joinBlocks(was) === v ? was : cut(v);
+  }
+  /** Nothing selected any more: blocks again, the caret (`at`: put there) in its own. */
+  private settle(at?: number) {
+    if (!this.whole || this.active < 0 || (at === undefined && (this.held || this.composing || this.ta.selectionStart !== this.ta.selectionEnd))) return;
+    const k = at ?? this.ta.selectionStart;
+    // (what's typed goes on in the step that took the selection's place)
+    const open = this.open;
+    this.arrange(this.cutAgain(), k, k);
+    this.open = open;
+  }
+  /** These blocks, writing at `s` to `e` of their text: in the block with both, or in all of it as one. The field stays
+   *  where it is on the page, so its focus isn't lost. */
+  private arrange(bs: Block[], s: number, e: number) {
+    if (this.whole) document.removeEventListener("selectionchange", this.moved);
+    this.whole = undefined;
+    let i = 0, at = 0;
+    for (; i < bs.length - 1; i++) {
+      const b = bs[i], end = at + b.src.length, next = end + b.sep.length;
+      if (s <= end) break;
+      if (s < next) {
+        // (between two blocks: an empty one there)
+        bs = [...bs.slice(0, i), { src: b.src, sep: b.sep.slice(0, s - end) }, { src: "", sep: b.sep.slice(s - end) }, ...bs.slice(i + 1)];
+        i++;
+        at = s;
+        break;
+      }
+      at = next;
     }
-    this.ta.select();
+    if (e > at + bs[i].src.length) {
+      this.whole = bs;
+      document.addEventListener("selectionchange", this.moved);
+      bs = [{ src: joinBlocks(bs), sep: "" }];
+      i = at = 0;
+    }
+    for (const x of this.views) if (x !== this.box) x.remove();
+    this.blocks = bs;
+    this.active = i;
+    this.offset = undefined;
+    this.views = bs.map((b, j) => (j === i ? this.box : this.view(b)));
+    this.box.before(...this.views.slice(0, i));
+    this.box.after(...this.views.slice(i + 1));
+    this.ta.value = this.known = bs[i].src;
+    this.ta.placeholder = bs.length === 1 ? this.o.placeholder ?? "" : "";
+    this.open = false;
+    this.paint();
+    this.ta.setSelectionRange(s - at, e - at);
   }
 
   private key(e: KeyboardEvent) {
-    if (this.o.selectsAll && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.isComposing && e.key.toLowerCase() === "a") { e.preventDefault(); this.selectAll(); return; }
+    // (the letter of the key: on a keyboard of other letters, the one a Latin one has there)
+    const all = this.o.selectsAll, letter = all && /^[^\x00-\x7f]$/.test(e.key) ? e.code.replace(/^Key/, "") : e.key;
+    if (all && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.isComposing && /^a$/i.test(letter)) { e.preventDefault(); this.selectAll(); return; }
+    if (!e.isComposing) this.settle();
     if (e.isComposing || this.o.onKey?.(e) || e.defaultPrevented) return;
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key) && this.history(e.shiftKey || /y/i.test(e.key))) e.preventDefault();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(letter) && this.history(e.shiftKey || /y/i.test(letter))) e.preventDefault();
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const ta = this.ta, s = ta.selectionStart, end = ta.selectionEnd, n = ta.value.length, i = this.active;
     const none = s === end;
@@ -492,10 +621,11 @@ export class BlockEditor {
     }
   }
 
-  private blockKey(e: KeyboardEvent, change: () => void) {
+  private blockKey(e: KeyboardEvent, act: () => void) {
     e.preventDefault();
-    const from = this.value;
-    change();
+    const from = this.value, at = this.fieldOffset + this.ta.selectionStart;
+    act();
+    if (this.o.selectsAll && this.value !== from) this.record({ ...change(from, this.value), s: at, e: at }, false);
     this.o.onBlockKey?.(e, from, this.value);
   }
 

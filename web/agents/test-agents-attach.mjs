@@ -216,6 +216,120 @@ try {
   await sleep(500);
   ok(blocks16 === 3 && s16a === "one\n\ntwo\n\n- three" && d16a === "other" && (await draftOfChat(P, id16a)) === s16a, "T16: Ctrl+A selects the whole message, what is typed takes its place, and Undo brings it back", { blocks16, s16a, d16a, now: await draftOfChat(P, id16a) });
 
+  // (it only selects: each of these as the page does it without Ctrl+A, or as a plain textarea does)
+  {
+    const K = { all: ["a", 65, 2], right: ["ArrowRight", 39, 0], left: ["ArrowLeft", 37, 0], up: ["ArrowUp", 38, 0], bs: ["Backspace", 8, 0], del: ["Delete", 46, 0], enter: ["Enter", 13, 0], z: ["z", 90, 2], Z: ["z", 90, 10], c: ["c", 67, 2, "copy"] };
+    const keys = async (...l) => {
+      for (const k of l) {
+        if (k[0] === "'") { for (const c of k.slice(1)) await P.send("Input.insertText", { text: c }); continue; }
+        const [key, vk, modifiers, cmd] = K[k], x = { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, windowsVirtualKeyCode: vk, modifiers };
+        await P.send("Input.dispatchKeyEvent", { type: k === "enter" ? "keyDown" : "rawKeyDown", ...x, ...(k === "enter" ? { text: "\r" } : {}), ...(cmd ? { commands: [cmd] } : {}) }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...x });
+      }
+      await sleep(30);
+    };
+    const start = async () => { const id = await fresh(P); await P.ev(`document.querySelector('#editor textarea').focus()`); return id; }, away = () => P.ev(`(document.activeElement.blur(), true)`);
+    const now = async (id) => { await sleep(450); return draftOfChat(P, id); }, drawn = () => P.ev(`document.querySelectorAll('#editor .mb > *').length`);
+    let id = await start(); const undo = [];
+    await keys("'one", "enter", "'two", "all", "z"); undo.push(await now(id)); await keys("all", "Z"); undo.push(await now(id));
+    await keys("all", "bs"); undo.push(await now(id)); for (const k of ["z", "z", "z", "z", "Z", "Z", "Z", "Z"]) { await keys(k); undo.push(await now(id)); }
+    ok(JSON.stringify(undo) === JSON.stringify(["one\n\n", "one\n\ntwo", "", "one\n\ntwo", "one\n\n", "one", "", "one", "one\n\n", "one\n\ntwo", ""]), "T16: Ctrl+A keeps what there is to undo and redo, over all paragraphs; what was erased comes back once", undo);
+    id = await start(); await keys("'one", "enter", "'two", "all", "'first", "all", "'second", "z"); const u1 = await now(id); await keys("z"); const u2 = await now(id);
+    await start().then((x) => (id = x)); await keys("'abc", "all", "'xyz", "z"); const u3 = await now(id);
+    ok(u1 === "first" && u2 === "one\n\ntwo" && u3 === "abc", "T16: each replacement of the whole message is a step of its own, of one paragraph too", [u1, u2, u3]);
+    id = await start(); await keys("'one", "enter", "enter", "'two", "enter"); const n1 = [await now(id), await drawn()];
+    await keys("all", "c"); await away(); const n2 = [await now(id), await drawn()];
+    await P.ev(`[...document.querySelectorAll('#editor .mb-block')].at(-1).click()`); await keys("'three"); const n3 = await now(id);
+    ok(n1[0] === "one\n\n\n\ntwo\n\n" && JSON.stringify(n1) === JSON.stringify(n2) && n3 === "one\n\n\n\ntwo\n\nthree", "T16: selected, copied and left: the message is as it was, its empty paragraphs too", [n1, n2, n3]);
+    const lists = [];
+    for (const [first, then] of [["'1. one", "'two"], ["'- one", ""]]) { id = await start(); await keys(first, "enter", ...(then ? [then] : ["enter", "'words"]), "all", "right", "enter", "'three"); lists.push(await now(id)); }
+    ok(JSON.stringify(lists) === JSON.stringify(["1. one\n2. two\n3. three", "- one\nwords\n\nthree"]), "T16: Ctrl+A, then the arrow to its end: Enter goes on as the last paragraph does", lists);
+    id = await start(); await keys("'one", "enter", "'two", "all", "left", "'x"); const l1 = [await now(id), await drawn()];
+    ok(l1[0] === "xone\n\ntwo" && l1[1] === 2, "T16: …or the arrow to its start: the first paragraph is written in", l1);
+    id = await start(); await keys("'one", "enter", "'two"); for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "ф", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+    const cyr = await P.ev(`(() => { const t = document.activeElement; return t.value.slice(t.selectionStart, t.selectionEnd); })()`);
+    ok(cyr === "one\n\ntwo", "T16: with a keyboard of other letters too", cyr);
+    // (a click in the selected message: its own paragraph, nothing moved while the button is down)
+    id = await start(); await keys("'one", "enter", "'two", "all"); const at = await P.ev(`(() => { const r = document.querySelector('#editor textarea').getBoundingClientRect(); return [r.x + 3, r.y + 8]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) { await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 }); await sleep(60); }
+    await keys("'x"); const cl = [await now(id), await drawn()];
+    ok(cl[0] === "xone\n\ntwo" && cl[1] === 2, "T16: …or a click in it", cl);
+    // (typed over with an input method: nothing is moved before it's done)
+    id = await start(); await keys("'one", "enter", "'two", "all"); for (const x of ["に", "日"]) await P.send("Input.imeSetComposition", { text: x, selectionStart: 1, selectionEnd: 1 });
+    await P.send("Input.insertText", { text: "日" }); const im = [await now(id)]; await keys("z"); im.push(await now(id));
+    ok(JSON.stringify(im) === JSON.stringify(["日", "one\n\ntwo"]), "T16: typed over with an input method, and undone", im);
+    // (a file that comes while it's selected: at its end, and what's typed goes over the words that were selected)
+    id = await start(); await keys("'one", "enter", "'two", "all"); await paste(P); await lines(P, id, 1); await keys("'new"); const fi = await now(id); await keys("z"); const fu = await now(id);
+    ok(/^new\n\nImage: `[^`]+`\s*$/.test(fi) && /^one\n\ntwo\n\nImage: `[^`]+`\s*$/.test(fu), "T16: a file added while all is selected: it's after the message, whose words are still selected", [fi, fu]);
+  }
+
+  // (the choice under a paste, made with all selected: it's for the paste, not for the same words before it)
+  {
+    const S = await B.tab(); await S.navigate(`${site}/agents/?speed=20&ui=next&editor=plain`); await sleep(1500);
+    // (its chats are in the storage of every tab here: each by the draft that is new, not the other tab's picture saved late; and how it's shown, put back after)
+    const drafts = () => S.ev(`JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')`), got = [];
+    for (const first of ["x=4\ny=2", "intro"]) {
+      const old = Object.keys(await drafts()), own = async () => Object.entries(await drafts()).find(([k, v]) => !old.includes(k) && !v.includes("Image:"))?.[1];
+      await fresh(S); await S.ev(`document.querySelector('#editor textarea').focus()`);
+      await S.send("Input.insertText", { text: first }); await S.key("Enter"); await paste(S, { text: "x=4\ny=2", files: 0 });
+      await S.until(`!!document.querySelector('.sp-bar:not([hidden]) button[data-choice="code"]')`, 5000);
+      await S.key("a", { modifiers: 2, code: "KeyA", windowsVirtualKeyCode: 65 });
+      await S.ev(`(document.querySelector('.sp-bar button[data-choice="code"]').click(), true)`); await sleep(500);
+      got.push(await own());
+      await S.ev(`(document.querySelector('#editor textarea').dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })), true)`); await sleep(500);
+      got.push(await own());
+    }
+    const F = "```\nx=4\ny=2\n```", X = "x=4\ny=2";
+    ok(JSON.stringify(got) === JSON.stringify([`${X}\n\n${F}`, `${X}\n\n${X}`, `intro\n\n${F}`, `intro\n\n${X}`]), "T16: a paste made a code block with all selected: the paste, not the same words before it; Undo takes that back", got);
+    await S.ev(`(["sb-ui", "sb-agents-editor"].forEach((k) => localStorage.removeItem(k)), true)`);
+    await S.send("Page.close"); await P.send("Page.bringToFront"); await sleep(200);
+  }
+
+  // (against Chrome's own textarea, each in a tab of its own: after every key the same text. Between typing, erasing
+  //  and a paste the caret is put to the end anew: without that Chrome takes some of them back in one step, where the box
+  //  has a step for each, as it does for what's put in once all was erased. And Chrome's Redo of
+  //  what was typed over all of a text of many lines loses it now and then, and at times puts nothing back: the box may have it, as it was. (A letter
+  //  typed over the same letter alone is no step in the box.) Enter is left out: in the box it begins a paragraph)
+  {
+    const js = await (await Bun.build({ entrypoints: [join(here, "../board/blocks.ts")], format: "esm", target: "browser" })).outputs[0].text(), editor = `(() => { ${js.trim().replace(/export\s*\{[^}]*\};?\s*$/, "")}\nwindow.BE = BlockEditor; })()`;
+    const tab = async (mine) => {
+      const T = await B.tab(); await T.send("Page.navigate", { url: `${site}/agents/build.json` }); await sleep(500);
+      if (mine) await T.ev(editor);
+      await T.ev(`(async () => { document.documentElement.innerHTML = "<head></head><body></body>"; ${mine ? `window.ed = new BE("", { render: (s) => "<p>" + s.replace(/[<&]/g, "") + "</p>", keepEmpty: true, selectsAll: true }); document.body.append(ed.el);` : ""} return true; })()`);
+      T.now = () => T.ev(mine ? `[ed.value, ed.fieldOffset + ed.field.selectionStart, ed.fieldOffset + ed.field.selectionEnd]` : `(() => { const t = document.querySelector("textarea"); return [t.value, t.selectionStart, t.selectionEnd]; })()`);
+      T.reset = () => T.ev(mine ? `(ed.value = "", ed.focus(), true)` : `(document.body.innerHTML = "<textarea></textarea>", document.querySelector("textarea").focus(), true)`);
+      return T;
+    };
+    const K = { bs: ["Backspace", 8, 0], all: ["a", 65, 2, "selectAll"], undo: ["z", 90, 2, "undo"], redo: ["z", 90, 10, "redo"], del: ["Delete", 46, 0], right: ["ArrowRight", 39, 0] };
+    const hit = async (T, k) => {
+      if (k[0] === "=") return T.ev(`(() => { const d = new DataTransfer(), s = ${JSON.stringify(k.slice(1))}; d.setData("text/plain", s); if (document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }))) document.execCommand("insertText", false, s); return true; })()`);
+      const [key, vk, modifiers, cmd] = K[k] ?? [k, k.toUpperCase().charCodeAt(0), 0], x = { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, windowsVirtualKeyCode: vk, modifiers };
+      await T.send("Input.dispatchKeyEvent", { type: K[k] ? "rawKeyDown" : "keyDown", ...x, ...(K[k] ? {} : { text: k }), ...(cmd ? { commands: [cmd] } : {}) }); await T.send("Input.dispatchKeyEvent", { type: "keyUp", ...x });
+    };
+    const E = await tab(true), N = await tab(false), t0 = Date.now();
+    let seed = Number(process.env.SEED) || 11, done = 0, odd = 0, wrong = null;
+    const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    while (Date.now() - t0 < (Number(process.env.RANDOM_MS) || 12000) && !wrong) {
+      await Promise.all([E.reset(), N.reset()]);
+      const said = [], was = new Set(); let gone = false, lost = false, before = "";
+      const go = async (k) => {
+        await Promise.all([hit(E, k), hit(N, k)]); said.push(k); done++;
+        const [m, c] = await Promise.all([E.now(), N.now()]);
+        if (m[0] !== c[0]) { if (k === "redo" && (c[0] === "" || c[0] === before) && was.has(m[0])) { lost = true; odd++; } else wrong = { said, box: m, chrome: c }; }
+        was.add(m[0]); before = c[0];
+      };
+      for (let i = 0; i < 14 && !wrong && !lost; i++) {
+        const [text] = await N.now(), r = gone ? 80 : rnd(100), some = Array.from({ length: 1 + rnd(3) }, () => "abcde"[rnd(5)]), last = /[^\n]*$/.exec(text)[0].length;
+        const l = r < 25 && text ? ["all", "right", ...some] : r < 40 && last ? ["all", "right", ...some.slice(0, last).map(() => "bs")] : r < 55 && text && text !== some[0] ? ["all", ...some] : r < 62 && text ? ["all", ["bs", "del"][rnd(2)]]
+          : r < 75 ? ["all", "right", ["=pq", "=one\n\ntwo", "=- x\n- y\n\nz", "=1. f\n\n\nend"][rnd(4)]] : Array(1 + rnd(3)).fill(r < 90 ? "undo" : "redo");
+        for (const k of l) if (!wrong && !lost) await go(k);
+        gone = /^(bs|del)$/.test(l.at(-1)) && !(await N.now())[0];
+      }
+    }
+    ok(!wrong && done > 100 && odd < done / 50, `T16: random keys, ${done} of them: the text is a plain textarea's after each (${odd} times Chrome's Redo lost it)`, wrong);
+    for (const T of [E, N]) await T.send("Page.close");
+    await P.send("Page.bringToFront"); await sleep(200);
+  }
+
   // (one step for each paste, one for what's typed after it; a long one at once)
   const box15 = () => P.ev(`document.querySelector('#editor textarea')?.value`), id15b = await fresh(P);
   await P.ev(`document.querySelector('#editor textarea').focus()`);
