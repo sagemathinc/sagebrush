@@ -27,8 +27,8 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .eval import Callback, LazyArg, NotSupported, RError, Shortened
-from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
+from .eval import Callback, EnvFrame, LazyArg, NotSupported, RError, Shortened
+from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -281,9 +281,7 @@ def _dbl_op(op, a, b):
         return _dbl_mod(a, b)
     if op == "%/%":
         # (R 4.5.3: NaN in, NaN out; a zero divisor or an infinite dividend gives a signed Inf, NaN when both are
-        # zero or both infinite; an infinite divisor gives 0, or -1 for opposite signs; else the floor of
-        # (a - a %% b) / b, taken in 80-bit extended precision and rounded to double, so 1 %/% 0.1 is 9, as 1 %% 0.1
-        # is 0.1 short of 1, and 10.2 %/% 2.8 is 3; Inf when a/b overflows)
+        # zero or both infinite; an infinite divisor gives 0, or -1 for opposite signs)
         if a != a or b != b:
             return math.nan
         if b == 0 or math.isinf(a):
@@ -292,121 +290,43 @@ def _dbl_op(op, a, b):
             return math.copysign(math.inf, a) * math.copysign(1.0, b)
         if math.isinf(b):
             return 0.0 if a == 0 or (a > 0) == (b > 0) else -1.0
-        if math.isinf(a / b):
-            return a / b
         return _dbl_intdiv(a, b)
     raise NotSupported("operator %s" % op)
 
 
 def _dbl_mod(a, b):
-    """R's %% of two doubles (R 4.5.3 on x86-64): NaN for a NaN, an infinite dividend or a zero divisor; by an infinite
-    divisor, the dividend when its sign is the divisor's (a zero keeping its own sign), else the divisor; NaN when a/b
-    overflows. A divisor beyond 2^63 in size and larger than the dividend gives the dividend, or the dividend plus the
-    divisor when the signs differ (so 1.1 %% -1e300 is -1e300; a zero dividend keeps its sign there, (-0) %% 1e300 being -0, any other zero
-    result being +0). Otherwise, with q = floor(a/b) in double, t = a - q*b and then t - floor(t/b)*b, each step in
-    80-bit extended precision (so 1 %% 0.1 is 0.1 short of 1 and 1e-300 %% -1 is 0), a zero result being +0."""
+    """x %% y of two doubles: x - y * floor(x / y) (?Arithmetic), exact and rounded once, a zero being +0.  R 4.5.3's last
+    digits can be others (design/rill.md section 14).  NaN for a NaN, an infinite x or y = 0; by an infinite y, x when
+    its sign is y's or it is 0, else y (R 4.5.3)."""
     if a != a or b != b or b == 0 or math.isinf(a):
         return math.nan
     if math.isinf(b):
         return a if a == 0 or (a > 0) == (b > 0) else b
-    if math.isinf(a / b):
-        return math.nan
-    if abs(b) > _TWO63 and abs(a) < abs(b):
-        r = math.fmod(a, b)
-        if r != 0 and (r < 0) != (b < 0):
-            r = _x_double(_x_add(_x_of(r), _x_of(b)))
-        return r if r != 0 or a == 0 else 0.0
-    if _exact_ints(a, b):
-        return float(int(a) % int(b))
-    nb, eb = _x_of(b)
-    t = _x_add(_x_of(a), _x_round(-math.floor(a / b) * nb, eb))
-    j = _x_floor(_x_div(t, (nb, eb)))
-    r = _x_double(_x_add(t, _x_round(-j * nb, eb)))
-    return r if r != 0 else 0.0
+    # (C's fmod is exact: x less a whole number of y's, with x's sign and smaller than y (ISO C17, 7.12.10.1, F.10.7.1);
+    # one more y, where the signs differ, is the only step that rounds)
+    r = math.fmod(a, b)
+    if r == 0:
+        return 0.0
+    return r if (r < 0) == (b < 0) else r + b
 
 
 def _dbl_intdiv(a, b):
-    """R's %/% of finite doubles with a finite quotient (R 4.5.3 on x86-64), with q = a/b in double: floor(q) when |q|
-    passes 2^63; the floor of the 80-bit quotient when |q| < 1 (so -1e-300 %/% 1e300 is -1, though q is -0 in double);
-    otherwise floor(q) plus the floor of t/b, where t = a - floor(q)*b, each step in 80-bit extended precision, as %%
-    corrects its remainder (so 1 %/% 0.1 is 9, 1 being just under ten 0.1s, and 10.2 %/% 2.8 is 3)."""
-    if _exact_ints(a, b):
-        return float(int(a) // int(b))
-    if abs(a / b) > _TWO63:
-        return float(math.floor(a / b))
-    nb, eb = _x_of(b)
-    if abs(a / b) < 1:
-        return float(_x_floor(_x_div(_x_of(a), (nb, eb))))
-    fq = math.floor(a / b)
-    t = _x_add(_x_of(a), _x_round(-fq * nb, eb))
-    return float(fq + _x_floor(_x_div(t, (nb, eb))))
+    """x %/% y of two finite doubles, y nonzero: floor(x / y) (?Arithmetic) of the exact quotient, rounded once."""
+    q = a / b
+    if math.isinf(q):
+        return q
+    f = math.floor(q)
+    if f != q:
+        # (the exact quotient lies between the same two whole numbers: these are doubles, and rounding keeps order)
+        return float(f)
+    if math.fmod(a, b) == 0:
+        return q + 0.0  # (the quotient is whole; never -0)
+    # (rounded to a whole number that it isn't: 1 %/% 0.1 is 9, 0.1 being a little more than a tenth)
+    (n1, d1), (n2, d2) = a.as_integer_ratio(), b.as_integer_ratio()
+    return float(n1 * d2 // (n2 * d1))
 
 
 _TWO63 = 2.0 ** 63
-_TWO53 = 2.0 ** 53
-
-
-def _exact_ints(a, b):
-    """Whole-number operands exact in a double: the extended-precision steps of %% and %/% are then exact too."""
-    return a == int(a) and b == int(b) and abs(a) <= _TWO53 and abs(b) <= _TWO53
-
-
-# x86's 80-bit extended precision, as R's %% and %/% use it: a value is (n, e) for n * 2^e, n an integer of at most 64
-# bits after each rounding (ties to even); every value these form from doubles is in its exponent range.
-
-def _x_of(x):
-    """A double as (n, e), exactly."""
-    m, e = math.frexp(x)
-    return int(m * 9007199254740992.0), e - 53
-
-
-def _x_round(n, e, sticky=False):
-    """n * 2^e rounded to a 64-bit significand; sticky says a nonzero part below n was already dropped."""
-    neg = n < 0
-    if neg:
-        n = -n
-    sh = n.bit_length() - 64
-    if sh > 0:
-        q = n >> sh
-        rem, half = n - (q << sh), 1 << (sh - 1)
-        if rem > half or (rem == half and (sticky or q & 1)):
-            q += 1
-        n, e = q, e + sh
-    return (-n if neg else n), e
-
-
-def _x_add(x, y):
-    """x + y, rounded."""
-    (n1, e1), (n2, e2) = x, y
-    if e1 < e2:
-        return _x_round(n1 + (n2 << (e2 - e1)), e1)
-    return _x_round((n1 << (e1 - e2)) + n2, e2)
-
-
-def _x_div(x, y):
-    """x / y, rounded (y nonzero)."""
-    (n1, e1), (n2, e2) = x, y
-    num, den = abs(n1), abs(n2)
-    s = max(0, 66 + den.bit_length() - num.bit_length())
-    q, rem = divmod(num << s, den)
-    if (n1 < 0) != (n2 < 0):
-        q = -q
-    return _x_round(q, e1 - e2 - s, rem != 0)
-
-
-def _x_floor(x):
-    """The floor of x, an integer."""
-    n, e = x
-    return n << e if e >= 0 else n >> -e
-
-
-def _x_double(x):
-    """x rounded to the nearest double (Python's integer division rounds correctly, subnormals too); Inf past the top."""
-    n, e = x
-    try:
-        return float(n << e) if e >= 0 else n / (1 << -e)
-    except OverflowError:
-        return math.inf if n > 0 else -math.inf
 
 
 def _factor_kind(v):
@@ -581,11 +501,12 @@ def arith(sess, call, args):
                     if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
                         lost += 1
                     elif op == "^" and a == -math.inf and 2 * _TWO63 < b < math.inf:
-                        # (-Inf to a power past 2^64: R decides its sign by y %% 2, with that warning)
+                        # (-Inf to a power past 2^64 gives that warning too, as the power %% 2 does: (-Inf)^2^64 comes
+                        # without it and (-Inf)^(2^64 + 4096) with it, rill-tests/arith/test_10.R)
                         lost += 1
             for _ in range(lost):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
-                # this warning)
+                # this warning, 2^63 %% 1 comes without it and (2^63 + 2048) %% 1 with it, rill-tests/arith/test_10.R)
                 sess.warn("probable complete loss of accuracy in modulus")
         return RVector(rtype, out, _recycled_attrs(recycle1, n, x, y, rtype, call))
 
@@ -822,6 +743,8 @@ def colon(sess, call, args):
     n = int(count)
     step = 1 if b >= a else -1
     last = a + step * (n - 1)
+    # (integer where from is whole and the values fit an integer, else double, ?Colon; the i-th element is from + step *
+    # i in one operation, not a running sum: 0.1:5 at 17 digits, rill-tests/arith/test_10.R)
     as_int = a == int(a) and -INT_MAX <= a <= INT_MAX and -INT_MAX <= last <= INT_MAX
     rtype = "integer" if as_int else "double"
     with mem.reserve(n, rtype):
@@ -998,6 +921,8 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
+    if any(name == "x" and has_class(a, "proc_time") for name, a in args):
+        args = [(name, a) for name, a in args if name == "x"]  # (its method reads no other)
     if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
         from .noquote import print_args
         args = print_args(call, args)
@@ -1138,24 +1063,45 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, right=None, quote=None):
-    """Print v, by the user's own print method for its class, if there is one."""
-    steps = _print(sess, v, digits, width, quote=quote, right=right)
+def print_value(sess, v, digits=None, width=None, right=None, quote=None, inside=False):
+    """Print v, by the user's own print method for its class, if there is one.  inside: as an element of a list given to
+    print(), where a method of R's own comes first."""
+    steps = _print(sess, v, digits, width, quote=quote, right=right, inside=inside)
     if steps is not None:
         from .printing import run
         run(sess, steps)
 
 
-def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None, na=None):
+def iter_once(method):
+    """The steps that enter method (printing.run)."""
+    yield method
+
+
+def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None, na=None,
+           inside=None):
     """Print v as print.default() does; or, unless it prints as Rill's own values do, printing.py's generator that
-    does.  args: print()'s own, None for a value whose print method is looked for."""
+    does.  args: print()'s own, None for a value whose print method is looked for.  inside: whether a list's elements
+    are printed by R's own methods before the program's, as with print()."""
     from .eval import is_language
+    inside = args is not None if inside is None else inside
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
     if sess.s3_methods:
         from .dispatch import print_method
         if print_method(sess, v):
             return
     attrs = getattr(v, "attrs", None)
+    if (attrs and "class" in attrs or isinstance(v, RClosure)) and (
+            sess.has_shown("print") or sess.has_shown("format")):
+        from .s3 import print_method, refuse_basic
+        method = print_method(sess, v, inside=inside) if args is None and not user_marked(v) else None
+        if method is not None:
+            return iter_once(method)
+        refuse_basic(sess, "print", v)
+    if isinstance(v, RBuiltin) and args is None and sess.has_shown("print"):
+        from .s3 import print_method
+        method = print_method(sess, v, inside=inside)
+        if method is not None:
+            return iter_once(method)
     if attrs and "row.vars" in attrs and isinstance(v, RVector):
         from .ftables import print_ftable
         print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
@@ -1163,7 +1109,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     if attrs and not attrs.keys() <= PLAIN_ATTRS and ("class" not in attrs or user_marked(v)):
         from .printing import steps
-        found = steps(sess, v, digits, width, max_print, args)
+        found = steps(sess, v, digits, width, max_print, args, inside)
         if found is not None:
             return found
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
@@ -1183,6 +1129,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_environment(sess, v)
         return
     if isinstance(v, RClosure):
+        if v.enclosing is BASE_CODE:
+            raise NotSupported("printing one of R's own functions")
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
         fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
@@ -1195,9 +1143,6 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
     limit = sess.options["max.print"] if max_print is None else max_print
-    if has_class(v, "summaryDefault"):
-        from .dispatch import refuse_own_method
-        refuse_own_method(sess, "print", ["summaryDefault"])
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
         from .dates import print_time
         print_time(sess, v, opts, limit, digits, quote is not False)
@@ -1214,8 +1159,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     if _is_table_class(v):
         from .dispatch import refuse_own_method
         # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
-        for g in ("print", "dim", "is.na", "is.numeric"):
-            refuse_own_method(sess, g, v.attrs["class"].data, g != "print")
+        for g in ("dim", "is.na", "is.numeric"):
+            refuse_own_method(sess, g, v.attrs["class"].data, True)
         if v.type == "character":
             from .stats import print_table
         else:
@@ -1265,11 +1210,12 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and v.attrs["class"].data == ["summary.table"]:
         raise NotSupported("printing the summary() of a table")
     if isinstance(v, RList):
-        if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right)) is not None:
+        if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right),
+                       inside) is not None:
             if right or max_print is not None:
                 raise NotSupported("print() of a list holding this value with these arguments")
             from .printing import list_steps
-            return list_steps(sess, v, opts, digits, width, args)
+            return list_steps(sess, v, opts, digits, width, args, inside)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1453,15 +1399,22 @@ def _own_print(e):
     return bool(getattr(e, "attrs", None)) and "class" in e.attrs or is_language(e)
 
 
-def _print_element(sess, e, given):
+def _print_element(sess, e, given, inside):
     """Print e, a list's element with a class or code, as print() does with the arguments the list's print was given."""
     digits, width, max_print, quote, right = given
     if max_print is not None or right is not None or quote is not None and not (quote and frames.is_df(e)):
         raise NotSupported("print() of a list holding this value with these arguments")
-    print_value(sess, e, digits, width, quote=quote)
+    print_value(sess, e, digits, width, quote=quote, inside=inside)
 
 
-def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
+def _has_method(sess, v, inside=False):
+    """Whether the program has a print method that prints v, a value with a class of R's, at the prompt or, with inside,
+    as an element of a list given to print()."""
+    from .s3 import print_method
+    return print_method(sess, v, inside=inside) is not None
+
+
+def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5, inside=False):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
@@ -1478,6 +1431,7 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         write('attr(,"class")\n[1] "histogram"\n')
         return
     strings = extra = tag_chars = 0
+    own = sess.has_shown("print")
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
     while stack:
         x, prefix = stack.pop()
@@ -1486,12 +1440,13 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         for i, e in enumerate(itertools.islice(x.data, _shown_elements(x, limit))):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if getattr(e, "attrs", None) and user_marked(e):
+            if getattr(e, "attrs", None) and (user_marked(e) or own and "class" in e.attrs and
+                                                 _has_method(sess, e, inside)):
                 return e
             if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
                 sess.write_out = _nowhere
                 try:
-                    _print_element(sess, e, given)
+                    _print_element(sess, e, given, inside)
                 finally:
                     sess.write_out = write
             elif isinstance(e, RList):
@@ -1513,7 +1468,7 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(sess, v, opts, limit, right, given)
+        _write_list(sess, v, opts, limit, right, given, inside)
 
 
 def _nowhere(text):
@@ -1569,7 +1524,7 @@ def _list_tag(nm, i):
     return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
-def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
+def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5, inside=False):
     write = sess.write_out
     levels = [(v, "", 0)]
     while levels:
@@ -1587,7 +1542,7 @@ def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         write(tag + "\n")
         e = x.data[i]
         if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
-            _print_element(sess, e, given)
+            _print_element(sess, e, given, inside)
             write("\n")
             continue
         if isinstance(e, RList) and e.data:
@@ -1596,7 +1551,7 @@ def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
         elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
-            _print(sess, e, opts.digits, max_print=limit)
+            _print(sess, e, opts.digits, max_print=limit, inside=inside)
         elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
             # (each element cut at max.print on its own, R 4.5.3)
             _print_prefix(sess, e, opts, limit, right)
@@ -1982,6 +1937,12 @@ def _lazy(module, name):
             from .combn import ENTRIES
         elif module == "everyday":
             from .everyday import ENTRIES
+        elif module == "arrayfns":
+            from .arrayfns import ENTRIES
+        elif module == "timing":
+            from .timing import ENTRIES
+        elif module == "moretext":
+            from .moretext import ENTRIES
         elif module == "writetab":
             from .writetab import ENTRIES
         elif module == "runs":
@@ -2143,6 +2104,23 @@ combn_ = _lazy("combn", "combn")
 make_names_ = _lazy("everyday", "make.names")
 file_path_ = _lazy("everyday", "file.path")
 modify_list_ = _lazy("everyday", "modifyList")
+# (arrayfns.py and timing.py, loaded at the first call)
+array_ind_ = _lazy("arrayfns", "arrayInd")
+kronecker_ = _lazy("arrayfns", "kronecker")
+kronecker_op_ = _lazy("arrayfns", "%x%")
+embed_ = _lazy("arrayfns", "embed")
+max_col_ = _lazy("arrayfns", "max.col")
+rapply_ = _lazy("arrayfns", "rapply")
+proc_time_ = _lazy("timing", "proc.time")
+system_time_ = _lazy("timing", "system.time")
+sys_sleep_ = _lazy("timing", "Sys.sleep")
+# (moretext.py, loaded at the first call)
+casefold_ = _lazy("moretext", "casefold")
+strtrim_ = _lazy("moretext", "strtrim")
+make_unique_ = _lazy("moretext", "make.unique")
+utf8_to_int_ = _lazy("moretext", "utf8ToInt")
+int_to_utf8_ = _lazy("moretext", "intToUtf8")
+capture_output_ = _lazy("moretext", "capture.output")
 # (writetab.py, loaded at the first call)
 write_table_ = _lazy("writetab", "write.table")
 write_csv_ = _lazy("writetab", "write.csv")
@@ -2685,6 +2663,21 @@ FORMALS = {
     "combn": Closure("x", "m", "FUN", "simplify", DOTS),
     "make.names": Closure("names", "unique", "allow_"),
     "modifyList": Closure("x", "val", "keep.null"),
+    "arrayInd": Closure("ind", ".dim", ".dimnames", "useNames"),
+    "kronecker": Closure("X", "Y", "FUN", "make.dimnames", DOTS),
+    "%x%": Closure("X", "Y"),
+    "embed": Closure("x", "dimension"),
+    "max.col": Closure("m", "ties.method"),
+    "rapply": Closure("object", "f", "classes", "deflt", "how", DOTS),
+    "proc.time": Primitive(),
+    "system.time": Closure("expr", "gcFirst"),
+    "Sys.sleep": Closure("time", required=("time",)),
+    "casefold": Closure("x", "upper"),
+    "strtrim": Closure("x", "width", required=("x", "width")),
+    "make.unique": Closure("names", "sep", required=("names",)),
+    "utf8ToInt": Closure("x", required=("x",)),
+    "intToUtf8": Closure("x", "multiple", "allow_surrogate_pairs", required=("x",)),
+    "capture.output": Closure(DOTS, "file", "append", "type", "split"),
     "noquote": Closure("obj", "right"),
     "union": Closure("x", "y"),
     "setdiff": Closure("x", "y"),
@@ -3074,6 +3067,21 @@ BUILTINS["combn"] = combn_
 BUILTINS["make.names"] = make_names_
 BUILTINS["file.path"] = file_path_
 BUILTINS["modifyList"] = modify_list_
+BUILTINS["arrayInd"] = array_ind_
+BUILTINS["kronecker"] = kronecker_
+BUILTINS["%x%"] = kronecker_op_
+BUILTINS["embed"] = embed_
+BUILTINS["max.col"] = max_col_
+BUILTINS["rapply"] = rapply_
+BUILTINS["proc.time"] = proc_time_
+BUILTINS["system.time"] = system_time_
+BUILTINS["Sys.sleep"] = sys_sleep_
+BUILTINS["casefold"] = casefold_
+BUILTINS["strtrim"] = strtrim_
+BUILTINS["make.unique"] = make_unique_
+BUILTINS["utf8ToInt"] = utf8_to_int_
+BUILTINS["intToUtf8"] = int_to_utf8_
+BUILTINS["capture.output"] = capture_output_
 BUILTINS["rle"] = rle_
 BUILTINS["write.table"] = write_table_
 BUILTINS["write.csv"] = write_csv_
@@ -3679,6 +3687,12 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
+# force(x) is the function of x whose value is x (?force): a function written in R, not a builtin, so a call of it is
+# called, matched, forced and named as any other (R 4.5.3, rill-tests/closures/test_7802.R).  Its environment is base's:
+# one that binds nothing here and that Rill doesn't show, so printing force is refused, as R prints more than its code.
+BASE_CODE = EnvFrame(None, None)
+FORCE = RClosure(Lang(sym("function"), [(None, Formals([("x", MISSING)])), (None, sym("x"))]), Closure("x"), BASE_CODE)
+VALUES["force"] = FORCE
 VALUES["LETTERS"] = LETTERS
 VALUES["month.name"] = MONTH_NAME
 VALUES["month.abb"] = MONTH_ABB

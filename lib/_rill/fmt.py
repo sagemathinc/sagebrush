@@ -156,13 +156,9 @@ def format_real1(x, layout):
     if s is not None:
         return s
     kind, d = layout
-    if kind == "f":
-        r = "%.*f" % (d, x)
-        if r.startswith("-") and float(r) == 0:
-            r = r[1:]
-        return r
-    # (a zero is printed without a sign, negative zero too: R prints 0e+00)
-    return "%.*e" % (d, 0.0 if x == 0 else x)
+    # (a zero is printed without a sign, negative zero too: rill-tests/print/test_1.R cplx-vec, print/test_78.R
+    # negative-zero-fixed and -scientific)
+    return ("%.*f" if kind == "f" else "%.*e") % (d, 0.0 if x == 0 else x)
 
 
 def format_real(vals, digits=None, scipen=None):

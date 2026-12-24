@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "cor-proportional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n   x      \nx  1 -1  1\n  -1  1 -1\n   1 -1  1\n[1] 1\n[1] -1\n[1] TRUE\n"
+  },
+  {
+   "id": "cor-cov-var-sd-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.571429\n[1] 2.13809\n[1] 4.428571\n[1] 0.8455943\n[1] 0.8455943\n[1] 36.3241\n[1] 68.56287\n[1] -5.116685\n[1] -0.886422\n[1] -0.7278321\n"
+  },
+  {
+   "id": "cor-constant-and-infinite",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(0.1, 0.1, 0.1), x) : the standard deviation is zero\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n[1] NaN\n    x    \nx   1 NaN\n  NaN   1\n[1] NA\n"
+  },
+  {
+   "id": "cor-constant-pairwise",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(0.1, 0.1, 0.1), 1:3, use = \"pairwise\") :\n  the standard deviation is zero\n",
+   "stdout": "[1] NA\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "cor-matrix-no-rows-one-row",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n   a  b\na NA NA\nb NA NA\n"
+  },
+  {
+   "id": "cor-largest-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] 8.988466e+307\n[1] 0.8660254\n"
+  },
+  {
+   "id": "cor-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE FALSE FALSE  TRUE\n[13] FALSE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE FALSE  TRUE  TRUE  TRUE\n[25]  TRUE  TRUE  TRUE  TRUE  TRUE FALSE FALSE FALSE FALSE  TRUE  TRUE  TRUE\n[37] FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "cor-large-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.70710678118654746\" \"0.86602535216530674\" \"2\"                  \n[4] \"1.3333334922790527\"  \"2\"                   \"1.4142135623730951\" \n"
+  },
+  {
+   "id": "cor-tiny-and-huge",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(cbind(x, y)) : the standard deviation is zero\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] 0.3273268\n[1] 0\n[1] Inf\n   x  y\nx  1 NA\ny NA  1\n[1] 0\n"
+  },
+  {
+   "id": "cor-largest-and-least-together",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.09759001\n[1] NaN\n[1] 8.333333e+306\n[1] Inf\n[1] Inf\n  x y\nx 1 0\ny 0 1\n"
+  },
+  {
+   "id": "sd-root-of-var",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\nSepal.Length  Sepal.Width Petal.Length  Petal.Width \n   0.8280661    0.4358663    1.7652982    0.7622377 \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}

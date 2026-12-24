@@ -353,6 +353,12 @@ def _identical(x, y):
             raise NotSupported("identical() of this kind of value")
         if x is y and not isinstance(x, REnv):
             continue
+        if isinstance(x, RClosure) and isinstance(y, RBuiltin) or isinstance(x, RBuiltin) and isinstance(y, RClosure):
+            from .base import BASE_CODE, FORCE
+            f, b = (x, y) if isinstance(x, RClosure) else (y, x)
+            if b.name == "identity" and f.enclosing is BASE_CODE and f.definition is FORCE.definition:
+                # (R 4.5.3: identical(force, identity) is TRUE)
+                continue
         if x is NULL or y is NULL:
             return False
         if isinstance(x, REnv) or isinstance(y, REnv):

@@ -21,8 +21,8 @@ from .onneed import needed, on_need, value
 from .values import NULL, PLAIN_ATTRS, RList, RVector, chr_, cplx_parts
 
 KEEPS = frozenset(("[", "c", "rev", "sort", "head", "tail", "t", "unlist", "names<-", "dim<-", "dimnames<-", "[<-",
-                   "[[<-", "toupper", "tolower", "trimws", "substr", "substring", "sub", "gsub"))
-STRINGS_ONLY = frozenset(("toupper", "tolower", "trimws", "substr", "substring", "sub", "gsub"))
+                   "[[<-", "toupper", "tolower", "casefold", "strtrim", "trimws", "substr", "substring", "sub", "gsub"))
+STRINGS_ONLY = frozenset(("toupper", "tolower", "casefold", "strtrim", "trimws", "substr", "substring", "sub", "gsub"))
 PLAIN = frozenset((
     "[[", "==", "!=", "<", ">", "<=", ">=", "%in%", "match", "is.na", "nchar", "as.character", "as.vector", "as.numeric",
     "as.integer", "as.logical", "paste", "paste0", "order", "duplicated", "unique", "rep", "sum", "max", "min", "any",

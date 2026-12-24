@@ -142,7 +142,8 @@ def unique_bytes(count, longest):
 
 
 def make_unique(names, sep="."):
-    """make.unique: a repeated name gets .1, .2, ... in order (?make.unique; rbind()'s row names have no dot)."""
+    """make.unique: a repeated name gets .1, .2, ... in order (?make.unique; rbind()'s row names have no dot); None, an
+    NA, is a name of its own that is written NA."""
     seen = {}
     taken = set(names)
     out = []
@@ -154,7 +155,7 @@ def make_unique(names, sep="."):
         k = seen[s]
         while True:
             k += 1
-            cand = "%s%s%d" % (s, sep, k)
+            cand = "%s%s%d" % ("NA" if s is None else s, sep, k)
             if cand not in taken:
                 break
         seen[s] = k
