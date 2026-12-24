@@ -359,8 +359,7 @@ def _args(sess, call, a, dot=False):
         if ec not in (0, 1, 2):
             raise RError("'eps.correct' must be 0, 1, or 2", call)
         if not dot and len(a["eps.correct"].data) > 1:
-            # (.pretty() reads its first element; in pretty.default(), checked first as there, more than one is an
-            # error of R's own `!eps.correct && n`: refused)
+            # (.pretty() goes by the first element)
             raise NotSupported("pretty(eps.correct =) of more than one value")
     return n, min_n, reals["shrink.sml"], reals["high.u.bias"], reals["u5.bias"], ec, reals["f.min"]
 
