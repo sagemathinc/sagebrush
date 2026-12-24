@@ -1333,6 +1333,7 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["Maximum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
     ["Min({a, F9!1});", "ordering of polynomials and matrices is not supported yet"],
     ["Minimum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Sort([<2, a>, <1, a>, <2, F9!1>]);", "ordering of polynomials and matrices is not supported yet"],
     ["x/(x+1);", "dividing polynomials over a finite field (rational functions) is not supported yet"],
     ["x + z;", "arithmetic of a polynomial over a finite field and a RngUPolElt is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],

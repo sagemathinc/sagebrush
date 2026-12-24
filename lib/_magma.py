@@ -12751,10 +12751,34 @@ def _has_unordered(x):
     return isinstance(x, (list, tuple)) and any(_has_unordered(y) for y in x)
 
 
+def _unordered_meet(items):
+    """Whether to order the items, two of them or more, two elements without
+    an order have to be compared: rows are at the first place where they
+    differ, so not for [] and [x]."""
+    if not all(isinstance(x, (list, tuple)) for x in items):
+        return any(_has_unordered(x) for x in items)
+
+    def key(x):
+        return tuple(map(key, x)) if isinstance(x, (list, tuple)) else x
+    groups, k = [[list(x) for x in items]], 0
+    while groups:
+        longer = []
+        for g in groups:
+            parts = {}  # (the rows with each of the entries at place k)
+            for r in g:
+                if len(r) > k:
+                    parts.setdefault(key(r[k]), []).append(r)
+            if len(parts) > 1 and _unordered_meet([p[0][k] for p in parts.values()]):
+                return True
+            longer += [p for p in parts.values() if len(p) > 1]
+        groups, k = longer, k + 1
+    return False
+
+
 def _require_order(items, name):
     """Refuse to sort elements of extension fields, as lt does: Python's
     order of them is the one of Sage's fields."""
-    if len(items) > 1 and any(_has_unordered(x) for x in items):
+    if len(items) > 1 and any(_has_unordered(x) for x in items) and _unordered_meet(items):
         raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % name)
 
 

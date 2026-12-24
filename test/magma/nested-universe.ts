@@ -193,6 +193,14 @@ test("an emptied row counts for the field that a set's rows, or two sets', meet 
   ]);
 });
 
+test("rows over an extension field are sorted where no two of its elements are compared", () => {
+  rows([
+    ["F<a> := GF(9); #Sort([[a],[F|]])[1]; Sort([<2,a>,<1,F!1>,<3,a>]);", "0 [ <1, 1>, <2, a>, <3, a> ]"],
+    ["F<a> := GF(9); Sort([[a,a],[a]]); Max([[a,a],[a]]);", "[ [ a ], [ a, a ] ] [ a, a ] 1"],
+    ["F<a> := GF(9); Sort([[[a],[F|]],[[a]]]);", "[ [ [ a ] ], [ [ a ], [] ] ]"],
+  ]);
+});
+
 test("an emptied set of sequences in a set operation: over the one universe of both sets' rows", () => {
   rows([
     ["S := {[1]}; Exclude(~S,[1]); S join {[2]}; {[2]} join S; S meet {[2]}; {[2]} diff S; {[2]} sdiff S;", "{ [ 2 ] } { [ 2 ] } {} { [ 2 ] } { [ 2 ] }"],
