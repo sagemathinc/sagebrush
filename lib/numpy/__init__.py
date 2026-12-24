@@ -1542,8 +1542,14 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
             if dtype.kind == "O":
                 fill_value = fill_value.item()
         elif t is not float and t is not _builtins.bool and t is not complex and isinstance(fill_value, (int, float, complex)):
-            # (an instance of a subclass: its own array, cast)
-            v = asarray(fill_value)
+            # (an instance of a subclass: its own array, cast; an int an int64 holds and no double does straight into the
+            # dtype)
+            try:
+                v = asarray(fill_value)
+            except NotImplementedError:
+                if dtype.kind not in "fcb":
+                    raise
+                v = _np.array(int.__index__(fill_value), dtype)
             if v.dtype.kind != "O":
                 fill_value = v.item() if dtype.kind == "O" else v
             elif dtype.kind in "biufc":

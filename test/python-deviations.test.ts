@@ -77,6 +77,10 @@ test("a memoryview never pins a bytearray's size: held views and with blocks ali
   assert.equal(run("b = bytearray(b'abcdef')\nwith memoryview(b) as m:\n    del b[2:]\n    try: m[5]\n    except BufferError: print('BufferError')\nb = bytearray(b'ab')\nm = memoryview(b)\nb.extend(b'cd')\nprint(len(m), m[1], bytes(m))"), "BufferError\n2 98 b'ab'");
 });
 
+test("bytes.partition gives back the separator itself, an object with its own __buffer__ too", () => {
+  assert.equal(run("class S:\n    def __buffer__(self, flags): return memoryview(b'ab')\ns = S()\nfor r in (b'xaby'.partition(s), b'xaby'.rpartition(s)):\n    print(r[0], r[1] is s, r[2])"), "b'x' True b'y'\nb'x' True b'y'");
+});
+
 test("a NumPy array never pins its buffer's size: a finished operation leaves it free; an array it shrank under is refused", () => {
   const np = (body: string) => run("import array, numpy as np\n" + body);
   // (as NumPy: the temporary arrays are gone)
@@ -210,6 +214,11 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);
+});
+
+test("re: nothing matches when endpos is before pos, in match too", () => {
+  const p = 'import re; p = re.compile(""); print(p.match("abc", 3, 1), p.search("abc", 3, 1), p.match("abc", 3, 3))';
+  assert.equal(run(p), "None None <re.Match object; span=(3, 3), match=''>"); // CPython 3.14.10: a match at (3, 3), None, the same match
 });
 
 test("scipy.sparse: the dense answer where SciPy loses it", () => {

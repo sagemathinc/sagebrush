@@ -201,7 +201,8 @@ class Big(int):
 
 for v in (Big(2 ** 70), Big(-2 ** 70), Big(2 ** 63), Big(300), Big(-1)):
     for t in ("i1", "u1", "i4", "i8", "f4", "c16", "?", object) + (("u8",) if v != -1 else ()):
-        show(("full of an int subclass", int(v), str(t)), lambda: (np.full(2, v, t).tolist(), np.full((), v, t).tolist()))
+        show(("full of an int subclass", int(v), str(t)), lambda: np.full(2, v, t).tolist())
+        show(("full of one", int(v), str(t)), lambda: np.full((), v, t).tolist())
         show(("full, empty", int(v), str(t)), lambda: np.full((0, 2), v, t).shape)
         show(("full_like", int(v), str(t)), lambda: np.full_like([1, 2], v, dtype=t).tolist())
 
@@ -225,3 +226,28 @@ for e in (RecursionError, MemoryError, ValueError, KeyError):
     if e in (RecursionError, MemoryError):
         show(("len as an operand", e.__name__), lambda: np.arange(2) + [1, Endless(e)])
     show(("len as an item", e.__name__), lambda: np.zeros(2, object).__setitem__(slice(None), [1, Endless(e)]))
+
+for t in ("f4", "f8", "c16", "?"):
+    for v in (Big(2 ** 53 + 1), Big(-2 ** 62 - 5), Big(2 ** 63 - 1)):
+        show(("full past 2**53", int(v), t), lambda: (np.full(2, v, t).tolist(), np.full_like([1, 2], v, dtype=t).tolist()))
+
+
+class Objects:
+    def __init__(self, *items):
+        self.items = items
+
+    def __array__(self, dtype=None, copy=None):
+        tick()
+        return np.array(self.items, object)
+
+
+for t in ("i8", "u8"):
+    show(("objects from __array__", t), lambda: put(np.zeros(2, t), slice(None), Objects(1, 2)).tolist())
+    show(("one object from __array__", t), lambda: put(np.zeros((2, 2), t), 1, Objects(3, 4)).tolist())
+for t in ("i8", "u8", "i4", "f8"):
+    # (text below the first level, and in arrays)
+    show(("text deeper", t), lambda: put(np.zeros((2, 2), t), slice(None), [[1, 2], [3, "4"]]).tolist())
+    show(("text in arrays", t), lambda: put(np.zeros(2, t), slice(None), [np.array("1"), np.array("2")]).tolist())
+for v in ([[1, [2, 3]], [4, [5, 6]]], [deque([1, 2]), [3, 4]], [Objects(1, 2), [3, 4]], [[1, 2], 3]):
+    for n in (0, 1, 2, 3):
+        show(("ndmax", n, len(str(v)) if "Objects" not in str(v) else "objects"), lambda: (lambda a: (a.shape, a.dtype))(np.array(v, object, ndmax=n)))

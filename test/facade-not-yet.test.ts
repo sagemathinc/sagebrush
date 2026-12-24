@@ -185,7 +185,7 @@ err.add_note("n")
 for r in (pickle.loads(pickle.dumps(err)), copy.copy(err), copy.deepcopy(err)):
     print(type(r) is builtins.AttributeError, r.args == (str(err),), r.extra, r.__notes__, r.name, sorted(r.__dict__))
 `);
-  const row = "True True 1 ['n'] sagebrush_no_such_name ['__notes__', 'args', 'extra', 'name']";
+  const row = "True True 1 ['n'] sagebrush_no_such_name ['__notes__', 'extra']";
   assert.equal(out, [row, row, row, ""].join("\n"));
 });
 
