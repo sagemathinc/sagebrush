@@ -387,7 +387,7 @@ def _chained(lhs):
     if not isinstance(lhs, Lang) or not _inner_pipe(lhs):
         return lhs
     name, rhs = lhs.args[1]
-    if _parenthesized(rhs):
+    if type(rhs) is _Made:
         return PipedCall(lhs.fn, lhs.args, None)
     shown = _with_dot(rhs)
     if _returns(shown):
@@ -408,8 +408,14 @@ def pipe(sess, call, args):
     rhs = args[1][1].expr
     # (among the data there: x <- 1; with(list(x = 2), x %>% c(., .)) is 2 2)
     data = sess._data() if sess.scopes or sess.data_columns is not None else None
-    if _parenthesized(rhs):
-        return Callback(_applied(sess, call, rhs, _chained(lhs), data), preserve_visibility=True, frame_call=call)
+    # (visible as its call's value is: x %>% print() prints once)
+    if any(_parenthesized(step) for step in _steps(lhs, rhs)):
+        return Callback(_prepared(sess, call, lhs, rhs, data), preserve_visibility=True, frame_call=call)
+    return Callback(_one(_step(sess, lhs, rhs, data)), preserve_visibility=True, frame_call=call)
+
+
+def _step(sess, lhs, rhs, data):
+    """What evaluates the pipe's last call."""
     rhs, lhs = _with_dot(rhs), _chained(lhs)
     if _returns(rhs) and not isinstance(rhs, _Inside):
         # (it leaves the pipe alone, dplyr 1.2.1: h <- function(x) { x %>% return(); 9 } gives 9)
@@ -417,14 +423,11 @@ def pipe(sess, call, args):
             raise NotSupported("%>% return() with an argument of its own")
         rhs = rhs.args[0][1]
     if sess.data_columns is None:
-        step = _InEnvironment(rhs, _dot_frame(sess, lhs, data), False, None)
-    elif isinstance(rhs, Lang) and _outside(sess, rhs):
-        dot = Dot(Piped(lhs), sess.frame, data)
-        step = Lang(_dot_replaced(rhs.fn, dot), [(n, _dot_replaced(a, dot)) for n, a in rhs.args])
-    else:
+        return _InEnvironment(rhs, _dot_frame(sess, lhs, data), False, None)
+    if not isinstance(rhs, Lang) or not _outside(sess, rhs):
         raise NotSupported("%>% in a model formula's variable")
-    # (visible as its call's value is: x %>% print() prints once)
-    return Callback(_one(step), preserve_visibility=True, frame_call=call)
+    dot = Dot(Piped(lhs), sess.frame, data)
+    return Lang(_dot_replaced(rhs.fn, dot), [(n, _dot_replaced(a, dot)) for n, a in rhs.args])
 
 
 def _one(step):
@@ -439,17 +442,41 @@ def _dot_frame(sess, lhs, data):
     return frame
 
 
-def _applied(sess, call, rhs, lhs, data):
-    """x %>% (e): e is evaluated where the pipe is written, before x, and the function it gives called with `.`
-    (dplyr 1.2.1: . <- 10; 5 %>% (function(x) x + .) is 15, and what e assigns stays)."""
-    f = yield rhs
-    if isinstance(f, (Lang, Sym, RExpr)):
+class _Made(Lang):
+    """The call of `.` by the function that a pipe's parentheses gave."""
+    __slots__ = ()
+
+
+def _steps(lhs, rhs):
+    """The right sides of a chain of pipes, the last first."""
+    yield rhs
+    while isinstance(lhs, Lang) and _inner_pipe(lhs):
+        yield lhs.args[1][1]
+        lhs = lhs.args[0][1]
+
+
+def _prepared(sess, call, lhs, rhs, data):
+    """A chain with parentheses on a right side, x %>% (e): each e is evaluated where the pipe is written, the last
+    first, before anything else of the chain, and gives the function to call with `.` (dplyr 1.2.1: . <- 10;
+    5 %>% (function(x) x + .) is 15; k <- 1; 3 %>% ({k <- 5; sum}) %>% (function(x) k + x) is 8)."""
+    steps = []
+    for step in _steps(lhs, rhs):
+        if _parenthesized(step):
+            f = yield step
+            step = _Made(f, [(None, Sym("."))])
+        steps.append(step)
+    made = [step.fn for step in steps if type(step) is _Made]
+    if any(isinstance(f, (Lang, Sym, RExpr)) for f in made):
         raise NotSupported("%>% of a call made in parentheses")
-    if not isinstance(f, (RClosure, RBuiltin)):
+    if not all(isinstance(f, (RClosure, RBuiltin)) for f in made):
         raise RError("attempt to apply non-function", call)
-    if sess.data_columns is not None:
-        raise NotSupported("%>% in a model formula's variable")
-    return (yield _InEnvironment(Lang(f, [(None, Sym("."))]), _dot_frame(sess, lhs, data), False, None))
+    pipes = []
+    while len(pipes) < len(steps) - 1:
+        pipes.append(lhs)
+        lhs = lhs.args[0][1]
+    for e, step in zip(reversed(pipes), reversed(steps[1:])):
+        lhs = Lang(e.fn, [(e.args[0][0], lhs), (e.args[1][0], step)])
+    return (yield _step(sess, lhs, steps[0], data))
 
 
 def _dot_replaced(e, value):

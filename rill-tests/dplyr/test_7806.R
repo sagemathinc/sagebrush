@@ -58,7 +58,10 @@ library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(a=1:2,.x=3:4); mutate(d, across(a, function(.) .x %>% {sum(.)}))$a
 #-- dot-function-column-x-b
 library(dplyr, warn.conflicts = FALSE)
-d <- data.frame(a=1:2,.x=3:4); nrow(filter(d, if_any(a, function(.) .x %>% {sum(.)} > 5))); nrow(filter(d, if_all(a, function(.) .x %>% {sum(.)} > 5)))
+d <- data.frame(a=1:2,.x=3:4); nrow(filter(d, if_any(a, function(.) .x %>% {sum(.)} > 5)))
+#-- dot-function-column-x-all
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(a=1:2,.x=3:4); nrow(filter(d, if_all(a, function(.) .x %>% {sum(.)} > 5)))
 #-- dot-function-column-x-c
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(a=1:2,b=3:4); mutate(d, across(a, function(.) b %>% {sum(.)}))$a; mutate(d, across(a, ~ .x %>% {sum(.)}))$a; mutate(d, across(a, ~ b %>% {sum(.)}))$a
@@ -188,3 +191,90 @@ mutate(data.frame(a = 1:2, . = 3:4), across(everything(), ~ .x %>% sum(1)))
 #-- base-function-parenthesized
 library(dplyr, warn.conflicts = FALSE)
 4 %>% (sum); 4 %>% (if (TRUE) sum else mean); 4 %>% (list(sum)[[1]])
+#-- lm-with-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; data.frame(x=3:1, y=y) %>% {unname(lm(with(., y~x))$coefficients)}
+#-- model-frame-with-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; data.frame(x=3:1, y=y) %>% {model.frame(with(., y~x))$x}
+#-- xtabs-with-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; data.frame(x=3:1, y=y) %>% {as.vector(xtabs(with(., y~x)))}
+#-- lm-with-formula-other-data
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); 1 %>% {unname(lm(with(d, y~x))$coefficients)}
+#-- lm-with-formula-kept
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); f <- 1 %>% {with(d, y~x)}; unname(lm(f)$coefficients)
+#-- lm-with-formula-piped
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); d %>% with(y~x) %>% {unname(lm(.)$coefficients)}
+#-- aggregate-with-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); d %>% {aggregate(with(., y~x), FUN=sum)$x}
+#-- lm-with-with-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); d %>% {with(., with(list(q=1), y~x))} %>% {unname(lm(.)$coefficients)}
+#-- parentheses-order-1
+library(dplyr, warn.conflicts = FALSE)
+{cat("a\n"); 3} %>% ({cat("b\n"); sum}) %>% ({cat("c\n"); sqrt}) %>% ({cat("d\n"); print})
+#-- parentheses-order-2
+library(dplyr, warn.conflicts = FALSE)
+k <- 1; 3 %>% ({k <- 5; sum}) %>% (function(x) k + x)
+#-- parentheses-order-3
+library(dplyr, warn.conflicts = FALSE)
+{cat("a\n"); 3} %>% {cat("b\n"); . + 1} %>% ({cat("c\n"); sqrt}) %>% {cat("d\n"); .}
+#-- parentheses-order-4
+library(dplyr, warn.conflicts = FALSE)
+{cat("a\n"); 3} %>% ({cat("b\n"); sum}) %>% {cat("d\n"); .}
+#-- parentheses-order-5
+library(dplyr, warn.conflicts = FALSE)
+k <- 1; 3 %>% ({k <- 5; sum}) %>% {k + .}
+#-- parentheses-order-6
+library(dplyr, warn.conflicts = FALSE)
+k <- 1; ({k <- 2; 3} %>% ({k <- 5; sum})) %>% (function(x) k + x); k
+#-- parentheses-order-7
+library(dplyr, warn.conflicts = FALSE)
+{cat("a\n"); 3} %>% sum(1 %>% ({cat("in\n"); sum})) %>% ({cat("c\n"); sqrt})
+#-- parentheses-order-8
+library(dplyr, warn.conflicts = FALSE)
+3 %>% (nofn1) %>% (nofn2)
+#-- parentheses-order-9
+library(dplyr, warn.conflicts = FALSE)
+3 %>% (5) %>% ({cat("x\n"); sum})
+#-- parentheses-order-10
+library(dplyr, warn.conflicts = FALSE)
+f <- function() { 3 %>% ({cat("p\n"); return(8); sum}) %>% ({cat("q\n"); sqrt}); 1 }; f()
+#-- parentheses-order-11
+library(dplyr, warn.conflicts = FALSE)
+3 %>% ({cat("p\n"); sum}) %>% return() %>% sum(1)
+#-- parentheses-order-12
+library(dplyr, warn.conflicts = FALSE)
+3 %>% ({cat("x\n"); sum}) %>% (5)
+#-- parentheses-order-13
+library(dplyr, warn.conflicts = FALSE)
+k <- 0; f <- function() { k <- 1; r <- 3 %>% ({k <- k + 1; sum}) %>% ({k <- k * 10; function(x) x + k}); c(r, k) }; f(); k
+#-- parentheses-order-14
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(a = 1:3); mutate(d, b = a %>% (rev) %>% (cumsum)); with(d, a %>% ({a <- 7; rev}) %>% sum(a)); d %>% (nrow) %>% sum(1) %>% (sqrt) %>% { . * 2 }
+#-- parentheses-order-15
+library(dplyr, warn.conflicts = FALSE)
+3 %>% (function(x) return(x + 1)) %>% (function(x) { if (x > 3) return("big"); "small" }); 4 %>% (sum) %>% return()
+#-- parentheses-order-16
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(a = 1:4, k = c("u", "v")); d %>% (function(x) subset(x, a > 1)) %>% group_by(k) %>% summarise(s = sum(a)) %>% (as.data.frame)
+#-- parentheses-order-17
+library(dplyr, warn.conflicts = FALSE)
+g <- 2 %>% (function(x) function(y) x + y) %>% (function(h) h(1)); g; sapply(1:3, function(i) i %>% (sqrt) %>% ({i <- 10; function(v) v * i}))
+#-- lm-with-null-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; 1 %>% {unname(lm(with(NULL, y~x))$coefficients)}
+#-- lm-with-formula-call
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); d %>% {unname(lm(with(., formula(y~x)))$coefficients)}
+#-- lm-within-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); d %>% {f <- NULL; e <- within(., {f <<- y~x}); unname(lm(f)$coefficients)}
+#-- lm-with-as-formula
+library(dplyr, warn.conflicts = FALSE)
+x <- 1:3; y <- 2:4; d <- data.frame(x=3:1, y=y); d %>% {unname(lm(with(., as.formula("y~x")))$coefficients)}
