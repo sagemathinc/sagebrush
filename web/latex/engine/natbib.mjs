@@ -23,7 +23,7 @@ const NAMED = new Set(["citealt", "citealp", "onlinecite"]), REV = new Set(["onl
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
-export function install(R, { esc, htmlPlain, TAG_MARK }) {
+export function install(R, { esc, htmlPlain, TAG_MARK, revMode }) {
 class Natbib {
   // (what natbib's citations need of the whole document, read once: its first \bibliographystyle; whether every
   //  \bibitem of every list has a natbib label (one without, and natbib numbers them all); and each key's first citation,
@@ -42,11 +42,11 @@ class Natbib {
       for (const a of fields) walk(a, notes);
       for (const k of notes) walk(k, []);
     };
-    // (a hook's code, \AddToHook{cmd/maketitle/after}{...}, isn't run here: not read, \begin{document}'s aside)
+    // (a hook's code, \AddToHook{cmd/maketitle/after}{...}, isn't run here: not read)
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
-        if (cs === "AddToHook" && !/^\s*begindocument/.test(this.str(this.arg(nodes, i)[0]))) i = this.arg(nodes, this.opt(nodes, this.arg(nodes, i)[1])[1])[1]; else if (cs === "bibliographystyle" && late !== false) d.style ??= this.str(this.arg(nodes, i)[0]).trim();
+        if (cs === "AddToHook") i = this.arg(nodes, this.opt(nodes, this.arg(nodes, i)[1])[1])[1]; else if (cs === "bibliographystyle" && late !== false) d.style ??= this.str(this.arg(nodes, i)[0]).trim();
         else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
@@ -74,23 +74,26 @@ class Natbib {
     // (these classes load it before the document does, with their own options)
     const last = String(this.clsOpt).split(",").filter((x) => /^\s*natbib\s*(=|$)/.test(x)).pop() ?? "";
     const set = /^revtex4(-[12])?$/.test(this.cls) || (this.cls === "acmart" && !/=\s*\{?\s*false/.test(last)), rev = /^revtex/.test(this.cls), co = (re) => rev && re.test("," + String(this.clsOpt).replace(/\s/g, "") + ",");
-    // (revtex's journals: rmp's authors and years, its \cite \citep's; aip's raised numbers, a note after "¹ (p. 2)")
-    const rmp = co(/,rmp,/), aip = co(this.cls === "revtex4" ? /,prb,/ : this.cls === "revtex4-1" ? /,(aip|prb),/ : /,(aip|aapm|sor),/), aipAy = aip && !/4$/.test(this.cls) && co(/,author-year,/), raised = aip && !aipAy;
+    // (revtex's: rmp's authors and years, its \cite \citep's; aip's raised numbers and revtex4's and 4-1's prb's, a note after "¹ (p. 2)")
+    const v = this.cls?.slice(6), { soc, auth, j, ay } = rev ? revMode(this.cls, this.clsOpt) : {}, rmp = j === "rmp", aipAy = ay && !rmp, raised = rev && !ay && (!!soc || (/^pr(b|stper)$/.test(j) && v !== "4-2"));
     // (the style REVTeX names itself, as its .aux file shows: \bibstyle{aipnum4-2})
-    const revStyle = () => { const v = this.cls.slice(6).replace(/^4$/, ""); return (rmp ? "apsrmp" : v && co(/,aip,/) ? (co(/,author-(year|numerical),/) ? "aipauth" : "aipnum") : v === "4-2" && co(/,aapm,/) ? "aapmrev" : "apsrev") + v; };
+    const revStyle = () => (rmp ? "apsrmp" : auth ? "aipauth" : soc === "aapm" ? "aapmrev" : soc ? soc + "num" : "apsrev") + v.replace(/^4$/, "");
+    // (the style it names itself writes a year whole, "in press", where the control entry the class writes for it says so: 4-1 under
+    //  longbibliography, 4-2 under rmp without nolongbibliography; else its last four characters)
+    const long = rev && String(this.clsOpt).split(",").map((x) => x.trim()).filter((x) => /^(no)?longbibliography$/.test(x)).pop(), whole = rev && !soc && (v === "4-1" ? long === "longbibliography" || j === "prstper" : v === "4-2" && rmp && long !== "nolongbibliography");
     if (set) opt = rmp ? "authoryear,sort" : aipAy ? "authoryear" : "numbers,sort&compress" + (raised ? ",super" : ""); else if (this.cls === "achemso") opt = "numbers,super,sort&compress";
     const aas = /^aastex/.test(this.cls || ""), names = (s) => String(s || "").split(",").map((x) => x.trim());
     const o = new Set([...names(opt), ...names(this.clsOpt).filter((x) => !(aas || set) || x === "longnamesfirst")]), has = (...xs) => xs.some((x) => o.has(x));
     const doc = this.natScan(), num = !has("authoryear") && has("numbers"), sup = !has("authoryear") && has("super");
     const br = has("curly") ? "{}" : has("angle") ? "<>" : has("square") ? "[]" : has("round") ? "()" : "", semi = has("colon", "semicolon"), comma = !semi && (has("comma") || num);
     const nat = this.nat = { numbers: num || sup, sup, sort: has("sort", "sort&compress"), compress: has("compress", "sort&compress"), lnf: has("longnamesfirst"),
-      supBr: br, supSep: comma ? "," : ";", br: br || (num ? "[]" : "()"), sep: comma ? ", " : "; ", aysep: aas ? " " : ", ", yy: ",", note: ", ", dot: false, citep: rmp || (set && !rev), noted: rev, up: aip || co(/,superbib,/), and: /^revtex4-/.test(this.cls) && !aipAy };
+      supBr: br, supSep: comma ? "," : ";", br: br || (num ? "[]" : "()"), sep: comma ? ", " : "; ", aysep: aas ? " " : ", ", yy: ",", note: ", ", dot: false, citep: rmp || (set && !rev), noted: rev, up: (rev && (!!soc || raised)) || co(/,superbib,/), and: /^revtex4-/.test(this.cls) && !aipAy };
     // (as the options leave it, for \setcitestyle in the preamble: natbib then leaves \bibliographystyle's punctuation out)
     this.natBare = { ...nat, ...(rev && set && !rmp && num ? { aysep: " " } : {}) }; this.natSets = new Map();
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay; this.natBase = nat;
     // (for a .bbl made from a .bib, bib.ts: the style that ran, AASTeX's own where none did, and whether by number)
-    this.natFor = { style: doc.style || (/^aastex(?:631|701)$/.test(this.cls) ? "aasjournal" : rev ? revStyle() : ""), numbers: num || sup };
+    this.natFor = { style: doc.style || (/^aastex(?:631|701)$/.test(this.cls) ? "aasjournal" : rev ? revStyle() : ""), numbers: num || sup, ...(whole && !doc.style ? { whole } : {}) };
   }
   // (natbib's \setcitestyle, \bibpunct and \citestyle, those in force at a place (demo-machine.mjs's ns), over the options'
   //  punctuation, as pdflatex sets them: each \setcitestyle item changes its own part, spelled exactly (" comma" after a
@@ -98,7 +101,7 @@ class Natbib {
   //  open; after it, LaTeX keeps what open=, close= and the separators' items, \bibpunct and \citestyle set, and
   //  forgets round, comma and the like, and numbers or authors: but \cite is still \citep's or \citet's as the last
   //  \bibpunct or \citestyle said (flip), and the next \setcitestyle, or \begin{document}, goes back to it. Once super,
-  //  \citeyearpar has no brackets, whatever comes next (once);
+  //  \citeyearpar has no brackets, whatever comes next (once; in the preamble only the last counts);
   //  a list labelled "1." stays so (dot))
   natSet(ns) {
     let n = this.natSets.get(ns); if (n) return n;
@@ -118,7 +121,7 @@ class Natbib {
         else if (x === "comma") sep = ","; else if (x === "semicolon" || x === "colon") sep = ";";
         else if (v) { if (v[1] === "open") open = t; else if (v[1] === "close") close = t; else if (v[1] === "citesep") sep = t; else if (v[1] === "aysep") aysep = t; else if (v[1] === "yysep") yy = t; else note = t; }
       }
-      if (on || !doc) { mode = last; sup ||= mode === "s"; }
+      if (on || !doc) { mode = last; sup = (!!doc && sup) || mode === "s"; }
     }
     Object.assign(n, { br: [open, close], supBr: open || close ? [open, close] : "", sep: spaced(sep), supSep: sep.trimEnd(), aysep: spaced(aysep), yy, note, sup: mode === "s", numbers: mode !== "a", flip: (mode === "a") !== (last === "a"), once: sup });
     n.ay = !n.numbers && this.natScan().ay;
@@ -180,7 +183,8 @@ class Natbib {
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>"), found = this.natFound(r);
     const note = this.postNote(r, plain), sep = plain ? this.nat.sep : esc(this.nat.sep), yy = spaced(plain ? this.nat.yy : esc(this.nat.yy)), pre = this.preNote(r, plain), [bo, bc] = NAMED.has(r.cmd) ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c)));
     if (!TEXT.has(r.cmd)) { const ns = this.natNums(found, link, plain); return bo + pre + this.natJoin(r, ns, this.nat.sup && !this.nat.and ? (plain ? this.nat.supSep : esc(this.nat.supSep)) : sep, found.length, ns.run) + note + bc; }
-    return this.natJoin(r, this.natGroups(r, found).map((g, n, gs) => (g.items.length ? (plain ? htmlPlain(g.au) : g.au) + " " + bo + g.items.map((b) => pre + link(b)).join(yy) : this.citeMiss(g.k, plain)) + (n === gs.length - 1 ? note : "") + (g.items.length ? bc : "")), sep, found.length);
+    const groups = this.natGroups(r, found), run = groups.at(-1)?.items.length > 1;
+    return this.natJoin(r, groups.map((g, n, gs) => (g.items.length ? (plain ? htmlPlain(g.au) : g.au) + " " + bo + g.items.map((b) => pre + link(b)).join(yy) : this.citeMiss(g.k, plain)) + (n === gs.length - 1 ? note : "") + (g.items.length ? bc : "")), sep, found.length, run);
   }
   // (natbib's super, as pdflatex sets it: \citep's numbers raised, "See²;¹", its notes on the line, "see¹ p. 2"; \citet's
   //  authors with theirs, "Ann¹; Bob²", one author's in a row together, "Ann¹,⁴", the note before at each number and the
@@ -192,13 +196,14 @@ class Natbib {
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>");
     const [bo, bc] = supBr ? [...supBr].map((c) => (plain ? c : esc(c))) : ["", ""], pre = this.preNote(r, plain);
     if (!TEXT.has(r.cmd)) { const n = up(bo + this.natNums(found, link, plain).join(supSep) + bc), t = r.opt ? this.noteHtml(r.opt, plain) : ""; return this.nat.noted ? n + (t && " (" + t + ")") : pre + n + (t && " " + t); }
-    return this.natJoin(r, this.natGroups(r, found).map((g, n, gs) => {
+    const groups = this.natGroups(r, found);
+    return this.natJoin(r, groups.map((g, n, gs) => {
       const note = n === gs.length - 1 ? this.postNote(r, plain) : "";
       if (!g.items.length) return this.citeMiss(g.k, plain) + note;
       const who = plain ? htmlPlain(g.au) : g.au, end = g.items.length - 1;
       // (a bracket raised with the number beside it, or alone where a note comes between)
       return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? spaced(yy) : yy.trimEnd()) + (note ? note + up(bc) : "");
-    }), spaced(supSep), found.length);
+    }), spaced(supSep), found.length, groups.at(-1)?.items.length > 1);
   }
   // (a part of a label as a link to its entry, without the label's own links, \href's: HTML has none inside another)
   natLink(b, h) { return h && '<a href="#' + b.id + '">' + h.replace(/<\/?a\b[^>]*>/g, "") + "</a>"; }

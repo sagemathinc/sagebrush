@@ -1,0 +1,197 @@
+{
+ "lib/_sage_graph_plot.py :: _bounded :: \"\"\"The items, read one at a time: at most budget of them (repeats and #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _bounded :: def _bounded(items, budget, what): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _bounded :: if len(out) > budget: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _bounded :: out = list(itertools.islice(iter(items), budget + 1)) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _bounded :: raise NotImplementedError(\"Graph.plot: %s of more than %d items is not supported in Sagebrush\" % (what, budget)) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: \"(at most %d vertices and %d edges)\" % (sp.MAX_NODES, sp.MAX_EDGES)) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: \"range\": [mm[\"xmin\"] - pad, mm[\"xmax\"] + pad, mm[\"ymin\"] - pad, mm[\"ymax\"] + pad], #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "xmax and ymax are the picture's extent and its axes' range, and Python's max of data, not caps"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: budget = [sp.MAX_EDGES, 100 * sp.MAX_EDGES] #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: budget[0] -= len(got) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: budget[1] -= len(hits) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: for c, es in _bounded((options.get(\"edge_colors\") or {}).items(), sp.MAX_EDGES, \"edge_colors\"): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: g.set_axes_range(mm[\"xmin\"] - pad, mm[\"xmax\"] + pad, mm[\"ymin\"] - pad, mm[\"ymax\"] + pad) #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "xmax and ymax are the picture's extent and its axes' range, and Python's max of data, not caps"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: got = _bounded(es, budget[0], \"edge_colors\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: groups = [(c, members(p, \"vertex_colors\")) for c, p in _bounded(options[\"vertex_colors\"].items(), sp.MAX_NODES, \"vertex_colors\")] #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: if G.order() > sp.MAX_NODES or G.size() > sp.MAX_EDGES: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: if budget[1] < 0: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: left = [sp.MAX_NODES] #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: mm = g.get_minmax_data() #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "xmax and ymax are the picture's extent and its axes' range, and Python's max of data, not caps"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: pad = 0.1 * max(mm[\"xmax\"] - mm[\"xmin\"], mm[\"ymax\"] - mm[\"ymin\"], 1) #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "xmax and ymax are the picture's extent and its axes' range, and Python's max of data, not caps"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: parts = [members(p, \"partition\") for p in _bounded(options[\"partition\"], sp.MAX_NODES, \"partition\")] #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: raise NotImplementedError(\"Graph.plot color_by_label=True with unhashable edge labels is not supported in Sagebrush \" #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "a drawing option, layout or kind of label Graph.plot doesn't have yet"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: raise NotImplementedError(\"Graph.plot layout %r is not supported in Sagebrush (only 'spring' and 'circular')\" % (layout,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "a drawing option, layout or kind of label Graph.plot doesn't have yet"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: raise NotImplementedError(\"Graph.plot option %r is not supported in Sagebrush\" % k) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "a drawing option, layout or kind of label Graph.plot doesn't have yet"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: raise NotImplementedError(\"Graph.plot: edge_colors naming this many parallel edges is not supported in Sagebrush\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
+ },
+ "lib/_sage_graph_plot.py :: _plot_graph :: raise NotImplementedError(\"a picture of a graph this large is not supported in Sagebrush \" #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _spring_pos :: \"(at most %d vertices and %d edges)\" % (sp.MAX_NODES, sp.MAX_EDGES)) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ },
+ "lib/_sage_graph_plot.py :: _spring_pos :: raise NotImplementedError(\"a spring layout of a graph this large is not supported in Sagebrush \" #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "Sage graphs",
+  "reason": "a picture's protection: the vertices, edges and colour lists a drawing reads are bounded as lib/_graph_spring.py's MAX_NODES and MAX_EDGES say; no computation on the graph is limited"
+ }
+}

@@ -8,11 +8,15 @@
 //                                                             invisible characters in it counted and marked)
 //   sensor.approve {id, sha}                -> {approved}    (only the proposal with that sha: the one they saw)
 //   sensor.reject {id}, sensor.resume {id}, sensor.run {id}
+//   sensor.suspend {id}                     -> {suspended}   (one sensor's or schedule's own pause; sensor.resume ends it)
+//   sensor.runs {id}                        -> {runs}        (its runs kept, the last first)
+//   sensor.approved {id}                    -> {sha, at, spec, invisible}   (what the person approved, whole, from the
+//                                                             copy that runs, checked as before a run)
 import { ERR } from "../protocol.ts";
 import { obj, VerbError, type VerbTable } from "../verbs.ts";
 import type { WakeBudget } from "../watches/budget.ts";
 import type { Watches } from "../watches/watches.ts";
-import type { Sensors } from "../sensors/sensors.ts";
+import { invisibleIn, type Sensors } from "../sensors/sensors.ts";
 
 const refused = (why: string): never => { throw new VerbError(ERR.BAD_PARAMS, why); };
 const only = (o: Record<string, unknown>, keys: string[]) => { for (const k of Object.keys(o)) if (!keys.includes(k)) refused(`there's no field ${k.slice(0, 40)}`); };
@@ -75,5 +79,8 @@ export function registerSensorApprovalVerbs(t: VerbTable, ss: Sensors) {
   });
   t.register({ name: "sensor.reject", params: idParam, handler: (p) => ({ rejected: ss.reject(p.id) }) });
   t.register({ name: "sensor.resume", params: idParam, handler: (p) => { const r = ss.resume(p.id); return r.ok ? { resumed: true } : refused(r.why); } });
-  t.register({ name: "sensor.run", params: idParam, handler: (p) => ({ started: ss.runNow(p.id) }) });
+  t.register({ name: "sensor.suspend", params: idParam, handler: (p) => ({ suspended: ss.suspend(p.id) }) });
+  t.register({ name: "sensor.runs", params: idParam, handler: (p) => ({ runs: ss.runs(p.id) ?? refused("no sensor with that id") }) });
+  t.register({ name: "sensor.approved", params: idParam, handler: (p) => { const r = ss.approved(p.id); return r.ok ? { sha: r.sha, at: r.at, spec: r.spec, invisible: invisibleIn(r.spec.kind === "script" ? r.spec.script : r.spec.prompt) } : refused(r.why); } });
+  t.register({ name: "sensor.run", params: idParam, handler: (p) => { const r = ss.runNow(p.id); return { started: r === "started", ...(r === "queued" ? { queued: true } : {}) }; } });
 }

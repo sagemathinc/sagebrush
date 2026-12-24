@@ -47,7 +47,7 @@ except ImportError:  # standalone numerical probes under CPython
 
 __all__ = [
     "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
-    "zeta", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
+    "zeta", "zetac", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
     "ndtr", "log_ndtr", "ndtri", "exp1", "expi", "lambertw", "spence",
@@ -61,10 +61,11 @@ __all__ = [
     "roots_jacobi", "roots_sh_jacobi", "roots_gegenbauer",
     "roots_legendre", "roots_sh_legendre", "roots_chebyt", "roots_chebyu",
     "roots_chebyc", "roots_chebys", "roots_sh_chebyt", "roots_sh_chebyu",
-    "binom", "comb", "perm", "factorial", "poch",
+    "binom", "comb", "perm", "factorial", "poch", "hyp2f1",
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
+    "hyp1f1", "hyperu",
 ]
 
 _NAN = float("nan")
@@ -163,7 +164,16 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
                 raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
-        c, arrs = _loop(shown, args, cplx is not None)
+        confluent = shown in ("hyp1f1", "hyperu")
+        c, arrs = _loop(shown, args, confluent or cplx is not None)
+        if confluent:
+            if c in "FD":
+                raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % shown)
+            # Booleans with a Python integer and no other array take the default
+            # integer's loop.
+            if (any(type(x) is int for x in args)
+                    and all(v.dtype.kind == "b" for x, v in zip(args, arrs) if not _weak(x))):
+                c = "d"
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
         if (shown in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
@@ -184,6 +194,15 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if shown == "zeta" and c in "fd":
             # (wrapped as every ufunc's result: an operand's __array_wrap__, a scalar for a 0-d one)
             return np._ufunc_result(f, args, _zeta_vector(b, c), subok, index=0)
+        if confluent:
+            from _numpy import _confluent
+            _admit_work(b[0].size * (nin + 2) * 16, "scipy.special." + shown)
+            cols = [(a if a.dtype.char == c else a.astype(c)).ravel() for a in b]
+            result = _confluent(shown, *cols)
+            if type(result) is int:
+                raise NotImplementedError("scipy.special.%s(%r, %r, %r): an accurate value needs more work than one element may take"
+                                          % (shown, *(float(v[result]) for v in cols)))
+            return np._ufunc_result(f, args, result.reshape(shape), subok, index=0)
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
@@ -436,6 +455,12 @@ def zeta(x, q=None, out=None):
     if out is not None:
         raise NotImplementedError("scipy.special.zeta: out= is not supported in Sagebrush")
     return _zeta_1(x) if q is None else _zeta_2(x, q)
+
+
+# (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
+# (below 1/2 zeta itself, whose native kernel is closer than _special's)
+zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _NAN if x == -_INF else _zeta_real(x) - 1.0 if x < 0.5 else _S._zetac1(x),
+                                  pole=lambda x: _INF))
 
 
 def _gamma_sign(x):
@@ -2021,27 +2046,26 @@ def _poch_exact(a, m):
 def _poch(a, m):
     # (an integer order: the exact product of the double a's factors, correctly rounded, where it is cheap
     # (_poch_exact); past that, at a zero factor, or with an infinite a or m, Cephes's steps (_poch_cephes), as
-    # SciPy's. Any other order: Cephes's steps for a > 1e4 (its asymptotic series), else the gamma ratio
-    # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
+    # SciPy's. Any other order: _special's poch_frac)
     if m == 0:
         return 1.0
+    if m == -_INF:
+        # (1/((a - 1) (a - 2) ...) from a zero of 1/Gamma; SciPy's nan elsewhere)
+        return 0.0 if _math.isfinite(a) and _is_nonpos_int(a) else _NAN
+    if a == -_INF and m == _INF:
+        return _NAN
     if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
         if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
             v = _poch_exact(a, m)
             if v is not None:
                 return v
         return _poch_cephes(a, m)
-    if a > 1e4:
-        # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
-        # poch(1e5, 0.5) and poch(1e5, 2.5) to SciPy's digits, not 2e-10 and 4e-10 off)
-        return _poch_cephes(a, m)
-    if _is_nonpos_int(a + m):
-        return _INF if not _is_nonpos_int(a) else _NAN
     if _is_nonpos_int(a):
-        return 0.0
-    s1 = _math.copysign(1.0, _gamma_real(a + m)) if a + m < 0 else 1.0
-    s2 = _math.copysign(1.0, _gamma_real(a)) if a < 0 else 1.0
-    return s1 * s2 * _math.exp(_math.lgamma(a + m) - _math.lgamma(a))
+        return 0.0  # (1/Gamma(a) is 0, and a + m is no pole, m being no integer)
+    s, e = _S._two_sum(a, m)
+    if e == 0 and _is_nonpos_int(s):
+        return _INF
+    return _S.poch_frac(a, m)  # (finite where a + m only rounds to a pole)
 
 
 def _poch_cephes(a, m):
@@ -2821,6 +2845,63 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+# Both scalar and array calls take the native real loop.
+hyp1f1 = _ufunc("hyp1f1", 3, None)
+hyperu = _ufunc("hyperu", 3, None)
+
+
+# ------------------------------------------------------------------ Gauss's hypergeometric function
+
+try:
+    from _numpy import _hyp2f1_array
+except ImportError:  # standalone numerical probes under CPython
+    _hyp2f1_array = None
+
+
+def _hyp2f1_values(cols):
+    if _hyp2f1_array is None:
+        raise NotImplementedError("scipy.special.hyp2f1 needs Sagebrush's numpy")
+    y = _hyp2f1_array(*cols)
+    if isinstance(y, int):
+        raise NotImplementedError("scipy.special.hyp2f1(%s): a value that needs more work or precision than "
+                                  "the kernel allows is not in Sagebrush yet" % ", ".join(repr(float(a[y])) for a in cols))
+    return y
+
+
+def hyp2f1(*args, **kw):
+    """hyp2f1(a, b, c, x): Gauss's hypergeometric function 2F1(a, b; c; x)
+    for real arguments, with SciPy's values at the special points.  (Sagebrush
+    evaluates it by its own kernel, src/runtime/hyp2f1.ts: where SciPy loses
+    digits the two differ, and a value it can't certify is refused.)"""
+    if kw:
+        raise NotImplementedError("scipy.special.hyp2f1: keyword arguments (%s) are not supported in Sagebrush" % ", ".join(sorted(kw)))
+    if len(args) == 5:
+        raise NotImplementedError("scipy.special.hyp2f1: positional out is not supported in Sagebrush")
+    if len(args) != 4:
+        raise TypeError("hyp2f1() takes from 4 to 5 positional arguments but %d were given" % len(args))
+    if all(type(x) is float or type(x) is int and -2**53 <= x <= 2**53 for x in args):
+        # (weak Python numbers: the d loop on one row)
+        return _hyp2f1_values([np.array([x], dtype="d") for x in args])[0]
+    dtype, arrs = _loop("hyp2f1", args, True)
+    if dtype == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for a, x in zip(arrs, args) if not _weak(x)):
+        dtype = "d"  # (a weak integer makes booleans alone int64)
+    if dtype in "FD":
+        if any(a.dtype.kind == "c" for a in arrs[:3]):
+            raise _unsupported("hyp2f1")
+        raise NotImplementedError("scipy.special.hyp2f1: a complex x is not in Sagebrush yet")
+    try:
+        cols = np.broadcast_arrays(*arrs)
+    except ValueError:
+        shapes = " ".join(str(a.shape) for a in arrs)
+        raise ValueError("operands could not be broadcast together with shapes %s " % shapes) from None
+    shape = cols[0].shape
+    # (the broadcast columns, their casts and the result)
+    _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
+    cols = [a.astype(dtype).ravel() for a in cols]
+    y = _hyp2f1_values(cols).reshape(shape)
+    return np._ufunc_result(hyp2f1, args, y, True, index=0)
 
 
 try:

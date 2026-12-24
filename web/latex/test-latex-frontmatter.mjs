@@ -6,8 +6,9 @@
 // \corref, \cortext, \sep, keyword and acknowledgments were unknown.
 //   bun web/latex/test-latex-frontmatter.mjs
 import katex from "katex";
-import { setKatex, installTables, installFrontmatter, installNatbib, installJournals } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installFrontmatter, installNatbib, installJournals } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { Engine, declaresFrontmatter } from "./engine/pipeline.mjs";
 import * as natbibCode from "./engine/natbib.mjs";
 import * as journalsCode from "./engine/journals.mjs";
@@ -223,7 +224,54 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
       ["open", ["conference", R`\IEEEoverridecommandlockouts`, R`T\footnote{fa}`, R`Al\thanks{tb}\IEEEmembership{M}`, R`x\footnote{c}`], "T Al M x 1 tb 1 c"],
       ["late", ["conference", "", "T", R`Alice, \IEEEmembership{Member}\thanks{First}`, R`\IEEEoverridecommandlockouts Body.`], "T Alice, Body."],
       ["text", ["conference", "", "T", "Alice", R`Alice, \IEEEmembership{Member}.`], "T Alice Alice, ."],
+      // (a one-column title's \footnotes are printed, before the \thanks'; an author's not where the authors are a table)
+      ...[["technote", "fa fb tb"], ["peerreview", "fa fb tb"], ["journal,onecolumn", "fa fb tb"], ["conference,technote", "fa fb tb"], ["technote,transmag", "fa fb tb"], ["peerreviewca", "fa tb"], ["peerreview,transmag", "fa tb"], ["transmag,onecolumn", "fa tb"], ["conference,onecolumn", "fa"], ["journal,draftcls", "tb"], ["transmag", "tb"]]
+        .map(([o, w]) => ["one-" + o, [o, "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnote{fb}`, R`x\footnote{c}`], "T Al Bo x 1 " + w + " 1 c"]),
+      // (a membership in a note or a title; both column options: two; the date's notes and one inside another are lost)
+      ["member-note", ["conference,onecolumn", "", R`T\footnote{f\IEEEmembership{M}g}`, "Al", R`x\footnote{c}`], "T Al x 1 fg 1 c"],
+      ["member-note-open", ["conference,onecolumn", R`\IEEEoverridecommandlockouts`, R`T\footnote{f\IEEEmembership{M}g}`, "Al", R`x\footnote{c}`], "T Al x 1 f M g 1 c"],
+      ["member-title", ["conference", "", R`T\IEEEmembership{M}u`, "Al", R`x\footnote{c}`], "Tu Al x 1 1 c"],
+      ["member-title-open", ["conference", R`\IEEEoverridecommandlockouts`, R`T\IEEEmembership{M}u`, "Al", R`x\footnote{c}`], "T M u Al x 1 1 c"],
+      ["member-thanks-open", ["conference", R`\IEEEoverridecommandlockouts`, "T", R`Al\thanks{f\IEEEmembership{M}g}`, R`x\footnote{c}`], "T Al x 1 f M g 1 c"],
+      ["both-columns", ["onecolumn,twocolumn", "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnote{fb}`, R`x\footnote{c}`], "T Al Bo x 1 tb 1 c"],
+      ["technote-two", ["technote,twocolumn", "", R`T\footnote{fa}`, R`Al\thanks{tb} Bo\footnote{fb}`, R`x\footnote{c}`], "T Al Bo x 1 fa fb tb 1 c"],
+      ["date", ["technote", R`\date{Da\footnote{fd}\thanks{td}}`, R`T\footnote{fa}`, R`Al\thanks{tb}`, R`x\footnote{c}`], "T Al x 1 fa tb 1 c"],
+      ["nested", ["technote", "", R`T\footnote{fa\footnote{inner} rest}`, "Al", R`x\footnote{c}`], "T Al x 1 fa rest 1 c"],
     ]) { const got = D(...a); check("ieee-notes-" + n, got === want, [got, want]); }
+    // (a \footnote in a box of the title's or an author's is lost, a \thanks isn't; the columns at \maketitle count, however
+    //  given; a membership left out takes its notes with it, nested ones too; a title of a note alone, no author given. The
+    //  texts pdflatex's, without their spaces: [name, options, preamble, before the title, title, author, text])
+    for (const [n, opt, pre, before, title, author, want] of [
+      ["box-mbox", "onecolumn", "", "", R`T\mbox{Q\footnote{Hid}}`, R`Al`, "TQAlx1"],
+      ["box-tab", "onecolumn", "", "", R`\begin{tabular}{c}T\footnote{Hid}\end{tabular}`, R`Al`, "TAlx1"],
+      ["box-sup", "onecolumn", "", "", R`T\textsuperscript{u\footnote{Hid}}`, R`Al`, "TuAlx1"],
+      ["box-author", "onecolumn", "", "", R`T`, R`\mbox{Al\footnote{Hid}}`, "TAlx1"],
+      ["box-raise", "onecolumn", "", "", R`T\raisebox{1pt}{u\footnote{Hid}}`, R`Al`, "TuAlx1"],
+      ["bold", "onecolumn", "", "", R`\textbf{T\footnote{Bo}} {\Large U\footnote{Gr}}`, R`Al`, "TUAlx1BoGr"],
+      ["href", "onecolumn", R`\usepackage{hyperref}`, "", R`\href{http://a.b}{T\footnote{Li}}`, R`Al`, "TAlx1Li"],
+      ["boxthanks", "onecolumn", "", "", R`T\mbox{Q\thanks{Th}}`, R`Al`, "TQAlx1Th"],
+      ["two-body", "onecolumn", "", R`\twocolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1"],
+      ["two-pre", "onecolumn", R`\twocolumn`, "", R`T\footnote{TF}`, R`Al`, "TAlx1"],
+      ["one-body", "journal", "", R`\onecolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1TF"],
+      ["one-pre", "journal", R`\onecolumn`, "", R`T\footnote{TF}`, R`Al`, "TAlx1TF"],
+      ["one-two", "journal", "", R`\onecolumn\twocolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1"],
+      ["tech-two", "technote", "", R`\twocolumn`, R`T\footnote{TF}`, R`Al`, "TAlx1TF"],
+      ["conf-one", "conference", "", R`\onecolumn`, R`T\footnote{TF}`, R`Al\footnote{AF}`, "TAlx1TF"],
+      ["mem-note", "conference,onecolumn", "", "", R`T\IEEEmembership{M\footnote{Hid}}`, R`Al`, "TAlx1"],
+      ["mem-note-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{M\footnote{Sh}}`, R`Al`, "TMAlx1Sh"],
+      ["mem-thanks-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{M\thanks{Sh}}`, R`Al`, "TMAlx1Sh"],
+      ["nest-note", "conference,onecolumn", "", "", R`T\footnote{F\IEEEmembership{A\IEEEmembership{B}C}D}`, R`Al`, "TAlx1FD"],
+      ["nest-note-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\footnote{F\IEEEmembership{A\IEEEmembership{B}C}D}`, R`Al`, "TAlx1FABCD"],
+      ["nest-title", "conference,onecolumn", "", "", R`T\IEEEmembership{A\IEEEmembership{B}C}D`, R`Al`, "TDAlx1"],
+      ["nest-title-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{A\IEEEmembership{B}C}D`, R`Al`, "TABCDAlx1"],
+      ["nest-mix-open", "conference,onecolumn", R`\IEEEoverridecommandlockouts`, "", R`T\IEEEmembership{A\footnote{F\IEEEmembership{B}G}C}D`, R`Al`, "TACDAlx1FBG"],
+      ["solo", "onecolumn", "", "", R`\footnote{Solo}`, null, "x1Solo"],
+      ["solo-two", "journal", "", "", R`\footnote{Solo}`, null, "x1"],
+      ["solo-thanks", "journal", "", "", R`\thanks{Solo}`, null, "x1Solo"],
+    ]) {
+      const got = new Engine().update(R`\documentclass[${opt}]{IEEEtran}` + pre + R`\begin{document}` + before + R`\title{${title}}` + (author === null ? "" : R`\author{${author}}`) + R`\maketitle x\footnote{c}\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+      check("ieee-notes-" + n, got === want + "1c", [got, want]);
+    }
   }
 }
 // ---- installed for the worker's life: the next document, an article, renders exactly as before
@@ -233,6 +281,42 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
   const a2 = new Engine(); html(REV, a2);
   check("installed: an article using \\affiliation, \\ead, \\sep, keyword... renders byte for byte as before, its problems the same", html(ART2, a2) === art2Before && JSON.stringify(new Engine().update(ART2).problems) === art2Problems, { after: html(ART2).slice(0, 400), before: art2Before.slice(0, 400) });
   check("installed: an article after a revtex document in the same engine renders as without the chunk", after === artBefore && fresh === artBefore, { after: after.slice(0, 300), before: artBefore.slice(0, 300) });
+}
+
+// ---- the list of a .bib without a .bbl, in the order cited: each field's citations where the class prints them, an
+// abstract's where it is read; what isn't printed (REVTeX's \keywords, a conference's \thanks), not cited. Each list as
+// pdflatex and bibtex, run until nothing changed, make it; and every citation in the title block numbered
+{
+  const B = await import("./bib.ts"), { engineInputs, renderInputs, inputsVersion } = await import("./inputs.ts");
+  const BIB = "@misc{a, author={Ann Abel}, title={First}, year=2001}\n@misc{b, author={Bo Berg}, title={Second}, year=2002}\n@misc{c, author={Cy Cole}, title={Third}, year=2003}\n@misc{d, author={Di Dorn}, title={Fourth}, year=2004}\n";
+  const known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: BIB }]]);
+  for (const [n, cls, pre, body, want] of [
+      ["elsarticle", "elsarticle", "", "\\begin{frontmatter}\\title{Response to \\cite{a}}\\author{Author}\\end{frontmatter} B \\cite{b}.\n\\bibliographystyle{elsarticle-num}", "a,b"],
+      ["elsarticle-only", "elsarticle", "", "\\begin{frontmatter}\\title{Response to \\cite{a}}\\author{Author}\\end{frontmatter}\n\\bibliographystyle{elsarticle-num}", "a"],
+      ["elsarticle-fields", "elsarticle", "", "\\begin{frontmatter}\\author{Au \\cite{c}\\corref{r}}\\cortext[r]{R \\cite{a}}\\title{T \\cite{d}}\\end{frontmatter} B \\cite{b}.\n\\bibliographystyle{elsarticle-num}", "a,d,c,b"],
+      ["elsarticle-abstract", "elsarticle", "", "\\begin{frontmatter}\\title{T \\cite{d}}\\author{Au}\\begin{abstract}\\cite{a}\\end{abstract}\\end{frontmatter} B \\cite{b}.\n\\bibliographystyle{unsrt}", "a,d,b"],
+      ["revtex", "revtex4-2", "", "\\title{Response to \\cite{a}}\\author{Author}\\maketitle B \\cite{b}.\n\\bibliographystyle{apsrev4-2}", "a,b"],
+      ["revtex-fields", "revtex4-2", "", "\\date{D \\cite{a}}\\author{Au}\\thanks{N \\cite{c}}\\title{T \\cite{d}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,c,a,b"],
+      ["revtex-prl", "[prl]{revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\thanks{N \\cite{a}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b,a"],
+      ["revtex-prb-4-1", "[prb]{revtex4-1", "", "\\title{T \\cite{d}}\\author{Au}\\thanks{N \\cite{a}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b,a"],
+      ["revtex-prb-4-2", "[prb]{revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\thanks{N \\cite{a}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,a,b"],
+      ["revtex-abstract", "revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\begin{abstract}\\cite{a}\\end{abstract}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "a,d,b"],
+      ["revtex-keywords", "[showkeys]{revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\keywords{K \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,c,b"],
+      ["revtex-keywords-not-shown", "revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\keywords{K \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b"],
+      ["aastex", "aastex701", "", "\\title{T \\cite{d}}\\author{Au \\cite{a}}\\email{x}\\affiliation{F \\cite{c}}\\section{S} B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,a,c,b"],
+      ["ieeetran", "IEEEtran", "", "\\title{T \\cite{d}\\thanks{N \\cite{a}}}\\author{Au \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{IEEEtran}", "d,c,a,b"],
+      ["ieeetran-conference", "[conference]{IEEEtran", "", "\\title{T \\cite{d}\\thanks{N \\cite{a}}}\\author{Au \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{IEEEtran}", "d,c,b"],
+      // (a \footnote's where it is written, whether its text is printed or not; a conference's membership isn't printed)
+      ["ieeetran-footnote", "IEEEtran", "", "\\title{T\\footnote{x \\cite{c}}\\thanks{n \\cite{a}} \\cite{d}}\\author{A}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "c,d,a,b"],
+      ["ieeetran-conference-footnote", "[conference]{IEEEtran", "", "\\title{T\\footnote{x \\cite{c}} \\cite{d}}\\author{A}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "c,d,b"],
+      ["ieeetran-conference-membership", "[conference]{IEEEtran", "", "\\title{T}\\author{A\\IEEEmembership{M \\cite{a}\\footnote{\\cite{c}}}\\footnote{y \\cite{d}}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b"],
+      ["ieeetran-membership", "IEEEtran", "", "\\title{T}\\author{A\\IEEEmembership{M \\cite{a}\\footnote{\\cite{c}}}\\footnote{y \\cite{d}}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "a,c,d,b"],
+      ["ieeetran-conference-unlocked", "[conference]{IEEEtran", "\\IEEEoverridecommandlockouts", "\\title{T}\\author{A\\IEEEmembership{M \\cite{a}\\thanks{\\cite{c}}} \\cite{d}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "a,d,c,b"]]) {
+    let made; const main = "\\documentclass" + (cls[0] === "[" ? "" : "{") + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n";
+    const { r } = renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, (...x) => (made = B.bblFor(...x)), cited), (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } }));
+    const got = [...made.bbl.matchAll(/\\bibitem(?:\[[^\n]*\])?\{(\w)\}/g)].map((m) => m[1]).join();
+    check("cited-order-" + n, got === want && (n.startsWith("ieeetran-conference") || !r.chunks.join("").includes('class="missing"')), got);
+  }
 }
 
 const failed = results.filter(([, ok]) => !ok);
