@@ -2451,14 +2451,21 @@ def mfield(obj, name, ctx=None):
     if t is Obj:
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
+        if name in obj.cls.props or name in obj.cls.consts:
+            _one_base(len(obj.a), "f")
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
+    if t is MapObj and name in obj.methods:
+        # (m.isKey(k) is isKey(m, k))
+        return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
 
 
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
+    if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        _one_base(len(obj.a), "f")
     return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
@@ -2585,6 +2592,26 @@ def cp(v):
 def cps(vals):
     """a comma-separated list's values, each copied"""
     return [cp(v) for v in vals]
+
+
+def _is_method(obj, name):
+    """whether obj.name is a method (a property of that name comes first), a class's static method or a namespace's
+    function, which obj.name calls"""
+    t = type(obj)
+    if t is MapObj:
+        return name in obj.methods
+    if t is Namespace:
+        return type(obj.member(name)) in (Builtin, Function)
+    cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
+    return cd is not None and name in cd.methods and name not in cd.props and name not in cd.consts
+
+
+def field_n(obj, name, nargout, ctx=None):
+    """[v1, ..., vn] = obj.name: a method called once for its outputs, or a list's values, each copied"""
+    if _is_method(obj, name):
+        m = mfield(obj, name, ctx)
+        return m.call(nargout, [])
+    return cps(field_cs(obj, name) if ctx is None else field_cs(obj, name, ctx))
 
 
 def cp_def(v):
@@ -3627,17 +3654,25 @@ def _combine(vecs, d):
     return _canon(_contig(pos))
 
 
+def _quoted_colons(args):
+    """an index's arguments with ':' as text for a colon: A(idx{:}) with idx = {':', 2} is A(:, 2)"""
+    for a in args:
+        if type(a) is Char:
+            return [COLON if type(a) is Char and _numel(a) == 1 and a.text() == ":" else a for a in args]
+    return args
+
+
 def index(obj, args):
     """obj(args)"""
     t = type(obj)
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
-            return obj
+            return cp(obj)
         obj = ObjArr(obj.cls, [obj], (1, 1))
         t = ObjArr
     # fast paths: one or two scalar subscripts of an array
-    if t is np.ndarray and len(args) <= 2 and type(args[0]) is float and (len(args) == 1 or type(args[1]) is float):
+    if t is np.ndarray and args and len(args) <= 2 and type(args[0]) is float and (len(args) == 1 or type(args[1]) is float):
         if len(args) == 1:
             a0 = args[0]
             k = int(a0) if 1 <= a0 <= obj.size else _NOIX
@@ -3650,6 +3685,7 @@ def index(obj, args):
             j = int(a1) if 1 <= a1 <= obj.shape[0] else _NOIX
             if i == a0 and j == a1:
                 return _box1(obj[j - 1, i - 1], obj)
+    args = _quoted_colons(args)
     if t is float or t is bool or t is complex:
         for a in args:
             if not (a is COLON or (type(a) is float and a == 1.0) or a is True):
@@ -3676,7 +3712,7 @@ def index(obj, args):
         items = [cp(obj.a[int(k)]) for k in pos.reshape(-1)]
         return obj._like(items, out)
     if t is Sparse:
-        return _sp.index(obj, args)
+        return _sp.index(obj, args) if args else cp(obj)
     if isinstance(obj, HandleObj):
         pos, out = _positions((1, 1), args)
         return obj if pos.size == 1 else HandleArr([obj] * pos.size, out)
@@ -3746,7 +3782,7 @@ def brace_cs(obj, args):
             k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
             if k == a0:
                 return [obj.a[k - 1]]
-        pos, out = _positions(obj.shape, args)
+        pos, out = _positions(obj.shape, _quoted_colons(args))
         return [obj.a[int(k)] for k in pos.reshape(-1)]
     if t is StrArr or t is Str:
         r = index(obj, args)
@@ -3791,6 +3827,8 @@ def field_b(obj, name):
         if type(obj) is Struct and name not in obj.fields:
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
+    elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+        _one_base(len(obj.a), "f")
     return field(obj, name)
 
 
@@ -3804,6 +3842,9 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
+        if name not in obj.cls.props and name not in obj.cls.consts:
+            # (a method, called once with the array)
+            return [_cd().get_array(obj, name, ctx, True)]
         # (arr.p: a comma-separated list, one value an element)
         return [_cd().get(o, name, ctx, True) for o in obj.a]
     if type(obj) is Builtin and obj in _CD_CTORS:
@@ -3919,6 +3960,7 @@ _CS_MAX = 100000
 def _cs_cardinality(dims, args):
     """how many elements v(args) selects, from the subscripts alone (no positions are built):
     their product, as _positions forms it"""
+    args = _quoted_colons(args)
     n = len(args)
     if n == 0:
         return _prod(dims)
@@ -4020,6 +4062,9 @@ def _asg(cur, path, i, v):
     if kind == "f" and type(cur) is ObjArr:
         raise _err("Assigning to %d elements using a simple assignment statement is not supported. Consider using "
                    "comma-separated list assignment." % len(cur.a), "MATLAB:index:expected_one_output_for_assignment")
+    if kind == "f" and type(cur) is MapObj:
+        # (a map has no property to set, nor a part of one: m.values{1} = v)
+        cur.mset(arg, v)
     if kind == "f" and isinstance(cur, HandleObj):
         # (a handle: its property is set, every variable holding it sees the change)
         if last:
@@ -4054,6 +4099,11 @@ def _asg(cur, path, i, v):
             s.fields.append(arg)
         d[arg] = v
         return s
+    if kind == "p" and type(cur) is MapObj:
+        # (s.m(key) = v: the map itself changes)
+        if not last or len(arg) != 1:
+            raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
+        return set1(cur, arg[0], v)
     if kind == "p":
         if last:
             return _assign_paren(cur, arg, v)
@@ -4108,9 +4158,12 @@ def _asg(cur, path, i, v):
     if last:
         return _assign_paren(c, arg, Cell([v], (1, 1)), brace=True)
     try:
-        inner = brace(c, arg)
+        inner = brace_cs(c, arg)
     except MatlabError:
-        inner = None
+        inner = []
+    # (one value only, before anything is changed: a map's elements are shared)
+    _one_base(len(inner), "b")
+    inner = inner[0] if inner else None
     if inner is not None and _isempty_double(inner):
         inner = None
     nv = _asg(inner, path, i + 1, v)
@@ -4327,6 +4380,7 @@ def _assign_paren_any(cur, args, v, brace=False):
         v = cur.convert(v)
     if isinstance(cur, Undef):
         cur = None
+    args = _quoted_colons(args)
     if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
@@ -12878,7 +12932,8 @@ def getfield_n(s, *path):
     cur = s
     for p in path:
         if type(p) is Cell:
-            cur = index(cur, list(p.a))
+            # (a map's key, which ':' can be)
+            cur = paren(cur, list(p.a)) if type(cur) is MapObj else index(cur, list(p.a))
         else:
             cur = field(cur, _text(p))
     return cp(cur)
@@ -14090,6 +14145,7 @@ class MapObj(HandleObj):
     """containers.Map: a handle object (every variable holding it shares it) from keys, char vectors or real scalars,
     to values; keys(m) and values(m) list them in key order, as MATLAB's containers.Map page says"""
     _mclass = "containers.Map"
+    methods = ("isKey", "keys", "length", "remove", "values")
 
     def __init__(self, keytype="char", valuetype="any"):
         HandleObj.__init__(self)
@@ -14134,6 +14190,8 @@ class MapObj(HandleObj):
         return Char(kk) if self.keytype == "char" else (kk if self.keytype == "double" else _finish(np.array([[kk]]), self.keytype))
 
     def mget(self, name):
+        if name in self.methods:
+            return _B[name].call(1, [self])
         low = name.lower()
         if low == "count":
             return float(len(self.d))
@@ -14381,7 +14439,7 @@ for _n in ("jsonencode", "jsondecode"):
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
 for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix"):
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
     _B[_n] = _lazy_builtin("_matlab_extra", _n)
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
