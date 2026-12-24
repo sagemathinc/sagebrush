@@ -352,7 +352,7 @@ def _sliced(data, pick):
     keys = groups.group_vars_of(data)
     n = nrow_of(data)
     out = []
-    for label, rows in groups.groups_of(data) if keys else [(None, list(range(n)))]:
+    for label, rows in (groups.groups_of(data) or [(None, [])]) if keys else [(None, list(range(n)))]:
         mask = Mask([(k, take(c, rows)) for k, c in cols] if keys else cols, len(rows), dict(cols), keys)
         out += [rows[i] for i in pick(label, rows, mask)]
     if keys:

@@ -103,3 +103,18 @@ m(mutate(gd, across(c(x, y), ~ case_when(.x == max(.x) ~ n(), .default = 0L))));
 m(summarise(gd, across(c(x, y), ~ sum(case_when(is.na(.x) ~ 0, TRUE ~ .x))))); m(filter(d, if_any(c(x, y), ~ case_when(.x > 5 ~ TRUE, .default = FALSE))))
 m(mutate(d, across(x, ~ case_when(.x > 2 ~ "a", TRUE ~ 1)))); m(mutate(d, across(x, ~ case_when(.x ~ "a")))); m(mutate(d, across(x, ~ case_when(.x > nope ~ "a"))))
 m(mutate(d, across(x, list(l = lag, r = ~ row_number(.x), n = ~ row_number()))))
+#-- arrange-by-group
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(print(x), error = function(e) cat(conditionMessage(e), "\n"))
+d <- data.frame(g = c("v", "u", "v", NA), h = c(2, 1, 1, 1), x = c(3, 2, 1, 5)); gd <- group_by(d, g); g2 <- group_by(d, g, h)
+m(arrange(gd, x, .by_group = TRUE)); m(arrange(gd, .by_group = TRUE)); m(arrange(g2, desc(x), .by_group = TRUE)); m(arrange(d, x, .by_group = TRUE)); m(arrange(gd, x, .by_group = FALSE))
+m(arrange(g2, nope, .by_group = TRUE)); m(d %>% group_by(g) %>% arrange(desc(x), .by_group = TRUE) %>% slice(1)); m(arrange(group_by(d, w = h * 2), x, .by_group = TRUE))
+#-- slice-without-groups
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(print(x), error = function(e) cat(conditionMessage(e), "\n"))
+ge <- group_by(data.frame(g = character(0), x = numeric(0)), g)
+m(slice(ge, nope)); m(slice_max(ge, nope)); m(slice_min(ge, nope, n = 2)); m(slice_max(ge, stop("z"))); m(slice(ge, { cat("run\n"); 1 })); m(slice_max(ge, { cat("run\n"); x })); m(slice(ge, n()))
+#-- no-columns
+library(dplyr, warn.conflicts = FALSE)
+k <- as_tibble(data.frame(x = 1:3)[, 0, drop = FALSE])
+mutate(k, a = n()); mutate(k, a = row_number()); summarise(k, a = n()); filter(k, row_number() > 1); arrange(k, n()); transmute(k, z = n()); mutate(data.frame(), a = n())

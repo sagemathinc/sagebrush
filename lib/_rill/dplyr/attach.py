@@ -150,7 +150,7 @@ def filter_(sess, call, args):
     # n rows, the row mask and the row positions; each condition's own value is its expression's)
     with _pick_reservation(data, n, len(data.data), (n, "logical"), (n, "integer")):
         keep = [True] * n
-        mask = Mask(columns(data))
+        mask = Mask(columns(data), nrow_of(data))
         for name, e in dots:
             if name is not None:
                 raise NotSupported("a named argument to filter()")
@@ -214,7 +214,7 @@ def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
     `hold`, the recycled columns' reservations stay open until the caller's result is built (_recycled).  made, a
     list, gets the names of the columns each argument made."""
     n = nrow_of(data)
-    mask = Mask(columns(data))
+    mask = Mask(columns(data), nrow_of(data))
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
@@ -278,11 +278,24 @@ def arrange_(sess, call, args):
 
 
 def _arranged(sess, call, data, dots, n):
-    mask = Mask(columns(data))
+    mask = Mask(columns(data), n)
     keys = []
-    for i, (name, e) in enumerate(dots):
-        if name is not None:
+    grouped, rest = groups.group_vars_of(data) if classed(data, "grouped_df") else [], []
+    first = False
+    for name, e in dots:
+        if name == ".by_group":
+            v = sess.evaluate(e.expr if isinstance(e, Quosure) else e)
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("arrange(.by_group =) other than TRUE or FALSE")
+            first = v.data[0]
+        elif name is not None:
             raise NotSupported("arrange(%s =)" % name)
+        else:
+            rest.append(e)
+    if first and grouped:
+        # (sorted by the groups' columns first, which its errors count among the arguments: arrange-by-group)
+        rest[:0] = [Sym(k) for k in grouped]
+    for i, e in enumerate(rest):
         key = e.expr if isinstance(e, Quosure) else e
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
