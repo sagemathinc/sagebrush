@@ -1,9 +1,10 @@
 // The kernel.* verbs: notebooks run on this host (kernels/kernels.ts), for the person's paired browsers only, never an
 // agent (it has no tool for it) or another host.
 //   kernel.start {id, path}      -> {id, path}         (`id`: the page's name for it; `path`: an absolute .ipynb path)
-//   kernel.send {id, m}          -> {}                 (a message for the interpreter, queued in the order of the calls)
+//   kernel.send {id, m, seq?}    -> {}                 (a message for the interpreter, queued in the order of the calls;
+//                                                       seq: the page's number for it, so one sent again is taken once)
 //   kernel.interrupt {id, upTo}  -> {}                 (KeyboardInterrupt in the runs up to `upTo`)
-//   kernel.attach {id, have}     -> {id, n, lost?}     (after a dropped connection: the messages after `have` come first)
+//   kernel.attach {id, have}     -> {id, n, seq, lost?} (after a dropped connection: the messages after `have` come first)
 //   kernel.stop {id}             -> {stopped}
 // To the connections a kernel is with, and no other:
 //   kernel.msg {id, n, m}        the interpreter's message, numbered from 1 ({id, n, dropped: bytes}: one too large to send)
@@ -47,7 +48,7 @@ export function registerKernelVerbs(verbs: VerbTable, kernels: Kernels) {
       },
     });
   reg("kernel.start", (p) => ({ id: idOf(p), path: str(p, "path") }), (page, p) => kernels.start(page, p.id, p.path));
-  reg("kernel.send", (p) => ({ id: idOf(p), m: obj(p.m) }), (page, p) => kernels.send(page, p.id, p.m));
+  reg("kernel.send", (p) => ({ id: idOf(p), m: obj(p.m), seq: p.seq === undefined ? undefined : int(p, "seq", { min: 1 }) }), (page, p) => kernels.send(page, p.id, p.m, p.seq));
   reg("kernel.interrupt", (p) => ({ id: idOf(p), upTo: int(p, "upTo") }), (page, p) => kernels.interrupt(page, p.id, p.upTo));
   reg("kernel.attach", (p) => ({ id: idOf(p), have: int(p, "have") }), (page, p) => kernels.attach(page, p.id, p.have));
   reg("kernel.stop", (p) => ({ id: idOf(p) }), (page, p) => kernels.stop(page, p.id));

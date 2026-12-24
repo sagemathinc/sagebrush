@@ -11,8 +11,7 @@
 //     its process id and that process's start time together, so a process id used again is never ended.
 //   - What runs is the person's own code as the person's own user. The path's check (files/place.ts) keeps a mistaken
 //     path out of the host's own folder; it doesn't confine the code.
-//   - Requests to the server are made with node:http, never fetch: fetch sends even a loopback request to the proxy an
-//     HTTP_PROXY names, and with it the token and the person's code.
+//   - Requests to the server are made with node:http, straight to 127.0.0.1.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -42,7 +41,7 @@ export const LIMITS = {
   remembered: 100,
 };
 
-export type Reason = "not_running" | "exists" | "limit" | "no_program" | "not_a_notebook" | "too_large" | "restarting";
+export type Reason = "not_running" | "exists" | "limit" | "no_program" | "not_a_notebook" | "too_large" | "restarting" | "out_of_order";
 export class KernelError extends Error { constructor(message: string, readonly reason: Reason) { super(message); } }
 
 /** A connection a kernel is with: its id, the device's key, and how to tell it something. */
@@ -56,6 +55,8 @@ type Kernel = {
   kept: Kept[]; keptBytes: number; n: number;
   /** it was given something to run: it may hold variables */
   used: boolean;
+  /** the number of the last message its page sent (0: none numbered) */
+  seq: number;
   timer?: ReturnType<typeof setTimeout>; ended: boolean;
 };
 
@@ -277,17 +278,23 @@ export function openKernels(o: KernelsOptions) {
       // (at the host's limit: the oldest that no page is with makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
       if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
-      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, used: false, ended: false };
+      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, used: false, seq: 0, ended: false };
       kernels.set(id, k);
       o.log(`[notebooks] ${abs}: kernel ${id} starting`);
       k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
       k.ready.catch((e) => end(k, `it didn't start: ${(e as Error).message}`));
       return { id, path: abs };
     },
-    send(page: Page, id: string, m: unknown) {
+    /** A message for the interpreter. `seq`: the page's own number for it, 1 up: one the host had already is taken once
+     *  (a page whose connection dropped sends again what wasn't answered, and nothing runs twice). */
+    send(page: Page, id: string, m: unknown, seq?: number) {
       const k = mine(page, id), body = JSON.stringify(m);
       if (Buffer.byteLength(body) > L.sendBytes) throw new KernelError(`too large for the kernel (at most ${L.sendBytes >> 20} MB)`, "too_large");
+      if (seq !== undefined && seq <= k.seq) return {};
+      // (one before it was refused: this one waits for it, so they're never taken out of order)
+      if (seq !== undefined && seq > k.seq + 1) throw new KernelError(`message ${k.seq + 1} comes first`, "out_of_order");
       post(k, "send", body);
+      if (seq !== undefined) k.seq = seq;
       if ((m as { code?: unknown }).code !== undefined) k.used = true;
       return {};
     },
@@ -301,7 +308,7 @@ export function openKernels(o: KernelsOptions) {
       k.pages.set(page.id, page);
       const first = k.kept[0]?.n ?? k.n + 1;
       for (const x of k.kept) if (x.n > have) page.notify("kernel.msg", said(k, x));
-      return { id, n: k.n, ...(have < first - 1 ? { lost: true } : {}) };
+      return { id, n: k.n, seq: k.seq, ...(have < first - 1 ? { lost: true } : {}) };
     },
     stop(page: Page, id: string) {
       const k = kernels.get(id);
