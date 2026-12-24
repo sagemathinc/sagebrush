@@ -92,9 +92,15 @@ def _named_degree(n, double=False):
     double shows."""
     import sage_all
     if hasattr(n, "_op") and n._op()[0] != "rational":
-        k = _whole_decimals(_settled(n))
+        n = _settled(n)
+        if not _decided_sums(n):
+            raise TypeError("%s is not an integer" % (n,))
+        k = _whole_decimals(n)
         if k is None and double:
-            k = int(n)
+            try:
+                k = int(n)
+            except OverflowError:
+                raise TypeError("%s is not an integer" % (n,)) from None
             if not abs(float(n) - k) <= 2.0**-40:
                 raise TypeError("%s is not an integer" % (n,))
         return sage_all._int_value(n) if k is None else k
@@ -139,6 +145,23 @@ def _settled(n):
             r = r + x if tag == "add" else r * x
         return r
     return n.operator()(*ops)
+
+
+def _decided_sums(n):
+    """Whether every sum in n (outside functions) is one of numbers that are
+    rational, as far as doubles show: Sage takes (sqrt(e^2)/e + 1)*3 for 6,
+    but does not find out that (sqrt(2) + 1)*(sqrt(2) - 1) is 1."""
+    tag = n._op()[0]
+    if tag not in ("add", "mul", "pow"):
+        return True
+
+    def rational(t):
+        try:
+            k = complex(t) * 5040
+            return abs(k - complex(round(k.real), round(k.imag))) < 1e-6
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return True
+    return all(_decided_sums(t) and (tag != "add" or rational(t)) for t in n.operands())
 
 
 def _parse_cycles(s, projective=False):
