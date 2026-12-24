@@ -34,6 +34,7 @@ import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
+import { AccountError } from "../agents/accounts.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { MAX_MESSAGE } from "../chats/chats.ts";
 import type { Models } from "../agents/models.ts";
@@ -91,7 +92,13 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
       return { conversation: convOf(o), steer: o.steer === true, m: messageOf(o) };
     },
-    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; },
+    handler: (p) => {
+      known(p.conversation);
+      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; }
+      // (the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
+      catch (e) { if (e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
+    },
   });
   t.register({
     name: "chat.questions",

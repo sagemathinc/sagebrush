@@ -155,6 +155,8 @@ export class ClaudeDriver {
     this.procs.delete(chat);
     if (me.owner) me.stale = true; else this.kill(me);
   }
+  /** Every conversation's process on this sign-in ends, as drop() does. */
+  dropAccount(id: string) { for (const [chat, me] of [...this.procs]) if (me.account.id === id) this.drop(chat); }
   /** Every process ends now, a dropped one finishing its turn too, and every turn running or waiting ends interrupted
    *  (the host is stopping): nothing is delivered after. */
   stopAll() {

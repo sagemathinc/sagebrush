@@ -1155,11 +1155,34 @@ _CARETS = {"caretleftbase": [(0, 0.5), (-0.75, 0), (0, -0.5)], "caretrightbase":
            "caretupbase": [(0.5, 0), (0, 0.75), (-0.5, 0)], "caretdownbase": [(-0.5, 0), (0, -0.75), (0.5, 0)]}
 
 
+# (matplotlib's tick-like markers '1' to '4', three lines from the center, and its polygons, y up, in units of half the
+# marker's size, from Matplotlib 3.11.1's markers.py (matplotlib License; NOTICE.md))
+_TRI_ARMS = {"1": [(0, -1), (0.8, 0.5), (-0.8, 0.5)], "2": [(0, 1), (-0.8, -0.5), (0.8, -0.5)],
+             "3": [(-1, 0), (0.5, -0.8), (0.5, 0.8)], "4": [(1, 0), (-0.5, 0.8), (-0.5, -0.8)]}
+
+
+def _marker_polygon(m):
+    """the vertices of matplotlib's pentagon, hexagons, octagon, filled plus and filled x; None for another marker"""
+    if m in ("p", "h", "H", "8"):
+        n, turn = {"p": (5, 0), "h": (6, 0), "H": (6, 30), "8": (8, 22.5)}[m]
+        at = [math.radians(90 + turn + 360 * k / n) for k in range(n)]
+        return [(math.cos(a), math.sin(a)) for a in at]
+    if m == "P":
+        return [(a / 3, b / 3) for a, b in ((-1, -3), (1, -3), (1, -1), (3, -1), (3, 1), (1, 1), (1, 3), (-1, 3), (-1, 1),
+                                            (-3, 1), (-3, -1), (-1, -1))]
+    if m == "X":
+        return [(a / 2, b / 2) for a, b in ((-1, -2), (0, -1), (1, -2), (2, -1), (1, 0), (2, 1), (1, 2), (0, 1), (-1, 2),
+                                            (-2, 1), (-1, 0), (-2, -1))]
+    return None
+
+
 def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     """one marker; line_stroke, (color, width): a marker of lines alone ('+', 'x', '_', '|') stroked in it, as
     matplotlib strokes those in the marker's edge color and width (a width of 0 draws nothing)"""
     c = _esc(color)
-    if line_stroke is not None and m in ("+", "x", "_", "|"):
+    if m in ("None", "none", "", " "):
+        return ""
+    if line_stroke is not None and (m in ("+", "x", "_", "|") or m in _TRI_ARMS):
         if not line_stroke[1] or not line_stroke[0]:
             return ""
         c = _esc(line_stroke[0])
@@ -1190,6 +1213,9 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     if m in ("_", "|"):
         d = "M%s %sH%s" % (_fmt(x - r), Y, _fmt(x + r)) if m == "_" else "M%s %sV%s" % (X, _fmt(y - r), _fmt(y + r))
         return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.2")
+    if m in _TRI_ARMS:
+        d = "".join("M%s %sL%s %s" % (X, Y, _fmt(x + r * a), _fmt(y - r * b)) for a, b in _TRI_ARMS[m])
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.39")
     if m in ("+", "x"):
         if m == "+":
             d = "M%s %sH%sM%s %sV%s" % (_fmt(x - r), Y, _fmt(x + r), X, _fmt(y - r), _fmt(y + r))
@@ -1207,7 +1233,8 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
             rad = 1.4 if k % 2 == 0 else 0.6
             pts.append((rad * math.cos(a), -rad * math.sin(a)))
     else:
-        pts = shapes.get(m, shapes["D"])
+        pts = _marker_polygon(m)
+        pts = shapes.get(m, shapes["D"]) if pts is None else [(a, -b) for a, b in pts]
     d = "M" + "L".join("%s %s" % (_fmt(x + r * a), _fmt(y + r * b)) for a, b in pts) + "Z"
     return '<path d="%s" fill="%s"%s/>' % (d, c, st)
 
@@ -1269,7 +1296,7 @@ class Polygon(Primitive):
                 # without its closing segment)
                 face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
                 return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
-        pts = [P.map(x, y) for x, y in zip(xs, ys)]
+        pts = [P.map(x, y, clip=o.get("log_clip", False)) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
@@ -1334,19 +1361,18 @@ class Rects(Primitive):
         if lw is not None and lw == 0:
             edge = None
         lw = 0.8 if lw is None else abs(lw)
+        dashes = _dash_attrs(o, o.get("dash"))
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
         edges = o.get("edgecolors")
         # (each bar's own style, once a bar has one its options above can't say: its Rectangle's setters, no fill)
         styles = o.get("bar_styles")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
-            if x != x or y != y or w != w or h != h:  # (a bar removed, or with a NaN: not drawn, as matplotlib's)
+            # (a bar removed, or with a NaN: not drawn, as matplotlib's; an end at 0 or less on a log axis is far off the
+            # picture, its edge too, as matplotlib's nonpositive='clip')
+            if x != x or y != y or w != w or h != h:
                 continue
-            if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
-                h, y = y + h - P.ylo, P.ylo
-            if P.xlog and x <= 0:
-                w, x = x + w - P.xlo, P.xlo
-            a, b = P.map(x, y, clamp=True), P.map(x + w, y + h, clamp=True)
+            a, b = P.map(x, y, clip=True), P.map(x + w, y + h, clip=True)
             if a is None or b is None:
                 continue
             if styles:
@@ -1362,14 +1388,14 @@ class Rects(Primitive):
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
                     _esc(s["fill"]), _alpha_each(al),
                     ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if stroke else "",
-                    ' stroke-dasharray="%s"' % s["dash"] if stroke and s["dash"] else ""))
+                    _dash_attrs(s, s["dash"]) if stroke else ""))
                 continue
             c = colors[i % len(colors)] if colors else fill
             e = edges[i % len(edges)] if edges else edge
             wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
+                ' stroke="%s" stroke-width="%s"%s' % (_esc(e), "%g" % wd, dashes) if e and e != "none" and wd != 0 else ""))
         return "<g%s>%s</g>" % ("" if styles else _alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
@@ -2039,6 +2065,22 @@ def _label(p):
 
 # ------------------------------------------------------------------ a panel
 
+def _even_steps(vals, v):
+    """v's place among the increasing values vals: i at the i-th (the last of equal ones), linear between them; as far
+    again as they all are below the first and beyond the last.  Ported from Matplotlib 3.11.1's
+    Colorbar._forward_boundaries (matplotlib License; NOTICE.md)"""
+    n = len(vals) - 1
+    eps = (vals[-1] - vals[0]) * 1e-6
+    if v < vals[0] - eps:
+        return -n
+    if v >= vals[-1]:
+        return n if v <= vals[-1] + eps else 2 * n
+    i = 0
+    while v >= vals[i + 1]:
+        i += 1
+    return i + max(0.0, (v - vals[i]) / (vals[i + 1] - vals[i]))
+
+
 class _Placed:
     """Data -> pixel mapping of a laid-out panel."""
 
@@ -2050,6 +2092,16 @@ class _Placed:
         self._y0, self._y1 = self._t(ylo, ylog), self._t(yhi, ylog)
         # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
         self.mirror = (False, False)
+
+    # (the axis with a scale of equal steps between given values, and those values: a boundary colorbar's)
+    _warp = None
+
+    def warp(self, a, vals):
+        self._warp = (a, vals)
+        if a == "x":
+            self._x0, self._x1 = _even_steps(vals, self.xlo), _even_steps(vals, self.xhi)
+        else:
+            self._y0, self._y1 = _even_steps(vals, self.ylo), _even_steps(vals, self.yhi)
 
     def frac(self, fx, fy):
         """Axes fractions (from the left and the bottom) in pixels."""
@@ -2063,12 +2115,19 @@ class _Placed:
             return v
         return math.log10(v) if v is not None and v > 0 else None
 
-    def map(self, x, y, clamp=True):
+    def map(self, x, y, clamp=True, clip=False):
         if x is None or y is None:
             return None
-        tx, ty = self._t(x, self.xlog), self._t(y, self.ylog)
+        # (clip: 0 or less on a log axis is far below its low end, as matplotlib's nonpositive='clip')
+        tx = -1000.0 if clip and self.xlog and x <= 0 else self._t(x, self.xlog)
+        ty = -1000.0 if clip and self.ylog and y <= 0 else self._t(y, self.ylog)
         if tx is None or ty is None:
             return None
+        if self._warp is not None:
+            if self._warp[0] == "x":
+                tx = _even_steps(self._warp[1], x)
+            else:
+                ty = _even_steps(self._warp[1], y)
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w
         py = self.top + self.h - (ty - self._y0) / (self._y1 - self._y0) * self.h
         if clamp:  # keep huge values (tan near a pole) from overflowing the SVG
@@ -2079,7 +2138,7 @@ class _Placed:
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
         a plot of many points spends its time here)."""
-        if self.xlog or self.ylog:
+        if self.xlog or self.ylog or self._warp is not None:
             return [self.map(x, y) for x, y in zip(xs, ys)]
         left, w, x0, dx = self.left, self.w, self._x0, self._x1 - self._x0
         bottom, h, y0, dy = self.top + self.h, self.h, self._y0, self._y1 - self._y0
@@ -3222,6 +3281,42 @@ class Panel:
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
 
+    def _grid_svg(self, P, xt, yt, lines, cid):
+        """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
+        the kind's ("major" or "minor") ticks of the axis a ("at", if any, gives the places), its color, alpha and
+        width the panel's unless given; clipped to the plot area (cid), dashed from the axis on"""
+        o, out = self.options, []
+        for a, ticks, log in (("x", xt, P.xlog), ("y", yt, P.ylog)):
+            lo, hi = sorted((P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi))
+            for kind in ("major", "minor"):
+                st = lines.get((a, kind))
+                if st is None:
+                    continue
+                d, at = [], [v for v, _ in ticks]
+                if kind == "minor":
+                    at = st["at"](lo, hi, at) if st.get("at") else [v for v, _ in self._minor_labels(a, at, lo, hi, log)]
+                    at = [v for v in at if lo <= v <= hi]
+                elif st.get("at"):
+                    at = st["at"](lo, hi, at)
+                for v in at:
+                    p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
+                    if p:
+                        d.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top + P.h), _fmt(P.top)) if a == "x" else
+                                 "M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + P.w)))
+                if not d:
+                    continue
+                color = st.get("color") or o.get("grid_color")
+                alpha = st["alpha"] if "alpha" in st else o.get("grid_alpha")
+                if alpha is None and not color:
+                    alpha = 0.15
+                out.append('<path d="%s" fill="none" stroke="%s"%s stroke-width="%s"%s%s%s/>' % (
+                    "".join(d), _esc(color or "currentColor"), ' stroke-opacity="%s"' % _fmt(alpha) if alpha is not None else "",
+                    _fmt(st["width"] if "width" in st else o.get("grid_width", 1)),
+                    ' stroke-dasharray="%s"' % _esc(st["dash"]) if st.get("dash") else "",
+                    ' stroke-dashoffset="%s"' % _fmt(st["offset"]) if st.get("dash") and st["offset"] else "",
+                    ' clip-path="url(#%s)"' % cid if st.get("clip", True) else ""))
+        return "".join(out)
+
     def _minor_labels(self, a, majors, lo, hi, log):
         # The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
         # (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale
@@ -3379,6 +3474,9 @@ class Panel:
         else:
             xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
             P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        for a in "xy":
+            if o.get("%swarp" % a):
+                P.warp(a, o["%swarp" % a])
         self._plot_box = P
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
@@ -3419,13 +3517,21 @@ class Panel:
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
-        if o.get("grid"):
-            g = []
-            for v, _ in xt:
+        gl = o.get("gridlines")
+        if o.get("grid") and gl is not None and not gl.get("plain"):
+            grid = self._grid_svg(P, xt, yt, gl, cid)
+            if not o.get("grid_above") and grid_z is None:
+                out.append(grid)
+        elif o.get("grid"):
+            g, gx, gy = [], [v for v, _ in xt], [v for v, _ in yt]
+            if gl is not None:  # (a plain grid of a log axis: where its lines are, a function of its view)
+                gx, gy = (f(min(u, w), max(u, w), v) if f else v for f, u, w, v in (
+                    (gl["x", "major"]["at"], xlo, xhi, gx), (gl["y", "major"]["at"], ylo, yhi, gy)))
+            for v in gx:
                 p = P.map(v, ylo, clamp=False)
                 if p:
                     g.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top), _fmt(P.top + ph)))
-            for v, _ in yt:
+            for v in gy:
                 p = P.map(xlo, v, clamp=False)
                 if p:
                     g.append("M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + pw)))
