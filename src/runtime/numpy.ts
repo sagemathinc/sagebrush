@@ -2179,6 +2179,8 @@ export function jitSupport() {
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
     scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
+    // (a ufunc of one float64, as its scalar path computes it)
+    unary: (op: string) => (x: number): number => f64Unary(op, x) ?? NaN,
   };
 }
 const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
