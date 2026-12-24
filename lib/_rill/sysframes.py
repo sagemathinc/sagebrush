@@ -281,7 +281,7 @@ def _function_named(sess, name, frame, call):
         return None
     if name not in sess.builtins and name != "ifelse":
         from .errors import _lacking
-        raise _lacking('could not find function "%s"' % name, name, call)
+        raise _lacking('could not find function "%s"' % name, name, call, sess)
     return RBuiltin(name)
 
 

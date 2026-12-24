@@ -13,11 +13,12 @@ The first argument being an exclusion starts from every column, as tidyselect do
 import math
 import re
 
-from ..eval import NotSupported, RError
+from ..eval import HOLDING, MaskScope, NotSupported, RError, ended
 from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import MASKS, Quosure, argument_text, caused, enclosing, failing_call, info_line, written_in
+from .mask import (MASKS, Quosure, _symbols, again, argument_text, bare_env, caused, enclosing, env_pronoun, failing_call, in_argument,
+                   jumps, run, with_refusal, written_in)
 from .rlang import RlangError
 
 
@@ -53,18 +54,53 @@ def _fn_name(e):
 
 def _value(sess, e, helper):
     """The value of e, an argument of a helper such as all_of(); an error in it is the helper's (dplyr 1.2.1: "In
-    argument: `all_of(nope)`.")."""
-    return _helped(sess, e, helper, lambda: sess.evaluate(e))
+    argument: `all_of(nope)`.").  It is no function's code, as another verb's argument isn't (Session.masked)."""
+    return _helped(sess, e, helper, lambda: _framed(sess, e) if ".env" in _symbols(e) or _calls_any(e, _FRAMED) else run(sess, e))
+
+
+def _framed(sess, e):
+    entry = [MaskScope({".env": env_pronoun(bare_env(e))}), len(sess.stacks)]
+    sess.scopes.append(entry)
+    try:
+        return jumps(sess, e, entry=entry)
+    finally:
+        ended(sess.scopes.pop())
 
 
 def _helped(sess, e, helper, value):
+    handlers = sess.handlers
+    if handlers is not None:
+        from ..conditions import SELECTION
+        sess.handlers = (SELECTION, handlers)
+    depth = len(HOLDING)
+    HOLDING.append((handlers, None, len(sess.stacks)))
     try:
         return value()
     except (NotSupported, RlangError):
         raise
     except RError as err:
-        raise SelectError("%s%s" % (
-            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(failing_call(sess, err, e), err.message)))
+        where, refusal = "", err.refusal
+        try:
+            where = failing_call(sess, err, e)
+        except NotSupported as unknown:
+            refusal = unknown
+        failed = again(SelectError("%s%s" % (
+            in_argument(sess, argument_text(None, helper)), caused(where, err.message))), err)
+        raise with_refusal(failed, refusal)
+    finally:
+        del HOLDING[depth:]
+        sess.handlers = handlers
+
+
+# (the calls that ask for the function they are in)
+_FRAMED = frozenset(("return", "Recall", "missing", "nargs", "on.exit", "match.arg"))
+
+
+def _calls_any(e, names):
+    if isinstance(e, Quosure):
+        return _calls_any(e.expr, names)
+    return isinstance(e, Lang) and (_fn_name(e) in names or _calls_any(e.fn, names)
+                                    or any(_calls_any(a, names) for _, a in e.args))
 
 
 def _string(sess, e, what, helper):
@@ -188,6 +224,9 @@ def positions(sess, e, names):
     if name in ("&", "|") and len(e.args) == 2:
         a, b = (positions(sess, x[1], names) for x in e.args)
         if name == "&":
+            if all(isinstance(x, Sym) for _, x in e.args):
+                raise SelectError("Can't take the intersection of two columns.\n\u2139 `%s` is always an empty selection."
+                                  % argument_text(None, e))
             return [i for i in a if i in set(b)]
         return a + [i for i in b if i not in set(a)]
     if name in ("starts_with", "ends_with", "contains", "matches"):
@@ -245,11 +284,13 @@ def positions(sess, e, names):
             elif name == "all_of":
                 from .groups import _and_list
                 gone = ["`%s`" % k for k in v.data if k not in names]
-                if len(gone) > 5 or None in v.data:
-                    raise NotSupported("all_of() of many columns the data lacks, or of NA")
+                if None in v.data:
+                    raise NotSupported("all_of() of an NA name")
+                # (of more than five the first five: `a`, `b`, `c`, `d`, `e`, etc.)
+                shown = _and_list(gone) if len(gone) < 6 else ", ".join(gone[:5] + ["etc."])
                 raise SelectError("%s\nCaused by error in `all_of()`:\n! Can't subset elements that "
-                                  "don't exist.\n\u2716 %s." % (info_line(sess, "In argument: `%s`." % argument_text(None, e)), "Element %s doesn't exist" % gone[0]
-                                                               if len(gone) == 1 else "Elements %s don't exist" % _and_list(gone)))
+                                  "don't exist.\n\u2716 %s." % (in_argument(sess, argument_text(None, e)), "Element %s doesn't exist" % gone[0]
+                                                               if len(gone) == 1 else "Elements %s don't exist" % shown))
         return out
     if name == "where" and len(e.args) == 1 and isinstance(names, Names):
         from .across import function_of, predicate
@@ -291,8 +332,11 @@ def _one(sess, e, names):
 
 def _unique_names(chosen):
     names = [k for k, _ in chosen]
+    seen = set()
     for i, k in enumerate(names):
-        if k in names[:i]:
+        if k not in seen:
+            seen.add(k)
+        else:
             if names.count(k) > 2 or len({m for m in names if names.count(m) > 1}) > 1:
                 raise NotSupported("select() giving several duplicated names")
             raise SelectError("Names must be unique.\n\u2716 These names are duplicated:\n  * \"%s\" at locations %d "
@@ -325,9 +369,11 @@ def _selected(sess, args, names):
         sel = positions(sess, e, names)
         if argname is not None and len(sel) != 1:
             raise NotSupported("renaming several columns at once in select()")
+        have = {c[1] for c in chosen}
         for i in sel:
             if argname is None:
-                if not any(c[1] == i for c in chosen):
+                if i not in have:
+                    have.add(i)
                     chosen.append([names[i] if i < len(names) else None, i, False])
                 continue
             if any(c[1] == i and c[0] == argname for c in chosen):

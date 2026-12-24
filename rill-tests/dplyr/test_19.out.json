@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "lacking-in-across-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 0\n"
+  },
+  {
+   "id": "lacking-in-if-any-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n"
+  },
+  {
+   "id": "lacking-in-if-all-value-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x     z\n1  1  TRUE\n2 NA FALSE\n"
+  },
+  {
+   "id": "lacking-nested-in-function-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n\n1 a 2\n2 b 2\n"
+  },
+  {
+   "id": "lacking-in-selection-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n"
+  },
+  {
+   "id": "lacking-by-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "own-error-in-across-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"caught\"\n"
+  },
+  {
+   "id": "sapply-builtin-warning-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = sapply(g, as.numeric)`.\nCaused by warning in `lapply()`:\n! NAs introduced by coercion \n"
+  },
+  {
+   "id": "filter-builtin-warning-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = length(Filter(as.numeric, g))`.\nCaused by warning in `lapply()`:\n! NAs introduced by coercion \n"
+  },
+  {
+   "id": "apply-warnings-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  z\n1 a NA\n2 b NA\n  g z\n1 a 2\n2 b 2\n  g  z\n1 a NA\n2 b NA\n[1] \"caught\"\n"
+  },
+  {
+   "id": "lapply-vapply-warning",
+   "status": 0,
+   "stderr": "",
+   "stdout": "There was 1 warning in `mutate()`.\nℹ In argument: `z = unlist(lapply(g, as.numeric))`.\nCaused by warning in `lapply()`:\n! NAs introduced by coercion \nThere was 1 warning in `mutate()`.\nℹ In argument: `z = vapply(g, as.numeric, 1)`.\nCaused by warning in `vapply()`:\n! NAs introduced by coercion \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_19.R",
+ "format": "rill-out",
+ "v": 1
+}

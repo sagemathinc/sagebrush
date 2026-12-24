@@ -1,0 +1,175 @@
+{
+ "cases": [
+  {
+   "id": "removed-then-added-keeps-its-place",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y z k\n1 1 2.5 1 1\n2 2 3.5 2 1\n3 3 4.5 3 1\n  x   y k\n1 5 2.5 1\n2 5 3.5 1\n3 5 4.5 1\n  x   y\n1 5 2.5\n2 5 3.5\n3 5 4.5\n  x k\n1 5 2\n2 5 2\n3 5 2\n"
+  },
+  {
+   "id": "removed-then-added-grouped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     k\n  <chr> <dbl> <dbl>\n1 a         5     1\n2 a         5     1\n3 b         5     1\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     z     k\n  <chr> <int> <int> <dbl>\n1 a         1     2     1\n2 a         2     2     1\n3 b         3     1     1\n"
+  },
+  {
+   "id": "removed-then-added-in-transmute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x k\n1 5 1\n2 5 1\n3 5 1\n  k x\n1 1 5\n2 2 5\n3 3 5\n"
+  },
+  {
+   "id": "removed-column-in-pick-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y a b\n1 1 2 1 a\n2 2 2 1 a\n3 3 2 1 a\n"
+  },
+  {
+   "id": "across-reads-its-function-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(nosuch, 5)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(x, 5)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(5:9, \"a\")`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \n"
+  },
+  {
+   "id": "if-any-reads-its-function-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `if_any(nosuch, 5)`.\nCaused by error in `if_any()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `if_all(x, \"a\")`.\nCaused by error in `if_all()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \n"
+  },
+  {
+   "id": "a-function-made-from-a-masked-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 3 2.5\n2 3 3.5\n3 3 4.5\n"
+  },
+  {
+   "id": "a-function-made-from-the-callers-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x   y\n1 43 2.5\n2 43 3.5\n3 43 4.5\n  x   y\n1 6 2.5\n2 7 3.5\n3 8 4.5\n"
+  },
+  {
+   "id": "a-function-made-from-a-value-named-as-rs-function",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `across(x, h(t))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `v + k`:\n! non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pull-of-an-embraced-missing-argument",
+   "status": 1,
+   "stderr": "Error in `pull()`:\n! `var` is absent but must be supplied.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "group-split-one-bracket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n# A tibble: 2 × 2\n  g         x\n  <chr> <int>\n1 a         1\n2 a         2\n<list_of<\n  tbl_df<\n    g: character\n    x: integer\n  >\n>[1]>\n[[1]]\n# A tibble: 2 × 2\n  g         x\n  <chr> <int>\n1 a         1\n2 a         2\n\n"
+  },
+  {
+   "id": "transmute-nothing",
+   "status": 1,
+   "stderr": "Error: no applicable method for 'transmute' applied to an object of class \"NULL\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "transmute-only-the-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 3 rows\n"
+  },
+  {
+   "id": "bind-rows-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 1 2.5\n2 2 3.5\n3 3 4.5\n4 1 2.5\n5 2 3.5\n6 3 4.5\n"
+  },
+  {
+   "id": "left-join-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y.x y.y\n1 1 2.5 2.5\n2 2 3.5 3.5\n3 3 4.5 4.5\n"
+  },
+  {
+   "id": "a-function-assigns-a-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"an error\"\n"
+  },
+  {
+   "id": "a-function-assigns-a-new-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y z\n1 1 1 1\n2 2 1 2\n"
+  },
+  {
+   "id": "a-selection-of-many-ranges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3000\nCan't select columns past the end.\nℹ Locations 3, 4, 5, …, 9998, and 9999 don't exist.\nℹ There are only 2 columns. \nNULL\n"
+  },
+  {
+   "id": "case-when-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <int> <int>\n1 u         0     0\n2 v         0     1\n3 u         2     2\n  g  x  y\n1 u  1  8\n2 v NA 10\n3 u  6 12\n# A tibble: 2 × 3\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         4    10\n2 v         0     5\n  g x y\n1 u 3 6\nℹ In argument: `across(x, ~case_when(.x > 2 ~ \"a\", TRUE ~ 1))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `case_when()`:\n! Can't combine `..1 (right)` <character> and `..2 (right)` <double>. \nℹ In argument: `across(x, ~case_when(.x ~ \"a\"))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `case_when()`:\n! `..1 (left)` must be a logical vector, not a double vector. \nℹ In argument: `across(x, ~case_when(.x > nope ~ \"a\"))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `case_when()`:\n! Failed to evaluate the left-hand side of formula 1.\nCaused by error:\n! object 'nope' not found \n  g  x y x_l x_r x_n\n1 u  1 4  NA   1   1\n2 v NA 5   1  NA   2\n3 u  3 6  NA   2   3\n"
+  },
+  {
+   "id": "arrange-by-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [3]\n  g         h     x\n  <chr> <dbl> <dbl>\n1 u         1     2\n2 v         1     1\n3 v         2     3\n4 <NA>      1     5\n# A tibble: 4 × 3\n# Groups:   g [3]\n  g         h     x\n  <chr> <dbl> <dbl>\n1 u         1     2\n2 v         2     3\n3 v         1     1\n4 <NA>      1     5\n# A tibble: 4 × 3\n# Groups:   g, h [4]\n  g         h     x\n  <chr> <dbl> <dbl>\n1 u         1     2\n2 v         1     1\n3 v         2     3\n4 <NA>      1     5\n     g h x\n1    v 1 1\n2    u 1 2\n3    v 2 3\n4 <NA> 1 5\n# A tibble: 4 × 3\n# Groups:   g [3]\n  g         h     x\n  <chr> <dbl> <dbl>\n1 v         1     1\n2 u         1     2\n3 v         2     3\n4 <NA>      1     5\nℹ In argument: `..3 = nope`.\nCaused by error:\n! object 'nope' not found \n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         h     x\n  <chr> <dbl> <dbl>\n1 u         1     2\n2 v         2     3\n3 <NA>      1     5\n# A tibble: 4 × 4\n# Groups:   w [2]\n  g         h     x     w\n  <chr> <dbl> <dbl> <dbl>\n1 v         1     1     2\n2 u         1     2     2\n3 <NA>      1     5     2\n4 v         2     3     4\n"
+  },
+  {
+   "id": "slice-without-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `nope`.\nCaused by error:\n! object 'nope' not found \nCan't compute indices.\nCaused by error:\n! object 'nope' not found \nCan't compute indices.\nCaused by error:\n! object 'nope' not found \nCan't compute indices.\nCaused by error in `stop()`:\n! z \nrun\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, x <dbl>\nrun\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, x <dbl>\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, x <dbl>\n"
+  },
+  {
+   "id": "no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 1\n      a\n  <int>\n1     3\n2     3\n3     3\n# A tibble: 3 × 1\n      a\n  <int>\n1     1\n2     2\n3     3\n# A tibble: 1 × 1\n      a\n  <int>\n1     3\n# A tibble: 2 × 0\n# A tibble: 3 × 0\n# A tibble: 3 × 1\n      z\n  <int>\n1     3\n2     3\n3     3\n[1] a\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "columns-not-there",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Must group by variables found in `.data`.\n✖ Column `p` is not found. \nMust group by variables found in `.data`.\nColumn `p` is not found.\nColumn `q` is not found. \nMust group by variables found in `.data`.\nColumn `p` is not found.\nColumn `q` is not found.\nColumn `r` is not found. \nℹ In argument: `qq`.\nCaused by error:\n! object 'qq' not found \nMust use existing variables.\n✖ `p` not found in `.data`. \nMust use existing variables.\n✖ `p` not found in `.data`.\n✖ `q` not found in `.data`. \n"
+  },
+  {
+   "id": "across-looks-up-by-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 5 4\n2 7 5\n3 9 6\n  x  y\n1 2  8\n2 4 10\n3 6 12\n  x y\n1 5 4\n2 7 5\n3 9 6\n  x y\n1 1 4\n2 2 5\n3 3 6\n  x y\n1 5 4\n2 7 5\n3 9 6\n  x y\n1 4 4\n2 5 5\n3 6 6\n  x y\n1 1 4\n2 2 5\n3 3 6\n  x y z\n1 1 4 5\n2 2 5 7\n3 3 6 9\n"
+  },
+  {
+   "id": "across-looks-up-its-argument",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `across(x, ~get(\".x\"))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `get()`:\n! object '.x' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "across-assigns-then-looks-up",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 2 4\n2 4 5\n3 6 6\n"
+  },
+  {
+   "id": "across-argument-as-written",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x y\n1 a name 4\n2 a name 5\n3 a name 6\n"
+  },
+  {
+   "id": "across-argument-names-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x y\n1 x...1 4\n2 x...1 5\n3 x...1 6\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_14.R",
+ "format": "rill-out",
+ "v": 1
+}

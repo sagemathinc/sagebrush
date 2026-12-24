@@ -3302,8 +3302,9 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
     _data_scope), then in the formula's own environment; here: in the calling function's instead, where plot() looks
     (?plot.formula: "evaluated in data enclosed in parent.frame()"): k in subset = y > k is the formula's for boxplot(),
     boxplot-formula-passed-subset, and the calling function's for plot(), plot-formula-caller-subset."""
-    from .eval import _LoopJump, _Promise, LazyArg
+    from .eval import _Promise, LazyArg
     from .formula import GLOBAL_ENV
+    from .jumps import by_eval
     if isinstance(expr, LazyArg):
         expr = expr.expr
     own = here or _own_formula(call, x)
@@ -3333,9 +3334,7 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
             sess.note_bindings(scope)
             entry = [scope, len(sess.stacks)]
             sess.scopes = sess.scopes + [entry]
-        value = sess.evaluate(expr)
-    except _LoopJump:
-        raise NotSupported("break or next in an argument of %s()" % fn)
+        value = by_eval(sess, expr)
     except RError as err:
         if written is not None and err.call is frame.call:
             # (R's header names a call of its own code there, not the function that calls fn: none is shown,

@@ -2230,11 +2230,6 @@
    "reason": "ls() of a verb's environment; refused (phase D)",
    "sha256": "4176245e06ff8d5ea81df2df8fee555539974598102dc1efdafbdbc0d6048142"
   },
-  "rill-tests/dplyr/test_10.R#env-pronoun-refused": {
-   "class": "not-implemented",
-   "reason": "the .env pronoun; refused (phase D)",
-   "sha256": "f255f9fd6b251061e0eb114db062f6d79d94f71e3ae7e2c54420ecc2441b35e7"
-  },
   "rill-tests/dplyr/test_10.R#an-argument-inside-a-function-refused": {
    "class": "not-implemented",
    "reason": "a function in across() that uses its argument inside another function: dplyr's rewriting of the function decides what it sees (phase D)",
@@ -2264,6 +2259,46 @@
    "class": "not-implemented",
    "reason": "an error in a call that doesn't fit on two lines (phase D)",
    "sha256": "314f0f4928796f94355808c921e6529dce7cf4299a778c16dbbaf33473d3f128"
+  },
+  "rill-tests/dplyr/test_14.R#a-function-made-from-a-masked-one": {
+   "class": "not-implemented",
+   "reason": "a function of the program's named as one of R's, given to a function call in .fns (B)",
+   "sha256": "24479b81c65786c75960b69547dac5423b51b6d056a97b413822786597fb6979"
+  },
+  "rill-tests/dplyr/test_14.R#a-function-made-from-a-value-named-as-rs-function": {
+   "class": "not-implemented",
+   "reason": "a value of the program's named as one of R's functions, in a call in .fns (B)",
+   "sha256": "24479b81c65786c75960b69547dac5423b51b6d056a97b413822786597fb6979"
+  },
+  "rill-tests/dplyr/test_14.R#pull-of-an-embraced-missing-argument": {
+   "class": "not-implemented",
+   "reason": "pull() of a missing argument in {{ }} (B)",
+   "sha256": "3404d1c15150f86643e2b6b64f69c13b4f067b716ea09ae5feb6de8269f317f5"
+  },
+  "rill-tests/dplyr/test_14.R#group-split-one-bracket": {
+   "class": "not-implemented",
+   "reason": "one bracket on group_split()'s result, a list_of (B)",
+   "sha256": "ecdccd424ca003fdae553a40e1cb7299a294c3501f1bcdf4444bf8ba956f9b28"
+  },
+  "rill-tests/dplyr/test_14.R#transmute-nothing": {
+   "class": "not-implemented",
+   "reason": "transmute() without a data frame (B)",
+   "sha256": "e27d52db692634f5a7143f2a910b98b87609d18fd8fcde26a999c49640d2d732"
+  },
+  "rill-tests/dplyr/test_14.R#bind-rows-refused": {
+   "class": "not-implemented",
+   "reason": "bind_rows(), not written yet (B)",
+   "sha256": "14b0d418578e8bce9a725cf4042af12670bc8e979c12a00c18b09ca7d8688677"
+  },
+  "rill-tests/dplyr/test_14.R#a-function-assigns-a-column-refused": {
+   "class": "not-implemented",
+   "reason": "assigning to a column inside a dplyr verb is refused (B)",
+   "sha256": "a73063a59524143e13e857d2c15acc831127b4f023e20a9126571a381841cb6c"
+  },
+  "rill-tests/table/test_14.R#a-flat-table-without-a-subscript-refused": {
+   "class": "not-implemented",
+   "reason": "`[` of a flat table without a subscript is refused (B)",
+   "sha256": "24f392b9507a032ca3e7052c4b6b3b301cbe07009ba8c4feeac5459c6b213791"
   },
   "rill-tests/dplyr/test_7789.R#scope-late-next-group": {
    "class": "not-implemented",
@@ -2335,16 +2370,6 @@
    "reason": "x <<- value of a column x in a dplyr verb, an error in R too (A4; refused in words, never a wrong value)",
    "sha256": "f2ae6ac76d650c6df50b67ca6cf4c80474312c7f01b6088567bb5412880a901c"
   },
-  "rill-tests/dplyr/test_7789.R#scope-env-pronoun-forwarded-refused": {
-   "class": "not-implemented",
-   "reason": "dplyr's .env pronoun (A4; refused in words, never a wrong value)",
-   "sha256": "f255f9fd6b251061e0eb114db062f6d79d94f71e3ae7e2c54420ecc2441b35e7"
-  },
-  "rill-tests/dplyr/test_7789.R#scope-env-pronoun-refused": {
-   "class": "not-implemented",
-   "reason": "dplyr's .env pronoun (A4; refused in words, never a wrong value)",
-   "sha256": "f255f9fd6b251061e0eb114db062f6d79d94f71e3ae7e2c54420ecc2441b35e7"
-  },
   "rill-tests/dplyr/test_7794.R#pipe-from-dot-refused": {
    "class": "not-implemented",
    "reason": ". %>% f, a function made by a pipe that starts at a bare dot (A4; refused in words, never a wrong value)",
@@ -2373,12 +2398,62 @@
   "rill-tests/dplyr/test_16.R#formula-that-looks-its-argument-up": {
    "class": "not-implemented",
    "reason": "dplyr writes the column in the place of .x (B)",
-   "sha256": "9e393f10f8d063b3e7d480c78e6929bf30461003dc81a38ac08a0eade2072c39"
+   "sha256": "e9a5990727c85bfe3b40bd9a76a63becc7dc90e1591b8e215b5e503f88ce233c"
   },
   "rill-tests/dplyr/test_16.R#group-walk-of-an-x": {
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/dplyr/test_14.R#across-looks-up-its-argument": {
+   "class": "not-implemented",
+   "reason": "get() of the name of its argument in a function written in across() (B)",
+   "sha256": "1cb27c87c954efeac943ab9dcf914b0788739f72f9539e1c24c891804db676ce"
+  },
+  "rill-tests/dplyr/test_14.R#across-assigns-then-looks-up": {
+   "class": "not-implemented",
+   "reason": "a function in across() that assigns its argument and looks a variable up by its name (B)",
+   "sha256": "1cb27c87c954efeac943ab9dcf914b0788739f72f9539e1c24c891804db676ce"
+  },
+  "rill-tests/dplyr/test_14.R#across-argument-as-written": {
+   "class": "not-implemented",
+   "reason": "a function in across() that shows the name of its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_14.R#across-argument-names-a-column": {
+   "class": "not-implemented",
+   "reason": "a function in across() that shows the name of its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_17.R#lookup-of-an-assigned-column": {
+   "class": "not-implemented",
+   "reason": "get() finds what the formula assigned to its argument (B)",
+   "sha256": "1cb27c87c954efeac943ab9dcf914b0788739f72f9539e1c24c891804db676ce"
+  },
+  "rill-tests/dplyr/test_17.R#slice-arguments-share": {
+   "class": "not-implemented",
+   "reason": "a variable one argument of slice() assigns, read by the next (B)",
+   "sha256": "d8ad31ae91919c244ee665e7cad89ac979413f245778fa1535541a2e30d80dc5"
+  },
+  "rill-tests/dplyr/test_17.R#case-when-own-scope": {
+   "class": "not-implemented",
+   "reason": "an assignment in a formula of case_when() (B)",
+   "sha256": "f096299b0b0b49946917fdef3857f1aca6bfc052682fbf54b92876dd6f2e437f"
+  },
+  "rill-tests/dplyr/test_17.R#case-when-own-scope-in-a-verb": {
+   "class": "not-implemented",
+   "reason": "an assignment in a formula of case_when() (B)",
+   "sha256": "f096299b0b0b49946917fdef3857f1aca6bfc052682fbf54b92876dd6f2e437f"
+  },
+  "rill-tests/dplyr/test_17.R#case-when-return": {
+   "class": "not-implemented",
+   "reason": "return() in a formula of case_when() (B)",
+   "sha256": "f096299b0b0b49946917fdef3857f1aca6bfc052682fbf54b92876dd6f2e437f"
+  },
+  "rill-tests/dplyr/test_17.R#group-keys-by-another-name": {
+   "class": "not-implemented",
+   "reason": "group_keys() of an argument by a name it does not have (B)",
+   "sha256": "64f06911c2a9f7e99c9e48df8d977a644059ba5d3eec5347c5bb81d7af2e407e"
   },
   "rill-tests/files/test_7.R#scan-changed-before-carriage-return-ends": {
    "class": "not-implemented",
@@ -2464,26 +2539,6 @@
    "class": "not-implemented",
    "reason": "dplyr's set functions on data frames, or with a third argument, aren't Rill's yet; refused (phase D)",
    "sha256": "b5e19a2db37de109280c0f3f4d44a7806e3274f07c7d2386003d8dfd7650f85a"
-  },
-  "rill-tests/dplyr/test_7795.R#later-lead": {
-   "class": "not-implemented",
-   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
-   "sha256": "98c790eb942c87f6fc54f8429678cf5e65fcec040495a7551f160396b987302f"
-  },
-  "rill-tests/dplyr/test_7795.R#later-if-else-in-try": {
-   "class": "not-implemented",
-   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
-   "sha256": "f43d2d81febdd5a750009ca13d9fe84d7047577d4a671feec745f68a626a23a4"
-  },
-  "rill-tests/dplyr/test_7795.R#later-case-when-in-mutate": {
-   "class": "not-implemented",
-   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
-   "sha256": "6062377b1e73a2ae42e98b5b03572b97dba3a2602fef9643cd8c36ed75fa62e4"
-  },
-  "rill-tests/dplyr/test_7795.R#later-left-join": {
-   "class": "not-implemented",
-   "reason": "a function of dplyr that Rill doesn't have yet; refused by its name (phase D)",
-   "sha256": "d5a4658b3a7d28fda831a8649c30eedacaced1489c1c5db568fbb95391dfcab8"
   },
   "rill-tests/vec/test_3.R#mean-two-pass": {
    "class": "r-inexact",
@@ -3794,6 +3849,76 @@
    "class": "r-inexact",
    "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
    "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
+  },
+  "rill-tests/dplyr/test_19.R#sapply-builtin-warning-refused": {
+   "class": "internal-call",
+   "reason": "R names lapply(), which sapply() and Filter() call inside themselves; Rill refuses where the text is read (design/rill.md §14)",
+   "sha256": "6dce3af6a1ba4619f2f77eddbe4b1ca3ad7048f525c39ff3b3e1e3c0595e4664"
+  },
+  "rill-tests/dplyr/test_19.R#filter-builtin-warning-refused": {
+   "class": "internal-call",
+   "reason": "R names lapply(), which sapply() and Filter() call inside themselves; Rill refuses where the text is read (design/rill.md §14)",
+   "sha256": "6dce3af6a1ba4619f2f77eddbe4b1ca3ad7048f525c39ff3b3e1e3c0595e4664"
+  },
+  "rill-tests/dplyr/test_20.R#unread-warning-value-comes": {
+   "class": "internal-call",
+   "reason": "R names functions that tryCatch(), Map() and Reduce() call inside themselves; Rill prints the warning without them, and refuses where its text is read (design/rill.md §14)",
+   "sha256": "8cd7a7b6797eedbb287429328e4a06a3b660d502c75e6b35b4167402410c4edf"
+  },
+  "rill-tests/dplyr/test_20.R#error-under-all-of-names-no-inner-call": {
+   "class": "internal-call",
+   "reason": "R names a function of tidyselect alone; Rill gives the error without it (design/rill.md §14)",
+   "sha256": "b01cfc75628de25184e383210eb141b36a08a72c8cd35c06217a0e1502843ebc"
+  },
+  "rill-tests/dplyr/test_20.R#lm-weights-column-refused": {
+   "class": "not-implemented",
+   "reason": "lm(weights =) and lm(subset =), which Rill refuses (A3)",
+   "sha256": "f5e13e644dbd968a187f2abf0638369992a970e1cfa5e7a07751ddf1a6c72c5b"
+  },
+  "rill-tests/dplyr/test_20.R#lm-subset-column-refused": {
+   "class": "not-implemented",
+   "reason": "lm(weights =) and lm(subset =), which Rill refuses (A3)",
+   "sha256": "ea8304ec881b4381c6a5ad9dfcf7cd36fe35a38798bf8c6c65065656090b1d07"
+  },
+  "rill-tests/dplyr/test_20.R#lm-weights-do-call-refused": {
+   "class": "not-implemented",
+   "reason": "lm(weights =) and lm(subset =), which Rill refuses (A3)",
+   "sha256": "f5e13e644dbd968a187f2abf0638369992a970e1cfa5e7a07751ddf1a6c72c5b"
+  },
+  "rill-tests/dplyr/test_24.R#names-of-a-data-frame-in-across": {
+   "class": "not-implemented",
+   "reason": "a function in across() that shows the name of its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_24.R#lacking-in-across": {
+   "class": "not-implemented",
+   "reason": "ntile() is not implemented; Rill says so and no handler catches it (B)",
+   "sha256": "af2228318b7ced39e6e4e738adaa9a4bc7fd5df10ab847a97510978d372b6868"
+  },
+  "rill-tests/dplyr/test_24.R#lacking-in-if-any": {
+   "class": "not-implemented",
+   "reason": "near() is not implemented; Rill says so and no handler catches it (B)",
+   "sha256": "a5301d144592b3201a575b7b71cfba5fe9dc192f233e630f6d63c62ec0691622"
+  },
+  "rill-tests/dplyr/test_25.R#join-by-inequality": {
+   "class": "not-implemented",
+   "reason": "join_by() of an inequality (phase D)",
+   "sha256": "29d913903b921481451411c47013d01400923eb4b5f2726b737f7a7f48ed32ed"
+  },
+  "rill-tests/dplyr/test_25.R#join-by-printed": {
+   "class": "not-implemented",
+   "reason": "a join_by() value printed (phase D)",
+   "sha256": "d3045ff92429a8b2403c02d207ca4a0aa5b37739a4e8866ad34fc116b34d7fd6"
+  },
+  "rill-tests/dplyr/test_25.R#handler-for-the-message": {
+   "class": "not-implemented",
+   "reason": "a handler for the message that names the keys (phase D)",
+   "sha256": "dab617302c7392d5db0a41b6beb7fd023cd424e82f9e0475a3995c0e0080faf2"
+  },
+  "rill-tests/dplyr/test_25.R#unknown-option": {
+   "class": "not-implemented",
+   "reason": "the error for a word an option does not have (phase D)",
+   "sha256": "a51d27e1da49740d95f81a5e319dd38de3219942aa613e7388e112e798806fd0"
   }
  },
  "format": 1

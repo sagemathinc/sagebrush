@@ -548,7 +548,10 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 raise
             finally:
                 if name != "warning":
-                    sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, w)
+                    from .errors import _mask_depth
+                    # (a dplyr verb's warning would name what aggregate() calls inside itself)
+                    under = PLAIN if _mask_depth() else fun_call
+                    sess.warnings[seen:] = [(under if c is None or c is as_call else c, w)
                                             for c, w in sess.warnings[seen:]]
             if not (isinstance(r, RVector) and len(r.data) == 1 and not r.attrs and r.type in _RANK):
                 raise NotSupported("aggregate() whose FUN returns other than one value")

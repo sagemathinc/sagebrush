@@ -302,38 +302,48 @@ def grouped_filter(sess, call, data, dots):
     return regroup(like(data, [(k, take(c, keep)) for k, c in cols], len(keep), keep), names)
 
 
-def grouped_mutate(sess, call, data, dots):
-    """mutate() of a grouped tibble: each argument in each group, the groups' values put back in row order."""
+def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
+    """mutate() of a grouped tibble: each argument in each group, the groups' values put back in row order.  made, a
+    list, gets the names of the columns each argument made."""
     from .attach import spliced
     names = group_vars_of(data)
     n = nrow_of(data)
     groups = groups_of(data)
     order = [k for k, _ in columns(data)]
     full = dict(columns(data))
+    # (each name's place: that of its first column or NULL, dplyr 1.2.1)
+    places = dict.fromkeys(order)
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
         col = column_name(name, e)
+        if made is not None:
+            made.append([col])
         parts = []
         if not groups:
             # (no groups, no rows: the value on no rows gives the column's type, as dplyr evaluates it)
-            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0, full, names), e, "mutate", call, name)
+            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0, full, names), e, verb, call, name)
             if name is None and is_df(v):
-                for k, c in spliced(v, 0, "mutate"):
+                new = spliced(v, 0, "mutate")
+                if made is not None:
+                    made[-1] = [k for k, _ in new]
+                for k, c in new:
                     full[k] = _empty_of(c)
                     if k not in order:
                         order.append(k)
+                        places.setdefault(k)
                 continue
             if v is NULL:
                 parts = None
             else:
                 v = _plain(v, "mutate()")
                 if len(v.data) > 1:
-                    raise argument_error(sess, call, "mutate", argument_text(name, e), None, "\nCaused by error:\n! `%s` "
+                    raise argument_error(sess, call, verb, argument_text(name, e), None, "\nCaused by error:\n! `%s` "
                                          "must be size 0 or 1, not %d." % (col, len(v.data)))
                 full[col] = _empty_of(v)
                 if col not in order:
                     order.append(col)
+                    places.setdefault(col)
                 continue
         nulls, frames = [], []
         plan = planned(name, e)
@@ -346,7 +356,7 @@ def grouped_mutate(sess, call, data, dots):
                 mask = Mask([(k, take(full[k], rows)) for k in order], len(rows), full, names)
                 if plan is not None:
                     masks[i] = mask
-            v = evaluate(sess, mask, e, "mutate", call, name, group=label)
+            v = evaluate(sess, mask, e, verb, call, name, group=label)
             return spliced(v, len(rows), "mutate") if name is None and is_df(v) else v
         for (label, rows), v in zip(groups, in_groups(len(groups), plan, value)):
             if isinstance(v, list):
@@ -362,31 +372,36 @@ def grouped_mutate(sess, call, data, dots):
         if frames:
             if nulls or parts or any([k for k, _ in f] != [k for k, _ in frames[0]] for f in frames):
                 raise NotSupported("mutate() whose groups give different columns")
+            if made is not None:
+                made[-1] = [k for k, _ in frames[0]]
             for j, (k, _) in enumerate(frames[0]):
                 if k in names:
                     raise NotSupported("mutate() of a grouping variable")
                 if k not in full:
                     order.append(k)
+                    places.setdefault(k)
                 full[k] = combine([f[j][1] for f in frames], [rows for _, rows in groups], n)
             continue
         if nulls and parts:
             # (some groups NULL, others a value: dplyr's error, at the first NULL group)
-            raise argument_error(sess, call, "mutate", argument_text(name, e), nulls[0], "\nCaused by error:\n! `%s` must "
+            raise argument_error(sess, call, verb, argument_text(name, e), nulls[0], "\nCaused by error:\n! `%s` must "
                                  "return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results."
                                  % col)
         if nulls:
             parts = None
         if parts is None:
+            places.setdefault(col)
             if col in full:
                 del full[col]
                 order.remove(col)
             continue
         if col not in full:
             order.append(col)
+            places.setdefault(col)
         full[col] = combine(parts, [rows for _, rows in groups], n)
     if any(k not in full for k in names):
         raise NotSupported("mutate() removing a grouping variable")
-    return regroup(like(data, [(k, full[k]) for k in order], n), names)
+    return regroup(like(data, [(k, full[k]) for k in places if k in full], n), names)
 
 
 def regroup_like(data, out):
@@ -421,20 +436,26 @@ def group_by_steps(sess, call, args):
     return regroup(data, names)
 
 
+def _no_columns(names, call, verb):
+    # (dplyr 1.2.1 marks a single one alone: group-by-columns-not-there)
+    lines = "".join("\n%sColumn `%s` is not found." % ("" if len(names) > 1 else "✖ ", k) for k in names)
+    return RlangError("Must group by variables found in `.data`." + lines, call, verb)
+
+
 def _keys(sess, call, data, dots, names, verb):
     """(names, data): the grouping names `dots` add to `names` (a bare column, or a column made as mutate()
     makes it, which a later argument may name), and data with the made columns."""
     from ..values import Sym
-    made, plan = [], []
+    made, plan, gone = [], [], {}
     have = {k for k, _ in columns(data)}
 
     def symbol(name, e):
-        """The name an unnamed argument is, its caller's too."""
-        e = e.expr if isinstance(e, Quosure) else e
-        return e.name if name is None and isinstance(e, Sym) else None
+        """The name an unnamed argument is, its caller's too, or .data's column."""
+        code = e.expr if isinstance(e, Quosure) else e
+        return code.name if name is None and isinstance(code, Sym) else pronoun_name(name, e)
     # (beside an argument to compute, a name is computed too, a column or not: group_by(d, k) looks for a column k,
     # group_by(d, v + 1, k) takes a variable k, dplyr 1.2.1)
-    computing = any(symbol(name, e) is None and pronoun_name(name, e) is None for name, e in dots)
+    computing = any(symbol(name, e) is None for name, e in dots)
     for name, e in dots:
         if name is None and e is NULL:
             # (group_by(d, NULL) groups by nothing)
@@ -445,13 +466,14 @@ def _keys(sess, call, data, dots, names, verb):
             if col not in have:
                 if verb == "count":
                     raise NotSupported("count() by a column the data lacks")
-                raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
-                                 % col, call, verb)
+                gone[col] = None
             plan.append(col)
         else:
             plan.append(len(made))
             made.append((name, e))
             have.add(column_name(name, e))
+    if gone:
+        raise _no_columns(gone, call, verb)
     new = []
     if made:
         from .attach import mutate_columns
@@ -464,12 +486,11 @@ def _keys(sess, call, data, dots, names, verb):
     if made:
         # (a column made NULL is no longer there to group by)
         have = {k for k, _ in columns(data)}
-        for k in names:
-            if k not in have:
-                if verb == "count":
-                    raise NotSupported("count() by a column made NULL")
-                raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
-                                 % k, call, verb)
+        gone = [k for k in names if k not in have]
+        if gone:
+            if verb == "count":
+                raise NotSupported("count() by a column made NULL")
+            raise _no_columns(gone, call, verb)
     return names, data
 
 

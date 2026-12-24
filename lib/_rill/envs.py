@@ -8,10 +8,11 @@ import collections
 
 from . import mem
 from .collate import key
+from .errors import package_with
 from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise,
                    _missing_error, plain_call)
 from .r_names import NAMES
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, InlineClosure, Lang, PathFrame,
                      check_name,
                      RBuiltin, RClosure, REnv, RList, RPairlist,
                      RVector, SpecialFrame, Sym, sym, user_marked)
@@ -453,7 +454,7 @@ def _beyond(sess, name, mode, what, probe=False, start=0):
     maps = getattr(sess.values, "maps", None)
     values = sess.values if maps is None or not start else collections.ChainMap(*maps[start:])
     if probe and mode == "any" and (name in values or name in sess.builtins or name in DATASETS
-                                    or name in NAMES or name == "ifelse"):
+                                    or name in NAMES or name == "ifelse" or package_with(name, sess)):
         return True
     if mode != "any" and maps is not None and name in values:
         # (a typed lookup goes on down the search path past a binding of another mode, R 4.5.3:
@@ -490,11 +491,19 @@ def _beyond(sess, name, mode, what, probe=False, start=0):
             v = datasets.value(name)
         if v is None:
             raise NotSupported("dataset '%s'" % name)
-    elif name in NAMES:
+    elif name in NAMES or package_with(name, sess):
         raise NotSupported("%s() of '%s'" % (what, name))
     else:
         return _NOT_FOUND
     return v if _matches(sess, v, mode) else _NOT_FOUND
+
+
+def inline(frame, name, what):
+    """Refuse name looked up in frame where that is a function written in across()'s call and R has no such frame
+    (dplyr 1.2.1: exists(".x") is FALSE in across(x, ~ exists(".x")), and get("y") gives the column)."""
+    f = getattr(frame, "closure", None)
+    if type(f) is InlineClosure and (name in f.names or name == f.column):
+        raise NotSupported("%s() of the name of its argument in across()'s function" % what)
 
 
 def find(sess, frame, name, inherits, mode, what, probe=False):
@@ -514,6 +523,7 @@ def find(sess, frame, name, inherits, mode, what, probe=False):
                     return _beyond(sess, name, mode, what, probe, n)
             raise NotSupported("%s() through base's or a package's environment" % what)
         bindings = sess.globals if frame is None else frame.bindings
+        inline(frame, name, what)
         if name in bindings:
             v = bindings[name]
             if v is MISSING:
@@ -881,6 +891,11 @@ def bind(sess, frame, name, value, call):
     if frame is None:
         sess.globals[name] = value
     else:
+        if name in frame.bindings:
+            # (a verb's columns, reached as parent.env(parent.frame()): dplyr 1.2.1 has an error there)
+            mask = getattr(frame, "mask", None)
+            if type(frame.bindings) is MaskScope or mask is not None and any(f is frame for f in mask.frames):
+                raise NotSupported("assigning to a column inside a dplyr verb")
         frame.bindings[name] = value
         frame.missing.discard(name)
 
@@ -1190,13 +1205,13 @@ def _caller(sess, frame):
 def data_around(konts, i):
     """The data, (scopes, data_columns), among which the function whose entry is konts[i] was called, or None."""
     k = konts[i - 1] if i else ("",)
-    from .eval import UNFORCED
-    return k[2:4] if k[0] == "environment" and k[4] is UNFORCED and (k[2] or k[3] is not None) else None
+    from .eval import UNFORCED, Embraced
+    return k[2:4] if k[0] == "environment" and (k[4] is UNFORCED or isinstance(k[4], Embraced)) and (k[2] or k[3] is not None) else None
 
 
 def nargs(sess, call, args):
     # (NA in a dplyr verb, dplyr 1.2.1: h <- function(a) mutate(d, z = nargs()); h(1))
-    frame = None if sess.scopes and type(sess.scopes[-1][0]) is MaskScope else _current(sess, "nargs()", True)
+    frame = None if sess.masked() else _current(sess, "nargs()", True)
     if sess._in_eval():
         # (R counts eval()'s own)
         raise NotSupported("nargs() in eval")

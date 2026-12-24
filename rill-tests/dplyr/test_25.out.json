@@ -1,0 +1,385 @@
+{
+ "cases": [
+  {
+   "id": "band-members",
+   "status": 0,
+   "stderr": "Joining with `by = join_by(name)`\n",
+   "stdout": "  name    band  plays\n1 John Beatles guitar\n2 Paul Beatles   bass\n     band n\n1 Beatles 2\n"
+  },
+  {
+   "id": "each-join",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k x.x    y x.y\n1  1   1 <NA>  NA\n2  2   2    q   8\n3  2   3    q   8\n4 NA   4 <NA>  NA\n  k x.x y x.y\n1 2   2 q   8\n2 2   3 q   8\n3 3  NA p   7\n4 9  NA r   9\n   k x.x    y x.y\n1  1   1 <NA>  NA\n2  2   2    q   8\n3  2   3    q   8\n4 NA   4 <NA>  NA\n5  3  NA    p   7\n6  9  NA    r   9\n  k x.x y x.y\n1 2   2 q   8\n2 2   3 q   8\n  k x\n1 2 2\n2 2 3\n   k x\n1  1 1\n2 NA 4\n"
+  },
+  {
+   "id": "by-of-two-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k x    y x.y\n1  1 1 <NA>  NA\n2  2 2    q   8\n3  2 3    p   7\n4 NA 4 <NA>  NA\n   k x    y\n1  1 1 <NA>\n2  2 2 <NA>\n3  2 3 <NA>\n4 NA 4 <NA>\n"
+  },
+  {
+   "id": "suffix-of-one-side",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k x    y x_y\n1  1 1 <NA>  NA\n2  2 2    q   8\n3  2 3    q   8\n4 NA 4 <NA>  NA\n   k x_a    y x_b\n1  1   1 <NA>  NA\n2  2   2    q   8\n3  2   3    q   8\n4 NA   4 <NA>  NA\n"
+  },
+  {
+   "id": "keep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k.x x.x k.y    y x.y\n1   1   1  NA <NA>  NA\n2   2   2   2    q   8\n3   2   3   2    q   8\n4  NA   4  NA <NA>  NA\n  k.x x.x k.y    y x.y\n1   1   1  NA <NA>  NA\n2   2   2   2    q   8\n3   2   3   2    q   8\n4  NA   4  NA <NA>  NA\n5  NA  NA   3    p   7\n6  NA  NA   9    r   9\n  k x.x y x.y\n1 2   2 q   8\n2 2   3 q   8\n[1] \"k.x\" \"j.x\" \"j.y\" \"k.y\"\n'data.frame':\t2 obs. of  2 variables:\n $ k.x: int  1 2\n $ k.y: num  NA 2\n"
+  },
+  {
+   "id": "na-matches",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k x  y\n1  1 1 NA\n2  2 2  5\n3  2 2  6\n4  2 3  5\n5  2 3  6\n6 NA 4 NA\n  k x\n1 2 2\n2 2 3\n   k  q\n1 NA NA\n2  1  1\n3 NA  2\n    k  y\n1 NaN NA\n"
+  },
+  {
+   "id": "nan-is-not-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k y\n1 NaN 2\n2  NA 1\n"
+  },
+  {
+   "id": "many-to-many",
+   "status": 0,
+   "stderr": "Warning message:\nIn left_join(a, b, by = \"k\") :\n  Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 2 of `x` matches multiple rows in `y`.\nℹ Row 1 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning.\n",
+   "stdout": "   k x  y\n1  1 1 NA\n2  2 2  5\n3  2 2  6\n4  2 3  5\n5  2 3  6\n6 NA 4  8\n   k  x y\n1  2  2 5\n2  2  2 6\n3  2  3 5\n4  2  3 6\n5 NA  4 8\n6  3 NA 7\n"
+  },
+  {
+   "id": "many-to-many-rows-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 3 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning. \nW: Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 1 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning. \nW: Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 2 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning. \n"
+  },
+  {
+   "id": "many-to-many-muffled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id cust amt nm seg\n1  1    3  10  c   x\n2  1    3  10  c   x\n3  1    3  10  c   x\n4  1    3  10  c   x\n[ Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 1 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning. ]\n  id cust amt nm seg\n1  1    3  10  c   x\n2  1    3  10  c   x\n3  1    3  10  c   x\n4  1    3  10  c   x\n[1] TRUE\n"
+  },
+  {
+   "id": "many-to-many-in-a-function",
+   "status": 0,
+   "stderr": "Warning message:\nIn left_join(d, q, by = \"cust\") :\n  Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 1 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning.\nWarning message:\nIn full_join(p, q, by = \"cust\") :\n  Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 1 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning.\n",
+   "stdout": "[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "many-to-many-in-a-verb",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `z = nrow(left_join(p, q, by = \"cust\"))`.\nCaused by warning in `left_join()`:\n! Detected an unexpected many-to-many relationship between `x` and `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nℹ Row 1 of `y` matches multiple rows in `x`.\nℹ If a many-to-many relationship is expected, set `relationship =\n  \"many-to-many\"` to silence this warning. \n",
+   "stdout": "    id cust amt z\n1    1    3  10 4\n1.1  1    3  10 4\n"
+  },
+  {
+   "id": "relationship",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Each row in `x` must match at most 1 row in `y`.\nℹ Row 2 of `x` matches multiple rows in `y`. \nEach row in `y` must match at most 1 row in `x`.\nℹ Row 1 of `y` matches multiple rows in `x`. \nEach row in `x` must match at most 1 row in `y`.\nℹ Row 2 of `x` matches multiple rows in `y`. \n  k x  y\n1 1 1 NA\n2 2 2  5\n3 2 2  6\n"
+  },
+  {
+   "id": "relationship-row-of-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Each row in `y` must match at most 1 row in `x`.\nℹ Row 2 of `y` matches multiple rows in `x`. \nEach row in `y` must match at most 1 row in `x`.\nℹ Row 1 of `y` matches multiple rows in `x`. \nEach row in `y` must match at most 1 row in `x`.\nℹ Row 1 of `y` matches multiple rows in `x`. \nEach row in `x` must match at most 1 row in `y`.\nℹ Row 1 of `x` matches multiple rows in `y`. \n"
+  },
+  {
+   "id": "relationship-error",
+   "status": 1,
+   "stderr": "Error in `left_join()`:\n! Each row in `x` must match at most 1 row in `y`.\nℹ Row 1 of `x` matches multiple rows in `y`.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "multiple",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p q\n1 2 1 3\n2 2 2 3\n3 1 3 1\n4 1 4 1\n  k  p q\n1 2  1 4\n2 2  2 4\n3 1  3 2\n4 1  4 2\n5 1 NA 1\n6 2 NA 3\n  k p q\n1 2 1 3\n2 2 2 3\n3 1 3 1\n4 1 4 1\n  k  p q\n1 2  1 4\n2 2  2 4\n3 1  3 2\n4 1  4 2\n5 1 NA 1\n6 2 NA 3\n"
+  },
+  {
+   "id": "unmatched",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Each row of `x` must have a match in `y`.\nℹ Row 1 of `x` does not have a match. \nEach row of `y` must be matched by `x`.\nℹ Row 1 of `y` was not matched. \nEach row of `x` must have a match in `y`.\nℹ Row 1 of `x` does not have a match. \n`...` must be empty.\n✖ Problematic argument:\n• unmatched = \"error\" \n"
+  },
+  {
+   "id": "unmatched-of-each-side",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Each row of `x` must have a match in `y`.\nℹ Row 1 of `x` does not have a match. \nEach row of `y` must be matched by `x`.\nℹ Row 2 of `y` was not matched. \n  k p q\n1 1 3 1\n2 1 4 1\n"
+  },
+  {
+   "id": "by-that-is-not-there",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Join columns in `x` must be present in the data.\n✖ Problem with `z`. \nJoin columns in `y` must be present in the data.\n✖ Problem with `zz`. \nJoin columns in `x` must be present in the data.\n✖ Problem with `q` and `r`. \nJoin columns in `x` must be present in the data.\n✖ Problem with `b`, `c`, and `d`. \nJoin columns in `x` must be present in the data.\n✖ Problem with `q`. \n"
+  },
+  {
+   "id": "by-twice-or-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Join columns in `x` must be unique.\n✖ Problem with `k`. \nJoin columns in `y` must be unique.\n✖ Problem with `k`. \nJoin columns in `x` can't be `NA`.\n✖ Problem at position 2. \n"
+  },
+  {
+   "id": "by-of-another-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`by` must be a (named) character vector, list, `join_by()` result, or\nNULL, not the number 1. \n`by` must be a (named) character vector, list, `join_by()` result, or\nNULL, not `TRUE`. \n`by$x` must evaluate to a character vector. \n   k x.x    y x.y\n1  1   1 <NA>  NA\n2  2   2    q   8\n3  2   3    q   8\n4 NA   4 <NA>  NA\n"
+  },
+  {
+   "id": "no-common-column",
+   "status": 1,
+   "stderr": "Error in `left_join()`:\n! `by` must be supplied when `x` and `y` have no common variables.\nℹ Use `cross_join()` to perform a cross-join.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-error-at-top-level",
+   "status": 1,
+   "stderr": "Error in `left_join()`:\n! Join columns in `x` must be present in the data.\n✖ Problem with `zz`.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-error-in-a-pipe",
+   "status": 1,
+   "stderr": "Error in left_join(o, cu, by = \"zz\") : \n  Join columns in `x` must be present in the data.\n✖ Problem with `zz`.\nError in `left_join()`:\n! Join columns in `x` must be present in the data.\n✖ Problem with `zz`.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-error-in-a-verb",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `z = nrow(left_join(o, cu, by = \"zz\"))`.\nCaused by error in `left_join()`:\n! Join columns in `x` must be present in the data.\n✖ Problem with `zz`.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "joining-with",
+   "status": 0,
+   "stderr": "Joining with `by = join_by(k, x)`\nJoining with `by = join_by(`a b`, `if`, c.d, `_f`)`\n",
+   "stdout": "[1] k x y\n<0 rows> (or 0-length row.names)\n[1] \"a b\" \"if\"  \"c.d\" \"_f\" \n"
+  },
+  {
+   "id": "joining-with-many",
+   "status": 0,
+   "stderr": "Joining with `by = join_by(longcolumn1, longcolumn2, longcolumn3, longcolumn4,\nlongcolumn5, longcolumn6, longcolumn7, longcolumn8, longcolumn9, longcolumn10,\nlongcolumn11, longcolumn12)`\n",
+   "stdout": " [1] \"longcolumn1\"  \"longcolumn2\"  \"longcolumn3\"  \"longcolumn4\"  \"longcolumn5\" \n [6] \"longcolumn6\"  \"longcolumn7\"  \"longcolumn8\"  \"longcolumn9\"  \"longcolumn10\"\n[11] \"longcolumn11\" \"longcolumn12\"\n"
+  },
+  {
+   "id": "incompatible-types",
+   "status": 1,
+   "stderr": "Error in `left_join()`:\n! Can't join `x$k` with `y$k` due to incompatible types.\nℹ `x$k` is a <double>.\nℹ `y$k` is a <character>.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "incompatible-dates",
+   "status": 1,
+   "stderr": "Error in `left_join()`:\n! Can't join `x$k` with `y$k` due to incompatible types.\nℹ `x$k` is a <date>.\nℹ `y$k` is a <double>.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "incompatible-long-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't join `x$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` with\n`y$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` due to incompatible types.\nℹ `x$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` is a <double>.\nℹ `y$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` is a <character>. \nCan't join `x$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` with\n`y$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` due to incompatible types.\nℹ `x$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` is a <double>.\nℹ `y$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` is a <character>. \n"
+  },
+  {
+   "id": "types-of-the-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ k: num [1:3] 1 2 3\n $ y: int [1:3] 1 NA NA\nList of 2\n $ k: num [1:4] 1 3.5 2 3\n $ y: int [1:4] 1 NA 2 3\nList of 1\n $ k: int [1:2] 1 2\nList of 2\n $ k: chr [1:2] NA \"a\"\n $ y: num [1:2] NA 2\nList of 1\n $ k: int 2\n"
+  },
+  {
+   "id": "factors-as-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2\n $ y: int [1:2] NA 1\nList of 2\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3\n $ y: int [1:3] NA 1 2\nList of 2\n $ k: chr \"b\"\n $ y: int 1\nList of 2\n $ k: chr \"b\"\n $ y: int 2\nList of 2\n $ k: Factor w/ 2 levels \"a\",\"b\": 1 2\n $ y: int [1:2] 1 2\nList of 1\n $ k: Factor w/ 2 levels \"a\",\"b\": 2\n"
+  },
+  {
+   "id": "factor-with-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ k: Factor w/ 2 levels \"a\",\"b\": 1 NA\n $ y: int [1:2] NA 1\nList of 2\n $ k: chr [1:3] \"a\" \"b\" NA\n $ y: int [1:3] NA 1 2\n"
+  },
+  {
+   "id": "dates-as-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           k  y\n1 2024-01-01 NA\n2 2024-01-02  1\n3 2024-01-03  2\n  k          e    f    l    s\n1 1       <NA> <NA>   NA <NA>\n2 2 2024-01-01    u TRUE    x\n"
+  },
+  {
+   "id": "close-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k  v\n1 0.3 NA\n2 0.3  1\n      k  v\n1 0e+00  1\n2 1e+09 NA\n"
+  },
+  {
+   "id": "row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   mpg cyl  lab\n1 21.0   6  six\n2 21.0   6  six\n3 22.8   4 four\n            mpg cyl\nDatsun 710 22.8   4\n              mpg cyl\nMazda RX4      21   6\nMazda RX4 Wag  21   6\n"
+  },
+  {
+   "id": "class-of-the-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n      k v         w\n  <dbl> <chr> <dbl>\n1     2 a        NA\n2     1 b         2\n[1] \"data.frame\"\n  k v\n1 1 b\n2 2 a\n"
+  },
+  {
+   "id": "grouped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   v [2]\n      k v         w\n  <dbl> <chr> <dbl>\n1     2 a        NA\n2     1 b         2\n# A tibble: 3 × 4\n# Groups:   v, w [2]\n      k     v     w     z\n  <dbl> <dbl> <dbl> <dbl>\n1     1     2     3    NA\n2     5    NA    NA     1\n3     6    NA    NA     1\n# A tibble: 1 × 2\n# Groups:   v [1]\n      k v    \n  <dbl> <chr>\n1     1 b    \n# A tibble: 0 × 3\n# Groups:   v, w [0]\n# ℹ 3 variables: k <dbl>, v <dbl>, w <dbl>\n"
+  },
+  {
+   "id": "grouping-column-renamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 4\n# Groups:   w [1]\n      k   v.x     w   v.y\n  <dbl> <dbl> <dbl> <dbl>\n1     1     2     3     3\n[1] \"tbl_df\"     \"tbl\"        \"data.frame\"\ncharacter(0)\n"
+  },
+  {
+   "id": "names-with-suffixes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"k\"       \"v.x.x\"   \"v.x.x.x\" \"v.y\"     \"v.x.y\"  \n[1] \"v.x\"   \"v.x.x\" \"v.y\"  \n[1] \"v.x.x\" \"v.x\"   \"v.y\"  \n[1] \"k\"     \"v.x\"   \"v.y\"   \"v.y.y\" \"w\"    \n[1] \"k\"     \"v.x\"   \"v.y\"   \"v.y.y\"\n[1] \"k\"     \"v.x.x\" \"v.y\"   \"v.x\"  \n[1] \"k\"     \"v.x\"   \"v.x.x\" \"v.y\"  \n[1] \"k\"     \"k.y\"   \"k.y.y\"\n[1] \"k\"   \"j\"   \"k.y\"\n[1] \"k\"     \"k.y.y\"\n[1] \"k\"   \"k.y\"\n[1] \"k.x\" \"k\"   \"w\"  \n[1] \"a\"     \"w\"     \"w.y.y\"\n[1] \"k\"     \"k.x.x\" \"k.x.y\"\n[1] \"w.x\"   \"k.x.x\" \"k.y\"   \"w.y\"   \"k.x\"  \n"
+  },
+  {
+   "id": "one-name-for-two-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v\n1 1 9\n  k va\n1 1  9\n"
+  },
+  {
+   "id": "suffix-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`suffix` must be a character vector of length 2, not the string \"a\" of\nlength 1. \n`suffix` must be a character vector of length 2, not an integer vector\nof length 2. \n`suffix` must be a character vector of length 2, not a character vector\nof length 3. \n`suffix` must be a character vector of length 2, not `NULL` of length 0. \n`suffix` can't be `NA`. \n"
+  },
+  {
+   "id": "keep-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`keep` must be `TRUE`, `FALSE`, or `NULL`, not the string \"x\". \n`keep` must be `TRUE`, `FALSE`, or `NULL`, not the number 1. \n`keep` must be `TRUE`, `FALSE`, or `NULL`, not `NA`. \n`keep` must be `TRUE`, `FALSE`, or `NULL`, not a logical vector. \n"
+  },
+  {
+   "id": "further-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`...` must be empty.\n✖ Problematic arguments:\n• foo = 1\n• bar = \"b\" \n`...` must be empty.\n✖ Problematic arguments:\n• ..1 = 1\n• z = x$k\nℹ Did you forget to name an argument? \n`...` must be empty.\n✖ Problematic argument:\n• suffix = c(\"a\", \"b\") \n`...` must be empty.\n✖ Problematic argument:\n• by = \"k\" \n"
+  },
+  {
+   "id": "further-arguments-at-top-level",
+   "status": 1,
+   "stderr": "Error in `left_join()`:\n! `...` must be empty.\n✖ Problematic argument:\n• mutliple = \"first\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-of-the-checks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`keep` must be `TRUE`, `FALSE`, or `NULL`, not the number 4. \nJoin columns in `x` must be present in the data.\n✖ Problem with `zz`. \n`suffix` must be a character vector of length 2, not the number 4 of\nlength 1. \n`...` must be empty.\n✖ Problematic argument:\n• foo = nosuch \n"
+  },
+  {
+   "id": "columns-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Input columns in `x` must be unique.\n✖ Problem with `v`. \nInput columns in `y` must be unique.\n✖ Problem with `v`. \n"
+  },
+  {
+   "id": "without-y",
+   "status": 0,
+   "stderr": "Error in left_join.data.frame(x) : \n  argument \"y\" is missing, with no default\n",
+   "stdout": "[1] \"argument \\\"y\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "join-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k p  q\n1 2 1 NA\n2 2 2 NA\n3 1 3  1\n4 1 4  1\n  k p  q\n1 2 1 NA\n2 2 2 NA\n3 1 3  1\n4 1 4  1\n  k p  q\n1 2 1 NA\n2 2 2 NA\n3 1 3  1\n4 1 4  1\n  k.x p k.y\n1   2 1   1\n2   2 2   3\n3   1 3   3\n4   1 4  NA\n[1] \"dplyr_join_by\"\n  k p q\n1 1 3 1\n2 1 4 1\nJoin columns in `x` must be unique.\n✖ Problem with `k`. \nJoin columns in `x` must be present in the data.\n✖ Problem with `nn`. \n"
+  },
+  {
+   "id": "join-by-named",
+   "status": 1,
+   "stderr": "Error in `join_by()`:\n! Can't name join expressions.\nℹ Did you use `=` instead of `==`?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "join-by-of-nothing",
+   "status": 1,
+   "stderr": "Error in `join_by()`:\n! Must supply at least one expression.\nℹ If you want a cross join, use `cross_join()`.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "join-by-inequality",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k.x p k.y q\n1   2 1   1 1\n2   2 2   1 1\n3   1 3   1 1\n4   1 4   1 1\n"
+  },
+  {
+   "id": "join-by-printed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Join By:\n- a == b"
+  },
+  {
+   "id": "cross-join",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b.x b.y c\n1 1   3   x 1\n2 1   3   y 2\n3 2   3   x 1\n4 2   3   y 2\n# A tibble: 2 × 4\n# Groups:   w [1]\n      k   v_1     w   v_2\n  <dbl> <dbl> <dbl> <int>\n1     1     2     3     1\n2     1     2     3     2\n  a a2\n1 1  x\n2 1  y\n3 2  x\n4 2  y\n"
+  },
+  {
+   "id": "two-keys",
+   "status": 0,
+   "stderr": "Joining with `by = join_by(a, b)`\n",
+   "stdout": "  a b  p  q\n1 1 x  1 NA\n2 1 y  2  3\n3 2 z NA  4\n  k k2 y\n1 2  1 4\n2 1  1 3\n"
+  },
+  {
+   "id": "order-of-the-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k  x  y\n1 3  1  5\n2 1  2 NA\n3 2  3  2\n4 2  3  4\n5 5 NA  1\n6 4 NA  3\n  k  x y\n1 3  1 5\n2 2  3 2\n3 2  3 4\n4 5 NA 1\n5 4 NA 3\n  k x y\n1 3 1 5\n2 2 3 2\n3 2 3 4\n  k y  x\n1 5 1 NA\n2 2 2  3\n3 4 3 NA\n4 2 4  3\n5 3 5  1\n"
+  },
+  {
+   "id": "no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] id   cust amt  nm   seg \n<0 rows> (or 0-length row.names)\n  id cust amt nm seg\n1 NA    1  NA  a   x\n2 NA    2  NA  b   y\n3 NA    3  NA  c   x\n4 NA    4  NA  d   z\n# A tibble: 4 × 5\n   cust nm    seg      id   amt\n  <dbl> <chr> <fct> <int> <dbl>\n1     1 a     x        NA    NA\n2     2 b     y        NA    NA\n3     3 c     x        NA    NA\n4     4 d     z        NA    NA\n[1] id   cust amt  nm   seg \n<0 rows> (or 0-length row.names)\n  id cust  amt   nm  seg\n1  1    3 10.0 <NA> <NA>\n2  2    1 20.5 <NA> <NA>\n3  3    2  5.0 <NA> <NA>\n4  4    1  7.0 <NA> <NA>\n5  5    9  1.0 <NA> <NA>\n"
+  },
+  {
+   "id": "orders-with-customers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n  seg       t     n\n  <fct> <dbl> <int>\n1 x      37.5     3\n2 y       5       1\n3 <NA>    1       1\n  id cust  amt nm seg\n1  2    1 20.5  a   x\n2  4    1  7.0  a   x\n3  3    2  5.0  b   y\n4  1    3 10.0  c   x\n5 NA    4   NA  d   z\n  id cust amt\n1  5    9   1\n# A tibble: 3 × 2\n  seg       s\n  <fct> <dbl>\n1 x      37.5\n2 y       5  \n3 z       0  \n  id nm\n1  1  c\n2  2  a\n3  3  b\n4  4  a\n5  5  ?\n  id cust  amt z\n1  1    3 10.0 4\n2  2    1 20.5 4\n3  3    2  5.0 4\n4  4    1  7.0 4\n5  5    9  1.0 4\n"
+  },
+  {
+   "id": "in-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  id cust  amt nm seg\n1  1    3 10.0  c   x\n2  2    1 20.5  a   x\n3  3    2  5.0  b   y\n4  4    1  7.0  a   x\n  id cust  amt   nm  seg\n1  1    3 10.0    c    x\n2  2    1 20.5    a    x\n3  3    2  5.0    b    y\n4  4    1  7.0    a    x\n5  5    9  1.0 <NA> <NA>\n[1] 5 4 5 6\n  id cust  amt   nm  seg\n1  1    3 10.0    c    x\n2  2    1 20.5    a    x\n3  3    2  5.0    b    y\n4  4    1  7.0    a    x\n5  5    9  1.0 <NA> <NA>\n"
+  },
+  {
+   "id": "several-frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k  a  b  c\n1 1  1 NA NA\n2 2  2  1 NA\n3 3 NA  2  1\n4 4 NA NA  2\n"
+  },
+  {
+   "id": "handler-for-the-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a message\"\n"
+  },
+  {
+   "id": "unknown-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`multiple` must be one of \"all\", \"any\", \"first\", or \"last\". \n"
+  },
+  {
+   "id": "names-under-a-tibble-to-the-last-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 6\n# ℹ 6 variables: aaa <dbl>, bb <dbl>, cccc <dbl>, dddddddd <dbl>, eeeeee <dbl>,\n#   ffffff <dbl>\n# A tibble: 0 × 6\n# ℹ 6 variables: aaaa <dbl>, bb <dbl>, cccc <dbl>, dddddddd <dbl>,\n#   eeeeee <dbl>, ffffff <dbl>\n# A tibble: 1 × 13\n  column1 column2 column3 column4 column5 column6 column7 column8 column9\n    <dbl>   <dbl>   <dbl>   <dbl>   <dbl>   <dbl>   <dbl>   <dbl>   <dbl>\n1     1.5     1.5     1.5     1.5     1.5     1.5     1.5     1.5     1.5\n# ℹ 4 more variables: column10 <dbl>, column11 <dbl>, column12 <dbl>, abc <dbl>\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_25.R",
+ "format": "rill-out",
+ "v": 1
+}
