@@ -684,6 +684,22 @@ try {
       who = 401;
       const O = await open("wss://relay.elsewhere.example");
       ok(!(await seen(O, `/not signed in/.test(${msg}.textContent)`, 700)), "S-8: a link through another relay says nothing of signing in here");
+      // (no pairing code in it: signing in wouldn't help)
+      { const q = new URLSearchParams(query); q.delete("pair"); q.set("relay", own); const N = await B.tab(); await go(N, `${site}/agents/#${q}`); await N.until(`!!${msg}`, 5000); await new Promise((r) => setTimeout(r, 500)); const first = await N.ev(`${msg}.textContent`); await press(N);
+        ok(await back(N) && first === "" && /no pairing code/.test(await N.ev(`${msg}.textContent`)), "S-8: a link without a code: that's what is said, signed out too", [first, await N.ev(`${msg}.textContent`)]); }
+      // (the page open for long: signed in as it loaded, not when a link is opened in it; signed in again in another tab, and back)
+      who = 200;
+      const L1 = await B.tab(); await go(L1, `${site}/agents/`); await L1.until(`!h.asking()`, 5000); who = 401;
+      const q1 = new URLSearchParams(query); q1.set("relay", own);
+      await L1.ev(`(location.hash = ${JSON.stringify("#" + q1)}, true)`);
+      const late = await seen(L1, `/not signed in/.test(${msg}?.textContent)`, 5000);
+      who = 200; await L1.ev(`(dispatchEvent(new Event("focus")), true)`);
+      ok(late && await seen(L1, `${msg}.textContent === ""`, 5000), "S-8: the session ended while the page was open: said too; signed in elsewhere and back, it's no longer said", [late, await L1.ev(`${msg}?.textContent`)]);
+      // (the owner before not settled, another tab holding the browser's database: the sign-in is still what's said)
+      { const H0 = await B.tab(); await go(H0, `${site}/agents/`); await H0.ev(`(async () => { await t.deviceKey(); window.held = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-host-device-v1"); q.onsuccess = () => r(q.result); q.onerror = no; }); held.onversionchange = () => {}; localStorage.setItem("sb-hosts-owner", localStorage.getItem("sb-hosts-owner") ?? "acct-gone"); return true; })()`);
+        who = 401; const O2 = await open(own); dialed.length = 0; await press(O2);
+        ok(await back(O2) && await O2.ev(`/not signed in/.test(${msg}.textContent) && !!${msg}.querySelector("a")`) && dialed.length === 0, "S-8: …Pair while another tab holds this browser's key: to sign in is still what's said", await O2.ev(`${msg}.textContent`));
+        await H0.ev(`(held.close(), true)`); }
       meAnswer = null;
     }
     // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)

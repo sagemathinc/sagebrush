@@ -83,15 +83,23 @@ function roomFor(storage: Storage): boolean {
 }
 export type PairResult = { ok: true; record: HostRecord; fingerprint: string } | { ok: false; message: string; reply?: Reply };
 
+const NO_CODE = "This link has no pairing code. Make a new one on the host.";
+/** Why this link can't pair this browser, however its host is reached; "" when nothing here is in its way. */
+export function cantPair(p: Pairing, storage: Storage = localStorage): string {
+  if (!p.code) return NO_CODE;
+  const known = hostRecords(storage).find((x) => x.id === p.host);
+  if (known && known.key !== p.key) return "This browser already knows that host with another key. Forget it first, then pair again.";
+  return roomFor(storage) ? "" : "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again.";
+}
+
 /** Pair with the host a link names: its code at hello, over the first way in that opens; kept on success. */
 export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResult> {
   const storage = o.storage ?? localStorage;
   const epoch = linkEpoch();
-  if (!p.code) return { ok: false, message: "This link has no pairing code. Make a new one on the host." };
+  if (!p.code) return { ok: false, message: NO_CODE };
   if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the host's own site, or on this computer.` };
-  const known = hostRecords(storage).find((x) => x.id === p.host);
-  if (known && known.key !== p.key) return { ok: false, message: "This browser already knows that host with another key. Forget it first, then pair again." };
-  if (!roomFor(storage)) return { ok: false, message: "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again." };
+  const cant = cantPair(p, storage);
+  if (cant) return { ok: false, message: cant };
   const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
   // (stopped already: no key is looked for, or made)
   if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
