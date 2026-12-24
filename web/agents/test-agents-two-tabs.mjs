@@ -152,6 +152,139 @@ try {
       ok(!C1.texts().includes(m2) && !C1.texts().includes(m3) && (await P.ev(`!${row(m3)} && !/Queued|Not sent/.test(${row(m2)}.textContent)`)), "its own agent back: neither goes there too, and that tab shows the same", C1.texts());
     }
   }
+  // ---- one chat in two tabs, words typed in both: none of them is lost
+  // (no agent in these tabs, so a note is what goes: the box is emptied as by any message)
+  {
+    const note = async (T, text) => { if (text) await T.draft(text); for (const type of ["keyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 }); if (text) await T.until(`!!${row(text)}`); };
+    const goTo = async (T, id) => { await front(T); await T.until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await T.until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}"`); await sleep(200); };
+    const tab = async () => { const T = await B.tab(); await T.navigate(`${site}/agents/?ui=next&chat`); await T.until(`!!document.querySelector("#editor")`); return T; };
+    const box = (T) => T.ev(`[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ").replace(/\\s+/g, " ").trim()`), shows = async (T, want, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if ((await box(T)) === want) return true; return false; };
+    const kept = (T) => T.ev(`localStorage.getItem("sagebrush-agents-drafts-v1") + (localStorage.getItem("sb-host-early-v1") ?? "")`);
+    const again = async (T) => { await front(T); await T.send("Page.reload"); await sleep(300); await T.until(`document.readyState === "complete" && !!document.querySelector("#editor")`); };
+    let S = await tab(), T;
+    await front(S); await newChat(S); await note(S, "shared chat"); await sleep(1000);
+    const chat = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+    T = await tab(); await goTo(T, chat);
+    await front(S); await S.draft("a careful draft"); await sleep(600);
+    await front(T); await note(T, "a quick one"); await sleep(600);
+    const after = await kept(T);
+    await again(S);
+    ok(after.includes("a careful draft") && await shows(S, "a careful draft"), "a message sent in another tab, where the draft was never shown: the draft stays, back after a reload", [after, await box(S)]);
+    ok(await box(T) === "", "…and the other tab's box is empty after it");
+    // (typed in both; the second closed, its words come below the first's)
+    await front(T); await T.draft("typed in the other"); await sleep(600);
+    const two = await kept(T);
+    await again(S);
+    ok(two.includes("a careful draft") && two.includes("typed in the other") && await shows(S, "a careful draft") && await box(T) === "typed in the other", "typed in both tabs: both are kept, each shows its own", [two, await box(S), await box(T)]);
+    await front(T); await newChat(T); await sleep(300); await goTo(T, chat);
+    ok(await box(T) === "typed in the other", "…also after another chat was shown there", await box(T));
+    await again(T);
+    ok(await shows(T, "a careful draft typed in the other"), "…that one loaded again: its words below the draft", await box(T));
+    // (sent where both are: gone in the storage; the first tab's own words sent: nothing comes back)
+    await note(T); await sleep(600);
+    const sent = await kept(T);
+    await again(T);
+    ok(!/careful|typed in the other/.test(sent) && await shows(T, ""), "sent there: neither comes back", [sent, await box(T)]);
+    await front(S); await S.draft("own words, sent"); await sleep(600); await note(S); await sleep(600);
+    ok(!/own words/.test(await kept(S)), "a draft of a tab's own is gone once it's sent");
+    // (the tab whose draft is stored gone, what's typed in the other is the draft then)
+    await S.draft("first"); await sleep(600); await front(T); await T.draft("second"); await sleep(600);
+    await front(S); await note(S, "first"); await sleep(600);
+    await B.send("Target.closeTarget", { targetId: T.targetId }); await sleep(600);
+    await again(S);
+    ok(await shows(S, "second"), "the first sent and the second tab closed: its words are the chat's draft", [await kept(S), await box(S)]);
+    // (a second tab's words are kept by the rules of any draft)
+    const MAX = 64 * 1024, EARLY = "sb-host-early-v1", beside = async () => JSON.parse(await S.ev(`localStorage.getItem("${EARLY}") ?? "[]"`)), stored = async () => JSON.parse(await S.ev(`localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}"`));
+    const shut = async (T) => { await B.send("Target.closeTarget", { targetId: T.targetId }); await sleep(500); };
+    const put = async (T, text) => { await front(T); await T.draft(""); await T.ev(`(document.querySelector("#editor textarea").select(), true)`); if (text) await T.send("Input.insertText", { text }); else await T.key("Backspace", { windowsVirtualKeyCode: 8 }); };
+    const fill = async (T, text) => { await put(T, text); await sleep(500); };
+    /** a new chat with a draft in the first tab, and in `n` others words of their own there */
+    const inTabs = async (title, first, ...others) => { await front(S); await newChat(S); await note(S, title); await sleep(800); const id = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`), all = []; for (const _ of others) { const T = await tab(); await goTo(T, id); all.push(T); } await fill(S, first); for (const [i, T] of all.entries()) await fill(T, others[i]); return { id, all }; };
+    /** another chat shown, and this one again, faster than a draft is written */
+    const quick = async (T, id) => { await T.ev(`([...document.querySelectorAll("#threads .thread")].find((x) => x.dataset.thread !== ${JSON.stringify(id)}).click(), true)`); await sleep(40); await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); };
+    {
+      const { id, all: [U] } = await inTabs("erased", "first", "two");
+      await put(U, ""); await quick(U, id); await sleep(100);
+      const now = await box(U); await sleep(600);
+      ok(now === "" && !(await beside()).length, "one's own words erased, another chat shown and this one again at once: they don't come back", [now, await beside()]);
+      await fill(U, "two"); await put(U, "two revised"); await quick(U, id); await sleep(700);
+      ok(await box(U) === "two revised" && (await beside()).map((e) => e.text).join() === "two revised", "…nor beside what they were changed to", [await box(U), await beside()]);
+      await shut(U); await again(S);
+      ok(await shows(S, "first two revised") && !(await beside()).length, "…and both tabs' last words are in the draft then", await box(S));
+    }
+    {
+      const { id, all: [U, V] } = await inTabs("merged", "first", "second", "third");
+      await shut(U); await front(V); await V.ev(`([...document.querySelectorAll("#threads .thread")].find((x) => x.dataset.thread !== ${JSON.stringify(id)}).click(), true)`); await sleep(400); await goTo(V, id);
+      const both = await shows(V, "third second");
+      await V.draft(""); await note(V); await sleep(600); const gone = await box(V) === ""; await again(S);
+      ok(both && gone && await shows(S, "first") && !(await beside()).length, "a closed tab's words taken into another's and sent there: only the first tab's come back", [both, await box(S), await beside()]);
+      await shut(V);
+    }
+    {
+      const n = Math.floor(MAX * 0.53), { all: [U] } = await inTabs("long", "a".repeat(n), "b".repeat(n));
+      await shut(U); await again(S);
+      const both = await S.until(`[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join("").includes("b")`).then(() => true, () => false), waits = (await beside()).length;
+      await S.draft(""); await note(S); await sleep(700); await again(S); await sleep(500);
+      ok(both && waits === 1 && await box(S) === "" && !(await beside()).length, "two that are too long together: both are back, and once sent neither is", [both, waits, (await box(S)).length, (await beside()).length]);
+    }
+    {
+      const { all: [U] } = await inTabs("grown", "first", "second");
+      await fill(U, "second" + "x".repeat(MAX)); await shut(U); await again(S);
+      ok(await shows(S, "first second"), "a second tab's words grown too long to be kept: the last copy that wasn't is", (await box(S)).slice(0, 80));
+    }
+    {
+      const { id, all: [U] } = await inTabs("deleted", "first", "second");
+      await shut(U); await front(S);
+      await S.ev(`(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="${id}"]) .thread-more').click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); await sleep(500);
+      await S.ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent))?.click(), true)`); await S.until(`!document.querySelector('#threads [data-thread="${id}"]')`);
+      await newChat(S); await fill(S, "another chat"); await sleep(400);
+      ok(!(await beside()).length && !(id in (await stored())), "a deleted chat: neither tab's words stay", [await beside(), await stored()]);
+    }
+    {
+      const { all: [U] } = await inTabs("a month", "first", "second");
+      await shut(U); await S.ev(`(localStorage.setItem("${EARLY}", JSON.stringify(JSON.parse(localStorage.getItem("${EARLY}")).map((e) => ({ ...e, at: e.at - 31 * 86400000 })))), true)`); await again(S);
+      ok(await shows(S, "first second"), "a month later a second tab's words are there still, as any draft is", await box(S));
+    }
+    {
+      const { all: [U, V] } = await inTabs("in order", "first", "second", "third");
+      for (const T of [V, U]) { await front(T); await T.navigate("about:blank").catch(() => {}); await sleep(400); }
+      await again(S);
+      ok(await shows(S, "first second third"), "in the order they were typed, whichever tab is closed first", await box(S));
+      await shut(U); await shut(V);
+    }
+    {
+      // (typed, and both pages left before their drafts' timer)
+      const { all: [U, V] } = await inTabs("in order at once", "first", "", "");
+      await put(U, "second"); await put(V, "third");
+      await V.navigate("about:blank").catch(() => {}); await U.navigate("about:blank").catch(() => {}); await sleep(400);
+      await again(S);
+      ok(await shows(S, "first second third"), "…also with both left as soon as they're typed", await box(S));
+      await shut(U); await shut(V); await front(S); await put(S, ""); await sleep(500);
+    }
+    {
+      // (seven chats' drafts, and an eighth's in two tabs, which all have room once those two are one)
+      const total = 8 * MAX, k = total / 524288;
+      const { id, all: [U] } = await inTabs("in the room there is", "a".repeat(20000 * k), "b".repeat(1000));
+      const ids = await S.ev(`[...document.querySelectorAll("#threads .thread")].map((x) => x.dataset.thread).filter((x) => x !== "${id}")`), seven = ids.slice(0, 7);
+      const own = (await stored())[id];
+      await S.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ ...Object.fromEntries(${JSON.stringify(seven)}.map((x, i) => [x, String(i).repeat(${60000 * k} + i)])), "${id}": "a".repeat(${20000 * k}) })), true)`);
+      await fill(U, "b".repeat(45000 * k)); await shut(U); await again(S);
+      await sleep(1500);
+      const d = await stored(), now = JSON.stringify(d).length + JSON.stringify(await beside()).length;
+      ok(seven.length === 7 && own.length === 20000 * k && seven.every((x, i) => d[x]?.length === 60000 * k + i) && d[id]?.length === 65000 * k + 2 && now <= total, "two tabs' words made one: no other chat's draft goes for the room they had apart", [seven.map((x) => d[x]?.length), d[id]?.length, now, total]);
+      await S.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", "{}"), true)`); await front(S); await newChat(S); await sleep(500);
+    }
+    {
+      // (nine chats' words of other pages, each near the limit)
+      const ids = await S.ev(`[...document.querySelectorAll("#threads .thread")].map((x) => x.dataset.thread).filter((x) => x !== document.querySelector("#threads .thread.on").dataset.thread)`), total = 8 * MAX, each = Math.ceil(total / ids.length) - 100;
+      await S.ev(`(localStorage.setItem("${EARLY}", JSON.stringify(${JSON.stringify(ids)}.map((chat, i) => ({ chat, page: "p" + i, of: "", at: Date.now(), text: String.fromCharCode(97 + i).repeat(${each} + i) })))), true)`);
+      await fill(S, "own words ".repeat(300));
+      const [d, e] = [JSON.stringify(await stored()), JSON.stringify(await beside())];
+      ok(ids.length > 4 && d.length + e.length <= total && (await beside()).length === ids.length - 1 && d.includes("own words"), "drafts and other tabs' words have one limit together: the longest goes", [ids.length, d.length, e.length, total]);
+      await S.ev(`(localStorage.removeItem("${EARLY}"), true)`);
+    }
+    ok(!S.errors.length && !T.errors.length, "neither tab threw", [S.errors, T.errors]);
+  }
   ok(!P.errors.length && !Q.errors.length, "no page threw", [P.errors, Q.errors]);
 } catch (e) {
   ok(false, "it ran to its end", String(e?.stack ?? e).slice(0, 900));
