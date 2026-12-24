@@ -4732,7 +4732,7 @@ class FreeModule_:
             [0 1]
         """
         from _sagebrush_lib import linalg
-        rows = _bounded_rows(gens)
+        rows = _bounded_rows(_zero_generators(_bounded_list(gens) if hasattr(gens, "__iter__") else gens, self._degree))
         if any(len(g) != self._degree for g in rows):
             raise TypeError("each element of basis must be in the ambient vector space")
         rows = [[_F(_exact_entry(_sa().QQ, x)) for x in g] for g in rows]
@@ -5324,6 +5324,21 @@ def _bounded_rows(rows, limit=None):
     return _matrix_rows_read(rows, limit, True)
 
 
+def _zero_generators(gens, n):
+    """The generators of a subspace of degree n: a number 0 among them is the zero vector and another number is
+    refused, as in Sage."""
+    if type(gens) not in (list, tuple):
+        return gens
+    out = []
+    for g in gens:
+        if isinstance(g, (str, bytes)) or not hasattr(g, "__iter__") or getattr(g, "_sb_ring_element", False):
+            if isinstance(g, (str, bytes)) or g is None or g != 0:
+                raise TypeError("each element of basis must be in the ambient vector space")
+            g = [0] * n
+        out.append(g)
+    return out
+
+
 def _matrix_data(entries, m, n, admit):
     """Read rectangular data with explicit dimensions and validate its shape."""
     if type(entries) not in (list, tuple, range):
@@ -5497,8 +5512,15 @@ def vector(*args):
             v = Vector(_sr_entry(x, False) for x in entries)
             v._ring = ring
             return v
-    if ring is not None and _sage_ffmat._poly_ring(ring) and not any(_is_sr_scalar(x) for x in entries):
-        v = Vector([ring(x) for x in entries])
+    if ring is not None and ring is not sa.SR:
+        # (every entry in the ring named, and the ring kept: vector(GF(2)['x,y'], [1, 0])
+        # was over ZZ, its double (2, 0); a symbol is the ring's variable, or refused)
+        try:
+            v = Vector([ring(x) for x in entries])
+        except (NameError, ValueError):
+            if not any(isinstance(x, str) for x in entries):
+                raise
+            raise TypeError("unable to convert the entries to elements of %r" % (ring,))
         v._ring = ring
         return v
     if ring is sa.SR:

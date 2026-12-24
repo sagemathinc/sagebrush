@@ -5003,10 +5003,10 @@ class FFVectorSpace:
 
         def rows():
             for g in gens:
-                if isinstance(g, (int, _ff.FiniteFieldElement, _ff.IntegerMod)) and g == 0:
+                if isinstance(g, (str, bytes)) or not hasattr(g, "__iter__") or getattr(g, "_sb_ring_element", False):
+                    if isinstance(g, (str, bytes)) or g is None or g != 0:
+                        raise TypeError(bad)
                     yield [0] * self._n
-                elif isinstance(g, (str, bytes)) or not hasattr(g, "__iter__") or getattr(g, "_sb_ring_element", False):
-                    raise TypeError(bad)
                 else:
                     yield g
         out = []
@@ -5175,10 +5175,7 @@ class FFVectorSpace:
             sage: V = VectorSpace(GF(3), 2); V.subspace([[1, 0]]).span([[0, 1]]).basis()
             [(0, 1)]
         """
-        gens = _admitted_rows(self._base, gens, loose=True, structural=False)
-        if any(len(g) != self._n for g in gens):
-            raise TypeError("each element of basis must be in the ambient vector space")
-        return FFSubspace(self._base, self._n, gens)
+        return FFSubspace(self._base, self._n, self._generators(gens))
 
     def random_element(self):
         """A random vector.
@@ -5517,7 +5514,8 @@ class FFSubspace(FFVectorSpace):
             ArithmeticError: argument gens (= [(1, 0, 0)]) does not generate a submodule of self
         """
         if not isinstance(gens, (list, tuple)):
-            gens = _admitted_rows(self._base, gens, loose=True, structural=False)
+            from _sage_matrix import _bounded_list
+            gens = _bounded_list(gens)
         S = self.span(gens)
         if not self._spans(S._basis):
             raise ArithmeticError("argument gens (= %r) does not generate a submodule of self" % (list(gens),))
