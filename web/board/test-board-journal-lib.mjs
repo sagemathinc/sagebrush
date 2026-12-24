@@ -212,7 +212,7 @@ export async function browser() {
   // (no session bus for Chrome: DBUS_SESSION_BUS_ADDRESS=disabled:, as the VM runner sets it for every step)
   const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, "--window-size=1280,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: "disabled:" } });
   // (the kill path's close: short (2 s per wait), its group killed after, said as CHROME FALLBACK if it comes to that)
-  const me = { pid: chrome.pid, quick: async () => { await closeChrome(chrome, port, "the killed run's Chrome", 2000); live.delete(me); rmSync(profile, { recursive: true, force: true }); } };
+  const me = { pid: chrome.pid, quick: async () => { await closeChrome(chrome, port, "the killed run's Chrome", 2000); live.delete(me); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
   live.add(me);
   // (a setup failure closes this Chrome before it is thrown on, so the caller (whose `br` is still
   // null) leaves nothing behind)
@@ -225,7 +225,7 @@ export async function browser() {
   } catch (e) {
     await closeChrome(chrome, port, "the Chrome of a failed browser() setup", 2000);
     live.delete(me);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     throw e;
   }
   const errors = [];
@@ -266,7 +266,7 @@ export async function browser() {
     return { ev, send, go, until, state, close };
   }
   // (in `live` until it is closed, so a kill during this close still reaches it)
-  const close = async () => { if (!live.has(me)) return; await closeChrome(chrome, port); live.delete(me); rmSync(profile, { recursive: true, force: true }); };
+  const close = async () => { if (!live.has(me)) return; await closeChrome(chrome, port); live.delete(me); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
   return { tab, close, errors };
 }
 

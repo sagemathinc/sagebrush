@@ -26,6 +26,8 @@ export interface DocLink {
   reserve(): number;
   /** send `m` as request `req`; resolves its answer (`ack`, `batches` or `error`) */
   ask(req: number, m: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** whether `id` is kept off sync (sync-kept.ts): nothing asked or sent for it; kicked again once it isn't */
+  kept?(id: string): Promise<boolean>;
 }
 /** Why a notebook stopped syncing on this device (DEV: until 2c-4), and when. */
 export type Stopped = { code: string; detail?: string; at: number };
@@ -57,6 +59,10 @@ export class DocSync {
    * (that same hold's: an older timer never lifts a newer hold) or, for `readonly`, the next connection */
   readonly held = new Map<string, number>();
   private holds = 0;
+  /** the notebooks to be pulled though their synced history hasn't started here (`changed`), until that is done: one held,
+   * or whose kept list wasn't read, is pulled when it is asked again, or at the account's next connection */
+  private pulls = new Set<string>();
+  private pullsOf = "";
   /** the notebooks stopped here, and why (the Sync panel's per-document state) */
   readonly stopped = new Map<string, Stopped>();
   /** what happened, for tests and the driver: acks, refusals, applied pages */
@@ -96,6 +102,8 @@ export class DocSync {
 
   /** The account connection is up: every started notebook pulled, then its unsent patches sent. */
   async connected(link: DocLink) {
+    if (this.pullsOf !== link.owner) this.pulls.clear();
+    this.pullsOf = link.owner;
     this.link = link;
     this.conn++;
     this.held.clear();
@@ -105,7 +113,7 @@ export class DocSync {
    * connection when another page says it turned the switch on (a notebook's synced history may have started there
    * since this connected, its start told to no one: doc-sync-switch.ts followDocSync, #266 r5's case 14). */
   async kickStarted() {
-    for (const id of await this.started()) this.kick(id);
+    for (const id of new Set([...this.pulls, ...(await this.started())])) this.kick(id);
   }
   disconnected() { this.link = null; this.conn++; }
   /** Another device changed `doc` (`changed {owner, doc, head}`): pulled (and started here if it wasn't). */
@@ -115,6 +123,7 @@ export class DocSync {
   }
   /** A notebook's local patches or the server's head moved: one flight for it, run again if asked meanwhile. */
   kick(id: string, startHere = false) {
+    if (startHere) this.pulls.add(id);
     if (this.flights.has(id)) { this.again.add(id); return; }
     const run = (async () => {
       do {
@@ -122,9 +131,21 @@ export class DocSync {
         const link = this.link, conn = this.conn;
         if (!link) return;
         try {
+          // (not known, its list unread: held as after a refusal that passes, and asked again; never a stop)
+          let kept: boolean | undefined;
+          try { kept = await link.kept?.(id); } catch (e) {
+            console.warn("sync: whether a notebook is kept off sync wasn't read, asked again shortly:", e);
+            this.refused(id, { code: "busy" }, conn);
+            return;
+          }
+          if (kept) continue;
           // (each request admitted by live(): a pull that held or stopped the notebook, or a dropped connection, ends
           // the flight before anything more is asked (the correctness review's CORR-2C3-1))
-          if (await this.pull(id, startHere, link, conn)) await this.send(id, link, conn);
+          // (a pull that may start it here is owed until one ends well: one asked for meanwhile is another)
+          const start = this.pulls.delete(id);
+          let pulled = false;
+          try { pulled = await this.pull(id, start, link, conn); } finally { if (start && !pulled && link.owner === this.pullsOf) this.pulls.add(id); }
+          if (pulled) await this.send(id, link, conn);
         } catch (e) {
           // (a failure of a flight whose connection is gone (a write that failed after a reconnect) is that flight's: the
           // newer connection's flight is not stopped by it (the correctness review's r2 CORR-2C3-1))
