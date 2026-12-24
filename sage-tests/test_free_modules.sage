@@ -327,3 +327,12 @@ print(symbolic_unit in M.span([[1,0]]), symbolic_unit in L)
 for M in (matrix(ZZ, 0, 3), matrix(QQ, 0, 3), matrix(ZZ, [[1, 2], [3, 4]]), matrix(QQ, [[1/2, 0], [0, 1/3]])):
     K = M.integer_kernel()
     print(K, list(K.basis()), K.base_ring())
+for M in (FreeModule(ZZ,2), VectorSpace(QQ,2), FreeModule(ZZ,3).submodule([[1,2,3],[0,2,1]]), FreeModule(ZZ,0)):
+    for v in (M.zero(), 0*M.zero()) + tuple(0*g for g in M.gens()) + tuple(M.gens()):
+        n = len(v)
+        A = matrix(v)
+        print("zero vector", v, A.dimensions(), A.list(), A.base_ring())
+        for kw in ({'ncols':1}, {'nrows':n}, {'nrows':1}, {'ncols':n}) if n else ():
+            B = matrix(v, **kw)
+            print("zero vector", kw, B.dimensions(), B.list(), B.base_ring())
+        print("zero vector", matrix([v, v]).dimensions(), matrix(QQ, [v]).dimensions(), bool(v), v == 0, block_matrix([[A],[A]], subdivide=False).dimensions() if n else None)

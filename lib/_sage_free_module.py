@@ -144,10 +144,11 @@ def _matrix_args(v, kwds):
     """Normalize matrix(v, ...) for a module element before matrix dispatch."""
     ring = kwds.pop("ring", None)
     if ring is None:
-        ring = v._entry_ring if v else _sa().ZZ
+        # (len: a zero vector is false)
+        ring = v._entry_ring if len(v) else _sa().ZZ
     nr, nc = kwds.pop("nrows", None), kwds.pop("ncols", None)
     if nr is None and nc is None:
-        return (ring, [v] if v else [])
+        return (ring, [v] if len(v) else [])
     else:
         if nr is not None:
             nr = _dim(nr)

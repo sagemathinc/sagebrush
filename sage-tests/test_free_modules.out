@@ -198,3 +198,115 @@ Echelon basis matrix:
 Free module of degree 2 and rank 0 over Integer Ring
 Echelon basis matrix:
 [] [] Integer Ring
+zero vector (0, 0) (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 1} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 2} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 2} (1, 2) [0, 0] Integer Ring
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 1} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 2} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 2} (1, 2) [0, 0] Integer Ring
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 1} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 2} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 2} (1, 2) [0, 0] Integer Ring
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 1} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 2} (2, 1) [0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 2) [0, 0] Integer Ring
+zero vector {'ncols': 2} (1, 2) [0, 0] Integer Ring
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (1, 0) (1, 2) [1, 0] Integer Ring
+zero vector {'ncols': 1} (2, 1) [1, 0] Integer Ring
+zero vector {'nrows': 2} (2, 1) [1, 0] Integer Ring
+zero vector {'nrows': 1} (1, 2) [1, 0] Integer Ring
+zero vector {'ncols': 2} (1, 2) [1, 0] Integer Ring
+zero vector (2, 2) (1, 2) True False (2, 2)
+zero vector (0, 1) (1, 2) [0, 1] Integer Ring
+zero vector {'ncols': 1} (2, 1) [0, 1] Integer Ring
+zero vector {'nrows': 2} (2, 1) [0, 1] Integer Ring
+zero vector {'nrows': 1} (1, 2) [0, 1] Integer Ring
+zero vector {'ncols': 2} (1, 2) [0, 1] Integer Ring
+zero vector (2, 2) (1, 2) True False (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 1} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 2} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 1} (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 2} (1, 2) [0, 0] Rational Field
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 1} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 2} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 1} (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 2} (1, 2) [0, 0] Rational Field
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 1} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 2} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 1} (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 2} (1, 2) [0, 0] Rational Field
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (0, 0) (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 1} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 2} (2, 1) [0, 0] Rational Field
+zero vector {'nrows': 1} (1, 2) [0, 0] Rational Field
+zero vector {'ncols': 2} (1, 2) [0, 0] Rational Field
+zero vector (2, 2) (1, 2) False True (2, 2)
+zero vector (1, 0) (1, 2) [1, 0] Rational Field
+zero vector {'ncols': 1} (2, 1) [1, 0] Rational Field
+zero vector {'nrows': 2} (2, 1) [1, 0] Rational Field
+zero vector {'nrows': 1} (1, 2) [1, 0] Rational Field
+zero vector {'ncols': 2} (1, 2) [1, 0] Rational Field
+zero vector (2, 2) (1, 2) True False (2, 2)
+zero vector (0, 1) (1, 2) [0, 1] Rational Field
+zero vector {'ncols': 1} (2, 1) [0, 1] Rational Field
+zero vector {'nrows': 2} (2, 1) [0, 1] Rational Field
+zero vector {'nrows': 1} (1, 2) [0, 1] Rational Field
+zero vector {'ncols': 2} (1, 2) [0, 1] Rational Field
+zero vector (2, 2) (1, 2) True False (2, 2)
+zero vector (0, 0, 0) (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 1} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 3} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 3} (1, 3) [0, 0, 0] Integer Ring
+zero vector (2, 3) (1, 3) False True (2, 3)
+zero vector (0, 0, 0) (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 1} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 3} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 3} (1, 3) [0, 0, 0] Integer Ring
+zero vector (2, 3) (1, 3) False True (2, 3)
+zero vector (0, 0, 0) (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 1} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 3} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 3} (1, 3) [0, 0, 0] Integer Ring
+zero vector (2, 3) (1, 3) False True (2, 3)
+zero vector (0, 0, 0) (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 1} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 3} (3, 1) [0, 0, 0] Integer Ring
+zero vector {'nrows': 1} (1, 3) [0, 0, 0] Integer Ring
+zero vector {'ncols': 3} (1, 3) [0, 0, 0] Integer Ring
+zero vector (2, 3) (1, 3) False True (2, 3)
+zero vector (1, 0, 2) (1, 3) [1, 0, 2] Integer Ring
+zero vector {'ncols': 1} (3, 1) [1, 0, 2] Integer Ring
+zero vector {'nrows': 3} (3, 1) [1, 0, 2] Integer Ring
+zero vector {'nrows': 1} (1, 3) [1, 0, 2] Integer Ring
+zero vector {'ncols': 3} (1, 3) [1, 0, 2] Integer Ring
+zero vector (2, 3) (1, 3) True False (2, 3)
+zero vector (0, 2, 1) (1, 3) [0, 2, 1] Integer Ring
+zero vector {'ncols': 1} (3, 1) [0, 2, 1] Integer Ring
+zero vector {'nrows': 3} (3, 1) [0, 2, 1] Integer Ring
+zero vector {'nrows': 1} (1, 3) [0, 2, 1] Integer Ring
+zero vector {'ncols': 3} (1, 3) [0, 2, 1] Integer Ring
+zero vector (2, 3) (1, 3) True False (2, 3)
+zero vector () (0, 0) [] Integer Ring
+zero vector (2, 0) (1, 0) False True None
+zero vector () (0, 0) [] Integer Ring
+zero vector (2, 0) (1, 0) False True None
