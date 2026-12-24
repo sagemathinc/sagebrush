@@ -45,6 +45,10 @@ if (process.env.CLAUDE_CONFIG_DIR && session) {
 out({ type: "system", subtype: "init", session_id: session, model });
 const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringify({ type: "result", is_error: m.is_error }) + "\n"); out(m); };
 
+// (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
+//  turn running for ever, with no result and no exit)
+const held = (text) => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch (e) { if (e.code === "ENOENT") return false; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
+
 let n = 0;
 const queue = [];
 let busy = false;
@@ -82,7 +86,7 @@ async function handle(text) {
   const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
   out({ type: "stream_event", event: { type: "message_start", message: { id } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
-  while (process.env.STUB_HOLD && existsSync(process.env.STUB_HOLD) && text.includes(readFileSync(process.env.STUB_HOLD, "utf8"))) await sleep(20);
+  while (held(text)) await sleep(20);
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
   out({ type: "stream_event", event: { type: "message_stop" } });
   const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
