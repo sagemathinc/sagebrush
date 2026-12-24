@@ -1415,6 +1415,16 @@ def _engine_prime(base):
     return p if p < 1 << 63 else None
 
 
+def _zero_gcd_unscaled(base):
+    """Whether gcd(f, 0) over the field `base` is f itself, as in Sage over
+    GF(p), p < 2^64, and over every extension field; over a larger prime
+    field Sage makes it monic."""
+    if isinstance(base, FiniteField_ext):
+        return True
+    is_prime_field = getattr(base, "is_prime_field", None)
+    return is_prime_field is not None and bool(is_prime_field()) and int(base.characteristic()) < 1 << 64
+
+
 # engine/web's GF(p)[x] ops (nmod_ops.rs MUL_MAX_LEN, DIV_MAX_LEN,
 # GCD_MAX_LEN): longer polynomials keep the Python paths, and so do small
 # products (below _ENGINE_POLY_MIN_WORK coefficient products, where one
@@ -1597,7 +1607,7 @@ def _engine_bin_op(op, p, *args):
         return out
     if err[0] == 3:
         return None
-    if err[0] == 7 and op in ("nmod_poly_resultant", "nmod_poly_subresultants"):
+    if err[0] == 7 and op in ("nmod_poly_resultant", "nmod_poly_subresultants", "nmod_poly_xgcd"):
         raise MemoryError(err[2])
     raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
@@ -2376,12 +2386,13 @@ def _conway_charge(budget, cops, p, n):
 # a cold search for one Conway polynomial (GF, conway_polynomial, in Sage and
 # Magma modes alike) does at most this much work, counted by _conway's budget
 # (prime-field coefficient operations).  Measured cold over every p^n <= 10^7
-# that GF admits (all 555 with n >= 2), the most is C_max = 594,117,177, for
-# GF(11^6); the bound is ceil(1.1 C_max) (the hardening review's ruling), so every
-# field admitted before is admitted still.  A common field made inside an
+# (all 555 with n >= 2), the most was C_max = 594,117,177, for GF(11^6) (now
+# 594,100,799: the search for a cubic skips candidates); the bound is
+# ceil(1.1 * 594,117,177) (the hardening review's ruling), so every field
+# admitted before is admitted still.  A common field made inside an
 # embedding (_sage_ffsub) has that operation's budget instead.  It is the
 # session's ff.conway_work (lib/_limits.py): unlimited by default (plan-c0
-# r2; the p^n <= 10^7 cutoff below still applies), this bound at most when a
+# r2; the exhaustive cutoff below excludes cubics), this bound at most when a
 # policy sets it.
 import _limits
 CONWAY_WORK = _limits.finalize()["ff.conway_work"]
@@ -2390,7 +2401,7 @@ CONWAY_WORK = _limits.finalize()["ff.conway_work"]
 def _conway(p, n, budget=None):
     """Coefficients (constant first) of the Conway polynomial C_{p,n}.
 
-    budget: None (a fresh CONWAY_WORK; the p^n <= 10^7 cutoff too), or a
+    budget: None (a fresh CONWAY_WORK), or a
     one-element list holding the caller's remaining work in prime-field
     coefficient operations, charged before each step of a cold search (the
     factoring of p^n - 1, each primitive-root candidate, each polynomial
@@ -2443,18 +2454,26 @@ def _conway_search(p, n, budget, stage):
         c = [(-g) % p, 1]
         stage[key] = c
         return c
-    if p ** n > 10 ** 7:
+    q = p ** n
+    if n != 3 and q > 10 ** 7:
         raise NotImplementedError("the Conway polynomial for %d^%d is beyond the exhaustive search here (give modulus=...)" % (p, n))
-    _conway_charge(budget, 3163 * w, p, n)  # (trial factoring of p^n - 1 <= 10^7)
-    primes = [r for r, e in _factor_int(p ** n - 1)]
+    q1 = q - 1
+    # Retain the existing trial division charge for small fields.
+    _conway_charge(budget, max(3163, _m.isqrt(q1) + 1) * w, p, n)
     subs = [m_ for m_ in range(1, n) if n % m_ == 0]
     sub_polys = [(m_, _conway_search(p, m_, budget, stage)) for m_ in subs]
-    q1 = p ** n - 1
+    primes = [r for r, e in _factor_int(q1)]
     mn = 2 * n * n * w                  # one product mod the candidate, M(n)
     expo = 2 * q1.bit_length() * mn     # one power x^e, e < p^n
     # enumerate (c_{n-1}, ..., c_0) lexicographically; the coefficient of
     # x^(n-i) is (-1)^i c_{n-i}
-    for idx in range(p ** n):
+    candidates = range(q)
+    if n == 3:
+        # The norm of a root is minus the constant term. Compatibility
+        # with C_{p,1} fixes this digit, leaving just the two others.
+        g = -sub_polys[0][1][0] % p
+        candidates = range(g, q, p)
+    for idx in candidates:
         digits = []
         t = idx
         for _ in range(n):
@@ -3084,6 +3103,13 @@ class FiniteFieldElement:
     def __init__(self, parent, c):
         self._parent = parent
         self._c = c
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from _sage_ff_inexact import _sage_element_class
+        cls = _sage_element_class(self)
+        raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
 
     def parent(self):
         """The field.
@@ -5149,9 +5175,11 @@ class Polynomial_ff:
                 terms.append(s)
                 continue
             mon = name if i == 1 else "%s^%d" % (name, i)
-            if s == "1":
+            if s == "1" or (s == "1.0" and self._ring._base is _sa().RDF):
                 terms.append(mon)
             elif s == "-1":
+                terms.append("-" + mon)
+            elif s == "-1.0" and self._ring._base is _sa().RDF:
                 terms.append("-" + mon)
             else:
                 if " " in s:
@@ -5744,16 +5772,18 @@ class Polynomial_ff:
     differentiate = derivative
 
     def gcd(self, b):
-        """The monic gcd.
+        """The monic gcd.  Exception, as in Sage: with a zero argument, over
+        GF(p) with p < 2^64 and over extension fields, the other one
+        unchanged.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
-
-        With a zero operand it is the other one as it is, as Sage's (monic only
-        over a prime field past a machine word)::
-
+            sage: (3*x + 1).gcd(R(0)), R(0).gcd(R(3)), R(3).gcd(R(3))
+            (3*x + 1, 3, 1)
+            sage: S.<y> = GF(10^20 + 39)[]; (3*y + 6).gcd(S(0))
+            y + 2
             sage: R(0).gcd(3*x + 3), R(3).gcd(7*x)
             (3*x + 3, 3)
         """
@@ -5780,14 +5810,44 @@ class Polynomial_ff:
         return a.monic()
 
     def xgcd(self, b):
-        """(g, s, t) with g = s self + t b.
+        """(g, s, t) with g = s self + t b, g the monic gcd: the cofactors of
+        least degree, as Euclid's algorithm gives them.  With a zero argument
+        g is gcd's: over GF(p), p < 2^64, and over extension fields the other
+        argument unchanged, over larger prime fields made monic.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; g, s, t = (x^2 + 1).xgcd(x + 3); g, s*(x^2 + 1) + t*(x + 3) == g
             (1, True)
+            sage: (x^2 + 1).xgcd(x + 3), (x^2 - 1).xgcd(2*x + 2), R(3).xgcd(x), R(0).xgcd(3*x)
+            ((1, 5, 2*x + 1), (x + 1, 0, 4), (1, 5, 0), (3*x, 0, 1))
+            sage: (3*x + 1).xgcd(R(0)), R(0).xgcd(R(0))
+            ((3*x + 1, 1, 0), (0, 0, 1))
+            sage: F.<z> = GF(2^61 - 1)[]
+            sage: f, g = F([i^3 + 5 for i in range(1500)]), F([7*i^2 + 1 for i in range(1400)])
+            sage: d, s, t = f.xgcd(g); d == f.gcd(g) == s*f + t*g, s.degree() < g.degree() - d.degree()
+            (True, True)
+
+        Over GF(p), p < 2^63, in the engine: Euclid's algorithm or the half-gcd.
         """
         r0, r1 = self._common(b)
+        B = r0._ring._base
+        if not (r0 and r1) and _zero_gcd_unscaled(B):
+            R = r0._ring
+            return (r0, R(1), R(0)) if r0 else (r1, R(0), R(1))
+        p = _engine_prime(B) if r0 and r1 and isinstance(B, IntegerModRing_) else None
+        if p and max(_flen(r0), _flen(r1)) <= _ENGINE_RESULTANT_MAX:
+            # Admit packing first, as for the resultant: the word arrays,
+            # the request and the reply, as many words again
+            import _capacity
+            import _memguard
+            need = 4096 + 192 * (_flen(r0) + _flen(r1))
+            limit = _capacity.heap_figure() // 4
+            if need > limit:
+                raise _memguard.memory_guard("Packing a polynomial xgcd", need, limit, "one polynomial computation")
+            w = _engine_bin_op("nmod_poly_xgcd", p, r0, r1)
+            if w is not None:
+                return tuple([_from_words(r0._ring, x) for x in w])
         R = r0._ring
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
