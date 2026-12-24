@@ -42,6 +42,9 @@ for d in ("i8", "u8"):
     show(d + " swapped", lambda: full(np.array([0, 1, 2, 3], ">" + d).view(">" + d)))
     show(d + " swapped to native", lambda: full(np.array([0, 2 ** 56, 2 ** 57], ">" + d).view(d)))
     show(d + " bytes", lambda: full(np.frombuffer(bytes(range(7, -1, -1)) * 2, d)[:0].view(">" + d)))
+    show(d + " empty", lambda: full(np.array([], d).view(">" + d)))
+    show(d + " empty rows", lambda: full(np.zeros((3, 4), d)[3:].view(">" + d).copy()))
+    show(d + " empty back", lambda: full(np.zeros(0, d).view(">" + d).view(d)))
     show(d + " from bytes", lambda: full(np.frombuffer(bytes([0] * 6 + [1, 2]), "<" + d).view(">" + d)))
 
 # layouts, a slice, one element, none, a read-only array and buffers

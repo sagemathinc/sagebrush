@@ -2206,7 +2206,9 @@ function swappedStorage(a: NDArray, dt: DType): any {
 }
 function dtypeView(a: NDArray, dt: DType): NDArray {
   const swap = dt.itemsize > 1 && (dt.order === ">") !== (a.dt.order === ">");
-  return viewOf(new NDArray(dt, swap ? swappedStorage(a, dt) : a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
+  // (no elements: no bytes to share, even of a native 64-bit array)
+  const data = !swap ? a.data : a.size === 0 && a.data instanceof Float64Array ? storage(dt, 0) : swappedStorage(a, dt);
+  return viewOf(new NDArray(dt, data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
 }
 
 export function asarray(x: any, dtype: any = null): NDArray {
