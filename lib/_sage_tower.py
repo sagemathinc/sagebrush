@@ -98,7 +98,7 @@ class _TowerRing(_poly.PolynomialRing_):
         if not self._symbolic:
             if isinstance(x, _multi.MPolynomial) and x.parent() != self._inner:
                 return self._unflatten(x)
-            if type(x).__name__ == "Expression":
+            if type(x).__name__ == "Expression" and not self._takes_symbols():
                 from _sage_expr import _sr_poly_terms
                 names = self._inner.variable_names() + (self._name,)
                 terms = _sr_poly_terms(x, names)
@@ -117,6 +117,11 @@ class _TowerRing(_poly.PolynomialRing_):
                 if x.variable_name() not in self._inner.variable_names() and x.degree() > 0:
                     raise TypeError("incompatible polynomial variable")
         return _TowerPolynomial(self, [B(x)])
+
+    def _takes_symbols(self):
+        """Whether a symbolic expression is a coefficient here: over SR, and over Frac(SR[x])."""
+        SR = _poly._sa().SR
+        return self._base is SR or self._field and self._inner.base_ring() is SR
 
     def _unflatten(self, f):
         """Collect terms by outer exponent, matching variables by name."""
@@ -277,6 +282,10 @@ class _TowerPolynomial:
             R = ring(A.fraction_field() if R._field or S._field else A, R._name)
         elif not R._symbolic:
             A = R._inner
+            if R._takes_symbols() and isinstance(other, (_multi.MPolynomial, _multi.MFraction)):
+                t = _multi._frac_more()._into_tower(other, R)  # (y of SR[x, y])
+                if t is not None:
+                    return self if t.parent() is R else t.parent()(self), t
             if (isinstance(other, (_frac.FractionFieldElement, _multi.MFraction, _multi.MPolynomial)) or _multi._univariate_ring(other) is not None) and (
                     other.parent().ring() if _multi._is_fraction(other) else other.parent()) != A:
                 return _multi._frac_more()._tower_meet(self, other)

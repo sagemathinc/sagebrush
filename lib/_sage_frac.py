@@ -245,6 +245,11 @@ def _pair(a, b, op, reverse=False):
         # (Python's 0.0 and 0j are equal to the zero of every ring, over GF(p) too, as in Sage)
         return a, None if (a._num if fraction else a._p) else a
     if fraction and type(b).__name__ in ("MPolynomial", "MFraction"):
+        P = a._num.parent()
+        if type(a._num).__name__ == "_TowerPolynomial" and P._field and P._inner.base_ring() is _sa().SR:
+            from _sage_frac_more import _into_tower
+            t = _into_tower(b, P)  # (y of SR[x, y] beside a fraction of Frac(SR[x])[y])
+            return a, None if t is None else a.parent()(t)
         return a, None  # (its own arithmetic)
     if not fraction and type(b).__name__ in ("MPolynomial", "MFraction", "QuotientRingElement"):
         # (a polynomial in the quotient's variable alone meets it over their common base ring)
@@ -701,7 +706,9 @@ def _fraction_pair(a, b, op, reverse):
         # where this one gives None)
         if not fraction and _finite_polynomial(R, b):
             return _no_common_parent(a, b, op, reverse)  # (a residue has no lift to QQ[x])
-        if not fraction and not _tower(a):
+        if type(b).__name__ == "Expression" and a._num.parent()._takes_symbols():
+            return a, a._coerce(b)
+        if not fraction and (not _tower(a) or type(b).__name__ == "_TowerPolynomial" and b.parent().base_ring() == a.parent()):
             return a, None  # (a nested polynomial's own arithmetic: R(b) would read its variable as a number)
         return (a, b) if fraction or reverse and op != "/" else (a, a._coerce(b))
     from _sage_poly import ZZ, QQ, _is_polynomial
