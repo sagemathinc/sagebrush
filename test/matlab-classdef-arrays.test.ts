@@ -212,3 +212,31 @@ test("copies admitted: growth's gap and the whole array's new list and positions
   assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
   assert.equal(lines.length, 7, r.stdout);
 });
+
+test("end in an assignment to an object's property is that property's size", () => {
+  const dir = tree({
+    "Q.m": lines("classdef Q", "  properties", "    y = [1 2 3]", "    c = {1, 2}", "    s = struct('v', [4 5])", "  end",
+      "  properties (SetAccess = private)", "    p = [1 2]", "  end", "  methods",
+      "    function o = push(o, x)", "      o.y(end+1) = x;", "      o.p(end+1) = x;", "    end", "  end", "end"),
+  });
+  const cases: [string, string][] = [
+    ["o = Q; o.y(end+1) = 9; disp(mat2str(o.y))", "[1 2 3 9]"],
+    ["o = Q; o.y(end) = 9; disp(mat2str(o.y))", "[1 2 9]"],
+    ["o = Q; o.y(end) = []; disp(mat2str(o.y))", "[1 2]"],
+    ["o = Q; o.y(end+1, :) = [7 8 9]; disp(mat2str(o.y))", "[1 2 3;7 8 9]"],
+    ["o = Q; o = o.push(7); disp(mat2str([o.y o.p]))", "[1 2 3 7 1 2 7]"],
+    ["o = Q; o.c{end+1} = 5; disp(mat2str(size(o.c)))", "[1 3]"],
+    ["o = Q; o.s.v(end+1) = 6; disp(mat2str(o.s.v))", "[4 5 6]"],
+    ["o = Q; n = 'y'; o.(n)(end+1) = 5; disp(mat2str(o.y))", "[1 2 3 5]"],
+    ["o = Q; [o.y(end+1), z] = deal(1, 2); disp(mat2str(o.y))", "[1 2 3 1]"],
+    ["q = [Q Q]; q(end).y(end+1) = 8; disp(mat2str([q(1).y q(2).y]))", "[1 2 3 1 2 3 8]"],
+    ["t = struct('o', Q); t.o.y(end+1) = 3; disp(mat2str(t.o.y))", "[1 2 3 3]"],
+    ["c = {Q}; c{end}.y(end+1) = 4; disp(mat2str(c{1}.y))", "[1 2 3 4]"],
+    ["o = Q; try, o.p(end+1) = 1; catch e, disp(e.message), end, disp(mat2str(o.p))",
+      "Unable to set the 'p' property of class 'Q' because it is read-only.\n[1 2]"],
+    ["o = Q; try, o.zz(end+1) = 1; catch e, disp(e.message), end", "Unrecognized property 'zz' for class 'Q'."],
+  ];
+  const r = run(dir, lines(...cases.map((c) => c[0])));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines(...cases.map((c) => c[1])));
+});

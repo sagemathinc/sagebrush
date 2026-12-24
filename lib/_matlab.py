@@ -3882,7 +3882,15 @@ def peek(base, path):
             return None
         try:
             if kind == "f":
-                if type(cur) is not Struct or arg not in cur.fields:
+                if type(cur) is ObjArr and len(cur.a) == 1:
+                    cur = cur.a[0]
+                if type(cur) is Obj:
+                    # (a property's value, whoever may read it: the assignment itself checks the access)
+                    if arg not in cur.props:
+                        return None
+                    cur = cur.props[arg]
+                    continue
+                if type(cur) in (Builtin, Function, Namespace) or type(cur) is Struct and arg not in cur.fields:
                     return None
                 cur = field(cur, arg)
             elif kind == "p":
