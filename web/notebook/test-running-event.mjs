@@ -63,6 +63,7 @@ try {
   check(r?.peakAll === 3 && r?.endAll === 0 && r?.allEvents.filter((x) => x).length === 3 && r?.allEvents.filter((x) => !x).length === 3, "three cells run at once: each counted once (queued counts), all three under way at once, back to none", r);
   check(r?.midAll > 0, "…and still under way while the runs are out", r?.midAll);
   check(r?.twice?.midTwice === 1 && r?.twice?.end === 0, "a cell run again while its run is out: counted once, and none once it's done", r?.twice);
+  check(r?.typed?.running === true && /^running… \d/.test(r.typed.clock) && r.typed.saves.at(-1) === "typed" && r.typed.saves.length <= 3, "typed while another cell runs: saved while it runs, and not at each tick of its clock", r?.typed);
   check(r?.interact?.button === true && r.interact.afterClick === 1 && r.interact.midOwn === 1 && r.interact.end === 0, "an interact's rerun on a cell, then the cell's own run before it settles: counted once, none after", r?.interact);
   check(r?.settleOther?.during === 2 && r.settleOther.end === 0, "a cell settled with no run under way, while another cell runs: the other run still counts (no early false)", r?.settleOther);
   check(r?.reactive?.before === 1 && r.reactive.after === 1 && r.reactive.end === 0, "reactive: a cell settled by its syntax error while another runs: the other run still counts", r?.reactive);

@@ -17,7 +17,7 @@ window.run = async () => {
     if (m.code === undefined) return;
     w0.onmessage({ data: { id: m.id, start: true } });
     if (m.code === "interact") w0.onmessage({ data: { id: m.id, interact: { id: "i1", name: "f", controls: [{ kind: "button", name: "go", text: "Go" }] } } });
-    setTimeout(() => w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }), m.code === "slow" ? 400 : 40);
+    setTimeout(() => w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }), m.code === "long" ? 2500 : m.code === "slow" ? 400 : 40);
   } };
   const k = new WorkerKernel({ createWorker: () => w0 });
   k.start();
@@ -67,6 +67,23 @@ window.run = async () => {
   await sleep(200);
   const out = { one, allEvents, peakAll, midAll, endAll, owned: owners.every(Boolean) && owners.length > 0 };
   out.twice = { events, midTwice, end: count };
+  // (typed in one cell while another runs, for longer than its clock takes to tick a few times: saved meanwhile)
+  {
+    const saves = [], at = document.body.appendChild(document.createElement("div"));
+    const memory = { load: async () => ({ name: "typed", mode: "python", rev: 0, cells: [{ id: "a", code: "long" }, { id: "b", code: "1" }] }), save: async (d) => { saves.push(d.cells[1].code); return { saved: "saved", rev: saves.length }; }, subscribe: () => () => {} };
+    const typing = createNotebook(at, { kernel: k, reactive: false });
+    await typing.attach(memory);
+    const [a, b] = typing.cells(), run = typing.run(a);
+    await sleep(400);
+    b.ta.value = "typed";
+    b.ta.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(1300);
+    out.typed = { running: a.el.classList.contains("running"), clock: a.time.textContent, saves: [...saves] };
+    await run;
+    typing.detach();
+    typing.destroy?.();
+    at.remove();
+  }
   // (an interact's rerun shown on its cell, then the cell's own run before the rerun settles: one run under way for
   //  the cell, and none once both are done)
   const ci = nb.cells()[3];

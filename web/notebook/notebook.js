@@ -4637,7 +4637,10 @@ export function createNotebook(root, opts = {}) {
     throw new Error("changed elsewhere each time it was saved");
   }
   cellsEl.addEventListener("input", schedule);
-  const observer = new MutationObserver(schedule);
+  // (not a running cell's clock, which ticks more often than schedule() waits: with it nothing typed was saved till the
+  // run ended)
+  const clock = (r) => r.target.nodeType === 1 && r.target.classList.contains("time") && !!r.target.closest(".cell.running");
+  const observer = new MutationObserver((rs) => { if (!rs.every(clock)) schedule(); });
   observer.observe(cellsEl, { childList: true, subtree: true, characterData: true });
   const onHidden = () => { if (document.visibilityState === "hidden" && timer) flush(); };
   addEventListener("visibilitychange", onHidden);
