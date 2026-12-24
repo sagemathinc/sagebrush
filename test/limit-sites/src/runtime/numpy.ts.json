@@ -679,10 +679,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: ssize :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory for nonnumeric arrays\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim"
- },
  "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
   "class": "none",
   "owner": "python",
@@ -722,10 +718,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
- },
- "src/runtime/numpy.ts :: ssize :: raise(T.NotImplementedError, \"shares_memory for overlapping bounds of strided views\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim"
  },
  "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
   "class": "none",

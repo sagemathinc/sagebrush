@@ -1291,13 +1291,6 @@ def asmatrix(data, dtype=None):
 
 
 def shares_memory(a, b, /, max_work=None):
-    """Whether two arrays overlap in storage."""
-    if max_work is not None:
-        raise NotImplementedError("numpy.shares_memory with max_work")
-    return _np._shares_memory(asarray(a), asarray(b))
-
-
-def shares_memory(a, b, /, max_work=None):
     """Whether two numeric arrays share bytes of storage."""
     if max_work is not None:
         raise NotImplementedError("shares_memory(max_work=) is not supported")

@@ -12372,14 +12372,6 @@ newBuiltinModule("_numpy", (m) => {
     a.base = null;
     return a;
   });
-  fn("_shares_memory", (a: NDArray, b: NDArray) => {
-    if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory for nonnumeric arrays");
-    const overlap = complexOverlap(a, b);
-    if (!overlap || overlap === "span") return false;
-    if (overlap === "same" || overlap === "shift" || ((a.isC() || fContig(a)) && (b.isC() || fContig(b)))) return true;
-    if (a.ndim === 1 && b.ndim === 1 && a.dt === b.dt && a.size === b.size && a.strides[0] && b.strides[0]) return true;
-    raise(T.NotImplementedError, "shares_memory for overlapping bounds of strided views");
-  });
   // unravel_index stores each coordinate tuple together, in the iterator order of
   // the indices. Empty views retain the running strides over an all-zero-stride owner.
   fn("_unravel_coords", (indices: NDArray, count: number) => {
