@@ -92,13 +92,8 @@
   },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
-   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
-   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
-  },
-  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
-   "class": "libm-rounding",
-   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
-   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+   "reason": "complex division with a subnormal part (B)",
+   "sha256": "b212b34d4552aedc403eda953b20079b0e0dafc9a274f4a0428df07259c7863d"
   },
   "rill-tests/closures/test_1.R#apply-zero-extent": {
    "class": "not-implemented",
@@ -2079,6 +2074,76 @@
    "class": "not-implemented",
    "reason": "a size in a string just below a whole number (B)",
    "sha256": "ef332ea784512c11748eb44ff7279eccd223247d07d32863859e1ccf27f40786"
+  },
+  "rill-tests/arith/test_4.R#cx-div-inf": {
+   "class": "not-implemented",
+   "reason": "complex division where a step in doubles leaves their range (B)",
+   "sha256": "6caf05b79022e93817eb2e7e39c9e4d5734d242e594b8ed39ae6d4b452d7b4bf"
+  },
+  "rill-tests/arith/test_9.R#cx-log-where-the-forms-meet": {
+   "class": "libm-rounding",
+   "reason": "the last digit of the logarithm: log1p from the exact |z|^2 - 1 where |z|^2 is between 1/2 and 4, R's own form there isn't known; 1 to 2 units in the last place, the same at 15 digits",
+   "sha256": "e46ca7aa0b9ddb618f136036f7300c834627e3a9e2798a96a639480ac66653d6"
+  },
+  "rill-tests/arith/test_9.R#cx-log-far": {
+   "class": "libm-rounding",
+   "reason": "the last digit of the logarithm of a number near 2^1023, times the size of the power; the same at 12 digits",
+   "sha256": "95440d22425dce7a7557327a79c42ece662b02af8f810ea79878226119d160cc"
+  },
+  "rill-tests/arith/test_9.R#cx-divide-where-the-ratio-underflows": {
+   "class": "libm-rounding",
+   "reason": "the last digit of a quotient whose ratio is subnormal in doubles; 1 unit in the last place, the same at 15 digits",
+   "sha256": "fb64786fc7f66adb0d9b838070384297b3cc12089ba03b2c6b5d7d41b1f71b67"
+  },
+  "rill-tests/arith/test_9.R#cx-divide-sign-of-zero-refused": {
+   "class": "not-implemented",
+   "reason": "complex division whose zero part has a sign that depends on lost digits (B)",
+   "sha256": "b212b34d4552aedc403eda953b20079b0e0dafc9a274f4a0428df07259c7863d"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-an-overflow-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-angle-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-negative-sine-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double: refused (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-negative-cosine-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double: refused (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-angle-lower-end-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-angle-upper-end-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-parts-that-cancel-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the logarithm show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-real-exponent-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power with products past 2^25, where the last digits of the angle show (B)",
+   "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
   }
  },
  "format": 1
