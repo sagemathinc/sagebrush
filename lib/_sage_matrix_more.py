@@ -711,6 +711,52 @@ def _block_lines(heights, widths):
     return list(accumulate(heights[:-1])), list(accumulate(widths[:-1]))
 
 
+def _polynomial_meet(grid):
+    """What takes the blocks' entries into the ring where the blocks of
+    block_matrix meet, when one of them is a polynomial or a matrix of
+    polynomials (_sage_ffmat._loose): that ring, or the identity when
+    sagebrush knows only that the rings meet (QQ['x'] and QQ['x,y']), with
+    Sage's TypeError when two of them don't.  None when there is no such
+    block or a symbolic one is beside it."""
+    f, sa = _ffmat(), _sa()
+    is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix"
+    blocks = [b for r in grid for b in r]
+    if any(type(b).__name__ == "PadicMatrix" for b in blocks) or not any(
+            f._loose(b) if is_m(b) else (getattr(b, "_sb_ring_element", False) or f._poly_ring(_entry_parent(b))) and not _field_base(_entry_parent(b))
+            for b in blocks):
+        return None
+    rings = []
+    for b in blocks:
+        S = [_entry_parent(b)]
+        if is_m(b) and f._loose(b):
+            S = [_entry_parent(x) if not isinstance(x, _F) else sa.QQ for r in b._rows for x in r]
+        for P in S:
+            if P is None or isinstance(P, _FloatParent):
+                raise TypeError("no common canonical parent for the blocks")
+            if not any(P is Q for Q in rings):
+                rings.append(P)
+    symbolic = any(P is sa.SR for P in rings)
+    for i, P in enumerate(rings):
+        for Q in rings[:i]:
+            if not f._rings_meet(Q, P):
+                if symbolic and any(int(R.characteristic()) for R in (P, Q) if hasattr(R, "characteristic")):
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (Q, P))
+    if symbolic:
+        return None
+    try:
+        P = rings[0]
+        for Q in rings[1:]:
+            P = f._meet_ring(P, Q)
+            if P is None:
+                break
+        else:
+            return P
+    except (NotImplementedError, TypeError):
+        pass
+    return lambda x: x
+
+
 def _block_matrix(*args, **kwds):
     sa = _sa()
     args = list(args)
@@ -881,6 +927,20 @@ def _block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
+    if base is None:
+        P = _polynomial_meet(grid)
+        if P is not None:
+            # (over a ring sagebrush doesn't record: SR stands for it, _sage_ffmat._loose)
+            rows = []
+            for i, r in enumerate(grid):
+                w = row_widths[i] if row_widths else widths
+                bs = [b._rows if is_m(b) else [[b if s == t else 0 for t in range(w[j])] for s in range(heights[i])] for j, b in enumerate(r)]
+                rows += [[P(x) for b in bs for x in b[t]] for t in range(heights[i])]
+            m = Matrix(sa.SR, [], total)
+            m._rows = rows  # (as they are: the constructor reads an inexact number as a rational)
+            if subdivide:
+                m._subdiv = _block_lines(heights, widths)
+            return m
     parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
     fields = [P for P in parents if _field_base(P)]
     # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,

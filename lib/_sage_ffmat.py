@@ -5458,7 +5458,7 @@ def _rings_meet(P, Q):
     if A is not P and B is not Q:
         # (rings of polynomials or series in different variables: ZZ[x] and
         # QQ[[t]]; two multivariate ones may meet in all their variables)
-        m, n = set(map(str, P.variable_names())), set(map(str, Q.variable_names()))
+        m, n = (set(map(str, R.variable_names())) if hasattr(R, "variable_names") else {str(R.variable_name())} for R in (P, Q))
         if not (m <= n or n <= m) and not (len(m) > 1 and len(n) > 1):
             return False
     try:

@@ -5816,8 +5816,9 @@ def matrix(*args, **kwds):
         if _sys.modules.get("_sage_nf") is not None:
             conv = _sage_ffmat._sr_entry if base is sa.SR else _nf_rational
             names = {type(x).__name__ for r in rows for x in r}
-            if base is sa.SR and "Expression" not in names and names & _sage_ffmat._POLYNOMIALS:
-                # (polynomials beside a number field's element, which stays as it is: Sage has them over K[t])
+            if base is sa.SR and "Expression" not in names and _algebraic_field([[x] for r in rows for x in r if not isinstance(x, (int, _F)) and type(x).__name__ != "NumberFieldElement"]) is None:
+                # (polynomials or series beside a number field's element, which stays as it is: Sage has them over
+                # K[t].  Only a symbolic or an algebraic number takes it to its value)
                 conv = lambda x: x if type(x).__name__ == "NumberFieldElement" else _sage_ffmat._sr_entry(x)
             rows = [[conv(x) for x in r] for r in rows]
         return Matrix(base, rows, ncols)

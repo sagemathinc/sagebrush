@@ -1,0 +1,451 @@
+('Q2', 4) | True
+('Q2', 5) | a*x
+('Q2', 6) | [a, x, x, 1]
+('Q2', 7) | [x, a, a, x]
+('Q2', 10) | [1, 0, x, a, 0, 1, a, x]
+('Q2', 11) | (True, (a, x))
+('C5', 4) | True
+('C5', 5) | a*x
+('C5', 6) | [a, x, x, 1]
+('C5', 7) | [x, a, a, x]
+('C5', 10) | [1, 0, x, a, 0, 1, a, x]
+('C5', 11) | (True, (a, x))
+('NF', 4) | True
+('NF', 5) | a*x
+('NF', 6) | [a, x, x, 1]
+('NF', 7) | [x, a, a, x]
+('NF', 10) | [1, 0, x, a, 0, 1, a, x]
+('NF', 11) | (True, (a, x))
+b1 | [0, 0, 0, 0, x, 0, 0, x]
+b2 | True
+b4 | [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, x, 0, 0, 0, 0, x]
+b5 | [0 0|x 0]
+[0 0|0 x]
+b6 | [0 0|0 0]
+[0 0|0 0]
+[---+---]
+[0 0|x 0]
+[0 0|0 x]
+('over', Real Double Field) | TypeError
+('beside', Real Double Field) | TypeError
+('over', Algebraic Field) | TypeError
+('beside', Algebraic Field) | TypeError
+('over', Symbolic Ring) | TypeError
+('beside', Symbolic Ring) | TypeError
+('over', Real Field with 53 bits of precision) | TypeError
+('beside', Real Field with 53 bits of precision) | TypeError
+('over', Complex Field with 53 bits of precision) | TypeError
+('beside', Complex Field with 53 bits of precision) | TypeError
+('over', Rational Field) | TypeError
+('beside', Rational Field) | TypeError
+('over', Finite Field of size 5) | TypeError
+('beside', Finite Field of size 5) | TypeError
+('over', Finite Field of size 7) | [1, 0, 0, 1, x, 0, 0, x]
+('beside', Finite Field of size 7) | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+('over', Ring of integers modulo 14) | [1, 0, 0, 1, x, 0, 0, x]
+('beside', Ring of integers modulo 14) | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', '1', 'matrix') | [1, 1, 1, 1]
+('1', '1', 'diagonal') | [1, 0, 0, 1]
+('1', '1', 'above') | [1, 0, 0, 1, 1, 1, 0, 1]
+('1', '1', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('1', '1', 'scalar block') | [1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', 'Kx', 'matrix') | [1, x, x, 1]
+('1', 'Kx', 'diagonal') | [1, 0, 0, x]
+('1', 'Kx', 'above') | [1, 0, 0, 1, x, 1, 0, x]
+('1', 'Kx', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('1', 'Kx', 'scalar block') | [1, 0, x, 0, 0, 1, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', 'Qx', 'matrix') | [1, x, x, 1]
+('1', 'Qx', 'diagonal') | [1, 0, 0, x]
+('1', 'Qx', 'above') | [1, 0, 0, 1, x, 1, 0, x]
+('1', 'Qx', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('1', 'Qx', 'scalar block') | [1, 0, x, 0, 0, 1, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', '7x', 'matrix') | [1, x, x, 1]
+('1', '7x', 'diagonal') | [1, 0, 0, x]
+('1', '7x', 'above') | [1, 0, 0, 1, x, 1, 0, x]
+('1', '7x', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('1', '7x', 'scalar block') | [1, 0, x, 0, 0, 1, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', '1/7x', 'matrix') | [1, 1/x, 1/x, 1]
+('1', '1/7x', 'diagonal') | [1, 0, 0, 1/x]
+('1', '1/7x', 'above') | [1, 0, 0, 1, 1/x, 1, 0, 1/x]
+('1', '1/7x', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1/x, 1, 0, 0, 0, 1/x]
+('1', '1/7x', 'scalar block') | [1, 0, 1/x, 0, 0, 1, 0, 1/x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', '9x', 'matrix') | [1, x, x, 1]
+('1', '9x', 'diagonal') | [1, 0, 0, x]
+('1', '9x', 'above') | [1, 0, 0, 1, x, 1, 0, x]
+('1', '9x', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('1', '9x', 'scalar block') | [1, 0, x, 0, 0, 1, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', 'AA', 'matrix') | [1, 2, 2, 1]
+('1', 'AA', 'diagonal') | [1, 0, 0, 2]
+('1', 'AA', 'above') | [1, 0, 0, 1, 2, 1, 0, 2]
+('1', 'AA', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2]
+('1', 'AA', 'scalar block') | [1, 0, 2, 0, 0, 1, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', 'SR', 'matrix') | [1, w, w, 1]
+('1', 'SR', 'diagonal') | [1, 0, 0, w]
+('1', 'SR', 'above') | [1, 0, 0, 1, w, 1, 0, w]
+('1', 'SR', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, w, 1, 0, 0, 0, w]
+('1', 'SR', 'scalar block') | [1, 0, w, 0, 0, 1, 0, w, 0, 0, 1, 0, 0, 0, 0, 1]
+('1', 'Kq', 'matrix') | [1, q, q, 1]
+('1', 'Kq', 'diagonal') | [1, 0, 0, q]
+('1', 'Kq', 'above') | [1, 0, 0, 1, q, 1, 0, q]
+('1', 'Kq', 'block diagonal') | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, q, 1, 0, 0, 0, q]
+('1', 'Kq', 'scalar block') | [1, 0, q, 0, 0, 1, 0, q, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kx', '1', 'matrix') | [x, 1, 1, 1]
+('Kx', '1', 'diagonal') | [x, 0, 0, 1]
+('Kx', '1', 'above') | [x, 0, 0, x, 1, 1, 0, 1]
+('Kx', '1', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('Kx', '1', 'scalar block') | [x, 0, 1, 0, 0, x, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kx', 'Kx', 'matrix') | [x, x, x, 1]
+('Kx', 'Kx', 'diagonal') | [x, 0, 0, x]
+('Kx', 'Kx', 'above') | [x, 0, 0, x, x, 1, 0, x]
+('Kx', 'Kx', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('Kx', 'Kx', 'scalar block') | [x, 0, x, 0, 0, x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kx', 'Qx', 'matrix') | [x, x, x, 1]
+('Kx', 'Qx', 'diagonal') | [x, 0, 0, x]
+('Kx', 'Qx', 'above') | [x, 0, 0, x, x, 1, 0, x]
+('Kx', 'Qx', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('Kx', 'Qx', 'scalar block') | [x, 0, x, 0, 0, x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kx', '7x', 'matrix') | TypeError
+('Kx', '7x', 'diagonal') | TypeError
+('Kx', '7x', 'above') | TypeError
+('Kx', '7x', 'block diagonal') | TypeError
+('Kx', '7x', 'scalar block') | TypeError
+('Kx', '1/7x', 'matrix') | TypeError
+('Kx', '1/7x', 'diagonal') | TypeError
+('Kx', '1/7x', 'above') | TypeError
+('Kx', '1/7x', 'block diagonal') | TypeError
+('Kx', '1/7x', 'scalar block') | TypeError
+('Kx', '9x', 'matrix') | TypeError
+('Kx', '9x', 'diagonal') | TypeError
+('Kx', '9x', 'above') | TypeError
+('Kx', '9x', 'block diagonal') | TypeError
+('Kx', '9x', 'scalar block') | TypeError
+('Kx', 'AA', 'matrix') | [x, 2, 2, 1]
+('Kx', 'AA', 'diagonal') | [x, 0, 0, 2]
+('Kx', 'AA', 'above') | [x, 0, 0, x, 2, 1, 0, 2]
+('Kx', 'AA', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2]
+('Kx', 'AA', 'scalar block') | [x, 0, 2, 0, 0, x, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kx', 'SR', 'matrix') | [x, w, w, 1]
+('Kx', 'SR', 'diagonal') | [x, 0, 0, w]
+('Kx', 'SR', 'above') | [x, 0, 0, x, w, 1, 0, w]
+('Kx', 'SR', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, w, 1, 0, 0, 0, w]
+('Kx', 'SR', 'scalar block') | [x, 0, w, 0, 0, x, 0, w, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kx', 'Kq', 'matrix') | TypeError
+('Kx', 'Kq', 'diagonal') | TypeError
+('Kx', 'Kq', 'above') | TypeError
+('Kx', 'Kq', 'block diagonal') | TypeError
+('Kx', 'Kq', 'scalar block') | TypeError
+('Qx', '1', 'matrix') | [x, 1, 1, 1]
+('Qx', '1', 'diagonal') | [x, 0, 0, 1]
+('Qx', '1', 'above') | [x, 0, 0, x, 1, 1, 0, 1]
+('Qx', '1', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('Qx', '1', 'scalar block') | [x, 0, 1, 0, 0, x, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('Qx', 'Kx', 'matrix') | [x, x, x, 1]
+('Qx', 'Kx', 'diagonal') | [x, 0, 0, x]
+('Qx', 'Kx', 'above') | [x, 0, 0, x, x, 1, 0, x]
+('Qx', 'Kx', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('Qx', 'Kx', 'scalar block') | [x, 0, x, 0, 0, x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('Qx', 'Qx', 'matrix') | [x, x, x, 1]
+('Qx', 'Qx', 'diagonal') | [x, 0, 0, x]
+('Qx', 'Qx', 'above') | [x, 0, 0, x, x, 1, 0, x]
+('Qx', 'Qx', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('Qx', 'Qx', 'scalar block') | [x, 0, x, 0, 0, x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('Qx', '7x', 'matrix') | TypeError
+('Qx', '7x', 'diagonal') | TypeError
+('Qx', '7x', 'above') | TypeError
+('Qx', '7x', 'block diagonal') | TypeError
+('Qx', '7x', 'scalar block') | TypeError
+('Qx', '1/7x', 'matrix') | TypeError
+('Qx', '1/7x', 'diagonal') | TypeError
+('Qx', '1/7x', 'above') | TypeError
+('Qx', '1/7x', 'block diagonal') | TypeError
+('Qx', '1/7x', 'scalar block') | TypeError
+('Qx', '9x', 'matrix') | TypeError
+('Qx', '9x', 'diagonal') | TypeError
+('Qx', '9x', 'above') | TypeError
+('Qx', '9x', 'block diagonal') | TypeError
+('Qx', '9x', 'scalar block') | TypeError
+('Qx', 'AA', 'matrix') | [x, 2, 2, 1]
+('Qx', 'AA', 'diagonal') | [x, 0, 0, 2]
+('Qx', 'AA', 'above') | [x, 0, 0, x, 2, 1, 0, 2]
+('Qx', 'AA', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2]
+('Qx', 'AA', 'scalar block') | [x, 0, 2, 0, 0, x, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1]
+('Qx', 'SR', 'matrix') | [x, w, w, 1]
+('Qx', 'SR', 'diagonal') | [x, 0, 0, w]
+('Qx', 'SR', 'above') | [x, 0, 0, x, w, 1, 0, w]
+('Qx', 'SR', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, w, 1, 0, 0, 0, w]
+('Qx', 'SR', 'scalar block') | [x, 0, w, 0, 0, x, 0, w, 0, 0, 1, 0, 0, 0, 0, 1]
+('Qx', 'Kq', 'matrix') | TypeError
+('Qx', 'Kq', 'diagonal') | TypeError
+('Qx', 'Kq', 'above') | TypeError
+('Qx', 'Kq', 'block diagonal') | TypeError
+('Qx', 'Kq', 'scalar block') | TypeError
+('7x', '1', 'matrix') | [x, 1, 1, 1]
+('7x', '1', 'diagonal') | [x, 0, 0, 1]
+('7x', '1', 'above') | [x, 0, 0, x, 1, 1, 0, 1]
+('7x', '1', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('7x', '1', 'scalar block') | [x, 0, 1, 0, 0, x, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('7x', 'Kx', 'matrix') | TypeError
+('7x', 'Kx', 'diagonal') | TypeError
+('7x', 'Kx', 'above') | TypeError
+('7x', 'Kx', 'block diagonal') | TypeError
+('7x', 'Kx', 'scalar block') | TypeError
+('7x', 'Qx', 'matrix') | TypeError
+('7x', 'Qx', 'diagonal') | TypeError
+('7x', 'Qx', 'above') | TypeError
+('7x', 'Qx', 'block diagonal') | TypeError
+('7x', 'Qx', 'scalar block') | TypeError
+('7x', '7x', 'matrix') | [x, x, x, 1]
+('7x', '7x', 'diagonal') | [x, 0, 0, x]
+('7x', '7x', 'above') | [x, 0, 0, x, x, 1, 0, x]
+('7x', '7x', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('7x', '7x', 'scalar block') | [x, 0, x, 0, 0, x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('7x', '1/7x', 'matrix') | [x, 1/x, 1/x, 1]
+('7x', '1/7x', 'diagonal') | [x, 0, 0, 1/x]
+('7x', '1/7x', 'above') | [x, 0, 0, x, 1/x, 1, 0, 1/x]
+('7x', '1/7x', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1/x, 1, 0, 0, 0, 1/x]
+('7x', '1/7x', 'scalar block') | [x, 0, 1/x, 0, 0, x, 0, 1/x, 0, 0, 1, 0, 0, 0, 0, 1]
+('7x', '9x', 'matrix') | TypeError
+('7x', '9x', 'diagonal') | TypeError
+('7x', '9x', 'above') | TypeError
+('7x', '9x', 'block diagonal') | TypeError
+('7x', '9x', 'scalar block') | TypeError
+('7x', 'AA', 'matrix') | TypeError
+('7x', 'AA', 'diagonal') | TypeError
+('7x', 'AA', 'above') | TypeError
+('7x', 'AA', 'block diagonal') | TypeError
+('7x', 'AA', 'scalar block') | TypeError
+('7x', 'SR', 'matrix') | TypeError
+('7x', 'SR', 'diagonal') | TypeError
+('7x', 'SR', 'above') | TypeError
+('7x', 'SR', 'block diagonal') | TypeError
+('7x', 'SR', 'scalar block') | TypeError
+('7x', 'Kq', 'matrix') | TypeError
+('7x', 'Kq', 'diagonal') | TypeError
+('7x', 'Kq', 'above') | TypeError
+('7x', 'Kq', 'block diagonal') | TypeError
+('7x', 'Kq', 'scalar block') | TypeError
+('1/7x', '1', 'matrix') | [1/x, 1, 1, 1]
+('1/7x', '1', 'diagonal') | [1/x, 0, 0, 1]
+('1/7x', '1', 'above') | [1/x, 0, 0, 1/x, 1, 1, 0, 1]
+('1/7x', '1', 'block diagonal') | [1/x, 0, 0, 0, 0, 1/x, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('1/7x', '1', 'scalar block') | [1/x, 0, 1, 0, 0, 1/x, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('1/7x', 'Kx', 'matrix') | TypeError
+('1/7x', 'Kx', 'diagonal') | TypeError
+('1/7x', 'Kx', 'above') | TypeError
+('1/7x', 'Kx', 'block diagonal') | TypeError
+('1/7x', 'Kx', 'scalar block') | TypeError
+('1/7x', 'Qx', 'matrix') | TypeError
+('1/7x', 'Qx', 'diagonal') | TypeError
+('1/7x', 'Qx', 'above') | TypeError
+('1/7x', 'Qx', 'block diagonal') | TypeError
+('1/7x', 'Qx', 'scalar block') | TypeError
+('1/7x', '7x', 'matrix') | [1/x, x, x, 1]
+('1/7x', '7x', 'diagonal') | [1/x, 0, 0, x]
+('1/7x', '7x', 'above') | [1/x, 0, 0, 1/x, x, 1, 0, x]
+('1/7x', '7x', 'block diagonal') | [1/x, 0, 0, 0, 0, 1/x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('1/7x', '7x', 'scalar block') | [1/x, 0, x, 0, 0, 1/x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1/7x', '1/7x', 'matrix') | [1/x, 1/x, 1/x, 1]
+('1/7x', '1/7x', 'diagonal') | [1/x, 0, 0, 1/x]
+('1/7x', '1/7x', 'above') | [1/x, 0, 0, 1/x, 1/x, 1, 0, 1/x]
+('1/7x', '1/7x', 'block diagonal') | [1/x, 0, 0, 0, 0, 1/x, 0, 0, 0, 0, 1/x, 1, 0, 0, 0, 1/x]
+('1/7x', '1/7x', 'scalar block') | [1/x, 0, 1/x, 0, 0, 1/x, 0, 1/x, 0, 0, 1, 0, 0, 0, 0, 1]
+('1/7x', '9x', 'matrix') | TypeError
+('1/7x', '9x', 'diagonal') | TypeError
+('1/7x', '9x', 'above') | TypeError
+('1/7x', '9x', 'block diagonal') | TypeError
+('1/7x', '9x', 'scalar block') | TypeError
+('1/7x', 'AA', 'matrix') | TypeError
+('1/7x', 'AA', 'diagonal') | TypeError
+('1/7x', 'AA', 'above') | TypeError
+('1/7x', 'AA', 'block diagonal') | TypeError
+('1/7x', 'AA', 'scalar block') | TypeError
+('1/7x', 'SR', 'matrix') | TypeError
+('1/7x', 'SR', 'diagonal') | TypeError
+('1/7x', 'SR', 'above') | TypeError
+('1/7x', 'SR', 'block diagonal') | TypeError
+('1/7x', 'SR', 'scalar block') | TypeError
+('1/7x', 'Kq', 'matrix') | TypeError
+('1/7x', 'Kq', 'diagonal') | TypeError
+('1/7x', 'Kq', 'above') | TypeError
+('1/7x', 'Kq', 'block diagonal') | TypeError
+('1/7x', 'Kq', 'scalar block') | TypeError
+('9x', '1', 'matrix') | [x, 1, 1, 1]
+('9x', '1', 'diagonal') | [x, 0, 0, 1]
+('9x', '1', 'above') | [x, 0, 0, x, 1, 1, 0, 1]
+('9x', '1', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('9x', '1', 'scalar block') | [x, 0, 1, 0, 0, x, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('9x', 'Kx', 'matrix') | TypeError
+('9x', 'Kx', 'diagonal') | TypeError
+('9x', 'Kx', 'above') | TypeError
+('9x', 'Kx', 'block diagonal') | TypeError
+('9x', 'Kx', 'scalar block') | TypeError
+('9x', 'Qx', 'matrix') | TypeError
+('9x', 'Qx', 'diagonal') | TypeError
+('9x', 'Qx', 'above') | TypeError
+('9x', 'Qx', 'block diagonal') | TypeError
+('9x', 'Qx', 'scalar block') | TypeError
+('9x', '7x', 'matrix') | TypeError
+('9x', '7x', 'diagonal') | TypeError
+('9x', '7x', 'above') | TypeError
+('9x', '7x', 'block diagonal') | TypeError
+('9x', '7x', 'scalar block') | TypeError
+('9x', '1/7x', 'matrix') | TypeError
+('9x', '1/7x', 'diagonal') | TypeError
+('9x', '1/7x', 'above') | TypeError
+('9x', '1/7x', 'block diagonal') | TypeError
+('9x', '1/7x', 'scalar block') | TypeError
+('9x', '9x', 'matrix') | [x, x, x, 1]
+('9x', '9x', 'diagonal') | [x, 0, 0, x]
+('9x', '9x', 'above') | [x, 0, 0, x, x, 1, 0, x]
+('9x', '9x', 'block diagonal') | [x, 0, 0, 0, 0, x, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('9x', '9x', 'scalar block') | [x, 0, x, 0, 0, x, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('9x', 'AA', 'matrix') | TypeError
+('9x', 'AA', 'diagonal') | TypeError
+('9x', 'AA', 'above') | TypeError
+('9x', 'AA', 'block diagonal') | TypeError
+('9x', 'AA', 'scalar block') | TypeError
+('9x', 'SR', 'matrix') | TypeError
+('9x', 'SR', 'diagonal') | TypeError
+('9x', 'SR', 'above') | TypeError
+('9x', 'SR', 'block diagonal') | TypeError
+('9x', 'SR', 'scalar block') | TypeError
+('9x', 'Kq', 'matrix') | TypeError
+('9x', 'Kq', 'diagonal') | TypeError
+('9x', 'Kq', 'above') | TypeError
+('9x', 'Kq', 'block diagonal') | TypeError
+('9x', 'Kq', 'scalar block') | TypeError
+('AA', '1', 'matrix') | [2, 1, 1, 1]
+('AA', '1', 'diagonal') | [2, 0, 0, 1]
+('AA', '1', 'above') | [2, 0, 0, 2, 1, 1, 0, 1]
+('AA', '1', 'block diagonal') | [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('AA', '1', 'scalar block') | [2, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('AA', 'Kx', 'matrix') | [2, x, x, 1]
+('AA', 'Kx', 'diagonal') | [2, 0, 0, x]
+('AA', 'Kx', 'above') | [2, 0, 0, 2, x, 1, 0, x]
+('AA', 'Kx', 'block diagonal') | [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('AA', 'Kx', 'scalar block') | [2, 0, x, 0, 0, 2, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('AA', 'Qx', 'matrix') | [2, x, x, 1]
+('AA', 'Qx', 'diagonal') | [2, 0, 0, x]
+('AA', 'Qx', 'above') | [2, 0, 0, 2, x, 1, 0, x]
+('AA', 'Qx', 'block diagonal') | [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('AA', 'Qx', 'scalar block') | [2, 0, x, 0, 0, 2, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('AA', '7x', 'matrix') | TypeError
+('AA', '7x', 'diagonal') | TypeError
+('AA', '7x', 'above') | TypeError
+('AA', '7x', 'block diagonal') | TypeError
+('AA', '7x', 'scalar block') | TypeError
+('AA', '1/7x', 'matrix') | TypeError
+('AA', '1/7x', 'diagonal') | TypeError
+('AA', '1/7x', 'above') | TypeError
+('AA', '1/7x', 'block diagonal') | TypeError
+('AA', '1/7x', 'scalar block') | TypeError
+('AA', '9x', 'matrix') | TypeError
+('AA', '9x', 'diagonal') | TypeError
+('AA', '9x', 'above') | TypeError
+('AA', '9x', 'block diagonal') | TypeError
+('AA', '9x', 'scalar block') | TypeError
+('AA', 'AA', 'matrix') | [2, 2, 2, 1]
+('AA', 'AA', 'diagonal') | [2, 0, 0, 2]
+('AA', 'AA', 'above') | [2, 0, 0, 2, 2, 1, 0, 2]
+('AA', 'AA', 'block diagonal') | [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2]
+('AA', 'AA', 'scalar block') | [2, 0, 2, 0, 0, 2, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1]
+('AA', 'SR', 'matrix') | [2, w, w, 1]
+('AA', 'SR', 'diagonal') | [2, 0, 0, w]
+('AA', 'SR', 'above') | [2, 0, 0, 2, w, 1, 0, w]
+('AA', 'SR', 'block diagonal') | [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, w, 1, 0, 0, 0, w]
+('AA', 'SR', 'scalar block') | [2, 0, w, 0, 0, 2, 0, w, 0, 0, 1, 0, 0, 0, 0, 1]
+('AA', 'Kq', 'matrix') | [2, q, q, 1]
+('AA', 'Kq', 'diagonal') | [2, 0, 0, q]
+('AA', 'Kq', 'above') | [2, 0, 0, 2, q, 1, 0, q]
+('AA', 'Kq', 'block diagonal') | [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, q, 1, 0, 0, 0, q]
+('AA', 'Kq', 'scalar block') | [2, 0, q, 0, 0, 2, 0, q, 0, 0, 1, 0, 0, 0, 0, 1]
+('SR', '1', 'matrix') | [w, 1, 1, 1]
+('SR', '1', 'diagonal') | [w, 0, 0, 1]
+('SR', '1', 'above') | [w, 0, 0, w, 1, 1, 0, 1]
+('SR', '1', 'block diagonal') | [w, 0, 0, 0, 0, w, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('SR', '1', 'scalar block') | [w, 0, 1, 0, 0, w, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('SR', 'Kx', 'matrix') | [w, x, x, 1]
+('SR', 'Kx', 'diagonal') | [w, 0, 0, x]
+('SR', 'Kx', 'above') | [w, 0, 0, w, x, 1, 0, x]
+('SR', 'Kx', 'block diagonal') | [w, 0, 0, 0, 0, w, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('SR', 'Kx', 'scalar block') | [w, 0, x, 0, 0, w, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('SR', 'Qx', 'matrix') | [w, x, x, 1]
+('SR', 'Qx', 'diagonal') | [w, 0, 0, x]
+('SR', 'Qx', 'above') | [w, 0, 0, w, x, 1, 0, x]
+('SR', 'Qx', 'block diagonal') | [w, 0, 0, 0, 0, w, 0, 0, 0, 0, x, 1, 0, 0, 0, x]
+('SR', 'Qx', 'scalar block') | [w, 0, x, 0, 0, w, 0, x, 0, 0, 1, 0, 0, 0, 0, 1]
+('SR', '7x', 'matrix') | TypeError
+('SR', '7x', 'diagonal') | TypeError
+('SR', '7x', 'above') | TypeError
+('SR', '7x', 'block diagonal') | TypeError
+('SR', '7x', 'scalar block') | TypeError
+('SR', '1/7x', 'matrix') | TypeError
+('SR', '1/7x', 'diagonal') | TypeError
+('SR', '1/7x', 'above') | TypeError
+('SR', '1/7x', 'block diagonal') | TypeError
+('SR', '1/7x', 'scalar block') | TypeError
+('SR', '9x', 'matrix') | TypeError
+('SR', '9x', 'diagonal') | TypeError
+('SR', '9x', 'above') | TypeError
+('SR', '9x', 'block diagonal') | TypeError
+('SR', '9x', 'scalar block') | TypeError
+('SR', 'AA', 'matrix') | [w, 2, 2, 1]
+('SR', 'AA', 'diagonal') | [w, 0, 0, 2]
+('SR', 'AA', 'above') | [w, 0, 0, w, 2, 1, 0, 2]
+('SR', 'AA', 'block diagonal') | [w, 0, 0, 0, 0, w, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2]
+('SR', 'AA', 'scalar block') | [w, 0, 2, 0, 0, w, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1]
+('SR', 'SR', 'matrix') | [w, w, w, 1]
+('SR', 'SR', 'diagonal') | [w, 0, 0, w]
+('SR', 'SR', 'above') | [w, 0, 0, w, w, 1, 0, w]
+('SR', 'SR', 'block diagonal') | [w, 0, 0, 0, 0, w, 0, 0, 0, 0, w, 1, 0, 0, 0, w]
+('SR', 'SR', 'scalar block') | [w, 0, w, 0, 0, w, 0, w, 0, 0, 1, 0, 0, 0, 0, 1]
+('SR', 'Kq', 'matrix') | TypeError
+('SR', 'Kq', 'diagonal') | TypeError
+('SR', 'Kq', 'above') | TypeError
+('SR', 'Kq', 'block diagonal') | TypeError
+('SR', 'Kq', 'scalar block') | TypeError
+('Kq', '1', 'matrix') | [q, 1, 1, 1]
+('Kq', '1', 'diagonal') | [q, 0, 0, 1]
+('Kq', '1', 'above') | [q, 0, 0, q, 1, 1, 0, 1]
+('Kq', '1', 'block diagonal') | [q, 0, 0, 0, 0, q, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1]
+('Kq', '1', 'scalar block') | [q, 0, 1, 0, 0, q, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kq', 'Kx', 'matrix') | TypeError
+('Kq', 'Kx', 'diagonal') | TypeError
+('Kq', 'Kx', 'above') | TypeError
+('Kq', 'Kx', 'block diagonal') | TypeError
+('Kq', 'Kx', 'scalar block') | TypeError
+('Kq', 'Qx', 'matrix') | TypeError
+('Kq', 'Qx', 'diagonal') | TypeError
+('Kq', 'Qx', 'above') | TypeError
+('Kq', 'Qx', 'block diagonal') | TypeError
+('Kq', 'Qx', 'scalar block') | TypeError
+('Kq', '7x', 'matrix') | TypeError
+('Kq', '7x', 'diagonal') | TypeError
+('Kq', '7x', 'above') | TypeError
+('Kq', '7x', 'block diagonal') | TypeError
+('Kq', '7x', 'scalar block') | TypeError
+('Kq', '1/7x', 'matrix') | TypeError
+('Kq', '1/7x', 'diagonal') | TypeError
+('Kq', '1/7x', 'above') | TypeError
+('Kq', '1/7x', 'block diagonal') | TypeError
+('Kq', '1/7x', 'scalar block') | TypeError
+('Kq', '9x', 'matrix') | TypeError
+('Kq', '9x', 'diagonal') | TypeError
+('Kq', '9x', 'above') | TypeError
+('Kq', '9x', 'block diagonal') | TypeError
+('Kq', '9x', 'scalar block') | TypeError
+('Kq', 'AA', 'matrix') | [q, 2, 2, 1]
+('Kq', 'AA', 'diagonal') | [q, 0, 0, 2]
+('Kq', 'AA', 'above') | [q, 0, 0, q, 2, 1, 0, 2]
+('Kq', 'AA', 'block diagonal') | [q, 0, 0, 0, 0, q, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2]
+('Kq', 'AA', 'scalar block') | [q, 0, 2, 0, 0, q, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1]
+('Kq', 'SR', 'matrix') | TypeError
+('Kq', 'SR', 'diagonal') | TypeError
+('Kq', 'SR', 'above') | TypeError
+('Kq', 'SR', 'block diagonal') | TypeError
+('Kq', 'SR', 'scalar block') | TypeError
+('Kq', 'Kq', 'matrix') | [q, q, q, 1]
+('Kq', 'Kq', 'diagonal') | [q, 0, 0, q]
+('Kq', 'Kq', 'above') | [q, 0, 0, q, q, 1, 0, q]
+('Kq', 'Kq', 'block diagonal') | [q, 0, 0, 0, 0, q, 0, 0, 0, 0, q, 1, 0, 0, 0, q]
+('Kq', 'Kq', 'scalar block') | [q, 0, q, 0, 0, q, 0, q, 0, 0, 1, 0, 0, 0, 0, 1]
