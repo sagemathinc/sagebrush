@@ -42,6 +42,9 @@ test("Sage fuzz: 50 deterministic programs cover the registry", { timeout: 900_0
         assert.ok(line.startsWith(`v${i} | `), line);
         assert.match(line, /^v\d+ \| (?:SKIP|ERR \w+|.* \| .+)$/);
         if (line.endsWith("| ERR AttributeError") && missing.has(`${100 + offset}.v${i}`)) return;
+        // (a list of digits shorter than the base is an IndexError in Sage 10.10 too: ZZ(-5).digits(3, []); told by the
+        // expression, since every new file in sage-tests changes what is drawn)
+        if (line.endsWith("| ERR IndexError") && new RegExp(`^v${i} = show\\('v${i}', lambda: ZZ\\(-?\\d+\\)\\.digits\\(\\d+, \\[[^\\]]*\\](, \\d+)?\\)[,)]`, "m").test(code)) return;
         assert.doesNotMatch(line, /\| ERR (SyntaxError|NameError|RecursionError|IndexError|KeyError|AttributeError)$/);
       });
     }

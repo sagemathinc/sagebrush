@@ -312,7 +312,17 @@ def target(R, o):
     else:
         P = _s._inexact_parent(o) or o.parent()
         N = P._R if _is_fraction_field(P) else P
-        if not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
+        own = N is P and _is_poly_ring(N) and _s._names(N) == (R._name,)
+        if _s._tower(B) and (own or _s._finite_scalar_ring(o) is not None or N is P and _is_poly_ring(N)
+                             and set(_s._names(N)) <= set(_vars(B.base_ring())) - {R._name, *_s._names(B)}):
+            # (a constant: ZZ['x']['y'] with GF(5)(1) or a polynomial in x; or a polynomial in the series variable)
+            k = common_ring(B.base_ring(), N.base_ring() if own else P, True)
+            T = None if k is None else B if k == B.base_ring() else _s._sa().PolynomialRing(k, *_s._names(B))
+            if own and laurent and T is not B:
+                T = None
+        elif _s._tower(B) and N is P and _is_poly_ring(N) and set(_s._names(N)) <= {*_vars(B.base_ring()), *_s._names(B)} and len(_s._names(N)) > 1:
+            raise _missing(B, P)  # (ZZ['x']['y'] and ZZ['x,y'] meet in the latter)
+        elif not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
             if _is_poly_ring(B):
                 k, K = _kind(P), B.base_ring()
                 if _kind(K) == "inexact" and k is not None and k != "rational":
@@ -326,7 +336,9 @@ def target(R, o):
                     raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
                 if k in ("padic", "algebraic"):
                     raise _missing(B, P)
-                raise Undecided  # (Series._poly_target)
+                if k != "finite" or _kind(K) != "finite":
+                    raise Undecided  # (Series._poly_target)
+                # (GF(25)['x'] with GF(5)(1), Zmod(6)['x'] with Zmod(4)(1))
             T = common_ring(B, P)
         elif _is_poly_ring(B) and _kind(B.base_ring()) != "inexact" and N is P and type(N).__name__ not in ("PolynomialRingInexact", "PolynomialRing_padic_"):
             raise Undecided  # (Series._poly_target)
@@ -496,6 +508,23 @@ def _equal_without_ring(f, o):
     Coercions of fields are injective: a coefficient that is zero on one side only decides it, and
     rational ones compare in any ring (but two number fields may have no common one; and a real
     number stands for all that round to it, sqrt(2) == RR(sqrt(2)): not taken as rational)."""
+    B = f._R._base
+    if _s._tower(B) and type(o).__name__ == "MPolynomial":
+        # (o of ZZ['x,y'] read in ZZ['x']['y'], which is the same ring to ==)
+        K = common_ring(B.base_ring(), o.parent().base_ring(), True)
+        if K is None:
+            return False
+        T = B if K == B.base_ring() else _s._sa().PolynomialRing(K, *_s._names(B))
+        return f._over(T) == T(o)
+    S = _s._finite_scalar_ring(o)
+    if S is not None and _s._tower(f._R._base) and type(S).__name__ == "IntegerModRing_":
+        # (Zmod(6)['x']['y'] is not available: ZZ['x']['y'] modulo 6)
+        d, n = [f - int(o)], int(S.characteristic())
+        while d and hasattr(d[0], "list"):
+            d = [c for t in d for c in t.list()]
+        if all(isinstance(c, int) for c in d):
+            return all(c % n == 0 for c in d)
+        return None
     a, b = _coefficients(f, f._R), _coefficients(o, f._R)
     if a is None or b is None:
         return None

@@ -114,3 +114,67 @@ t(lambda: M.gen() / Zmod(4)['x'].gen())
     "TypeError self must be an integral domain",
   ]);
 });
+
+// A series over a fraction field and a residue: the common ring is a fraction field too, or there is none.
+test("series over Frac(GF(5)['y']) and Frac(ZZ['y']) beside residues, as Sage 10.10", () => {
+  const out = sage(`
+def t(f):
+    try:
+        r = f(); print(r, "|", parent(r))
+    except Exception as e:
+        print(type(e).__name__)
+F = PowerSeriesRing(GF(5)['y'].fraction_field(), 't').gen(); Z = PowerSeriesRing(ZZ['y'].fraction_field(), 't').gen()
+t(lambda: (1 + F) + GF(7)(2))
+t(lambda: (1 + F) + GF(25, 'a').gen())
+t(lambda: (1 + F) * GF(5)(3))
+t(lambda: (1 + 2*Z) / GF(5)(3))
+t(lambda: (1 + Z) + GF(7)(2))
+t(lambda: (1 + 2*GF(7)[['t']].gen()) / Z)
+t(lambda: PowerSeriesRing(QQ['y'].fraction_field(), 't').gen() + GF(7)(2))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "TypeError",
+    "a + 1 + t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field in a of size 5^2",
+    "3 + 3*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5",
+    "2 + 4*t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5",
+    "3 + t | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 7",
+    "t^-1 + 2 | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 7",
+    "TypeError",
+  ]);
+});
+
+// Polynomials over a residue ring, and polynomials over polynomials, beside residues and polynomials in the inner variable.
+test("series over GF(5)['x'], Zmod(6)['x'] and ZZ['x']['y'] beside residues and polynomials, as Sage 10.10", () => {
+  const out = sage(`
+def t(f):
+    try:
+        r = f(); print(r, "|", parent(r))
+    except Exception as e:
+        print(type(e).__name__)
+H = PowerSeriesRing(GF(5)['x'], 't'); K = PowerSeriesRing(Zmod(6)['x'], 't'); G = PowerSeriesRing(GF(25, 'a')['x'], 't')
+A = PowerSeriesRing(ZZ['x']['y'], 't'); x = ZZ['x'].gen(); y = A.base_ring().gen(); X, Y = ZZ['x,y'].gens()
+print(H(3) == Zmod(35)(8), H(1) == GF(7)(1), K(1) == Zmod(4)(1), G(3) == GF(5)(3), G(1) == GF(125, 'c')(1), PowerSeriesRing(ZZ['x'], 't')(1) == GF(5)(1))
+print(A(1) == ZZ['x'](1), A(1) == QQ['x'](1), A(6) == GF(5)['x'](1), A(6) == GF(5)(1), A(8) == Zmod(6)(2), A(8) == Zmod(6)(3))
+print(A(x) == x, A(x) == A.gen(), A(1) == Y, A(x*y + 3) == X*Y + 3, A(y) == QQ['x,y'].gen(1), A(y) == QQ['x,y'].gen(1)/2)
+t(lambda: G(1) + GF(5)(1))
+t(lambda: Zmod(35)(8) - H.gen())
+t(lambda: H(1) + Zmod(6)(1))
+t(lambda: A.gen() * x)
+t(lambda: A.gen() + GF(5)['x'].gen())
+t(lambda: A.gen() / GF(5)(2))
+t(lambda: PowerSeriesRing(GF(5)['x']['y'], 't').gen() + QQ['x'].gen())
+`);
+  const T = (k: string) => `Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over ${k}`;
+  assert.deepEqual(out.trim().split("\n"), [
+    "True False True True False True",
+    "True True True True True False",
+    "True False False True True False",
+    "2 | Power Series Ring in t over Univariate Polynomial Ring in x over Finite Field in a of size 5^2",
+    "3 + 4*t | Power Series Ring in t over Univariate Polynomial Ring in x over Finite Field of size 5",
+    "TypeError",
+    `x*t | ${T("Integer Ring")}`,
+    `x + t | ${T("Finite Field of size 5")}`,
+    `3*t | ${T("Finite Field of size 5")}`,
+    "TypeError",
+  ]);
+});

@@ -559,6 +559,8 @@ def _coerces_into(x, B):
         return False
     if P is B or P == B:
         return True
+    if _tower(B) and not B._symbolic and _poly_elt(x) and not set(_names(P)) & set(_names(B)):
+        return _coerces_base(x, B.base_ring())  # (x in ZZ['x']['y'])
     try:
         # (its variables among B's: QQ['y'] into QQ['x,y'])
         if not set(_names(P)) <= set(_names(B)):
@@ -646,6 +648,8 @@ def _characteristic_zero(o, name):
             if S.variable_name() != name:
                 return None
             S = S.base_ring()
+    if type(S).__name__ == "_FractionField":
+        S = S.ring()  # (Frac(ZZ['y']) and GF(7) meet in Frac(GF(7)['y']))
     while _poly_base(S):
         S = S.base_ring()
     if S is None or S is sa.ZZ or type(S).__name__ in ("IntegerModRing_", "FiniteField_ext"):
@@ -921,6 +925,16 @@ def _poly_base(B):
     """Whether B is a polynomial ring (QQ['a'], ZZ['a'], GF(5)['a'], QQ['a,b']): not a
     field, so a quotient by a non-unit lands in its fraction field, as in Sage."""
     return type(B).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_")
+
+
+def _tower(B):
+    """Whether B is a polynomial ring over polynomials or their fractions, ZZ['x']['y']."""
+    return type(B).__name__ == "_TowerRing"
+
+
+def _composite(B):
+    """Whether the numbers of B's own coefficient ring are not B's: polynomials, their fractions."""
+    return _poly_base(B) or _tower(B) or type(B).__name__ == "_FractionField"
 
 
 def _coefficient_order(B):
@@ -1720,7 +1734,8 @@ class Series:
             return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
         if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):
             return None
-        if not _poly_base(B) and not (isinstance(o, Series) or _poly_elt(o) or type(o).__name__ == "FractionFieldElement") and _finite_scalar_ring(o) is not None:
+        if (not _composite(B) and _finite_scalar_ring(o) is not None
+                and not (isinstance(o, Series) or _poly_elt(o) or type(o).__name__ == "FractionFieldElement")):
             return None  # (a residue: _residue_base, which knows the operation)
         from _sage_series_coerce import Undecided, scalar_kind, target
         k = None if isinstance(o, Series) else scalar_kind(o, B)
@@ -2140,7 +2155,7 @@ class Series:
         S = _finite_scalar_ring(o, self._R._name)
         if S is None and _finite(B):
             self._target_base(o, "/")  # (its TypeError)
-        if S is not None and S is not B and not _poly_base(B):
+        if S is not None and S is not B and not _composite(B):
             T = self._residue_base(S, "/", scalar=not isinstance(o, Series) and not _poly_elt(o))
             if T is not B:
                 return self._over(T).__truediv__(o)
@@ -2551,7 +2566,9 @@ class Series:
         if not (isinstance(o, Series) and o._R is self._R):
             if isinstance(o, Series) and o._R._name != self._R._name:
                 return False  # (no common parent, as Sage: the constants 1 of QQ[[t]] and QQ[[u]] too)
-            if (_poly_elt(o) or type(o).__name__ == "FractionFieldElement" or _finite_scalar_ring(o) is None) and (
+            B = self._R._base
+            if (_poly_elt(o) or type(o).__name__ == "FractionFieldElement" or _finite_scalar_ring(o) is None
+                    or _composite(B)) and (
                     not isinstance(o, (int, Series)) and not _is_symbolic(o) or isinstance(o, Series) and o._R != self._R):
                 from _sage_series_coerce import equal
                 eq = equal(self, o)
