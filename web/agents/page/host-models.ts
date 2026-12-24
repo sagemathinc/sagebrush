@@ -5,7 +5,6 @@
 //   here, and never comes back: its last four characters are what is shown.
 // - A model reaches its chat's folder there and no more. Each thing beyond that is the person's own switch, pressed by
 //   them and not a script, with what the computer says of it while it's on.
-import { toast } from "./dom";
 import { pickForHost } from "./open-models";
 
 export type HostModel = {
@@ -18,20 +17,20 @@ type Reply = { result?: unknown; error?: { code: number; message: string } };
 export type Call = (method: string, params?: unknown) => Promise<Reply>;
 
 const why = (r: Reply, host: string) => (r.error ? (r.error.code === -32601 ? `${host} runs an older host program, which can't do this. Update it there.` : r.error.message) : `No answer from ${host}: it may have done it, or not.`);
-/** The models a computer has; null: it has no open models at all (an older host program); undefined: no answer. */
-export async function readModels(call: Call): Promise<OpenModels | null | undefined> {
-  const r = await call("models.list", {}), v = r.result as Partial<OpenModels> | undefined;
+/** The models a computer has; null: it has no open models at all (an older host program); undefined: no answer. `fresh`:
+ *  the one whose key it asks about first (what's left on it). */
+export async function readModels(call: Call, fresh?: string): Promise<OpenModels | null | undefined> {
+  const r = await call("models.list", fresh ? { fresh } : {}), v = r.result as Partial<OpenModels> | undefined;
   return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true } : undefined;
 }
-/** Another one, chosen by the person: its id there, or null. `gone`: the computer was forgotten meanwhile. */
-export async function addModel(call: Call, host: string, gone: AbortSignal): Promise<string | null> {
+/** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the computer was
+ *  forgotten meanwhile. */
+export async function addModel(call: Call, host: string, gone: AbortSignal): Promise<{ id: string } | { no: string } | null> {
   const m = await pickForHost(host, gone);
   if (!m || gone.aborted) return null;
   const r = await call("models.add", { provider: m.provider, model: m.model, name: m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) });
   const id = (r.result as { model?: { id?: string } } | undefined)?.model?.id;
-  if (id) return id;
-  toast(`Not added: ${why(r, host)}`, 8000);
-  return null;
+  return id ? { id } : { no: `Not added: ${why(r, host)}` };
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -42,19 +41,21 @@ function keyWords(m: HostModel, host: string): string {
   return [`key ${m.key === "set" ? "kept" : m.key} on ${host}`, i && i.limit !== null && i.remaining !== null ? `${usd(i.remaining)} left of ${usd(i.limit)}` : i && i.limit === null ? "no credit limit" : "", i?.expires ? `expires ${new Date(i.expires).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(", ");
 }
 type Switch = "web" | "run" | "readChats" | "ghReads";
-/** The part of a chat's settings that is of its open model. `changed`: what the computer has is read again;
+/** What came of something changed there: the model as the computer says it is now, one gone, or why not. */
+export type Done = { at?: string; model?: HostModel; gone?: string; no?: string };
+/** The part of a chat's settings that is of its open model. `done`: something of it was changed there, or not;
  *  `at`, the button pressed. */
-export function modelPart(o: { call: Call; host: string; on: boolean; open: OpenModels; id: string | undefined; changed: (at?: string) => void; add: () => void }): Node[] {
+export function modelPart(o: { call: Call; host: string; on: boolean; open: OpenModels; id: string | undefined; done: (d: Done) => void; add: () => void }): Node[] {
   const { host, open } = o, m = open.models.find((x) => x.id === o.id);
-  const act = async (b: HTMLInputElement | HTMLButtonElement, method: string, params: unknown) => {
+  const act = async (b: HTMLInputElement | HTMLButtonElement, method: string, params: { id: string; [k: string]: unknown }) => {
     const at = document.activeElement === b ? b.dataset.k : undefined;
     b.disabled = true;
-    const r = await o.call(method, params);
-    if (!r.result) toast(why(r, host), 6000);
-    o.changed(at);
+    const r = await o.call(method, params), v = r.result as { model?: HostModel; removed?: boolean } | undefined;
+    o.done({ at, ...(v ? (v.model ? { model: v.model } : { gone: params.id }) : { no: why(r, host) }) });
   };
   const sw = (k: Switch, title: string, words: string) => {
-    const wide = k !== "web", box = el("input", { type: "checkbox", checked: m![k], disabled: !o.on || (wide && open.strict && !m![k]) });
+    // (a computer that allows no open model any of it: off, whatever was chosen for this one before)
+    const off = k !== "web" && open.strict, box = el("input", { type: "checkbox", checked: m![k] && !off, disabled: !o.on || off });
     box.dataset.k = k;
     box.onclick = (e) => { if (!e.isTrusted) e.preventDefault(); };
     box.onchange = (e) => { if (e.isTrusted) void act(box, "models.set", { id: m!.id, [k]: box.checked }); };
@@ -62,7 +63,7 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
   };
   const add = el("button", { type: "button", textContent: open.models.length ? "Add another…" : "Add an open model…", onclick: o.add, disabled: !o.on });
   add.dataset.k = "add";
-  if (!m) return [el("p", { className: "muted small", textContent: open.models.length ? "" : `${host} has no open model yet: one of OpenRouter's with a key of yours, or a server ${host} can reach.` }), el("div", { className: "row hcs-acts" }, add)];
+  if (!m) return [el("p", { className: "muted small", textContent: o.id ? `${host} doesn't have this model any more: this chat needs another one before it goes on.` : open.models.length ? "" : `${host} has no open model yet: one of OpenRouter's with a key of yours, or a server ${host} can reach.` }), el("div", { className: "row hcs-acts" }, add)];
   const drop = el("button", { type: "button", textContent: "Remove…", disabled: !o.on });
   drop.dataset.k = "drop";
   drop.onclick = () => { if (confirm(`Remove ${m.name} from ${host}, with its key? Chats that use it need another model before they go on.`)) void act(drop, "models.remove", { id: m.id }); };

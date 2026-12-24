@@ -157,8 +157,10 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
-    const close = (v: OpenModel | null) => { dlg.remove(); done(v); };
-    to?.gone.addEventListener("abort", () => close(null), { once: true });
+    // (closed: nothing holds on to it, or to a key typed in it)
+    const gone = () => close(null);
+    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; done(v); };
+    to?.gone.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
     const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
@@ -465,7 +467,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       list.replaceChildren(...nodes);
     } else list.replaceChildren(...ms.slice(0, 300).map((m) => item(m)));
     if (ms.length > 300) list.append(el("p", { className: "om-note", textContent: `…and ${ms.length - 300} more: filter by name.` }));
-    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer); }
+    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer, toHost); }
   };
   q.oninput = fill; openOnly.onchange = fill;
   // (permissive only: each open model's licence looked up, a few at a time, then the list filtered)

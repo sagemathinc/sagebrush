@@ -23,7 +23,7 @@ import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
 import { signIns } from "./host-accounts";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
-import { addModel, type Call, modelPart, readModels, type OpenModels } from "./host-models";
+import { addModel, type Call, type Done, modelPart, readModels, type OpenModels } from "./host-models";
 import { updatesOf, versionLine } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { RELEASE } from "./host-install";
@@ -197,9 +197,9 @@ function unsentWords(text: string) {
   // (in the words, not on a button: a person still typing closes nothing)
   box.focus();
 }
-/** A host's open models, as it has them now. */
-async function openOn(l: Live): Promise<void> {
-  const m = await readModels(l.call);
+/** A host's open models, as it has them now. (`fresh`: with what's left on that one's key now.) */
+async function openOn(l: Live, fresh?: string): Promise<void> {
+  const m = await readModels(l.call, fresh);
   if (m === undefined) return;
   const was = JSON.stringify(l.open);
   if (JSON.stringify(m) === was) return;
@@ -627,8 +627,9 @@ function dialog(cls: string, title: string) {
   return d;
 }
 
-/** A chat's agent, model and thinking level: before its first message, or at its next turn. */
-function settings(chat: string, begun?: Choice) {
+/** A chat's agent, model and thinking level: before its first message, or at its next turn. `no`: what went wrong just
+ *  before, said in it. */
+function settings(chat: string, begun?: Choice, no = "") {
   const id = nowId(chat);
   const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
@@ -650,35 +651,56 @@ function settings(chat: string, begun?: Choice) {
       pick("Agent", agents.map((a) => ({ v: a, t: AGENT_NAMES[a] })), c.agent, (v) => { c.agent = v as AgentKind; c.model = v === "open" ? l.open?.models[0]?.id : undefined; c.effort = undefined; }),
       ...(offered.length ? [pick("Model", [...((c.agent === "claude" && models.length) || (open && c.model) ? [] : [{ v: "", t: open ? "Choose one" : "Default" }]), ...offered.map((m) => ({ v: m.slug, t: m.name }))], c.model ?? defaultModel(l, c.agent), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : []),
       ...(eff.length ? [pick("Thinking", [{ v: "", t: "Default" }, ...eff.map((e) => ({ v: e, t: e }))], c.effort ?? "", (v) => { c.effort = v || undefined; })] : []),
-      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, changed: (k) => void look(true, k), add: () => void add() }) : []),
+      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, done, add: () => void add() }) : []),
+      // (said here, not in the page behind: this covers it, on a phone all of it)
+      ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
       el("p", { className: "muted small", textContent: l.link.client ? `It works on ${l.record.name}, with ${open ? "the key kept" : "your own sign-in"} there, with or without this page open.${dr ? "" : " A change takes effect at its next turn."}` : `${l.record.name} isn't connected: what it offers shows when it is.` }),
     );
     if (at) (body.querySelector<HTMLElement>(`[data-k="${at}"]`) ?? body.querySelector("select"))?.focus();
+    const says = body.querySelector<HTMLElement>(".hcs-no");
+    if (says) { says.setAttribute("role", "alert"); says.scrollIntoView({ block: "nearest" }); }
   };
-  /** Its open models as they are there now; one chosen here that's gone, let go. */
-  const look = async (always = true, pressed?: string) => {
-    const was = l.open;
-    await openOn(l);
-    if (c.agent === "open" && c.model && l.open && !l.open.models.some((m) => m.id === c.model)) c.model = l.open.models[0]?.id;
-    if (d.isConnected && (always || l.open !== was)) draw(pressed);
+  const say = (text: string) => { no = text; if (d.isConnected) draw(); };
+  /** Its open models as they are there now, then with what's left on the key of the one shown. */
+  const look = async () => {
+    for (const fresh of [false, true]) {
+      const was = l.open, one = l.open?.models.find((m) => m.id === c.model);
+      if (fresh && (c.agent !== "open" || one?.provider !== "openrouter")) return;
+      await openOn(l, fresh ? c.model : undefined);
+      if (d.isConnected && l.open !== was) draw();
+    }
+  };
+  /** A change of one of them came back: as the computer said it is, at once, then all of them read again. */
+  const done = (r: Done) => {
+    no = r.no ?? "";
+    if (l.open && r.model) { const m = r.model; l.open = { ...l.open, models: l.open.models.map((x) => (x.id === m.id ? m : x)) }; }
+    if (l.open && r.gone) {
+      l.open = { ...l.open, models: l.open.models.filter((x) => x.id !== r.gone) };
+      // (removed here by the person: the chat's own is shown again, or none, never one they didn't choose)
+      if (c.model === r.gone) c.model = now.agent === "open" && now.model !== r.gone ? now.model : undefined;
+    }
+    redraw();
+    if (d.isConnected) draw(r.at);
+    void look();
   };
   // (the picker is a dialog of its own: these settings come back after it, with the one added chosen)
   const add = async () => {
     d.close();
     const got = await addModel(l.call, l.record.name, l.forgotten.signal);
     if (l.forgotten.signal.aborted) return;
-    if (got) await openOn(l);
-    settings(id, got ? { agent: "open", model: got } : c);
+    const added = got && "id" in got ? got.id : undefined;
+    if (added) await openOn(l);
+    settings(id, added ? { agent: "open", model: added } : c, got && "no" in got ? got.no : "");
   };
   draw();
   if (!l.link.client || !l.models) void ensure(l).then(async () => { if (d.isConnected) draw(); await l.asking; if (d.isConnected) draw(); });
-  void look(false);
+  void look();
   const ok = el("button", { type: "button", className: "primary", textContent: "Done" });
   ok.onclick = async () => {
-    if (c.agent === "open" && !c.model) { toast("Choose an open model first, or add one.", 4000); return; }
+    if (c.agent === "open" && !c.model) { say("Choose an open model first, or add one."); return; }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); const all = readJson<Record<string, Choice>>(LAST, {}); all[dr.host] = c; writeJson(LAST, all); d.close(); redraw(); return; }
     const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
-    if (Object.keys(change).length) { ok.disabled = true; const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = false; if (e) toast(e, 5000); return; } }
+    if (Object.keys(change).length) { ok.disabled = true; const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = false; if (e) say(e); return; } }
     d.close(); redraw();
   };
   d.append(body, el("div", { className: "row" }, el("button", { type: "button", textContent: `About ${l.record.name}`, onclick: () => { d.close(); panel(l.record.id); } }), el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
