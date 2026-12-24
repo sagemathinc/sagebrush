@@ -62,7 +62,8 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
 export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
   if (opts.sage) source = preparse(source);
-  const lines = source.split("\n");
+  // (a file's byte order mark is no part of its first line)
+  const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
   let tree: any;
   try {
     tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });

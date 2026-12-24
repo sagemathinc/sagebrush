@@ -30,6 +30,7 @@ import * as CR from "./crmath";
 import * as RK from "./rk";
 import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 import { zetaArray } from "./zeta";
+import { hyp2f1Array } from "./hyp2f1";
 import * as OD from "./odeint";
 import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
 import * as RKO from "./rkode";
@@ -307,7 +308,9 @@ export function toDtype(x: any, dflt: DType | null = null): DType {
     // ('<int32') or another order character ('><i4'), which NumPy doesn't understand)
     const ordered = /^[<>=|]/.test(x);
     // (the size after a type code is read as C's strtol reads it: 'i 4', 'f +8' and 'i04' are 'i4', 'f8' and 'i4')
-    const s = (ordered ? x.slice(1) : x).replace(/^([biufc])[ \t-\r]*\+?0*(\d+)$/, "$1$2");
+    // (a name that is known already skips that: random draws read their dtype on every call)
+    const name = ordered ? x.slice(1) : x;
+    const s = ALIASES[name] !== undefined ? name : name.replace(/^([biufc])[ \t-\r]*\+?0*(\d+)$/, "$1$2");
     const n = ordered && !/^[A-Za-z?]\d*$/.test(s) ? undefined : ALIASES[s];
     if (n === "float16") refuseF16(`dtype '${x}'`);
     // (NumPy's longdouble is x87 extended precision, 80 bits: not float64)
@@ -13231,6 +13234,18 @@ newBuiltinModule("_numpy", (m) => {
       out.data[i] = y;
     }
     return out;
+  });
+  fn("_hyp2f1_array", (...args: NDArray[]) => {
+    // (scipy.special.hyp2f1's columns a, b, c, x, dense and of the loop's dtype; hyp2f1.ts.  The values, or the index
+    // of the first element it refuses)
+    const x = args[3];
+    if (args.length !== 4) raise(T.TypeError, `_hyp2f1_array: four columns are required, not ${args.length}`);
+    for (const a of args) {
+      if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset !== 0 || a.size !== a.data.length ||
+          (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) raise(T.TypeError, "_hyp2f1_array: four dense columns of one dtype are required");
+    }
+    const out = empty(x.shape, x.dt), bad = hyp2f1Array(args[0].data, args[1].data, args[2].data, x.data, out.data);
+    return bad < 0 ? out : BigInt(bad);
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);

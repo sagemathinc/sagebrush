@@ -964,6 +964,20 @@
    "new": "(class)",
    "reason": "NumPy's vectorize is a class (NumPy 2.5.1), with the signature (pyfunc=, otypes=, doc=, excluded=, cache=, signature=) and the attributes pyfunc, otypes, excluded, signature and cache. The recorded function ignored excluded and signature, so a call that gave them had a wrong answer. Calls with pyfunc and otypes, by place or by keyword, keep their meaning.",
    "pr": 23785
+  },
+  {
+   "name": "sage_all.srange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: srange(1, end=4) is 1, 2, 3 and srange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "sage_all.xsrange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
   }
  ]
 }
