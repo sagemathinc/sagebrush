@@ -15,7 +15,7 @@ import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { mergeText, resolveText } from "../../workspace/review/merge3";
-import { type Change, lineDiff, mapPos, singleEdit } from "../../latex/posmap";
+import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { BlockEditor } from "../../board/blocks";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
@@ -282,22 +282,6 @@ function docBar(doc: LocationDoc, name: string, setBar: (b: Host["bar"]) => void
   else setBar(null);
 }
 
-/** Where a place in `a` is in `b`, the same text changed elsewhere: at the same words. By lines, then by words in the lines
- *  that changed, then by letters in those words. (A place at a line's start goes with its line, below lines put in before
- *  it; within a line it stays after what it follows. `end`: a selection's end, which takes in nothing put in at it.) */
-function placeIn(a: string, b: string): (k: number, end?: boolean) => number {
-  // (each text with a last line's end, so that a line added after the last one isn't a change of that one)
-  const A = a + "\n", lines = lineDiff(A, b + "\n", 1000), whole = new Set<number>(), cs: Change[] = [];
-  // (each space a line's end: words as lines, every place where it was)
-  const words = (t: string) => t.replace(/[ \t]/g, "\n");
-  lines.changes.forEach((c, i) => {
-    if (c.from === c.to) { whole.add(c.from); cs.push(c); return; }
-    const x = words(A.slice(c.from, c.to)), d = lineDiff(x, words(lines.inserted[i]), 1000);
-    d.changes.forEach((w, j) => { for (const e of singleEdit(x.slice(w.from, w.to), d.inserted[j])) cs.push({ from: c.from + w.from + e.from, to: c.from + w.from + e.to, insert: e.insert }); });
-  });
-  return (k, end = false) => Math.min(b.length, mapPos(k, cs, whole.has(k) && !end ? 1 : -1));
-}
-
 /** The name a file's text is downloaded under when it couldn't be kept anywhere. */
 const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
@@ -467,14 +451,13 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const ro = new ResizeObserver(fit);
   ro.observe(ta);
   // (Markdown: the block editor, as the prototype's; its leading and trailing blank lines kept)
-  let ed: BlockEditor | null = null, edInitial = "", edFrom = "";
+  let ed: BlockEditor | null = null, edInitial = "", edFrom = "", edHead = "", edTail = "";
+  // (a line's end typed at the end is the text's last one, until something follows it)
+  const whole = (v: string) => edHead + v + (tailOf(v) ? "" : edTail);
   const mdValue = () => {
-    const t = edFrom; // (the text this editor began with: what an undo back to its start is)
     if (!ed) return doc.text();
     const v = ed.value;
-    if (v === edInitial) return t;
-    const lead = /^(?:[ \t]*\n)*/.exec(t)![0], trail = /\s*$/.exec(t)![0];
-    return lead + v + (/\s$/.test(v) ? "" : trail);
+    return v === edInitial ? edFrom : whole(v); // (edFrom: the text this editor began with, what an undo back to its start is)
   };
   const drawView = (t: string) => {
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t); typeset(view); }
@@ -500,16 +483,19 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     text: (t) => {
       if (mode === "edit" && !isMd) {
         if (ta.value === t) return;
-        const at = placeIn(ta.value, t), s = ta.selectionStart, e = ta.selectionEnd, way = ta.selectionDirection, y = ta.scrollTop, x = ta.scrollLeft;
-        const sel = [at(s), at(e, s < e)];
+        const sel = placesIn(ta.value, t).range(ta.selectionStart, ta.selectionEnd), way = ta.selectionDirection, y = ta.scrollTop, x = ta.scrollLeft;
         ta.value = t;
-        ta.setSelectionRange(sel[0], Math.max(...sel), way);
+        ta.setSelectionRange(...sel, way);
         paint(hl, t + "\n");
         ta.scrollTop = y; ta.scrollLeft = x;
         fit();
       } else if (mode === "edit" && ed) {
         if (mdValue() === t) return;
-        ed.follow(t, placeIn(ed.value, t));
+        const was = whole(ed.value), p = placesIn(was, t), k = edHead.length;
+        ed.follow(t, { at: (x) => p.at(x + k), range: (s, e) => p.range(s + k, e + k) });
+        // (the blank lines around it, as they are there now; theirs unchanged: as they were before what's being typed)
+        if (headOf(t) !== headOf(was)) edHead = headOf(t);
+        if (tailOf(t) !== tailOf(was)) edTail = tailOf(t);
         edFrom = t;
         edInitial = ed.value;
       } else if (mode === "edit") show();
@@ -517,8 +503,18 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     },
     // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
     merge: (base, mine, theirs) => { const m = mergeText(base, mine, theirs); return m.conflicts ? null : resolveText(m, {}); },
+    composing: () => composing && box.contains(document.activeElement),
     state: () => { if (gone) return; paintState(); keep(); },
   });
+  // (what an input method is still composing, "ni" on its way to 你, is the browser's: a text put in the box then would keep
+  //  both. A change made elsewhere is shown, and merged, once it's done; after the input event that ends it)
+  let composing = false;
+  box.addEventListener("compositionstart", () => { composing = true; });
+  const composed = () => { if (composing) { composing = false; setTimeout(() => { if (!gone) doc.lookAgain(); }); } };
+  box.addEventListener("compositionend", composed);
+  // (the field gone from under it, with no end told: over at the next thing typed, or once the focus leaves)
+  box.addEventListener("input", (e) => { if (!(e as InputEvent).isComposing) composed(); });
+  box.addEventListener("focusout", composed);
   // (while it closes too: until the close has written or copied it, the text is only here)
   const isUnsaved = () => doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
   unsavedDocs.set(isUnsaved, key);
@@ -541,6 +537,8 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (mode === "edit" && isMd) {
       edInitial = "";
       edFrom = doc.text();
+      edHead = headOf(edFrom);
+      edTail = tailOf(edFrom);
       ed = new BlockEditor(edFrom, { render: md, typeset: (e) => typeset(e), onChange: () => edited(mdValue()) });
       edInitial = ed.value;
       ed.el.classList.add("doc");
