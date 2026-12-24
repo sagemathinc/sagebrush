@@ -1,4 +1,5 @@
 """Tick labels set by position under a fixed aspect, and set_yinverted where one limit was given; the .out file is Matplotlib 3.11.1's."""
+import io
 import warnings
 import matplotlib
 matplotlib.use("agg")
@@ -204,3 +205,33 @@ def moved(pars, size):
     a.set_position([.2, .2, .3, .7]); r = tk(a); f.set_size_inches(*size); f.canvas.draw(); return r + tk(a)
 for pars in (0, 1):
     for size in ((9, 3), (4, 9)): one("moved %d %s" % (pars, size), lambda: moved(pars, size))
+def sized(share, who, size, log, asp, n, on):
+    # (the tick count goes by the length and the label size of the locator's own axis, not of the Axes asked)
+    f, ax = plt.subplots(*((n, 1) if share == "sharex" else (1, n)), **{share: True}); a = share[-1]
+    for i, q in enumerate(ax): q.plot([1, 1e6 if log else 5], [1, 1e6 if log else 5]); q.set_box_aspect(1 + i)
+    if asp: ax[0].set_aspect(asp)
+    if log: getattr(ax[on], "set_%sscale" % a)("log")
+    ax[who].tick_params(axis=a, labelsize=size); f.canvas.draw(); r = tk(*ax)
+    ax[1].set_xticks(ax[1].get_xticks()[::2]); f.canvas.draw(); return r + tk(*ax)
+for share in ("sharex", "sharey"):
+    for who in (0, 1):
+        for size in (6, 14, 24):
+            for asp in (None, "equal"): one("sized %s %d %d %s" % (share, who, size, asp), lambda: sized(share, who, size, 0, asp, 2, 0))
+            for n in (2, 3):
+                for on in range(n): one("sized log %s %d %d %d %d" % (share, who, size, n, on), lambda: sized(share, who, size, 1, None, n, on))
+def size_of(how, v, log):
+    # (tick_params' size of the major ticks, or the rcParams of now; one given to the labels alone doesn't count)
+    f, a = plt.subplots(); a.plot([1, 700], [1, 1e5]); f.canvas.draw()
+    if log: a.set_yscale("log")
+    if how == "rc": plt.rcParams["xtick.labelsize"] = plt.rcParams["ytick.labelsize"] = v
+    elif how == "labels": plt.xticks(fontsize=v); plt.yticks(fontsize=v)
+    else: a.tick_params(labelsize=v, which=how)
+    r = tk(a); a.tick_params(reset=True); r += tk(a); plt.rcdefaults(); return r
+for how in ("rc", "labels", "major", "minor", "both"):
+    for v in (5, 30, "xx-large"):
+        for log in (0, 1): one("size of %s %s %d" % (how, v, log), lambda: size_of(how, v, log))
+def six():
+    f, (a, b) = plt.subplots(2, 1, sharex=True); a.plot([0, 5], [0, 3]); b.plot([0, 5], [1, 2]); a.set_aspect("equal"); b.set_xlim(0, 5)
+    b.tick_params(axis="x", labelsize=14); b.set_xticklabels(list("uvwxyz")); s = io.StringIO(); f.savefig(s, format="svg")
+    return [t.get_text() for t in b.get_xticklabels()] + [[c for c in "uvwxyz" if "<!-- %s -->" % c in s.getvalue() or ">%s</text>" % c in s.getvalue()]]
+one("six labels", six)

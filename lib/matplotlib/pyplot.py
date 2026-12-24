@@ -211,6 +211,10 @@ _NAMED_SIZES = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1
                 "xx-large": 1.728, "larger": 1.2, "smaller": 0.833}
 
 
+# (how many times an Axes was the first to share an axis or to be shared: the order _scale_owner goes by)
+_JOINED = [0]
+
+
 def _size_px(v, default_pt):
     """A font size (points, or a name like 'large') in pixels at 100 dpi."""
     base = rcParams.get("font.size", 10)
@@ -3756,10 +3760,15 @@ class Axes:
 
     def _tick_owner(self, a):
         """The Axes whose box gives the ticks of the a axis their room, for all those sharing it: matplotlib's shared
-        locator's axis, the first's, until one is cleared (that one's) or a scale is set (the last's)."""
+        locator's axis, the first's, until one is cleared (that one's) or a scale is set (_scale_owner's)."""
         group = self._group(a)
         owner = group[0].__dict__.get("_ticks_of_" + a)
         return owner if owner in group else group[0]
+
+    def _scale_owner(self, a):
+        """The Axes that has the locators of the a axis after its scale is set: the last of those sharing it in the
+        order matplotlib's Grouper keeps, where an Axes that joins comes before the one it joins if both are new."""
+        return max(self._group(a), key=lambda ax: ax.__dict__.get("_joined_" + a, 0))
 
     def _share(self, a, other):
         """Axes.sharex/sharey: this Axes joins other's a axis and takes its
@@ -3771,6 +3780,10 @@ class Axes:
             raise ValueError("%s-axis is already shared" % a)
         if other is self:
             return
+        for ax in (self, other):
+            if "_joined_" + a not in ax.__dict__:
+                _JOINED[0] += 1
+                ax.__dict__["_joined_" + a] = _JOINED[0]
         if self in other._group(a):
             # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it:
             # set_xlim(other.get_xlim(), emit=False, auto=other.get_autoscalex_on()))
@@ -6434,10 +6447,16 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
-        if labelsize is not None:
-            for a in ("x", "y"):
-                if axis in (a, "both"):
-                    self._opts[a + "tick_size"] = _size_px(labelsize, 10)
+        for a in ("x", "y"):
+            if axis not in (a, "both"):
+                continue
+            # (the major ticks' size is also the one the locators' tick space goes by (_tick_size), until reset)
+            if kw.get("reset") and which != "minor":
+                self._opts.pop("_" + a + "tick_space_size", None)
+            if labelsize is not None:
+                self._opts[a + "tick_size"] = _size_px(labelsize, 10)
+                if which != "minor":
+                    self._opts["_" + a + "tick_space_size"] = self._opts[a + "tick_size"]
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
         # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
@@ -6831,7 +6850,7 @@ class Axes:
         for ax in self._group("x"):
             for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
                 ax._opts.pop(k, None)
-        self._group("x")[0].__dict__["_ticks_of_x"] = self._group("x")[-1]
+        self._group("x")[0].__dict__["_ticks_of_x"] = self._scale_owner("x")
         old = self._opts.get("xscale", "linear")
         if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_xview_auto", False):
             self._opts.pop("_xview", None)  # (a view autoscaled without data and not read yet: the new scale's)
@@ -6862,7 +6881,7 @@ class Axes:
         for ax in self._group("y"):
             for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
                 ax._opts.pop(k, None)
-        self._group("y")[0].__dict__["_ticks_of_y"] = self._group("y")[-1]
+        self._group("y")[0].__dict__["_ticks_of_y"] = self._scale_owner("y")
         old = self._opts.get("yscale", "linear")
         if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_yview_auto", False):
             self._opts.pop("_yview", None)  # (a view autoscaled without data and not read yet: the new scale's)
@@ -7880,13 +7899,22 @@ class Axes:
         kept = self.__dict__.get("_active_box")
         return kept[0] if kept is not None and kept[1].bounds == whole.bounds else whole
 
-    def _tick_bins(self, size, ysize=None):
+    def _tick_bins(self):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
-        tick labels' size (x) or 2 (y), the size in pixels (ysize, the y axis's).  The axis is the
-        locator's (_tick_owner)."""
-        return {a: min(9, max(1, int(math.floor(self._tick_owner(a)._tick_lengths()[i] / (z / PT * (3 - i))))))
-                for i, (a, z) in enumerate((("x", size), ("y", size if ysize is None else ysize)))}
+        tick labels' size (x) or 2 (y).  The length and the size are those of the
+        locator's axis (_tick_owner), not of another Axes sharing it."""
+        bins = {}
+        for i, a in enumerate(("x", "y")):
+            own = self._tick_owner(a)
+            bins[a] = min(9, max(1, int(math.floor(own._tick_lengths()[i] / (own._tick_size(a) * (3 - i))))))
+        return bins
+
+    def _tick_size(self, a):
+        """the font size in points the tick space of the a axis goes by, matplotlib's Axis._get_tick_label_size:
+        tick_params' (not one given to the labels themselves, as xticks(fontsize=) does), or rcParams' as it is now"""
+        size = self._opts.get("_" + a + "tick_space_size")
+        return (_rc_size(a + "tick.labelsize", "medium") if size is None else size) / PT
 
     def _tick_lengths(self):
         """the lengths in points of these axes, x and y, in matplotlib's
@@ -7938,17 +7966,12 @@ class Axes:
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
             # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
-            # the axis's tick space as its get_tick_space estimates it: the axes' length in points over three
-            # (x) or two (y) tick label sizes, 10 points)
+            # the axis's tick space as its get_tick_space estimates it)
             r = p.ranges(500, 400)
             lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
             if lo > 0 and math.isfinite(hi):
-                lead = self._tick_owner(axis)
-                pos = lead._aspect_box()
-                fw, fh = lead.figure._size
-                length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
-                space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
-                n_request = min(max(space, 2), 9)
+                from matplotlib._axes_geometry import _tick_space
+                n_request = _tick_space(self, axis)
                 efmin, efmax = math.log10(lo), math.log10(hi)
                 emin, emax = math.ceil(efmin), math.floor(efmax)
                 n_avail = emax - emin + 1
@@ -8068,7 +8091,7 @@ class Axes:
         o["log_warned"] = _GroupWarned(self)
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
         o["text_measure"] = _tick_text_extent
-        o.setdefault("tick_bins", self._tick_bins(o.get("xtick_size", o["tick_size"]), o.get("ytick_size", o["tick_size"])))
+        o.setdefault("tick_bins", self._tick_bins())
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
         # (an aspect with adjustable 'box': the limits stay and the box
