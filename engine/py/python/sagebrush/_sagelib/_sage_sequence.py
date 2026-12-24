@@ -108,7 +108,7 @@ class Sequence_generic(list):
         self._display_as_list = True
         self._cr_str = cr if cr_str is None else cr_str
         # (a vector of the universe stays itself, as in Sage)
-        list.__init__(self, [x if type(x) is universe or getattr(type(x), "_sb_vector", False) and x.parent() == universe
+        list.__init__(self, [x if type(x) is universe or getattr(type(x), "_is_vector", False) and x.parent() == universe
                              else universe(x) for x in items] if check else items)
 
     def universe(self):

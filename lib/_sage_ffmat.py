@@ -1152,6 +1152,22 @@ def _loose(M):
     return not any(isinstance(x, Expression) for x in es)
 
 
+def _entries_meet(entries):
+    """The ring where the elements that aren't rational numbers meet, with QQ beside a fraction; None when there is none."""
+    P = None
+    for x in entries:
+        S = _scalar_parent(x)
+        if S is None:
+            return None
+        if P is not None and S is not P:
+            try:
+                S = (P(1) + S(1)).parent()
+            except (TypeError, ValueError, AttributeError, NotImplementedError):
+                return None
+        P = S
+    return P
+
+
 def _beside_loose(A, B):
     """The matrices A and B, one over a finite field or Z/n and the other of
     polynomials over it (_loose), over the ring where their entries meet;
@@ -1935,8 +1951,8 @@ class FFVector:
     """
 
     __slots__ = ("_base", "_e", "_space", "_immutable")
+    _is_vector = True  # (marks the vector classes, subclasses too, for modules that don't import them)
 
-    _sb_vector = True  # (marks the vector classes, subclasses too, for modules that don't import them)
 
     def __init__(self, base, entries):
         self._base = base
@@ -1991,6 +2007,9 @@ class FFVector:
             _nf()._set_slice(self, i, v)
             return
         self._e[i] = self._entry(v)
+
+    def __delitem__(self, i):
+        raise NotImplementedError("Subscript deletion not supported by FFVector")
 
     def _entry(self, x):
         # (None is 0 in a number field, as Sage; elsewhere the ring decides)
@@ -2114,12 +2133,12 @@ class FFVector:
 
     # (with another vector: in the ring where their base rings meet, the
     # dimensions and rings checked first, _vector_op; a list or tuple is not
-    # a vector, as in Sage)
+    # a vector, as in Sage; the integer 0 is every vector space's zero)
     def __add__(self, o):
         if isinstance(o, int) and o == 0:
             return self.__copy__()
         if _vec_base(o) is None:
-            return NotImplemented
+            return self.__copy__() if isinstance(o, int) and not o else NotImplemented
         return self._kept(_vector_op(self, o, "+"), o)
 
     def _kept(self, v, o=None):
@@ -2131,10 +2150,15 @@ class FFVector:
         return v
 
     def __radd__(self, o):
-        if isinstance(o, int) and o == 0:
-            return self.__copy__()
+        """o + self, of sum([v, w]) too, which begins with 0.
+
+        EXAMPLES::
+
+            sage: v = vector(GF(5), [1, 3]); sum([v, v]), 0 + v, v - 0, 0 - v
+            ((2, 1), (1, 3), (1, 3), (4, 2))
+        """
         if _vec_base(o) is None:
-            return NotImplemented
+            return self.__copy__() if isinstance(o, int) and not o else NotImplemented
         return _vector_op(o, self, "+")
 
     def __neg__(self):
@@ -2142,12 +2166,12 @@ class FFVector:
 
     def __sub__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return self.__copy__() if isinstance(o, int) and not o else NotImplemented
         return self._kept(_vector_op(self, o, "-"), o)
 
     def __rsub__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return -self if isinstance(o, int) and not o else NotImplemented
         return _vector_op(o, self, "-")
 
     def _inexact_meet(self, o):
@@ -2888,6 +2912,10 @@ class FFMatrix:
         if isinstance(ij, slice):
             return FFMatrix(self._base, self._rows[ij], self._ncols)
         return _frozen(FFVector(self._base, self._rows[_read_key(ij)]))
+
+    def __iter__(self):
+        """The rows, one after the other, as vectors that may be changed (M[i] and M.rows() are immutable)."""
+        return (FFVector(self._base, self._rows[i]) for i in range(len(self._rows)))
 
     def __setitem__(self, ij, v):
         from _sage_matrix import _set_matrix_entries

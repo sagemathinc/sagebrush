@@ -1819,6 +1819,9 @@ class PadicMatrix:
 
     __copy__ = copy
 
+    def __bool__(self):
+        return not self.is_zero()
+
     def is_zero(self):
         return all(x.is_zero() for r in self._rows for x in r)
 
@@ -1899,7 +1902,7 @@ class PadicMatrix:
         if isinstance(o, PadicMatrix):
             a, m = self._common(o, "*")
             return a._product(m)
-        if getattr(type(o), "_sb_vector", False) or type(o).__name__ in ("Matrix", "FFMatrix"):
+        if getattr(type(o), "_is_vector", False) or type(o).__name__ in ("Matrix", "FFMatrix"):
             raise TypeError("a matrix over %r times %s is not available in sagebrush yet" % (self._base, type(o).__name__))
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)

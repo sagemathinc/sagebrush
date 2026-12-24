@@ -78,3 +78,14 @@ for v in (vector([1, 2]), vector(QQ, [1/2, 2]), L.basis()[0], VectorSpace(QQ, 2)
             try: r.append(str(f()))
             except (TypeError, ValueError) as e: r.append(type(e).__name__)
         print(v, r)
+# basis vectors, generators and zeros are immutable, what is computed from them is not
+for V in (QQ^2, GF(7)^2, VectorSpace(QQ, 2)):
+    print([t.is_immutable() for t in (V.gen(0), V.zero(), V(0), V([1, 2]), V.gens()[0])])
+for V in (QQ^2, GF(7)^2, vector([1, 2]).parent(), matrix(QQ, [[1, 2, 3]]).right_kernel()):
+    c = V.basis()[0]; d = copy(c)
+    print(c, [t.is_immutable() for t in (c, d, c + 0, 0 + c, c + c, 2*c, -c)], (c + 0).parent() == V, d.parent() == V)
+v = vector([1,2]); v.set_immutable(); s = sum([v]); print(s is v, (v + 0).is_immutable(), sum([v, v]).is_immutable())
+v = vector([1,2]); w = v; v += vector([3,4]); v -= vector([1,1]); v *= 2; print(v, w)
+v = (vector([1, 2]).parent())([1, 2]); v[0] = 7; print(v, v.parent()); v = (vector([1, 2]).parent())(0); v[0] = 7; print(v)
+import copy as C, pickle
+c = matrix(QQ,[[1,2,3]]).right_kernel().basis()[0]; d = C.deepcopy(c); print(d.is_immutable(), d.parent() == c.parent(), pickle.loads(pickle.dumps(c)) == c)
