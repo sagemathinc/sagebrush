@@ -139,6 +139,8 @@ class _RelativeElement(_RationalValue, QuotientElement):
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
+        if type(other).__name__ == "FractionFieldElement":
+            return other.__eq__(self) is True  # (never its reflection, this method again)
         if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
             return False  # (no common parent, as Sage)
         from _sage_poly import Polynomial

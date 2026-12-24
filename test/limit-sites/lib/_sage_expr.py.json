@@ -129,7 +129,7 @@
   "owner": "sage kernel",
   "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
  },
- "lib/_sage_expr.py :: _algebraic_mpoly :: raise NotImplementedError(\"symbolic conversion requires quadratic algebraic coefficients\") #0": {
+ "lib/_sage_expr.py :: _coefficient :: raise NotImplementedError(\"symbolic conversion requires quadratic algebraic coefficients\") #0": {
   "class": "coverage",
   "owner": "symbolic engine",
   "reason": "Exact conversion to radicals handles quadratic algebraic coefficients, with higher degrees left unimplemented."

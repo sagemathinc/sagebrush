@@ -1975,6 +1975,8 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # let the larger parent compare scalars
         if _is_tower_element(other) or _is_unit(other):
             return NotImplemented
+        if type(other).__module__ == "_sage_frac" and type(other).__name__ in ("FractionFieldElement", "QuotientElement"):
+            return NotImplemented  # (compares over this field: K(3) == F(3) as F(3) == K(3))
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.

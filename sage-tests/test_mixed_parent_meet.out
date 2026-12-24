@@ -1,0 +1,342 @@
+r/r == CC(1) :: True
+CC(1) == r/r :: True
+r/r != CC(1) :: False
+r/r == CC(2) :: False
+r/r == CC(1,1) :: False
+r/r == CDF(1) :: True
+r/r == RDF(1) :: True
+r/r == CC['x'](1) :: True
+CC['x'](1) == r/r :: True
+r/r == CC['y'](1) :: False
+r/r == K(1) :: True
+K(1) == r/r :: True
+r/r == QuadraticField(-1)(1) :: True
+r/r == NumberField(x^3-2,'c')(1) :: True
+r/r == K['x'](1) :: True
+r/r == K['x'].fraction_field()(1) :: True
+(1/x+RR(1)) == CC(1) :: False
+(1/x+RR(1)) == K(1) :: False
+r/r == float(1) :: True
+r/r == complex(1) :: True
+r/r == QQbar(1) :: True
+QQbar(1) == r/r :: True
+r/r == AA(1) :: True
+r/r == i :: False
+r/r == QQbar['x'](1) :: True
+1/r + QQbar(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+QQbar(1) + 1/r :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r * QQbar(2) :: 2.00000000000000/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + i :: (I*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r / QQbar(2) :: 0.500000000000000/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+QQbar(2) / (1/r) :: 2.00000000000000*x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + QQbar['x'].gen() :: (x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + AA(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + K(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + K['x'].gen() :: (x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + CC(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + QuadraticField(-1)(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + NumberField(x^3-2,'c')(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + 1/QQbar['x'].gen() :: 2.00000000000000*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + 1/AA['x'].gen() :: 2.00000000000000*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + 1/K['x'].gen() :: 2.00000000000000*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+a == y :: False
+a + y :: TypeError
+y + a :: TypeError
+a == x :: True
+a + x :: 2*t | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a == t :: True
+a - t :: 0 | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a + u :: 2*t | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a == QQ['x'](0) :: False
+a == QQ['t'].gen() :: False
+a + AA['x'].gen() :: 2*t | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a + AA['y'].gen() :: TypeError
+a + i :: t + I | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+i + a :: t + I | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+a * i :: I*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+a == i :: False
+parent(a+QQbar(1)).base_ring() :: Algebraic Field
+parent(a+AA(1)) :: Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a == CC(1) :: False
+a - a == CC(0) :: True
+a + QQ(1) :: t + 1 | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a + 1/3 :: t + 1/3 | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a + zq :: 2*t | Univariate Quotient Polynomial Ring in t over Algebraic Real Field with modulus x^2 + 1
+a + s5 :: TypeError
+a == s5 :: False
+t + QQbar['x'].gen() :: 2*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+(t+QQbar(0)) + AA(1) :: t + 1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+(t+QQbar(0)) + y :: TypeError
+((1/x)/(3*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((1/x)/(3*r)).numerator() :: 0.333333333333333 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/x+1/(49*r) == 1/x+1/(49*x) :: False
+(3*r)/(2*r) :: 3.00000000000000*x/(2.00000000000000*x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((3*r)/(2*r)).denominator() :: 2.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r)).denominator() :: 3.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(r/(3*x)).denominator() :: 3.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(x/(3*r)).denominator() :: 3.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/x + 1/(3*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/x * 1/(3*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((1/r)/(3*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((1/r)/(3*x)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((3*r+1)/r / ((2*r+1)/r)).denominator() :: x^2 + 0.500000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/x/RR(3)).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((r+1)/(2*r)/RR(3)).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(RR(3)/(2*r/(r+1))).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(RR(3)/(1/(2*x))).denominator() :: 1.00000000000000 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(~(3*r/(2*r+1))).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((3*r/(2*r+1))^-1).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((3*r/(2*r+1))^-2).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r)+1/(3*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r)-1/(3*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/r-1/(3*r)).numerator() :: 0.666666666666667*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+F*v0 :: () | Univariate Polynomial Ring in x over Finite Field of size 5
+(F*v0).base_ring() :: Univariate Polynomial Ring in x over Finite Field of size 5
+(F*v0)*GF(7)(2) :: TypeError
+(v0*F).base_ring() :: Univariate Polynomial Ring in x over Finite Field of size 5
+((1/F)*v0).base_ring() :: Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(s5*v0).base_ring() :: Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+(v0/F).base_ring() :: Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(F*vector(ZZ,[])).base_ring() :: Univariate Polynomial Ring in x over Finite Field of size 5
+(F*vector(QQ,[])).base_ring() :: Univariate Polynomial Ring in x over Finite Field of size 5
+(x*vector(QQ,[])).base_ring() :: Univariate Polynomial Ring in x over Rational Field
+(x*vector(ZZ,[])).base_ring() :: Univariate Polynomial Ring in x over Rational Field
+(x*vQ).base_ring() :: Univariate Polynomial Ring in x over Rational Field
+(F*vector(GF(5),[1,2])).base_ring() :: Univariate Polynomial Ring in x over Finite Field of size 5
+((1/F)*vector(GF(5),[1,2])).base_ring() :: Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(s5*vector(GF(5),[1,2])).base_ring() :: Univariate Quotient Polynomial Ring in e over Finite Field of size 5 with modulus x^2 + 2
+(t*vQ).base_ring() :: Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+(t*vector(QQ,[])).base_ring() :: Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+((1/x)*vector(QQ,[])).base_ring() :: Fraction Field of Univariate Polynomial Ring in x over Rational Field
+((1/x)*vector(ZZ,[])).base_ring() :: Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(GF(25,'j')['x'].gen()*v0).base_ring() :: Univariate Polynomial Ring in x over Finite Field in j of size 5^2
+(F*vector(GF(25,'j'),[])).base_ring() :: Univariate Polynomial Ring in x over Finite Field in j of size 5^2
+(F*v0)+(F*v0) :: () | Univariate Polynomial Ring in x over Finite Field of size 5
+(F*v0)==v0 :: True
+(F*v0)*v0 :: 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+(F*v0)*F :: () | Univariate Polynomial Ring in x over Finite Field of size 5
+F*vector(K,[]) :: () | Univariate Polynomial Ring in x over Finite Field in w of size 5^2
+F*vector(AA,[]) :: TypeError
+F*vK :: TypeError
+(1/x)*vA :: TypeError
+vA*(1/x) :: TypeError
+vA/(1/x) :: TypeError
+vA/x :: TypeError
+t*vA :: TypeError
+vA*t :: TypeError
+vA/t :: TypeError
+x*vA :: TypeError
+vA*x :: TypeError
+z*vA :: TypeError
+(1/x)*vector(AA,[]) :: TypeError
+t*vector(AA,[]) :: TypeError
+(1/x)*vQb :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+t*vQb :: (t, 2*t) | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+t*vK :: (t, 2*t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+vK*t :: (t, 2*t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+vK/t :: (-t, -2*t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+(1/x)*vK :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+vK*(1/x) :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+vK/x :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+x*vK :: (x, 2*x) | Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+vK*x :: (x, 2*x) | Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+x*vector(K,[]) :: () | Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+(1/x)*vector(K,[]) :: () | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+t*vector(K,[]) :: () | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t*vector(K,[w,1]) :: (w*t, t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+vector(K,[w,1])*t :: (w*t, t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+vector(K,[w,1])/t :: (-w*t, -t) | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+(1/x)*vector(K,[w,1]) :: (w/x, 1/x) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+x*vector(K,[w,1]) :: (w*x, x) | Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K['x'].gen()*vK :: (x, 2*x) | Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+(1/K['x'].gen())*vK :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+(1/K['x'].gen())*vQ :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+(1/AA['x'].gen())*vA :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Real Field
+(1/AA['x'].gen())*vK :: (1/x, 2/x) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Real Field
+AA['x'].gen()*vA :: (x, 2*x) | Univariate Polynomial Ring in x over Algebraic Real Field
+zq*vA :: TypeError
+vector(RR,[1,2])*(1/r) :: (1.00000000000000/x, 2.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/r)*vector(RR,[1,2]) :: (1.00000000000000/x, 2.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/x)*vector(RR,[1,2]) :: (1.00000000000000/x, 2.00000000000000/x) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+s/(2*q+1) :: 5*t + 4 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+q/(2*s+1) :: 5*t + 4 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+(5*s+4)*(2*s+1)==s :: True
+s/(2*s+1) :: 5*t + 4 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+1/(2*s+1) :: 2*t + 5 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+1/(2*q+1) :: ArithmeticError
+s/(3*s) :: ArithmeticError
+s/(b+1) :: TypeError
+s/(2*b+1) :: TypeError
+(2*b+1)/s :: 5*t + 2 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+b/(2*s+1) :: 5*t + 4 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+s/Zmod(6)(5) :: 5*t | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+s/Zmod(6)(2) :: ArithmeticError
+s/Zmod(3)(2) :: 2*t | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 3 with modulus x^2 + 1
+s/(3*q+2) :: 2*t + 3 | Univariate Quotient Polynomial Ring in t over Ring of integers modulo 6 with modulus x^2 + 1
+s/(3*q+3) :: ArithmeticError
+s/0 :: ArithmeticError
+s/(q-q) :: ArithmeticError
+t/(u^2+1) :: ArithmeticError
+(u^2+1)/t :: 0 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t/(t^2+1) :: ArithmeticError
+t/(u-u) :: ArithmeticError
+u/(t^2+1) :: ArithmeticError
+1/(t^2+1) :: ArithmeticError
+t/(x^2+1) :: ArithmeticError
+u/(u^2+1) :: ArithmeticError
+t/(t+1) :: 1/2*t + 1/2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+u/(t+1) :: 1/2*t + 1/2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t/(u+1) :: 1/2*t + 1/2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+t/QQ(0) :: ArithmeticError
+zq/(t-t) :: ArithmeticError
+t/(2*zq) :: 1/2 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+zq/(2*zq) :: ArithmeticError
+zq/zq :: 1 | Univariate Quotient Polynomial Ring in h over Integer Ring with modulus x^2 + 1
+a/(u^2+1) :: ZeroDivisionError
+a/(t^2+1) :: ZeroDivisionError
+s5/(F^2+2) :: ArithmeticError
+s5/(s5-s5) :: ArithmeticError
+s5/(GF(5)['x'].quotient((F^2+2)*F,'m').gen()^2+2) :: ArithmeticError
+(f == g, g in {f}, f in {g}) :: (True, False, False)
+(F*vector(GF(5),[1,2]))*vector(GF(5),[1,2]) :: 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+1/d + QQbar(1) :: (x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+1/r20 + QQbar(1) :: (x + 1.0000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 20 bits of precision
+1/d + AA(1) :: (x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/d + RR(1) :: (x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/r + RDF(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r20 + CC(1) :: (x + 1.0000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 20 bits of precision
+1/r + CDF(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + float(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + complex(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/c + RR(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/c + CC(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/c + i :: (I*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/c + 1 :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x + CC(1,2) :: ((1.00000000000000 + 2.00000000000000*I)*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x + CC(1.5) :: (1.50000000000000*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x + CDF(1,2) :: ((1.0 + 2.0*I)*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+1/x + CDF(1.5) :: (1.5*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+1/x + RDF(1.5) :: (1.5*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x - RDF(1.5) :: (-1.5*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x * RDF(1.5) :: 1.5/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x / RDF(1.5) :: 0.6666666666666666/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+RDF(1.5) / (1/x) :: 1.5*x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+RDF(1.5) - 1/x :: (1.5*x - 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x + float(1.5) :: (1.5*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x + complex(1,2) :: ((1.0 + 2.0*I)*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+1/x + d :: (x^2 + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x + 1/d :: 2.0*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x + c :: (x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x * c :: x/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x + 1/c :: 2.00000000000000*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x * RDF(3) :: 3.0/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x + RDF(0.1) :: (0.1*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+(1/x + RDF(0.1))^2 :: (0.010000000000000002*x^2 + 0.2*x + 1.0)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+(1/x + CC(0,1))^2 :: (-x^2 + 2.00000000000000*I*x + 1.00000000000000)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+(1/x + CC(0,1))(2) :: 0.500000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(1/x + RDF(0.5))(2) :: 1.0 | Real Double Field
+-(1/x + CC(0,1)) :: (-I*x - 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+latex(1/x + CC(0,1)) :: \frac{1.00000000000000i x + 1.00000000000000}{x + 0.000000000000000}
+latex(1/x + RDF(0.5)) :: \frac{0.5 x + 1.0}{x + 0.0}
+(1/x+CDF(0,1)).numerator() :: I*x + 1.0 | Univariate Polynomial Ring in x over Complex Double Field
+(1/x+CDF(0,1)).denominator() :: x | Univariate Polynomial Ring in x over Complex Double Field
+1/x + RDF(1e20) :: (1e+20*x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/x + CC(1,-1) :: ((1.00000000000000 - I)*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x - CC(1,-1) :: ((-1.00000000000000 + I)*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/x + CC(0,-1)*c :: (-I*x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RDF['x'].fraction_field() :: Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+CC['x'].fraction_field() :: Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CDF['x'].fraction_field() :: Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+CC['x'].fraction_field().gen() :: x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/d :: 1.0/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/c :: 1.00000000000000/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+d/(2*d) :: x/(2.0*x) | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+c/(CC(0,1)*c) :: x/(I*x) | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+(2*d+1)/(3*d+2) :: (2.0*x + 1.0)/(3.0*x + 2.0) | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/X + RR(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/X + RDF(1) :: (x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+1/X + CC(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+w/X / RR(3) :: 0.471404520791032/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+w/X + 1/r :: 2.41421356237309*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/Y + RR(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+i/Y + RR(1) :: (x + I)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+i/Y + CC(1) :: (x + I)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+i/Y + r :: (x^2 + I)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+i/Y + 1/r :: ((1.00000000000000 + I)*x)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+i/Y + RDF(1) :: (x + I)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+1/V + RR(1) :: TypeError
+1/V + CC(1) :: TypeError
+C.gen()/V + RR(1) :: TypeError
+1/C5['x'].gen() + RR(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/C5['x'].gen() + CC(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+QX/(QX+1) + RR(1) :: (2.00000000000000*x + 1.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+i.parent().gen()/Y == CC(0,1)/c :: True
+1/QX + RR(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/QX + CC(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/QX + RDF(1) :: (x + 1.0)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Double Field
+1/AX + CC(1) :: (x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + C(2) :: (2.00000000000000*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + C5(3) :: (3.00000000000000*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/r + Y :: (x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + V :: TypeError
+1/r + 1/Y :: 2.00000000000000*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1/r + R3(2) :: (2.00000000000000*x + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+r/r == i :: False
+r/r == C.gen() :: False
+(r+1)/r == Y :: False
+1/r == 1/Y :: True
+r/r == R3(1) :: True
+-(1/(3*r)) :: -0.333333333333333/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(-(1/(3*r))).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r) + 0).denominator() :: 3.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r) + RR(0)).denominator() :: 3.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r) * 1).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1*(1/(3*r))).denominator() :: x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((3*r)/(2*r) - (3*r)/(2*r)).denominator() :: x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(r/(3*r)) * (3*r) :: x^2/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(7*r)) + 1/(3*r) :: 0.476190476190476*x/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(7*r)) * (5/(3*r)) :: 0.238095238095238/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(7*r)) / (5/(3*r)) :: 0.0857142857142857*x/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(7*r)).numerator() :: 1.00000000000000 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+r.parent().fraction_field()(1, 3*r).denominator() :: 3.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r))^2 :: 0.111111111111111/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r))^1 :: 0.333333333333333/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r))^0 :: 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((r+1)/(7*r+3))^2 :: (0.0204081632653061*x^2 + 0.0408163265306122*x + 0.0204081632653061)/(x^2 + 0.857142857142857*x + 0.183673469387755) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+((r+1)/(7*r+3))^-1 :: (7.00000000000000*x + 3.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/((r+1)/(7*r+3)) :: (7.00000000000000*x + 3.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+~((r+1)/(7*r+3)) :: (7.00000000000000*x + 3.00000000000000)/(x + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1/(3*r) == 1/(3*x)) :: True
+~(t^2+1) :: ArithmeticError
+(t^2+1)^-1 :: ArithmeticError
+~GF(5)['x'].quotient(F^2+1,'e')(0) :: ArithmeticError
+~GF(5)['x'].quotient(F^2+1,'e')(F+2) :: ArithmeticError
+~ZZ['x'].quotient(ZZ['x'].gen()^2+1,'e')(3) :: ArithmeticError
+~Zmod(6)['x'].quotient(Zmod(6)['x'].gen()^2+1,'e')(3) :: ArithmeticError
+~Zmod(6)['x'].quotient(Zmod(6)['x'].gen()^2+1,'e')(2*Zmod(6)['x'].gen()+1) :: 2*e + 5 | Univariate Quotient Polynomial Ring in e over Ring of integers modulo 6 with modulus x^2 + 1
+~Zmod(4)['x'].quotient(Zmod(4)['x'].gen()^2+1,'e')(2*Zmod(4)['x'].gen()+1) :: 2*e + 1 | Univariate Quotient Polynomial Ring in e over Ring of integers modulo 4 with modulus x^2 + 1
+~(t+AA(0)-t) :: ZeroDivisionError
+(1/X)*vA :: TypeError
+X*vA :: TypeError
+t+w :: t + w | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t*w :: w*t | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+w-t :: -t + w | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t+X :: 2*t | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t+K(1) :: t + 1 | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t/w :: 1/2*w*t | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+w/t :: -w*t | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+t==K(1) :: False
+t==w :: False
+t-t==K(0) :: True
+t+C.gen() :: t + c | Univariate Quotient Polynomial Ring in t over Number Field in c with defining polynomial x^3 - 2 with modulus x^2 + 1
+QQ['x'].quotient(x^2-1,'p').gen()+w :: p + w | Univariate Quotient Polynomial Ring in p over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 - 1
+(t+w)*(t-w) :: -3 | Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+parent(t+w) :: Univariate Quotient Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? with modulus x^2 + 1
+AA['x'].quotient(AX^2+1,'s').gen()+w :: s + 1.414213562373095? | Univariate Quotient Polynomial Ring in s over Algebraic Real Field with modulus x^2 + 1
+F*vector(QuadraticField(6),[]) :: TypeError
+F*vector(CyclotomicField(4),[]) :: TypeError
+(F*vector(QuadraticField(6),[])).base_ring() :: TypeError
+(1/F)*vector(K,[]) :: () | Fraction Field of Univariate Polynomial Ring in x over Finite Field in w of size 5^2
+v and its polynomials :: [x + v, x - v, v*x, v*x, True]
+v and its fractions :: [((v + 1)*x + 2*v + 1)/(x + 2), ((-v + 1)*x - 2*v + 1)/(x + 2), (v*x + v)/(x + 2), (v*x + 2*v)/(x + 1), (1/3*v*x + 1/3*v)/(x + 2), True]
+t and a polynomial over Qp :: [True, True, False]

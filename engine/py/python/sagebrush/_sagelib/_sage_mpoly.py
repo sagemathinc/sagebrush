@@ -1301,9 +1301,11 @@ def _common_base(B, P):
     a, b = _kind(B), _kind(P)
     if a != b and "nf" in (a, b) and {a, b} & {"real", "complex", "AA", "QQbar"}:
         return _join(B, P)  # (by the field's embedding)
-    import _sage_ffmat
+    import _sage_ffmat, _sage_matrix
     try:
-        return _sage_ffmat._vector_pushout(B, P)
+        # (a quotient ring that B maps to has B's numbers as scalars; polynomials over B don't move to it)
+        if not (_sage_matrix._product_ring(B) or _sage_matrix._product_ring(P)):
+            return _sage_ffmat._vector_pushout(B, P)
     except NotImplementedError:
         pass
     try:

@@ -59,6 +59,26 @@
   "owner": "finite fields + configuration",
   "reason": "Charge composite-modulus polynomial membership to the finite field work allowance."
  },
+ "lib/_sage_frac.py :: _fraction_pair :: TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in y over Rational Field' and 'Fraction Field of Univariate Polynomial Ring in x over Rational Field' #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
+ "lib/_sage_frac.py :: _fraction_pair :: TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
+ "lib/_sage_frac.py :: _is_foreign :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "the coercion of a fraction's operand: Sage's TypeError and the unavailable inexact fraction field in the doctest, and a parent without a characteristic; refuses nothing for size"
+ },
+ "lib/_sage_frac.py :: _not_together :: raise NotImplementedError(\"arithmetic with %s and %s together is not available in sagebrush yet\" % ((y, x) if reverse else (x, y))) #0": {
+  "class": "coverage",
+  "owner": "fraction fields of polynomials",
+  "reason": "a fraction with an inexact number, or one over an embedded number field with it: Sage computes in the fraction field of the polynomials over the inexact field, which Sagebrush does not have; not a cap"
+ },
  "lib/_sage_frac.py :: _exact_meet :: NotImplementedError for an inexact one, over which there are no #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -68,11 +88,6 @@
   "class": "coverage",
   "owner": "multivariate polynomials",
   "reason": "where two rings meet (or whether an inexact ring's fractions do) is not known here; coverage, not a cap"
- },
- "lib/_sage_frac.py :: _meet_fraction :: TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7' #0": {
-  "class": "none",
-  "owner": "multivariate polynomials",
-  "reason": "a doctest's expected output: Sage's own TypeError"
  },
  "lib/_sage_frac.py :: _meet_quotient :: TypeError: unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1' and 'Finite Field of size 7' #0": {
   "class": "none",
@@ -88,6 +103,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "General quotient ideals over nonfields have no univariate modulus."
+ },
+ "lib/_sage_frac.py :: _quotient_pair :: TypeError: unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Univariate Quotient Polynomial Ring in v over Rational Field with modulus x^2 + 2' #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "Sage's TypeError for two quotient rings without a common parent, in the doctest: matched words, no limit"
  },
  "lib/_sage_frac.py :: _zmod_ideal_eq :: Every step is charged to one ff.work budget (_sage_ffsub.WORK, the #0": {
   "class": "3",

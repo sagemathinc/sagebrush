@@ -656,10 +656,18 @@ class Polynomial_nf:
         # an element of a cyclotomic field inside R's does)
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
             return None
+        K = R._base
+        n = _sage_nf._cyclo_order(K) if type(b).__name__ == "Expression" and b._s[:1] == "z" else 0
         try:
-            return Polynomial_nf(R, [R._base(b)])
+            # (I is zeta8^2 in Q(zeta8))
+            return Polynomial_nf(R, [K(b) if not n or n % 4 else K(b.real()) + K(b.imag()) * K.gen() ** (n // 4)])
         except (TypeError, ValueError, ZeroDivisionError):
             return None
+
+    def _operand(self, b):
+        """b coerced for + - * / and ==: a symbolic expression meets the polynomial in SR, but I and 2*I + 1
+        are elements of Q(i) in Sage, and go where that field does."""
+        return None if type(b).__name__ == "Expression" and b._s[:1] != "z" else self._coerce(b)
 
     def _coerce_strict(self, b, op):
         """b coerced into this ring, for the named methods (gcd, xgcd, quo_rem,
@@ -671,7 +679,7 @@ class Polynomial_nf:
 
     def __add__(self, b):
         _refuse_inexact(self, b, "+")
-        b = self._coerce(b)
+        b = self._operand(b)
         if b is None:
             return NotImplemented
         n = max(len(self._c), len(b._c))
@@ -689,21 +697,21 @@ class Polynomial_nf:
 
     def __sub__(self, b):
         _refuse_inexact(self, b, "-")
-        b = self._coerce(b)
+        b = self._operand(b)
         if b is None:
             return NotImplemented
         return self + (-b)
 
     def __rsub__(self, b):
         _refuse_inexact(self, b, "-", True)
-        b = self._coerce(b)
+        b = self._operand(b)
         if b is None:
             return NotImplemented
         return b + (-self)
 
     def __mul__(self, b):
         _refuse_inexact(self, b, "*")
-        b = self._coerce(b)
+        b = self._operand(b)
         if b is None:
             return NotImplemented
         if not self._c or not b._c:
@@ -780,12 +788,15 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             b = self._ring._base(b)
+        if type(b).__name__ == "Expression":
+            from _sage_poly import _of_expression
+            b = _of_expression(self._ring, b)
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[0]
 
     def __rfloordiv__(self, b):
-        b2 = self._coerce(b)
+        b2 = self._operand(b)
         if b2 is None:
             return NotImplemented
         return b2.quo_rem(self)[0]
@@ -796,14 +807,14 @@ class Polynomial_nf:
         return self.quo_rem(b)[1]
 
     def __rmod__(self, b):
-        b2 = self._coerce(b)
+        b2 = self._operand(b)
         if b2 is None:
             return NotImplemented
         return b2.quo_rem(self)[1]
 
     def __truediv__(self, b):
         _refuse_inexact(self, b, "/")
-        b2 = self._coerce(b)
+        b2 = self._operand(b)
         if b2 is None:
             return NotImplemented
         from _sage_poly import Polynomial
@@ -836,13 +847,13 @@ class Polynomial_nf:
         if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField") and not _is_zero_elt(b):
             return NotImplemented
         import _sage_frac
-        return _sage_frac.FractionFieldElement(self._ring(b), self)
+        return _sage_frac.FractionFieldElement(self._ring(b) if type(b).__name__ != "Expression" else self._coerce(b), self)
 
     def __eq__(self, b):
         if _inexact_number(b):
             return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):
-            b = self._coerce(b)
+            b = self._operand(b)
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:

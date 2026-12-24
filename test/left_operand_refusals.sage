@@ -1,7 +1,6 @@
-# Sagebrush's own refusals for a number on the left (test/left-operand-refusals.test.ts): an inexact
-# number over a polynomial over QQ is in the fraction field of the polynomials over its field, which
-# Sage computes (RR(1.5)/t is 1.50000000000000/t) and sagebrush has not yet, so it says so; a Python
-# float or complex is refused as in Sage, and so is a Python complex over a real numerical matrix.
+# A number on the left (test/left-operand-refusals.test.ts): an inexact number over a polynomial over QQ is in the
+# fraction field of the polynomials over its field, as in Sage; a Python float or complex is refused as in Sage, and
+# so is a Python complex over a real numerical matrix.
 def show(f):
     try:
         print(f())

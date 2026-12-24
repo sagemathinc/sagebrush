@@ -1088,6 +1088,10 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        if type(o).__name__.startswith("NumberFieldElement"):
+            # (the fields decide, not the value: one without an embedding, or a complex one for AA, has no map here)
+            A = AA if type(self) is AlgebraicReal else QQbar
+            return A(o) if A.has_coerce_map_from(o.parent()) else None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -2195,20 +2199,30 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
-    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
-    TypeError without one.
+    """The number field element x as an algebraic number, by its field's embedding: the root sqrt(D) of
+    QuadraticField(D), sqrt(|D|)*I for D < 0, and exp(2*pi*I/n) of CyclotomicField(n).  In a field without
+    one only a rational number has a value.
 
     EXAMPLES::
 
-        sage: K.<a> = QuadraticField(2); AA(a + 1), QQbar(CyclotomicField(4).gen()), a*AA(3)
-        (2.414213562373095?, I, 4.242640687119285?)
+        sage: AA(QuadraticField(2).gen()), QQbar(QuadraticField(-3).gen()/2)
+        (1.414213562373095?, 0.866025403784439?*I)
+        sage: QQbar(CyclotomicField(5).gen()) == QQbar.zeta(5), AA(NumberField(x^2 - 2, 'b')(3))
+        (True, 3)
+        sage: AA(NumberField(x^2 - 2, 'b').gen())
+        Traceback (most recent call last):
+        ...
+        ValueError: need a real or complex embedding to convert a non rational element of a number field into an algebraic number
     """
     import _sage_nf
     K = x.parent()
-    if not _sage_nf._nf_embedded(K):
+    c = [_F(int(a.numerator()), int(a.denominator())) for a in map(_sa().QQ, x.list())] if hasattr(x, "list") else []
+    if not c:
         raise TypeError("Illegal initializer for algebraic number")
-    if x._is_rational():
-        return AlgebraicNumber(None, [x._c[0]], None)
+    if not any(c[1:]):
+        return AlgebraicNumber(None, [c[0]], None)
+    if not _sage_nf._nf_embedded(K):
+        raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     n = _sage_nf._cyclo_order(K)
     if K._n == 2:
         return _from_expr(_sa().SR(x))
