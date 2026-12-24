@@ -47,3 +47,13 @@ sum(factor("a"), complex(0))
 sum(factor("a"), list(-1, k = Inf))
 #-- summary-factor-call-nested-factor
 sum(factor("a"), list(factor("b")))
+#-- difftime-na-rm-with-names
+x <- as.difftime(c(3, 1, 2), units = "hours")
+sum(x, na.rm = c(k = TRUE)); sum(x, na.rm = c(TRUE, FALSE)); max(x, na.rm = c(k = 9)); range(x, na.rm = c(k = 9))
+#-- difftime-na-rm-without-names
+x <- as.difftime(c(3, NA, 2), units = "hours")
+sum(x, na.rm = TRUE); sum(x, na.rm = matrix(TRUE)); max(x, na.rm = structure(TRUE, names = "")); range(x, na.rm = TRUE)
+#-- date-na-rm-with-names
+d <- as.Date(c(3, NA, 2)); max(d, na.rm = c(k = TRUE)); max(d, na.rm = c(k = FALSE)); min(d, na.rm = c(k = 9)); range(d, na.rm = c(k = TRUE))
+#-- ordered-na-rm-with-names
+max(ordered(c("a", NA)), na.rm = c(k = TRUE))

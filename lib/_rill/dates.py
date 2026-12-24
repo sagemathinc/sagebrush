@@ -1244,9 +1244,10 @@ def summary(sess, call, args, which):
         raise _bare("comparison of these types is not implemented")
     na_rm = next((v for name, v in args if name == "na.rm"), RVector("logical", [False]))
     from . import vecops
-    from .summary import _extreme, _sum, truth
-    if truth(na_rm) is None or which == "range" and na_rm.type != "logical":
-        # (R sums a longer na.rm with the values, and names the error of one that is NA by the values' call)
+    from .summary import _extreme, _has_names, _sum, truth
+    if truth(na_rm) is None or _has_names(na_rm) or which == "range" and na_rm.type != "logical":
+        # (R sums a longer na.rm, or one with names, with the values:
+        # difftime-na-rm-with-names; and it names the error of one that is NA by the values' call)
         raise NotSupported("%s() of time differences with this na.rm" % which)
     unit = data[0][1].attrs["units"]
     if any(list(v.attrs["units"].data) != list(unit.data) for _, v in data):

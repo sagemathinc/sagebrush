@@ -8,7 +8,7 @@ import math
 from . import mem
 from .eval import PLAIN, NotSupported, RError, _condition, is_plain
 from .deparse import RunEnd, VectorCall
-from .summary import _is_factor, _na_rm
+from .summary import _has_names, _is_factor, _na_rm
 from .values import NULL, Lang, RList, RVector, sym
 
 
@@ -120,8 +120,9 @@ def summary(sess, call, args, name, vals):
         # own argument, R 4.5.3: range(o[2], finite = o[1]) is o[2] twice; max() counts it as a value)
         raise NotSupported("range() of an ordered factor with an ordered factor as finite = or a like argument")
     given = next((v for n, v in args if n == "na.rm"), None)
-    if given is not None and not (isinstance(given, RVector) and len(given.data) == 1):
-        # (max(o, na.rm = NULL) and na.rm = c(TRUE, FALSE) give a value in R, max(3, na.rm = NULL) an error)
+    if given is not None and not (isinstance(given, RVector) and len(given.data) == 1 and not _has_names(given)):
+        # (max(o, na.rm = NULL) and na.rm = c(TRUE, FALSE) give a value in R, max(3, na.rm = NULL) an error, and
+        # one with names is a value to the method: ordered-na-rm-with-names)
         raise NotSupported("%s() of an ordered factor with this na.rm" % name)
     # (range() reads it as if () reads a condition: range(o, na.rm = "yes") is "argument is not interpretable as
     # logical", max()'s "NA in coercion to boolean", R 4.5.3)

@@ -1574,6 +1574,16 @@
    "class": "not-implemented",
    "reason": "a margin that is no vector (B)",
    "sha256": "9b327ca06539ffa5c3020e233ba8d46ebd7ade8566b86fb83c2188cd1bae6fdd"
+  },
+  "rill-tests/vec/test_85.R#difftime-na-rm-with-names": {
+   "class": "not-implemented",
+   "reason": "a na.rm with names or of another length beside time differences (B)",
+   "sha256": "7c599e0ad0be68b5514a16058d4bae3920e7428d8d5a10902c063f0751425fcf"
+  },
+  "rill-tests/vec/test_85.R#ordered-na-rm-with-names": {
+   "class": "not-implemented",
+   "reason": "a na.rm with names beside an ordered factor (B)",
+   "sha256": "d32d57bcf3714a2e3eb6f4270450ad66d3f2508d1fa9054185ebac918855f002"
   }
  },
  "format": 1
