@@ -1123,7 +1123,13 @@ class FractionFieldElement:
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
-            if type(o).__name__ == "MFraction":
+            if self._num.parent()._takes_symbols():
+                if type(o).__name__ in ("MFraction", "MPolynomial"):
+                    # (over SR there is no gcd to flatten with: compared over Frac(SR[x]), the variables in any order)
+                    o = _sys.modules["_sage_mpoly"]._frac_more()._into_tower(o, self._num.parent(), True)
+                    if o is None:
+                        return False
+            elif type(o).__name__ == "MFraction":
                 return self._flat_fraction() == o
             if type(o).__name__ == "_TowerPolynomial" and self._num.parent() != o.parent():
                 if o.parent()._symbolic:
@@ -1149,7 +1155,7 @@ class FractionFieldElement:
             # (as Sage: hash(F(x)) == hash(x))
             return hash(n)
         if type(n).__name__ == "_TowerPolynomial":
-            if not n.parent()._symbolic:
+            if not n.parent()._takes_symbols():
                 if n.is_constant() and d.is_constant():
                     return hash(n[0] / d[0])
                 # The printed numerator and denominator can retain a unit.

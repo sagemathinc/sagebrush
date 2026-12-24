@@ -340,9 +340,63 @@ def _symbolic_fraction(f, o, op):
     return _into_tower(f, T), T(o) if R._n > 2 else o
 
 
-def _into_tower(f, T):
+def _over_symbol_field(f, o):
+    """(f, o) in the ring T of polynomials in several variables over F = Frac(SR[x]) that one of them has, or in its
+    field; None if both are there already or o is nothing T has, False if they have no common parent.  The x of
+    another ring over SR is F's, its other variables are T's; what isn't over SR is a constant.
+
+    EXAMPLES::
+
+        sage: F = 1/SR['x'].gen(); x, y, z = SR['x,y,z'].gens(); g = y*z + F
+        sage: g*x - x*y*z, g - y*z == F, (y/z + g)*z == y + g*z
+        (x/x, True, True)
+    """
+    import _sage_mpoly as M
+    from _sage_mpoly import MFraction, MPolynomial, _sa
+    if not M._over_symbol_field(f):
+        t = _over_symbol_field(o, f)
+        return t and (t[1], t[0])
+    SR = _sa().SR
+    T = f._ring if isinstance(f, MPolynomial) else f._num._ring
+    F = T._base
+    x = str(F.ring().variable_name())
+
+    def into(g):
+        if M._is_fraction(g):
+            if g.parent() == F:
+                return T(g)
+            n, d = into(g.numerator()), into(g.denominator())
+            return n and d and T.fraction_field()(n, d) if d is not False else False
+        P = g.parent() if callable(getattr(g, "parent", None)) else None
+        if P == T or P == F.ring():
+            return g if P == T else T(F(g))
+        if P is None or P is SR or not hasattr(P, "variable_names"):
+            return None if M._number_parent(g) is None and P is not SR else T(F(SR(g)))
+        if P.characteristic() if P.base_ring() is not SR else not {x, *T._names}.issuperset(map(str, P.variable_names())):
+            return False
+        if P.base_ring() is not SR:
+            return T(F(SR(g))) if P.base_ring() != F else T({tuple(k if n == str(P.variable_name()) else 0 for n in T._names): c
+                                                             for k, c in enumerate(g.list())})
+        r = T.zero()
+        for e, c in g.dict().items():
+            m = dict(zip(map(str, P.variable_names()), e if isinstance(e, tuple) else (e,)))
+            r = r + T({tuple(m.get(n, 0) for n in T._names): F(c) * F.gen() ** m.get(x, 0)})
+        return r
+    try:
+        g = into(o)
+    except (TypeError, NotImplementedError):
+        return False
+    if g is None or g is False or g is o:
+        return None if g is o else g
+    if isinstance(f, MFraction) or isinstance(g, MFraction):
+        K = T.fraction_field()
+        return K(f), K(g)
+    return f, g
+
+
+def _into_tower(f, T, reorder=False):
     """f, a polynomial or a fraction over SR in x and more variables, in the ring T of the others over Frac(SR[x])
-    or in its field of fractions; None if T has other variables.
+    or in its field of fractions; None if T has other variables, or the same in another order unless reorder.
 
     EXAMPLES::
 
@@ -351,14 +405,16 @@ def _into_tower(f, T):
     """
     from _sage_mpoly import MFraction, _sa
     if isinstance(f, MFraction):
-        n, d = _into_tower(f._num, T), _into_tower(f._den, T)
+        n, d = _into_tower(f._num, T, reorder), _into_tower(f._den, T, reorder)
         return None if n is None else T.fraction_field()(n, d)
     R, F = f._ring, T.base_ring()
     X = F.ring()
-    if R._base is not _sa().SR or X.base_ring() is not R._base or R._names != (str(X.variable_name()),) + tuple(map(str, T.variable_names())):
+    names = (str(X.variable_name()),) + tuple(map(str, T.variable_names()))
+    if R._base is not _sa().SR or X.base_ring() is not R._base or (sorted(R._names) != sorted(names) if reorder else R._names != names):
         return None
     r = T.zero()
-    y = [T(F.gen())] + list(T.gens())
+    y = dict(zip(names, [T(F.gen())] + list(T.gens())))
+    y = [y[n] for n in R._names]
     for e, c in f._d.items():
         m = T(F(c))
         for v, k in zip(y, e):

@@ -1666,6 +1666,12 @@ def _fraction_operands(F, o, strict=False):
 _ARITHMETIC = ("+", "-", "*", "/")
 
 
+def _over_symbol_field(f):
+    """Whether f is a polynomial or a fraction in several variables over Frac(SR[x])."""
+    R = f._ring if isinstance(f, MPolynomial) else f._num._ring if isinstance(f, MFraction) else None
+    return R is not None and type(R._base).__name__ == "_FractionField" and R._base.ring().base_ring() is _sa().SR
+
+
 def _symbolic(f, o):
     """(f, o) in the symbolic ring, for a polynomial or a fraction f and an expression o; None where f
     has no image there (characteristic p)."""
@@ -2330,8 +2336,10 @@ class MPolynomial:
             ...
             TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
-        t = None
-        if op in _ARITHMETIC and type(o).__name__ == "Expression":
+        t = _frac_more()._over_symbol_field(self, o) if _over_symbol_field(self) or _over_symbol_field(o) else None
+        if t is not None:
+            pass
+        elif op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
             t = _frac_more()._symbolic_fraction(self, o, op)
@@ -5767,8 +5775,10 @@ class MFraction:
             ...
             TypeError: unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
-        t = None
-        if op in _ARITHMETIC and type(o).__name__ == "Expression":
+        t = _frac_more()._over_symbol_field(self, o) if _over_symbol_field(self) or _over_symbol_field(o) else None
+        if t is not None:
+            pass
+        elif op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
             t = _frac_more()._symbolic_fraction(self, o, op)

@@ -261,6 +261,13 @@ class _TowerPolynomial:
             return other.parent()(self), other
         if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == R:
             return other.parent()(self), other
+        if R._symbolic and isinstance(other, (_multi.MPolynomial, _multi.MFraction)):
+            S = other.parent().ring() if isinstance(other, _multi.MFraction) else other.parent()
+            if S._base is R._base and R._name in S._names:
+                # (the x of SR[x] is that of SR[x, y], not a symbol)
+                i = S._names.index(R._name)
+                f = S({tuple(k if j == i else 0 for j in range(S._n)): c for k, c in enumerate(self._c)})
+                return f if S is other.parent() else S.fraction_field()(f), other
         if isinstance(other, _TowerPolynomial):
             S = other.parent()
             if S == R:
@@ -321,7 +328,7 @@ class _TowerPolynomial:
             for c in self:
                 d = c.denominator()
                 if d != 1:
-                    den = den.lcm(d)
+                    den = den.lcm(d) if hasattr(den, "lcm") else den if den == d else den * d  # (over SR: a common multiple)
         return (self if den == 1 else self * den), den
 
     def _flat_value(self):
@@ -333,13 +340,15 @@ class _TowerPolynomial:
         R = self._ring
         if self.is_constant():
             return hash(self[0])
-        if not R._symbolic and R._name not in R._inner.variable_names():
+        if not R._takes_symbols() and R._name not in R._inner.variable_names():
             return hash(self._flat_value())
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
 
     def __eq__(self, other):
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
+                if self._ring._takes_symbols():
+                    return self._ring.fraction_field()(self) == other
                 return self._flat_value() == other
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
