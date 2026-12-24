@@ -355,6 +355,9 @@ try {
   await settle(`!${closeX}`);
   await sleep(300);
   ok("LF-close-twice", (await ev(`window.__testLoc.creates`)) === 1 && (await ev(`window.__testLoc.files.get("/notes (copy).txt")?.t`)) === mineWaiting + " newest", "Close clicked twice in a conflict: one copy, with the newest text", await ev(`({ n: window.__testLoc.creates, files: [...window.__testLoc.files.keys()] })`));
+  const toastNow = () => ev(`document.querySelector("#toast:not([hidden])")?.textContent ?? ""`);
+  ok("LF-close-copy-said", (await toastNow()).startsWith("/notes.txt: your last changes weren't saved there; they're kept as /notes (copy).txt."), "…and said, with the copy's name", await toastNow());
+  await ev(`(document.querySelector("#toast")?.setAttribute("hidden", ""), true)`);
   // (Save as new double-clicked, the name taken again meanwhile: the question that comes up under the pointer isn't answered
   //  by the second click; a click after a moment is)
   await register("one");
@@ -388,6 +391,7 @@ try {
   await settle(`!!${TA}`);
   await tap(closeX);
   await settle(`!${closeX}`);
+  ok("LF-close-saved-quiet", !/kept as/.test(await toastNow()), "a file with nothing unsaved closed: no copy, nothing said", await toastNow());
   ok("LF-crlf-untouched", (await ev(`${NOTES}.v`)) === 1 && (await ev(`${NOTES}.t`)) === "# Notes\r\n\r\ntwo\r\n", "a CRLF file, Edit, closed with nothing typed: not written", await ev(`({ v: ${NOTES}.v, t: ${NOTES}.t })`));
   ok("LF-no-leak", (await ev(watchers)) === idle, "its tab closed: not listening on the registry any more", { idle, now: await ev(watchers) });
   // (item 14: a tab drawn while its place isn't connected (the page reloaded before the place is back), closed: gone, and

@@ -324,6 +324,7 @@ export function mountPlaceNotebook(o: {
         lock();
         return { ok: false, why: `Your last changes to ${o.path} couldn't be saved or kept as a copy (${kept.why}).` };
       }
+      if (doc.keptSay) o.toast(doc.keptSay, 8000);
       await dispose();
       return { ok: true };
     },

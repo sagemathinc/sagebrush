@@ -597,6 +597,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     clearTimeout(timer);
     // (what was typed is the doc's already, input by input: the editor's text isn't taken for an edit of its own)
     const kept = await doc.close();
+    if (!kept && doc.keptSay) toast(doc.keptSay, 8000);
     if (!kept) { if (!gone) { writeKept(key, null); letGo(); } }
     else {
       notKept = true;

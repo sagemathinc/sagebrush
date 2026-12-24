@@ -196,6 +196,7 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   await L.theirs("/k.md", "theirs");
   await until(() => d.state().kind === "conflict");
   const kept = await d.close();
+  ok(/^\/k\.md: your last changes weren't saved there; they're kept as \/k \(copy\)\.md\.$/.test(d.keptSay ?? ""), "…said, with the copy's name", d.keptSay);
   ok(kept === null && L.now("/k.md (copy)") === null ? L.now("/k (copy).md") === "mine" : false, "Close in a conflict: the person's text kept as name (copy).ext", { kept, creates: L.creates });
   ok(L.now("/k.md") === "theirs", "…theirs untouched");
 }
