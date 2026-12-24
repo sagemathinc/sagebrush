@@ -1,0 +1,76 @@
+// What an open model's provider says, in the person's words: a key's credit limit, an account out of credits, no
+// provider under the data policy asked, a free model rate-limited, and any other failure with its provider, its own
+// message, the tries and a hint. Also OpenRouter's privacy routing, its key endpoint, and the scrubbing of keys out of
+// anything a model or a page is shown. No DOM, no browser API: fetch only.
+
+export const OPENROUTER = "https://openrouter.ai/api/v1";
+
+export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
+export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+export const NO_PROVIDER = "No provider for this model promises not to store your prompts. Allow it in this model's settings, or pick another";
+/** A ":free" model rate-limited past what a short wait gets through (Retry-After honoured, FREE_WAIT_MAX in all). */
+export const FREE_WAIT_MAX = 20_000;
+export const FREE_LIMITED = (name: string) => `The free version of ${name} is rate-limited right now: try again in a minute, or use its paid version.`;
+/** OpenRouter's ":batch" catalogue entries answer only its Batch API (chat/completions gives 404): never a chat's model. */
+export const BATCH_ONLY = "This model id is for OpenRouter's Batch API only and can't be used in a chat: pick it without \":batch\"";
+export const isBatchId = (model: string) => /:batch$/i.test(model.trim());
+
+/** An error said in the chat's own words, with a code its callers tell apart. */
+export class WordsError extends Error {
+  constructor(readonly code: "credit_limit" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
+}
+
+/** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
+ *  (SB_OPENMODEL_RETRY_MS). */
+export const retryMs = () => Number(process.env.SB_OPENMODEL_RETRY_MS) || 1000;
+/** How many times a passing failure (5xx, 429, an overloaded provider) is tried again. */
+export const MAX_RETRIES = 4;
+
+/** A provider's failure in words (OpenRouter's error JSON: code, message, metadata.provider_name, metadata.raw),
+ *  with how many tries over how long, and a hint by its code. */
+export function providerFailure(who: string, status: number, body: any, tries: number, ms: number): string {
+  const e = body?.error ?? {}, md = e.metadata ?? {};
+  const prov = typeof md.provider_name === "string" ? md.provider_name.slice(0, 60) : "";
+  const raw0 = md.raw ?? (Array.isArray(md.reasons) ? `flagged: ${md.reasons.join(", ")}` : "");
+  let raw = "";
+  try { raw = (typeof raw0 === "string" ? raw0 : JSON.stringify(raw0) ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); } catch {}
+  const msg = String(e.message ?? body?.message ?? "").replace(/\s+/g, " ").trim();
+  const what = raw || msg || `HTTP ${status}`;
+  const code = Number(e.code) || status;
+  const hint = code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " The provider is rate-limiting: wait a minute, or pick another model." : code >= 500 || /overloaded|provider returned error/i.test(`${msg} ${raw}`) ? " The provider is overloaded: try again, or try another model." : "";
+  return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what.length > 300 ? what.slice(0, 299) + "…" : what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
+}
+
+/** OpenRouter's provider routing for privacy: providers that don't collect prompts only (data_collection "deny"),
+ *  unless the person allowed it; zero-data-retention endpoints only (zdr), if asked. */
+export type Privacy = { allowCollection?: boolean; zdr?: boolean };
+export const providerOf = (p: Privacy) => ({ data_collection: p.allowCollection ? "allow" : "deny", ...(p.zdr ? { zdr: true } : {}) });
+
+/** OpenRouter's key endpoint (GET {base}/key with the key): its credit limit, what's left, its expiry. Not a secret. */
+export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; expires: string | null; at: number };
+export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
+  if (!key) return null;
+  const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  if (!r?.ok) return null;
+  const d = (await r.json().catch(() => null))?.data;
+  if (!d || typeof d !== "object") return null;
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  return { limit: num(d.limit), remaining: num(d.limit_remaining), usage: num(d.usage), expires: typeof d.expires_at === "string" ? d.expires_at.slice(0, 40) : null, at: Date.now() };
+}
+
+/** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's): never shown to a model or a page. */
+export const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/g;
+/** `s` with every given key, and anything shaped like a key, replaced by "[key]". */
+export function scrub(s: string, keys: Iterable<string>): string {
+  for (const k of keys) if (k && k.length >= 8) s = s.split(k).join("[key]");
+  return s.replace(KEYLIKE, "[key]");
+}
+
+/** Anything thrown, as one short line. */
+export function errText(e: unknown): string {
+  let m: unknown;
+  try { m = (e as any)?.message; } catch {}
+  let s: string;
+  try { s = String(m ?? e); } catch { s = "an error that can't be shown"; }
+  return s.split(/\r\n|\n|\r/)[0].slice(0, 500);
+}

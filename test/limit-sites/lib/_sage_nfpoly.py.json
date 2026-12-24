@@ -1,4 +1,9 @@
 {
+ "lib/_sage_nfpoly.py :: PolynomialRing_nf_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, NameError, SyntaxError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet or whether an element is in one is answered 'no'; refuses nothing"
+ },
  "lib/_sage_nfpoly.py :: Polynomial_nf._coerce_strict :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._ring, _parent_of(b))) #0": {
   "class": "none",
   "owner": "number fields",

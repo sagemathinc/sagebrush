@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=33 runner=bun chrome
+// ci: web-runner-sync.1 order=32 runner=bun chrome
 // Delegate briefs on the Agents page (PLAN-delegate-brief r2, the page's half), in headless Chromium: the built page
 // (SAGEBRUSH_AGENTS=1), served by web/serve.py, paired with the stand-in Delegate host (test-delegate-host.mjs). What it
 // shows: an agent that doesn't list chat.brief gets the sheet as before (nothing asked); one that does, in a chat where
@@ -31,7 +31,7 @@ try {
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
     await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
-    await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+    await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Delegate tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
     await P.until(`!!document.querySelector('#delegate-switch')?.offsetParent`);
     await hostUntil(() => !!H.grant);

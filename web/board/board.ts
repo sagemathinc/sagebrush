@@ -12,8 +12,10 @@
 
 import { InkCapture, inkHit, inkOutline, inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
-import { LANGUAGE_NAMES as LANG_NAMES, ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, type AskAnswer, type DocAsk } from "./doc";
+import { LANGUAGE_NAMES as LANG_NAMES, ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, decideLabel, type AskAnswer, type DocAsk } from "./doc";
 import { answerProblem, scaleRange, ASK_LIMITS } from "./ask";
+import { answerField, severalLines, typesetAnswer } from "./shown";
+import { explainRefused } from "./refused";
 import { INK, readPalette, type Palette } from "./palette";
 
 /** A page's backdrop (doc.ts BoardPage's slide and background). */
@@ -207,6 +209,9 @@ export class Board {
   typeset: ((el: HTMLElement) => void) | null = null;
   /** code items' output and running (none: their code only): setCode() */
   code: CodeHost | null = null;
+  /** the item being written in place shows something new beside its fields: its language, its interpreter
+   * (`engine`: its interpreter; inplace.ts) */
+  onEditedShown: ((engine: boolean) => void) | null = null;
   /** a code item's { } (show or hide its code) was clicked */
   onToggleCode: ((id: string) => void) | null = null;
   /** a question answered with its controls: its answer, or its note (the
@@ -340,6 +345,7 @@ export class Board {
       else if (el && it.id === this.editingId) {
         el.style.cssText = placement(it) + `height:auto;min-height:${+it.h}px;`;
         this.cache.set(it.id, el);
+        this.refreshEdited();
       } else if (el && el.dataset.key === this.epoch + this.keyOf(it)) {
         el.style.cssText = placement(it);
         this.cache.set(it.id, el);
@@ -591,6 +597,7 @@ export class Board {
       el.classList.toggle("found", it.id === this.foundId);
       el.classList.toggle("reveal", it.id === this.revealed);
       if (el.dataset.untypeset) { delete el.dataset.untypeset; this.typesetSoon(el); }
+      explainRefused(el);
       frag.append(el);
       this.mounted.set(it.id, el);
       this.stats.mounts++;
@@ -607,26 +614,62 @@ export class Board {
     return el;
   }
 
-  /** Run code items with this engine (their elements are built again). */
+  /** Run code items with this engine (their elements are built again; not the one being written in place: its fields,
+   * and the focus in them, would go from under the person typing. What it shows beside them is brought up to date, and
+   * it is built again when they leave it). */
   setCode(host: CodeHost | null) {
     this.code = host;
-    for (const [id, el] of this.cache) if (el.dataset.code) { el.remove(); this.cache.delete(id); this.mounted.delete(id); }
+    for (const [id, el] of this.cache) if (el.dataset.code && el !== this.editingEl) { el.remove(); this.cache.delete(id); this.mounted.delete(id); }
+    this.refreshEdited(true);
     this.mountedFor = null;
     this.request();
   }
 
   /** Show code items' states again, and their outputs (their elements, mounted or not). */
   codeStates() {
-    for (const el of this.cache.values()) {
-      const id = el.dataset.code;
-      if (!id) continue;
-      showState(el, this.code?.state(id) ?? "");
-      // (an element built before the engine had its cell: the output now)
-      const out = this.code?.output(id, false);
-      // (after its code; or, the code hidden, after what comes before it)
-      // (being edited: after its code's field)
-      if (out && !el.contains(out)) (el.querySelector(".board-code-src, .be-codepart") ?? el.querySelector(".board-text") ?? el.querySelector(".board-code-head"))?.after(outBox(out));
+    for (const el of this.cache.values()) this.showCode(el);
+  }
+  // a code item's state, and the output its engine has for it now: that one only, or none (one of an interpreter it no
+  // longer runs in goes)
+  private showCode(el: HTMLElement) {
+    const id = el.dataset.code;
+    if (!id) return;
+    showState(el, this.code?.state(id) ?? "");
+    const out = this.code?.output(id, false), box = el.querySelector<HTMLElement>(":scope > .board-code-out");
+    if (!out) box?.remove();
+    // (after its code; or, the code hidden, after what comes before it)
+    // (being edited: after its code's field)
+    else if (!box) (el.querySelector(".board-code-src, .be-codepart") ?? el.querySelector(".board-text") ?? el.querySelector(".board-code-head"))?.after(outBox(out));
+    // (why a language isn't run is a new element each time it is asked for: the same words stay)
+    else if (!box.contains(out) && !(out.className === "board-code-refused" && box.firstElementChild?.className === out.className && box.textContent === out.textContent)) box.replaceChildren(out);
+  }
+  // The item being written: its fields are kept, so what it shows beside them is brought up to date here, not by
+  // building it again: its place, its language's badge, its Run button once there is an engine (a note given code while
+  // it is written has no head yet), its state and output.
+  private refreshEdited(engine = false) {
+    const el = this.editingEl, it = this.editingId ? this.byId.get(this.editingId) : undefined;
+    const head = el?.querySelector<HTMLElement>(":scope > .board-code-head");
+    if (!el || !it) return;
+    if (head) {
+      const n = head.querySelector(":scope > .board-code-n"), badge = head.querySelector(":scope > .board-lang");
+      if (n) n.textContent = it.order ? String(it.order) : "";
+      if (badge?.textContent !== (it.lang && (LANG_NAMES[it.lang] ?? it.lang))) {
+        badge?.remove();
+        if (it.lang) head.insertBefore(langBadge(it.lang), head.querySelector(":scope > .be-title, :scope > .board-code-toggle"));
+      }
+      if (this.code && !head.querySelector(":scope > .board-code-run")) n?.after(this.runButton(it.id));
     }
+    this.showCode(el);
+    this.onEditedShown?.(engine);
+  }
+  private runButton(id: string): HTMLElement {
+    const run = document.createElement("button");
+    run.className = "board-code-run";
+    run.textContent = "▶";
+    run.title = "Run (and what depends on it)";
+    run.setAttribute("aria-label", "Run");
+    run.onclick = (e) => { e.stopPropagation(); this.code?.run(id); };
+    return run;
   }
 
   // math waiting to be typeset, a few milliseconds of it per frame (a fast
@@ -700,8 +743,6 @@ export class Board {
       this.onChoose?.(id);
       this.onAskResize?.(id, true, true);
     };
-    // (an option with no `about`: its name as words, a sentence's capital first)
-    const label = (o: { name: string; about?: string }) => o.about ?? o.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
     const stop = (el: HTMLElement) => { for (const t of ["pointerdown", "mousedown", "dblclick", "click", "keydown"]) el.addEventListener(t, (e) => e.stopPropagation()); return el; };
     const md = (src: string) => { const d = document.createElement("div"); d.className = "board-text board-ask-message"; if (this.markdown) d.innerHTML = this.markdown(src); else d.textContent = src; glueMath(d); box.append(d); return d; };
     const esc = (s: string) => s.trim().replace(/[\\`*_[\]<>#!|~$]/g, "\\$&");
@@ -741,7 +782,7 @@ export class Board {
     const chosen = fb?.chosen !== undefined ? (fb.chosen === "" ? null : opts.find((o) => o.name === fb.chosen)) : undefined;
     // (chosen: said, with its next step; a way to choose again)
     if (chosen !== undefined) {
-      md(chosen ? `**You chose:** ${label(chosen)}` : "**Something else:** your own words stand. Submit them, and they reach whoever made the board.");
+      md(chosen ? `**You chose:** ${decideLabel(chosen)}` : "**Something else:** your own words stand. Submit them, and they reach whoever made the board.");
       const row = document.createElement("div");
       row.className = "board-ask-foot";
       if (chosen?.next) row.append(choice("→ " + (this.linkLabel?.("#" + chosen.next) ?? "Go to the next step"), chosen.name, chosen.next, "board-ref"));
@@ -753,7 +794,7 @@ export class Board {
     }
     const proposed = typeof fb?.option === "string" ? opts.find((o) => o.name === fb.option) : undefined;
     if (proposed && !fb?.list) {
-      md(`**Your words suggest:** ${label(proposed)}\n\nIs that what you meant?`);
+      md(`**Your words suggest:** ${decideLabel(proposed)}\n\nIs that what you meant?`);
       const row = document.createElement("div");
       row.className = "board-ask-yesno";
       const no = Object.assign(document.createElement("button"), { type: "button", className: "board-ask-no", textContent: "No" });
@@ -773,7 +814,7 @@ export class Board {
     list.className = "board-ask-choices";
     list.setAttribute("role", "group");
     list.setAttribute("aria-label", "Which is closest to what you mean?");
-    for (const o of opts) list.append(choice(label(o), o.name, o.next, "board-ask-choice", true));
+    for (const o of opts) list.append(choice(decideLabel(o), o.name, o.next, "board-ask-choice", true));
     const mine = Object.assign(document.createElement("button"), { type: "button", className: "board-ask-choice board-ask-own", textContent: "Something else: in my own words" });
     mine.onclick = () => { own(); answer({ chosen: "", list: false }); };
     list.append(mine);
@@ -883,7 +924,7 @@ export class Board {
       let soon = 0;
       const show = () => {
         if (f.value.length > ASK_LIMITS.text) { pv.hidden = false; pv.textContent = `Longer than ${ASK_LIMITS.text} characters: not kept`; grow(); return; }
-        pv.hidden = !/\$[^$]+\$/.test(f.value);
+        pv.hidden = !typesetAnswer(f.value);
         if (pv.hidden) return;
         mdInto(pv, f.value);
         if (pv.isConnected) { this.typeset?.(pv); grow(); }
@@ -938,10 +979,10 @@ export class Board {
       }
       box.append(quiet(list));
     } else if (a.input === "text") {
-      const t = a.lines && a.lines > 1 ? document.createElement("textarea") : document.createElement("input");
+      const t = severalLines(a) ? document.createElement("textarea") : document.createElement("input");
       if (t instanceof HTMLTextAreaElement) t.rows = Math.min(a.lines ?? 1, 50);
       t.className = "board-ask-text";
-      t.value = typeof ans === "string" ? ans : "";
+      t.value = answerField(a);
       t.disabled = !can;
       t.placeholder = "Your answer";
       t.onchange = () => { if (within(t.value)) set({ answer: t.value === "" ? null : t.value }); };
@@ -1052,24 +1093,10 @@ export class Board {
       n.textContent = it.order ? String(it.order) : "";
       n.title = "Its place in the board's reading order (top to bottom, then left to right; a group's items together)";
       head.append(n);
-      if (this.code && it.id) {
-        const id = it.id, run = document.createElement("button");
-        run.className = "board-code-run";
-        run.textContent = "▶";
-        run.title = "Run (and what depends on it)";
-        run.setAttribute("aria-label", "Run");
-        run.onclick = (e) => { e.stopPropagation(); this.code?.run(id); };
-        head.append(run);
-      }
+      if (this.code && it.id) head.append(this.runButton(it.id));
       if (it.title) head.append(titleEl(it.title));
       // (a language not the board's: said, so that a reader isn't misled, item 16)
-      if (it.lang) {
-        const b = document.createElement("span"), name = LANG_NAMES[it.lang] ?? it.lang;
-        b.className = "board-lang";
-        b.textContent = name;
-        b.title = `This item's code is ${name}, not the board's language; it shares no names with the board's other languages`;
-        head.append(b);
-      }
+      if (it.lang) head.append(langBadge(it.lang));
       if (this.onToggleCode && it.id) {
         const id = it.id, t = document.createElement("button");
         t.className = "board-code-toggle" + (it.hideCode ? " off" : "");
@@ -1152,6 +1179,8 @@ export class Board {
       if (now) this.typeset(el);
       else this.typesetSoon(el);
     }
+    // (in a downloaded file: a picture known not to load there is its line from the start, and measured so)
+    explainRefused(el);
     return el;
   }
 
@@ -2008,6 +2037,14 @@ const editingAt = (e: Event) => !!(e.target as Element | null)?.closest?.(".boar
 // a link elsewhere, as a note's reference, is not one: its double-click edits, CORR-6CE-1)
 const FORM_CONTROLS = "button, input, select, textarea, .board-ask summary, .board-ask label, .board-ask-opts a, .board-ask-words a";
 const atControl = (e: Event) => !!(e.target as Element | null)?.closest?.(FORM_CONTROLS);
+// A code item's language, when it is not the board's.
+function langBadge(lang: string) {
+  const b = document.createElement("span"), name = LANG_NAMES[lang] ?? lang;
+  b.className = "board-lang";
+  b.textContent = name;
+  b.title = `This item's code is ${name}, not the board's language; it shares no names with the board's other languages`;
+  return b;
+}
 // A code item's output, in the box that gives it the notebook's styles.
 function outBox(out: HTMLElement) {
   const box = document.createElement("div");

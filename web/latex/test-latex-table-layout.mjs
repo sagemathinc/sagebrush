@@ -28,13 +28,13 @@ const MEASURE = `<pre id="sb-out"></pre><script>
 const out = { tables: [...document.querySelectorAll("table")].map((t) => [...t.rows].map((r) => [...r.cells].map((c) => {
   const g = document.createRange(); g.selectNodeContents(c); const b = g.getBoundingClientRect(), cb = c.getBoundingClientRect();
   return { l: b.left, r: b.right, cl: cb.left, cr: cb.right };
-}))), sizes: {} };
+}))), sizes: {}, tw: [...document.querySelectorAll("table")].map((t) => t.getBoundingClientRect().width), rules: [...document.querySelectorAll(".rule")].map((r) => r.getBoundingClientRect().width) };
 for (const w of ["Before", "After", "Outside"]) { const it = document.createTreeWalker(document.body, 4); for (let n; (n = it.nextNode());) if (n.data.includes(w)) { out.sizes[w] = parseFloat(getComputedStyle(n.parentElement).fontSize); break; } }
 document.getElementById("sb-out").textContent = JSON.stringify(out);
 </script>`;
 function layout(body) {
   const tex = join(dir, "t.tex"), html = join(dir, "t.html");
-  writeFileSync(tex, "\\documentclass{article}\n\\usepackage{tabularx}\n\\begin{document}\n" + body + "\n\\end{document}\n");
+  writeFileSync(tex, "\\documentclass{article}\n\\usepackage{tabularx,calc}\n\\newlength{\\tw}\n\\begin{document}\n" + body + "\n\\end{document}\n");
   execFileSync(process.execPath, [CLI, "latex", "render", tex, "-o", html], { stdio: "ignore" });
   // (the CLI's page forbids scripts: the measuring one is let in here, for this test only)
   writeFileSync(html, readFileSync(html, "utf8").replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, "").replace("</body>", MEASURE + "</body>"));
@@ -78,6 +78,35 @@ const gaps = (row) => row.slice(1).map((c, k) => c.l - row[k].r);
 {
   const m = layout("{\\large \\mbox{Before \\normalsize After} Outside}");
   check(m.sizes.Before > m.sizes.After && Math.abs(m.sizes.Before - m.sizes.Outside) < 0.01 && Math.abs(m.sizes.Before / m.sizes.After - 1.2) < 0.01, "\\normalsize inside a \\large \\mbox: 1/1.2 of the words around", m.sizes);
+}
+// ---- saved widths, \setlength{\tw}{.4\linewidth}, as pdflatex has them: the rules drawn with them and the tables' widths in
+//      shares of the line and em (a cell's padding .5em on each side), all in one page, the first rule the whole line
+{
+  const U = "\\rule{\\tw}{1pt}", W = "\\rule{\\linewidth}{1pt}", set = (v) => "\\setlength{\\tw}{" + v + "}";
+  const tab = (spec, b) => "\\begin{tabular}{" + spec + "}" + b + "\\end{tabular}", tabx = (w, spec, b) => "\\begin{tabularx}{" + w + "}{" + spec + "}" + b + "\\end{tabularx}";
+  // [name, source, the rules', the tables' widths: [share, em] or [share, em, px]]
+  const CASES = [
+    ["minipage-less-10pt", set("\\dimexpr\\linewidth-10pt\\relax") + "\\begin{minipage}{\\tw}" + U + "\\end{minipage}", [[1, 0, -40 / 3]], []],
+    ["p-no-padding", set(".4\\textwidth") + tab("@{}p{\\tw}@{}", U), [[0.4, 0]], [[0.4, 0]]],
+    ["p-padded", set(".4\\textwidth") + tab("p{\\tw}", U), [[0.4, 0]], [[0.4, 1]]],
+    ["two-p", set(".2\\linewidth") + tab("p{\\tw}p{2\\tw}", U + "&\\rule{2\\tw}{1pt}"), [[0.2, 0], [0.4, 0]], [[0.6, 2]]],
+    ["p-spanned", set(".3\\linewidth") + tab("p{\\tw}p{\\tw}", "\\multicolumn{2}{p{.5\\linewidth}}{a}\\\\" + U + "&B"), [[0.3, 0]], [[0.6, 2]]],
+    ["p-in-a-minipage", set(".5\\linewidth") + "\\begin{minipage}{\\tw}" + set(".4\\linewidth") + tab("p{\\tw}", U) + "\\end{minipage}", [[0.2, 0]], [[0.2, 1]]],
+    ["p-less-100pt", set("\\linewidth-100pt") + tab("p{\\tw}", U), [[1, 0, -400 / 3]], [[1, 1, -400 / 3]]],
+    ["two-p-less-40pt", set(".5\\linewidth-40pt") + tab("p{\\tw}p{\\tw}", U + "&" + W), [[0.5, 0, -160 / 3], [0.5, 0, -160 / 3]], [[1, 2, -320 / 3]]],
+    ["four-p-over-the-line", set(".25\\linewidth") + tab("*{4}{p{\\tw}}", [U, U, U, W].join("&")), [[0.25, 0], [0.25, 0], [0.25, 0], [0.25, 0]], [[1, 4]]],
+    ["X-X", set(".25\\linewidth") + tabx("\\linewidth", "XX", U + "&B"), [[0.25, 0]], [[1, 0]]],
+    ["X-X-half", set(".5\\linewidth") + tabx("\\tw", "XX", "\\rule{.25\\tw}{1pt}&" + W), [[0.125, 0], [0.25, -1]], [[0.5, 0]]],
+    ["p-X-X", set(".2\\linewidth") + tabx("\\linewidth", "p{\\tw}XX", U + "&" + U + "&B"), [[0.2, 0], [0.2, 0]], [[1, 0]]],
+    ["p60-X", set(".25\\linewidth") + tabx("\\linewidth", "p{60pt}X", "a&" + U + W), [[0.25, 0], [1, -2, -80]], [[1, 0]]],
+  ];
+  const m = layout("\\rule{\\linewidth}{1pt}\\rule{10em}{1pt}\n\n" + CASES.map((c) => "\\noindent" + c[1] + "\n\n").join("")), [L, em10] = m.rules;
+  const near = (got, want) => got.length === want.length && want.every(([s, e, px = 0], k) => Math.abs(got[k] - (s * L + e * em10 / 10 + px)) < 1);
+  let r = 2, t = 0;
+  for (const [name, , rules, tables] of CASES) {
+    const gr = m.rules.slice(r, r += rules.length), gt = m.tw.slice(t, t += tables.length);
+    check(near(gr, rules) && near(gt, tables), "saved width, " + name, { L, em10, gr, gt });
+  }
 }
 
 rmSync(dir, { recursive: true, force: true });

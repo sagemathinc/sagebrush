@@ -315,9 +315,50 @@ window.run = async () => {
   late.blankOpen = await leftDuringRunAll(w, journal, "blankOpen");
   for (const action of ["blankRestore", "blankNumber", "blankCRLF", "blankHere", "blankHereLeft", ...pendingEdits])
     late[action + "Journal"] = await leftDuringRunAll(w, journal, action);
+  late.resent = await resentBehindLate(journal);
   return out;
 };
 window.ready = true;
+
+// A result that comes once its notebook was left, whose last save had failed: the result's save opens the store again,
+// and saved() sends the failed one behind it. Both end, both are stored, and the store lets go of its lock.
+async function resentBehindLate(make) {
+  const root = document.body.appendChild(document.createElement("div")), started = Promise.withResolvers();
+  const k = { on() {}, execute(code, opts, sink) { if (!opts.cell) return sink.done(0, {}); sink.start(); started.resolve(sink); } };
+  const nb = createNotebook(root, { kernel: k, reactive: false });
+  const a = make(crypto.randomUUID(), { name: "A", mode: "r", cells: [{ id: "a", code: "1" }, { id: "b", code: "2" }] });
+  const b = make(crypto.randomUUID(), { name: "B", mode: "python", cells: [{ id: "a", code: "0" }] });
+  const out = {}, opened = Promise.withResolvers(), go = Promise.withResolvers(), save = a.save, load = a.load;
+  nb.onDetachedConflict(async (doc) => { out.copy = doc.cells.map((c) => c.code); });
+  await nb.attach(a);
+  await nb.saved();
+  void nb.run(nb.cells()[0]);
+  const sink = await started.promise;
+  a.save = async () => "not saved: the test's refusal";
+  nb.setInput(nb.cells()[1], "3");
+  nb.detach();
+  nb.setKernel({ on() {} }, { stale: false });
+  await nb.attach(b);
+  await a.release();
+  a.save = save;
+  a.load = async function (...args) { const doc = await load.apply(this, args); opened.resolve(true); await go.promise; return doc; };
+  sink.out("[1] 1\n");
+  sink.done(1, {});
+  out.opened = await Promise.race([opened.promise, sleep(5000)]);
+  const saved = nb.saved().then(() => "saved", (e) => String(e?.message ?? e));
+  await sleep(50);
+  go.resolve();
+  out.end = await Promise.race([saved, sleep(5000).then(() => "waits")]);
+  for (let i = 0; i < 100 && a.writer; i++) await sleep(20);
+  out.letGo = a.released && !a.writer;
+  const record = await a.loadRecord();
+  out.record = record.cells.map((c) => c.code);
+  out.output = record.cells[0].outputs;
+  nb.destroy();
+  await b.release();
+  root.remove();
+  return out;
+}
 
 // Hold the first R completion. Use the real notebook, workspace, locks and save queue, including the
 // fresh store whose first load returns a document without the revision written to IndexedDB.
@@ -423,9 +464,12 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     } finally { W.LOCK_WAIT.ms = ms; }
     await leave();
   } else if (action === "refused") {
-    // Hold the first acknowledgement until the writer has been released with the second edit queued.
+    // Hold the first acknowledgement until the notebook is left with the second edit queued (its release waits for
+    // that one, test-open-typing.mjs), and have the store refuse the second.
+    let asked = 0;
     const saved = Promise.withResolvers(), gate = Promise.withResolvers(), save = a.save.bind(a);
     a.save = async (...args) => {
+      if (++asked === 2) return a.T.NOT_WRITER;
       const result = await save(...args);
       saved.resolve();
       await gate.promise;
@@ -435,8 +479,9 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     nb.flush();
     await saved.promise;
     nb.setInput(nb.cells()[2], "44");
-    await leave();
+    const left = leave();
     gate.resolve();
+    await left;
     while (!nb.saveFailure(key)) await sleep(1);
   } else if (action !== "blankStay" && action !== "blankHere") await leave();
   const changeBlank = async () => {
@@ -522,7 +567,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     out.superseded = (await pending) === true;
     out.writer = again.writer;
     if (retryAfterOpen) {
-      // Let autosave commit the reopened notebook without retrying the old edit via saved().
+      // Let autosave commit the reopened notebook, the failed edit with it, without a retry via saved().
       nb.setInput(nb.cells()[1], "46");
       await new Promise((resolve) => {
         const done = nb.on("saved", () => { done(); resolve(); });
@@ -631,7 +676,8 @@ async function lateCell(w, store, action) {
   const id = crypto.randomUUID(), make = (doc) => store(id, doc), other = action.startsWith("other");
   const a = make({ name: "A", mode, cells: [{ id: "a", code: fresh ? "" : code }, ...(other ? [{ id: "b", code: "" }] : [])] });
   const started = Promise.withResolvers();
-  const k = { on() {}, execute(text, opts, sink) {
+  const restarts = [];
+  const k = { on(what, f) { if (what === "restart") restarts.push(f); }, execute(text, opts, sink) {
     if (!opts.cell) return sink.done(0, {});
     sink.start();
     started.resolve({ text, mode: opts.mode, sink });
@@ -693,6 +739,19 @@ async function lateCell(w, store, action) {
   await pending;
   await nb.saved();
   const live = nb.snapshot().cells[0], look = other && { state: nb.graph()[0].state, stale: nb.cells()[0].el.classList.contains("stale"), label: nb.cells()[0].time.textContent, prompt: nb.cells()[0].n.textContent };
+  // (the interpreter that ran it restarted: what is on the page stays there, or, the cell deleted, comes back with it)
+  if (other) {
+    const deleted = action.startsWith("otherLive"), before = nb.cells().length;
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    if (deleted) {
+      nb.cells()[0].el.querySelector("textarea").focus();
+      press("Escape"); press("d"); press("d");
+      look.deleted = nb.cells().length === before - 1;
+    }
+    for (const f of restarts) f();
+    if (deleted) press("z");
+    look.kept = nb.cells()[0].out.textContent;
+  }
   if (other) { nb.setInput(nb.cells()[1], "7"); nb.flush(); await nb.saved(); }
   const stored = await a.loadRecord(), exported = JSON.parse(IP.toIpynb(stored)).cells[0];
   if (!pending) await reopen();

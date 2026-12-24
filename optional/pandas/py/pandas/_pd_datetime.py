@@ -74,10 +74,11 @@ class NaTType(object):
     __str__ = __repr__
 
     def __eq__(self, other):
-        return False
+        return _other_equal(other)
 
     def __ne__(self, other):
-        return True
+        r = _other_equal(other)
+        return r if r is NotImplemented else r == False
 
     # (NaT's arithmetic and ordering as pandas 3.1's: NaT, or nan for a ratio of durations, with what it is
     # defined for; NotImplemented otherwise, so that Python raises its own TypeError)
@@ -133,6 +134,19 @@ class NaTType(object):
 
 
 NaT = NaTType()
+
+
+def _other_equal(other):
+    """time == other for a value that isn't a time: False; NotImplemented for a Series, an index or a frame, which
+    compare each of their values; an array of False for an array of numbers (an object one compares each value)."""
+    if other is None or isinstance(other, (str, int, float, date, np.generic)):
+        return False
+    if isinstance(other, np.ndarray):
+        return NotImplemented if other.dtype == object else np.zeros(other.shape, dtype=bool)
+    from ._pd_frame import DataFrame
+    from ._pd_index import Index
+    from ._pd_series import Series
+    return NotImplemented if isinstance(other, (Series, Index, DataFrame)) else False
 
 
 def _is_int(v):
@@ -251,10 +265,13 @@ class Timestamp(object):
 
     def __eq__(self, other):
         o = self._pd_other(other)
-        return o is not None and self._pd_dt == o
+        if o is None:
+            return _other_equal(other)
+        return self._pd_dt == o
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else r == False
 
     def __lt__(self, other):
         o = self._pd_other(other)
@@ -399,6 +416,84 @@ def _unparsed(s):
                                             or any(w.lower() not in _MONTH_WORDS and w.lower() not in _SKIPPED for w in words))):
         return DateParseError("Unknown datetime string format, unable to parse: %s" % s)
     return _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % s[:60])
+
+
+# (the characters a time is written with; dateutil's parser takes no other)
+_TIME_CHARS = re.compile(r"[\w\s.,;:/'+-]*")
+_OFFSET = re.compile(r":\d\d(?:\.\d+)?\s*[+-]\d\d(?::?\d\d)?")
+
+
+def _no_naive_time(s):
+    """Whether pandas certainly reads no time without a zone in the string s, which _parse refuses: a word or a
+    character that is no part of a time (the name of a zone pandas doesn't know too), a time with a zone (Z, UTC,
+    +00:00), a number below 1000, digits too many for a year, or a label such as A1."""
+    if s in ("now", "today") or re.search(r"\d\s*-?q", s, re.I) and not re.fullmatch(r"\d{4}[ /]q\d", s, re.I):
+        # (a quarter: 2024Q1, 1Q2024)
+        return False
+    words = [w.lower() for w in re.findall(r"[^\W\d_]+", s)]
+    return (any(w not in _DATE_WORDS or w in ("utc", "gmt", "z") for w in words) or not _TIME_CHARS.fullmatch(s)
+            or re.fullmatch(r"[ahps][ -]?\d{1,4}", s, re.I) is not None  # (these follow a number: 5 h, 5 am)
+            or _OFFSET.search(s) is not None and _OFFSET.search(s).end() == len(s)
+            or re.fullmatch(r"\+?[1-9]\d{0,2}(?:\.\d*)?|[1-9](?:\d{4}|\d{6}|\d{8,10})", s) is not None)
+
+
+def _no_time_here(s):
+    """True for a string that pandas reads as a time outside the years 1685 to 2255; None for one it reads as such a
+    time or not at all (M1, 05, 1/2, 5PM: a time of day or a day of the year 1); else False."""
+    sh = _shape_of(s.strip())
+    if sh is not None and sh[1] != "%m/%d/%Y":
+        g = [int(x) for x in sh[0].fullmatch(s.strip()).groups()[:6]]
+        if g[0] < 100 and (len(g) < 3 or s != s.strip()):
+            # (0099 can be 1999)
+            return False
+        try:
+            datetime(*(g + [1, 1])[:max(3, len(g))])
+        except ValueError:
+            return None
+        return True
+    words = [w.lower() for w in re.findall(r"[^\W\d_]+", s)]
+    runs = re.findall(r"\d+", s)
+    if (":" not in s and re.fullmatch(r"[\x00-\x7f]*", s) and not any(w in _MONTH_WORDS for w in words) and all(len(r) < 3 and int(r) < 32 for r in runs)
+            and (len(runs) == 1 or len(runs) == 2 and not words)):
+        return None
+    return False
+
+
+def never_equal(s):
+    """Whether no time here is equal to the string s, one that _parse doesn't read."""
+    try:
+        _parse(s)
+    except NotImplementedError:
+        return _no_naive_time(s) or _no_time_here(s) is not False
+    except ValueError:
+        return True
+    return False
+
+
+def times_equal(us, strings):
+    """us == strings, where all the strings are read as pandas reads them, or none is (ValueError): the bool array.
+    A string that this reader doesn't know is refused only where the answer depends on it."""
+    out, refused, unsure = np.zeros(len(us), dtype=bool), None, None
+    for i, (a, s) in enumerate(zip(us.tolist(), strings)):
+        if not isinstance(s, str):
+            continue
+        try:
+            b = _parse(s)
+        except NotImplementedError as e:
+            if _no_naive_time(s):
+                raise DateParseError("Unknown datetime string format, unable to parse: %s" % s) from None
+            here = _no_time_here(s)
+            if here is None:
+                unsure = unsure or e
+            elif not here:
+                refused = refused or e
+            continue
+        out[i] = b is not NaT and a != NAT_INT and as_us(b) == a
+    if refused is None and unsure is not None and out.any():
+        refused = unsure
+    if refused is not None:
+        raise refused
+    return out
 
 
 def _warn(message):

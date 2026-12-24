@@ -46,6 +46,12 @@
       "push refs/heads/master"
     ]
   },
+  "_github_shards": "github_shards: a listed job's matrix shards that always run on GitHub's ubuntu-24.04, for every event and whatever the variables say; ci.yml's runs-on decides it, the hook doesn't read it. web-sync's hosted-portable: the self-hosting suite's disk tests need an ext4 with a journal, and our machines' job disk has none.",
+  "github_shards": {
+    "web-sync": [
+      "hosted-portable"
+    ]
+  },
   "workflows": {
     ".github/workflows/app.yml": {
       "jobs": [

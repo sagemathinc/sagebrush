@@ -143,11 +143,14 @@ function licenseTexts(p) {
   return readdirSync(dir).filter((f) => LICENSE_FILE.test(f) && !/\.(rs|toml|json)$/.test(f)).sort().map((f) => [f, readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim()]);
 }
 
+// (another project's crate, kept in the repository with a change: app/src-tauri/vendor/, by path, so without a source)
+const external = (p) => !!p.source || p.manifest_path.startsWith(join(root, "app/src-tauri/vendor/"));
+
 // what must never be linked into a package: the FLINT bindings and the
 // oracle crate (LGPL, references for tests only), or any (L)GPL crate
 function gate(pkg, all) {
   // (the alternative used: "MIT OR Apache-2.0 OR LGPL-2.1-or-later" is MIT)
-  const bad = all.filter((p) => ["sagebrush-flint", "sagebrush-oracle"].includes(p.name) || (p.source && /\b(L?GPL|AGPL)/.test(checkLicense(p.name, p.license, pkg.mpl))));
+  const bad = all.filter((p) => ["sagebrush-flint", "sagebrush-oracle"].includes(p.name) || (external(p) && /\b(L?GPL|AGPL)/.test(checkLicense(p.name, p.license, pkg.mpl))));
   if (bad.length) throw new Error(`${pkg.file}: ${bad.map((p) => `${p.name} (${p.license})`).join(", ")} would be linked into ${pkg.what}`);
 }
 
@@ -162,8 +165,8 @@ function render(pkg) {
     all = [...all, ...closure(x.crates).filter((p) => !have.has(key(p)))];
   }
   gate(pkg, all);
-  const own = all.filter((p) => !p.source);
-  const ext = all.filter((p) => p.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+  const own = all.filter((p) => !external(p));
+  const ext = all.filter(external).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
   const texts = new Map(); // hash -> {text, users: [name version (file)]}
   let standard = false;
   const rows = ext.map((p) => {

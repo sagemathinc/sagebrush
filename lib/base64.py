@@ -1,10 +1,36 @@
-"""base64 (the common part of CPython's module), over the native binascii."""
+"""base64 as CPython 3.14's module (base 32 and base 85, its own code, are in _base64_more), over the native binascii."""
 
 import binascii
 
 __all__ = ["b64encode", "b64decode", "standard_b64encode", "standard_b64decode",
            "urlsafe_b64encode", "urlsafe_b64decode", "b16encode", "b16decode",
-           "encodebytes", "decodebytes"]
+           "b32encode", "b32decode", "b32hexencode", "b32hexdecode",
+           "a85encode", "a85decode", "b85encode", "b85decode", "z85encode", "z85decode",
+           "encode", "decode", "encodebytes", "decodebytes"]
+
+bytes_types = (bytes, bytearray)
+
+# (the base-32 and base-85 functions, which no start uses, in _base64_more: imported at the first use of one)
+_ON_DEMAND = ("b32encode", "b32decode", "b32hexencode", "b32hexdecode", "a85encode", "a85decode", "b85encode", "b85decode",
+              "z85encode", "z85decode", "_b32alphabet", "_b32hexalphabet", "_b85alphabet", "_z85alphabet")
+_unbound = _ON_DEMAND
+
+
+def __getattr__(name):
+    global _unbound
+    if name in _unbound:
+        import _base64_more as m
+        # (all of them bound, once: one deleted afterwards stays deleted, as in CPython)
+        g = globals()
+        for n in _ON_DEMAND:
+            g.setdefault(n, getattr(m, n))
+        _unbound = ()
+        return g[name]
+    raise AttributeError(f"module 'base64' has no attribute {name!r}", name=name)
+
+
+def __dir__():
+    return sorted({*globals(), *_unbound})
 
 
 def _data(s):
@@ -67,6 +93,25 @@ def b16decode(s, casefold=False):
     if s.translate(None, delete=b"0123456789ABCDEF"):
         raise binascii.Error("Non-base16 digit found")
     return binascii.unhexlify(s)
+
+
+MAXLINESIZE = 76 # Excluding the CRLF
+MAXBINSIZE = (MAXLINESIZE//4)*3
+
+def encode(input, output):
+    """Encode a file; input and output are binary files."""
+    while s := input.read(MAXBINSIZE):
+        while len(s) < MAXBINSIZE and (ns := input.read(MAXBINSIZE-len(s))):
+            s += ns
+        line = binascii.b2a_base64(s)
+        output.write(line)
+
+
+def decode(input, output):
+    """Decode a file; input and output are binary files."""
+    while line := input.readline():
+        s = binascii.a2b_base64(line)
+        output.write(s)
 
 
 def _check_bytes(s):

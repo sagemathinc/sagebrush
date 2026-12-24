@@ -282,6 +282,10 @@ export function workspaceModel(files, read, verifiedToolchain, externalGitSource
 // sweep's own force-warn line are expected, each exactly once
 export const CANONICAL_DENY = '\n[workspace.lints.rust]\nunsafe_code = "deny"\n';
 export const SWEEP_FLAGS = 'RUSTFLAGS: "--force-warn unsafe-code"';
+// a library kept in the tree as published, whose own source forbids unsafe code: that one line, exactly once
+// (forbid can't be relaxed further down), and still no other mention of the lint in that file
+export const VENDORED_FORBID = "\n#![forbid(unsafe_code)]\n";
+export const VENDORED_FORBIDS = ["app/src-tauri/vendor/tiny_http/src/lib.rs"];
 const OVERRIDE = /unsafe[-_]code|cap-lints|force-warn/i;
 export function overrideErrors(files, read) {
   const errors = [];
@@ -298,6 +302,10 @@ export function overrideErrors(files, read) {
     if (f === ".github/workflows/ci.yml") {
       if (t.split(SWEEP_FLAGS).length !== 2) errors.push(`.github/workflows/ci.yml: the compiler sweep's ${SWEEP_FLAGS}, exactly once`);
       t = t.replace(SWEEP_FLAGS, "");
+    }
+    if (VENDORED_FORBIDS.includes(f)) {
+      if (t.split(VENDORED_FORBID).length !== 2) errors.push(`${f}: this library's own #![forbid(unsafe_code)] line, exactly once`);
+      t = t.replace(VENDORED_FORBID, "\n");
     }
     if (f.endsWith(".rs")) {
       if (/unsafe[-_]code/i.test(t)) errors.push(`${f}: Rust outside engine/ names the unsafe-code lint (the boundary has no exceptions there)`);

@@ -325,9 +325,30 @@ jobs:
       # app/selftest/release-judge.mjs.  Neither build of this job is signed, so neither may ever enroll as native:
       # src/device_key.rs native_tier)
       - name: build
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         working-directory: app/src-tauri
         run: tauri build --ci --features selftest-controls
+      # (macOS: hdiutil, which makes the disk image, now and then fails with "Resource busy" after everything else has
+      # passed, Dec 23 2026. For that line only, the same command runs once more after 20 s: cargo has nothing left to
+      # compile, and the bundler makes the image anew. Any other failure, or a second one, fails the step)
+      - name: build (macOS)
+        if: runner.os == 'macOS'
+        working-directory: app/src-tauri
+        # (PIPESTATUS: the build's status, whatever tee's)
+        shell: bash
+        run: |
+          build() {
+            tauri build --ci --features selftest-controls 2>&1 | tee "$RUNNER_TEMP/tauri-build.log" || return "${PIPESTATUS[0]}"
+          }
+          # (the bundler's own last line, which comes once everything is compiled)
+          busy='failed to bundle project: error running bundle_dmg\.sh: .*hdiutil: create failed - Resource busy'
+          build || {
+            status=$?
+            grep -q "$busy" "$RUNNER_TEMP/tauri-build.log" || exit "$status"
+            echo "::warning::hdiutil: create failed - Resource busy; building the bundle once more in 20 s"
+            sleep 20
+            build
+          }
       # (Linux: its output kept, for the check below)
       - name: build (Linux)
         if: runner.os == 'Linux'

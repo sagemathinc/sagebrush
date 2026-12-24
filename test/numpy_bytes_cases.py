@@ -46,3 +46,16 @@ class S(bytes):
 
 show("subclass", lambda: S(np.arange(2, dtype="int16")))
 show("bytes(np.int64(2))", lambda: bytes(np.int64(2)))
+
+# an array in the other methods that take a buffer
+def put(a, k):
+    b = bytearray(b"abcd")
+    b[k] = a
+    return b
+
+
+for d, a in [*arrays, ("2-D", np.arange(6, dtype="int16").reshape(2, 3)), ("Fortran", np.arange(6, dtype="int16").reshape(2, 3).T), ("empty", np.array([], "int32"))]:
+    show(f"join {d}", lambda: b"-".join([a, b"x", a]))
+    show(f"in {d}", lambda: a in b"*\x01\x00\x02\x00\xc8\x00")
+    show(f"slices {d}", lambda: put(a, slice(1, 3)))
+    show(f"step {d}", lambda: put(a, slice(0, 4, 2)))

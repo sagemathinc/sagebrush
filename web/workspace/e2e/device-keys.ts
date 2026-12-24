@@ -16,8 +16,10 @@
 import { e2eCore } from "./core-ready.ts";
 import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
+import { checkFloor } from "./floor.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
+import { cloudTokenMessage } from "./cloud-token.mjs";
 import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
 
@@ -33,7 +35,7 @@ export const GENESIS_RECHECK_MS = 1500;
 const API = "/api/sync/v1/e2e";
 
 /** How the module reaches the sync server: same-origin requests with the session cookie (tests can give another). */
-export type Transport = (method: "GET" | "POST", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
+export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
 /** (a string body is JSON text sent exactly as given: the only raw-bytes path, used by enrollment's stored request,
  * re-sent byte for byte; every other caller passes an object) */
 export const sameOrigin: Transport = async (method, path, body) => {
@@ -102,8 +104,11 @@ async function get<T>(store: string, key: string): Promise<T | undefined> {
   return (await req(tx.objectStore(store).get(key))) as T | undefined;
 }
 
-/** A new device's keys, non-extractable (refused in a browser that can't make them so). */
+/** A new device's keys, non-extractable: made only in a browser that passes the floor (floor.ts: every primitive the
+ * encryption uses gives its standard's known answer), else refused with what to do, and nothing is stored or sent. */
 async function newDeviceKeys(): Promise<Omit<DeviceRecord, "id" | "created">> {
+  const floor = await checkFloor();
+  if (floor.ok === false) throw new DeviceKeysError("no_crypto", floor.message);
   let sign: CryptoKeyPair, kem: CryptoKeyPair;
   try {
     sign = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
@@ -355,6 +360,12 @@ export class DeviceKeys implements OpKeys {
     }
   }
 
+  /** This device's answer to a cloud token's challenge (cloud-token.mjs): its id and its signature. */
+  async cloudProof(challenge: string): Promise<{ device: string; sig: string }> {
+    const { id } = this.device;
+    return { device: id, sig: b64(await this.device.sign(cloudTokenMessage({ ...this.ctx, challenge, signer: id }))) };
+  }
+
   /** The verified chain as a ChainView; `refresh` reads the server's newer entries first, verified under this device's
    * pin (and the pin moves forward). */
   async chain(refresh?: boolean): Promise<ChainView> {
@@ -374,6 +385,15 @@ export class DeviceKeys implements OpKeys {
     return viewOf(this.state);
   }
 
+  /** The chain as verified here, or null if this browser has verified a newer one by now: another tab moves the stored pin,
+   *  not this client's view, and a refresh whose answer is older than that pin leaves the view behind it. Reads only the
+   *  pin, no request. */
+  async chainAsPinned(): Promise<ChainView | null> {
+    await this.live();
+    const pin = await get<PinRecord>("pins", this.account);
+    return pin && !pin.forked && pin.seq <= e2eCore().pinOf(this.state).seq ? viewOf(this.state) : null;
+  }
+
   /** Approve a new browser's enrollment from this device (E's side, notes e2e-enroll-protocol r8): reads the new
    * browser's request from the mailbox and answers with this device and the head it builds on. The page then shows
    * the code (approval.code()), and only after the person confirms it matches calls approve() and complete(). */
@@ -387,12 +407,16 @@ export class DeviceKeys implements OpKeys {
   }
 
   /** Finish this device's enrollment approvals that reached their append (after a reload, a crash or a lost answer):
-   * each stored request is re-sent byte for byte, or found on the chain. Returns each session's outcome. */
-  async resumeEnrollments(): Promise<{ session: string; outcome: "done" | "stale" | "pending" | "refused" }[]> {
+   * each stored request is re-sent byte for byte, or found on the chain. Returns each session's outcome.
+   * Only what the person approved within APPROVED_MS is sent: an older one is looked for on the chain and dropped. And
+   * one the server refused for want of a recent sign-in is never sent from here: it waits for the person to say so
+   * (heldEnrollments), or a sign-in confirmed for something else would add a device somebody tried to add before. That
+   * one is only looked for: finished before, its answer lost, it is on the chain, and nothing is left to ask. */
+  async resumeEnrollments(): Promise<{ session: string; outcome: Appended }[]> {
     await this.live();
     const tx = (await open()).transaction("pending", "readonly");
     const keys = (await req(tx.objectStore("pending").getAllKeys())) as string[];
-    const out: { session: string; outcome: "done" | "stale" | "pending" | "refused" }[] = [];
+    const out: { session: string; outcome: Appended }[] = [];
     for (const k of keys) {
       if (!k.startsWith(`E:${this.account}:`)) continue;
       const p = await pendingGet<PendingE>(k);
@@ -403,9 +427,52 @@ export class DeviceKeys implements OpKeys {
         if (Date.now() - p.created > SESSION_MS && !(await held(p.session))) await pendingDelete(k);
         continue;
       }
+      if (p.pkg.held && approvedNow(p)) {
+        const at = await entryAt(this.t, this.account, p.pkg.seq, p.pkg.entryHash);
+        if (at === "done" || at === "stale") { await pendingDelete(k); out.push({ session: p.session, outcome: at }); }
+        continue;
+      }
       out.push({ session: p.session, outcome: await appendStored(this.account, p.session, this.t) });
     }
     return out;
+  }
+
+  /** The adds approved here that the server refused because the sign-in wasn't recent, each while its approval is good:
+   * the person confirms their sign-in, then finishes it (finishEnrollment) or drops it (dropEnrollment). */
+  async heldEnrollments(): Promise<HeldAdd[]> {
+    await this.live();
+    const tx = (await open()).transaction("pending", "readonly");
+    const all = (await req(tx.objectStore("pending").getAll(IDBKeyRange.bound(eKey(this.account, ""), eKey(this.account, "\uffff"))))) as PendingE[];
+    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held!, device: addedDevice(p.pkg!.requestBytes).id }));
+  }
+  /** Send a held add again, byte for byte: only at the person's own word, after they confirmed their sign-in. Its record
+   * may be gone by now (finished or dropped in another tab, or found on the chain by a page's load): then the chain says
+   * which it was, `done` or `stale`, or `pending` when it can't be read. */
+  async finishEnrollment(x: HeldAdd): Promise<Appended> {
+    await this.live();
+    return oneAtATime(x.session, async () => {
+      const r = await appendStored(this.account, x.session, this.t);
+      if (r !== "stale") return r;
+      const there = await this.#isDevice(x.device);
+      return there === null ? "pending" : there ? "done" : "stale";
+    });
+  }
+  /** Drop a held add: it is never sent again. `done`: too late, the device is one of the account's (finished before, the
+   * answer lost, or in another tab), so it has to be removed instead. `pending`: the chain can't be read to tell, and
+   * nothing changed. That the record is gone never means that the device wasn't added: only the chain says so. */
+  async dropEnrollment(x: HeldAdd): Promise<"dropped" | "done" | "pending"> {
+    await this.live();
+    return oneAtATime(x.session, async () => {
+      const there = await this.#isDevice(x.device);
+      if (there === null) return "pending";
+      await pendingDelete(eKey(this.account, x.session));
+      return there ? "done" : "dropped";
+    });
+  }
+  /** Whether `id` is one of the account's current devices, by the chain read afresh; null when it can't be read. */
+  async #isDevice(id: string): Promise<boolean | null> {
+    try { await this.chain(true); } catch { return null; }
+    return this.state.devices.get(id)?.removed === null;
   }
 
   /** The account's current devices, as this device's own verified replay of the chain lists them (read afresh
@@ -467,7 +534,7 @@ export class DeviceKeys implements OpKeys {
       await E.checkTransition({ state, ctx: this.ctx, entry, keyring: ring.bytes, wrappers: wrappers.map((w) => new TextEncoder().encode(w)) });
       const r = await appendBytes(this.t, this.account, state.seq + 1, F.b64(await F.sha256(F.enc(text))), F.canonText({ entry: text, keyring, wrappers }));
       if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
-      if (r === "refused") throw new DeviceKeysError("server", "the server refused the removal");
+      if (r === "refused" || r === "sign_in") throw new DeviceKeysError("server", "the server refused the removal");
       if (r === "pending") throw new DeviceKeysError("server", "the removal couldn't be confirmed; check the devices list again");
       await advance(this.account, E.pinOf(next), next.hashes, next.base);
       this.state = next;
@@ -597,8 +664,17 @@ export async function resetDevice(account: string): Promise<void> {
  * aborts the session. From phase 5 on (commit-uncertain) it also holds N's keys (non-extractable CryptoKeys), its
  * device, E's signer, the predecessor and the exact add's hash. No raw secret. */
 type PendingN = { role: "N"; session: string; phase: number; created: number; commit?: { rec: DeviceRecord; device: EnrollDevice; seq: number; prev: string; addHash: string; aud: string } };
-/** E's in-flight record (key "E:" + account + ":" + session): {session, phase}, and from the append on the exact request. */
-type PendingE = { role: "E"; session: string; phase: number; created: number; pkg?: { seq: number; entryHash: string; requestBytes: string } };
+/** E's in-flight record (key "E:" + account + ":" + session): {session, phase}, and from the append on the exact request
+ * (`created` is then when the person approved it). `held`: the server refused it because the sign-in wasn't
+ * recent; it is the new device's name, to ask the person about it by. */
+type PendingE = { role: "E"; session: string; phase: number; created: number; pkg?: { seq: number; entryHash: string; requestBytes: string; held?: string } };
+/** How long an approval is good for: past it (or dated after now), a stored add is never sent again. */
+export const APPROVED_MS = 15 * 60_000;
+const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; return age >= -60_000 && age <= APPROVED_MS; };
+/** What became of an append: `sign_in`, the server wants the sign-in confirmed first (an add only). */
+/** An add that waits for the person: its session, and the device it adds, by the name that device gave itself. */
+export type HeldAdd = { session: string; name: string; device: string };
+type Appended = "done" | "stale" | "pending" | "refused" | "sign_in";
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
 const eKey = (account: string, session: string) => `E:${account}:${session}`;
@@ -875,6 +951,7 @@ export class EnrollApproval {
   #release: () => void;
   #nE = randomBytes(32);
   #phase = 2;
+  #approvedAt = 0;
   #challenge: { draft: Record<string, unknown>; pre: Uint8Array; enc: Uint8Array; secret: Uint8Array } | null = null;
   private constructor(readonly session: string, readonly device: EnrollDevice, private readonly a: Approver, private state: State, private readonly commit: string, release: () => void) {
     this.#release = release;
@@ -914,9 +991,11 @@ export class EnrollApproval {
     return shortCode(this.session, this.device, { id: this.a.id, sign: b64(this.a.signRaw) }, nN, this.#nE);
   }
 
-  /** The person confirmed the codes match: send the add draft and the proof-of-possession challenge (phase 4). */
+  /** The person confirmed the codes match: send the add draft and the proof-of-possession challenge (phase 4). Their
+   * approval is good for APPROVED_MS from here, the wait for the new browser's answer included. */
   async approve(): Promise<void> {
     if (this.#phase !== 3) throw new EnrollError("stale", "compare the codes first");
+    this.#approvedAt = Date.now();
     const E = e2eCore();
     const now = await this.a.refresh();
     if (now.head !== this.state.head) throw new EnrollError("stale", "the key chain changed; start again");
@@ -958,7 +1037,7 @@ export class EnrollApproval {
     o?.onCommit?.();
     // (the exact request, durably, before the first append: every retry re-sends these bytes, SEC A H2)
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 4, {
-      role: "E", session: this.session, phase: 6, created: Date.now(),
+      role: "E", session: this.session, phase: 6, created: this.#approvedAt,
       pkg: { seq: this.state.seq + 1, entryHash: F.b64(await F.sha256(F.enc(text))), requestBytes },
     });
     this.#phase = 6;
@@ -966,6 +1045,7 @@ export class EnrollApproval {
       const r = await appendStored(this.a.account, this.session, this.a.t);
       if (r === "stale") throw new EnrollError("stale", "another change reached the key chain first; start again");
       if (r === "refused") throw new EnrollError("server", "the server refused the add; start again");
+      if (r === "sign_in") throw new EnrollError("sign_in", "the add waits for a recent sign-in");
       if (r !== "done") throw new EnrollError("server", "the add couldn't be confirmed yet; it will be retried");
       return { device: this.device.id };
     } finally {
@@ -984,31 +1064,65 @@ export class EnrollApproval {
 }
 
 /** Send E's stored request, byte for byte, and reconcile: our exact entry at h+1 -> done (the server stores the entry
- * and its wrappers in one transaction); h+1 empty -> the same bytes again; another entry there -> stale. */
-async function appendStored(account: string, session: string, t: Transport): Promise<"done" | "stale" | "pending" | "refused"> {
-  const p = await pendingGet<PendingE>(eKey(account, session));
+ * and its wrappers in one transaction); h+1 empty -> the same bytes again; another entry there -> stale. An approval
+ * past its time isn't sent, only looked for, and dropped once the chain could be read. */
+async function appendStored(account: string, session: string, t: Transport): Promise<Appended> {
+  const key = eKey(account, session);
+  const p = await pendingGet<PendingE>(key);
   if (!p?.pkg) return "stale";
   const { seq, entryHash, requestBytes } = p.pkg;
-  const r = await appendBytes(t, account, seq, entryHash, requestBytes);
-  if (r !== "pending") await pendingDelete(eKey(account, session));
+  const r = await appendBytes(t, account, seq, entryHash, requestBytes, () => approvedNow(p));
+  if (r === "sign_in") {
+    // (kept only if it is still there: a Don't add in another tab stays one)
+    const tx = (await open()).transaction("pending", "readwrite"), st = tx.objectStore("pending");
+    if (await req(st.get(key))) st.put({ ...p, pkg: { ...p.pkg, held: addedDevice(requestBytes).name } } satisfies PendingE, key);
+    await done(tx);
+  } else if (r !== "pending") await pendingDelete(key);
   return r;
+}
+/** The device a stored add request adds. */
+const addedDevice = (requestBytes: string): { id: string; name: string } => {
+  const d = (JSON.parse(JSON.parse(requestBytes).entry) as { body: { device: { id: string; name: string } } }).body.device;
+  return { id: String(d.id), name: String(d.name) };
+};
+/** Finishing and dropping the same add, in this browser's tabs: one after the other, so neither decides while the other's
+ * request is under way. */
+async function oneAtATime<T>(session: string, f: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  return locks ? await locks.request(`sb-e2e-held:${session}`, f) : f();
+}
+
+/** What the chain holds at `seq`: our exact entry (done), another (stale), or none yet (empty); null when it can't be read. */
+async function entryAt(t: Transport, account: string, seq: number, entryHash: string): Promise<"done" | "stale" | "empty" | null> {
+  const c = await fetchChain(t, account).catch(() => null);
+  if (!c) return null;
+  // (by position: the stored chain's first entry is at its own seq, after a compaction too)
+  const base = firstSeq(c.entries);
+  const at = base === null ? undefined : c.entries[seq - base];
+  if (at === undefined) return "empty";
+  const F = fleetCore();
+  return F.b64(await F.sha256(F.enc(at))) === entryHash ? "done" : "stale";
 }
 
 /** Send a chain append's exact request text, and decide its outcome from the chain: our exact entry at `seq` ->
  * done; another entry there -> stale; `seq` still empty -> the same bytes again, then pending; a definitive refusal
- * (a 4xx other than 409 and 429) with `seq` empty -> refused (these bytes will never be accepted). */
-async function appendBytes(t: Transport, account: string, seq: number, entryHash: string, requestBytes: string): Promise<"done" | "stale" | "pending" | "refused"> {
-  const F = fleetCore();
+ * (a 4xx other than 409 and 429) with `seq` empty -> refused (these bytes will never be accepted). Refused for want of a
+ * recent sign-in -> sign_in at once, and not sent again: the server asks for one only once `seq` is known to be empty.
+ * `may` is asked right before each send: once it says no, nothing is sent, and `seq` empty -> stale. */
+async function appendBytes(t: Transport, account: string, seq: number, entryHash: string, requestBytes: string, may: () => boolean = () => true): Promise<Appended> {
   for (let attempt = 0; attempt < 2; attempt++) {
     let status: number | null = null;
-    try { status = (await t("POST", `${API}/chain`, requestBytes)).status; } catch { /* (decided from the chain) */ }
+    const send = may();
+    if (send) try {
+      const r = await t("POST", `${API}/chain`, requestBytes);
+      status = r.status;
+      if (status === 401 && r.json?.error === "fresh_auth_required") return "sign_in";
+    } catch { /* (decided from the chain) */ }
     if (status === 201) return "done";
-    const c = await fetchChain(t, account).catch(() => null);
-    if (!c) continue;
-    // (by position: the stored chain's first entry is at its own seq, after a compaction too)
-    const base = firstSeq(c.entries);
-    const at = base === null ? undefined : c.entries[seq - base];
-    if (at !== undefined) return F.b64(await F.sha256(F.enc(at))) === entryHash ? "done" : "stale";
+    const at = await entryAt(t, account, seq, entryHash);
+    if (at === null) continue;
+    if (at !== "empty") return at;
+    if (!send) return "stale";
     // (409 (stale), 429 and 5xx stay retryable)
     if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) return "refused";
   }

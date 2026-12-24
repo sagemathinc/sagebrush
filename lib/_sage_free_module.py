@@ -2,7 +2,7 @@
 
 from fractions import Fraction as _F
 from _sage_matrix import (
-    Matrix, Vector, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
+    Matrix, Vector, _BasisVector, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
     _allocation_allowance, _bounded_list, _bounded_rows, _dim, _ffmat,
     _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim,
 )
@@ -70,13 +70,6 @@ class _ModuleVector(Vector):
         else:
             value = R(value)
         list.__setitem__(self, i, value)
-
-    def _fixed_length(self, *args, **kwds):
-        self._check_mutable()
-        raise TypeError("a vector has a fixed length")
-
-    append = extend = insert = pop = remove = clear = __delitem__ = _fixed_length
-    sort = reverse = _fixed_length
 
     def _linear_result(self, v, other=None):
         if type(v) is not Vector:
@@ -223,9 +216,11 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        return _ffmat()._KernelBasis(self.gens())
 
-    gens = basis
+    def gens(self):
+        """The generators as a tuple of immutable vectors."""
+        return tuple(_BasisVector(self._base, r) for r in self._basis)
 
     def dimension(self):
         """The dimension (rank).
@@ -703,7 +698,7 @@ class VectorSpace_QQ(FreeModule_):
             (1, 2, 3/4)
         """
         if isinstance(x, int) and x == 0:
-            return self.zero()
+            return self.zero().__copy__()
         _admit_plain_vector(self._degree)
         v = _bounded_list(_module_entries(x), self._degree)
         if len(v) != self._degree:
@@ -722,7 +717,7 @@ class VectorSpace_QQ(FreeModule_):
         """
         import _sage_ffmat
         n, _ = _shape(self._degree, self._degree)
-        return _sage_ffmat._Basis([self._qq_vector(int(i == j) for j in range(n)) for i in range(n)])
+        return _sage_ffmat._Basis([_sage_ffmat._frozen(self._qq_vector(int(i == j) for j in range(n))) for i in range(n)])
 
     @staticmethod
     def _qq_vector(entries):
@@ -755,7 +750,7 @@ class VectorSpace_QQ(FreeModule_):
         _admit_plain_vector(self._degree)
         w = Vector([0] * self._degree)
         w._ring = _sa().QQ
-        return w
+        return _ffmat()._frozen(w)
 
     def basis_matrix(self):
         """The identity matrix.
@@ -840,16 +835,25 @@ class _AmbientZZ(FreeModule_):
             sage: vector([1, 2]).parent()([3, 4])
             (3, 4)
         """
-        return Vector(_norm(t) for t in _bounded_list(_module_entries(x), self._degree))
+        w = Vector(_norm(t) for t in _bounded_list(_module_entries(x), self._degree))
+        if all(isinstance(t, int) for t in list.__iter__(w)):
+            w._ring = self._base
+        return w
 
 
 class _AmbientOther:
-    def __init__(self, R, n):
-        self._R, self._n = R, n
+    def __init__(self, R, n, known=True):
+        # (known: whether R is the ring, not SR in the place of one that isn't recorded)
+        self._R, self._n, self._known = R, n, known
 
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
+        several = type(self._R).__name__ == "MPolynomialRing_"
+        if several or type(self._R).__name__ == "PolynomialRingInexact" or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
+            field = getattr(self._R.base_ring(), "is_field", None)
+            kind = "integral domain" if several or self._R.base_ring() is _sa().ZZ or not (field is None or field()) else "principal ideal domain"
+            return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)
 
     def base_ring(self):
@@ -861,6 +865,34 @@ class _AmbientOther:
             Algebraic Field
         """
         return self._R
+
+    def dimension(self):
+        """The number of entries.
+
+        EXAMPLES::
+
+            sage: (Frac(QQ['t']).gen()*vector(QQ, [1, 2])).parent().dimension()
+            2
+        """
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
+    def __eq__(self, other):
+        """Whether the two spaces have the same base ring and dimension.
+
+        EXAMPLES::
+
+            sage: t = Frac(QQ['t']).gen(); V = [(t*vector(QQ, v)).parent() for v in ([1, 2], [3, 4], [1, 2, 3])]
+            sage: V[0] == V[1], V[0] == V[2], len(set(V))
+            (True, False, 2)
+            sage: u = vector([PowerSeriesRing(QQ, 'x').gen(), 1]); u.parent() == vector([SR.var('S'), 1]).parent()
+            False
+        """
+        return self is other or isinstance(other, _AmbientOther) and self._known and other._known and self._n == other._n and self._R == other._R
+
+    def __hash__(self):
+        return hash((self._R, self._n))
 
 
 class _VectorSpacesWithBasis:

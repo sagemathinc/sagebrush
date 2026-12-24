@@ -7,8 +7,7 @@
 //   3. closes the page while the task is still working (checked: its chip, and the agent's own task record);
 //   4. with no page paired, the agent finishes the task: its own record (task.json, under the agent's tasks home)
 //      reaches the proposal before anything is opened again;
-//   5. reopens the page, pairs again with the agent's fresh code, and turns Delegate on again (a new pairing starts
-//      with it off);
+//   5. reopens the page, pairs again with the agent's fresh code, and allows the preselected Delegate choice;
 //   6. sees the task's proposal: Proposal ready, the notebook changed, its diff with the added cell;
 //   7. merges it: the chip says Merged, the agent's own record says merged, and the person's notebook, open beside the
 //      chat, has the cell the agent added.
@@ -101,7 +100,9 @@ try {
   const chip0 = await page.ev(`document.querySelector("#tasks .task.on .chip").textContent`), rec0 = record(agent, task);
   ok(chip0 === "Working" && rec0?.status === "working" && (rec0.proposals ?? []).length === 0, "3. before the page closes the task is still working: chip Working, the agent's record working with no proposal", { chip0, status: rec0?.status, proposals: rec0?.proposals });
   const code = agent.latestCode();
-  await page.navigate("about:blank");
+  // Replace the page so Back cannot keep its pairing socket alive after the simulated close.
+  await page.ev(`location.replace("about:blank")`);
+  await must(`location.href === "about:blank"`, "the page closed");
   if (CONTROL) agent.pause();
   ok(true, "3. the page closed" + (CONTROL ? " (control: the agent paused while no page is paired)" : ""));
 
@@ -120,8 +121,8 @@ try {
   await agent.nextCode(code);
   await pairTarballAgent(page, site, agent, GRANT);
   await must(`document.querySelector("#connect")?.textContent === "Connected"`, "connected again");
-  await turnOn();
-  ok(true, "5. the page reopened and paired again; Delegate turned on again (a new pairing starts with it off)");
+  await must(`document.querySelector("#delegate-switch")?.textContent === "Delegate: on"`, "Delegate on after Allow");
+  ok(true, "5. paired again: Allow accepted the Delegate choice from the switch");
 
   // ---- 6. the proposal
   const chipJs = `document.querySelector('#tasks .task[data-task="${task}"] .chip')`;
@@ -130,7 +131,7 @@ try {
   ok(true, "6. reopened: the task's chip says Proposal ready");
   await page.ev(`(document.querySelector('#tasks .task[data-task="${task}"]').click(), true)`);
   await must(`!!document.querySelector("#task-view .proposal-card")`, "the proposal's card");
-  const card = await page.ev(`document.querySelector("#task-view .proposal-card").textContent`);
+  const card = await page.ev(`document.querySelector("#task-view .proposal-card > span").textContent`);
   ok(/^Proposal: 1 file changed · base [0-9a-f]{7} · proposal [0-9a-f]{7}$/.test(card), "6. the task's proposal card: one file changed, both commits", card);
   // (its thread read, then nothing in it still going: no tool call with its spinner (the propose call answered), no
   //  turn still working; sagebrush-agent 0.8.11 closes the turn with the proposal)

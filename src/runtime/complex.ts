@@ -310,8 +310,8 @@ const isNumberLike = (x: any) => typeof x === "number" || typeof x === "bigint" 
 // subclass's own __float__); the parts combined only where complex, so
 // complex(0.0, -0.0) keeps its signed zero
 function complexParts(real: any, imag: any): PyComplex {
-  if (typeof real === "string") raise(T.TypeError, "complex() can't take second arg if first is a string");
-  if (typeof imag === "string") raise(T.TypeError, "complex() second arg can't be a string");
+  if (typeof real === "string") raise(T.TypeError, "complex() argument 'real' must be a real number, not str");
+  if (typeof imag === "string") raise(T.TypeError, "complex() argument 'imag' must be a real number, not str");
   const orig = real === undefined ? 0 : real; // (only an omitted real is 0: None is refused, CORR-D5F-1)
   let r = orig;
   if (complexHook(r)) r = new PyComplex(...complexResult(O.lookupSpecial(r, "__complex__")(r)));
@@ -412,7 +412,7 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"], true);
     const spec = formatSpecText(specArg, "__format__");
     const c = new PyComplex(...toC(a)!);
     if (spec === "") return complexRepr(c);
-    return formatComplex(c.re, c.im, spec);
+    return formatComplex(c.re, c.im, spec, typeName(a));
   });
   M("conjugate", (a: any) => new PyComplex(toC(a)![0], -toC(a)![1]));
   M("__complex__", (a: any) => new PyComplex(...toC(a)!));

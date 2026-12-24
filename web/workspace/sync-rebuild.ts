@@ -10,7 +10,7 @@
 //            cursor; this device's echoes matched (by the client) and staged in the pass's journal, never applied;
 //   capture  the replaced records' identities (and their folders), and earlier journals' undrained records, written
 //            to the pass's journal from their present local state; closed at W1, then (scanned, W1] replayed (own
-//            intents only, wireOf's rule);
+//            intents only, wireOf's rule); a notebook kept off sync (sync-kept.ts) is left out of both;
 //   done     ONE transaction, a compare-and-swap on the obligation: n still n0, else the pass is discarded (its
 //            generations to the cleanup list: pure deletion) and another begins;
 //   view     the union of the active index's identities and the entries', in key order, 100 a transaction, the view
@@ -32,6 +32,7 @@ import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } 
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, type Obligation, type OutboxRecord } from "./sync-outbox";
 import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
+import { keptOut } from "./sync-kept";
 
 /** A rebuild page's transaction: each writes its own position with its effect, so a page an OS crash loses (relaxed
  * durability: committed to the browser, not yet flushed) is simply done again; a tab's crash loses nothing committed. */
@@ -292,6 +293,9 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
     // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
     const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
     const at = { ...(p.at ?? { step: "records", dseq: 0 }) };
+    // (a notebook kept off sync, which only a tab of an older build's ops name: left out)
+    const kept = await keptOut(tx, ns);
+    n.requests += 1 + (kept.size && 2 + 3 * kept.size);
     bump(p, "capture");
     if (at.step === "records") {
       const lo = (at.dseq ?? 0) + 1;
@@ -299,7 +303,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       n.requests++;
       for (const r of recs) {
         if (n.requests > REBUILD.requests - 40) break;
-        await captureId(tx, ns, active, jp, r.id, r.op.kind, n);
+        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n);
         at.dseq = r.dseq;
         p.captured = true;
       }
@@ -353,6 +357,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         // (own intents only: what the server applied, dropVersions, and ops without an identity yet pass (D6 r4))
         if (wireOf(o, 0) === null) continue;
         const id = (o.after?.id ?? o.fid ?? o.ref)!;
+        if (kept.has(id)) continue;
         n.requests++;
         if (o.after === null) {
           known.set(id, undefined);
@@ -553,6 +558,8 @@ export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
       delete st.held;
       delete st.successor;
       delete st.fromTrash;
+      delete st.again;
+      delete st.goes;
       delete st.unsent;
       if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
       putPending(tx, pd, ns, st, scanned);

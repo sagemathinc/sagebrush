@@ -1,0 +1,52 @@
+{
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: entries :: const M89: [u64; 2] = [u64::MAX, (1 << 25) - 1]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: host_bound :: let start = (1 << 29).min((u64::MAX / k).isqrt() + 1); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: refusals_have_their_codes_and_offsets :: assert_eq!(mat_mul_wide_request_len(1, 1, 1, usize::MAX), None); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: refusals_have_their_codes_and_offsets :: assert_eq!(mat_mul_wide_request_len(usize::MAX, 2, 2, 2), None); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: refusals_have_their_codes_and_offsets :: assert_eq!(mat_mul_wide_reservation(usize::MAX, 2, 2, &M89), None); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: refusals_have_their_codes_and_offsets :: check(&with(0, u641(&[1; WIDE_MAX_WORDS + 1])), Code::Count, arg_at(&good, 0) + 4); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: the_hosts_bound_on_the_reservation_holds :: assert!(8 * lo.len() * r * c + 26 > u32::MAX as usize); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: the_product_equals_the_integers :: let moduli: [&[u64]; 6] = [&[(1 << 63) + 29], &[u64::MAX - 58], &[13, 1], &M89, &[0, 0, 2], &p521]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: the_product_equals_the_integers :: let mut p521 = [u64::MAX; 9]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide/tests.rs :: truncations_and_manglings_are_error_replies :: assert_eq!((e.code, e.offset), (Code::Cap, 0), \"one byte past the frame cap\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ }
+}

@@ -136,7 +136,7 @@ export function onSite(host: string = typeof location === "undefined" ? "" : loc
 export async function lastDeploy(fetchImpl: typeof fetch = fetch, host?: string): Promise<Deploy | null> {
   if (!onSite(host)) return null;
   try {
-    const res = await fetchImpl("/deploys.json", { cache: "no-store", headers: { accept: "application/json" } });
+    const res = await fetchImpl("/deploys.json?brief=1", { cache: "no-store", headers: { accept: "application/json" } });
     if (!res.ok) return null;
     return parseDeploys(await res.json())?.[0] ?? null;
   } catch {
