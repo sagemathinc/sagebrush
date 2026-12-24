@@ -4,6 +4,7 @@ functions (number_of_partitions, Stirling and Bell numbers).  Objects list
 in Sage's order and print as Sage prints them."""
 
 import itertools as _it
+import operator as _op
 
 
 def _sa():
@@ -508,6 +509,29 @@ class Partition(_Element):
     def __ne__(self, other):
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
+
+    def _order(op):
+        # (lexicographic, against a list too, as Sage's; a tuple or a number has no order with it)
+        def compare(self, other):
+            l = other._p if isinstance(other, Partition) else other._l if isinstance(other, Permutation) else other
+            return op(self._p, l) if isinstance(l, list) else NotImplemented
+        return compare
+
+    __lt__, __le__, __gt__, __ge__ = _order(_op.lt), _order(_op.le), _order(_op.gt), _order(_op.ge)
+    del _order
+
+    def __add__(self, other):
+        """The parts followed by a list's, as a list.
+
+        EXAMPLES::
+
+            sage: Partition([3, 2]) + [5], sorted([Partition([4, 1]), Partition([3, 2])])
+            ([3, 2, 5], [[3, 2], [4, 1]])
+        """
+        return self.to_list() + other if isinstance(other, list) else NotImplemented
+
+    def index(self, part):
+        return _Z(self._p.index(part))
 
     def __hash__(self):
         return hash(tuple(self._p))
