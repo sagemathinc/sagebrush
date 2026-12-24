@@ -137,6 +137,15 @@ export class Editor {
   // (edits are to the page shown: pg(d) is it, within the whole document d)
   constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: "person" | "elsewhere") => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
+    // (a change is drawn, then kept: keepWriting waits for those under way. One whose drawing failed isn't kept: held
+    //  here until it is, or a later change of the person's is, made on the board without it)
+    this.change = (d, by) => {
+      const p = change(d, by), n = ++this.made;
+      this.pending++;
+      const ended = p.then(() => { if (this.failed && this.failed.n < n) this.failed = null; }, (error) => { this.failed = { n, d, by, at: this.doc(), error }; }).finally(() => { this.pending--; });
+      this.changing = Promise.all([this.changing, ended]);
+      return p;
+    };
     board.onItemDown = (it, e) => this.down(it, e);
     board.onDoubleClick = (it, x, y) => this.dblclick(it, x, y);
     board.onEdgeDown = (ed) => {
@@ -261,9 +270,28 @@ export class Editor {
     return stepped;
   }
   /** What is being written where it is, kept in the document (writing it
-   * ends): before the board is downloaded. */
+   * ends), and every change made until now given to the host to keep: before
+   * the board is downloaded, or left. */
   async keepWriting() {
     await this.inplace?.end();
+    await this.changing;
+  }
+  /** The same, for a page that goes: a change that couldn't be drawn, and so wasn't kept, is tried once more; throws if
+   * it still can't be (or another version of the board has come since). */
+  async keepAll() {
+    await this.keepWriting();
+    const f = this.failed;
+    if (!f) return;
+    if (this.doc() !== f.at) throw f.error;
+    await this.change(f.d, f.by);
+  }
+  private changing: Promise<unknown> = Promise.resolve();
+  private made = 0;
+  private pending = 0;
+  private failed: { n: number; d: BoardDoc; by?: "person" | "elsewhere"; at: BoardDoc | null; error: unknown } | null = null;
+  /** Whether a change is being drawn, or couldn't be: not kept yet. */
+  get unkept() {
+    return this.pending > 0 || !!this.failed;
   }
   /** Whether something is being written where it is. */
   get writing() {

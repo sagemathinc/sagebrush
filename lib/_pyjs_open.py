@@ -1767,7 +1767,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # with plain operands writes and closes at once, src/emit.ts's fileOnceCall)
     if "r" in mode and "+" not in mode:
         _show(file)
-    if "x" in mode and _fs.exists(file):
+    if "x" in mode and _fs.exists_for_create(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode and "+" not in mode:
         s = _fs.open_stream(file)

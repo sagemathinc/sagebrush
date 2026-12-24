@@ -11,7 +11,7 @@ import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
 import { asked, type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
 
-type Resolution = { ty: Ty; op?: Op; imm?: unknown };
+export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
   const [a, index] = ts;
   if (a.k === "tuple") {
@@ -42,7 +42,7 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
 }
 
 const NS = jitSupport();
-type Kernel = (...xs: number[]) => number | boolean;
+export type Kernel = (...xs: number[]) => number | boolean;
 /**
  * A call into the runtime on boxed values. Compiled code tries `kernel` first, the same function on plain numbers. If
  * its result is not finite (with `normal`, or is zero or subnormal, where NumPy can warn) the boxed call answers:

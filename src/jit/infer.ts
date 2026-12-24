@@ -29,6 +29,7 @@ export function plain(t: Ty): string {
   if (t.k === "scalar") {
     const np: Record<string, string> = { i64: "a NumPy int64", f64: "a NumPy float64", bool: "a NumPy bool" };
     const py: Record<string, string> = { int: "an int", f64: "a float", bool: "a bool" };
+    if (t.box === "qq") return "a Rational";
     return (t.box === "np" ? np : py)[t.rep] ?? `a value of type ${tyKey(t)}`;
   }
   if (t.k === "arr") return `a ${t.rank}-D array`;
