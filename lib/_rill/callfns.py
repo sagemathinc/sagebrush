@@ -193,7 +193,7 @@ def empty_left_out(sess, name, e, sig, args, plan, own):
     if any(tag is None and _is_empty(v) for tag, v in args) and has_methods(sess, name):
         # (a method of the program's own may count or place its arguments otherwise: refusal, not recorded)
         raise NotSupported("%s() with an empty argument passed on where it has a method of the program's own" % name)
-    keep = []
+    keep, given = [], any(p == first and not _is_empty(v) for (_, v), p in zip(args, plan))
     for i, (tag, v) in enumerate(args):
         if not _is_empty(v):
             keep.append(i)
@@ -202,7 +202,7 @@ def empty_left_out(sess, name, e, sig, args, plan, own):
             # tail() have their n there, builtin-empty-head)
             if name not in ("head", "tail") or tag != "n" and (tag is not None or i + 1 < len(args)):
                 raise NotSupported("%s() with an empty argument passed on" % name)
-        elif plan[i] is None or own and name != "outer" and plan[i] == first:
+        elif plan[i] is None or own and name != "outer" and plan[i] == first and not given:
             keep.append(i)
         elif plan[i] == first and (first not in sig.required or name == "sort") and name not in EMPTY_FIRST | FIRST_DEFAULT:
             raise NotSupported("%s() with an empty first argument passed on" % name)

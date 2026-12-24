@@ -431,6 +431,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"invalid 'x' type in 'x && y'\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "empty-named-package-replaced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "empty-named-package-in-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/pkgs/test_8.R",
