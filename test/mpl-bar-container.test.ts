@@ -95,10 +95,10 @@ b = ax.bar([1, 2], [1, 2], color=["r", "none"], alpha=0.5)
 print(b[0].get_facecolor(), b[1].get_facecolor())
 c = ax.bar([1, 2], [1, 2], color="none", alpha=0.5)  # (matplotlib's own answer for one "none")
 print(c[1].get_facecolor())
-# (hist too, whose bars matplotlib draws black for one "none" as well)
+# (hist: black for a "none" under alpha, as matplotlib's)
 print(ax.hist([1, 2], bins=1, color="none", alpha=0.5)[2][0].get_facecolor())
 print([s[0].get_facecolor() for s in ax.hist([[1, 2], [1]], bins=1, color=["none", "r"], alpha=0.5)[2]])
 `]);
   assert.deepEqual(out.trim().split("\n"), ["(1.0, 0.0, 0.0, 0.5) (0.0, 0.0, 0.0, 0.0)", "(0.0, 0.0, 0.0, 0.0)",
-    "(0.0, 0.0, 0.0, 0.0)", "[(0.0, 0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.5)]"]);
+    "(0.0, 0.0, 0.0, 0.5)", "[(0.0, 0.0, 0.0, 0.5), (1.0, 0.0, 0.0, 0.5)]"]);
 });
