@@ -74,7 +74,7 @@ export type Who = { by: "person" } | { by: "agent"; conversation: string; handle
 export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
 /** One entry of the change log: each note before and after, so it can be undone exactly. */
 export type LogEntry = { id: string; at: number; action: "edit" | "undo" | "garden"; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener"; key?: string;
-  /** a known key was in it: masked in its texts, or in a name too (which can't be put back) */
+  /** a known key was in it: masked in its texts, or in a name of a note before the change too (which can't be put back) */
   masked?: "text" | "name" };
 
 export const ID_RE = /^[a-z0-9]{6,12}-[0-9a-f]{8}$/;
@@ -117,18 +117,18 @@ function maskedNote(n: Note, known: readonly string[]): Note {
   return m !== n && n.approved?.fingerprint === fingerprint(n) ? { ...m, approved: { ...n.approved, fingerprint: fingerprint(m) } } : m;
 }
 const scrubAll = (x: unknown, known: readonly string[]): unknown => typeof x === "string" ? scrubCredentials(x, known) : Array.isArray(x) ? x.map((y) => scrubAll(y, known)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, scrubAll(y, known)])) : x;
-/** An entry of the change log, masked. In a note it holds as it was, a name with a key in it is masked too: such an
- *  entry isn't undone, so that name is never a note's. */
+/** An entry of the change log, masked. In a note it holds, a name with a key in it is masked too: an entry with one in a
+ *  note as it was before isn't undone, so that name is never a note's. */
 function maskedEntry(e: LogEntry, known: readonly string[]): LogEntry {
   const summary = scrubCredentials(e.summary, known);
   let hit: LogEntry["masked"] = summary === e.summary ? e.masked : e.masked ?? "text";
-  const one = (n: Note | null) => {
+  const one = (n: Note | null, before = false) => {
     if (!n) return n;
     const m = maskedNote(n, known), bad = inName(names(n), known);
-    if (bad) hit = "name"; else if (m !== n) hit ??= "text";
+    if (bad && before) hit = "name"; else if (bad || m !== n) hit ??= "text";
     return bad ? scrubAll(m, known) as Note : m;
   };
-  const changes = e.changes.map((c) => ({ id: c.id, before: one(c.before), after: one(c.after) }));
+  const changes = e.changes.map((c) => ({ id: c.id, before: one(c.before, true), after: one(c.after) }));
   return hit ? { ...e, summary, changes, masked: hit } : e;
 }
 
@@ -446,8 +446,12 @@ export function openMemory(o: MemoryOptions) {
     if (!n) return { ok: false, why: `no note ${String(id).slice(0, 40)}` };
     const kn = known();
     if (hasSecret(given, kn)) return { ok: false, why: SECRET };
-    // (what's asked, and what the note held already, each masked; a key of 16 characters or more is refused below)
-    const patch = masked(given, kn), was = hasSecret(n, kn) ? n : maskedNote(n, kn);
+    // (what's asked, and what the note held already, each masked; but a text of it with a key of 16 characters or more is
+    //  left as it is, so it's refused below unless this edit replaces it)
+    const patch = masked(given, kn), was = { ...maskedNote(n, kn) };
+    if (hasSecret({ description: n.description }, kn)) was.description = n.description;
+    if (hasSecret({ body: n.body }, kn)) was.body = n.body;
+    if (hasSecret({ triggers: n.triggers }, kn)) was.triggers = n.triggers;
     let hit = patch !== given;
     const next: Note = { ...was };
     const fields: string[] = [];
@@ -516,7 +520,9 @@ export function openMemory(o: MemoryOptions) {
     });
     const r = apply({ action: "undo", summary: `undid: ${e.summary}`, changes, undoes: e.id });
     if (!r.ok) return r;
-    const warn = e.masked || r.entry.masked ? { warn: MASKED } : {};
+    // (said when it's in what was put back, not when the undo took it out)
+    const back = changes.map((c) => notes.get(c.id)).some((n) => n && JSON.stringify([n.description, n.body, n.triggers]).includes("[key]"));
+    const warn = back && (e.masked || r.entry.masked) ? { warn: MASKED } : {};
     // (the undone mark: kept in the log; if it can't be written, the undo stands and the entry stays undoable-looking,
     //  but its notes no longer match, so a second undo is refused)
     if (e.key) { const next = new Set(undoneKeys); next.add(e.key); if (!undoneWritable) undoneKeys = next; else try { writeState(undonePath, UNDONE_FORMAT, [...next].slice(-50_000)); undoneKeys = next; } catch (err) { log(`[memory] an undone key wasn't written: ${(err as Error).message}`); } }
