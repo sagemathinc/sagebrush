@@ -1082,7 +1082,8 @@ class Expression:
             return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
-        if self._gaussian and op != "pow" and type(other).__name__ in ("Polynomial", "Polynomial_nf"):
+        if self._gaussian and op != "pow" and type(other).__name__ == "Polynomial_nf":
+            # (y over a number field with a root i of -1: i + y, a polynomial, as y + I)
             m = _meet_i(self, other)
             if m is not None:
                 a, b = m if rev else m[::-1]

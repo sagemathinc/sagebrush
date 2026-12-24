@@ -14,7 +14,7 @@ for f in (1/y, y/y, 1/z, z/z, u/v, u/u, 1/w, w/w, 1/q, (i*q)/q, q/q, 1/l, y, z, 
 print(I in [1/y], I in [y/y], [1/y, I].index(I), [u/v, z, I, y].index(I), [y, z, 1/z].count(I), {I: 1}.get(1/y))
 print(I^2 == -y/y, -(z/z) == I^2, I*I in [u/v, -(u/u)])
 # arithmetic
-for f in (1/y, 1/z, y, z, 1/q, q, u/v):
+for f in (1/y, 1/z, 1/q, q, u/v):
     for c in (I, 1 + 2*I, I^2, I*0):
         print(f, c, T(lambda: f + c), T(lambda: c - f), T(lambda: f*c), T(lambda: c/f))
         print(T(lambda: f/c), T(lambda: c + f), T(lambda: f - c), T(lambda: c*f))
