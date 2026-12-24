@@ -14,7 +14,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
+from ..eval import Callback, LazyArg, NotSupported, RError
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, column_name, evaluate, pronoun_get, quosures
+from .mask import Dot, Mask, Quosure, _Piped, column_name, evaluate, pronoun_get, quosures
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -279,7 +279,7 @@ def _arranged(sess, call, data, dots, n):
         key = e.expr if isinstance(e, Quosure) else e
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
-            e = Quosure(key.args[0][1], e.env) if isinstance(e, Quosure) else key.args[0][1]
+            e = Quosure(key.args[0][1], e.env, e.data) if isinstance(e, Quosure) else key.args[0][1]
         # (its errors number the argument: "In argument: `..1 = x`.")
         v = evaluate(sess, mask, e, "arrange", call, "..%d" % (i + 1))
         if is_df(v):
@@ -320,9 +320,32 @@ def desc_(sess, call, args):
 
 # ---------------------------------------------------------------- %>%
 
+def _inner_pipe(e):
+    """Is e a pipe of its own, lhs %>% rhs?  Its rhs binds its own `.`; only its lhs can hold the one around it."""
+    return isinstance(e.fn, Sym) and e.fn.name == "%>%" and len(e.args) == 2
+
+
+def _dot_left(e):
+    """The left-hand side of the inner pipe e, where the `.` is that of the pipe around it."""
+    return _value(e.args[0][1])
+
+
+def _value(lhs):
+    """lhs, a pipe's.  A chain that starts at a bare `.` is a function in magrittr (. %>% sum), not a value, also where
+    a variable `.` is there: refused."""
+    first = lhs
+    while isinstance(first, Lang) and _inner_pipe(first):
+        first = first.args[0][1]
+    if isinstance(first, Sym) and first.name == ".":
+        raise NotSupported(". %>% f, a function made by a pipe")
+    return lhs
+
+
 def _has_dot(e):
     if isinstance(e, Sym):
         return e.name == "."
+    if isinstance(e, Lang) and _inner_pipe(e):
+        return _has_dot(_dot_left(e))
     return isinstance(e, Lang) and (_has_dot(e.fn) or any(_has_dot(a) for _, a in e.args))
 
 
@@ -332,7 +355,7 @@ def _pipe(sess, call, args):
     inside an argument's own call (magrittr binds it too) is refused."""
     if len(args) != 2:
         raise NotSupported("%>% with these arguments")
-    lhs = args[0][1].expr
+    lhs = _value(args[0][1].expr)
     rhs = args[1][1].expr
     if isinstance(rhs, Sym):
         return (yield Lang(rhs, [(None, lhs)]))
@@ -343,8 +366,10 @@ def _pipe(sess, call, args):
     if nested or len(dots) > 1:
         # (`.` is one promise in magrittr, evaluated at most once and only if used, however often it appears; one
         # inside an argument's own call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).  The promise
-        # runs in the caller's environment, never a verb's data mask.)
-        dot = Dot(_InEnvironment(lhs, sess.frame), sess.frame)
+        # runs where the pipe is written, among the data there: dplyr 1.2.1, x <- 1; with(list(x = 2), x %>% c(., .)) is
+        # 2 2.)
+        data = sess._data() if sess.scopes or sess.data_columns is not None else None
+        dot = Dot(_Piped(lhs), sess.frame, data)
         args = [(n, _dot_replaced(a, dot)) for n, a in rhs.args]
         return (yield Lang(_dot_replaced(rhs.fn, dot), args if dots else [(None, dot)] + args))
     if dots:
@@ -359,9 +384,13 @@ pipe = _trampolined(_pipe, preserve_visibility=True)
 
 
 def _dot_replaced(e, value):
-    """e with each `.` as value (not inside a function's definition or a formula, which bind their own)."""
+    """e with each `.` as value (not inside a function's definition or a formula, which bind their own, nor in the
+    right-hand side of a pipe inside e: dplyr 1.2.1, 1 %>% c(2 %>% c(3, .), .) is 3 2 1)."""
     if isinstance(e, Sym):
         return value if e.name == "." else e
+    if isinstance(e, Lang) and _inner_pipe(e):
+        (name, _), right = e.args
+        return Lang(e.fn, [(name, _dot_replaced(_dot_left(e), value)), right])
     if isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")):
         return Lang(_dot_replaced(e.fn, value), [(n, _dot_replaced(a, value)) for n, a in e.args])
     return e

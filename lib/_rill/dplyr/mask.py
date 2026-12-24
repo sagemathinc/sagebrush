@@ -25,11 +25,11 @@ import contextlib
 import re
 
 from ..eval import (EMPTY_DOT, MISSING, UNFORCED, EnvFrame, NotSupported, RError, _DataPromise, _dot_index, _Entry,
-                    _Literal, _LoopJump, _Promise, _ReturnJump)
+                    _Literal, _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ended, still_there)
 from ..deparse import deparse, deparse_lines
 from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
-from ..withdata import own_scopes
+from ..withdata import _loop_around
 from .rlang import OUTSIDE, RlangError
 
 
@@ -68,7 +68,21 @@ class Mask:
         scope[".data"] = RList([self.cols[k] for k in self.order],
                                {"names": RVector("character", list(self.order)),
                                 "class": RVector("character", [PRONOUN_CLASS])})
-        return scope
+        if ".env" not in scope:
+            scope[".env"] = _Promise(ENV_PRONOUN, None)
+        return MaskScope(scope)
+
+
+class _EnvPronoun(_Entry):
+    """.env, the variables outside the data: it hides a variable of this name (dplyr 1.2.1: .env <- list(y = 9); y <- 2;
+    mutate(data.frame(y = 1), z = .env$y) gives 2), as a column of this name hides it."""
+    __slots__ = ()
+
+    def enter(self, sess, konts):
+        raise NotSupported("the .env pronoun")
+
+
+ENV_PRONOUN = _EnvPronoun()
 
 
 def _pronoun_index(e):
@@ -85,9 +99,21 @@ def _pronoun_index(e):
 PRONOUN_CLASS = "rlang_data_pronoun"
 
 
-class Dot(_Promise):
-    """The pipe's `.`: lhs as one promise (attach.py's pipe), shown as `.` wherever an argument is deparsed."""
+class Dot(_ScopedPromise):
+    """The pipe's `.`: lhs (a _Piped) as one promise (attach.py's pipe), which sees the data around the pipe, shown
+    as `.` wherever an argument is deparsed."""
     __slots__ = ()
+
+
+class _Piped(_Entry):
+    """lhs, not to be read as the argument's own code."""
+    __slots__ = ("expr",)
+
+    def __init__(self, expr):
+        self.expr = expr
+
+    def enter(self, sess, konts):
+        return "eval", self.expr, None
 
 
 class Quosure(_Entry):
@@ -95,16 +121,20 @@ class Quosure(_Entry):
     evaluator enters it wherever it stands.  Evaluated afresh each time (once in each group, in each call lapply()
     makes), never through the promise R keeps for the argument, which has one value (dplyr 1.2.1:
     f <- function(d, ...) summarise(d, ...); f(group_by(d, g), s = sum(v)))."""
-    __slots__ = ("expr", "env")
+    # data: the variables of a with() or of another verb around that code, under the verb's columns (Session._data()):
+    # b <- function(d, ...) mutate(d, ...); with(list(k = 3), b(d, z = v + k)), dplyr 1.2.1
+    __slots__ = ("expr", "env", "data")
 
-    def __init__(self, expr, env):
+    def __init__(self, expr, env, data=None):
         self.expr = expr
         self.env = env
+        self.data = data
 
     def enter(self, sess, konts):
         konts.append(("environment", sess.frame, sess.scopes, sess.data_columns, UNFORCED, None))
-        sess.frame, sess.data_columns = self.env, None
-        sess.scopes = [MASKS[-1]] if MASKS and MASKS[-1] is not None else []
+        sess.frame, sess.scopes, sess.data_columns = self.env, *_around(self.data)
+        if MASKS and MASKS[-1] is not None:
+            sess.scopes.append(MASKS[-1])
         return "eval", self.expr, None
 
 
@@ -112,11 +142,18 @@ class Quosure(_Entry):
 MASKS = []
 
 
+def _around(data):
+    if data is None:
+        return [], None
+    still_there(data)
+    return list(data[0]), data[1]
+
+
 @contextlib.contextmanager
-def written_in(sess, env):
-    """The session where code written in env, outside any data, is evaluated."""
+def written_in(sess, env, data=None):
+    """The session where code written in env, among data (Session._data()) or outside any, is evaluated."""
     saved = sess.frame, sess.scopes, sess.data_columns
-    sess.frame, sess.scopes, sess.data_columns = env, [], None
+    sess.frame, sess.scopes, sess.data_columns = env, *_around(data)
     try:
         yield
     finally:
@@ -199,13 +236,13 @@ def _argument_code(sess, e, verb):
         if not (code is NULL or isinstance(code, (RVector, RList, RClosure, RBuiltin))):
             raise NotSupported("this kind of value as a dplyr verb's argument")
         return code
-    if isinstance(e, _DataPromise) and e.env is sess.frame:
+    if isinstance(e, _DataPromise) and e.env is sess.frame and sess._sees(e.data):
         # (written where the verb runs, beside a with() or in another verb, lapply() say having called this one: it
         # sees that data too, as code in the verb's own call does)
         return _injected(sess, code, verb)
-    with written_in(sess, e.env):
+    with written_in(sess, e.env, e.data):
         code = _injected(sess, code, verb)
-    return Quosure(code, e.env) if isinstance(code, (Sym, Lang)) else code
+    return Quosure(code, e.env, e.data) if isinstance(code, (Sym, Lang)) else code
 
 
 def _embraced(e):
@@ -654,6 +691,7 @@ def in_groups(count, plan, value):
 class ColumnFrame(EnvFrame):
     """An environment of a mask's columns, over the caller's; mask: whose."""
     __slots__ = ("mask",)
+    masked = True
 
 
 def column_frame(sess, mask):
@@ -674,7 +712,7 @@ def enclosing(sess, own=None):
     """What a function written here is made in: the running frame, under an environment for each with() or verb whose
     data the code sees (R 4.5.3: with(list(k = 9), group_map(gd, ~ nrow(.x) + k)) finds k), but for the entry own."""
     frame = sess.frame
-    seen = own_scopes(sess)
+    seen = sess._own_scopes()
     for entry in sess.scopes:
         if entry is own or not any(entry[0] is s for s in seen):
             continue
@@ -700,7 +738,7 @@ def _show(mask, there):
     """mask's columns as they are now in the frames made for them, or, when its argument has run, gone from them."""
     if mask.frames:
         # (one promise for all of them: entered, it always stops)
-        scope = mask.scope() if there else dict.fromkeys([*mask.cols, ".data"], _Promise(_Gone(), None))
+        scope = mask.scope() if there else dict.fromkeys([*mask.cols, ".data", ".env"], _Promise(_Gone(), None))
         for frame in mask.frames:
             frame.bindings = scope
 
@@ -768,27 +806,41 @@ def _in_mask(sess, mask, expr, verb):
     if not sess.scopes and sess.data_columns is None and _calls_functions(sess, expr):
         held, sess.frame = sess.frame, column_frame(sess, mask)
         try:
-            return jumps(sess, expr, verb is not None)
+            return jumps(sess, expr, verb is not None, frame=sess.frame)
         finally:
             sess.frame = held
     sess.scopes.append(MASKS[-1])
     try:
-        return jumps(sess, expr, verb is not None)
+        return jumps(sess, expr, verb is not None, MASKS[-1])
     finally:
         sess.scopes.pop()
 
 
-def jumps(sess, expr, known=True):
+def jumps(sess, expr, known=True, entry=None, frame=None):
     """expr's value, where a break, next or return that would leave the verb's argument is R's error (refused where
-    R's call in it isn't known)."""
+    R's call in it isn't known): one written there, among the entry of Session.scopes or in the frame that is the
+    argument's own.  One written outside goes on to where it was written (dplyr 1.2.1: h <- function(x) mutate(d, z = x);
+    for (i in 1:3) h(break) leaves the loop).  Neither given (a function's call): any but a return() of a function that
+    still runs (F <- function(x) function(y) x; in h, g <- F(return(9)); mutate(d, across(a, g)) returns 9 from h)."""
     try:
         return sess.evaluate(expr)
     except (_LoopJump, _ReturnJump) as jump:
+        returns = isinstance(jump, _ReturnJump)
+        if (entry is not None or frame is not None) and not (
+                entry is not None and (jump.written if returns else jump.scope[1]) is entry
+                or frame is not None and (jump.frame if returns else jump.scope[0]) is frame):
+            if not returns and entry is None and not _loop_around(sess, MASKS[-1][1]):
+                # (an error where it is met, with no loop to go on to)
+                raise RError("no loop for break/next, jumping to top level", jump.state[0] if jump.state else None)
+            raise
+        if entry is frame is None and returns and not isinstance(jump.frame, ColumnFrame) and \
+                not any(jump.written is m for m in MASKS if m is not None):
+            raise
         if not known:
             raise NotSupported("break, next or return out of this function's argument")
-        if isinstance(jump, _ReturnJump):
+        if returns:
             raise RError("no function to return from, jumping to top level")
-        raise RError("no loop for break/next, jumping to top level")
+        raise RError("no loop for break/next, jumping to top level", jump.state[0] if jump.state else None)
 
 
 def inner_group(err, group):
@@ -850,14 +902,14 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     for a group "ℹ In group i: `g = key`.", then "Caused by error in `call`:" (or "Caused by error:" without one)
     and the error's own message."""
     if isinstance(expr, Quosure):
-        with written_in(sess, expr.env):
+        with written_in(sess, expr.env, expr.data):
             return evaluate(sess, mask, expr.expr, verb, call, argname, group)
     # (what across() reads: dplyr takes an unnamed one apart, and calls the functions of any other)
     mask.expr, mask.verb = expr if argname is None else None, verb
     try:
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
-        MASKS.append((mask.scope(), len(sess.stacks)))
+        MASKS.append([mask.scope(), len(sess.stacks)])
         SIZES.append(mask.size)
         ACTIVE.append(mask if verb is not None else None)
         _show(mask, True)
@@ -875,7 +927,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             SIZES.pop()
             ACTIVE.pop()
             _show(mask, False)
-            MASKS.pop()
+            ended(MASKS.pop(), columns=True)
     except RlangError as err:
         if verb is None or err.message == OUTSIDE:
             raise

@@ -226,7 +226,12 @@ rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()
 refused with any other package attached.
 
 A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an
-argument of a builtin called inside with() sees that data (eval._DataPromise).
+argument of a builtin called inside with() sees that data (eval._DataPromise).  A function of the user's called there,
+a method too, sees the variables of where it was made and not the data's; its arguments, written among the data,
+see the data wherever they are forced (eval._ScopedPromise).  Refused: a function made there, and parent.frame() of one
+called there, whose environments would be the data's own.  A return(), break or next written in an argument belongs to
+the data it is written among, not to a with() in which it is evaluated later.  x <<- v in a dplyr verb starts at the
+function the verb is called in; .env, which hides a variable of that name in a verb, is refused.
 
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is

@@ -95,7 +95,7 @@ def select_picks(sess, mask, expr):
 
     def look(e, within):
         if isinstance(e, Quosure):
-            with written_in(sess, e.env):
+            with written_in(sess, e.env, e.data):
                 look(e.expr, within)
             return
         if not isinstance(e, Lang) or isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
