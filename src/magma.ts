@@ -571,8 +571,8 @@ class Parser {
   // around it breaks again, until the target's body, which takes it
   // (break, or continue).  `escapes`: the targets outside a loop that a jump
   // inside it is going to; `target`: whether a jump goes to this loop (it
-  // then starts with _mlb = None).
-  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean }[] = [];
+  // then starts with _mlb = None); `goesOn`: whether a plain continue goes on with it.
+  loops: { v: string | null; id: number; mark: number; ind: string; escapes: Set<number>; target: boolean; goesOn: boolean }[] = [];
   loopIds = 0;
   // The variables of the for loops whose bodies are being parsed (enterBody), innermost last (a function's body
   // starts its own), each with its Python name: a loop's variable is the loop's own, so that a parameter, a reference
@@ -584,7 +584,7 @@ class Parser {
   }
   // (after: emitted once the loop is left, before a jump to a loop around it goes on)
   loop(v: string | null, emitHead: () => void, body: () => void, after?: () => void) {
-    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false };
+    const L = { v, id: ++this.loopIds, mark: this.out.length, ind: this.ind, escapes: new Set<number>(), target: false, goesOn: false };
     emitHead();
     this.loops.push(L);
     try {
@@ -617,7 +617,10 @@ class Parser {
       this.expect(";");
       // (outside a loop, or in a function's body outside its loops: Magma rejects the statement, in its words)
       if (!this.loops.length) this.reject(w, `A '${word}' can only be used inside a loop`);
-      else this.emit(word);
+      else {
+        if (word === "continue") this.loops[this.loops.length - 1].goesOn = true;
+        this.emit(word);
+      }
       return;
     }
     const t = this.next();
@@ -1648,18 +1651,31 @@ class Parser {
     this.expect(";");
   }
 
+  /** repeat ... until c: the check of c ends the loop's body. A `continue` goes on with that check (it can end the
+   * loop), so in a loop that has one the check comes first in the Python body, from the second time round:
+   * Python's continue, and the end of the body, both reach it there. */
   repeatStmt() {
     const at = this.peek();
     this.expect("repeat");
     this.loop(null, () => this.emit("while True:"), () => this.block(() => {
+      const top = this.out.length, loop = this.loops[this.loops.length - 1];
       this.statements(["until"]);
       this.expect("until");
-      const c = this.expr();
-      this.expect(";");
-      // (in a function, an error in the until condition is said at the repeat, as Magma's frames)
-      if (this.fns.length) this.emit(`_mpos = (${at.line}, ${at.col})`);
-      this.emit(`if _m._bool(${c}):`);
-      this.block(() => this.emit("break"));
+      const check = () => {
+        const c = this.expr();
+        this.expect(";");
+        // (in a function, an error in the until condition is said at the repeat, as Magma's frames)
+        if (this.fns.length) this.emit(`_mpos = (${at.line}, ${at.col})`);
+        this.emit(`if _m._bool(${c}):`);
+        this.block(() => this.emit("break"));
+      };
+      if (!loop.goesOn) return check();
+      const again = this.fresh(), end = this.out.length;
+      this.emit(`if ${again}:`);
+      this.block(check);
+      this.emit(`${again} = True`);
+      this.out.splice(top, 0, ...this.out.splice(end));
+      this.out.splice(loop.mark, 0, `${loop.ind}${again} = False`);
     }));
   }
 
