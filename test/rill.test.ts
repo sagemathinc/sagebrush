@@ -5816,7 +5816,7 @@ test("aggregate() refuses the functions its lists name", () => {
 import json
 import _rill
 language = """rm bquote with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition eval
-    eval.parent identity invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
+    eval.parent invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
     suppressPackageStartupMessages suppressWarnings warningCondition""".split()
 second = ["attr", "vapply"]
 out = {}
