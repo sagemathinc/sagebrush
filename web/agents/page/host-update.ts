@@ -170,7 +170,7 @@ export function versionLine(link: HostLink, turns: () => number = () => 0): HTML
   const text = Object.assign(document.createElement("span"), { className: "host-ver-text" }), acts = Object.assign(document.createElement("span"), { className: "host-ver-acts" });
   const more = Object.assign(document.createElement("div"), { className: "host-ver-more muted" }), hand = document.createElement("details");
   text.setAttribute("role", "status");
-  box.append(text, acts, more, hand);
+  box.append(text, " ", acts, more, hand);
   box.tabIndex = -1;
   let asking = false, choosing = false, shown = "", by = "", seen = false;
 
@@ -218,11 +218,11 @@ export function versionLine(link: HostLink, turns: () => number = () => 0): HTML
     more.textContent = m.detail ?? "";
     more.hidden = !m.detail;
     more.title = text.title = m.words ? `The host says: ${plain(m.words)}` : "";
-    acts.replaceChildren(...m.acts.map((b) => {
+    acts.replaceChildren(...m.acts.flatMap((b, i) => {
       const e = Object.assign(document.createElement("button"), { type: "button", textContent: b.label, className: b.main ? "primary" : "" });
       // (not a double click's second one, which would press the button that came in this one's place)
       e.onclick = async (ev) => { if (asking || ev.detail > 1) return; asking = true; try { await b.act(); } finally { asking = false; draw(); } };
-      return e;
+      return i ? [" ", e] : [e];
     }));
     // (the keyboard stays on the same button, never on another that took its place)
     if (at !== null) ([...acts.children].find((b) => b.textContent === at) as HTMLElement | undefined ?? box).focus();

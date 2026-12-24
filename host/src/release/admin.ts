@@ -114,7 +114,8 @@ export function startAdmin(o: AdminOptions) {
     log(`[upgrade] ${what} (${when}): no new messages; ${o.chats.busy()} turn(s) running`);
     changed();
     // (a moment first, even when there's nothing to wait for: the caller gets its answer before the host exits)
-    void drain.wait().then((res) => new Promise<typeof res>((ok) => setTimeout(() => ok(res), 250))).then((res) => {
+    //  (and the page hears that nothing is waited for any more, so it knows why its connection then drops)
+    void drain.wait().then((res) => { if (res !== "cancelled") changed(); return res; }).then((res) => new Promise<typeof res>((ok) => setTimeout(() => ok(res), 250))).then((res) => {
       if (res === "cancelled" || upgrading?.drain !== drain) { o.updater?.unhold?.(to); return; }
       // (checked once more just before the switch: its signer still accepted, its manifest still valid)
       // (an installed one was checked by install.sh, or is the person's own choice)
