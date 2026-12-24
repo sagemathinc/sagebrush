@@ -1,6 +1,7 @@
 // ci: web-artifacts.2 order=32 runner=bun
 // What was spoken, written with its marks and its sentences (spoken.ts).
 //   bun web/agents/test-spoken.mjs
+import { readFileSync } from "node:fs";
 import { SENTENCE_PAUSE, beginsAfter, written } from "./spoken.ts";
 let n = 0, bad = 0;
 const L = SENTENCE_PAUSE + 100;
@@ -28,7 +29,7 @@ is("there is a comma missing in line two", "There is a comma missing in line two
 is("the question mark is missing", "The question mark is missing.");
 is("question mark is missing", "Question mark is missing.");
 is("add a missing comma to the first line", "Add a missing comma to the first line.");
-is("to end a sentence say period", "To end a sentence say period.");
+is("say period to end a sentence", "Say period to end a sentence.");
 is("make it a comma separated list", "Make it a comma separated list.");
 is("save it comma separated", "Save it comma separated.");
 is("this comma is in the wrong place", "This comma is in the wrong place.");
@@ -38,6 +39,11 @@ is("the sine has period two pi", "The sine has period two pi.");
 is("the exam period should be quiet", "The exam period should be quiet.");
 is("the semi colon is missing", "The semi colon is missing.");
 is("there is an open quote missing", "There is an open quote missing.");
+is("replace this comma with a period", "Replace this comma with a period.");
+is("calculate the rotation period in seconds", "Calculate the rotation period in seconds.");
+is("how long is the average waiting period for a refund", "How long is the average waiting period for a refund?");
+is("remember that period of my life", "Remember that period of my life.");
+is("the Oxford comma is optional here", "The Oxford comma is optional here.");
 // marks, whatever ordinary word is by them
 is("we are ready period is everyone here question mark", "We are ready. Is everyone here?");
 is("we are ready period is Python installed question mark", "We are ready. Is Python installed?");
@@ -54,6 +60,11 @@ is("what are you waiting for question mark", "What are you waiting for?");
 is("is it the last question mark", "Is it the last?");
 is("what is this question mark", "What is this?");
 is("one comma two comma three", "One, two, three");
+is("I can do that new line please send the details period", "I can do that\nPlease send the details.");
+is("I can do that new paragraph please send the details period", "I can do that\n\nPlease send the details.");
+is("the file is ready period can Python read it comma or should I convert it question mark", "The file is ready. Can Python read it, or should I convert it?");
+is(["I sent it to her", ["period then we left period", L]], "I sent it to her. Then we left.");
+is("open quote yes exclamation mark close quote comma he said period", "“Yes!”, he said.");
 // where the service cut it says nothing: not in a noun, not in a mark's name; a long pause does part a name
 is(["the trial", "period ends on Friday"], "The trial period ends on Friday.");
 is("period ends on Friday", "period ends on Friday.", { draft: "The trial" });
@@ -96,6 +107,13 @@ is(["das ist ein guter Satz", ["und noch einer hier", L]], "Das ist ein guter Sa
 is("la period de tiempo es larga", "La period de tiempo es larga.", { lang: "es-ES" });
 is(["今日は晴れです", ["明日は雨です", L]], "今日は晴れです。明日は雨です。", { lang: "ja-JP" });
 is([], "");
+// ordinary dictated sentences: a mark's name as a word, as the mark ("/": where the service cut, "//": after a long pause)
+const lines = readFileSync(new URL("./test-spoken.txt", import.meta.url), "utf8").split("\n").filter((l) => l && !l.startsWith("# "));
+for (const l of lines) {
+  const [said, want] = l.split(" => "), parts = said.split(/ (\/\/?) /);
+  is(parts.flatMap((x, i) => (i % 2 ? [] : [[x, parts[i - 1] === "//" ? L : 0]])), want.replaceAll("\\n", "\n"));
+}
+if (lines.length < 250) { bad++; console.log(`FAIL only ${lines.length} sentences read`); }
 for (const [t, w] of [["", true], ["Plot", false], ["Done. ", true], ["one\n", true], ["He said “yes.”", true], ["a, ", false]]) { n++; if (beginsAfter(t) !== w) { bad++; console.log(`FAIL beginsAfter ${JSON.stringify(t)}`); } }
 console.log(bad ? `spoken: ${bad} of ${n} FAILED` : `spoken: all ${n} passed`);
 process.exit(bad ? 1 : 0);

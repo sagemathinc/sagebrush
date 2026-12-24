@@ -3,11 +3,14 @@
 // capital.
 //
 // All that was said is read as one text, after the draft it goes into: where the service cut it says nothing. In it a
-// mark's name is the mark, unless its sentence uses it as a noun:
-//   - the words before ask for one: "the question mark", "a missing comma", "the trial period", "add comma";
-//   - or the words after go on with it, as no sentence begins: "period ends on Friday", "this comma is wrong".
-// Where it could be either ("the exam period should be quiet"), it stays a word: a word too many is seen and taken out,
-// one that's gone is not. One exception: a question that is whole without it ("is it the last question mark") ends there.
+// mark's name is the mark, but a word:
+//   1. where a noun has to come: "the comma", "every period", "a missing comma", "the waiting period", "period dramas";
+//   2. where one may come ("this comma", "say comma", "the first period") and the sentence goes on after it;
+//   3. "period" (or "comma") after another noun, where what follows goes on after a noun: "the rotation period in seconds";
+//   4. as the first word of a sentence that goes on ("comma is a word").
+// A sentence goes on if words follow without a long pause that don't begin one ("then", "we", "can you", "ask", "tests
+// are"). So where it can't be told, the name is the mark if it ends what was said, else a word: a word too many is seen
+// and taken out, one that's gone is not. test-spoken.txt has some 260 sentences of both kinds.
 
 /** One stretch of speech, as the service gave it. `after`: how long the person had paused before it, in ms. */
 export type Phrase = { text: string; after: number };
@@ -29,39 +32,55 @@ const ENDS = /[.?!…:;,。？！।]["”)]*$|[(“]$/;
 
 /** a sentence that is plainly a question: a verb first, or a question word and then a verb */
 const VERB = "(?:is|are|was|were|am|do|does|did|can|could|will|would|should|shall|has|have|had|may|might|isn't|aren't|wasn't|don't|doesn't|didn't|can't|couldn't|won't|wouldn't|shouldn't)";
-const ASKS = new RegExp(`^[“(]?(?:(?:so|and|but|ok|okay|well|also|hey|hi),? )?(?:(?:what|why|how|where|who|when|which(?: \\w+)?|what \\w+|how (?:many|much|long|often)(?: \\w+)?) ${VERB}\\b|(?:what|who|where|how)'s |${VERB} (?:i|you|we|they|he|she|it|there|this|that|these|those|the|my|your|our|any|anyone|someone)\\b)`, "i");
+const ASKING = new RegExp(`^${VERB}\\b`);
+const ASKS = new RegExp(`^[“(]?(?:(?:so|and|but|ok|okay|well|also|hey|hi),? )?(?:(?:what|why|how|where|who|when|which(?: \\w+)?|what \\w+|how (?:many|much|long|often)(?: \\w+)?) ${VERB}\\b|(?:what|who|where|how)'s |${VERB} (?:i|you|we|they|he|she|it|there|this|that|these|those|the|a|an|my|your|our|his|her|its|their|any|anyone|everyone|someone)\\b)`, "i");
 
-// ---- a name used as a noun, by the words before it in its sentence
-const THE = "(?:a|an|the|my|your|our|his|its|their|whose|each|every|any|another|no|which)";
-const OTHER = "(?:first|second|third|last|next|previous|current|final|only|same|other|single|long|short)", LACKING = "(?:whole|entire|missing|extra|trailing)";
-const NAMED = new RegExp(`(?:^| )(?:${THE}(?: ${OTHER}| ${LACKING})?|(?:this|that|her) ${LACKING}|per|of|^missing)$`);
-// ("this", "that" and "her" stand alone as often: "if you see this comma let me know". "no comma I meant", "of which comma")
-const APART = /^(?:(?:oh|well) )?no$|(?:^| )(?:of|in|for|to|with|from) which$/;
-const PERIODS = new RegExp(`(?:^| )(?:(?:${THE}|this|that|her)(?: [\\w-]+){0,2} (?:trial|grace|notice|probation|probationary|transition|billing|reporting|incubation|refractory|orbital|sampling)|(?:${THE}|this|that|her) waiting|(?:during|in|over|within|throughout|at) (?:this|that)|her|has|having|(?:a|an|the|this|that)(?: [\\w-]+)? time)$`);
-const TIMES = /(?:^| )(?:(?:all|most|of|at|by) the(?: same)?|the (?:first|second|third|last|next)) time$/; // ("we do it all the time period")
-const WRITES = /(?:^| )(?:say|saying|said|type|typed|put|add|insert|with|without|the words?)$/;
-// (what is written is named already: "as I said comma", "what should I add question mark")
-const WRITTEN = /(?:^| )(?:what|which|who|whom|(?:as|like|all|anything|something|nothing|everything) (?:i|you|he|she|we|they|to))(?: \S+)* \S+$/;
-// (a question that can end before it)
-const WHOLE = new RegExp(`(?:^| )(?:his|any|each|another|which|the ${OTHER})$`);
-function namedBefore(name: string, before: string, nameNext: boolean): boolean {
-  if (APART.test(before)) return false;
-  if (NAMED.test(before)) return !(name === "question mark" && (/ of$/.test(before) || WHOLE.test(before)) && ASKS.test(before));
-  if (name === "period" && PERIODS.test(before) && !TIMES.test(before)) return true;
-  if (name.startsWith("new")) return /(?:^| )(?:this|that|her|add|insert)$/.test(before);
-  return /^[.,?!:;…]$/.test(MARKS.get(name)!) && !nameNext && WRITES.test(before) && !WRITTEN.test(before);
+const words = (s: string) => new Set(s.split(" "));
+/** a noun comes after these; `MAY`: one may; `ONES`: one may, after "the" or so (a period without: "in third period") */
+const NEEDS = words("a an the my your our its their whose every each another any");
+const MAY = words("this that her his which no some one say says saying said type typed typing add insert put with without of per between has having");
+const ONES = words("first second third fourth last next previous final only same other right wrong best");
+/** kinds of marks, and of periods */
+const KINDS = words("missing extra trailing leading oxford serial decimal single double big new"), TIMES = words("whole entire big little short long brief new longest shortest grace waiting trial probation probationary billing reporting sampling incubation refractory orbital cooling-off");
+/** little words, which are no nouns */
+const LITTLE = words("i you he she it we they me him us them this that these those here there now then so and or but not is are was were be been am do does did done have has had can could will would should shall must may might to too in on at for from with by of up out off down over about into very also just again still ready");
+const NUMBER = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|(?:four|six|seven|eight|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|\d+)$/;
+const PERSON = "(?:i|you|he|she|it|we|they|there)(?:'\\w+)?(?![\\w'])", SUBJECT = `(?:${PERSON}|(?:this|these|those|the|a|an|my|your|our|his|her|its|their|every\\w*|any\\w*|some\\w*|no\\w*|all)\\b)`;
+/** what begins a sentence, or goes on after a mark: "we", "can you", "in June we", "tests are", "then", "ask" */
+const BEGINS = new RegExp(`^(?:${SUBJECT}|${VERB} (?:${SUBJECT}|that\\b)|(?:when|while) ${SUBJECT}|(?:and |or |but )?(?!here|there|now)(?:[\\w-]+ ){1,2}?(?:${VERB}|sa(?:id|ys)|\\w+ed)\\b|(?:and|or|in|on|at|for|with|from|to|by|after|before|until|during) (?:[\\w-]+ ){0,3}?${PERSON}|(?:that's|what's|who's|let's|from now on|of course|then|so|but|if|because|since|now|also|please|thanks|thank|let|what|why|how|who|where|yes|ok|okay|maybe|however|ask|use|run|check|send|see|look|tell|try|make|open|close|keep|give|call|go|show|leave|move|add|put|set|take|wait|start|stop|remove|delete|replace|change|write|read|do|don't)\\b)`);
+/** what goes on after a noun: "in", "is", "equals the" */
+const AFTER_NOUN = new RegExp(`^(?:(?:of|in|on|at|for|from|to|with|by|between|during|before|after|until|when|while|than|that|which|and|or|${VERB.slice(3, -1)}|must|ended|started|began|lasted|expired)\\b|\\w+[^s]s(?: (?:the|a|an|in|on|at|for|from|to|with|by|when|after|before|as|too|\\w+ly)\\b|$))`);
+/** what a noun makes a word of its own with */
+const PAIRS = /^(?:\S+ (?:separated|delimited)|period (?:of (?!course\b)|(?:drama|piece|instrument|costume|house|pain)s?\b|furniture\b))/;
+/** no sentence yet: "in that", "does the trial" */
+const HALF = new RegExp(`^(?:(?:in|during|after|before|since|for|over|within|until) (?:this|that)|${VERB} (?:the|this|that|my|your|our|its|their) \\S+)$`);
+/** a noun they name already: "as I said", "what I typed" (or "no") */
+const NAMED = /^no$|(?:^| )(?:as|like|what|which|all|any\w+|some\w+|no\w+|every\w+) (?:i|you|he|she|we|they|to) (?:\S+ )*(?:sa\w+|type\w*|add|insert|put|with)$/;
+/** Whether a mark's name is a word here. `before`: its sentence up to it; `after`: what was said next, up to a long pause;
+ *  `asks`: the sentence after it is said to be a question. */
+function isWord(name: string, before: string[], after: string, asks: boolean): boolean {
+  const said = before.join(" "), [last = "", prev = "", first = ""] = before.toReversed(), period = name === "period", noun = nounBefore(before);
+  const one = NEEDS.has(prev) || MAY.has(prev);
+  // 1.
+  if (NEEDS.has(last) || ((period ? TIMES : KINDS).has(last) && (one || (noun && NEEDS.has(first)))) || PAIRS.test(`${name.replace(/ /g, "-")} ${after}`)) return true;
+  if (period && ((NUMBER.test(prev) && /^(?:day|week|month|year|hour|minute)$/.test(last)) || (ONES.has(last) && NEEDS.has(prev) && /^(?:in|during|within|over)$/.test(first)))) return true;
+  if (after && HALF.test(said)) return true;
+  let goesOn = !!after && !BEGINS.test(after) && !(asks && ASKING.test(after)) && !(NUMBER.test(last) && NUMBER.test(after.split(" ")[0]));
+  // (anything may be said on a new line, or in quotation marks)
+  if (!/[.,?!:;]/.test(MARKS.get(name)!) || NAMED.test(said)) goesOn &&= AFTER_NOUN.test(after);
+  // 4.
+  if (!last) return goesOn && /[.,?!:;]/.test(MARKS.get(name)!);
+  // 2.
+  if (goesOn && (MAY.has(last) || (ONES.has(last) && (period || (one && AFTER_NOUN.test(after)))))) return true;
+  // 3.
+  if (!noun || !(period || name === "comma")) return false;
+  return (goesOn && (period ? AFTER_NOUN : ASKING).test(after)) || (period && (goesOn || !after) && /(?:^| )(?:(?:during|within|throughout|outside)(?: \S+){1,3}|(?:in|on|at|with|by) the best)$/.test(said));
 }
-
-// ---- or by the words after it
-const GOES_ON = /^(?:ends|ended|starts|started|begins|began|lasts|lasted|expires|expired|means|needs|belongs|goes)\b/;
-const HELPS = /^(?:is|was|has|had|does|did|can|could|will|would|should|must|may|might|isn't|wasn't|doesn't|didn't|won't)\b(?! (?:i|you|we|they|he|she|it|there|this|that|these|those|everyone|everybody|anyone|anybody|someone|somebody|nobody|everything|anything|something|the|a|an|my|your|our|his|her|their|its|any|all)\b)/;
-const OF_THIS = /^(?:of(?! course\b)|doing|missing|needed|in (?:the|line|my|your|a)|(?:here|there)(?! (?:is|are|was|were|i|you|we|they|he|she|it)\b))\b/;
-/** `asked`: the next mark that's said is a question mark ("we are ready period is Python there question mark"). */
-function goesOn(name: string, before: string, after: string, starts: boolean, asked: boolean): boolean {
-  if (/^(?:separated|delimited|characters?)\b/.test(after) || (name === "period" && /^of\b(?! course\b)/.test(after)) || (name === "colon" && /^cancer\b/.test(after))) return true;
-  const that = /(?:^| )(?:this|that|her)$/.test(before);
-  if ((that || starts) && OF_THIS.test(after)) return true;
-  return (that || starts || name === "period") && (GOES_ON.test(after) || (HELPS.test(after) && !asked));
+/** Whether what was said last is a noun: with its "the" a word or two before, or on its own */
+function nounBefore(before: string[]): boolean {
+  let k = before.length;
+  while (k > 0 && !LITTLE.has(before[k - 1]) && !NEEDS.has(before[k - 1]) && !/[,:;]$/.test(before[k - 1]) && !(k > 1 && /\wed$/.test(before[k - 1]))) k--;
+  return k < before.length && before.length - k <= 2 && (k === 0 || NEEDS.has(before[k - 1]));
 }
 
 type Word = { text: string; /** after a long pause */ apart: boolean; /** the last of what the service gave at once */ last: boolean };
@@ -83,44 +102,46 @@ const openIn = (text: string) => (beginsAfter(text) ? "" : text.split(/[.?!…�
 export function written(phrases: Phrase[], lang: string, draft: string, done: boolean): string {
   const english = /^en\b/i.test(lang), stop = stopOf(lang), begins = beginsAfter(draft), typed = openIn(draft);
   const w = phrases.flatMap((p, n) => p.text.split(/\s+/).filter(Boolean).map((text, i, all): Word => ({ text, apart: !i && n > 0 && p.after >= SENTENCE_PAUSE, last: i === all.length - 1 })));
-  let out = "", from = 0; // (from: where the sentence being said begins)
+  let out = "", from = 0, was = 0; // (from: where the sentence being said begins; was: the one before it)
   const sentence = () => `${from ? "" : typed} ${out.slice(from)}`.trim();
+  const over = () => { was = from; from = out.length; };
   const end = () => {
     if (!out.slice(from).trim() || !stop || ENDS.test(out)) return;
     out += english && ASKS.test(sentence()) ? "?" : stop;
-    from = out.length;
+    over();
   };
   for (let i = 0; i < w.length; ) {
-    let name = english ? nameAt(w, i) : null, n = 1, noun = false;
+    let name = english ? nameAt(w, i) : null, n = 1, open = false;
     if (name) {
-      const size = name.split(" ").length, next = i + size, before = sentence().replace(/^[“(]+/, "").toLowerCase();
-      let z = next;
-      while (z < w.length && !w[z].apart) z++;
-      const after = w.slice(next, z).map((x) => x.text).join(" ").toLowerCase(), nameNext = next < z && !!nameAt(w, next);
-      let k = next;
-      while (k < z && !nameAt(w, k)) k++;
-      noun = namedBefore(name, before, nameNext);
-      // (nothing is there yet for it to end)
-      const first = !before && (out ? out.endsWith("\n") : begins) && !!after && !nameNext && /^[.,?!:;]$/.test(MARKS.get(name)!);
-      if (noun || first || goesOn(name, before, after, !before || w[i].apart, k < z && nameAt(w, k) === "question mark")) name = null;
-      n = size;
+      n = name.split(" ").length;
+      let z = i + n, k = z;
+      while (z < Math.min(w.length, i + 60) && !w[z].apart) z++;
+      // (how the sentence after it ends, if that's said)
+      while (k < z && !/^[.?!\n]/.test(MARKS.get(nameAt(w, k) ?? "") ?? "")) k++;
+      const after = nameAt(w, i + n) && !w[i + n].apart ? "" : w.slice(i + n, Math.min(z, i + n + 9)).map((x) => x.text).join(" ").toLowerCase();
+      // (its last words are enough)
+      const before = (sentence().replace(/^.{9,}(?=.{200}$)/s, "… ") || /[”)]$/.exec(out)?.[0] || "").replace(/^[“(]+/, "").toLowerCase().replace(/\bcooling off$/, "cooling-off").split(/\s+/).filter(Boolean);
+      if (isWord(name, before, after, nameAt(w, k) === "question mark")) { open = NEEDS.has(before.at(-1) ?? ""); name = null; }
     }
     const mark = name && MARKS.get(name)!;
     // (a pause, then a mark: that mark is what ends the sentence)
-    if (w[i].apart && !noun && (!mark || OPENS.test(mark))) end();
+    if (w[i].apart && !open && (!mark || OPENS.test(mark))) end();
     if (!mark) {
       const text = w.slice(i, i + n).map((x) => x.text).join(" "), capital = (from > 0 || begins) && /^[(“]?$/.test(out.slice(from).trim());
       out += (out && !/[\s(“。]$/.test(out) ? " " : "") + (capital ? text.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : text);
       // (a service that writes the marks itself)
-      if (w[i + n - 1].last && /[.?!…。？！।]["”)]*$/.test(text)) from = out.length;
+      if (w[i + n - 1].last && /[.?!…。？！।]["”)]*$/.test(text)) over();
     } else if (OPENS.test(mark)) out += (out && !/[\s(“]$/.test(out) ? " " : "") + mark;
     else {
       out = out.replace(/ +$/, "");
       // (a sentence's end and then its closing quote: the next begins after both)
-      const over = /[”)]/.test(mark) && !out.slice(from) && /[.?!…]$/.test(out || draft.trimEnd());
+      const closes = /[”)]/.test(mark) && !out.slice(from) && /[.?!…]$/.test(out || draft.trimEnd());
       if (/[.?!,:;]$/.test(out) && /[.?!,:;]/.test(mark)) out = out.slice(0, -1);
+      // (“Yes!”, he said)
+      if (/[,:;]/.test(mark) && !out.slice(from)) from = was;
       out += mark;
-      if (over || /[.?!…\n]/.test(mark)) from = out.length;
+      if (closes) from = out.length;
+      else if (/[.?!…\n]/.test(mark)) over();
     }
     i += n;
   }
