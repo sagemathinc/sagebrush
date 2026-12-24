@@ -191,6 +191,17 @@ try {
     answer = hold();
     await typed("while it is open", async (T) => { answer(); ok(await seen(T, `/words for the lab box\\s+while it is open/.test(document.querySelector("#editor").innerText)`), "the answer comes in the tab they were typed in: after the draft", await box(T)); });
     ok((await early()) === "", "…and kept once", await early());
+    // (and one that takes none of it, before the answer: said at the box)
+    await seed();
+    answer = hold();
+    await typed("kept so far", async (T) => {
+      const say = () => T.ev(`(() => { const n = document.querySelector("#draft-unkept"); return n?.checkVisibility() ? n.textContent : ""; })()`), quiet = await say();
+      await T.ev(`(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sb-host-early-v1") throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; return true; })()`);
+      await T.send("Input.insertText", { text: " and no more" }); await new Promise((r) => setTimeout(r, 200));
+      ok(quiet === "" && /storage is full/.test(await say()), "typed before the answer into a storage that is full: said at the box", [quiet, await say()]);
+      answer(); await seen(T, `!document.body.classList.contains("host-opening")`); await new Promise((r) => setTimeout(r, 700));
+      ok(await say() === "", "…until it's in the draft", await say());
+    });
     // (a storage that takes no draft: the words stay where they are, for the next page)
     await seed();
     answer = hold();
@@ -281,6 +292,24 @@ try {
     await seed();
     await go(`&chat=${CHAT}`);
     ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…who gets it back", await box(P));
+  }
+  {
+    // (a page that came up with another account's hosts recorded; its own words are the present account's)
+    who = "acct-1"; held = null;
+    await seed(); await P.ev(`(localStorage.setItem("sb-hosts-owner", "acct-0"), true)`);
+    const T = await B.tab();
+    await T.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}` });
+    await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-1"`);
+    await seed(); await T.ev(`(dispatchEvent(new StorageEvent("storage", { key: null })), true)`);
+    const there = await seen(T, `!!document.querySelector('#threads [data-thread="${CHAT}"]')`, 15_000);
+    await T.ev(`(document.querySelector('#threads [data-thread="${CHAT}"]')?.click(), true)`); await seen(T, `!!document.querySelector("#editor .mb")`); await new Promise((r) => setTimeout(r, 500));
+    // (another tab's draft there, which these don't go on from)
+    await P.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ ${JSON.stringify(CHAT)}: "first" })), true)`);
+    await T.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+    await T.send("Input.insertText", { text: " second" }); await new Promise((r) => setTimeout(r, 750));
+    const k = JSON.parse((await early()) || "[]");
+    ok(there && k.length === 1 && k[0].of === "acct-1", "typed beside another tab's draft, in a page opened with another account's hosts recorded: kept for the account signed in", [there, k]);
+    await B.send("Target.closeTarget", { targetId: T.targetId }); await P.ev(`(localStorage.removeItem("sb-host-early-v1"), true)`);
   }
   // (the site gives no answer: this browser's hosts are shown all the same)
   held = Promise.reject(new Error("no answer")); held.catch(() => {});
