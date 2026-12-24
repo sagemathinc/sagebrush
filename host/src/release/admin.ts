@@ -36,11 +36,14 @@ export type UpgradeRequest = {
   when?: When; rollback?: boolean; cancel?: boolean;
   /** the version the person was shown and said yes to: another one that's ready by now is refused, never installed */
   expect?: string;
+  /** with "now": how many running turns the person agreed to stop. With more running by then, none is stopped */
+  turns?: number;
   /** the version an install placed here, started without the updater's say (only through the admin endpoint: the
    *  host.upgrade verb never passes it) */
   install?: string;
 };
-export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; notebooks?: number; cancelled?: boolean } | { ok: false; error: string };
+/** `more`: refused only because more turns run than the person agreed to stop; so many. */
+export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; notebooks?: number; cancelled?: boolean } | { ok: false; error: string; more?: number };
 export type AdminOptions = {
   dir: string;
   version: string;
@@ -106,11 +109,18 @@ export function startAdmin(o: AdminOptions) {
       return { ok: true, cancelled: true };
     }
     const when: When = r.when === "now" ? "now" : "idle";
+    // (counted here, in the same step that would stop them: one begun in another tab since the page last asked counts)
+    const more = (): UpgradeAnswer | null => {
+      const n = o.chats.busy();
+      return when === "now" && r.turns !== undefined && n > r.turns ? { ok: false, error: `${n} turn(s) run there now, not ${r.turns}: none was stopped`, more: n } : null;
+    };
     if (upgrading) {
       // (an upgrade under way and a rollback asked for, or the other way round: refused, never turned into the other)
       if (!!r.rollback !== upgrading.rollback) return { ok: false, error: `${upgrading.rollback ? "a rollback" : "an upgrade"} to ${upgrading.to} is under way: cancel it first (${command(o.dir, "upgrade", "--cancel")})` };
       if (r.install && r.install !== upgrading.to) return { ok: false, error: `an upgrade to ${upgrading.to} is under way: let it finish, or cancel it (${command(o.dir, "upgrade", "--cancel")})` };
       if (r.expect !== undefined && r.expect !== upgrading.to) return { ok: false, error: `an upgrade to ${upgrading.to} is under way there, not to ${r.expect.slice(0, 40)}` };
+      const m = more();
+      if (m) return m;
       if (when === "now") { upgrading.pause(); upgrading.drain.escalate(); }
       return { ok: true, to: upgrading.to, ...waits() };
     }
@@ -121,6 +131,8 @@ export function startAdmin(o: AdminOptions) {
     if (!to) return { ok: false, error: r.rollback ? "there's no previous version to go back to" : `no new version is downloaded yet (${command(o.dir, "upgrade", "--check")} looks for one now)` };
     if (r.expect !== undefined && to !== r.expect) return { ok: false, error: `${to} is the version ready there now, not ${r.expect.slice(0, 40)}` };
     if (to === o.version && !r.install) return { ok: false, error: `${to} is the version running` };
+    const m = more();
+    if (m) return m;
     const what = to === o.version ? `restarting ${to}` : `${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to}`;
     // (messages are refused only from here on: not while it waits for notebooks, which may be long)
     let paused = false, hurry = when === "now";
