@@ -186,3 +186,8 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);
 });
+
+test("re: nothing matches when endpos is before pos, in match too", () => {
+  const p = 'import re; p = re.compile(""); print(p.match("abc", 3, 1), p.search("abc", 3, 1), p.match("abc", 3, 3))';
+  assert.equal(run(p), "None None <re.Match object; span=(3, 3), match=''>"); // CPython 3.14.10: a match at (3, 3), None, the same match
+});

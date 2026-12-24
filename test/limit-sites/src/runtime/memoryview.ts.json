@@ -2,5 +2,15 @@
  "src/runtime/memoryview.ts :: byteFormat :: if (shape.length > 1) raise(T.NotImplementedError, \"memoryview.cast: shapes of more than one dimension are not supported\"); #0": {
   "class": "coverage",
   "owner": "python"
+ },
+ "src/runtime/memoryview.ts :: isIndex :: if (k.length === 0) raise(T.NotImplementedError, \"sub-views are not implemented\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own refusal of a memoryview key"
+ },
+ "src/runtime/memoryview.ts :: isIndex :: } else if (k.every((x) => x instanceof O.PySlice)) raise(T.NotImplementedError, multiSlice); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own refusal of a memoryview key"
  }
 }

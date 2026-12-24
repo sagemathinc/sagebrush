@@ -879,38 +879,16 @@ memoryview del [1180591620717411303424] -> TypeError 'cannot delete memory'
 memoryview slice of floats -> TypeError 'slice indices must be integers or None or have an __index__ method'
 memoryview slice step 0 -> ValueError 'slice step cannot be zero'
 deque get [1.0] -> TypeError "sequence index must be integer, not 'float'"
-deque set [1.0] -> TypeError "'float' object cannot be interpreted as an integer"
-deque del [1.0] -> TypeError "'float' object cannot be interpreted as an integer"
 deque get ['a'] -> TypeError "sequence index must be integer, not 'str'"
-deque set ['a'] -> TypeError "'str' object cannot be interpreted as an integer"
-deque del ['a'] -> TypeError "'str' object cannot be interpreted as an integer"
 deque get [None] -> TypeError "sequence index must be integer, not 'NoneType'"
-deque set [None] -> TypeError "'NoneType' object cannot be interpreted as an integer"
-deque del [None] -> TypeError "'NoneType' object cannot be interpreted as an integer"
 deque get [(1, 2)] -> TypeError "sequence index must be integer, not 'tuple'"
-deque set [(1, 2)] -> TypeError "'tuple' object cannot be interpreted as an integer"
-deque del [(1, 2)] -> TypeError "'tuple' object cannot be interpreted as an integer"
 deque get [()] -> TypeError "sequence index must be integer, not 'tuple'"
-deque set [()] -> TypeError "'tuple' object cannot be interpreted as an integer"
-deque del [()] -> TypeError "'tuple' object cannot be interpreted as an integer"
 deque get [(1,)] -> TypeError "sequence index must be integer, not 'tuple'"
-deque set [(1,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
-deque del [(1,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
 deque get [(1.0,)] -> TypeError "sequence index must be integer, not 'tuple'"
-deque set [(1.0,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
-deque del [(1.0,)] -> TypeError "'tuple' object cannot be interpreted as an integer"
 deque get [(slice(None, 1, None),)] -> TypeError "sequence index must be integer, not 'tuple'"
-deque set [(slice(None, 1, None),)] -> TypeError "'tuple' object cannot be interpreted as an integer"
-deque del [(slice(None, 1, None),)] -> TypeError "'tuple' object cannot be interpreted as an integer"
 deque get [99] -> IndexError 'deque index out of range'
-deque set [99] -> IndexError 'deque index out of range'
-deque del [99] -> IndexError 'deque index out of range'
 deque get [-99] -> IndexError 'deque index out of range'
-deque set [-99] -> IndexError 'deque index out of range'
-deque del [-99] -> IndexError 'deque index out of range'
 deque get [1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
-deque set [1180591620717411303424] -> OverflowError "cannot fit 'int' into an index-sized integer"
-deque del [1180591620717411303424] -> OverflowError "cannot fit 'int' into an index-sized integer"
 deque slice of floats -> TypeError "sequence index must be integer, not 'slice'"
 deque slice step 0 -> TypeError "sequence index must be integer, not 'slice'"
 dict get [1.0] -> KeyError '1.0'
@@ -926,3 +904,979 @@ dict get [-99] -> KeyError '-99'
 dict get [1180591620717411303424] -> KeyError '1180591620717411303424'
 dict slice of floats -> KeyError 'slice(1.0, 2, None)'
 dict slice step 0 -> KeyError 'slice(None, None, 0)'
+bytearray[1] = 1 -> bytearray(b'a\x01cdefgh')
+del bytearray[1] -> bytearray(b'acdefgh')
+bytearray[-1] = 1 -> bytearray(b'abcdefg\x01')
+del bytearray[-1] -> bytearray(b'abcdefg')
+bytearray[True] = 1 -> bytearray(b'a\x01cdefgh')
+del bytearray[True] -> bytearray(b'acdefgh')
+bytearray[1.0] = 1 -> TypeError 'bytearray indices must be integers or slices, not float'
+del bytearray[1.0] -> TypeError 'bytearray indices must be integers or slices, not float'
+bytearray['a'] = 1 -> TypeError 'bytearray indices must be integers or slices, not str'
+del bytearray['a'] -> TypeError 'bytearray indices must be integers or slices, not str'
+bytearray[None] = 1 -> TypeError 'bytearray indices must be integers or slices, not NoneType'
+del bytearray[None] -> TypeError 'bytearray indices must be integers or slices, not NoneType'
+bytearray[(1,)] = 1 -> TypeError 'bytearray indices must be integers or slices, not tuple'
+del bytearray[(1,)] -> TypeError 'bytearray indices must be integers or slices, not tuple'
+bytearray[99] = 1 -> IndexError 'bytearray index out of range'
+del bytearray[99] -> IndexError 'bytearray index out of range'
+bytearray[-99] = 1 -> IndexError 'bytearray index out of range'
+del bytearray[-99] -> IndexError 'bytearray index out of range'
+bytearray[1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del bytearray[1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+bytearray[-1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del bytearray[-1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+bytearray[Steps] = 1 -> bytearray(b'a\x01cdefgh')
+del bytearray[Steps] -> bytearray(b'acdefgh')
+list[1] = 1 -> ['a', 1, 'c', 'd', 'e', 'f', 'g', 'h']
+del list[1] -> ['a', 'c', 'd', 'e', 'f', 'g', 'h']
+list[-1] = 1 -> ['a', 'b', 'c', 'd', 'e', 'f', 'g', 1]
+del list[-1] -> ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+list[True] = 1 -> ['a', 1, 'c', 'd', 'e', 'f', 'g', 'h']
+del list[True] -> ['a', 'c', 'd', 'e', 'f', 'g', 'h']
+list[1.0] = 1 -> TypeError 'list indices must be integers or slices, not float'
+del list[1.0] -> TypeError 'list indices must be integers or slices, not float'
+list['a'] = 1 -> TypeError 'list indices must be integers or slices, not str'
+del list['a'] -> TypeError 'list indices must be integers or slices, not str'
+list[None] = 1 -> TypeError 'list indices must be integers or slices, not NoneType'
+del list[None] -> TypeError 'list indices must be integers or slices, not NoneType'
+list[(1,)] = 1 -> TypeError 'list indices must be integers or slices, not tuple'
+del list[(1,)] -> TypeError 'list indices must be integers or slices, not tuple'
+list[99] = 1 -> IndexError 'list assignment index out of range'
+del list[99] -> IndexError 'list assignment index out of range'
+list[-99] = 1 -> IndexError 'list assignment index out of range'
+del list[-99] -> IndexError 'list assignment index out of range'
+list[1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del list[1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+list[-1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del list[-1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+list[Steps] = 1 -> ['a', 1, 'c', 'd', 'e', 'f', 'g', 'h']
+del list[Steps] -> ['a', 'c', 'd', 'e', 'f', 'g', 'h']
+array[1] = 1 -> array('b', [97, 1, 99, 100, 101, 102, 103, 104])
+del array[1] -> array('b', [97, 99, 100, 101, 102, 103, 104])
+array[-1] = 1 -> array('b', [97, 98, 99, 100, 101, 102, 103, 1])
+del array[-1] -> array('b', [97, 98, 99, 100, 101, 102, 103])
+array[True] = 1 -> array('b', [97, 1, 99, 100, 101, 102, 103, 104])
+del array[True] -> array('b', [97, 99, 100, 101, 102, 103, 104])
+array[1.0] = 1 -> TypeError 'array indices must be integers'
+del array[1.0] -> TypeError 'array indices must be integers'
+array['a'] = 1 -> TypeError 'array indices must be integers'
+del array['a'] -> TypeError 'array indices must be integers'
+array[None] = 1 -> TypeError 'array indices must be integers'
+del array[None] -> TypeError 'array indices must be integers'
+array[(1,)] = 1 -> TypeError 'array indices must be integers'
+del array[(1,)] -> TypeError 'array indices must be integers'
+array[99] = 1 -> IndexError 'array assignment index out of range'
+del array[99] -> IndexError 'array assignment index out of range'
+array[-99] = 1 -> IndexError 'array assignment index out of range'
+del array[-99] -> IndexError 'array assignment index out of range'
+array[1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del array[1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+array[-1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del array[-1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+array[Steps] = 1 -> array('b', [97, 1, 99, 100, 101, 102, 103, 104])
+del array[Steps] -> array('b', [97, 99, 100, 101, 102, 103, 104])
+memoryview[1] = 1 -> b'a\x01cdefgh'
+del memoryview[1] -> TypeError 'cannot delete memory'
+memoryview[-1] = 1 -> b'abcdefg\x01'
+del memoryview[-1] -> TypeError 'cannot delete memory'
+memoryview[True] = 1 -> b'a\x01cdefgh'
+del memoryview[True] -> TypeError 'cannot delete memory'
+memoryview[1.0] = 1 -> TypeError 'memoryview: invalid slice key'
+del memoryview[1.0] -> TypeError 'cannot delete memory'
+memoryview['a'] = 1 -> TypeError 'memoryview: invalid slice key'
+del memoryview['a'] -> TypeError 'cannot delete memory'
+memoryview[None] = 1 -> TypeError 'memoryview: invalid slice key'
+del memoryview[None] -> TypeError 'cannot delete memory'
+memoryview[(1,)] = 1 -> b'a\x01cdefgh'
+del memoryview[(1,)] -> TypeError 'cannot delete memory'
+memoryview[99] = 1 -> IndexError 'index out of bounds on dimension 1'
+del memoryview[99] -> TypeError 'cannot delete memory'
+memoryview[-99] = 1 -> IndexError 'index out of bounds on dimension 1'
+del memoryview[-99] -> TypeError 'cannot delete memory'
+memoryview[1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del memoryview[1180591620717411303424] -> TypeError 'cannot delete memory'
+memoryview[-1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del memoryview[-1180591620717411303424] -> TypeError 'cannot delete memory'
+memoryview[Steps] = 1 -> b'a\x01cdefgh'
+del memoryview[Steps] -> TypeError 'cannot delete memory'
+deque[1] = 1 -> deque(['a', 1, 'c'])
+del deque[1] -> deque(['a', 'c'])
+deque[-1] = 1 -> deque(['a', 'b', 1])
+del deque[-1] -> deque(['a', 'b'])
+deque[True] = 1 -> deque(['a', 1, 'c'])
+del deque[True] -> deque(['a', 'c'])
+deque[1.0] = 1 -> TypeError "sequence index must be integer, not 'float'"
+del deque[1.0] -> TypeError "sequence index must be integer, not 'float'"
+deque['a'] = 1 -> TypeError "sequence index must be integer, not 'str'"
+del deque['a'] -> TypeError "sequence index must be integer, not 'str'"
+deque[None] = 1 -> TypeError "sequence index must be integer, not 'NoneType'"
+del deque[None] -> TypeError "sequence index must be integer, not 'NoneType'"
+deque[(1,)] = 1 -> TypeError "sequence index must be integer, not 'tuple'"
+del deque[(1,)] -> TypeError "sequence index must be integer, not 'tuple'"
+deque[99] = 1 -> IndexError 'deque index out of range'
+del deque[99] -> IndexError 'deque index out of range'
+deque[-99] = 1 -> IndexError 'deque index out of range'
+del deque[-99] -> IndexError 'deque index out of range'
+deque[1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del deque[1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+deque[-1180591620717411303424] = 1 -> IndexError "cannot fit 'int' into an index-sized integer"
+del deque[-1180591620717411303424] -> IndexError "cannot fit 'int' into an index-sized integer"
+deque[Steps] = 1 -> deque(['a', 1, 'c'])
+del deque[Steps] -> deque(['a', 'c'])
+array shrunk by its value -> ('array assignment index out of range', array('b', [97]))
+array grown by its value -> array('b', [97, 98, 5, 100, 97, 98, 99, 100])
+bytearray b+x grow -> "TypeError can't concat Hook to bytearray" b'abab\x01' True 
+bytearray b+x clear -> "TypeError can't concat Hook to bytearray" b'abab\x01' True 
+bytearray b+x simple -> bytearray(b'ababb') b'abab\x01' True 
+bytearray b+x flags -> bytearray(b'ababb') b'abab\x01' True [0, 'r']
+bytearray b+x strided -> "TypeError can't concat Strided to bytearray" b'abab\x01' True [0]
+bytearray b.__iadd__(x) grow -> bytearray(b'ababXYZb\x01') b'ababXYZb\x01' True 
+bytearray b.__iadd__(x) clear -> bytearray(b'b\x01') b'b\x01' True 
+bytearray b.__iadd__(x) simple -> bytearray(b'ababb\x01') b'ababb\x01' True 
+bytearray b.__iadd__(x) flags -> bytearray(b'ababb\x01') b'ababb\x01' True [0, 'r']
+bytearray b.__iadd__(x) strided -> "TypeError can't concat Strided to bytearray" b'abab\x01' True [0]
+bytearray x in b grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray x in b clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray x in b simple -> True b'abab\x01' True 
+bytearray x in b flags -> True b'abab\x01' True [0, 'r']
+bytearray x in b strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.find(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.find(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.find(x) simple -> 1 b'abab\x01' True 
+bytearray b.find(x) flags -> 1 b'abab\x01' True [0, 'r']
+bytearray b.find(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.rfind(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.rfind(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.rfind(x) simple -> 3 b'abab\x01' True 
+bytearray b.rfind(x) flags -> 3 b'abab\x01' True [0, 'r']
+bytearray b.rfind(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.index(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.index(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.index(x) simple -> 1 b'abab\x01' True 
+bytearray b.index(x) flags -> 1 b'abab\x01' True [0, 'r']
+bytearray b.index(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.rindex(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.rindex(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.rindex(x) simple -> 3 b'abab\x01' True 
+bytearray b.rindex(x) flags -> 3 b'abab\x01' True [0, 'r']
+bytearray b.rindex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.count(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.count(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.count(x) simple -> 2 b'abab\x01' True 
+bytearray b.count(x) flags -> 2 b'abab\x01' True [0, 'r']
+bytearray b.count(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.split(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.split(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.split(x) simple -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True 
+bytearray b.split(x) flags -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True [0, 'r']
+bytearray b.split(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.rsplit(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.rsplit(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.rsplit(x) simple -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True 
+bytearray b.rsplit(x) flags -> [bytearray(b'a'), bytearray(b'a'), bytearray(b'')] b'abab\x01' True [0, 'r']
+bytearray b.rsplit(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.strip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
+bytearray b.strip(x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.strip(x) simple -> bytearray(b'aba') b'abab\x01' True 
+bytearray b.strip(x) flags -> bytearray(b'aba') b'abab\x01' True [0, 'r']
+bytearray b.strip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.lstrip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
+bytearray b.lstrip(x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.lstrip(x) simple -> bytearray(b'abab') b'abab\x01' True 
+bytearray b.lstrip(x) flags -> bytearray(b'abab') b'abab\x01' True [0, 'r']
+bytearray b.lstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.rstrip(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
+bytearray b.rstrip(x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.rstrip(x) simple -> bytearray(b'aba') b'abab\x01' True 
+bytearray b.rstrip(x) flags -> bytearray(b'aba') b'abab\x01' True [0, 'r']
+bytearray b.rstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.partition(x) grow -> (bytearray(b'a'), bytearray(b'abXYZ')) b'ababXYZ\x01' True 
+bytearray b.partition(x) clear -> (bytearray(b''), bytearray(b'')) b'\x01' True 
+bytearray b.partition(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b.partition(x) flags -> (bytearray(b'a'), bytearray(b'ab')) b'abab\x01' True [284, 'r']
+bytearray b.partition(x) strided -> (bytearray(b'abab'), bytearray(b'')) b'abab\x01' True [284, 'r']
+bytearray b.rpartition(x) grow -> (bytearray(b'aba'), bytearray(b'XYZ')) b'ababXYZ\x01' True 
+bytearray b.rpartition(x) clear -> (bytearray(b''), bytearray(b'')) b'\x01' True 
+bytearray b.rpartition(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b.rpartition(x) flags -> (bytearray(b'aba'), bytearray(b'')) b'abab\x01' True [284, 'r']
+bytearray b.rpartition(x) strided -> (bytearray(b''), bytearray(b'abab')) b'abab\x01' True [284, 'r']
+bytearray b.replace(x,b'q') grow -> bytearray(b'aqaqXYZ') b'ababXYZ\x01' True 
+bytearray b.replace(x,b'q') clear -> bytearray(b'') b'\x01' True 
+bytearray b.replace(x,b'q') simple -> bytearray(b'aqaq') b'abab\x01' True 
+bytearray b.replace(x,b'q') flags -> bytearray(b'aqaq') b'abab\x01' True [0, 'r']
+bytearray b.replace(x,b'q') strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.replace(b'b',x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
+bytearray b.replace(b'b',x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.replace(b'b',x) simple -> bytearray(b'abab') b'abab\x01' True 
+bytearray b.replace(b'b',x) flags -> bytearray(b'abab') b'abab\x01' True [0, 'r']
+bytearray b.replace(b'b',x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.removeprefix(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
+bytearray b.removeprefix(x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.removeprefix(x) simple -> bytearray(b'abab') b'abab\x01' True 
+bytearray b.removeprefix(x) flags -> bytearray(b'abab') b'abab\x01' True [0, 'r']
+bytearray b.removeprefix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.removesuffix(x) grow -> bytearray(b'ababXYZ') b'ababXYZ\x01' True 
+bytearray b.removesuffix(x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.removesuffix(x) simple -> bytearray(b'aba') b'abab\x01' True 
+bytearray b.removesuffix(x) flags -> bytearray(b'aba') b'abab\x01' True [0, 'r']
+bytearray b.removesuffix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.startswith(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.startswith(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.startswith(x) simple -> False b'abab\x01' True 
+bytearray b.startswith(x) flags -> False b'abab\x01' True [0, 'r']
+bytearray b.startswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.endswith(x) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.endswith(x) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.endswith(x) simple -> True b'abab\x01' True 
+bytearray b.endswith(x) flags -> True b'abab\x01' True [0, 'r']
+bytearray b.endswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.startswith((b'q',x)) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.startswith((b'q',x)) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.startswith((b'q',x)) simple -> False b'abab\x01' True 
+bytearray b.startswith((b'q',x)) flags -> False b'abab\x01' True [0, 'r']
+bytearray b.startswith((b'q',x)) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.join([x]) grow -> 'TypeError sequence item 0: expected a bytes-like object, Hook found' b'abab\x01' True 
+bytearray b.join([x]) clear -> 'TypeError sequence item 0: expected a bytes-like object, Hook found' b'abab\x01' True 
+bytearray b.join([x]) simple -> bytearray(b'b') b'abab\x01' True 
+bytearray b.join([x]) flags -> bytearray(b'b') b'abab\x01' True [0, 'r']
+bytearray b.join([x]) strided -> 'TypeError sequence item 0: expected a bytes-like object, Strided found' b'abab\x01' True [0]
+bytearray b.join([b'z',x]) grow -> 'TypeError sequence item 1: expected a bytes-like object, Hook found' b'abab\x01' True 
+bytearray b.join([b'z',x]) clear -> 'TypeError sequence item 1: expected a bytes-like object, Hook found' b'abab\x01' True 
+bytearray b.join([b'z',x]) simple -> bytearray(b'zababb') b'abab\x01' True 
+bytearray b.join([b'z',x]) flags -> bytearray(b'zababb') b'abab\x01' True [0, 'r']
+bytearray b.join([b'z',x]) strided -> 'TypeError sequence item 1: expected a bytes-like object, Strided found' b'abab\x01' True [0]
+bytearray b.translate(x) grow -> 'ValueError translation table must be 256 characters long' b'ababXYZ\x01' True 
+bytearray b.translate(x) clear -> 'ValueError translation table must be 256 characters long' b'\x01' True 
+bytearray b.translate(x) simple -> 'ValueError translation table must be 256 characters long' b'abab\x01' True 
+bytearray b.translate(x) flags -> 'ValueError translation table must be 256 characters long' b'abab\x01' True [0, 'r']
+bytearray b.translate(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.translate(None,x) grow -> bytearray(b'aaXYZ') b'ababXYZ\x01' True 
+bytearray b.translate(None,x) clear -> bytearray(b'') b'\x01' True 
+bytearray b.translate(None,x) simple -> bytearray(b'aa') b'abab\x01' True 
+bytearray b.translate(None,x) flags -> bytearray(b'aa') b'abab\x01' True [0, 'r']
+bytearray b.translate(None,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.extend(x) clear -> None b'b\x01' True 
+bytearray b.extend(x) simple -> None b'ababb\x01' True 
+bytearray b.extend(x) flags -> None b'ababb\x01' True [0, 'r']
+bytearray b.extend(x) strided -> "TypeError can't set bytearray slice from Strided" b'abab\x01' True [0]
+bytearray b.__setitem__(slice(1),x) grow -> None b'bbabXYZ\x01' True 
+bytearray b.__setitem__(slice(1),x) clear -> None b'b\x01' True 
+bytearray b.__setitem__(slice(1),x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b.__setitem__(slice(1),x) flags -> None b'bbab\x01' True [284, 'r']
+bytearray b.__setitem__(slice(1),x) strided -> None b'bbbab\x01' True [284, 'r']
+bytearray b % 1 grow -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True 
+bytearray b % 1 clear -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True 
+bytearray b % 1 simple -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True 
+bytearray b % 1 flags -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True []
+bytearray b % 1 strided -> 'TypeError not all arguments converted during bytes formatting' b'abab\x01' True []
+bytearray b'%s' % x grow -> b'b' b'ababXYZ\x01' True 
+bytearray b'%s' % x clear -> b'b' b'\x01' True 
+bytearray b'%s' % x simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray b'%s' % x flags -> b'b' b'abab\x01' True [284, 'r']
+bytearray b'%s' % x strided -> b'bb' b'abab\x01' True [284, 'r']
+bytearray bytearray(b'%s') % x grow -> bytearray(b'b') b'ababXYZ\x01' True 
+bytearray bytearray(b'%s') % x clear -> bytearray(b'b') b'\x01' True 
+bytearray bytearray(b'%s') % x simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray bytearray(b'%s') % x flags -> bytearray(b'b') b'abab\x01' True [284, 'r']
+bytearray bytearray(b'%s') % x strided -> bytearray(b'bb') b'abab\x01' True [284, 'r']
+bytearray b == x grow -> False b'abab\x01' True 
+bytearray b == x clear -> False b'abab\x01' True 
+bytearray b == x simple -> False b'abab\x01' True 
+bytearray b == x flags -> False b'abab\x01' True [0, 'r']
+bytearray b == x strided -> False b'abab\x01' True [0]
+bytearray b < x grow -> "TypeError '<' not supported between instances of 'bytearray' and 'Hook'" b'abab\x01' True 
+bytearray b < x clear -> "TypeError '<' not supported between instances of 'bytearray' and 'Hook'" b'abab\x01' True 
+bytearray b < x simple -> True b'abab\x01' True 
+bytearray b < x flags -> True b'abab\x01' True [0, 'r']
+bytearray b < x strided -> "TypeError '<' not supported between instances of 'bytearray' and 'Strided'" b'abab\x01' True [0]
+bytearray b.center(9,x) grow -> 'TypeError center() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
+bytearray b.center(9,x) clear -> 'TypeError center() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
+bytearray b.center(9,x) simple -> 'TypeError center() argument 2 must be a byte string of length 1, not Simple' b'abab\x01' True 
+bytearray b.center(9,x) flags -> 'TypeError center() argument 2 must be a byte string of length 1, not Flags' b'abab\x01' True []
+bytearray b.center(9,x) strided -> 'TypeError center() argument 2 must be a byte string of length 1, not Strided' b'abab\x01' True []
+bytearray b.ljust(9,x) grow -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
+bytearray b.ljust(9,x) clear -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Hook' b'abab\x01' True 
+bytearray b.ljust(9,x) simple -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Simple' b'abab\x01' True 
+bytearray b.ljust(9,x) flags -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Flags' b'abab\x01' True []
+bytearray b.ljust(9,x) strided -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Strided' b'abab\x01' True []
+bytearray str(x,'ascii') grow -> 'b' b'ababXYZ\x01' True 
+bytearray str(x,'ascii') clear -> 'b' b'\x01' True 
+bytearray str(x,'ascii') simple -> 'b' b'abab\x01' True 
+bytearray str(x,'ascii') flags -> 'b' b'abab\x01' True [0, 'r']
+bytearray str(x,'ascii') strided -> 'TypeError decoding to str: need a bytes-like object, Strided found' b'abab\x01' True [0]
+bytearray bytes(x) grow -> b'b' b'ababXYZ\x01' True 
+bytearray bytes(x) clear -> b'b' b'\x01' True 
+bytearray bytes(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray bytes(x) flags -> b'b' b'abab\x01' True [284, 'r']
+bytearray bytes(x) strided -> b'bb' b'abab\x01' True [284, 'r']
+bytearray bytearray(x) grow -> bytearray(b'b') b'ababXYZ\x01' True 
+bytearray bytearray(x) clear -> bytearray(b'b') b'\x01' True 
+bytearray bytearray(x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray bytearray(x) flags -> bytearray(b'b') b'abab\x01' True [284, 'r']
+bytearray bytearray(x) strided -> bytearray(b'bb') b'abab\x01' True [284, 'r']
+bytearray b.fromhex(x) grow -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'ababXYZ\x01' True 
+bytearray b.fromhex(x) clear -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'\x01' True 
+bytearray b.fromhex(x) simple -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab\x01' True 
+bytearray b.fromhex(x) flags -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab\x01' True [0, 'r']
+bytearray b.fromhex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray int(x) grow -> "ValueError invalid literal for int() with base 10: b'b'" b'ababXYZ\x01' True 
+bytearray int(x) clear -> "ValueError invalid literal for int() with base 10: b'b'" b'\x01' True 
+bytearray int(x) simple -> "ValueError invalid literal for int() with base 10: b'b'" b'abab\x01' True 
+bytearray int(x) flags -> "ValueError invalid literal for int() with base 10: b'b'" b'abab\x01' True [0, 'r']
+bytearray int(x) strided -> "TypeError int() argument must be a string, a bytes-like object or a real number, not 'Strided'" b'abab\x01' True [0]
+bytearray float(x) grow -> 'ValueError could not convert string to float: <__main__.Hook object at 0x>' b'ababXYZ\x01' True 
+bytearray float(x) clear -> 'ValueError could not convert string to float: <__main__.Hook object at 0x>' b'\x01' True 
+bytearray float(x) simple -> 'ValueError could not convert string to float: <__main__.Simple object at 0x>' b'abab\x01' True 
+bytearray float(x) flags -> 'ValueError could not convert string to float: <__main__.Flags object at 0x>' b'abab\x01' True [0, 'r']
+bytearray float(x) strided -> "TypeError float() argument must be a string or a real number, not 'Strided'" b'abab\x01' True [0]
+bytearray memoryview(b).__setitem__(slice(1),x) simple -> 'BufferError simple only, not 284' b'abab\x01' True 
+bytearray memoryview(b).__setitem__(slice(1),x) flags -> None b'bbab\x01' True [284, 'r']
+bytearray memoryview(b).__setitem__(slice(1),x) strided -> 'ValueError memoryview assignment: lvalue and rvalue have different structures' b'abab\x01' True [284, 'r']
+bytearray memoryview(bytearray(b'abab'))[:1]==x grow -> False b'ababXYZ\x01' True 
+bytearray memoryview(bytearray(b'abab'))[:1]==x clear -> False b'\x01' True 
+bytearray memoryview(bytearray(b'abab'))[:1]==x simple -> False b'abab\x01' True 
+bytearray memoryview(bytearray(b'abab'))[:1]==x flags -> False b'abab\x01' True [284, 'r']
+bytearray memoryview(bytearray(b'abab'))[:1]==x strided -> False b'abab\x01' True [284, 'r']
+bytearray re.findall(b'b',x) grow -> [b'b'] b'ababXYZ\x01' True 
+bytearray re.findall(b'b',x) clear -> [b'b'] b'\x01' True 
+bytearray re.findall(b'b',x) simple -> [b'b'] b'abab\x01' True 
+bytearray re.findall(b'b',x) flags -> [b'b'] b'abab\x01' True [0, 'r']
+bytearray re.findall(b'b',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab\x01' True [0]
+bytearray re.sub(b'b',x,b'b') grow -> b'b' b'ababXYZXYZ\x01' True 
+bytearray re.sub(b'b',x,b'b') clear -> b'b' b'\x01' True 
+bytearray re.sub(b'b',x,b'b') simple -> b'b' b'abab\x01' True 
+bytearray re.sub(b'b',x,b'b') flags -> b'b' b'abab\x01' True [0, 'r', 0, 'r']
+bytearray re.sub(b'b',b'c',x) grow -> b'c' b'ababXYZ\x01' True 
+bytearray re.sub(b'b',b'c',x) clear -> b'c' b'\x01' True 
+bytearray re.sub(b'b',b'c',x) simple -> b'c' b'abab\x01' True 
+bytearray re.sub(b'b',b'c',x) flags -> b'c' b'abab\x01' True [0, 'r']
+bytearray re.sub(b'b',b'c',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab\x01' True [0]
+bytearray b.find(x,0,2) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.find(x,0,2) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.find(x,0,2) simple -> 1 b'abab\x01' True 
+bytearray b.find(x,0,2) flags -> 1 b'abab\x01' True [0, 'r']
+bytearray b.find(x,0,2) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.maketrans(x,x) grow -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'ababXYZXYZ\x01' True 
+bytearray b.maketrans(x,x) clear -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'\x01' True 
+bytearray b.maketrans(x,x) simple -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'abab\x01' True 
+bytearray b.maketrans(x,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytearray b.splitlines(x) grow -> [bytearray(b'abab')] b'abab\x01' True 
+bytearray b.splitlines(x) clear -> [bytearray(b'abab')] b'abab\x01' True 
+bytearray b.splitlines(x) simple -> [bytearray(b'abab')] b'abab\x01' True 
+bytearray b.splitlines(x) flags -> [bytearray(b'abab')] b'abab\x01' True []
+bytearray b.splitlines(x) strided -> [bytearray(b'abab')] b'abab\x01' True []
+bytearray b.hex(x) grow -> "TypeError object of type 'Hook' has no len()" b'abab\x01' True 
+bytearray b.hex(x) clear -> "TypeError object of type 'Hook' has no len()" b'abab\x01' True 
+bytearray b.hex(x) simple -> "TypeError object of type 'Simple' has no len()" b'abab\x01' True 
+bytearray b.hex(x) flags -> "TypeError object of type 'Flags' has no len()" b'abab\x01' True []
+bytearray b.hex(x) strided -> "TypeError object of type 'Strided' has no len()" b'abab\x01' True []
+bytearray b.insert(0,x) grow -> "TypeError 'Hook' object cannot be interpreted as an integer" b'abab\x01' True 
+bytearray b.insert(0,x) clear -> "TypeError 'Hook' object cannot be interpreted as an integer" b'abab\x01' True 
+bytearray b.insert(0,x) simple -> "TypeError 'Simple' object cannot be interpreted as an integer" b'abab\x01' True 
+bytearray b.insert(0,x) flags -> "TypeError 'Flags' object cannot be interpreted as an integer" b'abab\x01' True []
+bytearray b.insert(0,x) strided -> "TypeError 'Strided' object cannot be interpreted as an integer" b'abab\x01' True []
+bytearray b.count(x,1) grow -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.count(x,1) clear -> 'BufferError Existing exports of data: object cannot be re-sized' b'abab\x01' True 
+bytearray b.count(x,1) simple -> 2 b'abab\x01' True 
+bytearray b.count(x,1) flags -> 2 b'abab\x01' True [0, 'r']
+bytearray b.count(x,1) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab\x01' True [0]
+bytes b+x simple -> b'ababb' b'abab' True 
+bytes b+x flags -> b'ababb' b'abab' True [0, 'r']
+bytes b+x strided -> "TypeError can't concat Strided to bytes" b'abab' True [0]
+bytes b.__iadd__(x) simple -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True 
+bytes b.__iadd__(x) flags -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True []
+bytes b.__iadd__(x) strided -> "AttributeError 'bytes' object has no attribute '__iadd__'" b'abab' True []
+bytes x in b simple -> True b'abab' True 
+bytes x in b flags -> True b'abab' True [0, 'r']
+bytes x in b strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.find(x) simple -> 1 b'abab' True 
+bytes b.find(x) flags -> 1 b'abab' True [0, 'r']
+bytes b.find(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.rfind(x) simple -> 3 b'abab' True 
+bytes b.rfind(x) flags -> 3 b'abab' True [0, 'r']
+bytes b.rfind(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.index(x) simple -> 1 b'abab' True 
+bytes b.index(x) flags -> 1 b'abab' True [0, 'r']
+bytes b.index(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.rindex(x) simple -> 3 b'abab' True 
+bytes b.rindex(x) flags -> 3 b'abab' True [0, 'r']
+bytes b.rindex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.count(x) simple -> 2 b'abab' True 
+bytes b.count(x) flags -> 2 b'abab' True [0, 'r']
+bytes b.count(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.split(x) simple -> [b'a', b'a', b''] b'abab' True 
+bytes b.split(x) flags -> [b'a', b'a', b''] b'abab' True [0, 'r']
+bytes b.split(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.rsplit(x) simple -> [b'a', b'a', b''] b'abab' True 
+bytes b.rsplit(x) flags -> [b'a', b'a', b''] b'abab' True [0, 'r']
+bytes b.rsplit(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.strip(x) simple -> b'aba' b'abab' True 
+bytes b.strip(x) flags -> b'aba' b'abab' True [0, 'r']
+bytes b.strip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.lstrip(x) simple -> b'abab' b'abab' True 
+bytes b.lstrip(x) flags -> b'abab' b'abab' True [0, 'r']
+bytes b.lstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.rstrip(x) simple -> b'aba' b'abab' True 
+bytes b.rstrip(x) flags -> b'aba' b'abab' True [0, 'r']
+bytes b.rstrip(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.partition(x) simple -> (b'a', b'ab') b'abab' True 
+bytes b.partition(x) flags -> (b'a', b'ab') b'abab' True [0, 'r']
+bytes b.partition(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.rpartition(x) simple -> (b'aba', b'') b'abab' True 
+bytes b.rpartition(x) flags -> (b'aba', b'') b'abab' True [0, 'r']
+bytes b.rpartition(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.replace(x,b'q') simple -> b'aqaq' b'abab' True 
+bytes b.replace(x,b'q') flags -> b'aqaq' b'abab' True [0, 'r']
+bytes b.replace(x,b'q') strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.replace(b'b',x) simple -> b'abab' b'abab' True 
+bytes b.replace(b'b',x) flags -> b'abab' b'abab' True [0, 'r']
+bytes b.replace(b'b',x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.removeprefix(x) simple -> b'abab' b'abab' True 
+bytes b.removeprefix(x) flags -> b'abab' b'abab' True [0, 'r']
+bytes b.removeprefix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.removesuffix(x) simple -> b'aba' b'abab' True 
+bytes b.removesuffix(x) flags -> b'aba' b'abab' True [0, 'r']
+bytes b.removesuffix(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.startswith(x) simple -> False b'abab' True 
+bytes b.startswith(x) flags -> False b'abab' True [0, 'r']
+bytes b.startswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.endswith(x) simple -> True b'abab' True 
+bytes b.endswith(x) flags -> True b'abab' True [0, 'r']
+bytes b.endswith(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.startswith((b'q',x)) simple -> False b'abab' True 
+bytes b.startswith((b'q',x)) flags -> False b'abab' True [0, 'r']
+bytes b.startswith((b'q',x)) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.join([x]) simple -> b'b' b'abab' True 
+bytes b.join([x]) flags -> b'b' b'abab' True [0, 'r']
+bytes b.join([x]) strided -> 'TypeError sequence item 0: expected a bytes-like object, Strided found' b'abab' True [0]
+bytes b.join([b'z',x]) simple -> b'zababb' b'abab' True 
+bytes b.join([b'z',x]) flags -> b'zababb' b'abab' True [0, 'r']
+bytes b.join([b'z',x]) strided -> 'TypeError sequence item 1: expected a bytes-like object, Strided found' b'abab' True [0]
+bytes b.translate(x) simple -> 'ValueError translation table must be 256 characters long' b'abab' True 
+bytes b.translate(x) flags -> 'ValueError translation table must be 256 characters long' b'abab' True [0, 'r']
+bytes b.translate(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.translate(None,x) simple -> b'aa' b'abab' True 
+bytes b.translate(None,x) flags -> b'aa' b'abab' True [0, 'r']
+bytes b.translate(None,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.extend(x) simple -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True 
+bytes b.extend(x) flags -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True []
+bytes b.extend(x) strided -> "AttributeError 'bytes' object has no attribute 'extend'" b'abab' True []
+bytes b.__setitem__(slice(1),x) simple -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True 
+bytes b.__setitem__(slice(1),x) flags -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True []
+bytes b.__setitem__(slice(1),x) strided -> "AttributeError 'bytes' object has no attribute '__setitem__'" b'abab' True []
+bytes b % 1 simple -> 'TypeError not all arguments converted during bytes formatting' b'abab' True 
+bytes b % 1 flags -> 'TypeError not all arguments converted during bytes formatting' b'abab' True []
+bytes b % 1 strided -> 'TypeError not all arguments converted during bytes formatting' b'abab' True []
+bytes b'%s' % x simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes b'%s' % x flags -> b'b' b'abab' True [284, 'r']
+bytes b'%s' % x strided -> b'bb' b'abab' True [284, 'r']
+bytes bytearray(b'%s') % x simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes bytearray(b'%s') % x flags -> bytearray(b'b') b'abab' True [284, 'r']
+bytes bytearray(b'%s') % x strided -> bytearray(b'bb') b'abab' True [284, 'r']
+bytes b == x simple -> False b'abab' True 
+bytes b == x flags -> False b'abab' True []
+bytes b == x strided -> False b'abab' True []
+bytes b < x simple -> "TypeError '<' not supported between instances of 'bytes' and 'Simple'" b'abab' True 
+bytes b < x flags -> "TypeError '<' not supported between instances of 'bytes' and 'Flags'" b'abab' True []
+bytes b < x strided -> "TypeError '<' not supported between instances of 'bytes' and 'Strided'" b'abab' True []
+bytes b.center(9,x) simple -> 'TypeError center() argument 2 must be a byte string of length 1, not Simple' b'abab' True 
+bytes b.center(9,x) flags -> 'TypeError center() argument 2 must be a byte string of length 1, not Flags' b'abab' True []
+bytes b.center(9,x) strided -> 'TypeError center() argument 2 must be a byte string of length 1, not Strided' b'abab' True []
+bytes b.ljust(9,x) simple -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Simple' b'abab' True 
+bytes b.ljust(9,x) flags -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Flags' b'abab' True []
+bytes b.ljust(9,x) strided -> 'TypeError ljust() argument 2 must be a byte string of length 1, not Strided' b'abab' True []
+bytes str(x,'ascii') simple -> 'b' b'abab' True 
+bytes str(x,'ascii') flags -> 'b' b'abab' True [0, 'r']
+bytes str(x,'ascii') strided -> 'TypeError decoding to str: need a bytes-like object, Strided found' b'abab' True [0]
+bytes bytes(x) simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes bytes(x) flags -> b'b' b'abab' True [284, 'r']
+bytes bytes(x) strided -> b'bb' b'abab' True [284, 'r']
+bytes bytearray(x) simple -> 'BufferError simple only, not 284' b'abab' True 
+bytes bytearray(x) flags -> bytearray(b'b') b'abab' True [284, 'r']
+bytes bytearray(x) strided -> bytearray(b'bb') b'abab' True [284, 'r']
+bytes b.fromhex(x) simple -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab' True 
+bytes b.fromhex(x) flags -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' b'abab' True [0, 'r']
+bytes b.fromhex(x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes int(x) simple -> "ValueError invalid literal for int() with base 10: b'b'" b'abab' True 
+bytes int(x) flags -> "ValueError invalid literal for int() with base 10: b'b'" b'abab' True [0, 'r']
+bytes int(x) strided -> "TypeError int() argument must be a string, a bytes-like object or a real number, not 'Strided'" b'abab' True [0]
+bytes float(x) simple -> 'ValueError could not convert string to float: <__main__.Simple object at 0x>' b'abab' True 
+bytes float(x) flags -> 'ValueError could not convert string to float: <__main__.Flags object at 0x>' b'abab' True [0, 'r']
+bytes float(x) strided -> "TypeError float() argument must be a string or a real number, not 'Strided'" b'abab' True [0]
+bytes memoryview(b).__setitem__(slice(1),x) simple -> 'TypeError cannot modify read-only memory' b'abab' True 
+bytes memoryview(b).__setitem__(slice(1),x) flags -> 'TypeError cannot modify read-only memory' b'abab' True []
+bytes memoryview(b).__setitem__(slice(1),x) strided -> 'TypeError cannot modify read-only memory' b'abab' True []
+bytes memoryview(bytearray(b'abab'))[:1]==x simple -> False b'abab' True 
+bytes memoryview(bytearray(b'abab'))[:1]==x flags -> False b'abab' True [284, 'r']
+bytes memoryview(bytearray(b'abab'))[:1]==x strided -> False b'abab' True [284, 'r']
+bytes re.findall(b'b',x) simple -> [b'b'] b'abab' True 
+bytes re.findall(b'b',x) flags -> [b'b'] b'abab' True [0, 'r']
+bytes re.findall(b'b',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab' True [0]
+bytes re.sub(b'b',x,b'b') simple -> b'b' b'abab' True 
+bytes re.sub(b'b',x,b'b') flags -> b'b' b'abab' True [0, 'r', 0, 'r']
+bytes re.sub(b'b',b'c',x) simple -> b'c' b'abab' True 
+bytes re.sub(b'b',b'c',x) flags -> b'c' b'abab' True [0, 'r']
+bytes re.sub(b'b',b'c',x) strided -> "TypeError expected string or bytes-like object, got 'Strided'" b'abab' True [0]
+bytes b.find(x,0,2) simple -> 1 b'abab' True 
+bytes b.find(x,0,2) flags -> 1 b'abab' True [0, 'r']
+bytes b.find(x,0,2) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.maketrans(x,x) simple -> b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'abab' True 
+bytes b.maketrans(x,x) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+bytes b.splitlines(x) simple -> [b'abab'] b'abab' True 
+bytes b.splitlines(x) flags -> [b'abab'] b'abab' True []
+bytes b.splitlines(x) strided -> [b'abab'] b'abab' True []
+bytes b.hex(x) simple -> "TypeError object of type 'Simple' has no len()" b'abab' True 
+bytes b.hex(x) flags -> "TypeError object of type 'Flags' has no len()" b'abab' True []
+bytes b.hex(x) strided -> "TypeError object of type 'Strided' has no len()" b'abab' True []
+bytes b.insert(0,x) simple -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True 
+bytes b.insert(0,x) flags -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True []
+bytes b.insert(0,x) strided -> "AttributeError 'bytes' object has no attribute 'insert'" b'abab' True []
+bytes b.count(x,1) simple -> 2 b'abab' True 
+bytes b.count(x,1) flags -> 2 b'abab' True [0, 'r']
+bytes b.count(x,1) strided -> 'BufferError memoryview: underlying buffer is not C-contiguous' b'abab' True [0]
+str rsplit a,,,b ,, -1 ['a,', 'b'] ['a', ',b']
+str rsplit a,,,b ,, 0 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b ,, 1 ['a,', 'b'] ['a', ',b']
+str rsplit a,,,b ,, 2 ['a,', 'b'] ['a', ',b']
+str rsplit a,,,b , -1 ['a', '', '', 'b'] ['a', '', '', 'b']
+str rsplit a,,,b , 0 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b , 1 ['a,,', 'b'] ['a', ',,b']
+str rsplit a,,,b , 2 ['a,', '', 'b'] ['a', '', ',b']
+str rsplit a,,,b aa -1 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aa 0 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aa 1 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aa 2 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b X -1 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b X 0 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b X 1 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b X 2 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aXb -1 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aXb 0 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aXb 1 ['a,,,b'] ['a,,,b']
+str rsplit a,,,b aXb 2 ['a,,,b'] ['a,,,b']
+str rsplit ,,, ,, -1 [',', ''] ['', ',']
+str rsplit ,,, ,, 0 [',,,'] [',,,']
+str rsplit ,,, ,, 1 [',', ''] ['', ',']
+str rsplit ,,, ,, 2 [',', ''] ['', ',']
+str rsplit ,,, , -1 ['', '', '', ''] ['', '', '', '']
+str rsplit ,,, , 0 [',,,'] [',,,']
+str rsplit ,,, , 1 [',,', ''] ['', ',,']
+str rsplit ,,, , 2 [',', '', ''] ['', '', ',']
+str rsplit ,,, aa -1 [',,,'] [',,,']
+str rsplit ,,, aa 0 [',,,'] [',,,']
+str rsplit ,,, aa 1 [',,,'] [',,,']
+str rsplit ,,, aa 2 [',,,'] [',,,']
+str rsplit ,,, X -1 [',,,'] [',,,']
+str rsplit ,,, X 0 [',,,'] [',,,']
+str rsplit ,,, X 1 [',,,'] [',,,']
+str rsplit ,,, X 2 [',,,'] [',,,']
+str rsplit ,,, aXb -1 [',,,'] [',,,']
+str rsplit ,,, aXb 0 [',,,'] [',,,']
+str rsplit ,,, aXb 1 [',,,'] [',,,']
+str rsplit ,,, aXb 2 [',,,'] [',,,']
+str rsplit  ,, -1 [''] ['']
+str rsplit  ,, 0 [''] ['']
+str rsplit  ,, 1 [''] ['']
+str rsplit  ,, 2 [''] ['']
+str rsplit  , -1 [''] ['']
+str rsplit  , 0 [''] ['']
+str rsplit  , 1 [''] ['']
+str rsplit  , 2 [''] ['']
+str rsplit  aa -1 [''] ['']
+str rsplit  aa 0 [''] ['']
+str rsplit  aa 1 [''] ['']
+str rsplit  aa 2 [''] ['']
+str rsplit  X -1 [''] ['']
+str rsplit  X 0 [''] ['']
+str rsplit  X 1 [''] ['']
+str rsplit  X 2 [''] ['']
+str rsplit  aXb -1 [''] ['']
+str rsplit  aXb 0 [''] ['']
+str rsplit  aXb 1 [''] ['']
+str rsplit  aXb 2 [''] ['']
+str rsplit , ,, -1 [','] [',']
+str rsplit , ,, 0 [','] [',']
+str rsplit , ,, 1 [','] [',']
+str rsplit , ,, 2 [','] [',']
+str rsplit , , -1 ['', ''] ['', '']
+str rsplit , , 0 [','] [',']
+str rsplit , , 1 ['', ''] ['', '']
+str rsplit , , 2 ['', ''] ['', '']
+str rsplit , aa -1 [','] [',']
+str rsplit , aa 0 [','] [',']
+str rsplit , aa 1 [','] [',']
+str rsplit , aa 2 [','] [',']
+str rsplit , X -1 [','] [',']
+str rsplit , X 0 [','] [',']
+str rsplit , X 1 [','] [',']
+str rsplit , X 2 [','] [',']
+str rsplit , aXb -1 [','] [',']
+str rsplit , aXb 0 [','] [',']
+str rsplit , aXb 1 [','] [',']
+str rsplit , aXb 2 [','] [',']
+str rsplit aXbXc ,, -1 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc ,, 0 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc ,, 1 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc ,, 2 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc , -1 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc , 0 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc , 1 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc , 2 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc aa -1 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc aa 0 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc aa 1 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc aa 2 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc X -1 ['a', 'b', 'c'] ['a', 'b', 'c']
+str rsplit aXbXc X 0 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc X 1 ['aXb', 'c'] ['a', 'bXc']
+str rsplit aXbXc X 2 ['a', 'b', 'c'] ['a', 'b', 'c']
+str rsplit aXbXc aXb -1 ['', 'Xc'] ['', 'Xc']
+str rsplit aXbXc aXb 0 ['aXbXc'] ['aXbXc']
+str rsplit aXbXc aXb 1 ['', 'Xc'] ['', 'Xc']
+str rsplit aXbXc aXb 2 ['', 'Xc'] ['', 'Xc']
+str rsplit aaaaa ,, -1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa ,, 0 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa ,, 1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa ,, 2 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa , -1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa , 0 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa , 1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa , 2 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa aa -1 ['a', '', ''] ['', '', 'a']
+str rsplit aaaaa aa 0 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa aa 1 ['aaa', ''] ['', 'aaa']
+str rsplit aaaaa aa 2 ['a', '', ''] ['', '', 'a']
+str rsplit aaaaa X -1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa X 0 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa X 1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa X 2 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa aXb -1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa aXb 0 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa aXb 1 ['aaaaa'] ['aaaaa']
+str rsplit aaaaa aXb 2 ['aaaaa'] ['aaaaa']
+str rsplit ,,,,,x ,, -1 [',', '', 'x'] ['', '', ',x']
+str rsplit ,,,,,x ,, 0 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x ,, 1 [',,,', 'x'] ['', ',,,x']
+str rsplit ,,,,,x ,, 2 [',', '', 'x'] ['', '', ',x']
+str rsplit ,,,,,x , -1 ['', '', '', '', '', 'x'] ['', '', '', '', '', 'x']
+str rsplit ,,,,,x , 0 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x , 1 [',,,,', 'x'] ['', ',,,,x']
+str rsplit ,,,,,x , 2 [',,,', '', 'x'] ['', '', ',,,x']
+str rsplit ,,,,,x aa -1 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aa 0 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aa 1 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aa 2 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x X -1 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x X 0 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x X 1 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x X 2 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aXb -1 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aXb 0 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aXb 1 [',,,,,x'] [',,,,,x']
+str rsplit ,,,,,x aXb 2 [',,,,,x'] [',,,,,x']
+bytes rsplit a,,,b ,, -1 [b'a,', b'b'] [b'a', b',b']
+bytes rsplit a,,,b ,, 0 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b ,, 1 [b'a,', b'b'] [b'a', b',b']
+bytes rsplit a,,,b ,, 2 [b'a,', b'b'] [b'a', b',b']
+bytes rsplit a,,,b , -1 [b'a', b'', b'', b'b'] [b'a', b'', b'', b'b']
+bytes rsplit a,,,b , 0 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b , 1 [b'a,,', b'b'] [b'a', b',,b']
+bytes rsplit a,,,b , 2 [b'a,', b'', b'b'] [b'a', b'', b',b']
+bytes rsplit a,,,b aa -1 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aa 0 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aa 1 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aa 2 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b X -1 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b X 0 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b X 1 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b X 2 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aXb -1 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aXb 0 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aXb 1 [b'a,,,b'] [b'a,,,b']
+bytes rsplit a,,,b aXb 2 [b'a,,,b'] [b'a,,,b']
+bytes rsplit ,,, ,, -1 [b',', b''] [b'', b',']
+bytes rsplit ,,, ,, 0 [b',,,'] [b',,,']
+bytes rsplit ,,, ,, 1 [b',', b''] [b'', b',']
+bytes rsplit ,,, ,, 2 [b',', b''] [b'', b',']
+bytes rsplit ,,, , -1 [b'', b'', b'', b''] [b'', b'', b'', b'']
+bytes rsplit ,,, , 0 [b',,,'] [b',,,']
+bytes rsplit ,,, , 1 [b',,', b''] [b'', b',,']
+bytes rsplit ,,, , 2 [b',', b'', b''] [b'', b'', b',']
+bytes rsplit ,,, aa -1 [b',,,'] [b',,,']
+bytes rsplit ,,, aa 0 [b',,,'] [b',,,']
+bytes rsplit ,,, aa 1 [b',,,'] [b',,,']
+bytes rsplit ,,, aa 2 [b',,,'] [b',,,']
+bytes rsplit ,,, X -1 [b',,,'] [b',,,']
+bytes rsplit ,,, X 0 [b',,,'] [b',,,']
+bytes rsplit ,,, X 1 [b',,,'] [b',,,']
+bytes rsplit ,,, X 2 [b',,,'] [b',,,']
+bytes rsplit ,,, aXb -1 [b',,,'] [b',,,']
+bytes rsplit ,,, aXb 0 [b',,,'] [b',,,']
+bytes rsplit ,,, aXb 1 [b',,,'] [b',,,']
+bytes rsplit ,,, aXb 2 [b',,,'] [b',,,']
+bytes rsplit  ,, -1 [b''] [b'']
+bytes rsplit  ,, 0 [b''] [b'']
+bytes rsplit  ,, 1 [b''] [b'']
+bytes rsplit  ,, 2 [b''] [b'']
+bytes rsplit  , -1 [b''] [b'']
+bytes rsplit  , 0 [b''] [b'']
+bytes rsplit  , 1 [b''] [b'']
+bytes rsplit  , 2 [b''] [b'']
+bytes rsplit  aa -1 [b''] [b'']
+bytes rsplit  aa 0 [b''] [b'']
+bytes rsplit  aa 1 [b''] [b'']
+bytes rsplit  aa 2 [b''] [b'']
+bytes rsplit  X -1 [b''] [b'']
+bytes rsplit  X 0 [b''] [b'']
+bytes rsplit  X 1 [b''] [b'']
+bytes rsplit  X 2 [b''] [b'']
+bytes rsplit  aXb -1 [b''] [b'']
+bytes rsplit  aXb 0 [b''] [b'']
+bytes rsplit  aXb 1 [b''] [b'']
+bytes rsplit  aXb 2 [b''] [b'']
+bytes rsplit , ,, -1 [b','] [b',']
+bytes rsplit , ,, 0 [b','] [b',']
+bytes rsplit , ,, 1 [b','] [b',']
+bytes rsplit , ,, 2 [b','] [b',']
+bytes rsplit , , -1 [b'', b''] [b'', b'']
+bytes rsplit , , 0 [b','] [b',']
+bytes rsplit , , 1 [b'', b''] [b'', b'']
+bytes rsplit , , 2 [b'', b''] [b'', b'']
+bytes rsplit , aa -1 [b','] [b',']
+bytes rsplit , aa 0 [b','] [b',']
+bytes rsplit , aa 1 [b','] [b',']
+bytes rsplit , aa 2 [b','] [b',']
+bytes rsplit , X -1 [b','] [b',']
+bytes rsplit , X 0 [b','] [b',']
+bytes rsplit , X 1 [b','] [b',']
+bytes rsplit , X 2 [b','] [b',']
+bytes rsplit , aXb -1 [b','] [b',']
+bytes rsplit , aXb 0 [b','] [b',']
+bytes rsplit , aXb 1 [b','] [b',']
+bytes rsplit , aXb 2 [b','] [b',']
+bytes rsplit aXbXc ,, -1 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc ,, 0 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc ,, 1 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc ,, 2 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc , -1 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc , 0 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc , 1 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc , 2 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc aa -1 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc aa 0 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc aa 1 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc aa 2 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc X -1 [b'a', b'b', b'c'] [b'a', b'b', b'c']
+bytes rsplit aXbXc X 0 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc X 1 [b'aXb', b'c'] [b'a', b'bXc']
+bytes rsplit aXbXc X 2 [b'a', b'b', b'c'] [b'a', b'b', b'c']
+bytes rsplit aXbXc aXb -1 [b'', b'Xc'] [b'', b'Xc']
+bytes rsplit aXbXc aXb 0 [b'aXbXc'] [b'aXbXc']
+bytes rsplit aXbXc aXb 1 [b'', b'Xc'] [b'', b'Xc']
+bytes rsplit aXbXc aXb 2 [b'', b'Xc'] [b'', b'Xc']
+bytes rsplit aaaaa ,, -1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa ,, 0 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa ,, 1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa ,, 2 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa , -1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa , 0 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa , 1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa , 2 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa aa -1 [b'a', b'', b''] [b'', b'', b'a']
+bytes rsplit aaaaa aa 0 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa aa 1 [b'aaa', b''] [b'', b'aaa']
+bytes rsplit aaaaa aa 2 [b'a', b'', b''] [b'', b'', b'a']
+bytes rsplit aaaaa X -1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa X 0 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa X 1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa X 2 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa aXb -1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa aXb 0 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa aXb 1 [b'aaaaa'] [b'aaaaa']
+bytes rsplit aaaaa aXb 2 [b'aaaaa'] [b'aaaaa']
+bytes rsplit ,,,,,x ,, -1 [b',', b'', b'x'] [b'', b'', b',x']
+bytes rsplit ,,,,,x ,, 0 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x ,, 1 [b',,,', b'x'] [b'', b',,,x']
+bytes rsplit ,,,,,x ,, 2 [b',', b'', b'x'] [b'', b'', b',x']
+bytes rsplit ,,,,,x , -1 [b'', b'', b'', b'', b'', b'x'] [b'', b'', b'', b'', b'', b'x']
+bytes rsplit ,,,,,x , 0 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x , 1 [b',,,,', b'x'] [b'', b',,,,x']
+bytes rsplit ,,,,,x , 2 [b',,,', b'', b'x'] [b'', b'', b',,,x']
+bytes rsplit ,,,,,x aa -1 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aa 0 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aa 1 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aa 2 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x X -1 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x X 0 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x X 1 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x X 2 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aXb -1 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aXb 0 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aXb 1 [b',,,,,x'] [b',,,,,x']
+bytes rsplit ,,,,,x aXb 2 [b',,,,,x'] [b',,,,,x']
+bytearray rsplit a,,,b ,, -1 [bytearray(b'a,'), bytearray(b'b')] [bytearray(b'a'), bytearray(b',b')]
+bytearray rsplit a,,,b ,, 0 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b ,, 1 [bytearray(b'a,'), bytearray(b'b')] [bytearray(b'a'), bytearray(b',b')]
+bytearray rsplit a,,,b ,, 2 [bytearray(b'a,'), bytearray(b'b')] [bytearray(b'a'), bytearray(b',b')]
+bytearray rsplit a,,,b , -1 [bytearray(b'a'), bytearray(b''), bytearray(b''), bytearray(b'b')] [bytearray(b'a'), bytearray(b''), bytearray(b''), bytearray(b'b')]
+bytearray rsplit a,,,b , 0 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b , 1 [bytearray(b'a,,'), bytearray(b'b')] [bytearray(b'a'), bytearray(b',,b')]
+bytearray rsplit a,,,b , 2 [bytearray(b'a,'), bytearray(b''), bytearray(b'b')] [bytearray(b'a'), bytearray(b''), bytearray(b',b')]
+bytearray rsplit a,,,b aa -1 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aa 0 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aa 1 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aa 2 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b X -1 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b X 0 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b X 1 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b X 2 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aXb -1 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aXb 0 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aXb 1 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit a,,,b aXb 2 [bytearray(b'a,,,b')] [bytearray(b'a,,,b')]
+bytearray rsplit ,,, ,, -1 [bytearray(b','), bytearray(b'')] [bytearray(b''), bytearray(b',')]
+bytearray rsplit ,,, ,, 0 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, ,, 1 [bytearray(b','), bytearray(b'')] [bytearray(b''), bytearray(b',')]
+bytearray rsplit ,,, ,, 2 [bytearray(b','), bytearray(b'')] [bytearray(b''), bytearray(b',')]
+bytearray rsplit ,,, , -1 [bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b'')]
+bytearray rsplit ,,, , 0 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, , 1 [bytearray(b',,'), bytearray(b'')] [bytearray(b''), bytearray(b',,')]
+bytearray rsplit ,,, , 2 [bytearray(b','), bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b''), bytearray(b',')]
+bytearray rsplit ,,, aa -1 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aa 0 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aa 1 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aa 2 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, X -1 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, X 0 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, X 1 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, X 2 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aXb -1 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aXb 0 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aXb 1 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit ,,, aXb 2 [bytearray(b',,,')] [bytearray(b',,,')]
+bytearray rsplit  ,, -1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  ,, 0 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  ,, 1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  ,, 2 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  , -1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  , 0 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  , 1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  , 2 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aa -1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aa 0 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aa 1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aa 2 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  X -1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  X 0 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  X 1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  X 2 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aXb -1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aXb 0 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aXb 1 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit  aXb 2 [bytearray(b'')] [bytearray(b'')]
+bytearray rsplit , ,, -1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , ,, 0 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , ,, 1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , ,, 2 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , , -1 [bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b'')]
+bytearray rsplit , , 0 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , , 1 [bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b'')]
+bytearray rsplit , , 2 [bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b'')]
+bytearray rsplit , aa -1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aa 0 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aa 1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aa 2 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , X -1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , X 0 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , X 1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , X 2 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aXb -1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aXb 0 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aXb 1 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit , aXb 2 [bytearray(b',')] [bytearray(b',')]
+bytearray rsplit aXbXc ,, -1 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc ,, 0 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc ,, 1 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc ,, 2 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc , -1 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc , 0 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc , 1 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc , 2 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc aa -1 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc aa 0 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc aa 1 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc aa 2 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc X -1 [bytearray(b'a'), bytearray(b'b'), bytearray(b'c')] [bytearray(b'a'), bytearray(b'b'), bytearray(b'c')]
+bytearray rsplit aXbXc X 0 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc X 1 [bytearray(b'aXb'), bytearray(b'c')] [bytearray(b'a'), bytearray(b'bXc')]
+bytearray rsplit aXbXc X 2 [bytearray(b'a'), bytearray(b'b'), bytearray(b'c')] [bytearray(b'a'), bytearray(b'b'), bytearray(b'c')]
+bytearray rsplit aXbXc aXb -1 [bytearray(b''), bytearray(b'Xc')] [bytearray(b''), bytearray(b'Xc')]
+bytearray rsplit aXbXc aXb 0 [bytearray(b'aXbXc')] [bytearray(b'aXbXc')]
+bytearray rsplit aXbXc aXb 1 [bytearray(b''), bytearray(b'Xc')] [bytearray(b''), bytearray(b'Xc')]
+bytearray rsplit aXbXc aXb 2 [bytearray(b''), bytearray(b'Xc')] [bytearray(b''), bytearray(b'Xc')]
+bytearray rsplit aaaaa ,, -1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa ,, 0 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa ,, 1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa ,, 2 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa , -1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa , 0 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa , 1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa , 2 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa aa -1 [bytearray(b'a'), bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b''), bytearray(b'a')]
+bytearray rsplit aaaaa aa 0 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa aa 1 [bytearray(b'aaa'), bytearray(b'')] [bytearray(b''), bytearray(b'aaa')]
+bytearray rsplit aaaaa aa 2 [bytearray(b'a'), bytearray(b''), bytearray(b'')] [bytearray(b''), bytearray(b''), bytearray(b'a')]
+bytearray rsplit aaaaa X -1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa X 0 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa X 1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa X 2 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa aXb -1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa aXb 0 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa aXb 1 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit aaaaa aXb 2 [bytearray(b'aaaaa')] [bytearray(b'aaaaa')]
+bytearray rsplit ,,,,,x ,, -1 [bytearray(b','), bytearray(b''), bytearray(b'x')] [bytearray(b''), bytearray(b''), bytearray(b',x')]
+bytearray rsplit ,,,,,x ,, 0 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x ,, 1 [bytearray(b',,,'), bytearray(b'x')] [bytearray(b''), bytearray(b',,,x')]
+bytearray rsplit ,,,,,x ,, 2 [bytearray(b','), bytearray(b''), bytearray(b'x')] [bytearray(b''), bytearray(b''), bytearray(b',x')]
+bytearray rsplit ,,,,,x , -1 [bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b'x')] [bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b''), bytearray(b'x')]
+bytearray rsplit ,,,,,x , 0 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x , 1 [bytearray(b',,,,'), bytearray(b'x')] [bytearray(b''), bytearray(b',,,,x')]
+bytearray rsplit ,,,,,x , 2 [bytearray(b',,,'), bytearray(b''), bytearray(b'x')] [bytearray(b''), bytearray(b''), bytearray(b',,,x')]
+bytearray rsplit ,,,,,x aa -1 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aa 0 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aa 1 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aa 2 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x X -1 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x X 0 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x X 1 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x X 2 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aXb -1 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aXb 0 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aXb 1 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+bytearray rsplit ,,,,,x aXb 2 [bytearray(b',,,,,x')] [bytearray(b',,,,,x')]
+re 'b*' 3 1 [None, None, None] [] []
+re '$' 3 1 [None, None, None] [] []
+re 'c' 3 1 [None, None, None] [] []
+re '' 1 1 [<re.Match object; span=(1, 1), match=''>, <re.Match object; span=(1, 1), match=''>, <re.Match object; span=(1, 1), match=''>] [''] [<re.Match object; span=(1, 1), match=''>]
+re 'b*' 1 1 [<re.Match object; span=(1, 1), match=''>, <re.Match object; span=(1, 1), match=''>, <re.Match object; span=(1, 1), match=''>] [''] [<re.Match object; span=(1, 1), match=''>]
+re '$' 1 1 [<re.Match object; span=(1, 1), match=''>, <re.Match object; span=(1, 1), match=''>, <re.Match object; span=(1, 1), match=''>] [''] [<re.Match object; span=(1, 1), match=''>]
+re 'c' 1 1 [None, None, None] [] []
+re '' 0 0 [<re.Match object; span=(0, 0), match=''>, <re.Match object; span=(0, 0), match=''>, <re.Match object; span=(0, 0), match=''>] [''] [<re.Match object; span=(0, 0), match=''>]
+re 'b*' 0 0 [<re.Match object; span=(0, 0), match=''>, <re.Match object; span=(0, 0), match=''>, <re.Match object; span=(0, 0), match=''>] [''] [<re.Match object; span=(0, 0), match=''>]
+re '$' 0 0 [<re.Match object; span=(0, 0), match=''>, <re.Match object; span=(0, 0), match=''>, <re.Match object; span=(0, 0), match=''>] [''] [<re.Match object; span=(0, 0), match=''>]
+re 'c' 0 0 [None, None, None] [] []
+re 'b*' 5 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
+re '$' 5 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
+re 'c' 5 3 [None, None, None] [] []
+re '' 2 9 [<re.Match object; span=(2, 2), match=''>, <re.Match object; span=(2, 2), match=''>, None] ['', ''] [<re.Match object; span=(2, 2), match=''>, <re.Match object; span=(3, 3), match=''>]
+re 'b*' 2 9 [<re.Match object; span=(2, 2), match=''>, <re.Match object; span=(2, 2), match=''>, None] ['', ''] [<re.Match object; span=(2, 2), match=''>, <re.Match object; span=(3, 3), match=''>]
+re '$' 2 9 [<re.Match object; span=(3, 3), match=''>, None, None] [''] [<re.Match object; span=(3, 3), match=''>]
+re 'c' 2 9 [<re.Match object; span=(2, 3), match='c'>, <re.Match object; span=(2, 3), match='c'>, <re.Match object; span=(2, 3), match='c'>] ['c'] [<re.Match object; span=(2, 3), match='c'>]
+re 'b*' 9 2 [None, None, None] [] []
+re '$' 9 2 [None, None, None] [] []
+re 'c' 9 2 [None, None, None] [] []
+re '' 3 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
+re 'b*' 3 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
+re '$' 3 3 [<re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>, <re.Match object; span=(3, 3), match=''>] [''] [<re.Match object; span=(3, 3), match=''>]
+re 'c' 3 3 [None, None, None] [] []

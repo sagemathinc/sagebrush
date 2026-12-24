@@ -662,7 +662,7 @@ function addSlow(a: any, b: any): any {
 }
 
 export function concatBytes(a: PyBytes, b: any): PyBytes {
-  const got = takeOrNone(b) ?? raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
+  const got = whileHeld(a, () => takeOrNone(b)) ?? raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
   try {
     const r = new Uint8Array(a.n + got[0].length);
     r.set(a.a.subarray(0, a.n), 0);
@@ -1586,6 +1586,16 @@ export function arrContains(c: any[], x: any): boolean {
 // (types.ts's: a PyObject_GetBuffer of any exporter, as [its bytes, its release], undefined for what is none; apart: one
 // whose bytes are not together is copied, not refused)
 export const bytesHooks: { take: (x: any, apart?: boolean) => [Uint8Array, () => void] | undefined; cleared: (e: any) => boolean } = { take: () => undefined, cleared: () => false };
+// (f run while b, when it is a bytearray, may not be re-sized: a buffer's own code run in the middle of b's method)
+export function whileHeld<R>(b: any, f: () => R): R {
+  if (!(b instanceof PyByteArray)) return f();
+  b.$exports++;
+  try {
+    return f();
+  } finally {
+    b.$exports--;
+  }
+}
 // (take, where CPython puts an error of its own in place of whatever PyObject_GetBuffer raised)
 export function takeOrNone(x: any): [Uint8Array, () => void] | undefined {
   try {
@@ -1611,10 +1621,7 @@ export function bytesContains(c: PyBytes, x: any): boolean {
     }
     if (v !== null) return c.a.subarray(0, c.n).includes(byteValue(v));
   }
-  const raw = ndarrayBytes.of?.(x, true);
-  if (raw) return holds(c, raw);
-  if (raw === null && ndarrayBytes.of?.(x, false)) raise(T.ValueError, "ndarray is not C-contiguous");
-  const b = bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+  const b = whileHeld(c, () => bytesHooks.take(x)) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
   try {
     return holds(c, b[0]);
   } finally {

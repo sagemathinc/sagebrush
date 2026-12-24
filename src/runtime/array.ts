@@ -120,6 +120,7 @@ export function arrayGetitem(o: PyArray, k: any): any {
 export function arraySetitem(o: PyArray, k: any, v: any): void {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) {
     const x = o.conv(v);
+    if (k >= o.n) raise(T.IndexError, "array assignment index out of range");
     o.a[k] = x;
     return;
   }
@@ -146,6 +147,7 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   }
   // (o.a read last: either conversion may re-size the array, which may move it)
   const j = arrayIndex(o, k, "array assignment"), x = o.conv(v);
+  if (j >= o.n) raise(T.IndexError, "array assignment index out of range");
   o.a[j] = x;
 }
 

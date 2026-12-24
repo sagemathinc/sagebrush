@@ -184,6 +184,17 @@ such a class is refused.
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
 
+## `match` finds nothing when `endpos` is before `pos`
+
+The documentation of `Pattern.search` says of `endpos`: "If *endpos* is less than *pos*, no match will be found". CPython
+3.14.10 keeps to that in `search`, `fullmatch`, `findall` and `finditer`, and in `match` for most patterns, but its
+`match` of an empty pattern skips the check. Sagebrush finds nothing in any of them.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `re.compile("").match("abc", 3, 1)` | `<re.Match object; span=(3, 3), match=''>` | `None` |
+| `re.compile("").search("abc", 3, 1)` | `None` | `None` |
+
 ## A memoryview never pins a bytearray's size
 
 CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or

@@ -2220,6 +2220,13 @@ export function intCall(x: any = undefined, base: any = undefined): any {
       return typeof r === "boolean" ? +r : unbox(r);
     }
   }
+  // (a Python class's buffer)
+  const got = O.takeOrNone(x);
+  if (got !== undefined) {
+    const text = got[0].slice();
+    got[1]();
+    return intFromText(text, 10);
+  }
   raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(x)}'`);
 }
 const int = builtinType("int", [object], intCall);
@@ -2352,13 +2359,10 @@ export function floatCall(x: any = 0): any {
   let bytes = O.bufferViewOf(x);
   // (a Python class's buffer, its __buffer__'s memoryview, as CPython's PyObject_GetBuffer)
   // (one that cannot give its buffer is no buffer: the TypeError below, as CPython's)
-  if (bytes === undefined && lookupType(typeOf(x), "__buffer__") !== undefined) {
-    try {
-      const view = O.lookupSpecial(x, "__buffer__")(x, 0);
-      if (typeName(view) === "memoryview") bytes = O.bufferViewOf(view);
-    } catch (e) {
-      if (!isinstance(toPyExc(e), T.Exception)) throw e;
-    }
+  if (bytes === undefined && pyExporter(x) && O.ndarrayBytes.of?.(x, true) === undefined) {
+    const got = O.takeOrNone(x);
+    bytes = got?.[0].slice();
+    got?.[1]();
   }
   if (bytes !== undefined) {
     const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
@@ -2667,9 +2671,8 @@ method(S, "rsplit", (s: string, sep: any = null, maxsplit: any = -1) => {
   if (sep === null) return m < 0 ? splitWhitespace(s, -1) : rsplitWhitespace(s, m);
   sep = needStr(sep, "must be str or None");
   if (sep === "") raise(T.ValueError, "empty separator");
-  const parts = SP.split(s, sep);
-  if (m >= 0 && parts.length > m + 1) return [parts.slice(0, parts.length - m).join(sep), ...parts.slice(parts.length - m)];
-  return parts;
+  // (its matches taken from the right: "a,,,b" by ",," is "a," and "b")
+  return SP.rsplit(s, sep, m);
 }, sig(["self", "sep", "maxsplit"]));
 // Python's line boundaries; LS and PS are built from char codes.
 const LINE_BREAK = new RegExp("\\r\\n|[\\n\\r\\v\\f\\x1c\\x1d\\x1e\\x85" + String.fromCharCode(0x2028, 0x2029) + "]", "g");
@@ -4326,6 +4329,13 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
   // (a Python-level exporter (PEP 688) through its __buffer__(0), a bytes subclass's own too, the view released after
   // with __release_buffer__; then the runtime's own buffers)
   if (pyExporter(x)) {
+    // (the constructors ask for any buffer, a strided one too; extend for a contiguous one)
+    if (!extend) {
+      const b = O.bytesHooks.take(x, true)!;
+      const r = b[0].slice();
+      b[1]();
+      return r;
+    }
     const view = O.lookupSpecial(x, "__buffer__")(x, 0);
     if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
     const got = (O.bufferViewOf(view) ?? raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous")).slice();
@@ -4391,8 +4401,11 @@ for (const bt of [bytesType, bytearray]) {
   // CPython's BufferError); the result the receiver's base type (an exact
   // bytes left as it was is itself); CPython's argument messages
   const contiguous = (x: any): Uint8Array => {
-    if (O.bufferViewOf(x) === undefined && O.bufferOf(x) !== undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-    return AC.bufferArg(x);
+    const b = O.bytesHooks.take(x);
+    if (b === undefined) return AC.bufferArg(x);
+    const r = b[0].slice();
+    b[1]();
+    return r;
   };
   const translate = (b: PyBytes, table: any, del: any) => {
     const t = table === null ? null : contiguous(table);
@@ -4488,15 +4501,20 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
     const v = O.bufferViewOf(s);
     return v === undefined ? undefined : [v, NO_RELEASE];
   }
-  let view: any;
   try {
-    view = O.lookupSpecial(s, "__buffer__")(s, 0);
+    return exportedBuffer(s);
   } catch (e) {
     if (!keptThroughRelease(e)) throw e;
     return undefined;
   }
-  const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
-  if (buf === undefined) return undefined;
+}
+const notContiguous = (x: any): never =>
+  typeOf(x) === T.memoryview && x.released ? raise(T.ValueError, "operation forbidden on released memoryview object") : raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+// (a Python exporter's, with whatever error it has)
+function exportedBuffer(s: any): [Uint8Array, () => void] {
+  const view = O.lookupSpecial(s, "__buffer__")(s, 0);
+  if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+  const buf: Uint8Array = O.bufferViewOf(view) ?? notContiguous(view);
   const release = () => {
     // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
     const rel = lookupType(typeOf(s), "__release_buffer__");
@@ -4522,17 +4540,22 @@ O.bytesHooks.take = (x, apart = false) => {
   const t = typeOf(x);
   if (t === bytesType || t === bytearray) return [x.a.subarray(0, x.n), NO_RELEASE];
   if (!isBuffer(x)) return undefined;
-  const refuse = () => (typeOf(x) === T.memoryview && x.released ? raise(T.ValueError, "operation forbidden on released memoryview object") : raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous"));
   const copied = (v: any): [Uint8Array, () => void] => [O.bufferOf(v)!.slice(), NO_RELEASE];
-  if (!pyExporter(x)) return simpleBuffer(x) ?? plainBuffer(x) ?? (apart ? copied(x) : refuse());
+  const raw = O.ndarrayBytes.of?.(x, true);
+  if (raw) return [raw, NO_RELEASE];
+  if (raw === null) {
+    const all = O.ndarrayBytes.of?.(x, false);
+    if (all) return apart ? [all, NO_RELEASE] : raise(T.ValueError, "ndarray is not C-contiguous");
+  }
+  if (!pyExporter(x)) return simpleBuffer(x) ?? plainBuffer(x) ?? (apart ? copied(x) : notContiguous(x));
+  if (!apart) return exportedBuffer(x);
   // (through a memoryview: a Python __buffer__'s own errors, and its release)
   const m = callObj(T.memoryview, [x]), release = () => void callObj(getattr(m, "release"), []);
   const b = O.bufferViewOf(m);
   if (b !== undefined) return [b, release];
-  const c = apart ? copied(m) : undefined;
+  const c = copied(m);
   release();
-  if (c !== undefined) return c;
-  return refuse();
+  return c;
 };
 const isBuffer = (s: any): boolean =>
   s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
@@ -5294,7 +5317,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         if (name === "join") return back(f(latin(self), (plainList(args[0]) ? args[0] : joinItems(args[0])).map((v: any, i: number) => {
           const t = typeOf(v);
           if (t === bytesType || t === bytearray) return latin(v);
-          const b = typeof v === "string" ? undefined : isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined;
+          const b = O.whileHeld(self, () => (isBuffer(v) ? simpleBuffer(v) ?? plainBuffer(v) : undefined));
           if (b === undefined) raise(T.TypeError, `sequence item ${i}: expected a bytes-like object, ${typeName(v)} found`);
           const s = latinOf(b[0]);
           b[1]();
@@ -5304,8 +5327,11 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         // them, each checked only when reached, with CPython's messages)
         if (name === "startswith" || name === "endswith") {
           const bytesLike = (x: any): string | undefined => {
-            const b = typeof x === "string" ? undefined : O.bufferOf(x);
-            return b === undefined ? undefined : Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
+            const b = O.whileHeld(self, () => O.bytesHooks.take(x));
+            if (b === undefined) return undefined;
+            const t = latinOf(b[0]);
+            b[1]();
+            return t;
           };
           // (start and end converted once, first, as for str: plain numbers
           // after that, which str's method takes as they are)
@@ -5359,7 +5385,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
                   held.push(a);
                 }
               } else {
-                const b = O.bytesHooks.take(a, Cls !== PyBytes && (name === "partition" || name === "rpartition")); // (these two make a bytearray of it)
+                const b = O.whileHeld(kinds[i].endsWith("!") ? self : null, () => O.bytesHooks.take(a, Cls !== PyBytes && (name === "partition" || name === "rpartition"))); // (these two make a bytearray of it)
                 out[i] = b === undefined ? AC.bufferArg(a) : b[0].slice();
                 b?.[1]();
                 copied = true;
@@ -5390,7 +5416,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
             if (!(v >= 0 && v < 256)) raise(T.ValueError, "byte must be in range(0, 256)");
             sub = String.fromCharCode(v);
           } else {
-            const b = O.bytesHooks.take(a) ?? raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
+            const b = O.whileHeld(self, () => O.bytesHooks.take(a)) ?? raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
             sub = latinOf(b[0]);
             b[1]();
           }
@@ -5444,29 +5470,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       const bad = s.search(/[^\x00-\x7f]/);
       if (bad >= 0) raise(T.ValueError, `non-hexadecimal number found in fromhex() arg at position ${bad}`);
     } else {
-      // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE: a strided memoryview CPython's BufferError; a
-      // Python-level exporter (PEP 688) through its __buffer__(0), the view released after with __release_buffer__)
-      let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);
-      if (buf === undefined && O.bufferOf(s) !== undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-      if (buf === undefined && lookupType(typeOf(s), "__buffer__") !== undefined) {
-        const exporter = s;
-        const view = O.lookupSpecial(exporter, "__buffer__")(exporter, 0);
-        if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
-        buf = O.bufferViewOf(view);
-        if (buf === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-        buf = buf.slice();
-        // (an exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept)
-        if (lookupType(typeOf(exporter), "__release_buffer__") !== undefined) {
-          try {
-            O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
-          } catch (e) {
-            // (Sagebrush has no unraisable hook: a Python exception from it lets the result stand, as CPython's; but a
-            // KeyboardInterrupt, a Stop whose flag is already consumed, goes on, so the Stop is never lost (CPython
-            // would report it as unraisable), and a runtime fault or limit, no Python exception, is never hidden)
-            if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
-          }
-        }
-      }
+      // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE)
+      const got = O.bytesHooks.take(s);
+      const buf = got?.[0].slice();
+      got?.[1]();
       if (buf === undefined) raise(T.TypeError, `fromhex() argument must be str or bytes-like, not ${typeName(s)}`);
       let t = "";
       for (let i = 0; i < buf.length; i++) t += String.fromCharCode(buf[i]);
@@ -5936,7 +5943,7 @@ export function bytesHex(a: Uint8Array, sep: any = undefined, bps: any = undefin
 
 // bytes % args
 for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as const) {
-  method(bt, "__mod__", (b: PyBytes, x: any) => new Cls(encode(percentFormat(decode(b, "latin1"), x, true), "latin1").a));
+  method(bt, "__mod__", (b: PyBytes, x: any) => O.whileHeld(b, () => new Cls(encode(percentFormat(decode(b, "latin1"), x, true), "latin1").a)));
 }
 
 // Big ranges share the range type: each method dispatches on the class.

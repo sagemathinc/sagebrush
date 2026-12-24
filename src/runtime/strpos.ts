@@ -311,6 +311,20 @@ export function lastIndexOf(s: string, sub: string, from: number): number {
   while (j >= 0 && !onBoundaries(s, j, sub.length)) j = j > 0 ? s.lastIndexOf(sub, j - 1) : -1;
   return j;
 }
+// the pieces of s between non-overlapping matches of sub, found from the right (at most so many times; all when it is
+// negative)
+export function rsplit(s: string, sub: string, times: number): string[] {
+  const out: string[] = [];
+  let end = s.length;
+  for (let k = 0; (times < 0 || k < times) && end >= sub.length; k++) {
+    const j = lastIndexOf(s, sub, end - sub.length);
+    if (j < 0) break;
+    out.push(s.slice(j + sub.length, end));
+    end = j;
+  }
+  out.push(s.slice(0, end));
+  return out.reverse();
+}
 // the pieces of s between non-overlapping matches of sub, left to right
 export function split(s: string, sub: string): string[] {
   if (!risky(sub)) return s.split(sub);

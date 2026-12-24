@@ -705,7 +705,8 @@ export class PyPattern {
   }
   exec(kind: "search" | "match" | "full", string: any, pos: any = 0, endpos: any = undefined): PyMatch | null {
     const s0 = this.str(string);
-    let [p, e] = bounds(s0, pos, endpos);
+    const [p, e] = bounds(s0, pos, endpos);
+    if (p > e) return null;
     const s = e < s0.length ? s0.slice(0, e) : s0;
     const rx = kind === "search" ? this.rx : kind === "match" ? this.sticky : this.full;
     rx.lastIndex = p;
@@ -733,7 +734,7 @@ function bounds(s: string, pos: any, endpos: any): [number, number] {
   if (p > n) p = n;
   if (e < 0) e = 0;
   if (e > n) e = n;
-  e = Math.max(p, e);
+  // (p past e: no match anywhere, not even an empty one)
   return sp === null ? [p, e] : [SP.unitOf(sp, p), SP.unitOf(sp, e)];
 }
 
@@ -1125,6 +1126,7 @@ function scan(p: PyPattern, s: string, from: number, each: (m: RegExpExecArray) 
 
 function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = undefined, s0 = p.str(string)): PyMatch[] {
   const [ps, e] = bounds(s0, pos, endpos);
+  if (ps > e) return [];
   const s = s0.slice(0, e);
   const out: PyMatch[] = [];
   scan(p, s, ps, (m) => {

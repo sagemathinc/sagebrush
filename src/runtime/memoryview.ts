@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, callObj, getattr, table, sig, unbox } from "./object";
 import * as O from "./ops";
 import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
@@ -184,7 +184,12 @@ function otherItems(o: any): [string, any[]] | undefined {
   if (o instanceof PyMemoryView) return [o.fmt, o.items()];
   if (o instanceof PyArray) return [o.tc, o.items()];
   if (o instanceof PyBytes) return ["B", Array.from(o.a.subarray(0, o.n))];
-  return undefined;
+  // (a Python class's __buffer__; an ndarray's has a way of its own)
+  if (!Ty.pyExporter(o) || O.ndarrayBytes.of?.(o, true) !== undefined) return undefined;
+  const m = callObj(T.memoryview, [o]);
+  const r = otherItems(m);
+  callObj(getattr(m, "release"), []);
+  return r;
 }
 
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
@@ -251,7 +256,12 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
 M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new O.ListIter(m.items())));
 M("__eq__", (m: PyMemoryView, o: any) => {
   if (m === o) return true;
-  const b = otherItems(o);
+  let b: [string, any[]] | undefined;
+  try {
+    b = otherItems(o);
+  } catch (e) {
+    if (!O.bytesHooks.cleared(e)) throw e;
+  }
   if (b === undefined) return NotImplemented;
   if (m.released || (o instanceof PyMemoryView && o.released)) return false;
   // (a zero-dimensional view equals only another: their shapes differ otherwise)

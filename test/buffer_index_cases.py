@@ -295,7 +295,174 @@ for name, f in [("in bytes", lambda: S in b"xacx"), ("in bytearray", lambda: S i
 for name, make in SEQS + [("deque", lambda: collections.deque("abc")), ("dict", dict)]:
     for k in (1.0, "a", None, (1, 2), (), (1,), (1.0,), (slice(1),), 99, -99, 2**70):
         for label, f in [("get", lambda: make()[k]), ("set", lambda: make().__setitem__(k, 1)), ("del", lambda: make().__delitem__(k))]:
-            if label == "get" or name in ("bytearray", "list", "array", "memoryview", "deque"):
+            # (a deque's set and del are below, as statements)
+            if label == "get" or name in ("bytearray", "list", "array", "memoryview"):
                 show(f"{name} {label} [{k!r}]", f)
     show(f"{name} slice of floats", lambda: make()[1.0:2])
     show(f"{name} slice step 0", lambda: make()[::0])
+
+
+# assignment and deletion as statements, whose errors are not always those of the methods
+def put(o, k):
+    o[k] = 1
+    return o
+
+
+def cut(o, k):
+    del o[k]
+    return o
+
+
+for name, make in SEQS[:3] + [("memoryview", SEQS[-1][1]), ("deque", lambda: collections.deque("abc"))]:
+    for k in (1, -1, True, 1.0, "a", None, (1,), 99, -99, 2**70, -(2**70), Steps(1)):
+        label = "Steps" if isinstance(k, Steps) else repr(k)
+        show(f"{name}[{label}] = 1", lambda: plain(put(make(), k)))
+        show(f"del {name}[{label}]", lambda: plain(cut(make(), k)))
+
+
+# an array whose value re-sizes it
+def shrink(i, do):
+    a = array.array("b", b"abcd")
+    try:
+        a[i] = Resizing(5, lambda: do(a))
+    except IndexError as e:
+        return str(e), a
+    return a
+
+
+show("array shrunk by its value", lambda: shrink(2, lambda a: a.__delitem__(slice(1, None))))
+show("array grown by its value", lambda: shrink(2, lambda a: a.extend(a)))
+
+
+# what an argument's __buffer__ may do to the object the method belongs to, and the flags it is asked with
+class Hook:
+    def __init__(self, do, data=b"b"):
+        self.do = do
+        self.data = data
+
+    def __buffer__(self, flags):
+        self.do()
+        return memoryview(self.data)
+
+
+class Simple:
+    def __buffer__(self, flags):
+        if flags & 4:
+            raise BufferError("simple only, not %d" % flags)
+        return memoryview(b"b")
+
+
+class Flags:
+    """keeps the flags asked for, and "r" for each release"""
+
+    data = memoryview(b"b")
+
+    def __init__(self):
+        self.flags = []
+
+    def __buffer__(self, flags):
+        self.flags.append(flags)
+        return self.data
+
+    def __release_buffer__(self, view):
+        self.flags.append("r")
+
+
+class Strided(Flags):
+    data = memoryview(b"bcb")[::2]
+
+
+OPERATIONS = [
+    "b+x",
+    "b.__iadd__(x)",
+    "x in b",
+    "b.find(x)",
+    "b.rfind(x)",
+    "b.index(x)",
+    "b.rindex(x)",
+    "b.count(x)",
+    "b.split(x)",
+    "b.rsplit(x)",
+    "b.strip(x)",
+    "b.lstrip(x)",
+    "b.rstrip(x)",
+    "b.partition(x)",
+    "b.rpartition(x)",
+    "b.replace(x,b'q')",
+    "b.replace(b'b',x)",
+    "b.removeprefix(x)",
+    "b.removesuffix(x)",
+    "b.startswith(x)",
+    "b.endswith(x)",
+    "b.startswith((b'q',x))",
+    "b.join([x])",
+    "b.join([b'z',x])",
+    "b.translate(x)",
+    "b.translate(None,x)",
+    "b.extend(x)",
+    "b.__setitem__(slice(1),x)",
+    "b % 1",
+    "b'%s' % x",
+    "bytearray(b'%s') % x",
+    "b == x",
+    "b < x",
+    "b.center(9,x)",
+    "b.ljust(9,x)",
+    "str(x,'ascii')",
+    "bytes(x)",
+    "bytearray(x)",
+    "b.fromhex(x)",
+    "int(x)",
+    "float(x)",
+    "memoryview(b).__setitem__(slice(1),x)",
+    "memoryview(bytearray(b'abab'))[:1]==x",
+    "re.findall(b'b',x)",
+    "re.sub(b'b',x,b'b')",
+    "re.sub(b'b',b'c',x)",
+    "b.find(x,0,2)",
+    "b.maketrans(x,x)",
+    "b.splitlines(x)",
+    "b.hex(x)",
+    "b.insert(0,x)",
+    "b.count(x,1)",
+]
+# (CPython puts the bytes of the first after a length read too early; Sagebrush lets a bytearray be re-sized under a
+# memoryview (design/python-deviations.md); CPython asks re.sub's strided template once more, and maketrans releases its
+# two buffers after taking both)
+SKIPPED = {("b.maketrans(x,x)", "flags"), ("b.extend(x)", "grow"), ("memoryview(b).__setitem__(slice(1),x)", "grow"), ("memoryview(b).__setitem__(slice(1),x)", "clear"), ("re.sub(b'b',x,b'b')", "strided")}
+for T in (bytearray, bytes):
+    for op in OPERATIONS:
+        for kind, new in [("grow", lambda b: Hook(lambda: b.extend(b"XYZ"))), ("clear", lambda b: Hook(lambda: b.clear())), ("simple", lambda b: Simple()), ("flags", lambda b: Flags()), ("strided", lambda b: Strided())]:
+            if T is bytes and kind in ("grow", "clear"):
+                continue
+            if (op, kind) in SKIPPED:
+                continue
+            b = T(b"abab")
+            x = new(b)
+            try:
+                r = eval(op)
+                if type(r) is tuple:
+                    r = r[0], r[2]
+            except Exception as e:
+                r = type(e).__name__ + " " + str(e)
+            free = True
+            if T is bytearray:
+                try:
+                    b.append(1)
+                except BufferError:
+                    free = False
+            print(T.__name__, op, kind, "->", re.sub("0x[0-9a-f]+", "0x", ascii(r)), bytes(b), free, getattr(x, "flags", ""))
+
+# pieces found from the right
+for make in (str, lambda s: s.encode(), lambda s: bytearray(s.encode())):
+    for text in ("a,,,b", ",,,", "", ",", "aXbXc", "aaaaa", ",,,,,x"):
+        for sep in (",,", ",", "aa", "X", "aXb"):
+            for n in (-1, 0, 1, 2):
+                print(type(make("")).__name__, "rsplit", text, sep, n, make(text).rsplit(make(sep), n), make(text).split(make(sep), n))
+
+# a search that starts past where it ends
+for pos, end in ((3, 1), (1, 1), (0, 0), (5, 3), (2, 9), (9, 2), (3, 3)):
+    # (CPython's match("") finds one all the same, against its documentation: design/python-deviations.md)
+    for pattern in ("", "b*", "$", "c") if pos <= end else ("b*", "$", "c"):
+        p = re.compile(pattern)
+        print("re", repr(pattern), pos, end, [getattr(p, m)("abc", pos, end) for m in ("search", "match", "fullmatch")], p.findall("abc", pos, end), list(p.finditer("abc", pos, end)))
