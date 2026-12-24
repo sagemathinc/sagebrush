@@ -46,6 +46,24 @@ print(par("cra")); print(par("cin")); par(mar = rep(1, 4)); print(par("mai")); p
 #-- margins-overflow
 par(mar = rep(1.24e307, 4)); print(par("mai")); par(mar = rep(1.25e307, 4)); print(par("mai"))
 par(mai = rep(2.4e306, 4)); print(par("mar")); par(mai = rep(2.6e306, 4)); print(par("mar"))
+#-- hist-auto-breaks-equidist
+for (x in list(1700000000.123 + (0:9)/1000, c(1, 1 + 1e-10), 1e6 + c(0, 1e-3), 1.7e9 + c(0, 0.1, 0.3))) { cat(hist(x, plot = FALSE)$equidist, hist(x, breaks = "Sturges", plot = FALSE)$equidist, hist(x, breaks = 3, plot = FALSE)$equidist, ""); hist(x); cat(par("usr")[4], ""); hist(x, freq = TRUE); cat(par("usr")[4], "\n") }
+x <- c(1, 1 + 1e-10); print(hist(x, breaks = hist(x, plot = FALSE)$breaks, plot = FALSE)$equidist)
+#-- hist-name-in-lapply
+print(lapply(mtcars[1:2], hist, plot = FALSE)$cyl$xname); print(sapply(list(1:3), hist, plot = FALSE, simplify = FALSE)[[1]]$xname)
+#-- hist-freq-kinds
+for (f in list("TRUE", "a", character(0), list(TRUE), 2i, 0i, 0.5, 0, NaN, NA_integer_, NA)) cat(tryCatch({ hist(1:3, breaks = 1:3, freq = f); par("usr")[4] }, error = function(e) conditionMessage(e)), "\n")
+for (f in list("TRUE", 0, NaN, NA, logical(0), c(TRUE, FALSE))) cat(tryCatch({ hist(1:3, breaks = c(1, 1.5, 3), freq = f); par("usr")[4] }, error = function(e) conditionMessage(e)), "\n")
+#-- hist-probability-kinds
+for (p in list("TRUE", "T", "F", "true", "t", "a", NA_character_, 2, 0, NaN, NA, logical(0), c(1, 0))) cat(tryCatch({ hist(1:3, breaks = 1:3, probability = p); par("usr")[4] }, error = function(e) conditionMessage(e)), "\n")
+#-- hist-breaks-number-least
+for (b in c(0.99, 0.999999999, 1, 1.5, 0, -1, NaN, -Inf)) cat(tryCatch(hist(c(1, 2, 2, 3, 9), breaks = b, plot = FALSE)$breaks, error = function(e) conditionMessage(e)), "\n")
+#-- hist-breaks-number-most
+for (b in c(1e6, 1e6 + 0.001, 1e6 + 1)) print(length(hist(0:1, breaks = b, plot = FALSE)$counts))
+#-- hist-sturges-letters
+for (b in c("st", "ST", "Sturges")) print(hist(c(1, 2, 2, 3, 9), breaks = b, plot = FALSE)$breaks)
+#-- hist-zero-width-tolerance
+for (k in c(0.99, 1.01)) cat(hist(c(1, 3, 2 + k * 2e-7), breaks = c(0, 2, 2, 5, 9), plot = FALSE)$counts, "|", hist(c(1, 3, 2 + k * 1e-7), breaks = c(0, 2, 2, 2, 2, 5, 9), plot = FALSE)$counts, "\n")
 #-- window-largest-double
 for (r in list(c(1.4e308, 1.79e308), c(-1.4e308, -1.79e308), c(-1.79e308, -1.2e308), c(1.7e308, 1.72e308))) {
   plot(r); print(par("usr"), digits = 15); print(par("usr")[3:4] == c(-1, 1) * .Machine$double.xmax) }

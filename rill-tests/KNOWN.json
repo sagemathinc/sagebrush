@@ -1018,7 +1018,7 @@
   "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
    "class": "not-implemented",
    "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
-   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
+   "sha256": "128e3ce6a059ea597ccadb414fc85365f87a8e0ad08f10833d470ce354a7ddd7"
   },
   "rill-tests/apply/test_22464.R#aggregate-c-1-5-9-list-g-c-1-1-2-p-68": {
    "class": "not-implemented",
@@ -1679,6 +1679,61 @@
    "class": "not-implemented",
    "reason": "print(digits =) of a summary where R reads more than the first whole number (A3: statistics)",
    "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/graphics/test_7.R#plot-no-arguments": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "b0c5265c1772da79dd1a43186a767a2b89b64beff6c5423b1640a1c43b2ce1eb"
+  },
+  "rill-tests/graphics/test_7.R#plot-only-named": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "7481078da4da30ba33eb533f022d1549b61316581af8b2a427be7792beae5c7e"
+  },
+  "rill-tests/graphics/test_7.R#plot-y-only": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "7b27c9867595758dfd8c006470e3db01cb1b62b05c7c3a2bb24d6feab120e910"
+  },
+  "rill-tests/graphics/test_2.R#curve-bare-name-not-function": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "f5f94bb2e82e043cef30909a3d596be63fc3f7a056539208fae6f43d30d6f933"
+  },
+  "rill-tests/graphics/test_2.R#curve-bare-name-unbound": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "f5f94bb2e82e043cef30909a3d596be63fc3f7a056539208fae6f43d30d6f933"
+  },
+  "rill-tests/graphics/test_2.R#curve-type-kept": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "6f9a663134605e210c5af4f5ff68119ba97b5f6c07351bfecf13eafadb9ac5c9"
+  },
+  "rill-tests/graphics/test_5.R#qqline-probs": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (design/rill.md §14, Condition calls), the message the same",
+   "sha256": "e2b287a0896c20960f9dbe89825f759850485dfc6ef00e18905c9e989ca3287d"
+  },
+  "rill-tests/graphics/test_4.R#legend-columns": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "416e18d15fd5ff873a93f505870fe290b31c7979d59aa9080ab731bf839028e1"
+  },
+  "rill-tests/graphics/test_4.R#legend-text-start-rounding": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "a4192387f5bb1e8935115afd7402cf13ced3c0d85f8119189a2f21f9f2f92596"
+  },
+  "rill-tests/graphics/test_9.R#legend-places": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "de7450bb15a26676a6a3753e7bfd131543f7a3c21cb3fe5792341a36a2351094"
+  },
+  "rill-tests/fuzz/test_17106.R#fuzz-17106-computed-na": {
+   "class": "layout-undocumented",
+   "reason": "?NaN: whether NaN or NA comes out of a computation with both \"is not guaranteed and may depend on the R platform\"; Rill keeps no mark of an NA that arithmetic made (design/rill.md §14)",
+   "sha256": "d0a0519d871770c7414e558eafd5e16467b1cf456ab5e5207e1b26bc961c159a"
   }
  },
  "format": 1

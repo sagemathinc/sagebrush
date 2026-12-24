@@ -126,10 +126,10 @@ test("R graphics: hist(), barplot() and boxplot() refuse what they don't draw, a
 out = {}
 for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yaxs = "i")', 'boxplot(1:3, pars = list(boxwex = 0.5))', 'boxplot(1:3, pars = c(ylim = 3))',
             'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
-            'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
+            'boxplot(1:3, las = 1)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
-            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
+            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))',
             'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(1:200 / 7, plot = FALSE))',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
     out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
@@ -299,6 +299,68 @@ print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns], [ro
   ]);
 });
 
+test("R graphics: boxplot()'s boxes with pars =, the names of numbers, and hist()'s count axis are R's", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def boxes(src):
+    figures(src)
+    return [[round(v, 3) for v in q] for i in pages[-1].items if i[0] == "rect" for q in i[1]]
+def words(src, side):
+    figures(src)
+    return list((pages[-1].xaxis if side == 1 else pages[-1].yaxis)[1])
+print(json.dumps([boxes(c) for c in (
+    'boxplot(rep(list(1:5), 3), at = c(1, 2, 4), pars = list())', 'boxplot(rep(list(1:5), 4), at = c(9, 6.2, 10, 2.5), pars = NULL)',
+    'boxplot(list(1:5, 2:9), at = c(1, 3), pars = list(main = "M"))', 'plot(1:10); boxplot(list(1:5, 2:9), at = c(2, 6), add = TRUE, pars = list())',
+    'boxplot(list(1:5, 2:9), at = c(1, 3))', 'boxplot(1:5, at = 3, pars = list())')]
+    + [[words('boxplot(list(1:3, 4:6), names = c(%s))' % n, 1) for n in ("1/3, 2", "1e5, 1e-5")]]
+    + [[words('boxplot(swiss)', 1), words('boxplot(swiss, horizontal = TRUE)', 2), words('boxplot(attitude)', 1),
+        words('par(mfrow = c(1, 2)); boxplot(iris[1:4])', 1), words('boxplot(as.list(1:40))', 1)]]))
+`);
+  // (left, bottom, right, top in R 4.5.3's pdf(compress = FALSE))
+  assert.deepEqual(got, [
+    [[0.56, 2, 1.44, 4], [1.56, 2, 2.44, 4], [3.56, 2, 4.44, 4]],
+    [[8.456, 2, 9.544, 4], [5.656, 2, 6.744, 4], [9.456, 2, 10.544, 4], [1.956, 2, 3.044, 4]],
+    [[0.2, 2, 1.8, 4], [2.2, 3.5, 3.8, 7.5]],
+    [[0.4, 2, 3.6, 4], [4.4, 3.5, 7.6, 7.5]],
+    [[0.6, 2, 1.4, 4], [2.6, 3.5, 3.4, 7.5]],
+    [[2.8, 2, 3.2, 4]],
+    [["0.333333333333333", "2"], ["1e+05", "1e-05"]],
+    // (the names R draws: one that would come too close to the one before is left out)
+    [["Fertility", "Agriculture", "Education", "Catholic"], ["Fertility", "Examination", "Catholic"],
+      ["rating", "complaints", "learning", "raises", "critical", "advance"], ["Sepal.Length", "Petal.Width"],
+      ["1", "3", "5", "7", "9", "12", "15", "18", "21", "24", "27", "30", "33", "36", "39"]],
+  ]);
+});
+
+test("R graphics: legend()'s title, its text in whole points, and columns between two corners are drawn as R draws them", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def keys(args):
+    figures('par(mar = c(0, 0, 0, 0)); plot(1:10, type = "n"); legend(%s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    px = lambda x: round((x - x0) / (x1 - x0) * 504, 1)
+    py = lambda y: (y - y0) / (y1 - y0) * 504
+    text = [[i[1][0][2], round(12 * i[3], 2), round(py(i[1][0][1]) - 0.359 * 12 * i[3], 1)] for i in page.items if i[0] == "text"]
+    return text, [px(i[1][0][k]) for i in page.items if i[0] == "rect" for k in (0, 2)], [px(i[1][0][0]) for i in page.items if i[0] == "xy" and i[2] == "l"]
+print(json.dumps([[keys('"topleft", "a", title = "T"' + more)[0] for more in ("", ", cex = 5", ", y.intersp = 3", ", cex = 8.49 / 12", ", cex = 8.51 / 12")],
+                  keys('c(3, 4), c(4, 8), c("a", "b"), title = "A long title over it", fill = 2')[1][:2],
+                  keys('c(2, 9), c(4, 8), c("a", "b", "c"), ncol = 3, fill = 2:4, lty = 1, pch = 1')]))
+`);
+  // (in points from R 4.5.3's pdf(compress = FALSE): each text's size and baseline; a box's left and right side; the
+  // third column between two corners has no place, and nothing of it is drawn)
+  assert.deepEqual(got[0], [
+    [["T", 12, 489.6], ["a", 12, 470.9]], [["T", 60, 432], ["a", 60, 338.5]], [["T", 12, 489.6], ["a", 12, 427.7]],
+    [["T", 8, 493.8], ["a", 8, 480.8]], [["T", 9, 493.8], ["a", 9, 480.3]],
+  ]);
+  assert.deepEqual(got[1], [122.4, 174.2]);
+  assert.deepEqual([got[2][0].map((k) => k[0]), got[2][1].slice(2).filter((_, i) => i % 2 === 0), got[2][2]], [["a", "b"], [81.3, 202.3], [82.4, 203.4]]);
+});
+
 test("R graphics: legend()'s boxes, lines and symbols are drawn at R's places and sizes", () => {
   const got = run(SHOW + `
 from _rill import graphics
@@ -360,7 +422,7 @@ print(json.dumps(out))
 test("R graphics: symbols have R's shapes and sizes, and a line of width 0 is as thin as R's svg() draws it", () => {
   const got = run(SHOW + `
 import re
-from _rill import graphics as g
+from _rill import graphics as g, plots
 class P:
     map = staticmethod(lambda x, y: (0.0, 0.0))
 def drawn(pch, cex, lwd=1, bg="#0000FF"):
@@ -540,7 +602,7 @@ test("R graphics: ticks, greys and wide windows at the limits of what R draws", 
   // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks from
   // pdf(compress = FALSE), the greys from gray.colors(n), the wide window's ticks from axTicks(2))
   const got = run(SHOW + `
-from _rill import graphics as g
+from _rill import graphics as g, plots
 ticks = []
 for w in ("0, 10", "-5, 1", "100, 110"):
     lo, hi = (float(v) for v in w.split(","))
@@ -560,7 +622,7 @@ import re
 edge = [re.findall(">(LO|MID|HI)<", figures(
     'plot(1:2); par(usr = c(0, 1, 0, 1)); axis(3, at = c(-%s, 0.5, 1 + %s), labels = c("LO", "MID", "HI"))' % (d, d))[0][0])
     for d in ("2^-23", "1.19e-7")]
-print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide, edge]))
+print(json.dumps([ticks, [plots._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide, edge]))
 `);
   assert.deepEqual(got[4], [["MID"], ["LO", "MID", "HI"]]);
   assert.deepEqual(got[0], [[2, 2, 1, 1], [2, 2, 1, 1], [2, 2, 1, 1]], "a given tick is drawn up to 2^-23 of the window outside it");
@@ -572,7 +634,7 @@ print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.
 });
 
 const LINES = SHOW + `
-from _rill import graphics as g
+from _rill import graphics as g, plots
 def segments(src):
     """The lines drawn on the last plot of src, each end as fractions of the plot region, and the last page."""
     pages, new_page = [], g._new_page
@@ -667,7 +729,7 @@ print(json.dumps([sizes(s) for s in ("1", "par(mfrow = c(1, 2))", "par(mfrow = c
 test("R graphics: an arrow shorter than 1/1000 inch keeps its shaft and has no head, whatever the layout and the margins", () => {
   const got = run(SHOW + `
 import re
-from _rill import graphics as g
+from _rill import graphics as g, plots
 pages, new_page = [], g._new_page
 g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
 seen, warn = [], s.warn
@@ -723,4 +785,277 @@ print(json.dumps([[strokes(s) for s in plain], strokes("plot(1:3, type = 'l', co
   for (const strokes of got[0]) assert.deepEqual(strokes, ["currentColor"]);
   assert.deepEqual(got.slice(1), [["#FF0000", "currentColor"], ["#000000", "currentColor"], ["#000000", "#DF536B", "currentColor"]],
     "a colour that is given stays (the frame has the page's ink), and matplot() starts with black and red");
+});
+
+test("R graphics: a formula's axis names are its variables' names, and a number in quotes is that number's colour", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+D = ('d <- data.frame(v = c(1, 2, 3, 5), g = factor(c("a", "b", "a", "b"))); n <- data.frame(y = c(1, 2, 3, 5), 1:4, 1:4, 4:1, 4:1); k <- factor(c("a", "b", "a", "b")); '
+     'f <- data.frame(y = c(1, 2, 3, 5), k, k, k, k); names(n) <- names(f) <- c("y", "hp", "a b", "2020", "if"); ')
+q = chr(96)
+labels = [[p.xlab or "", p.ylab or ""] for p in (page(D + c.replace("'", q)) for c in (
+    "boxplot(v ~ g, d, horizontal = TRUE)", 'boxplot(v ~ g, d, horizontal = TRUE, xlab = "XX")', "boxplot(v ~ g, d, horizontal = TRUE, xlab = NULL)",
+    "plot(y ~ hp, n)", "plot(y ~ 'a b', n)", "plot(y ~ '2020', n)", "plot(y ~ 'if', n)", "plot(y ~ hp, f)", "plot(y ~ 'a b', f)", "plot(y ~ '2020', f)", "plot(y ~ 'if', f)",
+    "plot(y ~ factor(hp), n)", "plot(y ~ factor('a b'), n)", "plot(y ~ factor('2020'), n)", "plot(y ~ factor('if'), n)", "plot(hp ~ 'a b', n)", "plot(mpg ~ hp, mtcars)"))]
+fills = [[i[2] for i in page('boxplot(1:4, col = "%s")' % c).items if i[0] == "rect"] for c in ("0", "1", "2", "8", "9", "10", "02", "16", "1000", "2147483647", "0" * 5000 + "2", "0" * 5000)]
+refused = {}
+D2 = 'd <- data.frame(y = c(1, 2, 3, 50), x = 1:4, g = c("a", "b", "a", "b")); fo <- y ~ x; plot(1:3); '
+for src in ('points(y ~ x, d, subset = x > 2)', 'points(fo, d, col = nosuch)', 'points(data = d, y ~ x)', 'points(formula = y ~ x, data = d)', 'lines(y ~ x, d, subset = x > 2)', 'text(y ~ x, d, labels = "a", subset = x > 2)',
+            'boxplot(1:4, col = "2.5")', 'boxplot(1:4, col = "1e1")', 'boxplot(1:4, col = "2147483648")', 'boxplot(1:4, col = strrep("1", 5000))', 'boxplot(1:4, col = "2a")'):
+    refused[src] = _rill.run_cell(D2 + src) != 0 and "t support" in _rill.cell_error()[0]
+print(json.dumps([labels, fills, refused]))
+`);
+  // (a name alone has no backticks, numeric or factor, and one inside factor() keeps them; the labels and fills read from R 4.5.3's pdf(compress = FALSE) output of the same calls)
+  assert.deepEqual(got[0], [
+    ["v", "g"], ["XX", "g"], ["", "g"],
+    ["hp", "y"], ["a b", "y"], ["2020", "y"], ["if", "y"], ["hp", "y"], ["a b", "y"], ["2020", "y"], ["if", "y"],
+    ["factor(hp)", "y"], ["factor(`a b`)", "y"], ["factor(`2020`)", "y"], ["factor(`if`)", "y"], ["a b", "hp"], ["hp", "mpg"],
+  ]);
+  const [black, red, grey, yellow] = ["#000000", "#DF536B", "#9E9E9E", "#F5C710"];
+  assert.deepEqual(got[1], [[null], [black], [red], [grey], [black], [red], [red], [grey], [grey], [yellow], [red], [null]]);
+  for (const [src, refused] of Object.entries(got[2])) assert.equal(refused, true, src);
+});
+
+test("R graphics: labels, lines and symbols of curve(), lines(), points(), matplot() and a table's plot", () => {
+  // (labels, places, widths, line types, symbols and colours read from R 4.5.3's pdf(compress = FALSE) output of the same
+  // calls; the places turned back into the plot's units with par("usr"))
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+def labels(src):
+    p = page(src)
+    return [p.xlab, p.ylab, p.main]
+def drawn(src, *style):
+    return [[[[round(v, 3) for v in q] for q in i[1]], i[2]] + [i[3][k] for k in style] for i in page(src).items if i[0] == "xy"]
+def names(src):
+    p = page(src)
+    return [p.xlab, list(p.xaxis[0]), list(p.xaxis[1])]
+lab = [labels(c) for c in ("curve(sin, 0, 1)", "f <- function(z) z^2; curve(f, 0, 1)", "curve(x^2 + 1, 0, 1)", "curve(sin, 0, 1, xlab = NULL)",
+    "curve(sin, 0, 1, xlab = 'XX')", "curve(f, 0, 1, ylab = 'YY', main = 'MM')", "plot(list(x = 1:3, y = 4:6))",
+    "m <- cbind(aa = 1:3, bb = 4:6); plot(m)", "d <- data.frame(pp = 1:3, qq = 4:6); plot(d)",
+    "matplot(cbind(1:3, 4:6))", "matplot(1:3, cbind(1:3, 4:6))", "matplot(cbind(1:3, 4:6), main = 'MM', sub = 'SS')")]
+sub = [i[1] for i in pages[-1].items if i[0] == "mtext"]
+curves = [drawn("curve(sin, 0, 1, n = 3%s)" % a, "lwd", "pch", "cex") for a in ("", ", lwd = 3", ", type = 'p'", ", type = 'n'")]
+empty = "plot(1:3, type = 'n'); "
+adds = [drawn(empty + a) for a in ("lines(1:3)", "points(1:3)", "lines(1:3, type = 'p')", "points(1:3, type = 'l')", "lines(1:3, type = 'n'); points(1:3, type = 'n')")]
+logs = [drawn("plot(c(1, 10, 100), log = '%s', type = 'n'); %s(c(1, 10, 100))" % (l, f)) for f in ("lines", "points") for l in ("xy", "x", "y")]
+again = [drawn("matplot(%s, type = 'l')" % a) for a in ("cbind(1:2, 2:1), cbind(1:2, 3:4, 5:6)", "cbind(1:2, 2:1, c(1.5, 1.2)), cbind(1:2, 3:4)")]
+series = [i[3] for i in page("matplot(matrix(1:128, 2), type = 'b')").items if i[0] == "xy"]
+mlog = [drawn("plot(c(1, 100), %stype = 'n'); matlines(1:2, cbind(c(1, 100), c(100, 1)))" % l) for l in ("log = 'xy', ", "log = 'x', ", "")]
+size = [drawn("matplot(cbind(1:2, 3:4)%s)" % a, "cex") for a in ("", ", cex = NULL", ", cex = 1", ", cex = 2", ", type = 'n'")]
+tables = [names("plot(table(%s))" % a) for a in ("kk = c('a', 'b', 'b')", "c('a', 'b', 'b')", "c(1, 1, 10, 2, 3.5)", "c(-1, 5, 5, 20)", "c('10', '9', 'x')")]
+print(json.dumps([lab, sub, curves, adds, logs, again, [[c["col"] for c in series[:8]], [c["lty"] for c in series[:8]], "".join(c["pch"] for c in series)],
+                  mlog, size, tables]))
+`);
+  assert.deepEqual(got[0], [
+    ["x", "sin(x)", null], ["x", "f(x)", null], ["x", "x^2 + 1", null], ["x", "sin(x)", null], ["XX", "sin(x)", null], ["x", "YY", "MM"],
+    ["list(x = 1:3, y = 4:6)$x", "list(x = 1:3, y = 4:6)$y", null], ["aa", "bb", null], ["pp", "qq", null],
+    ["", "cbind(1:3, 4:6)", null], ["1:3", "cbind(1:3, 4:6)", null], ["", "cbind(1:3, 4:6)", "MM"],
+  ]);
+  assert.deepEqual(got[1], [["SS"]]);
+  const arc = [[0, 0], [0.5, 0.479], [1, 0.841]];
+  assert.deepEqual(got[2], [[[arc, "l", 1, 1, 1]], [[arc, "l", 3, 1, 1]], [[arc, "p", 1, 1, 1]], []], "a line of width 1, circles of size 1, nothing for n");
+  const up = [[1, 1], [2, 2], [3, 3]];
+  assert.deepEqual(got[3], [[[up, "l"]], [[up, "p"]], [[up, "p"]], [[up, "l"]], []], "lines() joins, points() marks, n draws nothing");
+  const at = { xy: [[0, 0], [0.301, 1], [0.477, 2]], x: [[0, 1], [0.301, 10], [0.477, 100]], y: [[1, 0], [2, 1], [3, 2]] };
+  assert.deepEqual(got[4], ["l", "p"].flatMap((t) => [at.xy, at.x, at.y].map((p) => [[p, t]])), "logarithmic places on logarithmic axes only");
+  assert.deepEqual(got[5], [
+    [[[[1, 1], [2, 2]], "l"], [[[2, 3], [1, 4]], "l"], [[[1, 5], [2, 6]], "l"]],
+    [[[[1, 1], [2, 2]], "l"], [[[2, 3], [1, 4]], "l"], [[[1.5, 1], [1.2, 2]], "l"]],
+  ], "the matrix with fewer columns starts again at its first");
+  const [colours, types, symbols] = got[6];
+  assert.deepEqual(colours, ["#000000", "#DF536B", "#61D04F", "#2297E6", "#28E2E5", "#CD0BBC", "#000000", "#DF536B"]);
+  assert.deepEqual(types, [1, 2, 3, 4, 5, 1, 2, 3]);
+  assert.equal(symbols, "1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ12");
+  const cross = (x: number, lo: number, hi: number, x0: number) => [[[[x0, lo], [x, hi]], "l"], [[[x0, hi], [x, lo]], "l"]];
+  assert.deepEqual(got[7], [cross(0.301, 0, 2, 0), cross(0.301, 1, 100, 0), cross(2, 1, 100, 1)]);
+  const two = (cex: number) => [[[[1, 1], [2, 2]], "p", cex], [[[1, 3], [2, 4]], "p", cex]];
+  assert.deepEqual(got[8], [two(1), two(1), two(1), two(2), []], "cex = NULL is size 1");
+  assert.deepEqual(got[9], [
+    ["kk", [1, 2], ["a", "b"]], ["", [1, 2], ["a", "b"]], ["", [1, 2, 3.5, 10], ["1", "2", "3.5", "10"]], ["", [-1, 5, 20], ["-1", "5", "20"]],
+    ["", [1, 2, 3], ["10", "9", "x"]],
+  ], "a table's dimension names the axis, and names that are numbers are places");
+});
+
+test("R graphics: an error in an argument of a formula's plot has the header of the program's own call, or none", () => {
+  // (the first line of each error in R 4.5.3. Where R names a call the program didn't write there is no header; an error in a
+  // call of the program's, or in the function that wrote the argument, keeps its own)
+  const cases: [string, string][] = [
+    ["f <- function(d, keep) plot(y ~ x, d, ylim = keep); f(data.frame(x = 1:4, y = 1:4))",
+      "Error: argument \"keep\" is missing, with no default"],
+    ["f <- function(d) plot(y ~ x, d, ylab = nosuch); f(data.frame(x = 1:4, y = 1:4))",
+      "Error in f(data.frame(x = 1:4, y = 1:4)) : object 'nosuch' not found"],
+    ["d <- data.frame(x = 1:4, y = 1:4); f <- function(...) plot(y ~ x, d, ...); g <- function() f(ylim = nosuch); g()",
+      "Error in g() : object 'nosuch' not found"],
+    ["f <- function(d) boxplot(y ~ g, d, subset = y + \"a\"); f(data.frame(y = 1:4, g = c(\"a\", \"b\")))",
+      "Error in y + \"a\" : non-numeric argument to binary operator"],
+    ["x <- 1:4; y <- 1:4; f <- function(n) if (n == 0) stop(\"no\") else plot(y ~ x, subset = f(n - 1)); f(2)",
+      "Error in f(n - 1) : no"],
+  ];
+  const got = run(`
+import json, _rill
+programs = json.loads(${JSON.stringify(JSON.stringify(cases.map(([program]) => program)))})
+print(json.dumps([_rill.run_cases([["x", p]])[0]["stderr"].split("\\nCalls: ")[0].rstrip("\\n") for p in programs]))
+`);
+  assert.deepEqual(got, cases.map(([, header]) => header));
+});
+
+test("R graphics: names under bars and boxes are left out by their size in the layout", () => {
+  const got = run(SHOW + `
+import re
+def names(layout, call):
+    svg = figures("{ %s; %s }" % (layout, call))[-1][0]
+    return [w for w in re.findall(r"<text[^>]*>([^<]*)</text>", svg) if re.match("[A-Za-z]", w)]
+# (per layout: the distance of two names at 3 and 3 + d in a window from 0 to 10, 0.1 point below the limit and 0.1
+# above it, upright and then horizontal)
+near = {
+    'par(mfrow = c(1, 1))': [0.857, 0.862, 0.957, 0.963],
+    'par(mfrow = c(1, 2))': [2.184, 2.198, 0.957, 0.963],
+    'par(mfrow = c(2, 2))': [1.664, 1.676, 2.084, 2.099],
+    'layout(matrix(1:9, 3))': [2.169, 2.189, 2.937, 2.964],
+}
+MONTHS = "January February March April May June July August".split()
+pairs, months, sizes = [], [], []
+for layout, d in near.items():
+    for k, (flat, lim) in enumerate((("", "xlim"), (", horiz = TRUE", "ylim"))):
+        for u in d[2 * k:2 * k + 2]:
+            pairs.append(len(names(layout, 'barplot(c(1, 1), names.arg = c("alpha", "bet"), space = c(2.5, %r), %s = c(0, 10)%s)' % (round(u - 1, 3), lim, flat))))
+            pairs.append(len(names(layout, 'boxplot(list(1:3, 2:4), names = c("alpha", "bet"), at = c(3, %r), xlim = c(0, 10)%s)' % (round(3 + u, 3), flat.replace("horiz", "horizontal")))))
+        months.append(sorted(names(layout, 'barplot(rep(1, 8), names.arg = month.name[1:8]%s)' % flat), key=lambda w: MONTHS.index(w)))
+        months.append(sorted(names(layout, 'boxplot(rep(list(1:3), 8), names = month.name[1:8]%s)' % flat.replace("horiz", "horizontal")), key=lambda w: MONTHS.index(w)))
+    svg = figures("{ %s; barplot(1, names.arg = 'alpha') }" % layout)[-1][0]
+    sizes.append(float(re.search(r'font-size="([^"]+)"[^>]*>alpha<', svg)[1]))
+print(json.dumps([pairs, months, sizes]))
+`);
+  // (the names in R 4.5.3's pdf(compress = FALSE) output of the same calls; bars and boxes alike)
+  assert.deepEqual(got[0], Array(8).fill([1, 1, 2, 2]).flat(), "one name below the limit, both above it");
+  const most = ["January", "March", "April", "May", "June", "July", "August"];
+  const third = ["January", "April", "June"];
+  const second = ["January", "March", "May", "July"];
+  const fourth = ["January", "May", "August"];
+  assert.deepEqual(got[1], [most, most, third, most, second, third, third, fourth].flatMap(m => [m, m]),
+    "one panel, 1 x 2, 2 x 2 and 3 x 3, each upright and then horizontal");
+  // (R's 12, 12, 10 and 8 points: design/rill.md section 14)
+  assert.deepEqual(got[2], [12, 12, 9.96, 7.92]);
+});
+
+test("R graphics: legend()'s text, title, symbols and box follow the size of the page in a layout", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+def keys(before, args):
+    figures(before + '; par(mar = c(4, 4, 2, 1)); plot(1:10, type = "n"); legend(%s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    wide, high = (72 * inches for inches in page.pin)
+    sizes = [12 * page.cex * i[3] for i in page.items if i[0] == "text"]
+    radii = [2.7 * page.cex * i[3]["cex"] for i in page.items if i[0] == "xy" and i[2] == "p"]
+    left, bottom, right, top = [i for i in page.items if i[0] == "rect"][0][1][0]
+    return [sizes, radii, [(right - left) / (x1 - x0) * wide, (top - bottom) / (y1 - y0) * high]]
+befores = ("par(mfrow = c(1, 1))", "par(mfrow = c(1, 2))", "par(mfrow = c(2, 2))", "layout(matrix(1:4, 2))", "par(mfrow = c(3, 3))",
+           "par(mfcol = c(3, 1))", "graphics.off()")
+print(json.dumps([[keys(b, a) for a in (
+    '"bottomright", c("alpha", "bb"), fill = 2:3, lty = 1, pch = 1, title = "Title", inset = 0.05',
+    '3, 8, c("alpha", "bb"), pch = 1, pt.cex = c(2, 0.5), cex = 0.8')] for b in befores]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE), in points: the texts' size, the symbols' radii, the box's width and height. R rounds
+  // text to whole points; in a layout Rill doesn't: design/rill.md, "Sizes in a layout")
+  const one = [[12, [2.7, 2.7], [79.03, 57.6]], [10, [5.4, 1.35], [46.06, 34.56]]];
+  const two = [[10, [2.24, 2.24], [65.69, 47.81]], [8, [4.48, 1.12], [37.5, 28.68]]];
+  const three = [[8, [1.78, 1.78], [52.36, 38.02]], [6, [3.56, 0.89], [28.93, 22.81]]];
+  [one, one, two, two, three, three, one].forEach((want, k) => want.forEach(([size, radii, box], j) => {
+    const [sizes, r, b] = got[k][j];
+    assert.equal(sizes.length, 3 - j);
+    const layout = want === one ? 1 : want === two ? 0.83 : 0.66;
+    const drawn = layout === 1 ? size as number : 12 * layout * (j ? 0.8 : 1);
+    sizes.forEach((s: number) => assert.ok(Math.abs(s - drawn) < 0.01 && Math.abs(s - (size as number)) <= 0.5, `${k}, ${j}: ${sizes}`));
+    (radii as number[]).forEach((e, i) => assert.ok(Math.abs(r[i] - e) <= 0.011, `${k}, ${j}: ${r}`));
+    (box as number[]).forEach((e, i) => assert.ok(Math.abs(b[i] - e) <= 0.02, `${k}, ${j}: ${b}`));
+  }));
+});
+
+test("R graphics: reversed bars, names of numbers, symbols without outline and boxplot()'s ann are drawn as R draws them", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+def keep(sess, page):
+    pages.append(page)
+    return new_page(sess, page)
+graphics._new_page = keep
+def boxes(src):
+    svg = figures(src)[-1][0]
+    x, y, w, h = map(float, re.search(r'data-box="([^"]+)"', svg)[1].split())
+    # (a bar's left and top edge, width and height as fractions of the plot region)
+    return [[round(v, 3) for v in ((float(a) - x) / w, (float(b) - y) / h, float(c) / w, float(d) / h)]
+            for a, b, c, d in re.findall(r'<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="#BEBEBE"', svg)]
+def words(src, side):
+    figures(src)
+    return [w for i in pages[-1].items if i[0] == "names" and i[1] == side for w in i[3]]
+out = {}
+out["down"] = boxes('barplot(1:3, ylim = c(4, 0))')
+out["left"] = boxes('barplot(1:3, xlim = c(4, 0), horiz = TRUE)')
+out["ticks"] = re.findall(r">([0-9])<", figures('barplot(1:3, ylim = c(4, 0))')[-1][0])
+out["names"] = words('barplot(1:5, names.arg = (1:5) / 7)', 1)
+key = lambda a: figures('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a)[-1][0]
+out["key"] = [key('pch = 21, col = %s, pt.bg = "red"' % c).count('fill="#FF0000" stroke="none"') for c in ('"0"', '0')]
+out["empty key"] = key('pch = 21, col = "0"').count("<circle")
+out["lines"] = [len(re.findall(r'stroke="#(?:DF536B|61D04F)"', key('lty = %s, col = 2:3' % l))) for l in ('c(NA, "solid")', 'c("dashed", NA)', 'NA_character_')]
+over = lambda a: [w in figures('plot(1:5); boxplot(1:5, at = 3, add = TRUE, main = "OVER", xlab = "LAB"%s)' % a)[-1][0] for w in (">OVER<", ">LAB<")]
+out["over"] = [over(a) for a in ("", ", ann = TRUE", ", ann = FALSE")]
+out["bare"] = [w in figures('boxplot(1:5, 2:6, ann = FALSE, names = c("PP", "QQ"), main = "NO", ylab = "LAB")')[-1][0] for w in (">NO<", ">LAB<", ">PP<", ">QQ<")]
+shapes = lambda src, k: [i[k] for i in (figures(src), pages[-1].items)[1] if i[0] == "rect"]
+out["border"] = shapes('boxplot(1:3, 2:4, border = c(TRUE, FALSE))', 3)
+out["fill"] = shapes('boxplot(1:3, 2:4, col = c(TRUE, FALSE))', 2)
+out["hist"] = shapes('hist(c(1, 1, 2, 3, 4, 5), col = c(NA, "red"))', 2)
+out["finite"] = [len(b) for b in shapes('hist(c(1, 1.5, 2, 3), breaks = c(1, 2, 2, 3), ylim = c(0, 1))', 1)]
+print(json.dumps(out))
+`);
+  // (the bars hang from the top: R's rectangles start at y = 444.96 and are 92.88, 185.76 and 278.64 high, at x = 74.40,
+  // 209.93 and 345.46, 112.94 wide)
+  assert.deepEqual(got.down, [[0.037, 0, 0.272, 0.25], [0.364, 0, 0.272, 0.5], [0.691, 0, 0.272, 0.75]], "barplot(ylim = c(4, 0))");
+  // (from the right edge, x = 473.76: 103.68, 207.36 and 311.04 wide, at y = 87.20, 208.61 and 330.02, 101.18 high)
+  assert.deepEqual(got.left, [[0.75, 0.691, 0.25, 0.272], [0.5, 0.364, 0.5, 0.272], [0.25, 0.037, 0.75, 0.272]], "barplot(xlim = c(4, 0), horiz = TRUE)");
+  assert.deepEqual(got.ticks, ["0", "1", "2", "3", "4"], "all the ticks of a reversed axis");
+  assert.deepEqual(got.names, ["0.142857142857143", "0.428571428571429", "0.714285714285714"], "15 digits, and room for three names of five");
+  assert.deepEqual([got.key, got["empty key"]], [[2, 2], 0], "legend(col = \"0\", pt.bg = \"red\") fills its symbols and has no outline");
+  assert.deepEqual(got.lines, [1, 1, 0], "a key whose lty is NA has no line, the others do");
+  assert.deepEqual(got.over, [[false, false], [true, true], [false, false]], "add = TRUE has a title and names of axes with ann = TRUE only");
+  assert.deepEqual(got.bare, [false, false, true, true], "ann = FALSE leaves the names under the boxes");
+  assert.deepEqual([got.border, got.fill], [[null, "none"], ["#000000", null]], "TRUE and FALSE as colours of boxes");
+  assert.deepEqual(got.hist, [null, "#FF0000", null, "#FF0000"], "NA is a bar without fill");
+  assert.deepEqual(got.finite, [2], "a cell of width 0 has no bar");
+});
+
+test("R graphics: bars and names whose place is infinite are left out, and a legend too large for a double is refused", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+def bars(args):
+    figures('barplot(1:3, names.arg = c("PP", "QQ", "RR"), %s)' % args)
+    items = pages[-1].items
+    return [[list(i[1][0]) for i in items if i[0] == "rect"], [w for i in items if i[0] == "names" for w in i[3]]]
+def stderr(src):
+    return _rill.run_cases([["a", src]])[0]["stderr"]
+print(json.dumps([[bars(a) for a in ("space = c(1, Inf, 1), xlim = c(0, 5)", "space = c(1, 1, NaN), xlim = c(0, 6)",
+    "space = c(1, 1, Inf), ylim = c(0, 6), horiz = TRUE")],
+    [stderr('plot(1:3); legend("top", "a", cex = %s)' % k) for k in ("1.49e307", "1.5e307", "1e308")]]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE): one bar and PP; two bars, PP and QQ; the same two sideways)
+  assert.deepEqual(got[0], [[[[1, 0, 2, 1]], ["PP"]], [[[1, 0, 2, 1], [3, 0, 4, 2]], ["PP", "QQ"]],
+    [[[0, 1, 1, 2], [0, 3, 2, 4]], ["PP", "QQ"]]]);
+  // (Rill's own words: 12 points times cex is past the largest double from 1.4980776e307 on)
+  const huge = "Error: Sagebrush's R doesn't support legend(cex =) this large, drawn yet\n";
+  assert.deepEqual(got[1], ["", huge, huge]);
 });

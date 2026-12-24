@@ -2113,7 +2113,7 @@ polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
 # (R-80 family 6: hist(), barplot(), boxplot(); graphics.py)
 hist_g = _lazy("graphics", "hist")
-barplot_g = _lazy("graphics", "barplot")
+barplot_g = _lazy("plots", "barplot")
 boxplot_g = _lazy("graphics", "boxplot")
 legend_g = _lazy("plots", "legend")
 layout_g = _lazy("graphics", "layout")
@@ -3670,7 +3670,7 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
+    "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
     "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),

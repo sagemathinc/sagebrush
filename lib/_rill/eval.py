@@ -87,7 +87,16 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}}
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
+                # graphics/test_15 unused-barplot, unused-hist, unused-boxplot)
+                "barplot": {"width", "space", "names.arg", "beside", "horiz", "density", "angle", "col", "border", "main",
+                            "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "axes", "axisnames", "cex.axis", "cex.names",
+                            "plot", "axis.lty", "add", "ann", "args.legend"},
+                "hist": {"breaks", "freq", "probability", "include.lowest", "right", "col", "border", "main", "xlim",
+                         "ylim", "xlab", "ylab", "plot"},
+                "boxplot": {"range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log",
+                            "pars", "ann", "horizontal", "add", "at", "data"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -107,6 +116,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "simpleCondition", "simpleError", "simpleWarning", "simpleMessage", "errorCondition", "warningCondition",
                "conditionMessage", "conditionCall", "signalCondition"} | HELP_FORMS
 # (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
+# (the drawing functions with a method for formulas, ?plot.formula, that Rill hasn't: refused as soon as the formula is
+# seen, before an argument that would be looked up in its data)
+FORMULA_DRAWN = {"points", "lines", "text"}
 DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 DOTS_SYM = sym("...")
@@ -927,6 +939,8 @@ class Session:
                                 raise NotSupported("list() of the empty symbol")
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
+                        if i == 1 and type(val) is Lang and val.attrs and getattr(e.fn, "name", None) in FORMULA_DRAWN:
+                            raise NotSupported("%s() of a formula" % e.fn.name)
                         if i == 1 and getattr(val, "attrs", None) and user_marked(val):
                             # (a user's own method of [, mean, print, ... is called before the other arguments are
                             # evaluated, R 4.5.3: mean(f, stop("e")) with mean.foo <- function(x, ...) 1 is 1)
@@ -2381,6 +2395,9 @@ def _argument_order(name, sig, plan, count):
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
             if name in ("regmatches", "regmatches<-"):
                 order = _FileOrder(order)
+        if name in FORMULA_DRAWN:
+            # (x comes first, whatever its place in the call: graphics/test_12 points-x-first)
+            order.sort(key=lambda j: plan[j] != "x")
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)
