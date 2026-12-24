@@ -1,5 +1,5 @@
 // A host's version and its updates on the page. New versions download by themselves there, signed and checked; one is
-// installed only when the person says so, here or on that computer (host/src/release/admin.ts: host.status, host.check,
+// installed only when the person says so, here or on that host (host/src/release/admin.ts: host.status, host.check,
 // host.upgrade). Shown quietly: a line on the host's own page and in "Your hosts", and a small word on its heading in the
 // chat list when one is ready. Never a popup.
 // - An update waits for the running turns ("when idle"), or stops them ("now"). While it waits the host takes no new
@@ -189,14 +189,16 @@ type Hand = { stop?: true | "maybe"; add?: true; dir?: string };
 /** Whether a restart now would cut more short than it would have as the person read it. */
 const more = (now: There, had: There, idle: boolean) => now.terminals > had.terminals || (!idle && (now.notebooks > had.notebooks || (now.turns ?? 0) > (had.turns ?? 0)));
 /** The line about a host's version, with what can be done about it: drawn anew as that changes, for as long as it's in
- *  dialog `d`. */
-export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
+ *  dialog `d`. `brief` is told its first words each time (a host's own window has a line of its own for them); there, how
+ *  it's updated by hand is open, as the person came to read it. */
+export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text: string) => void): HTMLElement {
   const u = updatesOf(link), box = Object.assign(document.createElement("div"), { className: "host-ver" });
   const text = Object.assign(document.createElement("span"), { className: "host-ver-text" }), acts = Object.assign(document.createElement("span"), { className: "host-ver-acts" });
   const under = Object.assign(document.createElement("div"), { className: "host-ver-more muted" }), hand = document.createElement("details");
   text.setAttribute("role", "status");
   box.append(text, " ", acts, under, hand);
   box.tabIndex = -1;
+  hand.open = !!brief;
   let asking = false, choosing = false, changed = false, shown = "", by = "", seen = false, look = 0;
 
   function now(): { text: string; detail?: string; words?: string; asks?: true; acts: Button[]; hand?: Hand } {
@@ -205,7 +207,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
       choosing = false;
       const c = compare(g.to, g.from), doing = c > 0 ? "Updating to" : c < 0 ? "Going back to" : "Restarting";
       const what = c === 0 ? doing : `${doing} ${g.to}`;
-      if (g.step === "late") return { text: "It hasn't come back yet", detail: "This page keeps trying to reach it. If it stays away, look at it on that computer.", acts: [] };
+      if (g.step === "late") return { text: "It hasn't come back yet", detail: "This page keeps trying to reach it. If it stays away, look at it there.", acts: [] };
       if (g.step === "away") return { text: link.away === "connecting again" ? "Connecting again…" : "Restarting…", detail: "This page connects to it again by itself.", acts: [] };
       const had = u.there, cost = losses(had), stop: Button[] = on ? [{ label: `Now (${cost?.now ?? "stops what runs"})`, act: () => begin(g.to, had, true) }, { label: "Cancel", act: () => u.cancel() }] : [];
       if (g.step === "draining" && !g.now && !g.paused) return { text: `${what} once its notebooks are closed`, detail: `${losses({ notebooks: had.notebooks })?.there ?? "A notebook with variables"} there: restarting would lose them. It waits a day at most, and takes messages meanwhile.${changed ? ` ${CHANGED}` : ""}`, acts: stop };
@@ -260,6 +262,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
     if (m.asks) look = window.setTimeout(() => { if (!asking) void u.ask(1, SURE_MS); }, POLL_MS);
     if (key === shown) return;
     shown = key;
+    brief?.(m.text);
     const at = acts.contains(document.activeElement) ? document.activeElement!.textContent : null;
     box.hidden = !m.text;
     box.classList.toggle("asks", !!m.asks);
@@ -284,8 +287,8 @@ export function versionLine(link: HostLink, d: HTMLDialogElement): HTMLElement {
   function byHand(h: Hand): HTMLElement[] {
     const say = (t: string) => Object.assign(document.createElement("p"), { className: "muted small", textContent: t }), run = h.stop === true ? "Stop it where it runs, then run" : "Run";
     const maybe = h.stop === "maybe" ? [say("If it was started by hand there, stop it first. If its folder isn't ~/.sagebrush-host, add --dir and that folder.")] : [], keeps = "It keeps its chats, and this browser stays paired.";
-    if (!RELEASE) return [say(`${run} the host's installer (install.sh) again on that computer, from where you got it${h.dir ? `, with --dir ${shellWord(h.dir)}` : ""}. ${keeps}`), ...maybe];
-    return [say(`${run} this in a terminal on that computer. ${keeps}`), commandLine(installLine(RELEASE, { dir: h.dir, ...(h.add ? { site: location.origin, relay: link.record.relay } : {}) })), ...maybe];
+    if (!RELEASE) return [say(`${run} the host's installer (install.sh) again on that host, from where you got it${h.dir ? `, with --dir ${shellWord(h.dir)}` : ""}. ${keeps}`), ...maybe];
+    return [say(`${run} this in a terminal on that host. ${keeps}`), commandLine(installLine(RELEASE, { dir: h.dir, ...(h.add ? { site: location.origin, relay: link.record.relay } : {}) })), ...maybe];
   }
   d.addEventListener("close", off);
   if (d.isConnected) { u.told.add(draw); draw(); }

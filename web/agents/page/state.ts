@@ -57,6 +57,8 @@ export type HostAgents = {
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string }[];
+  /** a turn whose agent's program couldn't be installed on its host, tried again */
+  retry(id: string, turn: string): Promise<void>;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
@@ -65,7 +67,8 @@ export type HostAgents = {
   open(id: string): void;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  panel(host: string): void;
+  /** the host's own window, at its updates if that's what was pressed */
+  panel(host: string, view?: "main" | "updates"): void;
   create(host: string): void;
   rename(id: string, title: string): void;
   pin(id: string): void;

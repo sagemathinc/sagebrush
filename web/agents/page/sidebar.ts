@@ -168,7 +168,7 @@ export function renderSidebar() {
       add.setAttribute("aria-label", add.title);
       add.onclick = s.add;
       // (an update of the host's own is there: a small word, till it's installed)
-      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click for this host's page.`, onclick: s.open }) : null;
+      const upd = s.update ? Object.assign(document.createElement("button"), { type: "button", className: "thost-upd", textContent: "update", title: `${s.name2}: ${s.update} is ready. Click to see it.`, onclick: () => hostAgents!.panel(s.key.slice("host:".length), "updates") }) : null;
       upd?.setAttribute("aria-label", upd.title);
       head.append(caret, name, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };

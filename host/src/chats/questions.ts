@@ -150,6 +150,8 @@ export class Questions {
   /** How many count against the limits: open, or their answer on its way (they're open again if it never arrives); of
    *  one turn, or all. */
   counted(turn?: string): number { return [...new Set([...this.openQs, ...[...this.sent.values()].flat()])].filter((q) => turn === undefined || q.turn === turn).length; }
+  /** The question a message on its way answers. */
+  answered(message: string): Question | undefined { return this.sent.get(message)?.[0]; }
   /** Whether that message answered that question and never reached the agent. */
   neverHad(message: string, question: string) { return !!this.failed.get(message)?.includes(question); }
   /** Whether there was ever one by that id. */

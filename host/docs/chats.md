@@ -88,6 +88,7 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation}                               -> {interrupted}
+chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
 chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
 chat.remove {conversation}                                  -> {removed}
 ```

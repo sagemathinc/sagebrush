@@ -22,6 +22,9 @@
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.interrupt {conversation}                          -> {interrupted}
+//   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
+//                                                             program couldn't be installed: its messages, in a new
+//                                                             turn; false: nothing to try again, or it was already)
 //   chat.set {conversation, title?, model?, effort?, agent?} -> {conversation}   (a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
 //   chat.remove {conversation}                             -> {removed}
@@ -124,6 +127,15 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     name: "chat.interrupt",
     params: (raw) => ({ conversation: convOf(obj(raw)) }),
     handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation) }; },
+  });
+  t.register({
+    name: "chat.retry",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }) }; },
+    handler: (p) => {
+      known(p.conversation);
+      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      return { retried: chats.retry(p.conversation, p.turn) };
+    },
   });
   t.register({
     name: "chat.set",

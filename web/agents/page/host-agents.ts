@@ -10,7 +10,7 @@
 //   nothing on the host). Its agent, model and thinking level are chosen before it, or later.
 // - A file the agent wrote is the host's: it opens from the host's place in Files, never from this browser's files.
 import type { Thread } from "../../workspace/agent-chat/events";
-import { type Artifact, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
+import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { AGENT_NAMES, HostChats, inShort, questionsOf, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
@@ -21,7 +21,9 @@ import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
-import { updatesOf, versionLine } from "./host-update";
+import { factsOf } from "./host-facts";
+import { openHostPage, panels, type HostView } from "./host-page";
+import { updatesOf } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { RELEASE } from "./host-install";
 import { lastOpen, mayLeaveThread } from "./pane";
@@ -109,10 +111,16 @@ function sync() {
     if (live.has(id)) continue;
     changed = true;
     const link = linkOf(r), updates = updatesOf(link);
+    factsOf(link);
     const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
     const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
-    const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); };
+    const onNotify = (m: string, p: unknown) => {
+      l.chats.notify(m, p);
+      // (Codex was just installed there: only now can it say its models)
+      const e = m === "chat.event" ? (p as { event?: { params?: { agent?: unknown; event?: { type?: unknown; state?: unknown } } } } | null)?.event?.params : null;
+      if (e?.agent === "codex" && e.event?.type === "model_prep" && e.event.state === "ready") askModels(l);
+    }, onState = () => { void catchUp(l); redraw(); };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw);
     l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); };
     link.busy = () => l.chats.chats.filter((c) => c.running).length;
@@ -190,13 +198,14 @@ function unsentWords(text: string) {
   // (in the words, not on a button: a person still typing closes nothing)
   box.focus();
 }
+function askModels(l: Live) { l.asking ??= l.chats.models().then((m) => { l.asking = null; if (m) { l.models = m; redraw(); } }, () => { l.asking = null; }); }
 /** After the connection (re)opened: the list, each open chat's events since, and what may be chosen. */
 function catchUp(l: Live): Promise<void> {
   if (l.catching) return l.catching;
   if (!l.link.client || l.gen === l.link.gen) return Promise.resolve();
   l.gen = l.link.gen;
   // (what may be chosen is asked beside it: a slow answer holds up no message)
-  if (!l.models) l.asking ??= l.chats.models().then((m) => { l.asking = null; if (m) { l.models = m; redraw(); } }, () => { l.asking = null; });
+  if (!l.models) askModels(l);
   l.catching = l.chats.resume().finally(() => { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); });
   return l.catching;
 }
@@ -405,10 +414,12 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   void (async () => {
     const failed = (why: string) => { back(id, text, at); if (updatesOf(l.link).holds()) void once(l, id, text, mode); else toast(`Not sent: ${why}`, 6000); };
     if (!(await ensure(l))) { back(id, text, at); return; }
-    // (Send now, while a turn runs: that turn is stopped first; the host then runs this one)
+    // (Send now, while a turn runs: that turn is stopped first; the host then runs this one. One that only waits for its
+    //  program isn't: this one goes behind it)
     const r0 = remote(id);
     if (!r0) { back(id, text, at); return; }
-    if (mode === "sent" && r0.running()) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
+    const th = l.chats.thread(id), runs = th && runningTurn(th, "agent");
+    if (mode === "sent" && r0.running() && !(runs && installOf(runs))) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
     const r = await l.chats.send(id, text, { steer: mode === "steer", id: mid });
     if ("failed" in r) failed(r.failed);
   })().finally(free);
@@ -652,65 +663,11 @@ function settings(chat: string) {
 const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? "on" : l.link.away || l.link.opening ? "wait" : "off");
 const words = (l: Live) => (l.link.client ? "connected" : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
 
-/** the hosts' pages open now: drawn again as their chats change */
-const panels = new Set<() => void>();
-/** The browsers and apps a host is paired with, a line each: this one first, the others by when they last used it. */
-function pairedWith(ds: unknown[]): string[] {
-  const l = ds.filter((x): x is { name?: unknown; current?: unknown; lastUsed?: unknown } => !!x && typeof x === "object").map((x) => ({ name: typeof x.name === "string" && x.name.trim() ? x.name.slice(0, 80) : "a browser or app without a name", here: x.current === true, at: typeof x.lastUsed === "number" ? x.lastUsed : 0 }))
-    .sort((a, b) => Number(b.here) - Number(a.here) || b.at - a.at);
-  const say = l.slice(0, 20).map((x) => (x.here ? `${x.name} (this browser)` : x.at ? `${x.name}, last used ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : x.name));
-  return l.length > 20 ? [...say, `and ${l.length - 20} more`] : say;
-}
-/** A host's own page: what it is, how it's reached and how it is, its chats, its files, and forgetting it here. */
-function panel(id: string) {
+/** A host's own window (host-page.ts), at `view`. */
+function panel(id: string, view?: HostView) {
   const l = live.get(id);
   if (!l) return;
-  const r = l.record, d = dialog("host-page-dlg", r.name);
-  const dl = el("dl", { className: "host-dl" }), acts = el("div", { className: "row" });
-  const version = versionLine(l.link, d);
-  let devices: string[] | null = null;
-  let on: boolean | null = null;
-  const draw = () => {
-    if (!d.isConnected) return;
-    const n = l.chats.chats.length, working = l.link.client ? l.chats.chats.filter((c) => c.running).length : 0;
-    const rows: [string, string][] = [
-      ["State", `${words(l)}${stateOf(l) === "off" && l.link.down ? `: ${l.link.down}` : ""}`],
-      ["Chats", `${n}${working ? ` (${working} working now)` : ""}`],
-      ["Reached", r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this computer, port ${r.port}`],
-      ...(devices !== null ? [["Paired with", devices.join("\n")] as [string, string]] : []),
-      ["Host id", r.id],
-    ];
-    dl.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
-    // (the buttons stay as they are while it's drawn again: one being pressed, or with the keyboard on it)
-    if (on === !!l.link.client) return;
-    const at = [...acts.children].indexOf(document.activeElement!), label = at >= 0 ? acts.children[at].textContent : null;
-    on = !!l.link.client;
-    acts.replaceChildren(
-      el("button", { type: "button", className: "primary", textContent: `New chat on ${r.name}`, onclick: () => { d.close(); void create(id); } }),
-      ...(l.link.client ? [] : [el("button", { type: "button", textContent: "Reconnect now", onclick: () => { void openLink(r, l.link).then(ask); draw(); } })]),
-      el("button", { type: "button", textContent: "Forget this host", onclick: () => void forget(l, d) }),
-      el("button", { type: "button", textContent: "Close", onclick: () => d.close() }),
-    );
-    if (label !== null) (([...acts.children].find((b) => b.textContent === label) ?? acts.lastElementChild) as HTMLElement).focus();
-  };
-  const ask = async () => {
-    draw();
-    const c = l.link.client;
-    if (!c) return;
-    const v = await c.call("device.list", {});
-    const ds = (v.result as { devices?: unknown[] } | undefined)?.devices;
-    if (Array.isArray(ds)) devices = pairedWith(ds);
-    draw();
-  };
-  const onState = () => draw();
-  l.link.state.add(onState); l.link.tried.add(onState);
-  // (and its chats as they start, end, come and go)
-  panels.add(draw);
-  d.addEventListener("close", () => { l.link.state.delete(onState); l.link.tried.delete(onState); panels.delete(draw); });
-  d.append(el("p", { className: "muted", textContent: "A computer of yours where Claude Code or Codex works for you, with or without this page open." }), dl, version, acts);
-  draw();
-  d.showModal();
-  if (l.link.client) void ask(); else { void openLink(r, l.link).then(ask); draw(); }
+  openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), forget: (d) => void forget(l, d) }, view);
 }
 async function forget(l: Live, d: HTMLDialogElement) {
   if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.`)) return;
@@ -746,6 +703,14 @@ const hostAgents: import("./state").HostAgents = {
   },
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name })) : [])),
+  async retry(id, turn) {
+    const l = hostOf(id);
+    if (!l) return;
+    const r = (await ensure(l)) ? await l.chats.retry(id, turn) : { failed: `${l.record.name} can't be reached` };
+    if (typeof r === "object") toast(`Not tried again: ${r.failed}`, 6000);
+    // (already tried again, from another browser say: its turn is on its way here)
+    else if (!r && l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn")?.turn_id === turn) toast("Nothing is waiting there. Send your message again.", 5000);
+  },
   settings,
   attach: attachTo,
   attaching(id, on) { const n = (attaching.get(id) ?? 0) + (on ? 1 : -1); if (n > 0) attaching.set(id, n); else attaching.delete(id); },

@@ -25,7 +25,8 @@ import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv } from "./agents/turn.ts";
-import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
+import { installs } from "./agents/prepare.ts";
+import { agentName, agentPrograms, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
@@ -141,13 +142,9 @@ export function startHost(o: HostOptions) {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
   const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs });
-  // (never a program the host didn't check: none found means the pinned one is installed, and the turn says so)
-  const bin = (k: AgentKind) => () => {
-    const f = programs.find(k);
-    if (f) return f.bin;
-    void programs.install(k).catch((e) => log(`[agents] ${agentName(k)} wasn't installed: ${(e as Error).message}`));
-    throw new Error(`${agentName(k)} isn't installed here (or the one on the PATH is older than ${MIN_VERSION[k]}): the host is installing its pinned version now; send again in a minute`);
-  };
+  // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
+  //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
+  const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log);
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
@@ -246,6 +243,7 @@ export function startHost(o: HostOptions) {
     const verbs = new VerbTable(log);
     chats = new Chats({
       dir: chatsDir,
+      prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       claude: {
         cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
@@ -369,6 +367,8 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  // (before anything can reach them: the turns that waited for their program when the host last stopped)
+  c.resume();
   const garden = makeGardener({ mem: memory, checker, log });
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
@@ -376,7 +376,7 @@ export function startHost(o: HostOptions) {
     transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, garden, models, place: place!, files: files!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); t.stop(); files?.stop(); c.stopAll(); programs.stop(); endpoint.stop(); },
   };
 }
 
