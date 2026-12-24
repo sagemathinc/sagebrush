@@ -1,0 +1,12 @@
+{
+ "engine/arith/examples/xgcd_bench.rs :: main :: let (r, euclid) = run(usize::MAX); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "A benchmark's sentinel, or Euclid forced at every degree for comparison with the half-gcd."
+ },
+ "engine/arith/examples/xgcd_bench.rs :: main :: let mut best = f64::MAX; #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "A benchmark's sentinel, or Euclid forced at every degree for comparison with the half-gcd."
+ }
+}

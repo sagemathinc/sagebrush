@@ -150,7 +150,7 @@ export function createJournal(o) {
       type: "run", id: `${s.id}:${n}`, sid: s.id, n, kind: rec.kind, at: rec.at ?? null, t: rec.t, ms: Math.round(rec.ms * 10) / 10, out: rec.out, ...(rec.outv ? { outv: rec.outv } : {}),
       ...(rec.kind === "code"
         ? { mode: rec.mode, _code: rec.code, ...(rec.cell && (rec.at || rec.atAutosave) ? { cell: rec.cell } : {}), ...(rec.atAutosave ? { atAutosave: rec.atAutosave } : {}), ...(rec.repl ? { repl: true } : {}) }
-        : { iid: rec.iid, values: rec.values }),
+        : { iid: rec.iid, values: rec.values, ...(rec.unkept ? { unkept: rec.unkept } : {}) }),
       ...(rec.clock ? { clock: rec.clock } : {}),
       // (how its figures were shown, the notebook's Figures choice: given again when it is replayed)
       ...(typeof rec.figures === "string" ? { figures: rec.figures } : {}),
