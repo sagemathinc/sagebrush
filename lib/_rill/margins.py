@@ -525,7 +525,7 @@ def scale(sess, call, args):
     refuse_own_default(sess, "scale", x)
     if is_df(x):
         from .dfops import as_matrix
-        x = as_matrix(sess, x)
+        x = as_matrix(sess, x, shown=False)
     if is_table(x):
         raise NotSupported("scale() of a table")
     if not isinstance(x, RVector) or x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:

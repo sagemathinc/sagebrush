@@ -3750,6 +3750,41 @@
    "reason": "c(1e16, 1e16 + 2, 1e16 + 2): R gives the variance 2; exact 4/3, which Rill prints (design/rill.md section 14, cor)",
    "sha256": "f8123b08ec677e2d39c4b10e038b3dfd6f971c7c76f1c4e9c524f649257118f6"
   },
+  "rill-tests/df/test_90.R#df90-var-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-var-own-format-y": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "404c9e9140b5918dc5be58c48a6c97409eaff9f6521d50766dea1d040a1717fd"
+  },
+  "rill-tests/df/test_90.R#df90-var-own-format-factor": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "9a2110711de65a670242cc44bd910d81196eb1dd9bd4be096741f7276924d634"
+  },
+  "rill-tests/df/test_90.R#df90-as-matrix-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-t-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-apply-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
+  "rill-tests/df/test_90.R#df90-index-own-format": {
+   "class": "not-implemented",
+   "reason": "the program's own format method for the numbers beside a data frame's strings, on their way to a matrix (refused, never ignored)",
+   "sha256": "9cb1d589787eb6a7441229af687472eabf134193c2551a585014e40eb04a9ea7"
+  },
   "rill-tests/stats/test_3.R#cor-extended-precision": {
    "class": "r-inexact",
    "reason": "last digits: R 0.99999999988292332; exact 0.99999999988292309872; Rill prints the nearest double, 0.9999999998829231 (design/rill.md section 14, cor)",
