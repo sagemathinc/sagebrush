@@ -127,21 +127,30 @@ export function markAddresses(escaped: string, p: ChipPlaces): string {
   }
   return marked ? t.innerHTML : escaped;
 }
-/** Copying a selection with chips in it: each chip as its canonical text. */
+/** Copying a selection with chips or formulas in it: each chip as its canonical text, and each formula, whole if any of
+ *  it is selected, as its TeX once ($...$; what's drawn has it twice, sign by sign). */
 export function installChipCopy() {
   document.addEventListener("copy", (e) => {
     const s = getSelection();
-    if (!s || s.isCollapsed || !e.clipboardData) return;
-    const r = s.getRangeAt(0);
-    const frag = r.cloneContents();
-    const whole = (r.commonAncestorContainer instanceof Element ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement)?.closest<HTMLElement>(".sb-chip");
+    if (e.defaultPrevented || !s || s.isCollapsed || !e.clipboardData) return;
+    const r = s.getRangeAt(0).cloneRange();
+    const elAt = (n: Node) => (n instanceof Element ? n : n.parentElement);
+    const whole = elAt(r.commonAncestorContainer)?.closest<HTMLElement>(".sb-chip");
     if (whole) { e.preventDefault(); e.clipboardData.setData("text/plain", whole.dataset.addr ?? ""); return; }
-    const chips = frag.querySelectorAll<HTMLElement>(".sb-chip");
-    if (!chips.length) return;
+    const MATH = ".math[data-tex]", from = elAt(r.startContainer)?.closest(MATH), to = elAt(r.endContainer)?.closest(MATH);
+    if (from) r.setStartBefore(from);
+    if (to) r.setEndAfter(to);
+    const frag = r.cloneContents();
+    const chips = frag.querySelectorAll<HTMLElement>(".sb-chip"), math = frag.querySelectorAll<HTMLElement>(MATH);
+    if (!chips.length && !math.length) return;
     for (const c of chips) c.replaceWith(c.dataset.addr ?? "");
+    for (const m of math) { const d = m.classList.contains("display") ? "$$" : "$"; m.textContent = d + m.dataset.tex + d; }
     const box = document.createElement("div");
-    box.style.cssText = "position:fixed;left:-9999px;top:0;white-space:pre-wrap";
+    // (the line ends of the source are blanks here if they are where it's shown)
+    box.style.cssText = `position:fixed;left:-9999px;top:0;white-space:${math.length ? getComputedStyle(elAt(r.commonAncestorContainer)!).whiteSpace : "pre-wrap"}`;
     box.append(frag);
+    // (as HTML too, for programs that take bold and lists: the formulas as their TeX there)
+    if (math.length && !chips.length) e.clipboardData.setData("text/html", box.innerHTML);
     document.body.append(box);
     const text = box.innerText;
     box.remove();
