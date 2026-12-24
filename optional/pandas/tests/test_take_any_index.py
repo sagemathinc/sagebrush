@@ -9,14 +9,6 @@ df = pd.DataFrame({"a": [1, 2, 3], "b": ["x", "y", None], "c": [0.5, np.nan, 2.0
 s = pd.Series([1.5, np.nan, 3.0], index=["p", "q", "r"], name="v")
 
 
-def error_type(f):
-    try:
-        f()
-    except Exception as e:
-        return "raises " + type(e).__name__
-    return "no error"
-
-
 def arr(a):
     return (str(a.dtype), a.tolist(), a.shape)
 
@@ -30,11 +22,21 @@ case("take-out-of-bounds", lambda: df.take([5]))
 case("take-out-of-bounds-negative", lambda: df.take([-4]))
 case("take-float", lambda: df.take([0.5]))
 case("take-empty", lambda: df.take([]))
-# (a scalar has no length to take: the error's type is pandas', its text pandas-internal and version-dependent)
-case("take-scalar", lambda: error_type(lambda: s.take(1)))
-case("take-scalar-bool", lambda: error_type(lambda: s.take(True)))
-case("take-scalar-np-int", lambda: error_type(lambda: s.take(np.int64(1))))
-case("take-frame-scalar", lambda: error_type(lambda: pd.DataFrame({"a": [1, 2]}).take(1)))
+# Scalar positions fail according to the selected axis and its label dtype.
+case("take-scalar", lambda: s.take(1))
+case("take-scalar-bool", lambda: s.take(True))
+case("take-scalar-np-int", lambda: s.take(np.int64(1)))
+case("take-scalar-zero-d", lambda: s.take(np.array(-1)))
+case("take-scalar-bounds", lambda: s.take(-4))
+case("take-scalar-missing", lambda: pd.Series([1, 2], index=["a", None]).take(1))
+case("take-scalar-object", lambda: pd.Series([1, 2], index=["a", 2]).take(0))
+case("take-scalar-datetime", lambda: pd.Series([1], index=pd.DatetimeIndex(["2000-01-01"])).take(0))
+case("take-scalar-interval", lambda: pd.Series([1, 2], index=pd.qcut([1, 2, 3], 2).categories).take(1))
+case("take-frame-scalar", lambda: pd.DataFrame({"a": [1, 2]}).take(1))
+case("take-frame-scalar-rows", lambda: df.take(1))
+case("take-frame-scalar-strings", lambda: pd.DataFrame({"a": [1, 2]}, index=["x", "y"]).take(-1))
+case("take-frame-scalar-columns", lambda: df.take(1, axis="columns"))
+case("take-frame-scalar-bounds", lambda: df.take(3, axis=1))
 case("take-none", lambda: s.take(None))
 case("take-nan", lambda: s.take([np.nan]))
 case("take-str", lambda: df.take(["a"]))
