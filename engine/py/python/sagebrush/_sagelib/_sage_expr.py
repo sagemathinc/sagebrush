@@ -1037,6 +1037,9 @@ class Expression:
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
             return NotImplemented
+        if self._s[:1] == "z" and op != "pow" and _algebraic(other):
+            # (I + QQbar(3) is in QQbar, as QQbar(3) + I)
+            return NotImplemented
         o = _to_s(other)
         if o is None:
             return NotImplemented

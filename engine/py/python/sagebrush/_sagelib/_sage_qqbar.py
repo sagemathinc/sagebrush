@@ -16,12 +16,6 @@ import math
 from fractions import Fraction as _F
 
 
-def _symbolic(o):
-    """Whether o is a symbolic expression in a variable: AA(2) < x is a
-    relation (it was a TypeError, #1634)."""
-    return type(o).__name__ == "Expression" and bool(o.variables())
-
-
 def _sa():
     import sage_all
     return sage_all
@@ -1033,8 +1027,9 @@ class AlgebraicNumber:
             return None
         # (a rational number joins an element of AA in AA, as in Sage: 1/AA(2), AA(2) + 1 and 2*AA(2) stay real;
         # only an element of QQbar itself makes the result one)
-        if type(self) is AlgebraicReal and type(c) is not AlgebraicReal and c._gen is None:
-            return AlgebraicReal(None, list(c._c), c._civ)
+        # (and so does an element of a real embedded number field: AA(2) + k for k = sqrt(2) of QuadraticField(2))
+        if type(self) is AlgebraicReal and type(c) is not AlgebraicReal and (c._gen is None or c._is_real()):
+            return AlgebraicReal(c._gen, list(c._c), c._civ, c._gauss)
         return c
 
     def _result_type(self, o):
@@ -1068,12 +1063,59 @@ class AlgebraicNumber:
                 raise ZeroDivisionError("symbolic division by zero")
         P = _ffmat()._meet_ring(self.parent(), P)
         a, b = (P(v), P(self)) if rev else (P(self), P(v))
-        return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
+        return _sa().SR(_apply(op, a, b, False))
+
+    def _elsewhere(self, o, op, rev):
+        """self op o (o op self when rev) where the result is not an algebraic number, else NotImplemented:
+        with a constant of SR in SR (AA(2) + SR(4), #11062) unless it is a + b*I with b != 0, as the I of
+        Sagebrush is one of SR and Sage's of QQbar; with a number of RR, RDF or RealField(p) in that field, or
+        its complex field for an element of QQbar; with a polynomial in the polynomials over AA or QQbar.  An
+        irrational algebraic number has no form in SR here: it stays an algebraic number.
+
+        EXAMPLES::
+
+            sage: AA(2) + sqrt(2), (AA(2) + SR(4)).parent(), (SR(4) * AA(2)).parent(), (QQbar(2) + I).parent()
+            (sqrt(2) + 2, Symbolic Ring, Symbolic Ring, Algebraic Field)
+            sage: AA(2) + 1.5, AA(2) * RDF(1.5), (QQbar(2) + 1.5).parent(), 1.5 - AA(2)
+            (3.50000000000000, 3.0, Complex Field with 53 bits of precision, -0.500000000000000)
+            sage: t = QQ['t'].gen(); (t + AA(2)).parent(), 2*t + QQbar(3).sqrt()
+            (Univariate Polynomial Ring in t over Algebraic Real Field, 2*t + 1.732050807568878?)
+        """
+        if type(o).__name__ == "Expression":
+            r = self._inexact_symbolic(o, op, rev)
+            if r is not NotImplemented or o._s[:1] == "z" and op != "**":
+                return r
+            e = self._symbolic_()
+            if e is None:
+                return NotImplemented
+            import _sage_expr
+            return _apply(op, _sage_expr._expr(e), o, rev)
+        if type(o) is float and type(self) is AlgebraicReal:
+            return _apply(op, float(self), o, rev)
+        if type(o) is complex:
+            return _apply(op, complex(self), o, rev)
+        from _sage_matrix import _inexact_parent, _ffmat, _poly_scalar
+        P = _inexact_parent(o)
+        if P is None:
+            if type(o).__name__ == "PolynomialInexact":
+                P = _ffmat()._meet_ring(self.parent(), o.parent().base_ring())
+                P = None if P is None else P[o.parent().variable_name()]
+                return NotImplemented if P is None else _apply(op, P(self), P(o), rev)
+            if not _poly_scalar(o):
+                return NotImplemented
+            P = o.parent()
+            if op == "/" and rev and self:
+                op, self = "*", 1 / self  # (t/AA(2) is t*AA(1/2), a polynomial)
+        elif isinstance(o, complex) or type(P).__name__.startswith("Complex"):
+            return NotImplemented  # (the complex number's own operation)
+        P = _ffmat()._meet_ring(self.parent(), P)
+        return NotImplemented if P is None else _apply(op, P(self), P(o), rev)
 
     def _binop(self, o, op, rev=False):
-        r = self._inexact_symbolic(o, op, rev)
-        if r is not NotImplemented:
-            return r
+        if not isinstance(o, (int, _F, AlgebraicNumber)):
+            r = self._elsewhere(o, op, rev)
+            if r is not NotImplemented:
+                return r
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1137,6 +1179,12 @@ class AlgebraicNumber:
         if mod is not None:
             # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
             raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        if type(e).__name__ == "Expression" and e._s not in ("c+", "c-"):
+            # (in SR where self has a form there, 2^pi, or both are numbers: AA(2)^SR(4), AA(2)^SR(1.5))
+            v = self._elsewhere(e, "**", False)
+            if v is not NotImplemented:
+                return v
+            e = _coerced_exponent(e)
         r = self._inexact_pow(e)
         if r is not NotImplemented:
             return r
@@ -1173,13 +1221,31 @@ class AlgebraicNumber:
         real = isinstance(self, AlgebraicReal)
         if type(e) is float:
             return float(self) ** e if real else sa.CDF(self) ** sa.RDF(e)
+        if type(e) is complex:
+            return complex(self) ** e
         P = e.parent() if hasattr(e, "parent") else None
+        if P is not None and type(P).__name__ in ("ComplexField_", "ComplexDoubleField_"):
+            return P(self) ** e
         if P is None or getattr(P, "is_exact", lambda: True)() or not str(P).startswith("Real"):
             return NotImplemented
         if real:
             return P(self) ** e
         CP = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
         return CP(self) ** e
+
+    def __rpow__(self, b):
+        """b^self for a real number b of a fixed precision, in its field (its complex field for an element of
+        QQbar), as Sage.
+
+        EXAMPLES::
+
+            sage: 1.5^AA(2).sqrt(), (1.5^QQbar(2)).parent()
+            (1.77431468418219, Complex Field with 53 bits of precision)
+        """
+        from _sage_matrix import _inexact_parent
+        if type(b).__name__ == "Expression":
+            return self._inexact_symbolic(b, "**", True)
+        return NotImplemented if _inexact_parent(b) is None else self._elsewhere(b, "**", True)
 
     def __abs__(self):
         return self.abs()
@@ -1280,14 +1346,78 @@ class AlgebraicNumber:
             digits *= 2
         raise ArithmeticError("comparison did not converge")
 
-    def _foreign(self, o):
-        # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
-        return _symbolic(o) or self._coerce(o) is None
+    def _order(self, o):
+        """-1, 0 or 1 as self is less than, equal to or greater than o; None where the two have no order, so
+        every comparison is False; NotImplemented for a symbolic expression with variables and what is no number
+        (it has its say, an array one answer for each value).
 
-    def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0
-    def __le__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) <= 0
-    def __gt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) > 0
-    def __ge__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) >= 0
+        As Sage: elements of QQbar are ordered by real part, then imaginary part; a constant of SR other than
+        a + b*I has an order only with a real number, and only when it is real itself.  Unlike Sage, a real number
+        of a fixed precision is compared by its exact value, as == does, not after rounding.
+
+        EXAMPLES::
+
+            sage: bool(sqrt(-2) > QQbar(0)), bool(sqrt(-2) < QQbar(0)), AA(2).sqrt() < pi, bool(e < AA(2).sqrt())
+            (False, False, True, False)
+            sage: AA(2).sqrt() < 1.5, AA(2).sqrt() > 1.5, AA(2).sqrt() < oo, AA(2) < RR('NaN')
+            (True, False, True, False)
+            sage: SR(1 + I) < AA(2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no order between a real algebraic number and I + 1
+        """
+        if isinstance(o, AlgebraicNumber):
+            return self._cmp(o)
+        if type(o).__name__ == "Expression":
+            if o.variables():
+                return NotImplemented
+            k = o._s[:1]
+            if k == "z":
+                if type(self) is AlgebraicReal:
+                    raise TypeError("no order between a real algebraic number and %s" % (o,))
+            elif k != "n":
+                return self._order_constant(o)
+        x = _exact_of_inexact(o)
+        if x is None and _complex_like(o):
+            re, im = (_exact_of_inexact(p() if callable(p) else p) for p in (o.real, o.imag))
+            x = _gaussian(re._q(), im._q()) if re not in (None, False) and im not in (None, False) else False
+        if x is False:
+            f = math.nan if _complex_like(o) else float(o)
+            return None if f != f else -1 if f > 0 else 1
+        o = self._coerce(o if x is None else x)
+        return NotImplemented if o is None else self._cmp(o)
+
+    def _order_constant(self, o):
+        """_order for a constant o of SR that is not a + b*I: pi, sqrt(2), oo, SR(1.5)."""
+        if o._s in ("c+", "c-"):
+            return None if not self._is_real() else -1 if o._s == "c+" else 1
+        try:
+            v = o.pyobject()
+        except TypeError:
+            v = None
+        if v is not None and type(v).__name__ != "Expression":
+            return self._order(v)
+        c = self._coerce(o)
+        if not self._is_real() or c is not None and not c._is_real():
+            return 0 if c is not None and self == c else None
+        if c is not None:
+            return self._cmp(c)
+        # a transcendental constant, or one of unknown nature: decided where 200 bits separate the two
+        v = o.n(200)
+        if type(v).__name__ != "RealNumberMP":
+            return None if isinstance(v, complex) or type(v).__name__ == "ComplexNumberMP" else NotImplemented
+        q = _F(v.exact_rational())
+        d = self._ball(60)[0] - q
+        return NotImplemented if abs(d) <= max(1, abs(q)) * _F(1, 10 ** 40) else 1 if d > 0 else -1
+
+    def _ordered(self, o, test):
+        c = self._order(o)
+        return c if c is NotImplemented else c is not None and test(c)
+
+    def __lt__(self, o): return self._ordered(o, lambda c: c < 0)
+    def __le__(self, o): return self._ordered(o, lambda c: c <= 0)
+    def __gt__(self, o): return self._ordered(o, lambda c: c > 0)
+    def __ge__(self, o): return self._ordered(o, lambda c: c >= 0)
 
     # ---- conversions
     def __float__(self):
@@ -1683,9 +1813,10 @@ class AlgebraicNumber:
     def __round__(self, n=None):
         if n is not None:
             return round(float(self), n)
-        # the nearest integer, halves away from 0 (as Sage), exactly
-        h = AlgebraicReal(None, [_F(1, 2)], None)
-        return (self + h).floor() if self >= 0 else -((-self + h).floor())
+        # the nearest integer, halves to the even one (as Sage), exactly
+        if self._gen is None:
+            return _sa().Integer(round(self._q()))
+        return (self + AlgebraicReal(None, [_F(1, 2)], None)).floor()
 
     def floor(self):
         """The greatest integer at most self (real).
@@ -1694,7 +1825,14 @@ class AlgebraicNumber:
 
             sage: AA(2).sqrt().floor(), (-AA(2).sqrt()).floor()
             (1, -2)
+            sage: QQbar(-2).sqrt().floor()  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: 1.414213562373095?*I is not real
         """
+        if not self._is_real():
+            # (the floor of its real part was returned: floor(QQbar(-2).sqrt()) was 0, #11473)
+            raise TypeError("%s is not real" % (self,))
         # from a certified ball (a float start overflowed at 10^400 and
         # stepped 10^34 times at 10^50), corrected exactly
         d = 20
@@ -1721,6 +1859,26 @@ class AlgebraicNumber:
         return -((-self).floor())
 
 
+def _apply(op, a, b, rev):
+    """a op b, or b op a when rev."""
+    if rev:
+        a, b = b, a
+    return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b if op == "/" else a ** b
+
+
+def _complex_like(o):
+    """Whether o is a complex number of a fixed precision."""
+    return isinstance(o, complex) or type(o).__name__ in _INEXACT_COMPLEX or type(o).__name__ == "ComplexDoubleElement"
+
+
+def _coerced_exponent(e):
+    """The number that the constant e of SR holds (4, 1/2, 1.5), else e."""
+    try:
+        return e.pyobject()
+    except TypeError:
+        return e
+
+
 class AlgebraicReal(AlgebraicNumber):
     """A real algebraic number (an element of AA).
 
@@ -1730,6 +1888,36 @@ class AlgebraicReal(AlgebraicNumber):
         (True, Algebraic Real Field)
     """
     __slots__ = ()
+
+    def round(self):
+        """The nearest integer, a half to the even one.
+
+        EXAMPLES::
+
+            sage: AA(2).sqrt().round(), AA(1/2).round(), AA(3/2).round(), AA(-7/4).round()
+            (1, 0, 2, -2)
+        """
+        return self.__round__()
+
+    def trunc(self):
+        """The integer part: rounded toward 0.
+
+        EXAMPLES::
+
+            sage: AA(7).sqrt().trunc(), (-AA(7).sqrt()).trunc()
+            (2, -2)
+        """
+        return self.floor() if self >= 0 else self.ceil()
+
+    def sign(self):
+        """-1, 0 or 1.
+
+        EXAMPLES::
+
+            sage: AA(2).sqrt().sign(), AA(0).sign(), (1 - AA(2).sqrt()).sign()
+            (1, 0, -1)
+        """
+        return self._cmp(AlgebraicReal(None, [], None))
 
     def parent(self):
         """AA.
