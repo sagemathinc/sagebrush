@@ -5,6 +5,7 @@ Not imported by MATLAB mode's start: the first call of one of them loads
 this file (in the chunk matlab-numeric, web/lib-chunks.mts).
 """
 
+import array as _array
 import math as _math
 
 import numpy as np
@@ -648,14 +649,16 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     nd = S.shape[1]
     if nv != 1 and nv != n:
         raise _err("accumarray: the data must be a scalar or have one value for each of the %d indices, not %d values." % (n, nv))
+    if nv > 1 and max(_dims(vals)) != nv:
+        raise _err("accumarray: the data must be a vector or a scalar, not of size %s." % "-by-".join(str(x) for x in _dims(vals)))
     need = [int(np.max(S[:, k])) for k in range(nd)] if n else [0] * nd
     if sz is not None and _numel(sz):
         z = _farr(sz).reshape(-1)
-        if z.dtype.kind == "c" or not np.all((z >= 0) & (z == np.floor(z)) & (z < 2.0 ** 53)):
+        if z.dtype.kind == "c" or max(_dims(sz)) != z.size or not np.all((z >= 0) & (z == np.floor(z)) & (z < 2.0 ** 53)):
             raise _err("accumarray: the output size must be a vector of integers.")
         dims = [int(x) for x in z]
         dims += [1] * (max(nd, 2) - len(dims))
-        if any(a > b for a, b in zip(need, dims)):
+        if any(a > b for a, b in zip(need, dims)) or n and 0 in dims:
             raise _err("accumarray: the output size, %s, must be at least the largest indices, %s."
                        % ("-by-".join(str(x) for x in dims), "-by-".join(str(x) for x in (need if nd > 1 else need + [1]))))
     else:
@@ -670,15 +673,20 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         at += (S[:, k] - 1) * step
         step *= dims[k] if k < len(dims) else 1
     V = _farr(vals).reshape(-1)
-    if func is None or _numel(func) == 0:
+    known = _builtin_of(func)
+    if known == "sum" or not known and (func is None or _numel(func) == 0):
         # (sum's own classes: single for single data, double for any other)
         cls = "single" if class_(vals) == "single" else "double"
         fillv = _accum_fill(fill, cls)
         W = V if nv != 1 else np.full(n, V[0])
+        # (the values added in their order, in the output's class; the two parts of complex data apart, so that an
+        # infinite one leaves the other as it is)
+        add = _single_sums if cls == "single" else lambda at, w, total: np.bincount(at, weights=w, minlength=total)
         with np.errstate(over="ignore", invalid="ignore"):
-            out = np.bincount(at, weights=W.real.astype(np.float64), minlength=total)
+            out = add(at, W.real.astype(np.float64), total)
             if V.dtype.kind == "c":
-                out = out + 1j * np.bincount(at, weights=W.imag.astype(np.float64), minlength=total)
+                out = np.array([complex(a, b) for a, b in zip(out.tolist(), add(at, W.imag.astype(np.float64), total).tolist())],
+                               dtype=np.complex128)
         if fillv != 0:
             hit = np.zeros(total, dtype=bool)
             hit[at] = True
@@ -719,14 +727,31 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         for p, r in results.items():
             items[p] = r.a[0]
         return Cell(items, tuple(dims))
-    # (no groups at all: double)
-    cls = cls or "double"
+    if cls is None:
+        # (no groups at all: max and min keep the data's class; another function's is not known, the fill value's then)
+        cls = class_(vals) if known in ("max", "min") and class_(vals) != "char" else \
+            class_(fill) if fill is not None and _numel(fill) and _isnumlike(fill) else "double"
     vs = {p: r if type(r) is float else _farr(r).reshape(-1)[0] for p, r in results.items()}
     out = np.full(total, _accum_fill(fill, cls), dtype=np.complex128 if any(isinstance(v, np.complexfloating) for v in vs.values()) else None)
     for p, v in vs.items():
         out[p] = v
     shaped = _m._canon(out.reshape(_m._stored(dims)))
     return Char(shaped) if cls == "char" else _finish(shaped, cls)
+
+
+def _builtin_of(f):
+    """the name of the built-in a function or a handle is, or None"""
+    if type(f) is _m.Handle:
+        f = f.target if f.target is not None else _m._handle_target(f.name, f.file)
+    return f.name if type(f) is _m.Builtin else None
+
+
+def _single_sums(at, w, total):
+    """the sums of the values w at each position, each addition rounded to single, as sum's are"""
+    acc = _array.array("f", bytes(4 * total))
+    for p, x in zip(at.tolist(), w.tolist()):
+        acc[p] += x
+    return np.array(acc.tolist(), dtype=np.float64)
 
 
 def _accum_fill(fill, cls):
@@ -736,11 +761,9 @@ def _accum_fill(fill, cls):
     if _numel(fill) != 1 or not _isnumlike(fill):
         raise _err("accumarray: the fill value must be a numeric, logical or char scalar.")
     v = _farr(fill).reshape(-1)[0]
-    if cls not in ("double", "single"):
-        # (its page: the fill value's class must match the results'; one they can hold is converted)
-        lo, hi = (0, 1) if cls == "logical" else (0, 65535) if cls == "char" else _m._INTS[cls][1:]
-        if v != v or v.imag != 0 or v.real != np.floor(v.real) or not lo <= v.real <= hi:
-            raise _err("accumarray: the fill value %g is not a value of the function's results' class, %s." % (v.real, cls))
+    if class_(fill) != cls and not (v == 0 and class_(fill) == "double"):
+        # (its page: the fill value's class must match the results'; the default, 0, is any class's)
+        raise _err("accumarray: the fill value's class, %s, must match the class of the function's results, %s." % (class_(fill), cls))
     return v
 
 

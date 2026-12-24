@@ -22,3 +22,8 @@ refused
 refused
 refused
 refused
+refused
+refused
+int8 3x1 [1;-1;2]
+logical 3x1 [true;false;false]
+double 1x1 -Inf
