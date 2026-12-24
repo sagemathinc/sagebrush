@@ -1,8 +1,8 @@
 {
   "v": 1,
-  "reason": "Limits by the fastest varying part (Gruntz's algorithm: expansions in powers of one exponential, with certified signs and orders), for limits that were refused, wrong or did not end. The pinned toolchain built 9750112 bytes on the base and 9815308 bytes with these changes; the CLI bundle grew from 31782032 to 31868960 bytes.",
+  "reason": "Limits by the fastest varying part (Gruntz's algorithm: expansions in powers of one exponential, with certified signs and orders), for limits that were refused, wrong or did not end. Built the same way, the module has 9802988 bytes on the base and 9876269 with these changes; the CLI bundle grew from 32279394 to 32377102 bytes.",
   "bytes": {
-    "engine/sagebrush-engine.wasm": 65196,
-    "cli/pyjs.cjs": 86928
+    "engine/sagebrush-engine.wasm": 73281,
+    "cli/pyjs.cjs": 97708
   }
 }
