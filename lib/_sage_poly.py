@@ -222,6 +222,9 @@ class _Ring:
                 raise TypeError("ZZ() got more than one base")
             if _takes_no_base(given):
                 raise NotImplementedError("ZZ(x, base) for an element x of %s" % type(given).__name__)
+        if isinstance(x, _sa()._Expr):
+            # (by proof only; Integer(x) also bounds the error of a double)
+            return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
         # prefix or in a base, None as 0; TypeError otherwise)
         return _sa().Integer(x, *base)
