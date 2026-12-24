@@ -1036,3 +1036,26 @@ print(json.dumps(out))
   assert.deepEqual(got.hist, [null, "#FF0000", null, "#FF0000"], "NA is a bar without fill");
   assert.deepEqual(got.finite, [2], "a cell of width 0 has no bar");
 });
+
+test("R graphics: bars and names whose place is infinite are left out, and a legend too large for a double is refused", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+def bars(args):
+    figures('barplot(1:3, names.arg = c("PP", "QQ", "RR"), %s)' % args)
+    items = pages[-1].items
+    return [[list(i[1][0]) for i in items if i[0] == "rect"], [w for i in items if i[0] == "names" for w in i[3]]]
+def stderr(src):
+    return _rill.run_cases([["a", src]])[0]["stderr"]
+print(json.dumps([[bars(a) for a in ("space = c(1, Inf, 1), xlim = c(0, 5)", "space = c(1, 1, NaN), xlim = c(0, 6)",
+    "space = c(1, 1, Inf), ylim = c(0, 6), horiz = TRUE")],
+    [stderr('plot(1:3); legend("top", "a", cex = %s)' % k) for k in ("1.49e307", "1.5e307", "1e308")]]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE): one bar and PP; two bars, PP and QQ; the same two sideways)
+  assert.deepEqual(got[0], [[[[1, 0, 2, 1]], ["PP"]], [[[1, 0, 2, 1], [3, 0, 4, 2]], ["PP", "QQ"]],
+    [[[0, 1, 1, 2], [0, 3, 2, 4]], ["PP", "QQ"]]]);
+  // (Rill's own words: 12 points times cex is past the largest double from 1.4980776e307 on)
+  const huge = "Error: Sagebrush's R doesn't support legend(cex =) this large, drawn yet\n";
+  assert.deepEqual(got[1], ["", huge, huge]);
+});

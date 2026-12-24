@@ -68,3 +68,14 @@ for (k in list(NA, NaN, logical(0), "TRUE", NULL, c(TRUE, FALSE))) tryCatch(lege
 plot(1:3); say <- function(e) cat(conditionMessage(e), "\n")
 tryCatch(text(numeric(0), numeric(0)), error = say); tryCatch(text(numeric(0)), error = say); tryCatch(text(numeric(0), numeric(0), character(0)), error = say)
 tryCatch(text(numeric(0), numeric(0), "a"), error = say); tryCatch(text(numeric(0), numeric(0), NULL), error = say)
+#-- legend-huge-from
+plot(1:3); top <- .Machine$double.xmax / 12
+for (k in top * c(1 - 2^-52, 1)) print(unlist(legend("top", "a", plot = FALSE, cex = k)))
+#-- barplot-infinite-places
+for (s in list(c(1, Inf, 1), c(1, 1, Inf), c(1, 1, NaN))) { b <- barplot(1:3, space = s, xlim = c(0, 5), names.arg = c("a", "b", "c")); print(as.vector(b)); print(par("usr")) }
+say <- function(e) cat(conditionMessage(e), "|", par("usr"), "\n")
+tryCatch(barplot(1:2, space = c(Inf, 1), xlim = c(0, 5), names.arg = 1:2), error = say)
+tryCatch(barplot(1:2, width = c(1, Inf), xlim = c(0, 5), names.arg = 1:2), error = say)
+barplot(1:2, space = c(Inf, 1), xlim = c(0, 5)); print(par("usr"))
+#-- barplot-sum-halves
+for (s in list(c(2^64, 0, -2^64), c(2^64, 2, -2^64), c(2^64, 4, -2^64), c(-2^64, 0, 2^64))) print(as.vector(barplot(1:3, space = s, plot = FALSE)), digits = 17)

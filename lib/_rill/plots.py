@@ -2,8 +2,8 @@
 plots (ppoints, qqnorm, qqline and qqplot), drawn by graphics.py. A lazy family of its own (scripts/lazy-lib.mjs,
 rill-plots), read at the first of these calls."""
 
-import math
 import itertools
+import math
 
 from . import fmt, mem
 from .eval import MISSING, NotSupported, PLAIN, RError
@@ -1166,6 +1166,65 @@ def _bar_heights(v, call):
     return values, (tuple(dims) if len(dims) == 2 else None), own
 
 
+def _long_mean(given):
+    """The mean of the numbers given as R's sums have it, 64 bits kept while adding; None with an NA among them."""
+    from .summary import _LD
+    if None in given:
+        return None
+    # (whole numbers whose sizes add up to less than 2^53 are added without rounding, in any precision)
+    size = sum(map(abs, given))
+    if size < 2 ** 53 and all(float(e).is_integer() for e in given):
+        total = _LD(int(sum(given)))
+    else:
+        total = _LD.of(0.0)
+        for total in _long_sums(given, False):
+            pass
+        total = _LD(*total) if isinstance(total, tuple) else _LD.of(total)
+    return total.div_int(len(given)).to_double()
+
+
+def _long_sums(steps, doubles=True):
+    """The running sums of steps as cumsum() has them: each sum rounded to 64 bits, half to even, and kept so for the
+    next, and given as the nearest double (or, without doubles, as a whole number and a power of 2). None from the first NA
+    on. The same sums as summary.py's _LD, done with whole numbers of one unit, 2^unit, which all the steps are multiples of:
+    a million of them take well under a second."""
+    parts = {}  # (few different steps, as a rule)
+    ends = len(steps)
+    if None in steps or not all(map(math.isfinite, steps)):
+        ends = next(i for i, e in enumerate(steps) if e is None or not math.isfinite(e))
+    least = min(map(abs, filter(None, itertools.islice(steps, ends))), default=1.0)
+    unit = math.frexp(least)[1] - 53
+    so_far = 0
+    for e in itertools.islice(steps, ends):
+        part = parts.get(e)
+        if part is None:
+            m, power = math.frexp(e)
+            part = int(m * 9007199254740992) << (power - 53 - unit) if e else 0  # (a double has 53 bits: m times 2^53)
+            if len(parts) < 1000:
+                parts[e] = part
+        so_far += part
+        kept, power = so_far, unit
+        extra = so_far.bit_length() - 64
+        if extra > 0:
+            kept, rest, half = so_far >> extra, so_far & ((1 << extra) - 1), 1 << (extra - 1)
+            if rest > half or rest == half and kept & 1:
+                kept += 1
+            so_far, power = kept << extra, unit + extra
+        if not doubles:
+            yield kept, power
+            continue
+        try:
+            at = math.ldexp(kept, power)
+        except OverflowError:  # (past the largest double; a later step can bring the sum back)
+            at = math.inf if kept > 0 else -math.inf
+        yield at
+    # (from the first infinite or NaN one on the finite ones make no difference)
+    at = 0.0
+    for e in itertools.islice(steps, ends, None):
+        at = None if at is None or e is None else at + e
+        yield at
+
+
 def _bar_positions(sess, args, n, shape, beside):
     """The bars' places along their axis, one (left, middle, right) each, None where a width or space is NA; NaN or
     infinite after such a one."""
@@ -1206,22 +1265,16 @@ def _bar_positions(sess, args, n, shape, beside):
     # (?barplot, space: "as a fraction of the average bar width". The average is of width as given, before it is recycled
     # or cut: c(1, 2) for three bars gives spaces of 0.3, graphics/test_3 barplot-width-recycled, and 1:3 for two
     # bars 0.4, R 4.5.3)
-    from .summary import _LD
-    total = _LD()
-    for e in given:
-        total = total.add(_LD.of(e))
-    mean = None if any(e is None for e in given) else total.div_int(len(given)).to_double()
+    mean = _long_mean(given)
     # (the places are the running sums of space and width together, as cumsum()'s, whose own precision R keeps: a width
     # isn't lost beside a space of 1e17 that a later one takes back. R 4.5.3's midpoints for the spaces c(1e17, 0, -1e17),
     # 1e17 1e17 0.5, and c(1e16, 0.2, 0.2), and for a NaN or infinite space: graphics/test_15 barplot-huge-spaces)
-    out, so_far = [], _LD()
-    for i in range(n):
-        s, w = spaces[i % len(spaces)], own[i % len(own)]
+    with mem.reserve(n, "double"):
+        steps = [None if s is None or w is None or mean is None else s * mean + w
+                 for s, w in zip(itertools.cycle(spaces), itertools.islice(itertools.cycle(own), n))]
         # (an NA is passed on to all later places, R 4.5.3)
-        so_far = None if None in (so_far, s, w, mean) else so_far.add(_LD.of(s * mean + w))
-        at = None if so_far is None else so_far.to_double()
-        out.append((None, None, None) if at is None else (at - w, at - w / 2, at))
-    return out
+        return [(None, None, None) if at is None else (at - w, at - w / 2, at)
+                for at, w in zip(_long_sums(steps), itertools.cycle(own))]
 
 
 def _bar_ends(values, shape, beside):
