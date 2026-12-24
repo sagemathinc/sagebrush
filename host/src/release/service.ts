@@ -268,6 +268,27 @@ export function lastLines(text: string): string {
 const say = (text: string) => console.log(text);
 const fail = (text: string) => { console.log(text); process.exitCode = 1; };
 
+/** Why `dir` can't become a host's folder, or null (own.ts folderProblem). It's asked before there's a lock, as a lock would
+ *  go in the folder; so another install may be writing in it, and what it has half done isn't a host's yet. A no counts
+ *  once no install is at work there: while one is, it's waited for; and it's asked again twice, as one may just be
+ *  starting, or have ended meanwhile. (Exported for its test.) */
+export async function folderRefusal(dir: string, waitMs = 30_000, pauseMs = 100): Promise<string | null> {
+  const file = join(dir, "state", "install.lock");
+  const running = () => { try { const pid = lstatSync(file).isFile() ? Number(LOCK_TEXT.exec(readFileSync(file, "utf8"))?.[1] ?? NaN) : NaN; return alive(pid) && !beforeBoot(file) ? pid : null; } catch { return null; } };
+  for (let quiet = 0, said = false, from = Date.now(); ; ) {
+    const no = folderProblem(dir, realFolder(dir));
+    if (no === null) return null;
+    const pid = running();
+    if (pid === null) { if (++quiet === 3) return no; }
+    else {
+      quiet = 0;
+      if (Date.now() - from > waitMs) return `another install is running on ${dir} (process ${pid}), and what's there now isn't a host's folder: ${no}`;
+      if (!said && Date.now() - from > 1000) { said = true; say(`Waiting for another install on ${dir} to end (process ${pid}).`); }
+    }
+    await sleep(pauseMs);
+  }
+}
+
 /** One install or uninstall at a time on a folder: `f` run with <dir>/state/install.lock held (it names this process; one
  *  whose process is gone is taken over). A folder made only for the lock goes with it. (Exported for its test.) */
 export async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Promise<T> {
@@ -378,7 +399,7 @@ export async function install(argv: string[]) {
   const dir = expand(String(got["--dir"] ?? defaultDir()));
   // (first of all: a control character, a line break say, can't go in a unit, and never belongs in one of these)
   for (const [k, v] of [["--dir", dir], ...Object.entries(multi).flatMap(([k, vs]) => vs.map((v) => [k, v])), ...PASS_ENV.map((k) => [k, process.env[k] ?? ""])]) if (/\p{Cc}/u.test(v)) throw new Error(`${k} has a line break or another control character in it: nothing was changed`);
-  const no = folderProblem(dir, realFolder(dir));
+  const no = await folderRefusal(dir);
   if (no) throw new Error(`${no}. Nothing was changed`);
   if (got["--wait"] !== undefined && !/^\d{1,7}$/.test(String(got["--wait"]))) throw new Error("--wait: a number of seconds");
   await locked(dir, async () => {
