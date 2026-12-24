@@ -2303,6 +2303,9 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
+        if type(o).__name__ == "Series":
+            from _sage_matrix import Vector
+            return Vector._series_multiple(self, ~o, False)
         r = _nf_divide(self, o)
         if r is not None:
             return r

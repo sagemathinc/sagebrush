@@ -497,3 +497,32 @@ t=LaurentSeriesRing(QQ,'t').gen()
 show(lambda: ((1/t)*vector(ZZ,[1,3]), ((1/t)*vector(ZZ,[1,3])).base_ring()))
 t=LaurentSeriesRing(ZZ,'t').gen()
 show(lambda: ((1/t)*vector(GF(5),[1,3]), vector(GF(5),[])*(1/t)))
+# a vector over a series is the vector times its inverse: over the Laurent series ring unless the series is a unit
+p=QQ["t"].gen()
+t=QQ[["t"]].gen()
+z=ZZ[["t"]].gen()
+def over(v, s):
+    w=v/s
+    return w, w.base_ring(), [a in w.base_ring() for a in w]
+show(lambda: over(vector([p,1]),t))
+show(lambda: over(vector([1,p]),t))
+show(lambda: over(vector([p,p^2]),t))
+show(lambda: over(vector([p,0]),t))
+show(lambda: over(vector([p,1]),1+t+O(t^3)))
+show(lambda: over(vector([p,1]),1/t))
+show(lambda: over(vector([1/p,1]),t))
+show(lambda: over(vector([t,1]),t))
+show(lambda: over(vector([1,2]),t))
+show(lambda: over(vector([1,2]),z))
+show(lambda: over(vector([1,2]),1+z+O(z^2)))
+show(lambda: over(vector(ZZ["t"],[1,2]),z))
+show(lambda: over(vector(GF(5),[1,2]),z))
+show(lambda: over(vector([p,1]),GF(5)[["t"]].gen()))
+show(lambda: over(vector([1,2]),0*t))
+show(lambda: over(vector([1,2]),O(t^2)))
+show(lambda: over(vector([p,1]),QQ[["z"]].gen()))
+def f():
+    w=vector([p,1])/t
+    u=vector([1,p])/t
+    return w.base_ring()==u.base_ring(), w[1] in w.base_ring(), w+u, w*u, w==vector([1,1/t])
+show(f)

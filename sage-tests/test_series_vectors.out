@@ -153,3 +153,21 @@ TypeError
 (10*t^2, 10*t^2)
 ((t^-1, 3*t^-1), Laurent Series Ring in t over Rational Field)
 ((t^-1, 3*t^-1), ())
+((1, t^-1), Laurent Series Ring in t over Rational Field, [True, True])
+((t^-1, 1), Laurent Series Ring in t over Rational Field, [True, True])
+((1, t), Laurent Series Ring in t over Rational Field, [True, True])
+((1, 0), Laurent Series Ring in t over Rational Field, [True, True])
+((t - t^2 + t^3 + O(t^4), 1 - t + t^2 + O(t^3)), Power Series Ring in t over Rational Field, [True, True])
+((t^2, t), Laurent Series Ring in t over Rational Field, [True, True])
+((t^-2, t^-1), Laurent Series Ring in t over Rational Field, [True, True])
+((1, t^-1), Laurent Series Ring in t over Rational Field, [True, True])
+((t^-1, 2*t^-1), Laurent Series Ring in t over Rational Field, [True, True])
+((t^-1, 2*t^-1), Laurent Series Ring in t over Integer Ring, [True, True])
+((1 - t + O(t^2), 2 - 2*t + O(t^2)), Power Series Ring in t over Integer Ring, [True, True])
+((t^-1, 2*t^-1), Laurent Series Ring in t over Integer Ring, [True, True])
+((t^-1, 2*t^-1), Laurent Series Ring in t over Finite Field of size 5, [True, True])
+((1, t^-1), Laurent Series Ring in t over Finite Field of size 5, [True, True])
+ZeroDivisionError
+ValueError
+TypeError
+(True, True, (t^-1 + 1, t^-1 + 1), 2*t^-1, True)

@@ -658,6 +658,9 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        if type(other).__name__ == "Series":
+            # (times the inverse, over the Laurent series ring when it is no power series, as Sage)
+            return self._series_multiple(~other, False)
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r
