@@ -382,7 +382,7 @@ William's rule is PR CI of at most 10 minutes, with no raised timeouts.
 - Fresh-session equivalence is itself pinned. A fixed 5% subset of cases (chosen by id hash) also runs one process per case, and must give identical results.
 
 **Shards:**
-- The corpus is split across `test/rill-corpus-{1..4}.test.ts`, each a fixed partition of the case files by filename hash, so the existing 8 `node-tests` shards spread it.
+- The corpus is split across `test/rill-corpus-{1..8}.test.ts`, each a fixed partition of the case files by filename hash, so the 5 `node-tests` shards spread it.
 - Budget: each partition at most 45 s of wall time on CI's runners, and at most 3 min summed. The A1 PR gives measured numbers.
 - A phase that would pass the budget splits further, or asks for a dedicated path-selected `modes (rill)` group. That needs a workflow-file change, which agents never push, so it would go to the coordinator and William.
 

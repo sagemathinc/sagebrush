@@ -409,8 +409,13 @@ def _written(arg):
     """The name an argument in data()'s `...` stands for: a string's text, a name, any other expression as written."""
     from .base import coerce
     from .deparse import deparse_lines
-    from .library import _expr
-    e = _expr(arg)
+    from .eval import LazyArg, _Literal, _Promise
+    # (through a forwarded `...`'s promise, and do.call()'s values)
+    e = arg.expr if isinstance(arg, LazyArg) else arg
+    while isinstance(e, _Promise):
+        e = e.expr
+    if isinstance(e, _Literal):
+        e = e.value
     if isinstance(e, Sym):
         return e.name
     if isinstance(e, RVector) and len(e.data) == 1 and not e.attrs:
