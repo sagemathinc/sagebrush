@@ -346,6 +346,12 @@ def _reservation(rows, x, y, keys):
                        (levels, "character"), (2 * columns, "character"))
 
 
+def _all_named(*names):
+    # (R calls a column of the result left without a name Var.1, Var.2, ...: empty-name-left)
+    if any("" in s for s in names):
+        raise NotSupported("merge() of a data frame with an empty column name")
+
+
 def _cross(x, y, suffixes):
     """Every row of x beside every row of y, x's running fastest (test_12.R merge-cross)."""
     nx, ny = nrow_of(x), nrow_of(y)
@@ -354,6 +360,7 @@ def _cross(x, y, suffixes):
     n = nx * ny
     with _new_names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False), _reservation(n, x, y, 0):
         nms = _names((), x.attrs["names"].data, y.attrs["names"].data, suffixes, False, unique=False)
+        _all_named(*nms)
         xi, yi = list(range(nx)) * ny, [j for j in range(ny) for _ in range(nx)]
         cols = [_take(c, xi) for c in x.data] + [_take(c, yi) for c in y.data]
         # (the class before the row names, as without sort: test_86.R holdc-99)
@@ -364,9 +371,8 @@ def merge(sess, call, args):
     given = dict(args)
     x, y = _frame(given["x"]), _frame(given["y"])
     nx, ny = x.attrs["names"].data, y.attrs["names"].data
-    if None in nx or None in ny or "" in nx or "" in ny:
-        # (R names some of the unnamed columns Var.1, Var.2, ... in the result)
-        raise NotSupported("merge() of a data frame with a missing or empty column name")
+    if None in nx or None in ny:
+        raise NotSupported("merge() of a data frame with a missing column name")
     with mem.reserve(len(nx) + len(ny), "list", extra_bytes=_PLAN_BYTES * (len(nx) + len(ny))):
         return _merged(sess, call, given, x, y, list(nx), list(ny))
 
@@ -407,8 +413,9 @@ def _merged(sess, call, given, x, y, nx, ny):
     left, right = ([j for j in range(len(names)) if j not in at] for names, at in ((nx, set(bx)), (ny, set(by_))))
     rest = [nx[j] for j in left], [ny[j] for j in right]
     with _new_names(keys, *rest, suffixes, no_dups):
-        return _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right,
-                       _names(keys, *rest, suffixes, no_dups))
+        named = _names(keys, *rest, suffixes, no_dups)
+        _all_named(*(rest if _ROW_NAMES in keys else named), keys)
+        return _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, named)
 
 
 def _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, named):

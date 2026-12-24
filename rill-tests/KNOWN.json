@@ -2684,6 +2684,21 @@
    "class": "not-implemented",
    "reason": "library(package = , stats), a package argument that is named and left empty: refused in words since library() was written anew from its help page, which doesn't say what it does (A3: packages)",
    "sha256": "1926be5f0b4d60eee82c0b02b83327e414454cfefaccf8b9ca27a14c2eca8912"
+  },
+  "rill-tests/df/test_89.R#empty-name-left": {
+   "class": "not-implemented",
+   "reason": "merge() that leaves a column without a name, which R calls Var.N (B)",
+   "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/df/test_89.R#empty-name-and-row-names": {
+   "class": "not-implemented",
+   "reason": "merge() by the row names of a data frame with an empty column name (B)",
+   "sha256": "c7d69d9e8444ae54d004901dca0110182b2318bd1642750781233fe1e329572a"
+  },
+  "rill-tests/df/test_89.R#arguments-that-do-not-count": {
+   "class": "layout-undocumented",
+   "reason": "merge() evaluates incomparables without key columns, and an argument it doesn't know, where R doesn't (design/rill.md section 14)",
+   "sha256": "6392a52e8d14dc17547e8abd737fb3434640cdde09dd33e63762b91e9a987b70"
   }
  },
  "format": 1
