@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "pipe-inner-dot-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 5\n"
+  },
+  {
+   "id": "pipe-inner-dot-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16\n"
+  },
+  {
+   "id": "pipe-inner-dot-top",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 9 2\n[1] 1 2 2 1\n[1] 3 3 2 1\n"
+  },
+  {
+   "id": "pipe-inner-left-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 7 1\n[1] 1 0 5\n"
+  },
+  {
+   "id": "pipe-inner-dot-in-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"     \"2 2 1\"\n"
+  },
+  {
+   "id": "pipe-inner-dot-piped-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b z n\n1 1 3 1 2\n2 7 4 4 2\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7794.R",
+ "format": "rill-out",
+ "v": 1
+}

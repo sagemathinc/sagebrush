@@ -285,9 +285,25 @@ def desc_(sess, call, args):
 
 # ---------------------------------------------------------------- %>%
 
+def _inner_pipe(e):
+    """Is e a pipe of its own, lhs %>% rhs?  Its rhs binds its own `.`; only its lhs can hold the one around it."""
+    return isinstance(e.fn, Sym) and e.fn.name == "%>%" and len(e.args) == 2
+
+
+def _dot_left(e):
+    """The left-hand side of the inner pipe e, where the `.` is that of the pipe around it.  A chain that starts at a
+    bare `.` is a function in magrittr (. %>% sum), not a value: refused."""
+    left = e.args[0][1]
+    if isinstance(left, Sym) and left.name == ".":
+        raise NotSupported(". %>% f, a function made by a pipe")
+    return left
+
+
 def _has_dot(e):
     if isinstance(e, Sym):
         return e.name == "."
+    if isinstance(e, Lang) and _inner_pipe(e):
+        return _has_dot(_dot_left(e))
     return isinstance(e, Lang) and (_has_dot(e.fn) or any(_has_dot(a) for _, a in e.args))
 
 
@@ -326,9 +342,13 @@ pipe = _trampolined(_pipe, preserve_visibility=True)
 
 
 def _dot_replaced(e, value):
-    """e with each `.` as value (not inside a function's definition or a formula, which bind their own)."""
+    """e with each `.` as value (not inside a function's definition or a formula, which bind their own, nor in the
+    right-hand side of a pipe inside e: dplyr 1.2.1, 1 %>% c(2 %>% c(3, .), .) is 3 2 1)."""
     if isinstance(e, Sym):
         return value if e.name == "." else e
+    if isinstance(e, Lang) and _inner_pipe(e):
+        (name, _), right = e.args
+        return Lang(e.fn, [(name, _dot_replaced(_dot_left(e), value)), right])
     if isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")):
         return Lang(_dot_replaced(e.fn, value), [(n, _dot_replaced(a, value)) for n, a in e.args])
     return e
