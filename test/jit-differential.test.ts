@@ -234,7 +234,7 @@ function edges(): Row[] {
     ["return a[1][2], a[-1][-2], a[x][y]", "np.arange(12.).reshape(3,4)[:, ::-1], 0, 3"],
     ["a[1][2] = x\na[-1][-y] += x\nr = a[0]\nr[1] = x\nreturn r[y], a", "np.arange(12.).reshape(3,4), 7.5, 2"],
     ["s = 0.0\nr = a[0]\nfor i in range(a.shape[0]):\n    r = a[i]\n    for j in range(a.shape[1]):\n        s += r[j] * a[i][j]\nreturn s, r", "np.arange(12.).reshape(3,4).T, 0, 0"],
-    ["r = a[x]\na[x] = a[y]\nreturn r", "np.arange(12.).reshape(3,4), 0, 1", "refuse"],
+    ["r = a[x]\na[x] = a[y]\nreturn r", "np.arange(12.).reshape(3,4), 0, 1"],
   );
   rows.push(
     ["i = 0\nv = 0.0\nfor i, v in enumerate(a):\n    x += i * v\nreturn x, i, v", "np.arange(1., 7.)*1.5, 0, 0"],
