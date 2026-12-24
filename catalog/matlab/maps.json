@@ -12,7 +12,6 @@
       }
     ],
     "differs": [
-      "Method-call forms (m.keys(), m.isKey(k)) are not supported: use keys(m) and isKey(m, k).",
       "String-array keys are refused; use character vectors."
     ],
     "status": "partial",

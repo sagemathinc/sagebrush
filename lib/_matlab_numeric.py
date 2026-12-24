@@ -374,7 +374,8 @@ def polyvalm_(p, X):
 
 def _pp(breaks, coefs, pieces, order, dim):
     return _m._struct1({"form": Char("pp"), "breaks": _box(np.array(np.asarray(breaks, dtype=np.float64).reshape((-1, 1)))),
-                        "coefs": _unmat(np.asarray(coefs)), "pieces": float(pieces), "order": float(order), "dim": float(dim)})
+                        "coefs": _unmat(np.asarray(coefs)), "pieces": float(pieces), "order": float(order),
+                        "dim": float(dim) if type(dim) is int else _box(np.array([[float(k)] for k in dim]))})
 
 
 def _pp_parts(pp):
@@ -383,8 +384,25 @@ def _pp_parts(pp):
     d = pp.a[0]
     br = _arr(d["breaks"]).reshape(-1).astype(np.float64)
     C = _mat(d["coefs"])
-    dim = int(_scalar(d["dim"])) if "dim" in d else 1
+    dim = _m._prod(_pp_dims(pp))
     return br, C, dim
+
+
+def _pp_dims(pp):
+    """the size of a piecewise polynomial's values: dim, a number or a vector"""
+    d = pp.a[0]
+    return [int(k) for k in _arr(d["dim"]).reshape(-1).tolist()] if "dim" in d else [1]
+
+
+def _pp_shaped(vals, dims, xq):
+    """vals, a row for each entry of a value and a column for each query, as pchip's, spline's and ppval's pages size
+    them: xq's size for scalar values; else the values' size, then the length of a vector xq or the size of an array"""
+    qd = list(_m._dims(xq))
+    if len(dims) == 1 and dims[0] == 1:
+        return _box(np.array(vals.reshape(tuple(reversed(qd)))))
+    size = list(dims) + ([max(qd)] if len(qd) == 2 and 1 in qd else qd)
+    size += [1] * (2 - len(size))
+    return _box(_m._canon(np.array(vals.T.reshape(tuple(int(k) for k in reversed(size))))))
 
 
 def _ppval(br, C, dim, xs):
@@ -417,7 +435,9 @@ def _cubic_coefs(x, y, d):
 
 def _xy_data(x, y):
     X = _arr(x).reshape(-1).astype(np.float64)
-    Y = _mat(y)
+    d = _m._dims(y)
+    # (an N-D y: its last dimension goes with x, the others one after the other)
+    Y = _mat(y) if len(d) == 2 else np.array(_m._farr(y).reshape((d[-1], _m._prod(d[:-1]))).T)
     vec = Y.shape[0] == 1 or Y.shape[1] == 1
     if vec:
         Y = Y.reshape((1, -1))
@@ -570,18 +590,22 @@ def _clamped_slopes(X, y, s0, s1, dense=None):
     return np.linalg.solve(A, r)
 
 
-def _pchip_pp(x, y):
+def _pchip_pp(x, y, name="pchip"):
     X, Y, vec = _xy_data(x, y)
     if Y.shape[1] != X.size:
         raise _err("The number of sites, %d, is incompatible with the number of values, %d." % (X.size, Y.shape[1]))
     dim = Y.shape[0]
-    _cubic_admit("pchip", X.size, dim, dim * (2 if np.iscomplexobj(Y) else 1), 0)
+    _cubic_admit(name, X.size, dim, dim * (2 if np.iscomplexobj(Y) else 1), 0)
 
     def slopes(yv):
         # (complex values: the real and imaginary parts' own pchip slopes)
         if np.iscomplexobj(yv):
             return np.array(slopes(yv.real)) + 1j * np.array(slopes(yv.imag))
-        return np.array(_m._pchip_slopes(list(X), [float(t) for t in yv]))
+        if name == "pchip":
+            f = _m._pchip_slopes
+        else:
+            from _matlab_poly import _makima_slopes as f  # (loaded here: it isn't in MATLAB's start)
+        return np.array(f(list(X), [float(t) for t in yv]))
     rows = [_cubic_coefs(X, Y[di], slopes(Y[di])) for di in range(dim)]
     pieces = rows[0].shape[0]
     C = np.zeros((pieces * dim, 4), dtype=np.result_type(*[r.dtype for r in rows]))
@@ -591,19 +615,33 @@ def _pchip_pp(x, y):
 
 
 def _pp_or_values(builder, x, y, xq):
-    X, C, dim, vec = builder(x, y)
+    # (single data give a single result, computed in double and rounded)
+    # (the samples with a NaN value left out, for all the values at that site: the pages say that only generated code
+    # keeps them)
+    S, Y, vec = _xy_data(x, y)
+    dims = [1] if vec else [int(k) for k in _m._dims(y)[:-1]]
+    ends = 1 if Y.shape[1] == S.size + 2 else 0
+    sites = (x, y)
+    if Y.shape[1] == S.size + 2 * ends:
+        nan = np.any(np.isnan(Y), axis=0)
+        if ends:
+            nan[0] = nan[-1] = False
+        if np.any(nan):
+            S, Y = S[~nan[ends:nan.size - ends]], Y[:, ~nan]
+            if S.size < 2:
+                raise _err("There must be at least two data sites whose values are not NaN.")
+            sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
+    X, C, dim, _ = builder(*sites)
     if xq is None:
-        return _pp(X, C, X.size - 1, C.shape[1], dim)
-    Q = _arr(xq).astype(np.float64)
-    vals = _ppval(X, C, dim, Q.reshape(-1))
-    if dim == 1:
-        return _box(np.array(vals.reshape(Q.shape)))
-    # (a value per dimension and query: dim-by-size(xq))
-    qd = list(_m._dims(xq))
-    if len(qd) == 2 and qd[0] == 1:
-        qd = [qd[1]]
-    out = vals.reshape([dim] + [int(v) for v in qd])
-    return _box(np.array(np.moveaxis(out, 0, -1).reshape(tuple(reversed([dim] + [int(v) for v in qd])))))
+        return _pp(X, C, X.size - 1, C.shape[1], dims if len(dims) > 1 else dim)
+    qs = _arr(xq).astype(np.float64).reshape(-1)
+    vals = _ppval(X, C, dim, qs)
+    # (at a data site its value, which the piece that ends there only rounds to)
+    k = np.minimum(np.searchsorted(S, qs), S.size - 1)
+    at = S[k] == qs
+    vals[:, at] = Y[:, k[at] + ends]
+    r = _pp_shaped(vals, dims, xq)
+    return _m._finish(_m._farr(r), "single") if "single" in (_m.class_(x), _m.class_(y), _m.class_(xq)) else r
 
 
 @_bs("spline")
@@ -616,33 +654,44 @@ def pchip_(x, y, xq=None):
     return _pp_or_values(_pchip_pp, x, y, xq)
 
 
+@_bs("makima")
+def makima_(x, y, xq=None):
+    """makima(x, y, xq): the modified Akima piecewise cubic through y at x, at the points xq; pp = makima(x, y) is it
+    as a piecewise polynomial for ppval. y's last dimension goes with x; samples whose value is NaN are left out"""
+    for a in (x, y) if xq is None else (x, y, xq):
+        if _m.class_(a) not in ("double", "single"):
+            raise _err("makima: x, y and xq must be double or single, not %s." % _m.class_(a))
+        if a is not y and (_arr(a).dtype.kind == "c" or a is x and np.any(np.isnan(_arr(a)))):
+            raise _err("makima: %s must be real%s." % (("x", ", without NaN") if a is x else ("xq", "")))
+    if _m._numel(x) < 2:
+        raise _err("makima: at least two data sites are needed.")
+    return _pp_or_values(lambda a, b: _pchip_pp(a, b, "makima"), x, y, xq)
+
+
 @_bs("ppval")
 def ppval_(pp, xx):
     br, C, dim = _pp_parts(pp)
-    Q = _arr(xx).astype(np.float64)
-    vals = _ppval(br, C, dim, Q.reshape(-1))
-    if dim == 1:
-        return _box(np.array(vals.reshape(Q.shape)))
-    return _unmat(vals) if Q.size else _unmat(np.zeros((dim, 0)))
+    return _pp_shaped(_ppval(br, C, dim, _arr(xx).astype(np.float64).reshape(-1)), _pp_dims(pp), xx)
 
 
 @_bs("mkpp")
 def mkpp_(breaks, coefs, d=1.0):
     br = _arr(breaks).reshape(-1).astype(np.float64)
-    dim = _m._int_arg(d, "dimension")
+    dims = [_m._int_arg(float(k), "dimension") for k in _arr(d).reshape(-1).tolist()] or [1]
+    dim = _m._prod(dims)
     C = _mat(coefs)
     pieces = br.size - 1
     if C.size % (pieces * dim):
         raise _err("The number of coefficients does not match the number of pieces and the dimension.")
     order = C.size // (pieces * dim)
     C = C.reshape((pieces * dim, order)) if C.shape != (pieces * dim, order) else C
-    return _pp(br, C, pieces, order, dim)
+    return _pp(br, C, pieces, order, dims if len(dims) > 1 else dim)
 
 
 @_bi("unmkpp")
 def unmkpp_(nargout, pp):
     br, C, dim = _pp_parts(pp)
-    out = [_box(np.array(br.reshape((-1, 1)))), _unmat(C), float(br.size - 1), float(C.shape[1]), float(dim)]
+    out = [_box(np.array(br.reshape((-1, 1)))), _unmat(C), float(br.size - 1), float(C.shape[1]), pp.a[0].get("dim", 1.0)]
     return out[0] if nargout <= 1 else out[:nargout]
 
 

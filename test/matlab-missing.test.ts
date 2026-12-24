@@ -158,7 +158,7 @@ test("fillmissing: EndValues, MaxGap, SamplePoints, dimensions, classes, complex
     "z = fillmissing([1+1i NaN 3+5i], 'linear'); fprintf('cplx|%.17g|%.17g\\n', real(z(2)), imag(z(2)));",
     P("loc", "fillmissing([1 2 3 4], 'linear', 'MissingLocations', [false true true false])"),
     "try, fillmissing([1 NaN], 'bogus'), catch e, fprintf('bad|%s\\n', e.message), end",
-    "try, fillmissing([1 NaN], 'makima'), catch e, fprintf('makima|%s\\n', e.message), end",
+    P("makima", "fillmissing([0 1 NaN 9 16 25], 'makima')"),
     "try, fillmissing([1 NaN], 'constant'), catch e, fprintf('noconst|%s\\n', e.message), end",
     "try, fillmissing([1 NaN], 'movmean'), catch e, fprintf('nowin|%s\\n', e.message), end",
     "try, fillmissing([1 NaN 3], 'constant', [1 2]), catch e, fprintf('constsize|%s\\n', e.message), end",
@@ -196,7 +196,8 @@ test("fillmissing: EndValues, MaxGap, SamplePoints, dimensions, classes, complex
   assert.deepEqual(field(got, "cplx"), ["2", "3"]);
   same(got, "loc", [1, 2, 3, 4], 1e-15);
   assert.match(field(got, "bad")[0], /the method must be/);
-  assert.match(field(got, "makima")[0], /'makima' method is not supported/);
+  // (modified Akima by hand: the slopes at 2 and 4 are 22.5/12 and 78.5/15.5, so at 3 it is 5 + (22.5/12 - 78.5/15.5)/4)
+  same(got, "makima", [0, 1, 5 + (22.5 / 12 - 78.5 / 15.5) / 4, 9, 16, 25], 1e-14);
   assert.match(field(got, "noconst")[0], /needs a value/);
   assert.match(field(got, "nowin")[0], /needs a window length/);
   assert.match(field(got, "constsize")[0], /one value for each vector/);
