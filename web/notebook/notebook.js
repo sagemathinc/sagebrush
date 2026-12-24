@@ -4176,7 +4176,11 @@ export function createNotebook(root, opts = {}) {
       // type and metadata: a change here only is kept
       if (cellType(rc) !== c.type) {
         if (b && b.type === cellType(rc)) dirty = true;
-        else setType(c, rc.type);
+        else {
+          setType(c, rc.type);
+          // (prose made code there, its text the same: code that a Run already waiting never had on the page)
+          if (opts.holdRemote?.()) fromElsewhere.add(c.version = Object.freeze({ text: c.version.text }));
+        }
       }
       // (the host mark goes with the outputs it marks, whichever side's are kept, not with the metadata's merge)
       const localMark = c.type === "code" && sbOf(c).hostOutputs === true;

@@ -60,6 +60,11 @@ const CODE = {
 };
 const file = join(home, "proj", "run.ipynb");
 writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
+// (another: its second cell is prose, whose text is code)
+const KINDS = { wait: `import os.path as p6, time as t6\nwhile not p6.exists("go-kinds"): t6.sleep(0.05)`, prose: `open("kinds.txt", "a").write("m")`, last: `print("the last")` };
+const kindsFile = join(home, "proj", "kinds.ipynb");
+const kinds = (type) => writeFileSync(kindsFile, JSON.stringify({ cells: Object.entries(KINDS).map(([id, source]) => id === "prose" && type === "markdown" ? { cell_type: type, id, metadata: {}, source } : { cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] }), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
+kinds("markdown");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -350,6 +355,28 @@ try {
   await show();
   await sleep(1000);
   ok("HN-close-early-open", readFileSync(file, "utf8") === whole && (await ev(`${nb}.querySelectorAll(".cell").length`)) >= Object.keys(CODE).length - 1, "…and opened again, it's all there");
+
+  // ---- Run all waiting behind a cell, and prose made a code cell in the file meanwhile, its text the same: not run
+  const kind = (k) => withText(KINDS[k]), kindOut = (k) => `(${kind(k)}?.querySelector('.out')?.innerText ?? "")`;
+  await press(row("kinds.ipynb"));
+  await until(`!!${nb} && !!${kind("last")}`, 20000);
+  ok("HN-kind-prose", await ev(`${kind("prose")}?.classList.contains("markdown")`), "(a cell of prose)", await ev(`${nb}.innerText`));
+  await press(`${kind("wait")}.querySelector('.runb')`);
+  await until(`${kind("wait")}.classList.contains("running")`, 40000);
+  await press(`${nb}.closest('.hnb, #artifacts').querySelector('[data-nb="runall"]')`);
+  await sleep(1000);
+  kinds("code");
+  const codeNow = `!!${kind("prose")} && !${kind("prose")}.classList.contains("markdown")`;
+  await until(`!!${reload} || (${codeNow})`, 15000);
+  if (await ev(`!!${reload}`)) await press(reload);
+  await until(codeNow, 15000);
+  writeFileSync(join(home, "proj", "go-kinds"), "");
+  ok("HN-kind-others", await seen(`${kindOut("last")}.trim() === "the last"`, 20000), "Run all runs the cells that were code", await ev(kindOut("last")));
+  await sleep(1500);
+  const wroteKinds = () => { try { return readFileSync(join(home, "proj", "kinds.txt"), "utf8"); } catch { return ""; } };
+  ok("HN-kind", wroteKinds() === "" && /changed in the file after you pressed Run/.test(await ev(`${kind("prose")}.innerText`)), "prose made code in the file while Run all waited isn't run, and that's said", [wroteKinds(), await ev(`${kind("prose")}?.innerText`)]);
+  await press(`${kind("prose")}.querySelector('.runb')`);
+  ok("HN-kind-again", await onHost(() => wroteKinds() === "m"), "…till Run is pressed on it as code", wroteKinds());
   ok("HN-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
