@@ -14,7 +14,7 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, method_call
+from .eval import PLAIN, LazyArg, NotSupported, RError, force_arg, method_call
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
@@ -159,17 +159,40 @@ def _model_frame(frame, rows, terms):
 
 # ---------------------------------------------------------------- lm()
 
+def _names_in(e, names):
+    """Whether the expression e reads one of names."""
+    if isinstance(e, Sym):
+        return e.name in names
+    return isinstance(e, Lang) and (_names_in(e.fn, names) or any(_names_in(a, names) for _, a in e.args))
+
+
+def _refuse_row_args(sess, given, data):
+    """subset =, weights = and offset = are refused: R looks them up in data first, so one that names a column mustn't
+    end as "object 'cyl' not found" (lm/test_11.R).  An error of the argument's own is R's,
+    which reads weights, offset and subset in this order."""
+    names = set(data.attrs["names"].data) if data is not None else ()
+    for name in ("weights", "offset", "subset"):
+        if name in given and not _names_in(given[name].expr, names):
+            force_arg(sess, given[name])
+    raise NotSupported("lm(%s =)" % next(iter(given)))
+
+
 def lm(sess, call, args):
     formula = data = None
+    rows = {}
     for name, v in args:
         if name == "formula":
             formula = v
         elif name == "data":
             data = v
+        elif isinstance(v, LazyArg):
+            rows[name] = v
         else:
             raise NotSupported("lm(%s =)" % name if name else "lm() with more arguments")
     from .formula import is_formula, terms_formula
     if not is_formula(formula):
+        if rows and formula is None:
+            _refuse_row_args(sess, rows, None)
         raise NotSupported("lm() of something other than a formula")
     if _has_dot(formula):
         raise NotSupported("lm() with '.' in the formula")
@@ -177,6 +200,10 @@ def lm(sess, call, args):
         raise NotSupported("lm(data =) other than a data frame")
     terms = terms_formula(formula, False, call)
     _check_lookup(sess, formula, terms, data)
+    if rows:
+        for _, e in terms.attrs["variables"].args:
+            _variable(sess, e, data)
+        _refuse_row_args(sess, rows, data)
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
     # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
     # QR's working copy and its reflections, and the fit's vectors)

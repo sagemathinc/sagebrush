@@ -2075,6 +2075,36 @@
    "reason": "lm() with a coefficient past the largest double beside others: refused (A3, design/rill.md)",
    "sha256": "f8545c0a76e1e6d312540f4d42808d6afe1347bfd6039102a0ee25e1608978b8"
   },
+  "rill-tests/lm/test_11.R#lm11-subset-column": {
+   "class": "not-implemented",
+   "reason": "lm() with subset =, weights = or offset = (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "ea8304ec881b4381c6a5ad9dfcf7cd36fe35a38798bf8c6c65065656090b1d07"
+  },
+  "rill-tests/lm/test_11.R#lm11-weights-column": {
+   "class": "not-implemented",
+   "reason": "lm() with subset =, weights = or offset = (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "f5e13e644dbd968a187f2abf0638369992a970e1cfa5e7a07751ddf1a6c72c5b"
+  },
+  "rill-tests/lm/test_11.R#lm11-offset-column": {
+   "class": "not-implemented",
+   "reason": "lm() with subset =, weights = or offset = (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "991f6e4b60419e2da50ea835a855bd726a0b361fa3f6f1b12ca5fdd455d2e9ba"
+  },
+  "rill-tests/lm/test_11.R#lm11-subset-position": {
+   "class": "not-implemented",
+   "reason": "lm() with subset =, weights = or offset = (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "ea8304ec881b4381c6a5ad9dfcf7cd36fe35a38798bf8c6c65065656090b1d07"
+  },
+  "rill-tests/lm/test_11.R#lm11-weights-in-function": {
+   "class": "not-implemented",
+   "reason": "lm() with subset =, weights = or offset = (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "f5e13e644dbd968a187f2abf0638369992a970e1cfa5e7a07751ddf1a6c72c5b"
+  },
+  "rill-tests/lm/test_11.R#lm11-subset-shadowed": {
+   "class": "not-implemented",
+   "reason": "lm() with subset =, weights = or offset = (A3: linear models; refused in words, not as a missing object)",
+   "sha256": "ea8304ec881b4381c6a5ad9dfcf7cd36fe35a38798bf8c6c65065656090b1d07"
+  },
   "rill-tests/stats/test_5.R#lm-zero-column": {
    "class": "lapack-rounding",
    "reason": "a residual that is 0 in exact arithmetic: 0 here, 2.22e-16 in R (design/rill.md section 14)",
