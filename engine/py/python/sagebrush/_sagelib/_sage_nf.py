@@ -283,7 +283,7 @@ class NumberField_absolute(_ParentMethods):
     def __getstate__(self):
         # Derived groups and residue fields can contain local classes
         # and functions. Recompute them on demand after unpickling.
-        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache")}
+        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache", "_unit_arith", "_units_found", "_class_log")}
 
     def __setstate__(self, state):
         self._latex = self._embedding_key = self._root_cache = None
@@ -1105,21 +1105,36 @@ class NumberField_absolute(_ParentMethods):
         the generator greater than one at the positive square root. For a
         cubic with one real place choose the unit in (0, 1) there. As in
         Sage, the generator is determined only up to sign and inversion.
+        Other fields get a basis whose index is proven to be 1: its
+        regulator, enclosed by interval arithmetic, is less than twice the
+        field's (lib/_sage_nf_classgroup.py, _general_units). It is reduced
+        in log space and may differ from Sage's by a change of basis of
+        determinant +-1. Fields with large regulators (thousands) may be
+        refused.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^5 - x - 1, 'a').units()  # sagebrush only
+            (a, a^2 + 1)
         """
         from _sage_nf_classgroup import _quartic_cyclotomic_unit
         U = self.unit_group(proof=proof, unconditional=unconditional)
         if not U.rank():
             return ()
         if self._n == 4 and U.rank() == 1:
-            return (_quartic_cyclotomic_unit(self),)
+            try:
+                return (_quartic_cyclotomic_unit(self),)
+            except NotImplementedError:
+                pass
         if self._n == 3 and U.rank() == 1:
             R = self.regulator(proof=proof, unconditional=unconditional)
             try:
                 return (self._cubic_unit(float(R)),)
-            except (ArithmeticError, ValueError) as e:
-                raise NotImplementedError("fundamental cubic unit recovery failed: %s" % e) from e
+            except (ArithmeticError, ValueError):
+                pass
         if self._n != 2:
-            raise NotImplementedError("explicit fundamental units outside quadratic and rank-one cubic fields are not available yet")
+            return self._general_units(proof, unconditional)
         # log(epsilon) = R. Allow two bits per nat and room for the
         # convergents and temporary integers before expanding the unit.
         import _capacity, _memguard
@@ -1150,6 +1165,20 @@ class NumberField_absolute(_ParentMethods):
         index = self._nfdata()["index"]
         sqrt_D = (2 * self._d * self.gen() + self._f[1]) / index
         return ((2 * p - t * q + q * sqrt_D) / 2,)
+
+    def _general_units(self, proof, unconditional):
+        # Proven of index 1 against the regulator of the same proof policy;
+        # cached per regulator string.
+        from _sage_nf_classgroup import _general_units
+        R = (self._bnf_checked(proof, "units", unconditional) if _proof_required(proof) else self._bnf_conditional())["regulator"]
+        cache = self.__dict__.setdefault("_units_found", {})
+        if R not in cache:
+            A, units = _general_units(self, R)
+            out = tuple(self._from_model(A.y(u)) for u in units)
+            if any(not u.is_integral() or abs(u.norm()) != 1 for u in out):
+                raise RuntimeError("a computed fundamental unit is not a unit")
+            cache[R] = out
+        return cache[R]
 
     def _cubic_unit(self, R):
         # In signature (1,1), a fundamental unit has absolute values
@@ -1377,8 +1406,24 @@ class NumberField_absolute(_ParentMethods):
             (6, 2, 2)
         """
         from _sage_nf_classgroup import ClassGroup
+        if self._cyclotomic_class_number_one():
+            return ClassGroup(self, 1, [])
         d = self._bnf_checked(proof, "class_group", unconditional)
-        return ClassGroup(self, d["h"], d["cyc"])
+        return ClassGroup(self, d["h"], d["cyc"], unconditional=bool(unconditional and _proof_required(proof)))
+
+    def _cyclotomic_class_number_one(self):
+        # Masley and Montgomery (J. reine angew. Math. 286/287 (1976); L. C.
+        # Washington, Introduction to Cyclotomic Fields, Theorem 11.1): the
+        # m-th cyclotomic field, m not 2 mod 4, has class number 1 exactly
+        # for these m. The theorem is unconditional; the ring of integers is
+        # Z[zeta] (Washington, Theorem 2.6), so no assumption remains.
+        m = getattr(self, "_cyclotomic_order", None)
+        if m is None or m < 1:
+            return False
+        if m % 4 == 2:
+            m //= 2
+        return m in (1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 24, 25, 27, 28,
+                     32, 33, 35, 36, 40, 44, 45, 48, 60, 84)
 
     def class_number(self, proof=None, *, unconditional=False):
         """The class number, with the class_group proof options (see lib/_erh.py).
@@ -1397,6 +1442,8 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^4 - 18*x - 1, 'a').class_number(proof=True)
             4
         """
+        if self._cyclotomic_class_number_one():
+            return 1
         return self._bnf_checked(proof, "class_number", unconditional)["h"]
 
     def regulator(self, proof=None, *, unconditional=False):
@@ -1896,18 +1943,6 @@ class NumberFieldElement(_RationalValue):
             return hash(_cyclotomic_coordinates(self))
         return hash(tuple(self._c))
 
-    def multiplicative_order(self):
-        """Order as a root of unity, or +Infinity."""
-        from _sage_modular import _lcm, _factor
-        n = getattr(self._K, "_cyclotomic_order", None)
-        w = _lcm(n, 2) if n else self._K.number_of_roots_of_unity()
-        if self ** w != 1:
-            return _sa().Infinity
-        for p, _ in _factor(w):
-            while w % p == 0 and self ** (w // p) == 1:
-                w //= p
-        return _sa().Integer(w)
-
     def __eq__(self, other):
         if type(other).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
@@ -2392,6 +2427,36 @@ class NumberFieldElement(_RationalValue):
             -2
         """
         return self._K.ideal(self).valuation(P)
+
+    def multiplicative_order(self):
+        """The order of a root of unity, and +Infinity for any other element
+        (0 included, as in Sage).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^6 - 3*x^3 + 3)
+            sage: (2 - a^3).multiplicative_order(), K(-1).multiplicative_order(), a.multiplicative_order()
+            (6, 2, +Infinity)
+        """
+        K = self._K
+        if self == 1:
+            return _sa().Integer(1)
+        if self == -1:
+            return _sa().Integer(2)
+        # A root of unity is integral of norm +-1 and its order divides the
+        # number of roots of unity w (the group they form is cyclic of order w).
+        if not self or not self.is_integral() or abs(self.norm()) != 1:
+            return _sa().infinity
+        from _sage_modular import _lcm, _factor
+        n = getattr(K, "_cyclotomic_order", None)
+        w = _lcm(n, 2) if n else int(K.number_of_roots_of_unity())
+        if self ** w != 1:
+            return _sa().infinity
+        for p, _ in _factor(w):
+            while w % p == 0 and self ** (w // p) == 1:
+                w //= p
+        return _sa().Integer(w)
 
     def is_integral(self):
         """Whether the element is an algebraic integer.
