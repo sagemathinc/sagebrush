@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -1147,7 +1147,7 @@ class Renderer {
     if (!num) this.target = { ...this.target, auto: n.cmd === "chapter" ? "chapter" : "section" };
     else if (this.appendix && n.cmd === (this.book ? "chapter" : "section")) this.target.auto = "appendix";
     if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
-    const title = n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? this.inline(n.kids, ctx) : this.listed(this.cites.toc, level, n, ctx);
+    const title = n.star && !/^(ams(art|proc|book)$|revtex4)/.test(this.cls) ? this.inline(n.kids, ctx) : this.listed(this.cites.toc, this.listLevel(n.cmd), n, ctx);
     this.labelName = noHt(title);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
     if (n.cmd === "part") flow.block('<h1 class="part" id="' + id + '">' + (!n.star ? '<div class="partnum">' + this.name(n, "part", "Part", " ") + num + "</div>" : "") + title + "</h1>");
@@ -1252,7 +1252,7 @@ class Renderer {
     const num = this.numPre(fl) + this.ctr[fl];
     const id = this.nid(fl);
     this.setTarget(num, id, fl);
-    const text = n.star ? this.inline(n.kids, ctx) : this.listed(this.cites[fl] ?? [], /^(ams|acmart|memoir|tufte)/.test(this.cls) ? 0 : 1, n, ctx);
+    const text = n.star ? this.inline(n.kids, ctx) : this.listed(this.cites[fl] ?? [], this.listLevel(), n, ctx);
     this.labelName = noHt(text);
     flow.block('<div class="caption" id="' + id + '"><span class="capnum">' + (fl === "table" ? this.name(n, "table", "Table", " ") : this.name(n, "figure", "Figure", " ")) + esc(num) + (docNames?.sep(this) ?? ":") + "</span> " + text + "</div>");
   }
@@ -1626,7 +1626,10 @@ class Renderer {
   }
   // (tocdepth as the class sets it, unless the document does: LaTeX's lists of figures and tables go by it too; llncs's
   //  is 0, no sections and no figures, and its parts are listed at any depth)
-  tocDepth() { const d = this.tocdepth ?? (/^(amsproc|amsbook|memoir)$/.test(this.cls) ? 1 : this.book || /^(amsart|acmart|mnras)$/.test(this.cls) ? 2 : 3); return this.cls === "llncs" && d < 0 ? 0 : d; }
+  tocDepth() { const d = this.tocdepth ?? tocDepthOf(this.cls); return this.cls === "llncs" && d < 0 ? 0 : d; }
+  // (the least tocdepth a heading is listed at, or, for no heading, a caption: in the AMS classes and acmart a \paragraph
+  //  with the \subsubsections; memoir's captions and mnras's sections at any)
+  listLevel(h) { const c = this.cls, a = /^(ams|acmart)/.test(c), l = SEC_LEVEL[h]; return l === undefined ? (c === "memoir" ? -1 : a || /^tufte/.test(c) ? 0 : 1) : c === "mnras" && l === 1 ? -1 : a ? Math.min(l, 3) : l; }
   // (such lists' citations go here, those at most `depth` deep: with the title's, before the keys cited after)
   citeHere(list, depth = this.tocDepth()) { const q = this.cites.seq; q.set("\n" + q.size, [list, depth]); }
   // (the keys in the order LaTeX's last run writes them, and where \nocite{*} comes among them, as BibTeX adds the .bib's
@@ -2053,7 +2056,7 @@ const CMDS = {
   // (an entry of the document's own in a contents list: its citations are the list's)
   addcontentsline(nodes, i) {
     const [f, j0] = this.arg(nodes, i), [l, j1] = this.arg(nodes, j0), [a, j] = this.arg(nodes, j1), m = new Map(), c = this.cites;
-    this.citing([m], () => this.citedIn(a)); if (m.size) ({ toc: c.toc, lof: c.figure, lot: c.table })[this.str(f).trim()]?.push([SEC_LEVEL[this.str(l).trim()] ?? 1, m]);
+    this.citing([m], () => this.citedIn(a)); if (m.size) ({ toc: c.toc, lof: c.figure, lot: c.table })[this.str(f).trim()]?.push([this.listLevel(this.str(l).trim()), m]);
     return j;
   },
   listoffigures(nodes, i) { this.citeHere(this.cites.figure); return i; },

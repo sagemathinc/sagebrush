@@ -54,6 +54,8 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (tocdepth where it differs: llncs lists no sections and no figures; the AMS classes', acmart's and mnras's are lower)
+export const tocDepthOf = (cls) => (cls === "llncs" ? 0 : /^(amsproc|amsbook)$/.test(cls) ? 1 : /^(amsart|acmart|mnras)$/.test(cls) ? 2 : depthOf(cls));
 // (the classes with chapters: amsbook's secnumdepth is 3 all the same)
 export const hasChapters = (cls) => depthOf(cls) < 3 || cls === "amsbook";
 // (the classes whose parts are numbered 1, 2; the others' I, II)
@@ -1136,7 +1138,7 @@ export class Machine extends CoreMachine {
       if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
       //  rest (article) 3, llncs's tocdepth 0; so an \addtocounter on them starts from the class's value)
-      { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, cls === "llncs" && c === "tocdepth" ? 0 : d, true); } }
+      { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, c === "tocdepth" ? tocDepthOf(cls) : d, true); } this.setS("sb:tocd", tocDepthOf(cls), true); }
       this.pushArg(cls);
       coreClass.call(this, t);
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
