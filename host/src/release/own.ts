@@ -3,13 +3,14 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isAccountFolder } from "../agents/accounts.ts";
 import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, layout, linkVersion } from "./upgrade.ts";
 
 // (a file being written when its host was killed: state-file.ts, admin.ts, upgrade.ts, service.ts)
 const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
-const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|pool-[A-Za-z0-9_-]+\.json)$/;
+const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
 /** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
  *  and its signed manifest. */
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
@@ -30,6 +31,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => /^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p),
+  accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
   logs: files("host.log"),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
