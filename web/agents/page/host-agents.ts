@@ -18,7 +18,7 @@ import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hos
 import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
-import { hooks } from "./hooks";
+import { hooks, saysWaits } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
@@ -671,7 +671,7 @@ function panel(id: string) {
     acts.replaceChildren(
       el("button", { type: "button", className: "primary", textContent: `New chat on ${r.name}`, onclick: () => { d.close(); void create(id); } }),
       ...(l.link.client ? [] : [el("button", { type: "button", textContent: "Reconnect now", onclick: () => { void openLink(r, l.link).then(ask); draw(); } })]),
-      ...hooks.hostPanel.map((b) => el("button", { type: "button", textContent: `${b.label}${b.waits?.(id) ? ` ${b.waits(id)} ${b.waits(id) === 1 ? "waits" : "wait"} for you` : ""}`, onclick: () => { d.close(); b.run(id); } })),
+      ...hooks.hostPanel.map((b) => el("button", { type: "button", name: b.label, value: id, textContent: saysWaits(b, id), onclick: () => { d.close(); b.run(id); } })),
       el("button", { type: "button", textContent: "Forget this host", onclick: () => void forget(l, d) }),
       el("button", { type: "button", textContent: "Close", onclick: () => d.close() }),
     );

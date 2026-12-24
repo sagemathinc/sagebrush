@@ -32,6 +32,8 @@ export type Host = {
 export const ended = (i: Item) => i.state.startsWith("ended");
 /** Paused itself (with the computer's wake-ups all are, which is said once): it wakes no one until it's resumed. */
 export const resting = (h: Host, i: Item) => i.state.startsWith("paused") && (!h.paused || i.state !== "paused");
+/** Whether it wakes no one now: paused by itself, or with all of its computer's. */
+export const asleep = (h: Host, i: Item) => h.paused || i.state.startsWith("paused");
 /** A watched file that isn't there (yet): the watch works, and waits for it. */
 export const awaits = (i: Item) => i.source === "watch" && /^the file isn't there/.test(i.checked?.error ?? "");
 

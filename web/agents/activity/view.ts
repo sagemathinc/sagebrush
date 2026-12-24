@@ -14,7 +14,7 @@ import type { Activity, Budget, Host, Item, Proposal } from "./data";
 import { ended } from "./data";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
-import { awaits, resting } from "./data";
+import { asleep, awaits, resting } from "./data";
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
 export type ViewOptions = {
@@ -36,7 +36,7 @@ const FILTER_OVER = 12;
 /** When a run comes, in this browser's time, on the clock that schedules are written in. */
 const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** Whether a schedule's words are of another time zone than this browser's. */
-const elsewhere = (words: string) => { const z = /\(([\w+\-/]+)\)$/.exec(words)?.[1]; return !!z && z !== Intl.DateTimeFormat().resolvedOptions().timeZone; };
+const elsewhere = (words: string) => { const z = /\(([\w+\-/:]+)\)$/.exec(words)?.[1]; return !!z && z !== Intl.DateTimeFormat().resolvedOptions().timeZone; };
 
 export function mountActivity(o: ViewOptions): View {
   const { activity } = o;
@@ -49,6 +49,8 @@ export function mountActivity(o: ViewOptions): View {
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
   const busy = new Set<string>();
+  /** what was pressed whose answer never came: it may have been done */
+  const unsure = new Set<string>();
   let said = "";
 
   const button = (label: string, key: string, run: (e: MouseEvent) => unknown, cls = "btn", props: Props = {}) => { const b = el("button", cls, { type: "button", "data-key": key, disabled: busy.has(key), ...props }, label); b.onclick = (e) => { e.stopPropagation(); void run(e); }; return b; };
@@ -56,9 +58,10 @@ export function mountActivity(o: ViewOptions): View {
   /** One thing asked of a computer: its button waits, what came of it is said, and its lists are asked for again. */
   async function ask<T>(host: string, key: string, method: string, params: unknown, done: (r: T) => string) {
     if (busy.has(key)) return;
-    busy.add(key); said = ""; draw();
+    busy.add(key); unsure.delete(key); said = ""; draw();
     let r: Answer<T>;
     try { r = await activity.call<T>(host, method, params); } finally { busy.delete(key); }
+    if ("no" in r && r.unsure) unsure.add(key);
     // (forgotten meanwhile: nothing more of it is said)
     said = !activity.get(host) ? "" : "ok" in r ? done(r.ok) : r.no;
     draw();
@@ -167,7 +170,7 @@ export function mountActivity(o: ViewOptions): View {
     for (const i of live(h)) per.set(i.conversation, [...(per.get(i.conversation) ?? []), i]);
     const wakes = (l: Item[]) => l.reduce((n, i) => n + i.wakes24h, 0);
     const rows = [...per].map(([conversation, l]) => ({ conversation, l, n: wakes(l) })).sort((a, b) => b.n - a.n || b.l.length - a.l.length).map(({ conversation, l, n }) => {
-      const bad = l.filter(failing).length, no = l.filter((i) => resting(h, i)).length, can = l.length - no, title = titleOf(h.id, conversation);
+      const bad = l.filter(failing).length, no = l.filter((i) => asleep(h, i)).length, can = l.length - no, title = titleOf(h.id, conversation);
       const b = button("", `chat ${h.id}/${conversation}`, () => { go({ host: h.id, conversation }); }, "act-row");
       b.append(el("span", "act-t", {}, title), el("span", "act-when", {}, bad > 0 && el("span", "bad", {}, `${bad} failing`), bad > 0 && " · ", [no ? `${no} paused` : "", l.length === 1 ? cut(l[0].what, 50) : can ? `${can} can wake it` : "", n ? `${plural(n, "wake")} in 24 hours` : ""].filter(Boolean).join(" · ")));
       return b;
@@ -218,7 +221,7 @@ export function mountActivity(o: ViewOptions): View {
   function takenBack(hosts: Host[]) {
     const h = reading && hosts.find((x) => reading!.key.startsWith(`${x.id}/`)), p = h && h.proposals.find((x) => key(h, x) === reading!.key);
     if (p) title = p.spec.title;
-    else if (h?.has && !busy.has(`yes ${reading!.key}`) && !busy.has(`no ${reading!.key}`)) said = `“${title}” doesn't wait any more: its agent took it back, or you answered it elsewhere. Nothing was approved here.`;
+    else if (h?.has && !busy.has(`yes ${reading!.key}`) && !busy.has(`no ${reading!.key}`)) said = `“${title}” doesn't wait any more${unsure.has(`yes ${reading!.key}`) ? `. No answer came when you pressed Approve, so it may be approved: ${h.name}'s list says what runs now.` : unsure.has(`no ${reading!.key}`) ? ". Nothing was approved here." : ": its agent took it back, or you answered it elsewhere. Nothing was approved here."}`;
   }
   const win = makeWindow({
     label: "Activity",

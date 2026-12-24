@@ -74,7 +74,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (window.lag: so many ms for each message from a computer to come in, in their order)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); (window.socks ??= []).push(this); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -141,6 +141,7 @@ try {
   ok("A-other", await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)}`) && await ev(`document.querySelector("#activity-strip").hidden && document.querySelector("#chat-activity").hidden`), "another chat says nothing of it");
   await ev(`document.querySelector('#threads [data-thread="${nightly.id}"]').click()`);
   ok("A-strip", await has("#activity-strip", /wants “<b>Night<\/b> report” to run by itself/) && await ev(`!document.querySelector("#activity-strip b") && !document.querySelector("#chat-activity").hidden`), "its own chat says so over the message box, as text", await text("#activity-strip"));
+  ok("A-not-yet", await ev(`/: 0, 1 waits for you$/.test(document.querySelector("#chat-activity").title)`), "what isn't approved can't wake it yet", await ev(`document.querySelector("#chat-activity").title`));
   await shot("strip");
 
   // ---- read whole, then approved, by the person only
@@ -266,6 +267,27 @@ try {
   ok("A-narrow", await ev(`(() => { const e = document.querySelector("dialog.win"); return e.scrollWidth <= e.clientWidth && document.querySelector("dialog.win .win-said").scrollWidth <= e.clientWidth; })()`), "a long name wraps on a phone", await ev(`[document.querySelector("dialog.win").scrollWidth, document.querySelector("dialog.win").clientWidth]`));
   await wide();
   await verb(c1, "sensor.end", { id: often });
+
+  // ---- approved, and the answer to that never comes; a time zone given as an offset; what counts as able to wake
+  {
+    const lost = await propose(docs, { kind: "script", title: "Lost answer", purpose: "", language: "sh", script: "echo 1", schedule: { kind: "daily", times: ["09:00"], timezone: "+05:30" } });
+    await press(`read ${ID}/${lost}`);
+    ok("A-offset", await has(D + "[data-runs]", /\(\+05:30\); next, in your time: /), "a zone given as an offset: its runs are said to be in the person's time", await text(D + "[data-runs]"));
+    await ev(`(window.lag = 1e6, true)`);
+    await press("yes");
+    for (let i = 0; i < 100 && (await verb(c1, "sensor.pending")).proposals.length; i++) await sleep(50);
+    await ev(`(window.lag = 0, window.socks.forEach((w) => w.url.includes(":${H.transport.loopbackPort}/") && w.close()), window.dispatchEvent(new Event("online")), true)`);
+    ok("A-lost", await said(/“Lost answer” doesn't wait any more\. No answer came when you pressed Approve, so it may be approved/, 20000) && !/Nothing was approved/.test(await text(D)), "the answer to Approve lost: it's said that it may be approved", await text(D + ".win-said"));
+    await press(`chat ${ID}/${docs.id}`);
+    ok("A-offset-row", await has(D + ".win-body", /\(\+05:30\)[^]*your time/), "and in the list", await body());
+    await press("all");
+    await verb(c1, "sensor.pause", { paused: true });
+    const chatLine = `${D}[data-key="chat ${ID}/${docs.id}"] .act-when`;
+    ok("A-all-paused", await has(chatLine, /2 paused/) && !/can wake/.test(await text(chatLine)) && await seen(`document.querySelector("#chat-activity span").textContent === "0" && /: 0, 1 paused/.test(document.querySelector("#chat-activity").title)`), "all of them paused: none can wake an agent", [await text(chatLine), await ev(`[document.querySelector("#chat-activity").title, document.querySelector("#activity-btn").title]`)]);
+    await verb(c1, "sensor.pause", { paused: false });
+    ok("A-all-back", await has(chatLine, /2 can wake it/) && await seen(`document.querySelector("#chat-activity span").textContent === "1"`), "and on again: both", await text(chatLine));
+    await verb(c1, "sensor.end", { id: lost });
+  }
 
   // ---- what runs now
   writeFileSync(process.env.STUB_HOLD, "a long one");

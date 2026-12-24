@@ -5,7 +5,7 @@
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { tokensOf } from "../../code/tokens";
-import { ended, inChat, openActivity, resting, type Host } from "../activity/data";
+import { asleep, ended, inChat, openActivity, type Host } from "../activity/data";
 import { blockLang } from "../code-color";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
@@ -57,14 +57,14 @@ function here() {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !resting(h, i)).length, 0);
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
   side.hidden = !hosts.length;
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;
   if (wait && badge.textContent !== String(wait)) badge.textContent = String(wait);
   set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
-  const l = here(), items = l?.items.filter((i) => !i.state.startsWith("waiting")) ?? [], rest = items.filter((i) => resting(l!.host, i)).length, asks = l?.proposals ?? [], n = items.length - rest + asks.filter((p) => !p.replaces).length;
+  const l = here(), items = l?.items.filter((i) => !i.state.startsWith("waiting")) ?? [], rest = items.filter((i) => asleep(l!.host, i)).length, asks = l?.proposals ?? [], n = items.length - rest;
   mine.hidden = !items.length && !asks.length;
   const num = $("span", mine);
   if (num.textContent !== String(n)) num.textContent = String(n);

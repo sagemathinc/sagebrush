@@ -7,7 +7,7 @@ import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
-import { hooks } from "./hooks";
+import { hooks, type HostButton, saysWaits } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { renderSidebar } from "./sidebar";
 import { hostAgents } from "./state";
@@ -24,8 +24,13 @@ function changed() {
   view?.changed();
   const was = counts;
   counts = new Map(memory.all().map((h) => [h.id, waiting(h)]));
-  if (counts.size !== was.size || [...counts].some(([id, n]) => was.get(id) !== n)) renderSidebar();
+  if (counts.size !== was.size || [...counts].some(([id, n]) => was.get(id) !== n)) {
+    renderSidebar();
+    // (a computer's page that is open: its button says it too)
+    for (const b of document.querySelectorAll<HTMLButtonElement>("dialog.host-page-dlg button[name]")) if (b.name === entry.label) b.textContent = saysWaits(entry, b.value);
+  }
 }
+const entry: HostButton = { label: "Memory…", run: (id) => void openMemoryWindow({ host: id }), waits: (id) => counts.get(id) ?? 0 };
 /** The computers' notes, from now on. */
 function begin() {
   if (begun) return;
@@ -53,7 +58,7 @@ export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
 
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
-  hooks.hostPanel.push({ label: "Memory…", run: (id) => void openMemoryWindow({ host: id }), waits: (id) => counts.get(id) ?? 0 });
+  hooks.hostPanel.push(entry);
   // (a moment after the chats, which come first)
   hooks.start.push(() => { setTimeout(begin, 2000); });
   hooks.entryNode.push((node, thread, e) => {

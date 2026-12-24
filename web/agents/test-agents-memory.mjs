@@ -153,6 +153,10 @@ try {
   await shot("memory-count"); await wide();
   await openPanel();
   ok("M-count-page", await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].some((b) => b.textContent === "Memory… 2 wait for you")`), "and on its page's button", await text("dialog.host-page-dlg"));
+  const more = await write(helper, { kind: "decision", description: "One more", body: "" }), onPage = (n) => seen(`[...document.querySelectorAll("dialog.host-page-dlg button")].some((b) => b.textContent === "Memory… ${n} wait for you") && ${waits}?.textContent === "${n}"`);
+  ok("M-count-live", await onPage(3), "one more while the page is open: both say so", await text("dialog.host-page-dlg"));
+  H.memory.change(more, { archived: true }, { by: "person" });
+  ok("M-count-live-less", await onPage(2), "and one fewer", await text("dialog.host-page-dlg"));
   await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent.startsWith("Memory…")).click()`);
   ok("M-open", await has(D + ".win-body", /Waiting for you[^]*Never push on Fridays[^]*Kept[^]*Use tabs/, 10000) && !/far disk/.test(await body()), "a computer's page opens its memory, what waits first", await body());
   ok("M-inert", (await body()).includes("<b>Builds</b> take nine minutes") && !(await ev(`!!window.pwned || !!document.querySelector("dialog.win .mem-t b, dialog.win img")`)), "an agent's markup is text");
@@ -381,21 +385,30 @@ try {
     await go2("back"); await openMem();
   }
 
-  // ---- a computer that was away, the window closed: only its new notes are asked for, all of them once it opens
+  // ---- a computer that was away, the window closed: only what changed since is asked for, all of them once it opens
   {
     await shut();
+    const two = [await write(helper, { kind: "decision", description: "Waits, one", body: "" }), await write(helper, { kind: "decision", description: "Waits, two", body: "" })]; await sleep(400);
     const n0 = Number(await ev(`${waits}?.textContent ?? "0"`)), asked = [], spare = H.memory.all().find((n) => n.kind === "fact" && !n.archived && !n.superseded_by);
     // (its links closed, and what's written before they're back)
-    before["memory.list"] = (raw) => { asked.push(raw.after ?? ""); };
+    before["memory.list"] = (raw) => { asked.push(raw.since ?? 0); };
     await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`);
     await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
     await write(helper, { kind: "decision", description: "Said while away", body: "Yes." });
-    edit(spare.id, { body: "Changed while away." });
+    edit(spare.id, { body: "Changed while away." }); for (const id of two) H.memory.change(id, { confirm: true }, { by: "person" });
     await ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
-    ok("M-away-count", await seen(`${waits}?.textContent === "${n0 + 1}"`, 20000) && asked.length === 1 && asked[0] !== "", "a note written while the computer was away is counted once it's back, by asking only for the new ones", [n0, asked, await ev(`${waits}?.textContent`)]);
+    ok("M-away-count", await seen(`${waits}?.textContent === "${n0 - 1}"`, 20000) && asked.length === 1 && asked[0] > 0, "one written and two confirmed while the computer was away: counted once it's back, by asking only for what changed", [n0, asked, await ev(`${waits}?.textContent`)]);
     await openMem(); await show(spare.id);
-    ok("M-away-all", await has(D + ".mem-more", /Changed while away\./) && asked.at(-1) === "", "the window opened: every note as it is now", [asked, await body()]);
-    delete before["memory.list"];
+    ok("M-away-all", await has(D + ".mem-more", /Changed while away\./) && asked.at(-1) === 0, "the window opened: every note as it is now", [asked, await body()]);
+    // (an older computer, which doesn't take a time: asked for all of them)
+    await shut(); const three = await write(helper, { kind: "decision", description: "Waits, three", body: "" }); await sleep(400);
+    const n1 = Number(await ev(`${waits}?.textContent ?? "0"`)), all1 = []; before["memory.list"] = (raw) => { all1.push(raw.since ?? 0); return raw.since === undefined ? undefined : { error: { code: -32602, message: "there's no field since" } }; };
+    await ev(`(() => { for (const w of window.socks) if (w.url.includes(":${H.transport.loopbackPort}/")) w.close(); return true; })()`);
+    await seen(`/not connected/.test(document.querySelector('#threads [title^="lab box:"]').title)`, 3000);
+    H.memory.change(three, { confirm: true }, { by: "person" });
+    await ev(`(document.querySelector('#threads [data-thread="${helper.id}"]').click(), window.dispatchEvent(new Event("online")), true)`);
+    ok("M-away-old", await seen(`(${waits}?.textContent ?? "0") === "${n1 - 1}"`, 20000) && all1.length >= 2 && all1.at(-1) === 0, "an older computer: all its notes are asked for", [n1, all1, await ev(`${waits}?.textContent`)]);
+    delete before["memory.list"]; await openMem();
   }
 
   // ---- a computer that stops
