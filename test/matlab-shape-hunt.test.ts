@@ -64,3 +64,30 @@ test("ipermute, shiftdim, height and width; an error names the function called",
     "A = reshape(1:24, 2, 3, 4); [B, m] = shiftdim(rand(1,1,3,2,4)); try, int2str({1}); catch e, named = e.message; end",
   ]);
 });
+
+test("size's and permute's dimensions: vectors of real numbers; an error keeps a program's own words", () => {
+  check([
+    "isequal(size(size(ones(2,3), zeros(0,1))), [1 0]) && isequal(size(size(ones(2,3), zeros(1,0))), [1 0]) && isequal(size(ones(2,3), [2;1]), [3 2])",
+    "strcmp(own, \"Cannot run 'the operation' twice\") && contains(named, \"'cumsum'\") && contains(again, \"'cumsum'\")",
+  ], [
+    "size(ones(2,3), zeros(0,2))", "size(ones(2,3), [1 2+1i])", "size(ones(2,3), 2i)", "size(ones(2,3), '1')", "size(ones(2,3), '12')", "size(ones(2,3), [1 2;3 4])",
+    "cat('1', 1, 2)", "permute(ones(2,3), [1 3;2 4])", "permute(ones(2,3), [1 2+1i])", "permute(ones(2,3), {1,2})",
+  ], [
+    "try, error(\"Cannot run 'the operation' twice\"); catch e, own = e.message; end",
+    "try, cumsum({1}); catch e, named = e.message; end; try, rethrow(e); catch e, again = e.message; end",
+  ]);
+});
+
+test("height, width and the string functions of maps, sparse matrices and strings however made", () => {
+  check([
+    "height(M) == 2 && width(M) == 1 && height(containers.Map()) == 0 && isequal([height(S) width(S)], [1000000 100000]) && ~isStringScalar(S)",
+    "issparse(convertCharsToStrings(speye(3))) && issparse(convertStringsToChars(speye(3)))",
+    "isStringScalar(s) && ischar(convertStringsToChars(s)) && isStringScalar(j) && isStringScalar(g) && isStringScalar(d) && isStringScalar([\"a\" strings(1,0)])",
+    "iscell(convertCharsToStrings({C})) && isequal(convertCharsToStrings({'a', ''}), [\"a\" \"\"])",
+    "contains(split, 'missing string')",
+  ], ["matches(C, \"abcd\")", "contains(C, 'a')"], [
+    "M = containers.Map({'a','b'}, [1 2]); S = sparse(1000000, 100000); C = reshape('abcd', 1, 2, 2);",
+    "s = \"abc\"; s([]) = []; j = [strings(0,1); \"x\"]; g = strings(0); g(1) = \"y\"; d = [\"p\" \"q\"]; d(1) = [];",
+    "try, strsplit(\"a\", string(missing)); catch e, split = e.message; end",
+  ]);
+});

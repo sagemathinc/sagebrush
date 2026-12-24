@@ -86,6 +86,9 @@ UNDEF = Undef("")
 
 
 class MatlabError(Exception):
+    # (raised by _farr where the function is not known: Builtin.call puts its name in)
+    unnamed = False
+
     def __init__(self, message, identifier=""):
         Exception.__init__(self, message)
         self.message = message
@@ -513,7 +516,7 @@ def _value_refusal(v):
                 % class_(v))
 
 
-def _farr(v, name="the operation"):
+def _farr(v, name=None):
     """v as a float64 or complex128 ndarray, for arithmetic."""
     t = type(v)
     if t is float:
@@ -537,7 +540,9 @@ def _farr(v, name="the operation"):
         return _farr(_sp.full(v), name)
     if isinstance(v, ValueObj):
         raise _value_refusal(v)
-    raise _optype(name, v)
+    e = _optype(name or "the operation", v)
+    e.unnamed = name is None
+    raise e
 
 
 def _optype(name, *vals):
@@ -2684,9 +2689,10 @@ class Builtin:
         try:
             return self.f(nargout, *args)
         except MatlabError as e:
-            if "'the operation'" in e.message:
+            if e.unnamed:
                 e.message = e.message.replace("'the operation'", "'%s'" % self.name)
                 e.args = (e.message,)
+                e.unnamed = False
             raise
 
     def __repr__(self):
@@ -4755,6 +4761,7 @@ def _del_ivec(a, n, pos):
 
 def _delete(cur, args):
     """cur(args) = []"""
+    whole = cur
     if type(cur) is Str:
         cur = StrArr([cur.s], (1, 1))
     dims = _dims(cur)
@@ -4768,7 +4775,7 @@ def _delete(cur, args):
             idx, _, _ = _del_ivec(a, total, -1)
             if idx.size == 0:
                 # (nothing deleted: A keeps its size)
-                return cur
+                return whole
             mask = np.ones(total, dtype=bool)
             mask[idx] = False
             keep = np.nonzero(mask)[0]
@@ -5069,7 +5076,7 @@ def _cat_containers(parts, dim, kind):
     if kind is Struct:
         return Struct(flat, shape, list(parts[0].fields))
     if kind is StrArr:
-        return StrArr(flat, shape)
+        return _strarr(flat, shape)
     return Cell(flat, shape)
 
 
@@ -6405,10 +6412,20 @@ def logspace_(a, b, n=50.0):
 
 def _dim_of(v, name):
     """a dimension: a positive whole number"""
+    if type(v) is Char or type(v) is complex:
+        raise _err("%s: a dimension must be a positive integer." % name)
     k = _int_arg(v)
     if k < 1:
         raise _err("%s: a dimension must be a positive integer." % name)
     return k
+
+
+def _dim_list(v, name):
+    """dimensions in a vector, or in a 0-by-0, 0-by-1 or 1-by-0 empty array: positive whole numbers"""
+    a, d = _arr(v), _dims(v)
+    if type(v) is Char or a.dtype.kind == "c" or len(d) > 2 or 1 not in d and d != (0, 0):
+        raise _err("%s: the dimensions must be a vector of positive integers." % name)
+    return [_dim_of(float(k), name) for k in a.reshape(-1).tolist()]
 
 
 @_bi("size")
@@ -6417,7 +6434,7 @@ def size_(nargout, x, *dims):
     d = [len(x.d), 1] if type(x) is MapObj else list(_dims(x))
     if dims:
         if len(dims) == 1 and _numel(dims[0]) != 1 and _isnumlike(dims[0]):
-            ks = [_dim_of(float(k), "size") for k in _arr(dims[0]).reshape(-1)]
+            ks = _dim_list(dims[0], "size")
         else:
             ks = [_dim_of(k, "size") for k in dims]
         vals = [float(d[k - 1]) if k <= len(d) else 1.0 for k in ks]
@@ -9034,7 +9051,9 @@ _DATE_CLASSES = ("datetime", "duration", "calendarDuration")
 def permute_(x, order):
     if _is_container(x):
         return _moved(x, lambda k: permute_(k, order))
-    o = [_dim_of(v, "permute") - 1 for v in _farr(order).reshape(-1).tolist()]
+    if not _isnumlike(order):
+        raise _err("permute: the order must be a vector of numbers, not %s." % class_(order))
+    o = [k - 1 for k in _dim_list(order, "permute")]
     nd = len(o)
     if sorted(o) != list(range(nd)) or nd < len(_dims(x)):
         raise _err("permute: the order must have each of the numbers 1 to n once, with n at least the number of dimensions.")
@@ -10335,6 +10354,8 @@ _TRIM = _WS[:-1]  # (the null character is not white space; deblank's page names
 
 def _one_row(v, name):
     """a character vector's or a string's text; a character matrix, which the function's page doesn't take, is refused"""
+    if type(v) is Char and len(_dims(v)) > 2:
+        raise _err("%s: the text must be a character vector, not an array of more than two dimensions." % name)
     if type(v) is Char and _dims(v)[0] > 1:
         raise _err("%s: a character array with several rows is not supported; use a cell array of its rows, cellstr(c)." % name)
     return _text(v)
@@ -10642,6 +10663,8 @@ def strsplit_(nargout, s, *args):
     delims = None
     collapse = True
     rest = list(args)
+    if rest and _istext(rest[0]) and _text(rest[0]) is None:
+        raise _err("strsplit: the text to split at must not be a missing string.")
     if rest and not (_istext(rest[0]) and _text(rest[0]).lower() in ("collapsedelimiters", "delimitertype")):
         d = rest.pop(0)
         delims = [_one_row(e, "strsplit") for e in d.a] if type(d) is Cell else _strings_of(d) if type(d) is StrArr else [_one_row(d, "strsplit")]

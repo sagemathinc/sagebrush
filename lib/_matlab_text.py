@@ -47,7 +47,7 @@ def base2dec_(s, base):
 
 @_bs("isStringScalar")
 def isstringscalar_(x):
-    return type(x) is Str
+    return type(x) is Str or type(x) is StrArr and len(x.a) == 1
 
 
 def _converted(nargout, args, one):
@@ -64,8 +64,8 @@ def convertstringstochars_(nargout, *args):
         raise _err("Not enough input arguments.", "MATLAB:minrhs")
 
     def one(a):
-        if type(a) is Str:
-            return Char(a.s or "")
+        if isstringscalar_(a):
+            return Char(_m._text(a) or "")
         return Cell([Char(t or "") for t in a.a], a.shape) if type(a) is StrArr else _m.cp(a)
     return _converted(nargout, args, one)
 
@@ -80,7 +80,7 @@ def convertcharstostrings_(nargout, *args):
     def one(a):
         if type(a) is Char:
             return Str("".join(chr(int(c)) for c in a.a.reshape(-1).tolist()))
-        if type(a) is Cell and all(type(e) is Char and _m._dims(e)[0] <= 1 for e in a.a):
+        if type(a) is Cell and all(type(e) is Char and len(_m._dims(e)) == 2 and _m._dims(e)[0] <= 1 for e in a.a):
             return _m._strarr([e.text() for e in a.a], a.shape)
         return _m.cp(a)
     return _converted(nargout, args, one)

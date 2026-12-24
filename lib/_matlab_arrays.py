@@ -158,12 +158,12 @@ def setxor_(nargout, a, b, *opts):
 
 @_bs("height")
 def height_(x):
-    return float(_dims(x)[0])
+    return _m.size_(1, x, 1.0)
 
 
 @_bs("width")
 def width_(x):
-    return float(_dims(x)[1])
+    return _m.size_(1, x, 2.0)
 
 
 _m._lazy_loaded("_matlab_arrays")
