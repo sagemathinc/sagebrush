@@ -204,6 +204,18 @@ try {
 
   // ---- one of their messages
   await seen(`!!document.querySelector("#log .user .remember-msg")`);
+  // (whether its buttons show, and lie over its words, each other, or the answer's Copy)
+  const places = () => ev(`(() => { const u = document.querySelector("#log .user"), b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom; return { n: b.length, shown: b.every((x) => getComputedStyle(x).opacity > 0.7), over: b.some((x) => over(x, u.querySelector(".bubble")) || over(x, document.querySelector("#log .turn > .copy-msg"))) || over(b[0], b[1]) }; })()`);
+  const point = async (q) => { const p = await at(q); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] }); };
+  await point("#log .user .bubble"); await sleep(100);
+  const beside = await places(); await point("#log .user .remember-msg");
+  ok("M-place", beside.n === 2 && beside.shown && !beside.over && (await places()).shown, "the pointer on a short message: Remember and Copy cover none of its words, and stay as it goes to them", beside);
+  await shot("remember-place");
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }); await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+  const touch = await places();
+  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && touch.shown && !touch.over, "on a phone, where they always show, neither", touch);
+  await shot("remember-phone", 390, 780, true);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await wide(); await sleep(200);
   await mouse("#log .user .remember-msg");
   ok("M-remember", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "echo hello"`), "Remember on a message: its words are ready to keep", await body());
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("line new"))}); e.focus(); e.select(); })()`); await send("Input.insertText", { text: "Say hello first" });

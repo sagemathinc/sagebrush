@@ -269,6 +269,12 @@
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
   .turn .inline-steer { margin: 12px 0; }
   .user .bubble { background: #ece9e0; border-radius: 14px; padding: 8px 14px; max-width: 85%; }
+  /* (its Copy and Remember in a line of their own under it: over it they hid a short message's words. The line is the
+     message's own space, so the pointer on its way there doesn't leave it; and where they always show, they stay clear
+     of the answer's Copy) */
+  .user:has(> .copy-msg) { padding-bottom: 24px; margin-bottom: 0; }
+  .user > .copy-msg { top: auto; bottom: 0; }
+  @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed #c9c5b8; }
   .user.queued .bubble { opacity: .75; }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
