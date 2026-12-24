@@ -58,6 +58,9 @@ export function mountMemory(o: ViewOptions): View {
   /** What a pin does, by what the computer puts in its agents' instructions (host/src/memory/store.ts, standingPart). */
   const pinned = (n: Note) => (n.kind === "brief" ? "Pinned: it's first in this list. Agents are given a brief once you approve it." : n.kind === "handoff" ? "Pinned: it's first in this list." : n.kind === "profile" && n.provenance !== "confirmed" ? "Pinned: it's first in this list. Agents have it once you confirm it." : "Pinned: it's in the instructions of the agents it's for, while there's room.");
 
+  /** What a note has its computer look up, in words. */
+  const looksUp = (c: NonNullable<Note["checks"]>[number]) => `${c.kind === "gh-pr" ? `pull request ${c.repo}#${c.number} on GitHub` : c.kind === "gh-run" ? `run ${c.id} of ${c.repo} on GitHub` : `whether there's a file ${c.path}`}${c.expect ? `, expecting ${Object.entries(c.expect).map(([k, v]) => `${k}: ${v}`).join(", ")}` : ""}`;
+
   // ---- a note
   function words(key: string, d: Draft): HTMLElement[] {
     const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), text = el("textarea", "", { value: d.body, rows: 7, "data-key": `text ${key}`, "data-scroll": `text ${key}` });
@@ -109,7 +112,7 @@ export function mountMemory(o: ViewOptions): View {
         button("Cancel", `cancel ${key}`, () => { drafts.delete(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
       return el("div", "mem-open", {}, head, box);
     }
-    const before = n.replaces ? h.notes.get(n.replaces) : undefined, hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" "))].filter((x) => x.hidden).length;
+    const before = n.replaces ? h.notes.get(n.replaces) : undefined, checks = (n.checks ?? []).map(looksUp), hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" ")), ...written(checks.join(" "))].filter((x) => x.hidden).length;
     const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
     const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return done; }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
     const now = current(h, n);
@@ -118,6 +121,7 @@ export function mountMemory(o: ViewOptions): View {
       wait === "confirm" ? el("p", "", {}, ...(before && !before.superseded_by ? ["An agent wants this to replace “", cut(before.description, 100), "”. That one holds until you confirm this."] : ["An agent says you said this. Confirm it, and agents there follow it as your word."]).flatMap((x) => whole([["", x]]))) : wait === "approve" ? el("p", "", {}, n.approved ? "Its words changed since you approved it: agents aren't given it until you approve it as it is now." : "Agents aren't given this brief until you approve it as it is.") : "",
       hidden ? el("p", "", {}, "Characters in it that don't show are written out here, like U+202E.") : "",
       n.body ? el("div", "mem-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" }, ...whole([["", n.body]])) : "",
+      ...(checks.length ? [el("p", "", {}, `${h.name} looks this up, and gives agents what it finds with the note:`), el("ul", "mem-checks", {}, ...checks.map((x) => el("li", "", {}, ...whole([["", x]]))))] : []),
       el("div", "mem-facts", {}, ...whole([["", facts]])),
       el("div", "mem-acts", {},
         wait === "confirm" && change("Confirm", { confirm: true }, "Confirmed: agents there follow it as your word.", "btn primary", true),
