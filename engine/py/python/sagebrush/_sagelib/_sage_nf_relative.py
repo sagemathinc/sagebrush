@@ -181,7 +181,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
             raise TypeError("not a rational number")
         return self._p[0]._rational_()
 
-    def _integer_(self):
+    def _integer_(self, Z=None):
         return _sa().ZZ(self._rational_())
 
     def __pow__(self, n, mod=None):
