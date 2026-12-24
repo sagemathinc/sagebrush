@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-// What must hold for svd, eigh and lstsq, whatever the digits: orthogonal vectors and the matrix back. On master
+// What must hold for svd and eigh, whatever the digits: orthogonal vectors and the matrix back. On master
 // svd(ones((40, 40))) had |U'U - 1| = 1.05 and eigh(ones((58, 58))) 0.89: rotations and reflections made of numbers
 // below 2^-1022, which have lost digits.
 const run = (src: string, want: string) => {
@@ -73,6 +73,11 @@ for n in (5, 40, 58, 70, 100):
             eigh((n, r, what), b)
 a = np.outer(np.arange(1, 49), np.arange(1, 49)) % 3
 eigh("residues", (a + a.T).astype(float))
+arrow = np.zeros((41, 41))
+arrow[0, 1:] = arrow[1:, 0] = np.append(np.ones(39), 1e-7) * 1e-295
+eigh("arrow", arrow)
+if not np.abs(np.linalg.eigvalsh(arrow)[[0, -1]] / 1e-295 - 39 ** .5 * np.array([-1, 1])).max() < 1e-13:
+    bad.append("eigvalsh arrow")
 # (rows of very different size, too many for Jacobi's iteration: over 40, or over 200 if definite)
 for n in (30, 44, 90, 220):
     for corner in (50.0, 0.5):
@@ -87,26 +92,6 @@ for n in (30, 44, 90, 220):
                 bad.append(("eigvalsh", n, corner, scale))
 print(bad)
 `, "[]\n");
-});
-
-// A complex matrix is solved as a real one of twice the size, whose zero singular values come out as up to
-// sqrt(max(m, n)) eps: above SciPy's cutoff eps, with solutions of size 1e14.
-test("scipy.linalg.lstsq finds the rank of a complex matrix", () => {
-  run(HEAD + `
-def c(*shape):
-    return rng.normal(size=shape) + 1j * rng.normal(size=shape)
-for m, n in ((4, 4), (20, 20), (40, 40), (60, 60), (60, 20), (20, 60)):
-    for r in (0, 1, 2, min(m, n)):
-        a, x0 = c(m, r) @ c(r, n), c(n)
-        x, _, rank, s = sl.lstsq(a, a @ x0)
-        if rank != r or not np.abs(a @ x - a @ x0).max() < 1e-11 or not np.linalg.norm(x) <= np.linalg.norm(x0) * (1 + 1e-9):
-            bad.append((m, n, r, rank, np.abs(x).max()))
-x, _, rank, s = sl.lstsq(np.tile([1., 2, 3, 4], (4, 1)) * (1 + 1j), np.arange(4))
-print(bad, rank, np.abs(x - np.array([1, 2, 3, 4]) * (.025 - .025j)).max() < 1e-15)
-# (a cutoff that is given is kept as it is)
-a = np.diag([1, 1e-15]) * (1 + 0j)
-print(sl.lstsq(a, [1, 0])[2], sl.lstsq(a, [1, 0], cond=1e-16)[2], sl.lstsq(a.real, [1, 0])[2])
-`, "[] 1 True\n2 2 2\n");
 });
 
 // (a column that starts with a NaN was taken for a zero column: svd([[nan, 1], [nan, 1]]) had the values 1.41 and 0)
@@ -125,5 +110,11 @@ for m, n in ((1, 1), (2, 2), (3, 3), (5, 5), (40, 40), (9, 3), (3, 9)):
         for f in (np.linalg.svd, np.linalg.svdvals, np.linalg.pinv, np.linalg.matrix_rank, lambda a: np.linalg.norm(a, 2)):
             seen.add(raises(f, a))
 print(seen)
-`, "{'SVD did not converge'}\n");
+# (hermitian=True: NumPy's come from eigh, [nan] for [[nan]], and a NaN above the diagonal is not read)
+for a in (np.array([[np.nan]]), np.full((2, 1, 1), np.nan)):
+    print(np.linalg.svd(a, hermitian=True)[1].tolist(), np.linalg.svd(a, compute_uv=False, hermitian=True).tolist(),
+          np.linalg.pinv(a, hermitian=True).tolist(), np.linalg.matrix_rank(a, hermitian=True).tolist())
+a = np.zeros((3, 3)); a[0, 2] = np.nan
+print(np.linalg.svd(a, hermitian=True)[1], np.linalg.matrix_rank(a, hermitian=True))
+`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n[0. 0. 0.] 0\n");
 });

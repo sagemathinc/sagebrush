@@ -2910,7 +2910,7 @@ newBuiltinModule("_nplinalg", (m) => {
     if (norm && norm !== scale) lascl(d, scale, norm);
     return tuple([out(u, [n, n]), out(d, [n]), out(v, [n, n])]);
   });
-  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any) => {
+  fn("svd", (a: NDArray, fullMatrices: any, computeUV: any, hermitian?: any) => {
     // (mat's copies, U and V as rows and as columns, the transpose work,
     // WebAssembly's buffers, the completed bases and the outputs; and a tall matrix's QR)
     const [r0, c0] = dims(a);
@@ -2927,8 +2927,9 @@ newBuiltinModule("_nplinalg", (m) => {
         ? tuple([out(eye(r), [r, r]), s0, out(eye(c), [c, c])])
         : tuple([out(new Float64Array(0), [r, 0]), s0, out(new Float64Array(0), [0, c])]);
     }
-    // (LAPACK's refuses every matrix with a NaN; a column that begins with one passed for a zero column here)
-    if (A.some(Number.isNaN)) linalgError("SVD did not converge");
+    // (LAPACK's refuses every matrix with a NaN; a column that begins with one passed for a zero column here.  NumPy
+    // takes hermitian=True to the eigenvalues instead: [nan] for [[nan]], and a NaN above the diagonal isn't read)
+    if (!hermitian && A.some(Number.isNaN)) linalgError("SVD did not converge");
     const [U, S, V] = svd(A, r, c);
     const k = Math.min(r, c);
     const s = out(S.subarray(0, k), [k]);

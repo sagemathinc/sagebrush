@@ -639,10 +639,6 @@ def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=Tr
     single = _single_pair(a1, b1)
     # (the default cutoff is the machine epsilon of the precision SciPy solves in)
     rcond = cond if cond is not None else np.finfo(np.float32 if single else np.float64).eps
-    if cond is None and not single and a1.dtype.kind == "c":
-        # (solved as a real matrix of twice the size, whose singular values are right to a few eps: with SciPy's cutoff
-        # a zero one could count, and x had entries of 1e14; design/scipy-deviations.md)
-        rcond *= max(4.0, max(m, n) ** 0.5)
     x, res, rank, s = np.linalg.lstsq(_work(a1), _work(b1), rcond=rcond)
     if m > n:
         shape = () if b1.ndim == 1 else (b1.shape[1],)

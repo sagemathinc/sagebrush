@@ -64,9 +64,3 @@ What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `
 Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same check (`design/matlab.md`).
 
 Ruling: December 23, 2026 (project ruling, #23445), under the general rule of December 21, 2026.
-
-## `linalg.lstsq` with a complex matrix: the default cutoff
-
-SciPy counts a singular value towards the rank when it is above `cond` times the largest one, and its default `cond` is the machine epsilon, $\varepsilon = 2^{-52}$. The computed singular values themselves are only right to a small multiple of $\varepsilon$, so zero ones are sometimes counted. The solution then has entries near $10^{14}$. SciPy 1.18.1 does this too: for a complex $200 \times 200$ matrix of rank 1 its second singular value was $32\,\varepsilon$ times the first, and it reports a rank above 1.
-
-Sagebrush solves the complex problem as a real one of twice the size, where the rounding is two to three times SciPy's for small matrices. Its default for a complex matrix in double precision is therefore $\varepsilon \max(4, \sqrt{\max(m, n)})$. On matrices of rank 1, 2 and 3, from $5 \times 5$ to $200 \times 200$, the largest rounding seen was $5.2\,\varepsilon$ at $100 \times 100$, where the cutoff is $10\,\varepsilon$. A `cond` that is given is used as it is. Real matrices and single precision keep SciPy's default.
