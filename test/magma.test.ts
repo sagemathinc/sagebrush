@@ -2871,7 +2871,7 @@ test("finite fields in nested collections: the walk is checked (nodes and depth)
   ], r.stdout + r.stderr);
 });
 
-test("top-level GF's cold Conway search is bounded by a cap at least ceil(1.1 C_max), C_max measured over every field GF admits (daybreak2's ruling)", () => {
+test("top-level GF's cold Conway search is bounded by a cap at least ceil(1.1 C_max), C_max measured over every field GF admits (a review's ruling)", () => {
   const { mkdtempSync, writeFileSync, readFileSync } = require("node:fs");
   const { join } = require("node:path");
   const { tmpdir } = require("node:os");
