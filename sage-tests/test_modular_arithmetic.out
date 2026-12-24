@@ -163,7 +163,7 @@ algebraic exponent !! TypeError
 constant to integer !! TypeError
 negative real expression to integer !! TypeError
 half as an expression to integer !! TypeError
-integral expressions to integer -> (6, 2, 2)
+integral expressions to integer -> (6, 2)
 polynomial power modulo another ring !! TypeError
 polynomial inverse modulo another variable !! TypeError
 number-field polynomial inverse power modulo a real !! TypeError

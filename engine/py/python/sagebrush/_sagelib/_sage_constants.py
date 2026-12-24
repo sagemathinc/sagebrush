@@ -128,12 +128,16 @@ def _read_rational(x, reader):
         return None
 
 
-def _from_double(x):
+def _from_double(x, strict=False):
     """The integer a constant x that no proof decides is by a double, or
     None: x with each undecided floor, ceil and sgn taken from the double of
     its argument; an integer by its form, at any size; a constant with a float
-    in it, next to an integer.  Nothing else is one without a proof."""
+    in it, next to an integer.  Nothing else is one without a proof.  strict
+    (Integer(x), where int(x) has to answer) refuses what rounding can have
+    changed: a floor so close to a jump, and a constant with a float."""
     inexact, n, reader = _has_float(x._s), None, _DoubleReader()
+    if strict and inexact:
+        return None
     if not inexact and any(t in x._s for t in ("floor", "ceil", "sgn", "sign", "heaviside")):
         n = _exact_integer(x, reader)
         if n is not None and not reader.near_jump:
@@ -151,9 +155,9 @@ def _from_double(x):
         return None
     if near:
         # (a rounding error can decide one of them: int(float(x)), as before)
-        return int(v)
+        return None if strict else int(v)
     if whole:
-        return round(v)
+        return None if strict and abs(v) >= 2.0 ** 53 else round(v)
     # (a double keeps no record of its rounding error: imag_part(e^(7 + 7*pi*I))
     # is 9.4e-13.  One just above an integer is that integer, as int() had it)
     n = int(v)
@@ -1523,7 +1527,7 @@ def _with_error(e, memo):
     elif tag == "mul":
         r = parts[0]
         for p in parts[1:]:
-            r = _times(r, p)
+            r = _times_with_error(r, p)
     else:
         def value(zs):
             return complex(_build(e, tag, [_expr(z.real if z.imag == 0 else z) for z in zs]))
@@ -1549,7 +1553,7 @@ def _with_error(e, memo):
 _BASIC = frozenset(("log", "exp", "sqrt", "abs", "max", "min", "conjugate", "real_part", "imag_part", "arg", "arctan2"))
 
 
-def _times(x, y):
+def _times_with_error(x, y):
     (p, a, b), (q, c, d) = x, y
     pr, pi, qr, qi = abs(p.real), abs(p.imag), abs(q.real), abs(q.imag)
     u = 4 * _UNIT

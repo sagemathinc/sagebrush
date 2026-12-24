@@ -6,13 +6,18 @@ them.
 
 `Integer(x)` of an exact constant returns n only when x - n is proved to be
 zero; the numerical value only proposes n. An unproved integer is a
-TypeError, with two exceptions that use a double, as `int(float(x))` did:
-a `floor`, `ceil` or `sgn` of a constant that has no enclosure here
-(`Integer(floor(Ei(SR(2)))^2)` is 16), and a constant that contains a float.
-When the rounding error of such a double could change its floor, ceiling or
-sign, the input is converted as a whole, by the same `int(float(x))`.
-`ZZ(x)`, and a symbolic exponent or modulus of `power_mod`, `inverse_mod` and
-`%`, never use a double: `ZZ(SR(2.0))` is a TypeError, and 2 in Sage.
+TypeError, with one exception that uses a double: a `floor`, `ceil` or `sgn`
+of a constant that has no enclosure here (`Integer(floor(Ei(SR(2)))^2)` is 16),
+when a bound of the double's rounding error shows that the error cannot change
+it. `int(x)` always answers, as before: where nothing is decided, from
+`float(x)`.
+
+A constant that contains a float is refused by `Integer` and `ZZ`:
+`Integer(SR(2.0))` is a TypeError, and 2 in Sage. The float may be a rounded
+value whose error is not known. `Zmod`, `GF`, `Mod` and the powers of residues
+take one that is whole, as before: `Zmod(SR(5.0))` is the ring modulo 5, and
+`Zmod(SR(5.5))` a TypeError. `ZZ(x)`, and a symbolic exponent or modulus of
+`power_mod`, `inverse_mod` and `%`, never use a double.
 
 | input | Sage 10.10 | Sagebrush | proof |
 |---|---|---|---|
@@ -107,21 +112,16 @@ from them is a double too, with its error:
 
 | input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `Integer(floor(imag_part(I*(3-exp(SR(-90))))))` | 2 | 3 |
-| `Integer(ceil(real_part(5+I+10^-40*pi)))` | 6 | 5 |
-| `Integer(real_part(3+exp(SR(-90))))`, `Integer(imag_part(I*(3-exp(SR(-90)))))` | TypeError | 3 |
-| `Integer(real_part(tanh(SR(60))))` | TypeError | 1 |
+| `Integer(floor(imag_part(I*(3-exp(SR(-90))))))` | 2 | TypeError |
+| `Integer(ceil(real_part(5+I+10^-40*pi)))` | 6 | TypeError |
 | `floor(imag_part(log(SR(-1)))/pi)` | 1 | `floor(3.14159265358979/pi)` |
 | `round(imag_part(log(I))/arg(I))`, `round(SR(2.5))` | 1, 2 | TypeError |
-| `Integer(floor(imag_part(tanh(log(SR(-5)))))^2)` (the part is 0) | 0 | 1 |
+| `Integer(floor(imag_part(tanh(log(SR(-5)))))^2)` (the part is 0) | 0 | TypeError; `int` of it is 1 |
 | `ZZ(floor(imag_part(tanh(log(SR(-5)))))^2)`, `ZZ(floor(imag_part(zeta(1/2+I))*10)^2)` | 0, 64 | TypeError |
 | `Integer(imag_part(exp(SR(30)+9*I*pi)))` (the part is 0, its double 0.0118) | 0 | TypeError |
 | `real_part(I^I)`, `Integer(imag_part(I^I))` | e^(-1/2*pi), 0 | NotImplementedError |
 
-The double keeps no record of its error, so `Integer` takes one that lies at
-most 2^-20 (or 2^-40 of its size, if that is more) above an integer:
-`Integer(imag_part(exp(SR(7)+7*I*pi)))` is 0, as in Sage, from 9.4e-13.
-`Integer(SR(2.5))` is a TypeError, as in Sage.
+The double keeps no record of its error, so `Integer` refuses all of these.
 
 The square of a zero double is the exact 0, in Sage too (`SR(0.0)^2`). So for
 v = `imag_part(sinh(log(-(SR(5)/3))))-1`, which is -1 with a double just above
@@ -131,8 +131,6 @@ it, `ceil(v)^2` is 0 (Sage 1), `ZZ(ceil(v)^2)` is 0, and
 `bool(real_part(gamma(1+I)) > 0)` is True (the value is 0.498...); Sage 10.10
 answers False to `>`, `<`, `>=` and `<=` of this part and any number, so its
 rows are in `test/sage-logforms.test.ts` and not in the fixture.
-`Integer(factorial(abs(floor(real_part(gamma(1+I))*10))))` is 24, a TypeError
-in Sage.
 
 ## Sums of logarithms, square roots in cyclotomic fields, beta and zeta
 
@@ -150,12 +148,11 @@ Sage refuses these inputs.
 `floor`, `ceil`, `round` and `int` of a constant such as `100*zeta(3)` are not
 decided by proof.  They come from its values with 384 and 768 bits, which must
 agree to 320.  Where only doubles exist (polylog, elliptic integrals, `Ei`,
-`lambert_w`, functions of a complex number) `int`, `math.floor` and
-`Integer(floor(...))` use the double, as they did before this file, so an
-integer closer than its error is not seen: `Integer(floor(4-polylog(3,SR(1)/2)/10^16))`
-is 4, and 3 in Sage.  `round` is then a ValueError, also where Sage has the
+`lambert_w`, functions of a complex number) `int` and `math.floor` use the
+double, as they did before this file, so an integer closer than its error is
+not seen: `int(floor(4-polylog(3,SR(1)/2)/10^16))` is 4, and 3 in Sage.
+`Integer(floor(...))` is a TypeError there.  `round` is then a ValueError, also where Sage has the
 value: `round(SR(10)^11*elliptic_kc(SR(999999)/SR(1000000)))` is 829405146362.
-`Integer(floor(imag_part(gamma(2+I))*10^8))` is 34306583, a TypeError in Sage.
 
 `floor` and `ceil` of a constant that is infinite, as `tan(pi/2)`, stay
 symbolic; Sage raises a ValueError.
@@ -163,3 +160,79 @@ symbolic; Sage raises a ValueError.
 
 `Zmod(mpmath.mpf(7))` and `Integers(mpmath.mpf(7))` are the ring modulo 7,
 where Sage has a TypeError; an mpf that is not an integer is a TypeError.
+
+`floor(2*erf(e)+2*erfc(e))` is 2 here, since erf(x) + erfc(x) = 1. Sage 10.10
+gives 2 in a new session, and 1 after the rest of this fixture.
+
+## Integers that Sage reads from a double and Integer refuses
+
+Each is a TypeError here, as it was before this file: the constant contains a
+float (the parts of complex constants are doubles), or its `floor`, `ceil` or
+`sgn` is closer to a jump than the bound of the rounding error.
+
+| input | Sage 10.10 |
+|---|---|
+| `Integer(real_part(3+I*pi))` | 3 |
+| `Integer(imag_part(3*I+pi))` | 3 |
+| `Integer(imag_part(log(SR(-2)))/pi)` | 1 |
+| `Integer(imag_part(log(SR(-5)*pi))/pi)` | 1 |
+| `Integer(2*imag_part(log(I/5))/pi)` | 1 |
+| `Integer(real_part(SR(-8)^(SR(1)/3)))` | 1 |
+| `Integer(real_part(sin(1+I))/(sin(SR(1))*cosh(SR(1))))` | 1 |
+| `Integer(real_part(log(3+4*I))/log(SR(5)))` | 1 |
+| `Integer(imag_part(log(SR(-5)))/pi)` | 1 |
+| `Integer(imag_part(log(SR(-1/7)*pi))/pi)` | 1 |
+| `Integer(2*imag_part(log(-I*sqrt(2)))/pi)` | -1 |
+| `Integer(real_part((1+I*pi)^2)+pi^2)` | 1 |
+| `Integer(imag_part(pi^(2*I))/sin(2*log(pi)))` | 1 |
+| `Integer(floor(real_part(3+exp(SR(-90)))))` | 3 |
+| `Integer(imag_part(log(SR(-1/7)))/pi)` | 1 |
+| `Integer(imag_part(log(I/5))/arg(I/5))` | 1 |
+| `Integer(real_part(I*log(SR(2))))` | 0 |
+| `Integer(real_part(conjugate(4+I*pi)))` | 4 |
+| `Integer(2*imag_part(log(I))/pi)` | 1 |
+| `Integer(real_part(exp(I*pi/3))*2)` | 1 |
+| `Integer(real_part(5+gamma(SR(1)/3))-gamma(SR(1)/3))` | 5 |
+| `Integer(real_part(log(SR(-1)))-log(-SR(-1)))` | 0 |
+| `Integer(real_part(1/(1+I*pi))*(1+pi^2))` | 1 |
+| `Integer(floor(imag_part(zeta(2+I))*100))` | -44 |
+| `Integer(floor(polylog(3,SR(1)/2)+3-polylog(3,SR(1)/2)*(1+exp(-SR(30)))))` | 2 |
+| `Integer(floor(dilog(SR(1)/3)*10^12))` | 366213229977 |
+| `Integer(floor(elliptic_ec(SR(1)/3)*10^12))` | 1430315257172 |
+| `Integer(imag_part(log(-1))/pi)` | 1 |
+| `Integer(floor(SR(10)^9*Ei(SR(2))))` | 4954234356 |
+| `Integer(floor(SR(10)^12*Ei(SR(1))))` | 1895117816355 |
+| `Integer(floor(SR(10)^14*lambert_w(SR(1))))` | 56714329040978 |
+| `Integer(floor(sum(zeta(SR(k)) for k in range(2,40))))` | 38 |
+| `Integer(floor((((Ei(SR(11)/2))*(gamma(SR(70)/10)))/(gamma(SR(42)/10)))-SR(542695051356968)/SR(10)^11))` | -1 |
+| `Integer(floor(((erfc(SR(2)/12))/(Ei(SR(115)/12)))-SR(4712246709284374154404)/SR(10)^25))` | -1 |
+| `Integer(floor((((zeta(SR(10)/2))*(log(SR(9)/4)))-(lambert_w(SR(226)/6)))-SR(-18121852870801253027169494699101634560273)/SR(10)^40+61))` | 60 |
+| `Integer(floor((((Ei(SR(2)/3))+(gamma(SR(15)/8)))/(zeta(SR(36)/6)))-SR(18889736676557)/SR(10)^13))` | -1 |
+| `Integer(floor((((sqrt(SR(485)/12))*(lambert_w(SR(76)/2)))-(polylog(2,SR(-2)/9)))-SR(17118255007491550)/SR(10)^15+32))` | 31 |
+| `Integer(floor((((gamma(SR(5)/2))+(elliptic_ec(SR(-7)/4)))+(polylog(2,SR(0)/6)))-SR(3449308848607497)/SR(10)^15+93))` | 93 |
+| `Integer(floor(SR(10)^14*(((elliptic_ec(SR(-3)/2))-(coth(SR(458)/12)))/(tanh(SR(40)/1)))))` | 105299498428258 |
+| `Integer(floor(SR(10)^14*(((exp(SR(13)/3))*(exp(SR(-19)/10)))-(lambert_w(SR(481)/12)))))` | 869847997763822 |
+| `Integer(floor((((sin(SR(33)/12))+(polylog(2,SR(3)/4)))-(psi(SR(51)/9)))-SR(-2836481862437607382650440)/SR(10)^25))` | -1 |
+| `Integer(floor((((zeta(SR(21)/10))/(lambert_w(SR(137)/4)))*(elliptic_kc(SR(-4)/10)))-SR(870302807112045915)/SR(10)^18+52))` | 52 |
+| `Integer(floor((((log(SR(79)/2))/(log(SR(8)/12)))/(elliptic_kc(SR(-10)/10)))-SR(-6915845963046)/SR(10)^12+78))` | 78 |
+| `Integer(floor((((psi(SR(36)/11))*(Ei(SR(24)/2)))/(arctan(SR(-9)/3)))-SR(-12277807736513125561365226073836097101007587271792749951366854937)/SR(10)^60))` | 0 |
+| `Integer(floor((lambert_w(SR(15)/2))-SR(1566230953782387)/SR(10)^15+81))` | 81 |
+| `Integer(floor(SR(10)^15*((erf(SR(8)/6))*(polylog(2,SR(2)/10)))))` | 198481452795708 |
+| `Integer(floor(((lambert_w(SR(62)/7))*(Ei(SR(47)/10)))-SR(5384837339785)/SR(10)^11+82))` | 82 |
+| `Integer(floor((((arctan(SR(-34)/9))*(polylog(2,SR(3)/10)))/(elliptic_ec(SR(-5)/3)))-SR(-2039575732006)/SR(10)^13))` | -1 |
+| `Integer(floor(SR(10)^13*(((log(SR(278)/9))+(lambert_w(SR(69)/7)))/(sin(SR(-2)/1)))))` | -56821730544012 |
+| `Integer(floor((((arctan(SR(-57)/7))+(elliptic_kc(SR(-13)/9)))*(zeta(SR(30)/5)))-SR(-2114642270770892162471442583418205404562)/SR(10)^40))` | -1 |
+| `Integer(floor(SR(10)^9*((Ei(SR(56)/4))/(tanh(SR(144)/9)))))` | 93192513633967 |
+| `Integer(sgn(real_part(gamma(1+I))*10))` | 1 |
+| `Integer(floor(imag_part(zeta(1/2+I))*10)^2)` | 64 |
+| `Integer(abs(floor(imag_part(zeta(1/2+I))*10)))` | 8 |
+| `Integer(sgn(imag_part(zeta(1/2+I))*10))` | -1 |
+| `Integer(2^abs(floor(imag_part(zeta(1/2+I))*10)))` | 256 |
+| `Integer(-floor(imag_part(zeta(1/2+I))*10))` | 8 |
+| `Integer(ceil(imag_part(zeta(1/2+I))*10)*floor(imag_part(zeta(1/2+I))*10)+1)` | 57 |
+| `Integer(floor(imag_part(zeta(1/2+I))*10)/2+floor(imag_part(zeta(1/2+I))*10)/2)` | -8 |
+| `Integer(sqrt(floor(imag_part(zeta(1/2+I))*10)^2))` | 8 |
+| `Integer(binomial(abs(floor(imag_part(zeta(1/2+I))*10)),2))` | 28 |
+| `Integer(factorial(abs(floor(imag_part(zeta(1/2+I))*10))))` | 40320 |
+| `len(range(abs(Integer(floor(imag_part(zeta(1/2+I))*10)))))` | 8 |
+| `Integer(2^floor(Ei(SR(2))+0.5))` | 32 |

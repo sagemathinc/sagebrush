@@ -39,6 +39,21 @@ def _Integer(n):
     return _sa().Integer(n)
 
 
+def _whole(n):
+    """Integer(n), and an expression with a float in it that is whole, which
+    Integer refuses: Zmod(SR(5.0)) reads it by int(), as pow() does."""
+    try:
+        return _Integer(n)
+    except TypeError:
+        if isinstance(n, _sa()._Expr):
+            from _sage_expr import _has_float
+            if _has_float(n._s) and not n.variables():
+                k = int(n)
+                if abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
+                    return _Integer(k)
+        raise
+
+
 def _factor_int(n):
     """[(p, e)] for n > 1."""
     if n == 1:
@@ -703,7 +718,7 @@ def _proved_order(order):
     try:
         if not _is_number(order):
             raise TypeError
-        q = int(_Integer(order))
+        q = int(_whole(order))
         if isinstance(order, _sa()._Expr) and q != order:
             # (the floor of a double, say)
             raise TypeError
@@ -726,7 +741,7 @@ def IntegerModRing(n=0, is_field=False, category=None):
             raise TypeError("unable to coerce %s to an integer" % type(n))
         if hasattr(n, "_mpf_") and int(n) != n:
             raise TypeError("unable to coerce %s to an integer" % type(n))
-        n = int(n if n is None or isinstance(n, str) else _Integer(n))
+        n = int(n if n is None or isinstance(n, str) else _whole(n))
     if n <= 0:
         raise NotImplementedError("Integers(0) (= ZZ) and negative moduli are not available here")
     key = ("Z", n)
@@ -1139,7 +1154,7 @@ class IntegerMod:
         # (a fractional exponent of any type is Integer's TypeError: int()
         # truncated it)
         if type(e) is not int:
-            e = int(_Integer(e))
+            e = int(_whole(e))
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -1660,7 +1675,7 @@ def Mod(a, n, parent=None):
         return (_RINGS.get(("Z", n)) or IntegerModRing(n))(a)
     if n < 0:
         n = -n
-    n = _Integer(n)
+    n = _whole(n)
     if n == 0:
         return a
     if parent is not None and not isinstance(parent, IntegerModRing_):

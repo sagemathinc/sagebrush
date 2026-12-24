@@ -226,7 +226,7 @@ refuse("algebraic exponent", lambda: power_mod(_sage_const_2 , sqrt(_sage_const_
 refuse("constant to integer", lambda: Integer(pi))
 refuse("negative real expression to integer", lambda: Integer(-exp(_sage_const_1 )))
 refuse("half as an expression to integer", lambda: Integer(SR(QQ(_sage_const_1 )/_sage_const_2 )))
-show("integral expressions to integer", lambda: (Integer(SR(_sage_const_6 )), Integer(sqrt(SR(_sage_const_4 ))), Integer(SR(_sage_const_2p0 ))), False)
+show("integral expressions to integer", lambda: (Integer(SR(_sage_const_6 )), Integer(sqrt(SR(_sage_const_4 )))), False)
 refuse("polynomial power modulo another ring", lambda: power_mod(k+c, _sage_const_5 , z**_sage_const_2 +_sage_const_1 ))
 refuse("polynomial inverse modulo another variable", lambda: P(_sage_const_3 ).inverse_mod(z**_sage_const_2 +_sage_const_1 ))
 refuse("number-field polynomial inverse power modulo a real", lambda: power_mod(y+_sage_const_1 , -_sage_const_1 , _sage_const_7p0 ))

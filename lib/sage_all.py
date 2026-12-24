@@ -2455,16 +2455,15 @@ def _int_value(x=0, base=0):
         return int(x.numerator)
     if isinstance(x, _Expr):
         # (the number the expression is, converted by its own rule: int()
-        # truncates its float, so Integer(pi) was 3)
+        # truncates its float, so Integer(pi) was 3.  A float in it is refused:
+        # it can be the floor of a rounded part, imag_part(tanh(log(SR(-5)))))
         from _sage_expr import _py_number
         v = _py_number(x._s)
-        if v is None or isinstance(v, float) and v % 1:
-            # (an exact constant: its integer when that is proved, or as int() has it)
+        if v is None:
             from _sage_constants import _exact_integer, _from_double
-            n = _exact_integer(x) if v is None else None
-            n = _from_double(x) if n is None else n
-            v = v if n is None else n
-        if v is None or isinstance(v, complex):
+            v = _exact_integer(x)
+            v = _from_double(x, strict=True) if v is None else v
+        if v is None or isinstance(v, (float, complex)):
             raise TypeError("unable to convert %s to an integer" % x)
         return _int_value(v)
     if hasattr(x, "_integer_"):

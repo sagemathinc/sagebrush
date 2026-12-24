@@ -170,6 +170,7 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["floor(erf(SR(10^30)))", 0],
     ["floor(5*tanh(SR(10^30)))", 4],
     ["ceil(erf(sqrt(2))+erfc(sqrt(2)))", 1],
+    ["floor(2*erf(e)+2*erfc(e))", 2],
     ["floor(erf(SR(10^2)))", 0],
     ["floor(erfc(-SR(10^20)))", 1],
     ["ceil(erfc(SR(2)/3)+erf(SR(2)/3)-1+(-7))", -7],
@@ -193,9 +194,9 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["Integer(gamma(SR(2)/3+1)/gamma(SR(2)/3)*3)", 2],
     ["Integer(gamma(SR(1)/10-2)/gamma(SR(1)/10)*171)", 100],
     ["Integer(gamma(pi+1)/gamma(pi)/pi)", 1],
-    ["Integer(imag_part(log(-I*pi))/arg(-I*pi))", 1],
+    ["Integer(imag_part(log(-I*pi))/arg(-I*pi))", "TypeError"],
     ["Integer(arg(exp(2*I)))", 2],
-    ["Integer(real_part(exp(I))^2+imag_part(exp(I))^2)", 1],
+    ["Integer(real_part(exp(I))^2+imag_part(exp(I))^2)", "TypeError"],
     ["floor(sqrt(3+2*sqrt(2))-sqrt(2))", 1],
     ["Integer(ceil(tanh(-SR(10^2))))", 0],
     ["Integer(floor(-2-exp(-SR(10^6))))", -3],
@@ -223,7 +224,7 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["ZZ(gamma(SR(3)/4-2)/gamma(SR(3)/4)*5)", 16],
     ["Integer(gamma(SR(1)/7)*gamma(1-SR(1)/7)*sin(pi*1/7)/pi)", 1],
     ["Integer(gamma(SR(1)/10+1)/gamma(SR(1)/10)*10)", 1],
-    ["Integer(imag_part(log(I*e))/arg(I*e))", 1],
+    ["Integer(imag_part(log(I*e))/arg(I*e))", "TypeError"],
     ["Integer(arg(sqrt(3)+I)*6/pi)", 1],
     ["Integer(exp(log(SR(-3))))", -3],
     ["ceil(sqrt(3+2*sqrt(2))-sqrt(2))", 1],
@@ -282,7 +283,7 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["Integer(gamma(SR(1)/10)*gamma(1-SR(1)/10)*sin(pi*1/10)/pi)", 1],
     ["floor(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2)))", 1],
     ["Integer(2*arg(-I*pi)/pi)", -1],
-    ["Integer(imag_part(log(-I*sqrt(2)))/arg(-I*sqrt(2)))", 1],
+    ["Integer(imag_part(log(-I*sqrt(2)))/arg(-I*sqrt(2)))", "TypeError"],
     ["Integer(arg(exp(I)))", 1],
     ["Integer(conjugate(sqrt(2)+I)*(sqrt(2)+I))", 3],
     ["ceil(exp(log(SR(-3))))", -3],
@@ -379,7 +380,7 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["Integer((arctan(SR(1)/2)+arctan(SR(1)/3))*4/pi)", 1],
     ["Integer(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2)", 1],
     ["Integer(arctan(tan(SR(1))))", 1],
-    ["Integer(floor(imag_part(gamma(2+I))*10^8))", 34306583],
+    ["Integer(floor(imag_part(gamma(2+I))*10^8))", "TypeError"],
     ["Integer(abs((-1)^(SR(1)/3)+(-1)^(-SR(1)/3)))", 1],
     ["Integer(floor((sqrt(3+2*sqrt(2))-sqrt(2))*(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi)))", 2],
     ["Integer(arctan(SR(1)/2)*4/pi+arctan(SR(1)/3)*4/pi+log(3+2*sqrt(2))/log(1+sqrt(2)))", 3],
@@ -453,18 +454,27 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["ZZ(floor(imag_part(tanh(log(SR(-5)))))^2)", "TypeError"],
     ["ZZ(floor(imag_part(coth(log(SR(-5))))))", "TypeError"],
     ["ZZ(SR(2.0))", "TypeError"],
+    ["Integer(SR(2.0))", "TypeError"],
+    ["Integer(floor(imag_part(tanh(log(SR(-5))))))", "TypeError"],
+    ["Zmod(SR(5.0)).order()", 5],
+    ["Mod(3,7)^SR(5.0)", 5],
+    ["Zmod(SR(5.5))", "TypeError"],
+    // (a product: its error bound is the product rule's)
+    ["Integer(floor(polylog(3,SR(1)/2)*1000))", 537],
+    ["Integer(floor(4-polylog(3,SR(1)/2)/10^16))", "TypeError"],
     ["power_mod(3, abs(floor((psi(pi+1)-psi(pi))*pi)), 11)", "TypeError"],
     ["inverse_mod(5, floor(lambert_w(7*exp(SR(7)))))", "TypeError"],
     ["Mod(3, 12) % floor(Ei(SR(2)))", "TypeError"],
     ["GF(floor(Ei(SR(2))), 'a')", "TypeError"],
-    // (0 and 15, with doubles that are off by 9.4e-13 and, after factorial, by a relative 1e-13)
-    ["Integer(imag_part(exp(SR(7) + 7*I*pi)))", 0],
-    ["Integer(factorial(floor(imag_part(exp(SR(7)/5 + 9*I*pi)) + 15)))", 1307674368000],
+    // (0 and 15!: the parts are doubles here, and a double keeps no record of its error)
+    ["Integer(imag_part(exp(SR(7) + 7*I*pi)))", "TypeError"],
+    ["Integer(factorial(floor(imag_part(exp(SR(7)/5 + 9*I*pi)) + 15)))", "TypeError"],
     ["Integer(SR(2.5))", "TypeError"],
     ["Integer(SR(2.9999999))", "TypeError"],
   ];
   // (the first two ran for minutes, the others are near misses and values without a proof;
-  // the parts in the third and fourth are the double 3.0)
+  // the parts in the third and fourth are the double 3.0, which is refused,
+  // and the seventh is a function of a complex number, with doubles only)
   const timed = ["Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi))", "Integer(ceil(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2))))",
     "Integer(real_part(3+exp(SR(-90))))", "Integer(imag_part(I*(3-exp(SR(-90)))))", "Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100)))",
     "Integer(cos(SR(10)^-9)^1000)", "Integer(floor(abs(gamma(1+I))^2*sinh(pi)/pi))",
@@ -506,7 +516,7 @@ print("slow" if max(times) > ${15 * scale} else "in time")
 import mpmath
 for f in [lambda: Zmod(mpmath.mpf(7)), lambda: Integers(mpmath.mpf(7)), lambda: Zmod(mpmath.mpf(7.5)), lambda: GF(mpmath.mpf(7))]: print(value(f))
 `], { encoding: "utf8", timeout: 120000 * scale });
-  assert.equal(output, ["[]", "2", "1", "3", "3", "TypeError", "TypeError", "1", "TypeError", "1", ...Array(3).fill("TypeError"), "counted", "in time",
+  assert.equal(output, ["[]", "2", "1", ...Array(6).fill("TypeError"), "1", ...Array(3).fill("TypeError"), "counted", "in time",
     "Ring of integers modulo 7", "Ring of integers modulo 7", "TypeError", "TypeError", ""].join("\n"));
 });
 
