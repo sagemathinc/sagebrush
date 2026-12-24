@@ -6405,9 +6405,12 @@ class Axes:
 
         def recolor(vlo, vhi):
             # (its pixels again, between other limits)
+            # (through a norm object, which keeps a float32 image's values in float32, as matplotlib's: 1 between 0.9 and
+            # 1.1 is at exactly 1/2 there, just below it in doubles)
+            from matplotlib.colors import Normalize
             q = Axes(self.figure, _Cell((0, 0, 1, 1))).imshow(
                 A, cmap=cmap, alpha=alpha, origin=origin, interpolation=interpolation,
-                **({"vmin": vlo, "vmax": vhi} if live is None else {"norm": live}))._prim
+                norm=Normalize(vlo, vhi) if live is None else live)._prim
             prim.href, prim._px = q.href, q._px
         art._recolor = recolor
         # (the extent as given, its integers exact (2**54 + 1), as matplotlib's get_extent; the default one as floats)
