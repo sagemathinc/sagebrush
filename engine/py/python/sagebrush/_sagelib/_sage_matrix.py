@@ -2488,7 +2488,9 @@ class Matrix:
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
         R = self._residue_lift(other, "*")
         if R is not None:
-            return R * other
+            if R._base is not _sa().SR:
+                return R * other
+            self = R  # (a matrix of polynomials: entry by entry)
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
         return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
 
@@ -2501,7 +2503,9 @@ class Matrix:
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
         R = self._residue_lift(other, "*", True)
         if R is not None:
-            return other * R
+            if R._base is not _sa().SR:
+                return other * R
+            self = R
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
         return Matrix(base, [[other * a for a in r] for r in self._rows], self.ncols())
 

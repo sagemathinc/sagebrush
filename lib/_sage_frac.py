@@ -220,6 +220,9 @@ def _no_map(o, R):
                 return False
             R = R.base_ring()
             R = R.ring() if type(R).__name__ == "_FractionField" else R
+            if R is _sa().SR:
+                # (X of QQ[X, Y] is a symbol there: X*(1/t) = X/t; SR[u] and characteristic p have no map to SR)
+                return P.characteristic() != 0 or P.base_ring() is R
             if not type(R).__name__.startswith(("PolynomialRing", "_TowerRing")):
                 return True
         k = P.base_ring()

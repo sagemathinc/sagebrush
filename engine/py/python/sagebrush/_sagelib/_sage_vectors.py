@@ -80,6 +80,8 @@ def _keep_digits(ring, x):
     if P is not None:
         zero = _base_zero(ring)
         if _inexact_parent(zero) is None and _sa().parent(zero) is not _sa().SR:
+            if (_sa().parent(zero).characteristic() if hasattr(_sa().parent(zero), "characteristic") else 0) != 0:
+                raise TypeError("no common parent for %s and %s" % (ring, P))
             raise NotImplementedError("a vector over %s with an entry of %s is not available in sagebrush yet" % (ring, P))
 
 
@@ -518,7 +520,7 @@ class FractionVector(_RingVector):
 
     # (beside a symbolic expression or matrix, and in vector_op a symbolic vector: over SR, as Sage)
     def _over_sr(self):
-        """This vector over SR; None in positive characteristic.
+        """This vector over SR; None in positive characteristic, and over fractions with symbolic coefficients.
 
         EXAMPLES::
 
@@ -527,6 +529,8 @@ class FractionVector(_RingVector):
             ((y + 1/x, 2), (y/x, y), (1/(x*y), 1/y), y/x + 1, (y/x + 1))
         """
         from _sage_ffmat import _characteristic
+        if _base_zero(self._ring).__class__.__name__ == "Expression":
+            return None  # (Frac(SR[t]) holds SR already, and its t is not the symbol t)
         return None if _characteristic(self._ring) else _symbolic_over(self)
 
     def _by_matrix(self, M, lines, length, left):

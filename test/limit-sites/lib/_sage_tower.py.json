@@ -1,4 +1,9 @@
 {
+ "lib/_sage_tower.py :: _TowerPolynomial.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self._ring, _poly._sa().parent(other))) #0": {
+  "class": "none",
+  "owner": "Sage polynomials",
+  "reason": "Sage's own TypeError for operands with no common parent"
+ },
  "lib/_sage_tower.py :: _TowerPolynomial._divide :: raise NotImplementedError(\"exact division over %r\" % self.base_ring()) #0": {
   "class": "coverage",
   "owner": "Sage polynomials",
