@@ -164,6 +164,11 @@
   "owner": "Sage kernel",
   "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
  },
+ "lib/_sage_expr.py :: _c_int :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "function()'s nargs is a C int, with Sage's own error; no resource"
+ },
  "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -313,6 +318,32 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _in_base :: raise NotImplementedError(\"%s is not in %r\" % (c, B)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
+ },
+ "lib/_sage_expr.py :: _in_ring :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "a ring without quo_rem: the quotient is found by long division"
+ },
+ "lib/_sage_expr.py :: _in_ring :: most = _sage_poly._MAX_DENSE_COEFFS #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
  },
  "lib/_sage_expr.py :: _inexact_parts :: \"\"\"(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare.\"\"\" #0": {
   "class": "none",
