@@ -89,6 +89,14 @@ H.sensors.propose(b, SPEC);
     writeFileSync(f, kept);
     await call("chat.send", { conversation: k.conversation, id: "k2", text: "second" }); await finished(k.conversation, 2);
     ok(!requests().at(-1).includes("You are a clone") && !existsSync(f), "a summary its agent has had isn't given again, though the host stopped before it noted that");
+    // (a command first: it goes alone, and the summary with the message after it)
+    const c = await call("clone.make", { from: b, handle: "command", summary: true });
+    await call("chat.send", { conversation: c.conversation, id: "c1", text: "/context" }); await finished(c.conversation, 1);
+    const first = requests().at(-1);
+    await call("chat.send", { conversation: c.conversation, id: "c2", text: "please go on" }); await finished(c.conversation, 2);
+    const next = requests().at(-1);
+    await call("chat.send", { conversation: c.conversation, id: "c3", text: "and on" }); await finished(c.conversation, 3);
+    ok(first === "/context" && next.includes("You are a clone") && next.includes("please go on") && !requests().at(-1).includes("You are a clone"), "a command as the first message goes as it is; the first ordinary one has the summary, once", [first, next.slice(0, 200)]);
     const key = "sk-or-v1-" + "cd34".repeat(12), t = await mk(`uses ${key} now`);
     await call("chat.send", { conversation: t, id: "t1", text: "hi" }); await finished(t, 1);
     const u = await call("clone.make", { from: t, summary: true });
@@ -240,12 +248,12 @@ H.stop();
     const chats = new Map(), agents = new Map(), told = [], removed = [], events = new Map();
     const w = { chats, agents, told, removed, events, failSet: false, hears: true };
     const add = (id, handle, tags) => { chats.set(id, { id, title: id, agent: "claude", model: "m" }); if (handle) agents.set(id, { handle, tags }); };
-    w.open = (d = dir) => openClones({
+    w.open = (d = dir, more = {}) => openClones({
       dir: d, now: () => t, macKey: new Uint8Array(32).fill(7), log: () => {},
       chats: w.host = { paused: null, exists: (c) => chats.has(c), list: () => [...chats.values()], notice() {}, openModelsOf: () => null, set() {}, get: (id) => (chats.has(id) ? { after: () => events.get(id) ?? [] } : null), create: (agent, title, key) => { const id = "n".repeat(14) + "abcdefghijklmnopqrstuvwxyz"[n % 26] + "abcdefghijklmnopqrstuvwxyz"[Math.floor(n++ / 26)]; w.onSet?.(id, "uncreated"); chats.set(id, { id, title, agent, key }); w.onSet?.(id, "created"); return { id }; }, remove: (id) => { removed.push(id); agents.delete(id); return chats.delete(id); } },
       messages: { handleOf: (c) => agents.get(c)?.handle, tagsOf: (c) => agents.get(c)?.tags ?? [], directory: () => [...agents].map(([conversation, e]) => ({ conversation, ...e })), reachable: () => [...agents.values()], handleFree: (h) => ![...agents.values()].some((e) => e.handle === h), setAgent: (c, p) => { w.onSet?.(c, "before"); if (w.failSet) return { ok: false, why: "the disk is full" }; agents.set(c, p); w.onSet?.(c, "after"); return { ok: true }; } },
       sensors: { specs: () => [SPEC, SPEC], propose: () => (k++ % 2 ? { ok: false, why: "no" } : { ok: true }) },
-      xchat: { digest: () => "> hello" }, reach: () => ({ folder: "/work", open: null }), tell: (c, line, key) => { w.onTell?.(); if (w.hears) told.push({ c, line, key }); return w.hears; },
+      xchat: { digest: () => "> hello" }, reach: () => ({ folder: "/work", open: null }), tell: (c, line, key) => { w.onTell?.(); if (w.hears) told.push({ c, line, key }); return w.hears; }, ...more,
     });
     for (let i = 0; i < 6; i++) add("abcdef"[i].repeat(16), `agent-${"abcdef"[i]}`, ["proj"]);
     return w;
@@ -312,6 +320,14 @@ H.stop();
     v.open(); v.open();
     ok(v.told.length === 1 && /approved it/.test(v.told[0].line) && v.told[0].key === `clone-${r.id}`, "a decision whose word was lost is told at the next start, once", v.told);
   }
+  // (a secret of the host's own, in any text of what's asked)
+  {
+    const v = setup(join(home, "u-known")), D = v.open(undefined, { known: () => ["marker-4711"], sensors: { specs: () => [{ ...SPEC, title: "watch marker-4711" }], propose: () => ({ ok: true }) }, reach: () => ({ folder: "/work/marker-4711", open: { base: "http://x/marker-4711", tools: ["marker-4711"] } }) });
+    v.chats.get(A).title = "my marker-4711";
+    const r = D.ask(A, { reason: "use marker-4711", sensors: true }), q = D.get(r.id);
+    ok(q.state === "waiting" && q.facts.sensors[0].title === "watch [key]" && !JSON.stringify([q, D.list()]).includes("marker-4711") && !readFileSync(join(home, "u-known", "clones.json"), "utf8").includes("marker-4711"), "a secret of the host's is in no text of a request, its sensors' titles, the folder and an open model's settings included", q.facts);
+    ok(D.approve(r.id, q.sha).ok, "…and it's approved by the sha of what was shown");
+  }
   // (only the host's own files in its folder are tidied away; a removal goes on whatever happens here)
   {
     const d = join(home, "u-tidy"), v = setup(d); v.open();
@@ -338,6 +354,8 @@ H.stop();
     const c = m.made.conversation, turn = (type) => ({ method: "turn.event", params: { event: { type } } });
     v.events.set(c, [turn("turn_started"), turn("turn_finished")]);
     ok(E.brief(c).includes("> hello") && E.brief(c).includes("> hello"), "a summary whose first turn came to nothing is given again");
+    v.events.set(c, [{ method: "chat.message", params: { id: "c1", command: true, turn_id: "t1" } }, { method: "turn.event", params: { turn_id: "t1", event: { type: "text_delta" } } }, { method: "chat.message", params: { id: "c2", command: true } }, { method: "chat.receipt", params: { id: "c2", state: "started", turn_id: "t2" } }, { method: "turn.event", params: { turn_id: "t2", event: { type: "text_delta" } } }]);
+    ok(E.brief(c).includes("> hello"), "…nor is a command's turn one it was given with, sent alone or after others");
     v.events.set(c, [turn("turn_started"), turn("text_delta")]);
     ok(E.brief(c) === "", "…and not once its agent had begun");
     // (the agent that asked is gone, and can't be told: that's not owed for ever)
