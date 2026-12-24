@@ -14,7 +14,7 @@ def show(f, *a):
         try: r = g(*b)
         except Exception as e: r = type(e).__name__
         if isinstance(r, np.ndarray) and max(r.shape) > 99: r = r.shape
-        print(f.__name__, r.tolist() if isinstance(r, np.ndarray) else r if isinstance(r, (str, tuple)) else float(r), [x.tolist() for x in b if isinstance(x, np.ndarray) and max(x.shape) < 9][:1], end=" | ")
+        print(f.__name__, r.tolist() if isinstance(r, np.ndarray) else r if isinstance(r, (str, tuple)) else float(r), [x.tolist() for x in b if isinstance(x, np.ndarray) and max(x.shape) < 9][:1], end=" |")
     print()
 def huge1(a): return (a + 1.) * 2.
 def huge2(a): return np.where(a > 0, a, 0.)

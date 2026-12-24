@@ -7,6 +7,7 @@ import { newBuiltinModule, sysExtras } from "../runtime/modules";
 import { always, auto, autos, known, dispatchers, newDispatcher, withDefaults, type Dispatcher } from "./state";
 import { problems, setCompiler, watched } from "./auto";
 import { loadCompiler } from "./load";
+import { settle } from "./wide";
 
 // Capture identities at import, before a user can replace a module attribute.
 // A function already patched before the first compilation isn't an intrinsic.
@@ -63,6 +64,17 @@ function dispatcher(py: any) {
       if (compiler === undefined) compiler = loadCompiler();
       const before = d.deopts, result = compiler?.tryCall(d, all);
       if (result) return result.value;
+      const again = d.repeat;
+      if (again) {
+        d.repeat = undefined;
+        d.python++;
+        d.undoing = true;
+        const t = performance.now();
+        try { return py(...args); } finally {
+          d.undoing = false;
+          settle(again.s, again.ms, performance.now() - t);
+        }
+      }
       if (d.deopts !== before) {
         // The interpreter repeats this call with the calls it makes of the
         // same function: each compiled again, a recursion would be undone at

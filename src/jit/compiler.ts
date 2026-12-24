@@ -220,6 +220,7 @@ export function tryCall(d: Dispatcher, args: any[], hold?: Hold) {
   if (s.rest) { s.rest--; return; }
   const r = invoke(s.code, args, d, s, hold);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
+  if (r.repeat !== undefined) { d.repeat = { s, ms: r.repeat }; return; }
   s.undone = (s.undone ?? 0) + 1;
   if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
   d.deopts++;
@@ -239,7 +240,7 @@ const NEVER = "It would not be faster compiled: it only does array operations, o
 const SHORT = `, except with more than ${LONG_ROW} elements in a row, where it would not be faster`;
 const LONG = `, only with more than ${LONG_ROW} elements in a row, as it would not be faster with fewer`;
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
-  const runs = !!s.code && (always.on || !(s.small || s.slow)), [short, long] = s.gain ?? [];
+  const runs = !!s.code && (always.on || !(s.small || s.weighing?.worse)), [short, long] = s.gain ?? [];
   return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) + (always.on || (short && long) ? "" : short ? SHORT : LONG) :
-    s.reason ?? (s.slow ? WIDE : short || long ? SMALL : NEVER)]);
+    s.reason ?? (s.weighing?.worse ? WIDE : short || long ? SMALL : NEVER)]);
 });

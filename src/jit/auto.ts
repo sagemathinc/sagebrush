@@ -10,6 +10,7 @@ import * as Obj from "../runtime/object";
 import { NDArray } from "../runtime/numpy";
 import { autos, newDispatcher, type Dispatcher } from "./state";
 import type { Held } from "./emit-js";
+import { settle } from "./wide";
 import type * as Jit from "./compiler";
 
 /** Milliseconds in the interpreter before a function is hot. */
@@ -35,6 +36,8 @@ export class Hot {
   private start = 0;
   private misses = 0;
   private saved = 0;
+  /** The body repeats a compiled call, to be timed against it (wide.ts). */
+  private again: Dispatcher["repeat"];
   private ratio = ASSUMED;
   checks = 0;
   /** What a check found. */
@@ -65,12 +68,22 @@ export class Hot {
     if (r && kept.held) return this.compare(args, kept.held);
     if (r) { this.misses = 0; return r; }
     this.start = 0;
+    if (d.repeat) {
+      this.again = d.repeat;
+      d.repeat = undefined;
+      this.on = false;
+      this.start = performance.now();
+      return true;
+    }
     if (d.deopts !== before) { this.on = false; return true; }
     if (++this.misses >= MISSES && ![...d.specs.values()].some(s => s.code)) this.on = false;
     return null;
   }
   leave() {
-    if (this.start) this.ms += performance.now() - this.start;
+    const ms = this.start && performance.now() - this.start;
+    this.ms += ms;
+    if (this.again) settle(this.again.s, this.again.ms, ms);
+    this.again = undefined;
     this.start = 0;
     this.on = this.differs === null;
   }
