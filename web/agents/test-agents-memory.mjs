@@ -642,16 +642,16 @@ try {
       { kind: "lesson", scope: "group:beta", description: "For beta only", body: "b" }, { kind: "handoff", scope: "host", description: "Go on <b>here</b>", body: "x" },
       { kind: "fact", scope: "host", description: "An old fact", body: "x", archived: true }, { kind: "fact", scope: "host", description: "A private fact", body: "x", private: true }];
     await up(file(...notes));
-    const first = await has(D + ".win-body", /4 notes to upload[^]*1 replaced or hidden one is left out[^]*1 marked to stay on its host is left out[^]*Keep the confirmed marks \(1\)/);
+    const first = await has(D + ".win-body", /5 notes to upload[^]*1 replaced or hidden one is left out[^]*Keep the confirmed marks \(1\)/);
     ok("M-up-asks", first && await value("upload to") === ID && !(await ev(`document.querySelector(${JSON.stringify(key("upload keep"))}).checked`)), "a file chosen: how many notes, which stay out, for whom; the confirmed marks aren't taken unless the person says so", await body());
     await shot("memory-upload"); await wide();
     await ev(`(document.querySelector(${JSON.stringify(key("upload go"))}).click(), true)`); await sleep(300);
     ok("M-up-own", !found("Ship on Mondays"), "a script's press uploads nothing");
     await press("upload go");
-    ok("M-up", await has(D + ".win-body", /Added 3 notes on lab box\.[^]*1 note wasn't added:[^]*Go on <b>here<\/b>: a handoff/) && found("Ship on Mondays").provenance === "relayed" && found("For beta only").scope === "group:beta" && !found("An old fact") && !found("A private fact"), "uploaded: what was added and what wasn't, and why; it waits to be confirmed", [await body(), found("Ship on Mondays")]);
+    ok("M-up", await has(D + ".win-body", /Added 4 notes on lab box\.[^]*1 note wasn't added:[^]*Go on <b>here<\/b>: a handoff/) && found("Ship on Mondays").provenance === "relayed" && found("For beta only").scope === "group:beta" && !found("An old fact") && found("A private fact").private === true, "uploaded: what was added and what wasn't, and why; it waits to be confirmed", [await body(), found("Ship on Mondays")]);
     await shot("memory-uploaded"); await wide();
     await press("upload undo");
-    ok("M-up-undo", await has(D + ".win-body", /Taken back: the 3 notes/) && ["Ship on Mondays", "An agent said so", "For beta only"].every((d) => found(d).archived), "Undo takes it all back", await body());
+    ok("M-up-undo", await has(D + ".win-body", /Taken back: the 4 notes/) && ["Ship on Mondays", "An agent said so", "For beta only"].every((d) => found(d).archived), "Undo takes it all back", await body());
     await press("upload done");
     // (with the marks kept; the same file twice)
     await up(file({ ...notes[0], description: "Ship on Tuesdays" }, notes[1])); await until(`!!document.querySelector(${JSON.stringify(key("upload keep"))})`); await mouse(key("upload keep"));
@@ -660,11 +660,11 @@ try {
     ok("M-up-again", await has(D + ".win-body", /Added 0 notes on lab box\. 2 were there already\./), "the same file again: nothing twice", await body());
     await press("upload done");
     // (for every agent on every host, many)
-    await up(file(...Array.from({ length: 450 }, (_, i) => ({ kind: "lesson", scope: "group:beta", description: `Lesson ${i}`, body: "x" }))));
+    await up(file(...Array.from({ length: 450 }, (_, i) => ({ kind: "lesson", scope: "group:beta", description: `Lesson ${i}`, body: "x", ...(i ? {} : { private: true }) }))));
     await until(`!!document.querySelector(${JSON.stringify(key("upload to"))})`); await choose("upload to", "global");
-    ok("M-up-group", await has(D + ".win-body", /450 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
+    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked to stay on its host is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
     await press("upload go");
-    ok("M-up-global", await has(D + ".win-body", /Added 450 notes for every agent on every host\./, 20000), "all of a long file, for every agent on every host", await body());
+    ok("M-up-global", await has(D + ".win-body", /Added 449 notes for every agent on every host\./, 20000), "all of a long file, for every agent on every host", await body());
     await press("upload undo"); await has(D + ".win-body", /Taken back/); await press("upload done");
     ok("M-up-back", await seen(`!!document.querySelector("dialog.win .mem-tools")`), "and back at the list", await body());
   }

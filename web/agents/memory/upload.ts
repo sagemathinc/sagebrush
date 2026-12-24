@@ -8,7 +8,7 @@ import type { Host, Memory } from "./data";
 type One = Record<string, unknown>;
 type Button = (label: string, key: string, run: (e: MouseEvent) => unknown, cls?: string, props?: Record<string, unknown>) => HTMLButtonElement;
 type Up = {
-  file: string; notes: One[]; /** left out: those replaced or hidden, and those that stay on their host */ past: number; stay: number;
+  file: string; notes: One[]; /** left out: those replaced or hidden */ past: number;
   to: string; keep: boolean; /** sent so far, while it's under way */ at?: number; done?: Imported; undone?: boolean; undoing?: boolean };
 /** the longest file read: characters */
 export const FILE_MAX = 100_000_000;
@@ -23,11 +23,13 @@ export function readNotes(text: string): { notes: One[] } | { no: string } {
   const notes = objects(v.notes);
   return notes.length ? { notes } : { no: "there are no notes in it" };
 }
-/** Those of a file that are uploaded: not the replaced and hidden ones, nor those that stay on the host they're from. */
+/** Those of a file that are uploaded: not the replaced and hidden ones. */
 export function uploads(all: One[]) {
-  const now = all.filter((n) => n.archived !== true && !n.superseded_by), notes = now.filter((n) => n.private !== true);
-  return { notes, past: all.length - now.length, stay: now.length - notes.length };
+  const notes = all.filter((n) => n.archived !== true && !n.superseded_by);
+  return { notes, past: all.length - notes.length };
 }
+/** Those that go to a place: one that stays on its host is for one host's agents only, never for every host's. */
+const goes = (u: { notes: One[]; to: string }) => (u.to === "global" ? u.notes.filter((n) => n.private !== true) : u.notes);
 const group = (n: One) => typeof n.scope === "string" && n.scope.startsWith("group:");
 
 export function openUpload(o: { memory: Memory; draw: () => void; say: (words: string) => void; button: Button }) {
@@ -58,7 +60,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
     const host = u.to, mine = round;
     u.at = 0; o.say(""); draw();
     // (one for a group stays for that group on a host; every host has no groups)
-    const notes = u.notes.map((n) => ({ ...n, scope: host === "global" ? "global" : group(n) ? n.scope : "host" }));
+    const notes = goes(u).map((n) => ({ ...n, scope: host === "global" ? "global" : group(n) ? n.scope : "host" }));
     let r: Imported;
     try { r = await importAll((method, params, ms) => memory.call(host, method, params, ms), notes, { confirmed: u.keep && marked(notes) > 0, progress: (n) => { u.at = n; if (up === u) draw(); } }); }
     catch (e) { r = { made: 0, same: 0, confirmed: 0, refused: [], stopped: String((e as Error)?.message ?? e) }; }
@@ -77,7 +79,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
   }
   const close = () => { up = null; round++; o.say(""); draw(); };
   function body(): Kid[] {
-    const u = up!, h = memory.get(u.to), line = (...k: Kid[]) => el("p", "", {}, ...k), n = u.notes.length;
+    const u = up!, h = memory.get(u.to), line = (...k: Kid[]) => el("p", "", {}, ...k), l = goes(u), n = l.length, stay = u.notes.length - n;
     const name = whole([["", cut(u.file, 80)]]);
     if (u.done) {
       const r = u.done, where = u.to === "global" ? "for every agent on every host" : `on ${h?.name ?? "that host"}`;
@@ -85,20 +87,20 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
         r.stopped ? line(`The upload stopped: ${r.stopped}${r.made + r.same ? " Upload the same file again to go on: what's there already is skipped." : ""}`) : "",
         !u.undone && r.stopped && !(r.made + r.same) ? "" : line(u.undone ? `Taken back: the ${plural(r.made, "note")} it added ${r.made === 1 ? "is" : "are"} hidden from agents, but for any changed since.` : `Added ${plural(r.made, "note")} ${where}${r.confirmed ? `, ${many(r.confirmed)} confirmed` : ""}.${r.same ? ` ${many(r.same)} ${r.same === 1 ? "was" : "were"} there already.` : ""}`),
         r.refused.length ? line(`${plural(r.refused.length, "note")} ${r.refused.length === 1 ? "wasn't" : "weren't"} added:`) : "",
-        r.refused.length ? el("ul", "mem-refused", { tabIndex: 0, role: "region", "aria-label": "Not added", "data-scroll": "refused" }, ...r.refused.slice(0, 200).map((x) => el("li", "", {}, ...whole([["", cut(String(u.notes[x.at]?.description ?? "A note without words"), 100)], ["mem-why", `: ${x.why}`]]))), r.refused.length > 200 ? el("li", "", {}, `and ${many(r.refused.length - 200)} more`) : "") : "",
+        r.refused.length ? el("ul", "mem-refused", { tabIndex: 0, role: "region", "aria-label": "Not added", "data-scroll": "refused" }, ...r.refused.slice(0, 200).map((x) => el("li", "", {}, ...whole([["", cut(String(l[x.at]?.description ?? "A note without words"), 100)], ["mem-why", `: ${x.why}`]]))), r.refused.length > 200 ? el("li", "", {}, `and ${many(r.refused.length - 200)} more`) : "") : "",
         el("div", "mem-acts", {}, button("Done", "upload done", close, "btn primary"), r.entry && !u.undone ? button("Undo", "upload undo", () => undo(u), "btn", { disabled: !!u.undoing }) : ""),
       ];
     }
-    const busy = u.at !== undefined, l = places(), pick = el("select", "", { "data-key": "upload to", disabled: busy }, ...l.map((x) => el("option", "", { value: x.id, disabled: !x.on }, `${forWhom(x)}${x.on ? "" : " (not connected)"}`)));
+    const busy = u.at !== undefined, to = places(), pick = el("select", "", { "data-key": "upload to", disabled: busy }, ...to.map((x) => el("option", "", { value: x.id, disabled: !x.on }, `${forWhom(x)}${x.on ? "" : " (not connected)"}`)));
     pick.value = u.to; pick.onchange = () => { u.to = pick.value; draw(); };
-    const marks = marked(u.notes), keep = el("input", "", { type: "checkbox", checked: u.keep, disabled: busy, "data-key": "upload keep" });
+    const marks = marked(l), keep = el("input", "", { type: "checkbox", checked: u.keep, disabled: busy, "data-key": "upload keep" });
     keep.onchange = () => { u.keep = keep.checked; draw(); };
-    const groups = u.notes.filter(group).length;
+    const groups = l.filter(group).length;
     return [
       line(`${plural(n, "note")} to upload from `, ...name, "."),
       u.past ? line(`${many(u.past)} replaced or hidden ${u.past === 1 ? "one is" : "ones are"} left out.`) : "",
-      u.stay ? line(`${many(u.stay)} marked to stay on ${u.stay === 1 ? "its" : "their"} host ${u.stay === 1 ? "is" : "are"} left out.`) : "",
       el("label", "mem-field", {}, el("span", "", {}, "For"), pick),
+      stay ? line(`${many(stay)} marked to stay on ${stay === 1 ? "its" : "their"} host ${stay === 1 ? "is" : "are"} left out: choose one host to take ${stay === 1 ? "it" : "them"} along.`) : "",
       groups && u.to === "global" ? line(`${many(groups)} of them ${groups === 1 ? "was" : "were"} for one group of agents only: here every agent gets ${groups === 1 ? "it" : "them"}.`) : "",
       marks ? el("label", "mem-keep", {}, keep, el("span", "", {}, `Keep the confirmed marks (${many(marks)})`)) : "",
       marks ? el("p", "mem-none", {}, u.keep ? "Agents take those as your word at once." : "Without it those wait for you, and one press confirms them all.") : "",
