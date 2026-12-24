@@ -4,6 +4,11 @@
   "owner": "Sage polynomials",
   "reason": "This coefficient domain or symbolic operation has no implementation."
  },
+ "lib/_sage_tower.py :: _TowerPolynomial._pair :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet or whether an element is in one is answered 'no'; refuses nothing"
+ },
  "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"factorization over the symbolic ring\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials",

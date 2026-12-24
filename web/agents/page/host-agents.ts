@@ -1,0 +1,920 @@
+// The person's hosts under Agents (the next UI): each paired host is a section of the chat list, with its chats, and a
+// chat there is shown and answered in the page as this browser's own are. The host keeps and runs them (its chat.*
+// verbs, workspace/hostlink/host-chats.ts, over its one connection, host-live.ts), with or without this page.
+//
+// - A host's chats are never among this browser's (the session's threads, the chats' store): state.ts's hostAgents gives
+//   the page a chat by its id, and the session how it's run (session.ts RemoteChat).
+// - Shown first, asked after: each host's list and its chats as last seen are kept in this browser, so the list and a
+//   chat are there at once, also while the host can't be reached; the host is then asked for what's new.
+// - A new chat is made on the host by its first message: until then it's only here (a chat never written in leaves
+//   nothing on the host). Its agent, model and thinking level are chosen before it, or later.
+// - A file the agent wrote is the host's: it opens from the host's place in Files, never from this browser's files.
+import type { Thread } from "../../workspace/agent-chat/events";
+import { type Artifact, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
+import type { RemoteChat } from "../../workspace/agent-chat/session";
+import { AGENT_NAMES, HostChats, inShort, questionsOf, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
+import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
+import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_SENT, HOSTS_FORGOTTEN, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
+import { esc, toast } from "./dom";
+import { locations } from "../../workspace/locations";
+import { hooks } from "./hooks";
+import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
+import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
+import { forget as forgetIt, openHostsDialog } from "./hosts";
+import { lastOpen, mayLeaveThread } from "./pane";
+import { submit as sendNow } from "./send";
+import { copyText, renderAll, renderComposer, schedule, scrollToEnd } from "./render";
+import { current, save, session, state } from "./session";
+import { draftsPending, earlyDrafts, flushDrafts, forgetEarly, openedDraft, putDraft, readDrafts, setUnsent, showDraft, unsentIn } from "./drafts";
+import { renderSidebar } from "./sidebar";
+import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
+import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
+import { renderHeader } from "./header";
+import { uiNext } from "./ui-flag";
+
+const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
+const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
+const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+type Choice = { agent: AgentKind; model?: string; effort?: string };
+type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
+/** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
+ *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
+ *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
+ *  until it's written in */
+type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string };
+
+const live = new Map<string, Live>();
+const drafts = new Map<string, Draft>();
+const cache = chatCache();
+/** new chats, by the id of the chat each is since its host made it: what was begun for one (words typed, a file being
+ *  attached) is that chat's */
+const became = new Map<string, string>();
+const nowId = (id: string) => became.get(id) ?? id;
+/** new chats put back after a reload, or just made and about to be shown: not let go until they've been shown */
+const restored = new Set<string>();
+/** chats files are being attached to, and how many times over */
+const attaching = new Map<string, number>();
+/** The new chats not made on their hosts yet, kept in this tab across a reload of the page: their choices and the files
+ *  open beside them (what the person typed in the box is the composer's to keep, and in a file the pane's). `all`: those
+ *  being made too, as the page goes. */
+function keepDrafts(all = false) {
+  if (!begun) return; // (not put back yet)
+  const l = [...drafts.values()].filter((d) => all || (!d.making && !d.thread.entries.length));
+  try {
+    if (!l.length) sessionStorage.removeItem(DRAFT);
+    else sessionStorage.setItem(DRAFT, JSON.stringify(l.map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}) }))));
+  } catch {}
+}
+function restoreDrafts() {
+  let l: unknown = null;
+  try { l = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null"); } catch {}
+  for (const k of Array.isArray(l) ? l : []) {
+    if (typeof k?.id !== "string" || !k.id.startsWith("host-") || typeof k.host !== "string" || !live.has(k.host) || typeof k.key !== "string" || !k.choice || !AGENT_NAMES[k.choice.agent as AgentKind] || !Array.isArray(k.artifacts) || drafts.has(k.id)) continue;
+    // (first, so the list drawn as it's added doesn't take it for one left behind)
+    restored.add(k.id);
+    const named = typeof k.title === "string";
+    drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.made === "string" ? { made: k.made } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
+  }
+}
+/** chats opened here (their threads kept current), and those whose kept copy was looked for */
+const looked = new Set<string>();
+/** the artifacts of each open chat already seen, so a new one of a running turn is shown */
+const arts = new Map<string, Set<string>>();
+
+const hostOf = (id: string): Live | undefined => { for (const l of live.values()) if (l.chats.chats.some((c) => c.id === id) || l.chats.thread(id)) return l; return undefined; };
+const summaryOf = (id: string): ChatSummary | undefined => hostOf(id)?.chats.chats.find((c) => c.id === id);
+
+function sync() {
+  // (not known yet whose they are: none is here, and what's kept of them stays as it is)
+  const known = ourHosts(), now = new Map((known ?? []).map((r) => [r.id, r]));
+  const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {});
+  let changed = false;
+  for (const [id, l] of live) {
+    const r = now.get(id);
+    if (r && linkOf(r) === l.link) { l.record = r; continue; }
+    const its = new Set([...l.chats.chats.map((c) => c.id), ...l.chats.opened()]);
+    for (const k of its) gone(k, r ? undefined : l.chats.thread(k));
+    l.off(); live.delete(id); changed = true;
+    if (r) continue;
+    // (its host forgotten: its chats' words go, those of a new chat not made there yet too, and what waited to be kept)
+    for (const [k, d] of drafts) if (d.host === id) { gone(k, d.thread); drafts.delete(k); its.add(k); }
+    for (const k of its) draftsPending.delete(k);
+    if (known) forgetKept(id, false, (k) => its.has(k) || (!now.size && isNewHostChat(k)));
+  }
+  for (const [id, r] of now) {
+    if (live.has(id)) continue;
+    changed = true;
+    const link = linkOf(r);
+    const proxy = { call: (m: string, p?: unknown, ms?: number) => (link.client ? link.client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: link.down ?? "not connected" } })) };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text) }), models: null, gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false }));
+    const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); };
+    link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw);
+    l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); };
+    live.set(id, l);
+    void openLink(r, link).then(() => { void catchUp(l); redraw(); });
+  }
+  if (!known) { if (changed) redraw(); return; }
+  // (a host forgotten: what's kept of it here goes, its chats' drafts and pins too)
+  for (const k of new Set([...Object.keys(lists), ...Object.keys(readJson(LAST, {}))])) if (!now.has(k)) forgetKept(k);
+  // (at the page's start too: a host forgotten while no page showed its chats)
+  if (changed || !swept) { swept = true; void keepOnlyHosts(new Set(now.keys()), cache); }
+  if (changed) redraw();
+}
+let swept = false;
+/** the chats that went with this change (`shown`: the file shown beside the one shown): their files are seen to once
+ *  every place has heard of it */
+let going: { id: string; files: Artifact[]; shown?: string; out: boolean }[] = [];
+/** what was written for the questions of the chat shown, as it went */
+let answers: { chat: string; words: string[] } | null = null;
+/** a sign-out is being seen to */
+let out = false;
+/** A chat goes from this page (its host forgotten or paired anew, or it was removed there): what's known of it here goes,
+ *  so one of that name later is read afresh; and what's typed and not saved in a file beside it is kept, in Home. */
+function gone(id: string, t: Thread | undefined) {
+  for (const m of [looked, arts, loads, came, arrived, waits, restored]) m.delete(id);
+  // (the chat shown: what's written for its questions, taken before the record of them goes, is seen to in settle)
+  if (id === state.current) answers = { chat: id, words: answersIn(id) }; else forgetAnswers(id);
+  const files = (t?.artifacts ?? []).filter((a) => a.path);
+  if (!files.length) return;
+  if (!going.length) {
+    const at = linkEpoch();
+    setTimeout(async () => {
+      const l = going;
+      going = [];
+      // (a sign-out: nothing of the hosts' stays)
+      for (const x of l) await toHomeUnsaved(x.id, x.files, x.shown, x.out || linkEpoch() !== at);
+    }, 0);
+  }
+  going.push({ id, files, out, ...(id === state.current && !fileMode && openArtifact ? { shown: openArtifact } : {}) });
+}
+/** The chat shown is gone (its host forgotten, here or in another tab; removed there): this browser's latest instead (or
+ *  Home, if that's what is shown). The box is then that chat's, so the caret leaves it: what's typed next isn't for that
+ *  one; and the words that were in it are shown, to copy (`words`: not at a sign-out, which leaves nothing). */
+let removing: string | null = null; // (a chat being deleted here: no news to its person)
+function settle(words = true) {
+  const was = state.current, typed = answers?.chat === was ? answers.words : [];
+  answers = null;
+  if (session.chat(was)) return;
+  forgetAnswers(was, true);
+  if (was === removing) { leave(); return; }
+  // (what was on its way to it too: whether it went isn't known)
+  const left = [...[...held].filter((x) => nowId(x.id) === was).map((x) => x.text), draftOf === was ? editor.value.trim() : "", ...typed].filter(Boolean).join("\n\n"), typing = !!document.activeElement?.closest("#editor");
+  leave();
+  if (typing) (document.activeElement as HTMLElement | null)?.blur();
+  for (const x of held) if (nowId(x.id) === was) told.add(x.at);
+  if (fileMode && !left) return;
+  if (left && words) unsentWords(left);
+  else toast("That chat is no longer in this browser.", 5000);
+}
+/** messages on their way as their chat went, whose words were shown already; and those from before a sign-out: said
+ *  nothing more of */
+const told = new Set<number>();
+let signedOut = 0;
+/** Words that can't go back to their chat, for it's gone: shown, to copy; with those already shown, if any are. */
+function unsentWords(text: string) {
+  const open = document.querySelector<HTMLTextAreaElement>("dialog.host-gone-dlg[open] textarea");
+  if (open) { open.value += `\n\n${text}`; return; }
+  const d = dialog("host-gone-dlg", "That chat is no longer in this browser");
+  const box = el("textarea", { readOnly: true, value: text, rows: 8 });
+  box.setAttribute("aria-label", "Your unsent message");
+  box.style.cssText = "width:100%;box-sizing:border-box;font:inherit;resize:vertical";
+  d.append(el("p", { className: "muted", textContent: "It was removed, or its computer was forgotten here. What you wrote may not have been sent:" }), box,
+    el("div", { className: "row" }, el("button", { type: "button", className: "primary", textContent: "Copy", onclick: () => void copyText(() => box.value, "Copied your message") }), el("button", { type: "button", textContent: "Close", onclick: () => d.close() })));
+  d.showModal();
+  // (in the words, not on a button: a person still typing closes nothing)
+  box.focus();
+}
+/** After the connection (re)opened: the list, each open chat's events since, and what may be chosen. */
+function catchUp(l: Live): Promise<void> {
+  if (l.catching) return l.catching;
+  if (!l.link.client || l.gen === l.link.gen) return Promise.resolve();
+  l.gen = l.link.gen;
+  // (what may be chosen is asked beside it: a slow answer holds up no message)
+  if (!l.models) l.asking ??= l.chats.models().then((m) => { l.asking = null; if (m) { l.models = m; redraw(); } }, () => { l.asking = null; });
+  l.catching = l.chats.resume().finally(() => { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); });
+  return l.catching;
+}
+/** The host's connection, opened again if it dropped; false (and said) when it can't be. */
+async function ensure(l: Live): Promise<boolean> {
+  if (live.get(l.record.id) !== l) return false; // (forgotten, or paired anew: never reached by what was before)
+  if (!l.link.client) await openLink(l.record, l.link);
+  if (!l.link.client) { toast(`Can't reach ${l.record.name}: ${l.link.down ?? "not connected"}`, 5000); redraw(); return false; }
+  await catchUp(l);
+  return true;
+}
+/** the page has drawn its first chat: before that (it still opens its files) only the list is drawn here */
+let up = false;
+const redraw = () => { for (const f of panels) f(); renderSidebar(); if (!up) return; const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); if (its) askBar(current()); };
+
+function listed(l: Live) {
+  const first = !l.listed;
+  l.listed = true;
+  const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), had = lists[l.record.id];
+  // (removed there, from here or elsewhere, since this browser last had the list; or made since this list was: another
+  //  tab may have heard of it first. So the host is asked again before anything of one is let go, and it's in the kept
+  //  list till then)
+  const there = new Set(l.chats.chats.map((c) => c.id)), was = new Map((Array.isArray(had) ? had : []).filter((c) => typeof c?.id === "string").map((c) => [c.id, c]));
+  const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c));
+  l.known = there;
+  const ask = left.filter((c) => !l.doubted.has(c));
+  for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
+  lists[l.record.id] = [...l.chats.chats, ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))].sort((a, b) => b.updated - a.updated).slice(0, 500);
+  writeJson(LISTS, lists);
+  // (a new chat's, made there and not written in by it, that someone has written in since: a chat of its own)
+  for (const d of drafts.values()) if (d.host === l.record.id && !d.making && used(l, d.made)) { d.made = undefined; d.key = newHostChat(); }
+  // (its name, as the host has it)
+  for (const c of l.chats.chats) { const t = l.chats.thread(c.id); if (t) { t.title = titleOf(c); placed(l, t); } }
+  for (const c of left) gone(c, l.chats.thread(c));
+  // (the chat shown was removed on its host, here or from another browser)
+  settle();
+  for (const c of left) l.chats.close(c);
+  if (ask.length) void letGo(l, ask);
+  earlyDrafts(isHere);
+  if (first) goWanted();
+  redraw();
+}
+/** Chats missing from a host's list: once it has said so again, what's kept of them here goes (their words, pins, copies). */
+async function letGo(l: Live, ids: string[]) {
+  const failed = await l.chats.refresh();
+  const sure = failed === null && live.get(l.record.id) === l ? ids.filter((c) => !l.chats.chats.some((x) => x.id === c)) : [];
+  for (const c of ids) l.doubted.delete(c);
+  if (!sure.length) return;
+  for (const c of sure) { putDraft(c, ""); forgetAnswers(c, true); cache.drop(l.record.id, c); }
+  flushDrafts();
+  forgetEarly(...sure);
+  unpin(...sure);
+  const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
+  if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
+}
+/** Whether a chat there has anything in it. */
+const used = (l: Live, id: string | undefined) => !!id && !!l.chats.chats.find((c) => c.id === id)?.last;
+/** the chat the address asked for as the page opened, when this browser had never heard of it: shown once its host has
+ *  listed it, within a minute, if the person is still where the page opened, with nothing typed or sent since */
+let wanted: { id: string; from: string; text: string; said: number; till: number } | null = null;
+function goWanted() {
+  // (before the page is up, it goes there itself: page.ts)
+  if (!wanted || !up || !hostOf(wanted.id)) return;
+  const w = wanted;
+  wanted = null;
+  if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
+}
+/** The page opened at a chat of a host, and it isn't known yet whose the hosts are: that chat, blank, stays the one shown
+ *  (never another's place, for what's typed is its), nothing is sent from it, and the words wait in its box. */
+let opening: Thread | null = null;
+function setOpening(t: Thread | null) { opening = t; document.body.classList.toggle("host-opening", !!t); }
+/** Then it's shown as it is, the words typed after those kept for it. */
+function opened() {
+  const id = opening!.id, words = unsentIn(id);
+  setOpening(null);
+  if (!ownerSettled()) { settle(); return; }
+  begin();
+  earlyDrafts(isHere);
+  if (session.chat(id)) {
+    openedDraft(id, words);
+    if (id === state.current && !fileMode) { setOpenArtifact(lastOpen(current())); renderAll(); scrollToEnd(true); }
+    return;
+  }
+  // (this browser hasn't heard of it, or it's gone)
+  if (id !== state.current) return;
+  if (live.size && isHostChat(id) && !words.trim()) { leave(); want(id); } else settle();
+}
+/** Shown once its host has listed it. */
+const want = (id: string) => { wanted = { id, from: state.current, text: unsentIn(state.current), said: current().entries.length, till: Date.now() + 60_000 }; };
+/** This page's hosts, new chats and unanswered messages as this browser kept them: once it's known whose they are. */
+let begun = false;
+const isHere = (id: string) => !!session.chat(id);
+function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
+function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
+const titleOf = (c: ChatSummary) => c.title || "New chat";
+function leave() { if (!state.threads.length) session.newThread(); state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); save(); if (up) renderAll(); else showDraft(); }
+
+const keeping = new Map<string, ReturnType<typeof setTimeout>>();
+function keep(l: Live, id: string) {
+  if (keeping.has(id) || l.chats.work === undefined) return;
+  keeping.set(id, setTimeout(() => { keeping.delete(id); if (live.get(l.record.id) !== l) return; const k = l.chats.kept(id); if (k?.last) cache.put(l.record.id, id, k); }, 1000));
+}
+/** The files of a chat put where they are: a path is in the folder the agents work in, which the host names; one outside
+ *  the host's files is shown as the event gave it. Never left with only its path: that would open this browser's own
+ *  file of that name. A file of no turn was opened here by the person, and is where they opened it: this browser's, or
+ *  the location it names. */
+function placed(l: Live, t: Thread) {
+  const place = `machine:${l.record.id}`, work = l.chats.work;
+  for (const a of t.artifacts) {
+    const p = a.location || !a.turn_id ? undefined : a.path ?? unplaced.get(a);
+    if (!p) continue;
+    delete a.path;
+    // (the host hasn't said that folder yet: once it has)
+    if (work === undefined) { unplaced.set(a, p); continue; }
+    unplaced.delete(a);
+    if (typeof work === "string" && a.id.startsWith("host:")) { a.location = place; a.path = `${work.replace(/\/+$/, "")}/${p.replace(/^\/+/, "")}`; a.body = ""; }
+    else if (!a.body) { a.kind = "markdown"; a.body = `This file is on ${l.record.name}, outside the files it shares with this browser. Ask the agent there for a copy in its home folder to open it here.`; }
+  }
+}
+const unplaced = new WeakMap<Artifact, string>();
+/** A chat changed: its files are the host's, a new one of the running turn is shown, and it's drawn if it's the one shown. */
+function drawn(l: Live, id: string) {
+  const t = l.chats.thread(id);
+  if (!t) return;
+  placed(l, t);
+  const had = arts.get(id), turn = runningTurn(t);
+  arts.set(id, new Set(t.artifacts.map((a) => a.id)));
+  if (had && turn && id === state.current && !fileMode) { const a = t.artifacts.findLast((x) => !had.has(x.id) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
+  keep(l, id);
+  if (up && id === state.current) schedule();
+}
+
+/** A chat's thread: what this browser kept of it at once, then the host's. */
+function load(l: Live, id: string): Promise<void> { const p = loadIt(l, id).finally(() => { if (loads.get(id) === p) loads.delete(id); }); loads.set(id, p); return p; }
+const loads = new Map<string, Promise<void>>();
+async function loadIt(l: Live, id: string) {
+  if (!looked.has(id)) {
+    looked.add(id);
+    const k = l.chats.kept(id)?.last ? null : await cache.get(l.record.id, id);
+    if (k && live.get(l.record.id) === l && !l.chats.kept(id)?.last) {
+      // (into the thread already shown, if it is)
+      const t = l.chats.thread(id);
+      placed(l, k.thread);
+      if (t) l.chats.adopt(id, k); else l.chats.seed(id, k);
+      if (up && id === state.current) { renderAll(); scrollToEnd(true); }
+    }
+  }
+  if (!(await openLink(l.record, l.link))) { redraw(); return; }
+  await catchUp(l);
+  await l.chats.open(id);
+  if (up && id === state.current) { renderAll(); scrollToEnd(false); }
+}
+
+async function show(id: string) {
+  if (delegateUi.showing() !== null) delegateUi.close();
+  document.body.classList.remove("nav-open");
+  if (id === state.current && !fileMode) return;
+  if (!(await leaveFiles())) return;
+  if (id !== state.current) {
+    if (!(await mayLeaveThread())) return;
+    // (gone meanwhile: its host forgotten, or removed there)
+    if (!session.chat(id)) return;
+    state.current = id;
+    setOpenArtifact(lastOpen(current()));
+    save();
+  }
+  renderAll();
+  scrollToEnd(true);
+}
+
+async function create(host: string) {
+  const l = live.get(host);
+  if (!l) return;
+  if (delegateUi.showing() !== null) delegateUi.close();
+  // (one not written in yet, nor typed in, nor named or pinned by the person: that one)
+  const pins = readJson<Record<string, true>>(PINS, {});
+  let d = [...drafts.values()].find((x) => x.host === host && !x.making && !x.named && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
+  if (!d) {
+    const last = readJson<Record<string, Choice>>(LAST, {})[host], id = newHostChat();
+    d = { host, key: id, thread: newThread(id, "New chat"), choice: { agent: "claude", ...(last && AGENT_NAMES[last.agent] && last.agent !== "open" ? last : {}) }, making: false };
+    drafts.set(id, d);
+  }
+  restored.add(d.thread.id);
+  await show(d.thread.id);
+  restored.delete(d.thread.id);
+  keepDrafts();
+  if (state.current === d.thread.id) editor.focus();
+}
+
+/** The person's message in a chat on a host. */
+function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
+  if (mode === "note") { toast("A chat on a host has no notes of its own yet.", 4000); return false; }
+  const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
+  if (!l) return false;
+  if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
+  // (nor while it's still read what the host has since the last message without an answer: that one may be in the box)
+  if (!l.link.client || (!d && l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))) { void once(l, id, text, mode); return false; }
+  if (d) { void first(d, text); return true; }
+  // (the id it goes with, known here: after a reload it's how the message is recognised if the host has it)
+  const mid = l.chats.idFor(id, text), at = ++sends;
+  const free = hold(id, text, mid);
+  came.delete(id); // (what was in the box has gone with it)
+  void (async () => {
+    const failed = (why: string) => { back(id, text, at); toast(`Not sent: ${why}`, 6000); };
+    if (!(await ensure(l))) { back(id, text, at); return; }
+    // (Send now, while a turn runs: that turn is stopped first; the host then runs this one)
+    const r0 = remote(id);
+    if (!r0) { back(id, text, at); return; }
+    if (mode === "sent" && r0.running()) { const e = await l.chats.interrupt(id); if (e) return failed(e); }
+    const r = await l.chats.send(id, text, { steer: mode === "steer", id: mid });
+    if ("failed" in r) failed(r.failed);
+  })().finally(free);
+  return true;
+}
+/** chats whose message waits for their host's connection */
+const waits = new Set<string>();
+/** A message to a host that isn't connected: it stays in the box while the host is reached, and goes then if it's still
+ *  there as it was, in the chat still shown. */
+async function once(l: Live, id: string, text: string, mode: UserEntry["mode"]) {
+  if (waits.has(id)) return;
+  waits.add(id);
+  arrived.delete(id);
+  if (!l.link.client) toast(`Connecting to ${l.record.name}: your message goes once it's reached.`, 4000);
+  const ok = await ensure(l).then(async (o) => { if (o) await loads.get(id); return o; }).finally(() => waits.delete(id));
+  if (!ok) return;
+  // (one in the box is there after all, and was added to on its own line: the person decides, for it has run already)
+  const had = arrived.get(id);
+  if (had !== undefined && unsentIn(id).includes(had)) { toast("The message before this one had arrived after all, so this wasn't sent yet: it still has those words in it.", 8000); return; }
+  if (state.current === id && !fileMode && editor.value.trim() === text) sendNow(mode);
+  else toast(`${l.record.name} is connected. Your message to it hasn't been sent: it's in its chat's box.`, 6000);
+}
+/** the messages sent, in order; and those that came back to a chat's box, at its start, by that order */
+let sends = 0;
+const came = new Map<string, { at: number; text: string }[]>();
+const joined = (l: { text: string }[]) => l.map((x) => x.text).join("\n\n");
+/** Text that didn't go: back in its chat's box, before whatever was typed there since, whichever chat is shown; several
+ *  in the order they were sent. */
+function back(chat: string, text: string, at: number) {
+  const id = nowId(chat), have = unsentIn(id), l = came.get(id) ?? [], start = joined(l);
+  if (l.some((x) => x.at === at)) return;
+  // (a chat gone meanwhile, its host forgotten say: no word of it is kept in this browser; they're shown)
+  if (!hostAgents.thread(id)) { if (at > signedOut && !told.has(at)) { told.add(at); unsentWords(text); } return; }
+  // (those before it still at the box's start, as they were; else it's words of the person's own now)
+  const as = l.length && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`)), rest = as ? have.trim() === start.trim() ? "" : have.slice(start.length + 2) : have;
+  if (!as && have.trim() === text.trim()) { came.set(id, [{ at, text }]); return; }
+  const now = [...(as ? l : []), { at, text }].sort((a, b) => a.at - b.at);
+  came.set(id, now);
+  setUnsent(id, rest.trim() ? `${joined(now)}\n\n${rest}` : joined(now));
+  if (id === state.current) renderComposer();
+}
+/** the last such message of each chat */
+const arrived = new Map<string, string>();
+/** A message said not to have gone is in the chat after all: no longer in its box to be sent again. */
+function landed(id: string, text: string) {
+  arrived.set(id, text);
+  const have = unsentIn(id), l = came.get(id) ?? [], start = joined(l), i = l.findIndex((x) => x.text === text);
+  if (have.trim() === text.trim()) { came.delete(id); setUnsent(id, ""); return; }
+  if (i >= 0 && (have.trim() === start.trim() || have.startsWith(`${start}\n\n`))) {
+    const left = l.filter((_, j) => j !== i), rest = have.trim() === start.trim() ? "" : have.slice(start.length + 2);
+    if (left.length) came.set(id, left); else came.delete(id);
+    setUnsent(id, [joined(left), rest].filter((x) => x.trim()).join("\n\n"));
+    return;
+  }
+  // (after a reload: the messages that came back then, each at the start of a line of its own)
+  const all = `\n\n${have}\n\n`, k = all.indexOf(`\n\n${text}\n\n`);
+  if (k >= 0) setUnsent(id, [have.slice(0, Math.max(0, k - 2)), have.slice(k + text.length + 2)].filter((x) => x.trim()).join("\n\n"));
+}
+/** messages on their way: until the host has said it has one, it's kept if the page goes */
+const held = new Set<{ id: string; text: string; mid: string; at: number }>();
+function hold(id: string, text: string, mid: string) { const x = { id, text, mid, at: sends }; held.add(x); return () => void held.delete(x); }
+/** `alone`: its chat's draft was too long to keep it */
+type Sent = { host: string; chat: string; id: string; text: string; at: number; alone?: true };
+/** The page goes: what's on its way is in its chat's box after, for whether the host has it isn't known; with its id, as
+ *  are the ones that got no answer, so one the host has is recognised then, and one sent again runs once. Bounded: the
+ *  latest 50, of the last week, 512 KiB in all. */
+function keepSent() {
+  // (signed out, or every host forgotten, in another tab: nothing of them is written again)
+  if (!hostRecords().length) { try { localStorage.removeItem(HOST_SENT); } catch {} return; }
+  const mine: Sent[] = [], at = Date.now(), now = new Map(hostRecords().map((r) => [r.id, r.paired]));
+  // (nor of one host gone, or paired anew since: this tab may not have heard of a sign-out yet)
+  const still = (l: Live | undefined) => !!l && now.get(l.record.id) === l.record.paired;
+  for (const x of [...held].sort((a, b) => a.at - b.at)) if (still(hostOf(nowId(x.id)) ?? live.get(drafts.get(x.id)?.host ?? ""))) back(x.id, x.text, x.at);
+  for (const [host, l] of live) {
+    if (!still(l)) continue;
+    for (const x of held) { const chat = nowId(x.id); if (!drafts.has(chat) && hostOf(chat) === l) mine.push({ host, chat, id: x.mid, text: x.text, at }); }
+    for (const x of l.chats.unansweredAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at });
+  }
+  const others = (() => { const v = readJson<Sent[]>(HOST_SENT, []); return Array.isArray(v) ? v : []; })().filter((x) => x && at - x.at < 7 * 86_400_000 && !known.has(x.id) && !mine.some((m) => m.id === x.id));
+  const drafted = readDrafts();
+  for (const x of mine) if (unsentIn(x.chat).includes(x.text) && !(drafted[x.chat] ?? "").includes(x.text)) x.alone = true;
+  let room = 512 * 1024;
+  const all = [...others, ...mine].slice(-50).reverse().filter((x) => (room -= JSON.stringify(x).length) > 0).reverse();
+  if (all.length) writeJson(HOST_SENT, all); else try { localStorage.removeItem(HOST_SENT); } catch {}
+}
+/** the kept ones this page knows of: its hosts' chats have them, each until it's answered */
+const known = new Set<string>();
+function restoreSent() {
+  const v = readJson<Sent[]>(HOST_SENT, []);
+  for (const x of Array.isArray(v) ? v : []) {
+    const l = typeof x?.host === "string" ? live.get(x.host) : undefined;
+    if (!l || typeof x.chat !== "string" || typeof x.id !== "string" || typeof x.text !== "string" || known.has(x.id)) continue;
+    known.add(x.id);
+    l.chats.unanswered(x.chat, x.text, x.id);
+    if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) setUnsent(x.chat, have.trim() ? `${have}\n\n${x.text}` : x.text); }
+  }
+}
+
+/** A new chat's first message: the chat made on its host, with its agent, model and thinking level, then the message. */
+async function first(d: Draft, text: string) {
+  const l = live.get(d.host)!, t = d.thread, was = t.id;
+  d.making = true;
+  if (d.sent?.text !== text) d.sent = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, text };
+  t.entries.push({ kind: "user", id: d.sent.id, text, mode: "sent", time: Date.now() });
+  if (!d.named) t.title = text.split("\n")[0].slice(0, 48);
+  const at = ++sends, free = hold(was, text, d.sent.id);
+  came.delete(was);
+  const undo = (why: string | null) => { d.making = false; t.entries = []; if (!d.named) t.title = "New chat"; if (state.current === was) renderAll(); back(was, text, at); keepDrafts(); if (why) toast(`Not sent: ${why}`, 6000); };
+  try {
+    const lost = () => back(was, text, at);
+    if (!(await ensure(l))) { if (drafts.get(was) === d) undo(null); else lost(); return; }
+    const made = await l.chats.create(d.choice.agent, t.title, d.key);
+    // (its host forgotten meanwhile: the chat went with it)
+    if (drafts.get(was) !== d) return lost();
+    if ("failed" in made) return undo(made.failed);
+    // (one made before may have taken an earlier choice, its answer lost: then all of it is said, defaults too)
+    const { agent, model, effort } = d.choice, again = d.made !== undefined;
+    d.made = made.id;
+    const change = { ...(again || made.agent !== agent ? { agent } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(made.title !== t.title ? { title: t.title } : {}) };
+    if (Object.keys(change).length) {
+      const e = await l.chats.set(made.id, change);
+      if (drafts.get(was) !== d) return lost();
+      // (never run with another model or level than the one chosen: the message is back in its box, and sent again it's
+      //  this chat, made already, that is asked for them again)
+      if (e) return undo(e);
+    }
+    looked.add(made.id);
+    await l.chats.open(made.id);
+    if (drafts.get(was) !== d) return lost();
+    const sent = l.chats.send(made.id, text, { id: d.sent.id });
+    // (what was typed for the next message while it was made is the chat's)
+    const typed = unsentIn(was);
+    putDraft(was, "", true);
+    became.set(was, made.id);
+    drafts.delete(was);
+    { const p = readJson<Record<string, true>>(PINS, {}); if (p[was]) { delete p[was]; p[made.id] = true; writeJson(PINS, p); } }
+    if (typed.trim()) putDraft(made.id, typed, true);
+    // (the files open beside it stay open beside it)
+    const now = l.chats.thread(made.id)!;
+    now.artifacts.unshift(...t.artifacts.filter((a) => !now.artifacts.some((x) => x.id === a.id)));
+    if (t.closed) now.closed = [...new Set([...(now.closed ?? []), ...t.closed])];
+    arts.set(made.id, new Set(now.artifacts.map((a) => a.id)));
+    keepDrafts();
+    if (state.current === was) {
+      // (the composer is drawn anew for the chat's own id: the caret stays in it)
+      const typing = !!document.activeElement?.closest("#editor");
+      state.current = made.id; save(); renderAll(); scrollToEnd(true);
+      if (typing) editor.focus();
+    }
+    const r = await sent;
+    if ("failed" in r) { back(made.id, text, at); toast(`Not sent: ${r.failed}`, 6000); }
+  } finally { free(); }
+}
+
+function remote(id: string): RemoteChat | null {
+  const d = drafts.get(id);
+  if (!d && !hostOf(id)) return null;
+  return {
+    running() {
+      if (d && drafts.has(id)) return false;
+      const l = hostOf(id);
+      // (the host says whether a turn runs; while it can't be asked, the chat's last turn)
+      return l?.link.client && l.listed ? !!summaryOf(id)?.running : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
+    },
+    submit: (text, mode) => submit(id, text, mode),
+    interrupt() { const l = hostOf(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id) : null; if (e) toast(e, 4000); }); },
+  };
+}
+
+const claudeModels = (l: Live) => (l.chats.claudeModels.length ? l.chats.claudeModels.map((x) => ({ slug: x.id, name: x.label })) : l.models?.claude.models ?? []);
+const modelsOf = (l: Live, a: AgentKind) => (a === "claude" ? claudeModels(l) : a === "codex" ? l.models?.codex.models ?? [] : []);
+/** (Claude's is said by its version; Codex picks its own) */
+const defaultModel = (l: Live, a: AgentKind) => (a === "claude" ? claudeModels(l)[0]?.slug ?? "" : "");
+const effortsOf = (l: Live, a: AgentKind, model: string) => {
+  const m = l.models?.codex.models ?? [];
+  return a === "claude" ? l.models?.claude.efforts ?? [] : a === "codex" ? (model ? m.find((x) => x.slug === model) : m.find((x) => x.isDefault))?.efforts ?? [] : [];
+};
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+function dialog(cls: string, title: string) {
+  document.querySelector(`dialog.${cls}`)?.remove();
+  const d = el("dialog", { className: `arts-dlg ${cls}` }, el("h3", { textContent: title }));
+  d.addEventListener("close", () => d.remove());
+  // (a click outside it closes it)
+  d.addEventListener("click", (e) => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } });
+  document.body.append(d);
+  return d;
+}
+
+/** A chat's agent, model and thinking level: before its first message, or at its next turn. */
+function settings(chat: string) {
+  const id = nowId(chat);
+  const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
+  if (!l) return;
+  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort };
+  const c = { ...now }, d = dialog("host-chat-dlg", `This chat's agent on ${l.record.name}`), body = el("div", { className: "hcs" });
+  const pick = (label: string, opts: { v: string; t: string }[], v: string, f: (v: string) => void) => {
+    const sel = el("select", {}, ...opts.map((o) => el("option", { value: o.v, textContent: o.t, selected: o.v === v })));
+    sel.onchange = () => { f(sel.value); draw(); };
+    return el("label", { className: "hcs-row" }, el("span", { textContent: label }), sel);
+  };
+  const draw = () => {
+    // (what's set stays, and is shown, though what the host offers isn't known yet or no longer has it: only the person's
+    //  own choice of another agent or model lets it go)
+    const known = effortsOf(l, c.agent, c.model ?? ""), eff = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known;
+    const models = modelsOf(l, c.agent), offered = c.model && !models.some((m) => m.slug === c.model) ? [...models, { slug: c.model, name: c.model }] : models;
+    const agents: AgentKind[] = c.agent === "open" ? ["open"] : ["claude", "codex"];
+    body.replaceChildren(
+      pick("Agent", agents.map((a) => ({ v: a, t: AGENT_NAMES[a] })), c.agent, (v) => { c.agent = v as AgentKind; c.model = c.effort = undefined; }),
+      ...(offered.length ? [pick("Model", [...(c.agent === "claude" && models.length ? [] : [{ v: "", t: "Default" }]), ...offered.map((m) => ({ v: m.slug, t: m.name }))], c.model ?? defaultModel(l, c.agent), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : []),
+      ...(eff.length ? [pick("Thinking", [{ v: "", t: "Default" }, ...eff.map((e) => ({ v: e, t: e }))], c.effort ?? "", (v) => { c.effort = v || undefined; })] : []),
+      el("p", { className: "muted small", textContent: l.link.client ? `It works on ${l.record.name}, with your own sign-in there, with or without this page open.${dr ? "" : " A change takes effect at its next turn."}` : `${l.record.name} isn't connected: what it offers shows when it is.` }),
+    );
+  };
+  draw();
+  if (!l.link.client || !l.models) void ensure(l).then(async () => { if (d.isConnected) draw(); await l.asking; if (d.isConnected) draw(); });
+  const ok = el("button", { type: "button", className: "primary", textContent: "Done" });
+  ok.onclick = async () => {
+    if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); const all = readJson<Record<string, Choice>>(LAST, {}); all[dr.host] = c; writeJson(LAST, all); d.close(); redraw(); return; }
+    const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
+    if (Object.keys(change).length) { ok.disabled = true; const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = false; if (e) toast(e, 5000); return; } }
+    d.close(); redraw();
+  };
+  d.append(body, el("div", { className: "row" }, el("button", { type: "button", textContent: `About ${l.record.name}`, onclick: () => { d.close(); panel(l.record.id); } }), el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
+  d.showModal();
+  body.querySelector("select")?.focus();
+}
+
+const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? "on" : l.link.opening ? "wait" : "off");
+const words = (l: Live) => (l.link.client ? "connected" : l.link.opening ? "connecting…" : "not connected");
+
+/** the hosts' pages open now: drawn again as their chats change */
+const panels = new Set<() => void>();
+/** The browsers and apps a host is paired with, a line each: this one first, the others by when they last used it. */
+function pairedWith(ds: unknown[]): string[] {
+  const l = ds.filter((x): x is { name?: unknown; current?: unknown; lastUsed?: unknown } => !!x && typeof x === "object").map((x) => ({ name: typeof x.name === "string" && x.name.trim() ? x.name.slice(0, 80) : "a browser or app without a name", here: x.current === true, at: typeof x.lastUsed === "number" ? x.lastUsed : 0 }))
+    .sort((a, b) => Number(b.here) - Number(a.here) || b.at - a.at);
+  const say = l.slice(0, 20).map((x) => (x.here ? `${x.name} (this browser)` : x.at ? `${x.name}, last used ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : x.name));
+  return l.length > 20 ? [...say, `and ${l.length - 20} more`] : say;
+}
+/** A host's own page: what it is, how it's reached and how it is, its chats, its files, and forgetting it here. */
+function panel(id: string) {
+  const l = live.get(id);
+  if (!l) return;
+  const r = l.record, d = dialog("host-page-dlg", r.name);
+  const dl = el("dl", { className: "host-dl" }), acts = el("div", { className: "row" });
+  let info: Record<string, unknown> | null = null, devices: string[] | null = null;
+  let on: boolean | null = null;
+  const draw = () => {
+    if (!d.isConnected) return;
+    const n = l.chats.chats.length, working = l.link.client ? l.chats.chats.filter((c) => c.running).length : 0;
+    const updates = typeof info?.status === "string" && !/^no updates/.test(info.status) ? info.status : null;
+    const rows: [string, string][] = [
+      ["State", l.link.client ? "connected" : l.link.opening ? "connecting…" : `not connected${l.link.down ? `: ${l.link.down}` : ""}`],
+      ["Chats", `${n}${working ? ` (${working} working now)` : ""}`],
+      ["Reached", r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this computer, port ${r.port}`],
+      ...(typeof info?.version === "string" ? [["Version", `${info.version}${updates ? ` (${updates})` : ""}`] as [string, string]] : []),
+      ...(devices !== null ? [["Paired with", devices.join("\n")] as [string, string]] : []),
+      ["Host id", r.id],
+    ];
+    dl.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+    // (the buttons stay as they are while it's drawn again: one being pressed, or with the keyboard on it)
+    if (on === !!l.link.client) return;
+    const at = [...acts.children].indexOf(document.activeElement!), label = at >= 0 ? acts.children[at].textContent : null;
+    on = !!l.link.client;
+    acts.replaceChildren(
+      el("button", { type: "button", className: "primary", textContent: `New chat on ${r.name}`, onclick: () => { d.close(); void create(id); } }),
+      ...(l.link.client ? [] : [el("button", { type: "button", textContent: "Reconnect now", onclick: () => { void openLink(r, l.link).then(ask); draw(); } })]),
+      el("button", { type: "button", textContent: "Forget this host", onclick: () => void forget(l, d) }),
+      el("button", { type: "button", textContent: "Close", onclick: () => d.close() }),
+    );
+    if (label !== null) (([...acts.children].find((b) => b.textContent === label) ?? acts.lastElementChild) as HTMLElement).focus();
+  };
+  const ask = async () => {
+    draw();
+    const c = l.link.client;
+    if (!c) return;
+    const [s, v] = await Promise.all([c.call("host.status", {}), c.call("device.list", {})]);
+    if (s.result) info = s.result as Record<string, unknown>;
+    const ds = (v.result as { devices?: unknown[] } | undefined)?.devices;
+    if (Array.isArray(ds)) devices = pairedWith(ds);
+    draw();
+  };
+  const onState = () => draw();
+  l.link.state.add(onState); l.link.tried.add(onState);
+  // (and its chats as they start, end, come and go)
+  panels.add(draw);
+  d.addEventListener("close", () => { l.link.state.delete(onState); l.link.tried.delete(onState); panels.delete(draw); });
+  d.append(el("p", { className: "muted", textContent: "A computer of yours where Claude Code or Codex works for you, with or without this page open." }), dl, acts);
+  draw();
+  d.showModal();
+  if (l.link.client) void ask(); else { void openLink(r, l.link).then(ask); draw(); }
+}
+async function forget(l: Live, d: HTMLDialogElement) {
+  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.`)) return;
+  d.close();
+  await forgetIt(l.record);
+  sync();
+  settle();
+}
+
+const hostAgents: import("./state").HostAgents = {
+  thread(id) {
+    if (opening?.id === id) return opening;
+    const d = drafts.get(id);
+    if (d) return d.thread;
+    const l = hostOf(id), s = l?.chats.chats.find((c) => c.id === id);
+    if (!l) return null;
+    let t = l.chats.thread(id);
+    if (!s && l.listed) return null;
+    // (first asked for: an empty thread of its own at once, filled from what's kept here and by the host)
+    if (!t) t = l.chats.seed(id, { thread: newThread(id, s ? titleOf(s) : "New chat"), last: 0, turnSeq: 0 });
+    if (!looked.has(id)) void load(l, id);
+    return t;
+  },
+  has: (id) => drafts.has(id) || !!hostOf(id),
+  opening: (id) => opening?.id === id,
+  nowId,
+  remote: (t) => remote(t.id),
+  label(id) {
+    const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
+    if (!l) return null;
+    const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model };
+    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: modelsOf(l, c.agent).find((m) => m.slug === (c.model || defaultModel(l, c.agent)))?.name ?? "", host: l.record.name, state: l.link.client ? "on" : l.link.opening ? "wait" : "" };
+  },
+  settings,
+  attach: attachTo,
+  attaching(id, on) { const n = (attaching.get(id) ?? 0) + (on ? 1 : -1); if (n > 0) attaching.set(id, n); else attaching.delete(id); },
+  hosts() {
+    const pins = readJson<Record<string, true>>(PINS, {});
+    // (a new chat never written in, nor named, goes as another is shown; one with words in its box stays. Made there
+    //  already, it's an empty chat of the list then: never removed from here unasked, as someone else may be writing in it)
+    restored.delete(state.current);
+    let left = false;
+    for (const [k, d] of drafts) if (k !== state.current && !restored.has(k) && !attaching.has(k) && !d.making && !d.named && !pins[k] && !d.thread.entries.length && !unsentIn(k).trim()) left = drafts.delete(k);
+    if (left) keepDrafts();
+    return [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => {
+      const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
+      const mine = l.chats.chats.filter((c) => c.last || !made.has(c.id)).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
+      const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+    });
+  },
+  open: (id) => void show(id),
+  answer: (id, question) => void show(id).then(() => showQuestions(id, question)),
+  panel,
+  create: (host) => void create(host),
+  rename(chat, title) {
+    const id = nowId(chat), d = drafts.get(id), l = hostOf(id);
+    if (d) { d.thread.title = title; d.named = true; keepDrafts(); redraw(); return; }
+    if (!l) return;
+    // (shown at once; as it was again, and said, when the host hasn't taken it)
+    const name = (from: string, to: string) => { const c = summaryOf(id), t = l.chats.thread(id); if (c && c.title === from) c.title = to; if (t) t.title = to || "New chat"; };
+    const was = summaryOf(id)?.title ?? "";
+    name(was, title);
+    void ensure(l).then(async (ok) => {
+      const e = ok ? await l.chats.set(id, { title }) : "";
+      if (e !== null) { name(title, was); if (e) toast(`Not renamed: ${e}`, 5000); }
+      redraw();
+      if (id === state.current) renderHeader();
+    });
+  },
+  pin(chat) { const id = nowId(chat), p = readJson<Record<string, true>>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); redraw(); },
+  remove(chat) {
+    const id = nowId(chat);
+    if (drafts.get(id)?.making) { toast("This chat is being made on its host: delete it once it is.", 4000); return; }
+    const d = drafts.get(id);
+    if (d) {
+      drafts.delete(id); unpin(id); putDraft(id, "", true); keepDrafts();
+      if (state.current === id) leave(); else redraw();
+      return;
+    }
+    const l = hostOf(id), s = summaryOf(id);
+    if (!l) return;
+    if (remote(id)!.running()) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
+    const unsent = answersIn(id).length;
+    if (!confirm(`Delete the chat "${s ? titleOf(s) : "New chat"}" from ${l.record.name}? Files it made stay; the chat's own folder is kept aside there.${unsent ? ` ${unsent === 1 ? "An answer" : `${unsent} answers`} you wrote there and didn't send ${unsent === 1 ? "goes" : "go"} too.` : ""}`)) return;
+    void (async () => {
+      if (state.current === id && !(await mayLeaveThread())) return;
+      if (!(await ensure(l))) return;
+      const was = state.current === id;
+      removing = id;
+      const e = await l.chats.remove(id).finally(() => { removing = null; });
+      if (e) { toast(e, 4000); return; }
+      cache.drop(l.record.id, id); looked.delete(id); putDraft(id, "", true); forgetAnswers(id, true); unpin(id);
+      if (was && state.current === id) leave(); else redraw();
+    })();
+  },
+};
+
+/** A file attached to a chat on a host: saved in the Attachments folder of its files, under a free name. */
+function attachTo(id: string) {
+  const host = drafts.get(id)?.host ?? hostOf(id)?.record.id;
+  if (!host) return null;
+  // (as the agent reads it: by its whole path, unless the agents work in the home folder itself, where a short one does)
+  const asRead = (n: string) => { const c = live.get(host)?.chats; return c?.home && c.work !== "/" ? `${c.home.replace(/\/+$/, "")}/Attachments/${n}` : `Attachments/${n}`; };
+  return async (name: string, bytes: Uint8Array) => {
+    const loc = locations().find((x) => x.id === `machine:${host}`);
+    if (!loc) throw new Error("the host's files aren't open here.");
+    const taken = new Set<string>();
+    try { for (const e of await loc.list("/Attachments")) taken.add(e.path.split("/").pop()!); } catch { await loc.mkdir("/Attachments"); }
+    const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    for (let i = 1; i < 1000; i++) {
+      const n = i === 1 ? name : `${stem} (${i})${ext}`;
+      if (taken.has(n)) continue;
+      await loc.create(`/Attachments/${n}`, bytes);
+      return asRead(n);
+    }
+    throw new Error("no free name there.");
+  };
+}
+
+/** What a chat's agent waits to hear from the person, for the list: its open questions, or, on a host whose questions
+ *  have no ids, the last one's words. */
+function asksOf(c: ChatSummary) {
+  const its = questionsOf(c), qs = openOf(c.id, its), old = its.length ? undefined : c.asking;
+  return { waiting: !!(qs.length || old), questions: qs.length ? qs.map((q) => ({ id: q.id, text: inShort(q), at: q.at })) : old ? [{ text: inShort({ text: old }), at: c.updated }] : [] };
+}
+/** The chat's questions beside it (page/questions.ts), and the bar over the message box. */
+function asks(t: Thread) { syncQuestions(); askBar(t); }
+/** Over the composer: that the host's agent asks something (a button opens the questions; on a host whose questions have
+ *  no ids, the next message answers it), or why the chat couldn't all be read. */
+function askBar(t: Thread) {
+  const asking = hostOf(t.id)?.chats.asking(t.id), problem = hostOf(t.id)?.chats.problem(t.id);
+  const of = bar(t.id), text = of?.text ?? (asking ? `${hostAgents.label(t.id)!.agent} asks: ${asking}` : problem ?? "");
+  let b = document.getElementById("host-ask");
+  if (!text) { b?.remove(); return; }
+  if (!b) { b = el("div", { id: "host-ask" }); b.setAttribute("role", "status"); document.querySelector(".composer-wrap")?.prepend(b); }
+  const key = `${of?.button ?? ""}\n${text}`;
+  if (b.dataset.text === key) return;
+  b.dataset.text = key;
+  b.classList.toggle("asks", !!of);
+  if (of) { b.replaceChildren(el("span", { textContent: text }), el("button", { type: "button", className: "primary", textContent: of.button, onclick: () => showQuestions(state.current) })); return; }
+  b.replaceChildren(el("b", { textContent: text }), ...(asking ? [el("small", { className: "muted", textContent: "Your next message answers it." })] : []));
+}
+
+/** ＋ New chat, once there are hosts: where it runs, this browser or one of them. False when it isn't asked. */
+export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
+  const was = document.querySelector(".new-menu");
+  if (was) { was.remove(); return true; }
+  if (!live.size) return false;
+  // (the button isn't on the screen (its section folded, a phone's list closed; Home's New agent asks too): in a window)
+  const r = anchor.getBoundingClientRect(), seen = anchor.getClientRects().length > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+  const d = seen ? null : dialog("new-where", "Where does the new chat run?");
+  const menu = el("div", { className: "new-menu" });
+  menu.setAttribute("role", "menu");
+  const item = (label: string, sub: string, f: () => void) => { const b = el("button", { type: "button", onclick: () => { menu.remove(); d?.close(); f(); } }, el("b", { textContent: label }), el("span", { textContent: sub })); b.setAttribute("role", "menuitem"); menu.append(b); };
+  for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex there, with or without this page (${words(l)})`, () => void create(l.record.id));
+  item("In this browser", "Claude, Codex or an open model in this tab, while it's open", here);
+  item("Add a computer…", "One line to run on it", openHostsDialog);
+  if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
+  else anchor.after(menu);
+  menu.querySelector("button")?.focus();
+  const away = (e: Event) => { if (!menu.contains(e.target as Node) && e.target !== anchor) { menu.remove(); removeEventListener("pointerdown", away, true); } };
+  if (!d) addEventListener("pointerdown", away, true);
+  menu.addEventListener("keydown", (e) => {
+    const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Escape") { e.stopPropagation(); if (d) d.close(); else { menu.remove(); anchor.focus(); } }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); }
+  });
+  return true;
+}
+
+// (with no host paired there is nothing here: no section, no menu)
+if (typeof window !== "undefined" && uiNext()) {
+  setHostAgents(hostAgents);
+  mountQuestions({
+    waiting: (id) => hostOf(id)?.chats.waiting(id) ?? [],
+    async whole(id) { const l = hostOf(id); if (!l) return { failed: "that chat is no longer here" }; return l.link.client ? l.chats.questions(id) : { failed: "not connected" }; },
+    async answer(id, q, text, mid) { const l = hostOf(id); if (!l || !(await ensure(l))) return { failed: `${l?.record.name ?? "its host"} can't be reached now` }; return l.chats.answer(id, q, text, mid); },
+    async dismiss(id, q) { const l = hostOf(id); return l && (await ensure(l)) ? l.chats.dismiss(id, q) : `${l?.record.name ?? "its host"} can't be reached now`; },
+    attach: attachTo,
+    attaching: (id, on) => hostAgents.attaching(id, on),
+    who(id) { const x = drafts.has(id) ? null : hostAgents.label(id); return x && { agent: x.agent, host: x.host }; },
+    turn: (id, q) => hostOf(id)?.chats.thread(id)?.asked?.[q]?.turn,
+    idle(id) { const l = hostOf(id), c = summaryOf(id); return !!l?.link.client && !!c && !c.running && !c.queued; },
+    has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
+    redraw,
+  });
+  hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(goWanted); } asks(t); });
+  // (a file opened beside a host's chat is a tab of it, kept with it here)
+  hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
+  hooks.start.push(() => {
+    const ready = ourHosts() !== null, asked = new URLSearchParams(location.search).get("chat");
+    if (ready) { begin(); earlyDrafts(isHere); }
+    else {
+      const id = asked ?? state.current;
+      if (isHostChat(id) || isNewHostChat(id)) setOpening(newThread(id, "New chat"));
+    }
+    if (!session.chat(state.current)) leave();
+    if (asked && isHostChat(asked) && live.size && !session.chat(asked)) want(asked);
+    // (whatever the person does in the page meanwhile is where they are)
+    for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
+  });
+  onOurs.add(() => {
+    if (begun) changed();
+    else if (opening) opened();
+    else if (ownerSettled()) { begin(); earlyDrafts(isHere); }
+  });
+  const changed = () => { sync(); settle(); };
+  window.addEventListener(HOSTS_CHANGED, changed);
+  // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
+  window.addEventListener(HOSTS_FORGOTTEN, () => {
+    signedOut = sends;
+    wanted = null; setOpening(null);
+    out = true;
+    try { sync(); } finally { out = false; }
+    settle(false);
+    // (words shown a moment before, as the records went: not left on the screen either)
+    for (const d of document.querySelectorAll("dialog.host-gone-dlg, dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
+  });
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); });
+  // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
+  window.addEventListener("pagehide", () => { keepDrafts(true); keepSent(); });
+}
