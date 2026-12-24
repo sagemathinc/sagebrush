@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=32 runner=bun chrome
+// ci: web-runner-sync.1 order=31 runner=bun chrome
 // Merge on the Agents page (Pair and Delegate plan, UI r3.2 §2; S3 item 1), end to end in headless Chromium: the built
 // page (SAGEBRUSH_AGENTS=1), served by web/serve.py, paired with the stand-in Delegate host (test-delegate-host.mjs),
 // over this browser's real workspace. What it shows: a proposal merged into the person's notebook and text file as they
