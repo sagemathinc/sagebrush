@@ -176,7 +176,7 @@ def _parent_repr(x, foreign):
     from n = 2^64 say "(using NTL)"."""
     r = repr(x.parent())
     is_poly, B = foreign
-    if is_poly and not _number_field(B) and int(B.order()) == int(B.characteristic()) >= 2 ** 64 and not r.endswith(" (using NTL)"):
+    if is_poly and B.characteristic() and int(B.order()) == int(B.characteristic()) >= 2 ** 64 and not r.endswith(" (using NTL)"):
         r += " (using NTL)"
     return r
 
@@ -803,6 +803,15 @@ class PolynomialInexact:
                 self._refuse_parents(other, rev, sym)
             o = R(other)
             return (o, self) if rev else (self, o)
+        qb = _sys.modules.get("_sage_qqbar")
+        if qb is not None and type(other).__name__ == "Polynomial_ff" and other.base_ring() in (qb.AA, qb.QQbar):
+            # (over the real or complex field, as Sage: AA[x] beside RR[x] in RR[x], QQbar[x] in CC[x])
+            if other.variable_name() != R._name:
+                self._refuse_parents(other, rev, sym)
+            from _sage_ffmat import _complexified
+            S = self._ring_over(_complexified(R._base) if other.base_ring() is qb.QQbar else R._base)
+            o, a = PolynomialInexact(S, [S._base(c) for c in other.list()]), self._in(S)
+            return (o, a) if rev else (a, o)
         _refuse_foreign(self, other, rev, sym)
         s = _scalar(other)
         if s is None:

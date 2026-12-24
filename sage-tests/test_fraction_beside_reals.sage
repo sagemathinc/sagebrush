@@ -12,3 +12,15 @@ bs = dict(rx=RR["x"].gen(), qx=QQ["x"].gen(), zy=ZZ["y"].gen(), qy=y, ry=r, rdfy
 for n in sorted(bs):
     b = bs[n]
     for o, g in (('+', lambda: a+b), ('r+', lambda: b+a), ('*', lambda: a*b), ('r-', lambda: b-a), ('/', lambda: a/b), ('r/', lambda: b/a), ('==', lambda: a == b)): s(n + ' ' + o, g)
+# (polynomials over AA, whose order is infinite: the refusal of a mixed pair asked for it as an integer)
+import operator as op
+p, y, q = AA['x'].gen() + 1, AA['y'].gen(), QQbar['x'].gen() + QQbar(2).sqrt()
+for F in (RR, RealField(100)):
+    r = F['x'].gen()
+    for n, a in (("AA", p), ("AA constant", AA['x'](2)), ("another variable", y)) + ((("QQbar", q),) if F is not RR else ()):
+        for m, b in (("1/(r + 2)", 1/(r + 2)), ("(r + 1)/(r^2 + 3)", (r + 1)/(r^2 + 3))):
+            for k, o in (("+", op.add), ("-", op.sub), ("*", op.mul), ("/", op.truediv), ("==", op.eq)):
+                for u, v in ((a, b), (b, a)):
+                    try: print(n, m, k, o(u, v))
+                    except TypeError: print(n, m, k, "TypeError")
+print(p == RR['x'].gen(), RR['x'].gen() + 1 == p, p == CC['x'].gen(), CC['x'].gen() + 1 == p, p*RR['x'].gen(), RDF['x'].gen() - p, parent(q + RR['x'].gen()), parent(RDF['x'].gen()*q))
