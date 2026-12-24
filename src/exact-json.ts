@@ -7,7 +7,7 @@
 // - parseExact and stringifyExact: such a number read as a string of our own (MARK and its text, the mark random, so
 //   that no text of a file is one), and written back as the number.  Only for a text read and written in one place.
 // - parseNotebook: a notebook's JSON with ordinary values only (NaN is null, an integer its double), and each such number's
-//   text noted beside it, in metadata.sagebrush.numbers of its cell, its output or the notebook: {its path, a JSON
+//   text noted beside it, in metadata.sagebrush.numbers of its cell (its attachments' too), its output or the notebook: {its path, a JSON
 //   array: its JSON text}.  putNumbers, as the notebook is written, puts back each text whose value is still what it was
 //   read as, and takes the note out.
 
@@ -114,7 +114,7 @@ export function parseNotebook(text: string): any {
   take(j, ["metadata"]);
   for (const c of [j, ...(Array.isArray(j.worksheets) ? j.worksheets : [])].flatMap((w) => (Array.isArray(w?.cells) ? w.cells : []))) {
     if (!object(c)) continue;
-    take(c, ["metadata"]);
+    take(c, ["metadata", "attachments"]);
     for (const o of Array.isArray(c.outputs) ? c.outputs : []) if (object(o)) take(o, ["data", "metadata"]);
   }
   // (one anywhere else, where a notebook has no such number: its value alone)
