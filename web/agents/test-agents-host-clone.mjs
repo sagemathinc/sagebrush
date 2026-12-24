@@ -297,15 +297,20 @@ try {
   off = { code: -32601, message: "no" }; await click(`${dlg} .primary`);
   ok("HC-late", await seen(`/Not cloned: update the host on lab box to clone agents there\\./.test(${text(dlg)})`), "an older host in its place meanwhile: said to update it");
   await click(`${dlg} .row button`);
-  // (no answer: nothing asked over and over)
-  off = null; reqs = [reqOf("c7777abcd")]; const get0 = at["clone.get"]; at["clone.get"] = (p) => { asked.push(["get"]); return { error: { code: -32603, message: "the host couldn't" } }; }; asked.length = 0; changed(); await sleep(1500);
-  ok("HC-calm", asked.filter(([m]) => m === "get").length <= 2, "a request the host can't tell: not asked for over and over", asked.length);
-  // (and once more later for all of them, not once for each change; the page's ten seconds are one here)
-  await ev(`(() => { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 10000 ? 1000 : ms, ...a); return true; })()`);
-  await sleep(9500);
+  // (no answer: nothing asked over and over. The page's ten-second timers are held here, and run by hand)
+  await ev(`(() => { const t = window.setTimeout; window.held = []; window.heldBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => ms === 10000 ? (held.push(f), t(() => {}, 0)) : t(f, ms, ...a); return true; })()`);
+  off = null; reqs = [reqOf("c7777abcd")]; const get0 = at["clone.get"], list1 = at["clone.list"]; let lists1 = 0; asked.length = 0;
+  const gets = () => asked.filter(([m]) => m === "get").length, quiet = async () => { for (let n = -1; n !== gets() + lists1;) { n = gets() + lists1; await sleep(1500); } };
+  at["clone.get"] = () => { asked.push(["get"]); return { error: { code: -32603, message: "the host couldn't" } }; };
+  at["clone.list"] = (...a) => { lists1++; return list1(...a); };
+  changed(); await until(`held.length > 0`); await quiet();
+  ok("HC-calm", gets() > 0 && gets() <= 2, "a request the host can't tell: not asked for over and over", gets());
+  // (and once more later for all of them, not once for each change)
   for (let i = 0; i < 4; i++) { changed(); await sleep(50); }
-  await sleep(500); asked.length = 0; await sleep(1100);
-  ok("HC-retry", asked.filter(([m]) => m === "get").length === 1, "…and tried again later as one", asked.length);
+  await quiet(); asked.length = lists1 = 0;
+  await ev(`(held.splice(0).forEach((f) => f()), true)`); await until(`held.length > 0`); await quiet();
+  ok("HC-retry", gets() === 1 && lists1 === 1, "…and tried again later as one", [gets(), lists1]);
+  await ev(`(heldBack(), true)`); at["clone.list"] = list1;
   at["clone.get"] = get0;
 
   // ---- a second host, that names a chat of the first
