@@ -1,0 +1,896 @@
+--- a nested polynomial and another polynomial or fraction
+zT z2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Integer Ring
+zT z2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Integer Ring
+zT z2 == True :: <class 'bool'>
+zT z2 in True :: <class 'bool'>
+zT z2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+zT z2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+zT z2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+zT z2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+zT z2 f== (False, False, True) :: <class 'tuple'>
+zT zr f- TypeError
+zT zr -f TypeError
+zT zr f/ TypeError
+zT zr /f TypeError
+zT zr f== (False, False, 0) :: <class 'tuple'>
+zT z3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Integer Ring
+zT z3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Integer Ring
+zT z3 == False :: <class 'bool'>
+zT z3 in True :: <class 'bool'>
+zT z3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+zT z3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+zT z3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+zT z3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+zT z3 f== (False, False, True) :: <class 'tuple'>
+zT zw + TypeError
+zT zw * TypeError
+zT zw == False :: <class 'bool'>
+zT zw in False :: <class 'bool'>
+zT zw f- TypeError
+zT zw -f TypeError
+zT zw f/ TypeError
+zT zw /f TypeError
+zT zw f== (False, False, 0) :: <class 'tuple'>
+zT z1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT z1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT z1 == False :: <class 'bool'>
+zT z1 in False :: <class 'bool'>
+zT z1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+zT z1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+zT z1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+zT z1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+zT z1 f== (False, False, True) :: <class 'tuple'>
+zT zy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT zy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT zy == False :: <class 'bool'>
+zT zy in False :: <class 'bool'>
+zT zy f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT zy -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT zy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT zy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring
+zT zy f== (False, False, True) :: <class 'tuple'>
+zT q2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Rational Field
+zT q2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Rational Field
+zT q2 == True :: <class 'bool'>
+zT q2 in True :: <class 'bool'>
+zT q2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+zT q2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+zT q2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+zT q2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+zT q2 f== (False, False, True) :: <class 'tuple'>
+zT qr f- TypeError
+zT qr -f TypeError
+zT qr f/ TypeError
+zT qr /f TypeError
+zT qr f== (False, False, 0) :: <class 'tuple'>
+zT q3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Rational Field
+zT q3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Rational Field
+zT q3 == False :: <class 'bool'>
+zT q3 in True :: <class 'bool'>
+zT q3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+zT q3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+zT q3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+zT q3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+zT q3 f== (False, False, True) :: <class 'tuple'>
+zT qw + TypeError
+zT qw * TypeError
+zT qw == False :: <class 'bool'>
+zT qw in False :: <class 'bool'>
+zT qw f- TypeError
+zT qw -f TypeError
+zT qw f/ TypeError
+zT qw /f TypeError
+zT qw f== (False, False, 0) :: <class 'tuple'>
+zT q1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT q1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT q1 == False :: <class 'bool'>
+zT q1 in False :: <class 'bool'>
+zT q1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+zT q1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+zT q1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+zT q1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+zT q1 f== (False, False, True) :: <class 'tuple'>
+zT qy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT qy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT qy == False :: <class 'bool'>
+zT qy in False :: <class 'bool'>
+zT qy f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT qy -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT qy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT qy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+zT qy f== (False, False, True) :: <class 'tuple'>
+zT f2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zT f2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zT f2 == True :: <class 'bool'>
+zT f2 in True :: <class 'bool'>
+zT f2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zT f2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zT f2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zT f2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+zT f2 f== (False, False, True) :: <class 'tuple'>
+zT fr f- TypeError
+zT fr -f TypeError
+zT fr f/ TypeError
+zT fr /f TypeError
+zT fr f== (False, False, 0) :: <class 'tuple'>
+zT f3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+zT f3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+zT f3 == False :: <class 'bool'>
+zT f3 in True :: <class 'bool'>
+zT f3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+zT f3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+zT f3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+zT f3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+zT f3 f== (False, False, True) :: <class 'tuple'>
+zT fw + TypeError
+zT fw * TypeError
+zT fw == False :: <class 'bool'>
+zT fw in False :: <class 'bool'>
+zT fw f- TypeError
+zT fw -f TypeError
+zT fw f/ TypeError
+zT fw /f TypeError
+zT fw f== (False, False, 0) :: <class 'tuple'>
+zT f1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT f1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT f1 == False :: <class 'bool'>
+zT f1 in False :: <class 'bool'>
+zT f1 f- 6*y + (6*x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+zT f1 -f y + (x^2 + 6)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+zT f1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+zT f1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+zT f1 f== (False, False, True) :: <class 'tuple'>
+zT fy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT fy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT fy == False :: <class 'bool'>
+zT fy in False :: <class 'bool'>
+zT fy f- (6*y^2 + 6*x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT fy -f (y^2 + x*y + 6)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT fy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT fy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+zT fy f== (False, False, True) :: <class 'tuple'>
+zT k2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+zT k2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+zT k2 == True :: <class 'bool'>
+zT k2 in True :: <class 'bool'>
+zT k2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+zT k2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+zT k2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+zT k2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+zT k2 f== (False, False, True) :: <class 'tuple'>
+zT kr f- TypeError
+zT kr -f TypeError
+zT kr f/ TypeError
+zT kr /f TypeError
+zT kr f== (False, False, 0) :: <class 'tuple'>
+zT k3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+zT k3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+zT k3 == False :: <class 'bool'>
+zT k3 in True :: <class 'bool'>
+zT k3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+zT k3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+zT k3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+zT k3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+zT k3 f== (False, False, True) :: <class 'tuple'>
+zT kw + TypeError
+zT kw * TypeError
+zT kw == False :: <class 'bool'>
+zT kw in False :: <class 'bool'>
+zT kw f- TypeError
+zT kw -f TypeError
+zT kw f/ TypeError
+zT kw /f TypeError
+zT kw f== (False, False, 0) :: <class 'tuple'>
+zT k1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT k1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT k1 == False :: <class 'bool'>
+zT k1 in False :: <class 'bool'>
+zT k1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT k1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT k1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT k1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT k1 f== (False, False, True) :: <class 'tuple'>
+zT ky + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT ky * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT ky == False :: <class 'bool'>
+zT ky in False :: <class 'bool'>
+zT ky f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT ky -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT ky f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT ky /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+zT ky f== (False, False, True) :: <class 'tuple'>
+qT z2 + 2*y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT z2 * y^2 + (2*x + 2)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT z2 == True :: <class 'bool'>
+qT z2 in True :: <class 'bool'>
+qT z2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT z2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT z2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT z2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT z2 f== (False, False, True) :: <class 'tuple'>
+qT zr f- TypeError
+qT zr -f TypeError
+qT zr f/ TypeError
+qT zr /f TypeError
+qT zr f== (False, False, 0) :: <class 'tuple'>
+qT z3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Rational Field
+qT z3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Rational Field
+qT z3 == False :: <class 'bool'>
+qT z3 in True :: <class 'bool'>
+qT z3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT z3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT z3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT z3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT z3 f== (False, False, True) :: <class 'tuple'>
+qT zw + TypeError
+qT zw * TypeError
+qT zw == False :: <class 'bool'>
+qT zw in False :: <class 'bool'>
+qT zw f- TypeError
+qT zw -f TypeError
+qT zw f/ TypeError
+qT zw /f TypeError
+qT zw f== (False, False, 0) :: <class 'tuple'>
+qT z1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT z1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT z1 == False :: <class 'bool'>
+qT z1 in False :: <class 'bool'>
+qT z1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT z1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT z1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT z1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT z1 f== (False, False, True) :: <class 'tuple'>
+qT zy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT zy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT zy == False :: <class 'bool'>
+qT zy in False :: <class 'bool'>
+qT zy f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT zy -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT zy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT zy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT zy f== (False, False, True) :: <class 'tuple'>
+qT q2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Rational Field
+qT q2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Rational Field
+qT q2 == True :: <class 'bool'>
+qT q2 in True :: <class 'bool'>
+qT q2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT q2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT q2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT q2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+qT q2 f== (False, False, True) :: <class 'tuple'>
+qT qr f- TypeError
+qT qr -f TypeError
+qT qr f/ TypeError
+qT qr /f TypeError
+qT qr f== (False, False, 0) :: <class 'tuple'>
+qT q3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Rational Field
+qT q3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Rational Field
+qT q3 == False :: <class 'bool'>
+qT q3 in True :: <class 'bool'>
+qT q3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT q3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT q3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT q3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+qT q3 f== (False, False, True) :: <class 'tuple'>
+qT qw + TypeError
+qT qw * TypeError
+qT qw == False :: <class 'bool'>
+qT qw in False :: <class 'bool'>
+qT qw f- TypeError
+qT qw -f TypeError
+qT qw f/ TypeError
+qT qw /f TypeError
+qT qw f== (False, False, 0) :: <class 'tuple'>
+qT q1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT q1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT q1 == False :: <class 'bool'>
+qT q1 in False :: <class 'bool'>
+qT q1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT q1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT q1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT q1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+qT q1 f== (False, False, True) :: <class 'tuple'>
+qT qy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT qy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT qy == False :: <class 'bool'>
+qT qy in False :: <class 'bool'>
+qT qy f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT qy -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT qy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT qy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+qT qy f== (False, False, True) :: <class 'tuple'>
+qT k2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+qT k2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+qT k2 == True :: <class 'bool'>
+qT k2 in True :: <class 'bool'>
+qT k2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+qT k2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+qT k2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+qT k2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+qT k2 f== (False, False, True) :: <class 'tuple'>
+qT kr f- TypeError
+qT kr -f TypeError
+qT kr f/ TypeError
+qT kr /f TypeError
+qT kr f== (False, False, 0) :: <class 'tuple'>
+qT k3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+qT k3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+qT k3 == False :: <class 'bool'>
+qT k3 in True :: <class 'bool'>
+qT k3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+qT k3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+qT k3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+qT k3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+qT k3 f== (False, False, True) :: <class 'tuple'>
+qT kw + TypeError
+qT kw * TypeError
+qT kw == False :: <class 'bool'>
+qT kw in False :: <class 'bool'>
+qT kw f- TypeError
+qT kw -f TypeError
+qT kw f/ TypeError
+qT kw /f TypeError
+qT kw f== (False, False, 0) :: <class 'tuple'>
+qT k1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT k1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT k1 == False :: <class 'bool'>
+qT k1 in False :: <class 'bool'>
+qT k1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT k1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT k1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT k1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT k1 f== (False, False, True) :: <class 'tuple'>
+qT ky + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT ky * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT ky == False :: <class 'bool'>
+qT ky in False :: <class 'bool'>
+qT ky f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT ky -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT ky f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT ky /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+qT ky f== (False, False, True) :: <class 'tuple'>
+fT z2 + 2*y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT z2 * y^2 + (2*x + 2)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT z2 == True :: <class 'bool'>
+fT z2 in True :: <class 'bool'>
+fT z2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT z2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT z2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT z2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT z2 f== (False, False, True) :: <class 'tuple'>
+fT zr f- TypeError
+fT zr -f TypeError
+fT zr f/ TypeError
+fT zr /f TypeError
+fT zr f== (False, False, 0) :: <class 'tuple'>
+fT z3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT z3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT z3 == False :: <class 'bool'>
+fT z3 in True :: <class 'bool'>
+fT z3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT z3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT z3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT z3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT z3 f== (False, False, True) :: <class 'tuple'>
+fT zw + TypeError
+fT zw * TypeError
+fT zw == False :: <class 'bool'>
+fT zw in False :: <class 'bool'>
+fT zw f- TypeError
+fT zw -f TypeError
+fT zw f/ TypeError
+fT zw /f TypeError
+fT zw f== (False, False, 0) :: <class 'tuple'>
+fT z1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT z1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT z1 == False :: <class 'bool'>
+fT z1 in False :: <class 'bool'>
+fT z1 f- 6*y + (6*x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT z1 -f y + (x^2 + 6)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT z1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT z1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT z1 f== (False, False, True) :: <class 'tuple'>
+fT zy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT zy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT zy == False :: <class 'bool'>
+fT zy in False :: <class 'bool'>
+fT zy f- (6*y^2 + 6*x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT zy -f (y^2 + x*y + 6)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT zy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT zy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT zy f== (False, False, True) :: <class 'tuple'>
+fT q2 TypeError
+fT qr TypeError
+fT q3 TypeError
+fT qw TypeError
+fT q1 TypeError
+fT qy TypeError
+fT f2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT f2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT f2 == True :: <class 'bool'>
+fT f2 in True :: <class 'bool'>
+fT f2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT f2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT f2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT f2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7
+fT f2 f== (False, False, True) :: <class 'tuple'>
+fT fr f- TypeError
+fT fr -f TypeError
+fT fr f/ TypeError
+fT fr /f TypeError
+fT fr f== (False, False, 0) :: <class 'tuple'>
+fT f3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT f3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT f3 == False :: <class 'bool'>
+fT f3 in True :: <class 'bool'>
+fT f3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT f3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT f3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT f3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+fT f3 f== (False, False, True) :: <class 'tuple'>
+fT fw + TypeError
+fT fw * TypeError
+fT fw == False :: <class 'bool'>
+fT fw in False :: <class 'bool'>
+fT fw f- TypeError
+fT fw -f TypeError
+fT fw f/ TypeError
+fT fw /f TypeError
+fT fw f== (False, False, 0) :: <class 'tuple'>
+fT f1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT f1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT f1 == False :: <class 'bool'>
+fT f1 in False :: <class 'bool'>
+fT f1 f- 6*y + (6*x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT f1 -f y + (x^2 + 6)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT f1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT f1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+fT f1 f== (False, False, True) :: <class 'tuple'>
+fT fy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT fy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT fy == False :: <class 'bool'>
+fT fy in False :: <class 'bool'>
+fT fy f- (6*y^2 + 6*x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT fy -f (y^2 + x*y + 6)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT fy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT fy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+fT fy f== (False, False, True) :: <class 'tuple'>
+fT k2 TypeError
+fT kr TypeError
+fT k3 TypeError
+fT kw TypeError
+fT k1 TypeError
+fT ky TypeError
+kT z2 + 2*y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z2 * y^2 + (2*x + 2)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z2 == True :: <class 'bool'>
+kT z2 in True :: <class 'bool'>
+kT z2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT z2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT z2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT z2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT z2 f== (False, False, True) :: <class 'tuple'>
+kT zr f- TypeError
+kT zr -f TypeError
+kT zr f/ TypeError
+kT zr /f TypeError
+kT zr f== (False, False, 0) :: <class 'tuple'>
+kT z3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT z3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT z3 == False :: <class 'bool'>
+kT z3 in True :: <class 'bool'>
+kT z3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT z3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT z3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT z3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT z3 f== (False, False, True) :: <class 'tuple'>
+kT zw + TypeError
+kT zw * TypeError
+kT zw == False :: <class 'bool'>
+kT zw in False :: <class 'bool'>
+kT zw f- TypeError
+kT zw -f TypeError
+kT zw f/ TypeError
+kT zw /f TypeError
+kT zw f== (False, False, 0) :: <class 'tuple'>
+kT z1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z1 == False :: <class 'bool'>
+kT z1 in False :: <class 'bool'>
+kT z1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT z1 f== (False, False, True) :: <class 'tuple'>
+kT zy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT zy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT zy == False :: <class 'bool'>
+kT zy in False :: <class 'bool'>
+kT zy f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT zy -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT zy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT zy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT zy f== (False, False, True) :: <class 'tuple'>
+kT q2 + 2*y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q2 * y^2 + (2*x + 2)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q2 == True :: <class 'bool'>
+kT q2 in True :: <class 'bool'>
+kT q2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT q2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT q2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT q2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT q2 f== (False, False, True) :: <class 'tuple'>
+kT qr f- TypeError
+kT qr -f TypeError
+kT qr f/ TypeError
+kT qr /f TypeError
+kT qr f== (False, False, 0) :: <class 'tuple'>
+kT q3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT q3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT q3 == False :: <class 'bool'>
+kT q3 in True :: <class 'bool'>
+kT q3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT q3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT q3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT q3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT q3 f== (False, False, True) :: <class 'tuple'>
+kT qw + TypeError
+kT qw * TypeError
+kT qw == False :: <class 'bool'>
+kT qw in False :: <class 'bool'>
+kT qw f- TypeError
+kT qw -f TypeError
+kT qw f/ TypeError
+kT qw /f TypeError
+kT qw f== (False, False, 0) :: <class 'tuple'>
+kT q1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q1 == False :: <class 'bool'>
+kT q1 in False :: <class 'bool'>
+kT q1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT q1 f== (False, False, True) :: <class 'tuple'>
+kT qy + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT qy * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT qy == False :: <class 'bool'>
+kT qy in False :: <class 'bool'>
+kT qy f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT qy -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT qy f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT qy /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT qy f== (False, False, True) :: <class 'tuple'>
+kT k2 + 2*x + 2*y + 2 :: Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT k2 * x^2 + 2*x*y + y^2 + 2*x + 2*y + 1 :: Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT k2 == True :: <class 'bool'>
+kT k2 in True :: <class 'bool'>
+kT k2 f- (-x*y - y^2 + x + 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT k2 -f (x*y + y^2 - x - 1)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT k2 f/ 1/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT k2 /f y :: Fraction Field of Multivariate Polynomial Ring in x, y over Number Field in s with defining polynomial x^2 - 2
+kT k2 f== (False, False, True) :: <class 'tuple'>
+kT kr f- TypeError
+kT kr -f TypeError
+kT kr f/ TypeError
+kT kr /f TypeError
+kT kr f== (False, False, 0) :: <class 'tuple'>
+kT k3 + 2*x + 2*y + z + 2 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT k3 * x^2 + 2*x*y + y^2 + x*z + y*z + 2*x + 2*y + z + 1 :: Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT k3 == False :: <class 'bool'>
+kT k3 in True :: <class 'bool'>
+kT k3 f- (-x*z - y*z + x + y + 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT k3 -f (x*z + y*z - x - y - 1)/z :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT k3 f/ (x + y + z + 1)/(x*z + y*z + z) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT k3 /f (x*z + y*z + z)/(x + y + z + 1) :: Fraction Field of Multivariate Polynomial Ring in x, y, z over Number Field in s with defining polynomial x^2 - 2
+kT k3 f== (False, False, True) :: <class 'tuple'>
+kT kw + TypeError
+kT kw * TypeError
+kT kw == False :: <class 'bool'>
+kT kw in False :: <class 'bool'>
+kT kw f- TypeError
+kT kw -f TypeError
+kT kw f/ TypeError
+kT kw /f TypeError
+kT kw f== (False, False, 0) :: <class 'tuple'>
+kT k1 + y + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT k1 * (x + 1)*y + x^2 + 2*x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT k1 == False :: <class 'bool'>
+kT k1 in False :: <class 'bool'>
+kT k1 f- -y + (-x^2 + 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT k1 -f y + (x^2 - 1)/x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT k1 f/ ((x + 1)/x)/(y + x + 1) :: Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT k1 /f (x/(x + 1))*y + x :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT k1 f== (False, False, True) :: <class 'tuple'>
+kT ky + 2*y + x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT ky * y^2 + (x + 2)*y + x + 1 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT ky == False :: <class 'bool'>
+kT ky in False :: <class 'bool'>
+kT ky f- (-y^2 - x*y + 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT ky -f (y^2 + x*y - 1)/y :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT ky f/ (y + 1)/(y^2 + (x + 1)*y) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT ky /f (y^2 + (x + 1)*y)/(y + 1) :: Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+kT ky f== (False, False, True) :: <class 'tuple'>
+--- fractions of two variables and QQ[x][y]
+ (y^2 + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ (-y^2 + x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ (y^2 - x)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ (x^2 + x*y)/y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ x/(x*y + y^2) :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ (x*y + y^2)/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ (-x*y + 1)/x :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ (2*y^2 + 1)/(2*y) :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ 1/2 :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ True :: <class 'bool'>
+ False :: <class 'bool'>
+ True :: <class 'bool'>
+ True :: <class 'bool'>
+ y :: Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+ True :: <class 'bool'>
+ True :: <class 'bool'>
+ False :: <class 'bool'>
+ True :: <class 'bool'>
+ False :: <class 'bool'>
+--- a multivariate polynomial or fraction in one variable
+z z2 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z z3 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z zw [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z q2 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z q3 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z qw [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z f2 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z f3 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z fw [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Integer Ring with modulus x^2 + 1
+z k2 [True, False, True, True, True, False] :: <class 'list'>
+z k3 [True, False, True, True, True, False] :: <class 'list'>
+z kw [True, False, True, True, True, False] :: <class 'list'>
+q z2 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1
+q z3 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1
+q zw [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1
+q q2 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1
+q q3 [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1
+q qw [True, False, True, True, True, False] :: <class 'list'>
+   map -w + 2 :: Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1
+q f2 [False, False, False, False, False, False] :: <class 'list'>
+q f3 [False, False, False, False, False, False] :: <class 'list'>
+q fw [False, False, False, False, False, False] :: <class 'list'>
+q k2 [True, False, True, True, True, False] :: <class 'list'>
+q k3 [True, False, True, True, True, False] :: <class 'list'>
+q kw [True, False, True, True, True, False] :: <class 'list'>
+f z2 [True, False, True, True, True, False] :: <class 'list'>
+   map 6*w + 2 :: Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1
+f z3 [True, False, True, True, True, False] :: <class 'list'>
+   map 6*w + 2 :: Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1
+f zw [True, False, True, True, True, False] :: <class 'list'>
+   map 6*w + 2 :: Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1
+f q2 [False, False, False, False, False, False] :: <class 'list'>
+f q3 [False, False, False, False, False, False] :: <class 'list'>
+f qw [False, False, False, False, False, False] :: <class 'list'>
+f f2 [True, False, True, True, True, False] :: <class 'list'>
+   map 6*w + 2 :: Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1
+f f3 [True, False, True, True, True, False] :: <class 'list'>
+   map 6*w + 2 :: Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1
+f fw [True, False, True, True, True, False] :: <class 'list'>
+   map 6*w + 2 :: Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1
+f k2 [False, False, False, False, False, False] :: <class 'list'>
+f k3 [False, False, False, False, False, False] :: <class 'list'>
+f kw [False, False, False, False, False, False] :: <class 'list'>
+z z2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z zr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z z3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z zw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z q2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z qr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z q3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z qw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z f2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z fr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z f3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z fw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+z k2 [True, False, True, True, True, True] :: <class 'list'>
+z kr [True, False, True, True, True, True] :: <class 'list'>
+z k3 [True, False, True, True, True, True] :: <class 'list'>
+z kw [True, False, True, True, True, True] :: <class 'list'>
+q z2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q zr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q z3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q zw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q q2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q qr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q q3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q qw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+q f2 [False, False, False, False, False, False] :: <class 'list'>
+q fr [False, False, False, False, False, False] :: <class 'list'>
+q f3 [False, False, False, False, False, False] :: <class 'list'>
+q fw [False, False, False, False, False, False] :: <class 'list'>
+q k2 [True, False, True, True, True, True] :: <class 'list'>
+q kr [True, False, True, True, True, True] :: <class 'list'>
+q k3 [True, False, True, True, True, True] :: <class 'list'>
+q kw [True, False, True, True, True, True] :: <class 'list'>
+f z2 [True, False, True, False, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f zr [True, False, True, False, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f z3 [True, False, True, False, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f zw [True, False, True, False, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f q2 [False, False, False, False, False, False] :: <class 'list'>
+f qr [False, False, False, False, False, False] :: <class 'list'>
+f q3 [False, False, False, False, False, False] :: <class 'list'>
+f qw [False, False, False, False, False, False] :: <class 'list'>
+f f2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f fr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f f3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f fw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+f k2 [False, False, False, False, False, False] :: <class 'list'>
+f kr [False, False, False, False, False, False] :: <class 'list'>
+f k3 [False, False, False, False, False, False] :: <class 'list'>
+f kw [False, False, False, False, False, False] :: <class 'list'>
+k z2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k zr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k z3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k zw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k q2 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k qr [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k q3 [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k qw [True, False, True, True, True, True] :: <class 'list'>
+   map (1/x, (x + 1)/(x + 2)) :: <class 'tuple'>
+k f2 [False, False, False, False, False, False] :: <class 'list'>
+k fr [False, False, False, False, False, False] :: <class 'list'>
+k f3 [False, False, False, False, False, False] :: <class 'list'>
+k fw [False, False, False, False, False, False] :: <class 'list'>
+k k2 [True, False, True, True, True, True] :: <class 'list'>
+k kr [True, False, True, True, True, True] :: <class 'list'>
+k k3 [True, False, True, True, True, True] :: <class 'list'>
+k kw [True, False, True, True, True, True] :: <class 'list'>
+--- gcd and lcm of fractions
+[x/y, 1/(2*y), x/(3*y), 1/(4*x*y), x/(3*x*y + 3*y), 1/(6*y), 1/y, x/y]
+[True, True, True, True, True, True, True, True]
+[1/(2*y), 1/(4*y), 1/(6*y), 1/(8*x*y), 1/(6*x*y + 6*y), 1/(12*y), 1/(2*y), 1/(2*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*y), 1/(6*y), x/(9*y), 1/(12*x*y), x/(9*x*y + 9*y), 1/(18*y), 1/(3*y), x/(3*y)]
+[True, True, True, True, True, True, True, True]
+[1/(4*x*y), 1/(8*x*y), 1/(12*x*y), 1/(16*x*y), 1/(12*x^2*y + 12*x*y), 1/(24*x*y), 1/(4*x*y), 1/(4*x*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*x*y + 3*y), 1/(6*x*y + 6*y), x/(9*x*y + 9*y), 1/(12*x^2*y + 12*x*y), x/(9*x + 9), 1/(18*x*y + 18*y), 1/(3*x + 3), x/(3*x + 3)]
+[True, True, True, True, True, True, True, True]
+[1/(6*y), 1/(12*y), 1/(18*y), 1/(24*x*y), 1/(18*x*y + 18*y), (x + 2)/(36*y), 1/(6*y), 1/(6*y)]
+[True, True, True, True, True, True, True, True]
+[1/y, 1/(2*y), 1/(3*y), 1/(4*x*y), 1/(3*x + 3), 1/(6*y), 1, 1]
+[True, True, True, True, True, True, True, True]
+[x/y, 1/(2*y), x/(3*y), 1/(4*x*y), x/(3*x + 3), 1/(6*y), 1, x*y]
+[True, True, True, True, True, True, True, True]
+1/(2*y) 1/(2*y) 1/(2*y) x
+[x/y, 1/(2*y), x/(3*y), 1/(4*x*y), x/(3*x*y + 3*y), 1/(6*y), 1/y, x/y]
+[True, True, True, True, True, True, True, True]
+[1/(2*y), 1/(2*y), 1/(6*y), 1/(4*x*y), 1/(6*x*y + 6*y), 1/(6*y), 1/(2*y), 1/(2*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*y), 1/(6*y), x/(3*y), 1/(12*x*y), x/(3*x*y + 3*y), 1/(6*y), 1/(3*y), x/(3*y)]
+[True, True, True, True, True, True, True, True]
+[1/(4*x*y), 1/(4*x*y), 1/(12*x*y), 1/(4*x*y), 1/(12*x^2*y + 12*x*y), 1/(12*x*y), 1/(4*x*y), 1/(4*x*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*x*y + 3*y), 1/(6*x*y + 6*y), x/(3*x*y + 3*y), 1/(12*x^2*y + 12*x*y), 2*x/(3*x + 3), 1/(6*x*y + 6*y), 1/(3*x + 3), x/(3*x + 3)]
+[True, True, True, True, True, True, True, True]
+[1/(6*y), 1/(6*y), 1/(6*y), 1/(12*x*y), 1/(6*x*y + 6*y), (x + 2)/(6*y), 1/(6*y), 1/(6*y)]
+[True, True, True, True, True, True, True, True]
+[1/y, 1/(2*y), 1/(3*y), 1/(4*x*y), 1/(3*x + 3), 1/(6*y), 3, 1]
+[True, True, True, True, True, True, True, True]
+[x/y, 1/(2*y), x/(3*y), 1/(4*x*y), x/(3*x + 3), 1/(6*y), 1, x*y]
+[True, True, True, True, True, True, True, True]
+1/(2*y) 1/(2*y) 1/(2*y) x
+[x/y, 1/(2*y), x/(3*y), 1/(4*x*y), x/(3*x*y + 3*y), 1/(6*y), 1/y, x/y]
+[True, True, True, True, True, True, True, True]
+[1/(2*y), 1/(4*y), 1/(6*y), 1/(8*x*y), 1/(6*x*y + 6*y), 1/(12*y), 1/(2*y), 1/(2*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*y), 1/(6*y), x/(9*y), 1/(12*x*y), x/(9*x*y + 9*y), 1/(18*y), 1/(3*y), x/(3*y)]
+[True, True, True, True, True, True, True, True]
+[1/(4*x*y), 1/(8*x*y), 1/(12*x*y), 1/(16*x*y), 1/(12*x^2*y + 12*x*y), 1/(24*x*y), 1/(4*x*y), 1/(4*x*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*x*y + 3*y), 1/(6*x*y + 6*y), x/(9*x*y + 9*y), 1/(12*x^2*y + 12*x*y), x/(9*x + 9), 1/(18*x*y + 18*y), 1/(3*x + 3), x/(3*x + 3)]
+[True, True, True, True, True, True, True, True]
+[1/(6*y), 1/(12*y), 1/(18*y), 1/(24*x*y), 1/(18*x*y + 18*y), (x + 2)/(36*y), 1/(6*y), 1/(6*y)]
+[True, True, True, True, True, True, True, True]
+[1/y, 1/(2*y), 1/(3*y), 1/(4*x*y), 1/(3*x + 3), 1/(6*y), 1, 1]
+[True, True, True, True, True, True, True, True]
+[x/y, 1/(2*y), x/(3*y), 1/(4*x*y), x/(3*x + 3), 1/(6*y), 1, x*y]
+[True, True, True, True, True, True, True, True]
+1/(2*y) 1/(2*y) 1/(2*y) x
+[x/y, 1/(2*y), x/(3*y), 1/(-3*x*y), x/(3*x*y + 3*y), 1/(-y), 1/y, x/y]
+[True, True, True, True, True, True, True, True]
+[1/(2*y), 1/(-3*y), 1/(-y), 1/(x*y), 1/(-x*y - y), 1/(-2*y), 1/(2*y), 1/(2*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*y), 1/(-y), x/(2*y), 1/(-2*x*y), x/(2*x*y + 2*y), 1/(-3*y), 1/(3*y), x/(3*y)]
+[True, True, True, True, True, True, True, True]
+[1/(-3*x*y), 1/(x*y), 1/(-2*x*y), 1/(2*x*y), 1/(-2*x^2*y - 2*x*y), 1/(3*x*y), 1/(-3*x*y), 1/(-3*x*y)]
+[True, True, True, True, True, True, True, True]
+[x/(3*x*y + 3*y), 1/(-x*y - y), x/(2*x*y + 2*y), 1/(-2*x^2*y - 2*x*y), x/(2*x + 2), 1/(-3*x*y - 3*y), 1/(3*x + 3), x/(3*x + 3)]
+[True, True, True, True, True, True, True, True]
+[1/(-y), 1/(-2*y), 1/(-3*y), 1/(3*x*y), 1/(-3*x*y - 3*y), (x + 2)/y, 1/(-y), 1/(-y)]
+[True, True, True, True, True, True, True, True]
+[1/y, 1/(2*y), 1/(3*y), 1/(-3*x*y), 1/(3*x + 3), 1/(-y), 1, 1]
+[True, True, True, True, True, True, True, True]
+[x/y, 1/(2*y), x/(3*y), 1/(-3*x*y), x/(3*x + 3), 1/(-y), 1, x*y]
+[True, True, True, True, True, True, True, True]
+1/(2*y) 1/(2*y) 1/(2*y) x
+--- K[x]
+[True, False, True, True, False, True, False, False, False, False]
+ TypeError
+ TypeError
+ 1/2*s :: Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+ TypeError
+ 3/x :: Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+--- two nested rings
+z q y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+z f y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+z k y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+q z y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+q f TypeError
+    False :: <class 'bool'>
+q k y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+f z y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+f q TypeError
+    False :: <class 'bool'>
+k z y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+k q y^2 + (2*x + 2)*y + x^2 + 2*x + 2 :: Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
+    (True, False, True) :: <class 'tuple'>
+    ((x + 1)/x)*y + x + 1 :: Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Number Field in s with defining polynomial x^2 - 2
