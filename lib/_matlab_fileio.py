@@ -487,9 +487,9 @@ class _TsScan:
 
         def unit(q):
             # (i or j after a number, the imaginary unit unless a word starts there)
-            if data[q:q + 1] not in ("i", "j") or f.kind == "i":
+            if data[q:q + 1] not in ("i", "j"):
                 return False
-            if data[q + 1:q + 2].isalnum() and not (lit and data.startswith(lit, q + 1)):
+            if data[q + 1:q + 2].isalpha() and not (lit and data.startswith(lit, q + 1)):
                 raise _err("textscan: a number with a word that starts with i or j right after it is not supported in Sagebrush.")
             return True
         m = pat.match(data, p, n if f.width is None else min(n, p + f.width))
@@ -520,11 +520,14 @@ class _TsScan:
                 return None
             x, q = got
             text = data[p:q]
-            if _re.fullmatch("[+-]?[0-9]+", text):
-                x = int(text)
-            elif abs(x) != _math.inf and x == x and (x != _math.floor(x) or text[-1] == "." or "." in text and _re.fullmatch("[-+.0-9]+", text)):
-                # (1.23e10 is a whole number, as in the page's first file; what becomes of 1.5 the page doesn't say)
-                raise _err("textscan: '%s' in a field read as %s is not supported in Sagebrush; read it with %%f." % (text, f.cls))
+            if type(x) is complex:
+                raise _err("textscan: complex numbers in a field read as %s are not supported in Sagebrush; read it with %%f." % f.cls)
+            if x == x and abs(x) != _math.inf:
+                whole = _ts_exact(text) if abs(x) < 1 << 54 else x
+                if whole is None or "." in text and _re.fullmatch("[-+.0-9]+", text):
+                    # (1.23e10 is a whole number, as in the page's first file; what becomes of 1.5 the page doesn't say)
+                    raise _err("textscan: '%s' in a field read as %s is not supported in Sagebrush; read it with %%f." % (text, f.cls))
+                x = whole
             v = _ts_whole(x, lo, hi)
             if abs(v) > 1 << 53:
                 raise _err("textscan: inexact 64-bit integers are not supported in Sagebrush yet.")
@@ -590,10 +593,10 @@ class _TsScan:
         the next scan of the file starts"""
         chars = self.starts_with_char()
         q, comma = self.separator(p)
-        m = self.o.eol.match(self.data, self.spaces(q)) if comma or chars else None
+        m = self.o.eol.match(self.data, self.blank(q)) if comma or chars else None
         if m and comma:
             self.trailing()
-        # (%c would read the end of the line)
+        # (%c would read the end of the line, and does read a second one)
         return m.end() if m else q if comma else p
 
     def last_line(self, p):
@@ -609,6 +612,13 @@ class _TsScan:
     def next_row(self, p, after):
         """the start of the next row, past the ends of lines; raises _TsStop at the end of the data"""
         comma = False
+        if self.starts_with_char():
+            # (%c reads any character, the end of a line too, but for the one between two rows)
+            q = self.blank(self.finish(p) if after else p)
+            if q == len(self.data):
+                raise _TsStop(q, False)
+            self.line_start = False
+            return q, False
         if after:
             p, comma = self.separator(p)
         begun, empty = self.line_start, False
@@ -620,10 +630,6 @@ class _TsScan:
                 break
             if comma:
                 self.trailing()
-            if not after and self.starts_with_char():
-                # (%c reads any character, the end of a line too)
-                empty = False
-                break
             empty = empty or begun
             p, begun = m.end(), True
         if q == len(self.data):
@@ -785,6 +791,20 @@ def _ts_range(cls):
     return (0, (1 << bits) - 1) if cls[0] == "u" else (-(1 << (bits - 1)), (1 << (bits - 1)) - 1)
 
 
+def _ts_exact(text):
+    """the whole number that text, decimal digits with an exponent or not, stands for, or None"""
+    sign, a, b, e = _re.fullmatch("([+-]?)([0-9]*)\\.?([0-9]*)(?:[^0-9.]([+-]?[0-9]+))?", text).groups()
+    v, shift = int(a + b), int(e or 0) - len(b)
+    if v and shift < 0:
+        # (more places than digits: a fraction)
+        if -shift > len(a + b) or v % 10 ** -shift:
+            return None
+        v //= 10 ** -shift
+    elif v:
+        v *= 10 ** shift
+    return -v if sign == "-" else v
+
+
 def _ts_whole(x, lo, hi):
     """a number as an integer class takes it: NaN is 0, beyond the range its end"""
     if type(x) is int:
@@ -834,7 +854,7 @@ def textscan_(nargout, source, fmt=None, *args):
     opts = _TsOptions(args)
     if not spec.strip():
         # (a format without conversions always has its white space)
-        opts.white = opts.white or "".join(c for c in " \b\t" if c not in (opts.delims or ()))
+        opts.white = opts.white or (" " if " " not in (opts.delims or ()) and not opts.eol.fullmatch(" ") else "")
     _ts_format(spec, opts.white)
     if _istext(source):
         if _text(source) is None or type(source) is Char and _m._numel(source) and _dims(source)[0] != 1:

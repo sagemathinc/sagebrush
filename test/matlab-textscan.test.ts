@@ -123,7 +123,7 @@ test("textscan: what it refuses, and ReturnOnError", () => {
     "textscan('x', '%f', 'ReturnOnError', false)", "textscan(99, '%f')", "textscan('abc', '')", "textscan('FF', '%xs8')",
     // (a line with fewer fields, a skipped one too; a delimiter at the end of the last line; words after numbers)
     "textscan('1\\n2 3\\n', '%f%*f')", "textscan('1,2,\\n', '%f%f', 'Delimiter', ',')", "textscan('1,2,\\n', '%f%f', 1, 'Delimiter', ',')",
-    "textscan('3item', '%f%s')", "textscan('\"abc', '%q')", "textscan('\"abc\"', '%4q')", "textscan('a b', '%c%c')", "textscan('A B', '%[A B]')",
+    "textscan('3item', '%f%s')", "textscan('5in', '%d%s')", "textscan('1+2i,3', '%d%f', 1, 'Delimiter', ',')", "textscan('7i', '%u8')", "textscan('9007199254740993e0', '%d64')", "textscan('4503599627370497.5e0', '%d64')", "textscan('\"abc', '%q')", "textscan('\"abc\"', '%4q')", "textscan('a b', '%c%c')", "textscan('A B', '%[A B]')",
   ];
   const out = run(bad.map((c, i) => `try, r = ${c.replace(/'([^']*\\n[^']*)'/, "sprintf('$1')")}; fprintf('%d accepted\\n', ${i}); catch, fprintf('%d refused\\n', ${i}); end`));
   assert.deepEqual(out.trim().split("\n"), bad.map((_, i) => `${i} refused`));
@@ -136,11 +136,12 @@ test("textscan: a file read a few fields at a time", () => {
     "f = fopen('q.txt'); [Q, qp] = textscan(f, '%q', 1, 'Delimiter', ','); fclose(f);",
     "f = fopen('a.txt'); m = ''; try, textscan(f, '%y'); catch e, m = e.message; end, p0 = ftell(f); R = textscan(f, '%f', 'Delimiter', ','); fclose(f);",
     "f = fopen('w.txt'); try, textscan(f, '%d', 'Delimiter', ','); catch, end, p1 = ftell(f); fclose(f);",
+    "g = {}; for n = [1 2 Inf], f = fopen('n.txt'); c = []; while ~feof(f), C = textscan(f, '%1c', n); c = [c; double(C{1})]; end, fclose(f); g{end+1} = c; end",
     "f = fopen('c.txt'); c = ''; while ~feof(f), C = textscan(f, '%c', 1); c = [c C{1}]; end, fclose(f);",
   ], [
     "isequal(v, [1;2;3;4]) && isequal(p, [2 4 6 7])", "isequal(s, {'a';'';'b'})",
-    "numel(Q{1}{1}) == 70002 && qp == 70004", "~isempty(m) && p0 == 0 && isequal(R{1}, [1;2;3;4])", "p1 == 0", "strcmp(c, 'abcd')",
-  ], { "a.txt": "1,2,3,4", "b.txt": "a----b", "q.txt": '"a,' + "b".repeat(70000) + '"', "w.txt": "1,2,1.5", "c.txt": "ab\ncd" });
+    "numel(Q{1}{1}) == 70002 && qp == 70004", "~isempty(m) && p0 == 0 && isequal(R{1}, [1;2;3;4])", "p1 == 0", "strcmp(c, 'abcd')", "isequal(g, repmat({[10;10;65;66]}, 1, 3))",
+  ], { "a.txt": "1,2,3,4", "b.txt": "a----b", "q.txt": '"a,' + "b".repeat(70000) + '"', "w.txt": "1,2,1.5", "c.txt": "ab\ncd", "n.txt": "\n\n\nAB" });
 });
 
 test("textscan: wide lines, numbers beside delimiters and words, widths, characters", () => {
@@ -150,10 +151,12 @@ test("textscan: wide lines, numbers beside delimiters and words, widths, charact
   ], [
     "isequal(W, num2cell(ones(1,32))) && ~slow && isempty(V{41}) && isempty(U{2})",
     "isequal(textscan('4503599627370497', '%d64'), {int64(4503599627370497)}) && isequal(textscan('9007199254740991', '%u64'), {uint64(9007199254740991)}) && isequal(textscan('-4503599627370497', '%d64'), {int64(-4503599627370497)})",
+    "isequal(textscan('4503599627370497e0 9007199254740991e0 90071992547409910e-1', '%d64%u64%d64'), {int64(4503599627370497), uint64(9007199254740991), int64(9007199254740991)}) && isequal(one('0e-400 12e2 0.0000012e7', '%d'), int32([0;1200;12]))",
+    "isequal(textscan(sprintf('1 2\\t3 4'), '', 'Whitespace', '', 'EndOfLine', char(9)), {[1;3], [2;4]}) && isequal(textscan('1+2i3+4i', '%2f%2f'), {1+2i, 3+4i})",
     "isequal(one('2e5 1.5e1 1e0 1e3', '%u8'), uint8([255;15;1;255])) && isequal(one('-3e9', '%d'), int32(-2147483648))",
     "isequaln(textscan(sprintf('1.2\\n'), '%f%f', 'Delimiter', '.'), {1.2, NaN}) && isequal(one(sprintf('1e5\\n'), '%f', 'Delimiter', 'e'), 1e5)",
     "isequal(X, {1+2i}) && xp == 5 && isequal(double(L{1}), [10 65]) && lp == 2 && isequal(E, {{'A'}, {''}, {'C'}}) && ep == 4",
-    "isequal(K{1}, ['ab';'c ']) && isequal(one('a--b', '%2s', 1, 'Delimiter', {'--'}), {'a'}) && isequal(one('5in', '%d%s'), int32(5))",
+    "isequal(K{1}, ['ab';'c ']) && isequal(one('a--b', '%2s', 1, 'Delimiter', {'--'}), {'a'})",
     "isequal(one('\"abc\"', '%5q'), {'abc'}) && isequal(one('A B', '%[A B]', 1, 'Whitespace', ''), {'A B'})",
     "isequal(textscan('1 2', '', 'Whitespace', ''), {1, 2}) && isequal(one(['a' newline 'b c'], '%s%*[^\\n]'), {'a';'b'})",
   ]);
