@@ -3,7 +3,7 @@ import type { Thread } from "../../workspace/agent-chat/events";
 import { chatStore, current, state } from "./session";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_KEY, HOST_CHAT_LISTS, isNewHostChat } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -93,18 +93,44 @@ export function flushDrafts() {
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
 /** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is
- *  neither shown nor written over meanwhile. */
+ *  neither shown nor written over meanwhile. They're kept at once too, apart from the drafts and marked with the account
+ *  the hosts were of as this page came up, for that account alone (HOST_EARLY). */
 let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
-/** Now it is known: the words follow the ones kept. */
+type Early = { chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string };
+const EARLY_DAYS = 30, page = Math.random().toString(36).slice(2), of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
+const readEarly = (): Early[] => {
+  try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && e.at > Date.now() - EARLY_DAYS * 86_400_000) : []; } catch { return []; }
+};
+// (storage that is full keeps nothing new: they're in the box, as any draft then)
+const writeEarly = (l: Early[]) => { try { if (l.length) localStorage.setItem(HOST_EARLY, JSON.stringify(l)); else localStorage.removeItem(HOST_EARLY); } catch {} };
+/** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
+const ours = (e: Early) => e.of === "" || e.of === ownerNow();
+/** Now it is known: the words typed in that chat, in this page (`words`) and in others gone since, follow the draft kept. */
 export function openedDraft(id: string, words: string) {
   early = "";
-  const kept = draftsPending.get(id) ?? readDrafts()[id] ?? "", all = !words.trim() ? kept : kept.trim() ? `${kept}\n\n${words}` : words;
+  const kept = draftsPending.get(id) ?? readDrafts()[id] ?? "", mine = readEarly().filter((e) => e.chat === id && ours(e));
+  let all = kept;
+  // (never twice: another tab may have put them there already)
+  for (const t of [...mine.filter((e) => e.page !== page).sort((a, b) => a.at - b.at).map((e) => e.text), words])
+    if (t.trim() && !`\n\n${all}\n\n`.includes(`\n\n${t}\n\n`)) all = all.trim() ? `${all}\n\n${t}` : t;
   if (draftOf === id && editor.value !== all) editor.value = all;
-  if (words.trim()) putDraft(id, all, true);
+  if (all !== kept) putDraft(id, all, true);
+  // (let go only once they're in the draft that is stored)
+  if (mine.length && readDrafts()[id] === all) writeEarly(readEarly().filter((e) => !mine.some((m) => m.chat === e.chat && m.page === e.page && m.text === e.text)));
 }
+/** The same for every other chat that's known here (`known`) and isn't the one being written in. */
+export function earlyDrafts(known: (id: string) => boolean) {
+  for (const id of new Set(readEarly().filter(ours).map((e) => e.chat))) if (id !== draftOf && known(id)) openedDraft(id, "");
+}
+/** A chat that's gone: nothing typed for it stays. */
+export function forgetEarly(...ids: string[]) { const l = readEarly(), rest = l.filter((e) => !(ids.includes(e.chat) && ours(e))); if (rest.length < l.length) writeEarly(rest); }
 export function putDraft(id: string, text: string, now = false) {
-  if (waits(id)) { early = text; return; }
+  if (waits(id)) {
+    early = text;
+    writeEarly([...readEarly().filter((e) => e.chat !== id || e.page !== page), ...(text.trim() ? [{ chat: id, page, of, at: Date.now(), text }] : [])]);
+    return;
+  }
   draftsPending.set(id, text);
   tooLong.delete(id);
   if (now) return flushDrafts();

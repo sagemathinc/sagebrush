@@ -151,6 +151,75 @@ try {
     const t = Date.now(); while (!dials && Date.now() - t < 5000) await new Promise((r) => setTimeout(r, 50));
     ok(dials > 0, "…and only then the host is dialed", dials);
   }
+  // What's typed in a chat there before the site has said who is signed in, its tab then closed: kept for the account
+  // these hosts are of, beside the draft it had; never shown before that is known, nor to anybody else.
+  const box = (T) => T.ev(`document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim()`), early = () => P.ev(`localStorage.getItem("sb-host-early-v1") ?? ""`);
+  const typed = async (text, then = async () => {}) => {
+    const T = await B.tab();
+    await T.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}&chat=${CHAT}` });
+    await T.until(`document.readyState === "complete" && document.body.classList.contains("host-opening") && !!document.querySelector("#editor .mb")`, 20_000);
+    await T.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+    await T.send("Input.insertText", { text });
+    await new Promise((r) => setTimeout(r, 750));
+    // (all that's in the box, as it's being written)
+    const shown = await T.ev(`[...document.querySelectorAll("#editor textarea")].map((t) => t.value).join("|")`);
+    await then(T);
+    await B.send("Target.closeTarget", { targetId: T.targetId });
+    return shown;
+  };
+  const hold = () => { let answer; held = new Promise((r) => { answer = r; }); return () => { held = null; answer(); }; };
+  {
+    who = "acct-1"; held = null;
+    await seed();
+    let answer = hold();
+    const first = await typed("Please check the table");
+    ok(first === "Please check the table", "typed there before the answer, the tab closed", first);
+    const second = await typed("and the figure");
+    ok(second === "and the figure", "…in a tab opened after it, still no answer: what was typed before isn't shown, as it isn't known whose it is", second);
+    const k = JSON.parse((await early()) || "[]");
+    ok(k.length === 2 && k.every((e) => e.of === "acct-1" && e.chat === CHAT) && (await left()).drafts.includes('"words for the lab box"'), "…both kept, marked with the account the hosts are of; the draft as it was", k);
+    await go(`&chat=${CHAT}`);
+    answer();
+    const all = "words for the lab box|Please check the table|and the figure";
+    ok(await seen(P, `document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim() === ${JSON.stringify(all)}`), "…the same account: after the draft it had, in the order they were typed", await box(P));
+    ok((await early()) === "" && (await left()).drafts.includes("words for the lab box\\n\\nPlease check the table\\n\\nand the figure"), "…its draft from now on, kept once", { early: await early(), drafts: (await left()).drafts });
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `document.querySelector("#editor").innerText.replace(/\\s*\\n\\s*/g, "|").trim() === ${JSON.stringify(all)}`), "…and after a reload, once", await box(P));
+    // (the answer comes with the tab still open; and at another page than the chat's)
+    await seed();
+    answer = hold();
+    await typed("while it is open", async (T) => { answer(); ok(await seen(T, `/words for the lab box\\s+while it is open/.test(document.querySelector("#editor").innerText)`), "the answer comes in the tab they were typed in: after the draft", await box(T)); });
+    ok((await early()) === "", "…and kept once", await early());
+    await seed();
+    answer = hold();
+    await typed("seen from elsewhere");
+    answer();
+    await go();
+    ok(await seen(P, `(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("words for the lab box\\\\n\\\\nseen from elsewhere") && !localStorage.getItem("sb-host-early-v1")`), "the page opened at another chat: that chat's draft has them", (await left()).drafts);
+  }
+  {
+    who = "acct-1"; held = null;
+    await seed();
+    let answer = hold();
+    await typed("the vault on the right");
+    who = "acct-2";
+    await go(`&chat=${CHAT}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const before = await words();
+    answer();
+    ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`), "another account signs in");
+    await new Promise((r) => setTimeout(r, 500));
+    ok(!HERS.test(before) && !HERS.test(await words()) && !(await left()).drafts.includes("vault"), "…what was typed is never shown to it, before the answer or after");
+    await go(`&chat=${CHAT}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const k = JSON.parse((await early()) || "[]");
+    ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
+    // (that person again, the host paired anew)
+    who = "acct-1";
+    await seed();
+    await go(`&chat=${CHAT}`);
+    ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…who gets it back", await box(P));
+  }
   // (the site gives no answer: this browser's hosts are shown all the same)
   held = Promise.reject(new Error("no answer")); held.catch(() => {});
   await go();
