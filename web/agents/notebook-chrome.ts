@@ -219,17 +219,28 @@ export function notebookChrome(o: {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   };
+  // (the notebook as it leaves this browser, or as a copy: its pictures, kept as files of their own here, are in it, as
+  //  Jupyter has them; `missing`: how many couldn't be)
+  const whole = async (): Promise<{ text: string; missing: number }> => {
+    const comp = o.comp(), mod = o.mod();
+    if (!comp?.embedImages || !mod?.toIpynb) return { text: o.text(), missing: 0 };
+    await comp.imagesReady();
+    const r = comp.embedImages(comp.snapshot());
+    return { text: mod.toIpynb(r.doc), missing: r.missing.length };
+  };
+  const without = (n: number) => (n ? `, but ${n === 1 ? "one picture isn't" : `${n} pictures aren't`} in it: ${n === 1 ? "its file" : "their files"} couldn't be read` : "");
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
-    if (k === "ipynb") download(fileName(".ipynb"), o.text(), "application/x-ipynb+json");
+    if (k === "ipynb") void whole().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.missing) say(`Downloaded${without(f.missing)}`, 6000); }, (err) => say(`Not downloaded: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 5000));
     else if (k === "py" && comp && mod) download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
     else if (k === "copyaddr" && o.address) void navigator.clipboard.writeText(o.address).then(() => say(`Copied ${o.address}`, 2000), () => say("Couldn't copy"));
     else if (k === "duplicate" && o.saveCopy) {
-      void (async () => { try { await o.flush(); } catch {} return o.saveCopy!(fileName(".ipynb"), new TextEncoder().encode(o.text())); })()
-        .then((at) => say(`Saved a copy: ${at}`, 3000), (err) => say(`Not copied: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 5000));
+      let left = 0;
+      void (async () => { try { await o.flush(); } catch {} const f = await whole(); left = f.missing; return o.saveCopy!(fileName(".ipynb"), new TextEncoder().encode(f.text)); })()
+        .then((at) => say(`Saved a copy: ${at}${without(left)}`, left ? 6000 : 3000), (err) => say(`Not copied: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 5000));
     }
   });
   // (⋯: the notebook page's items that apply: the search, a text cell, Restart, Figures; its tools; the kernel's

@@ -314,7 +314,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       chrome?.top.remove();
       el.remove();
     },
-    download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, text: toIpynb(kept), type: "application/x-ipynb+json" } : null),
+    download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, text: toIpynb(nb ? nb.embedImages(kept).doc : kept), type: "application/x-ipynb+json" } : null),
     isRunning: () => running > 0,
     hidden(on) {
       el.hidden = on;
