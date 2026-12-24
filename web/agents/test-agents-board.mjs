@@ -43,6 +43,9 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 // (what the test does before one of the page's calls is answered; what it returns, if anything, is the answer)
 const before = {}, call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { return (await before[name]?.(raw)) ?? call0.call(this, name, raw, ctx); };
+// (a clock the test can hold still: the board keeps the one there is as the host starts)
+const clock = Date.now; let still = 0;
+Date.now = () => still || clock();
 let H = startHost({ ...hostOpts, port: 0 });
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-boardhome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
@@ -233,6 +236,20 @@ try {
   ok("B-rule", await has(card, /Rule suggested by @tests[^]*not in force/, 5000) && (await ev(`document.querySelector(${JSON.stringify(card + " .text")}).textContent`)) === SHOWN && /written out here/.test(await text(card)) && /for every agent on lab box/.test(await text(card)), "a rule an agent suggests: whole, with what doesn't show written out, and what Keep does", await text(card));
   ok("B-rule-list", /Rule to keep or drop/.test(await text(row(rank))) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person");
   ok("B-claim", await seen(`/@builder claimed this[^]*Found the cause/.test(document.querySelector(${JSON.stringify(MAIN)})?.innerText ?? "") && /Claimed by @builder/.test(document.querySelector(${JSON.stringify(P + ".head")})?.innerText ?? "")`, 5000), "who claimed it, and when", await (async (t) => ({ head: await text(P + ".head"), claim: t.indexOf("claimed this"), reply: t.indexOf("Found the cause") }))(await text(MAIN)));
+  // (a claim in one millisecond with posts: drawn before the agent's own reply, after anyone else's and after the post
+  //  that began the thread. The clock stands still meanwhile)
+  { let own;
+    still = clock();
+    try {
+      own = tid(await builder.call("board_post", { title: "All in one millisecond", text: "It begins." }));
+      await tests.call("board_reply", { thread: own, text: "Said before the claim." });
+      await builder.call("board_claim", { thread: own });
+      await builder.call("board_reply", { thread: own, text: "Said after the claim." });
+    } finally { still = 0; }
+    const same = await verb(c1, "board.thread", { thread: own });
+    await seen(`!!document.querySelector(${JSON.stringify(row(own))})`); await click(row(own)); await has(MAIN, /Said after the claim/, 5000);
+    ok("B-claim-same", new Set([...same.posts.map((p) => p.at), same.thread.claim.at]).size === 1 && /It begins[^]*before the claim[^]*@builder claimed this[^]*after the claim/.test(await text(MAIN)), "a claim in the same millisecond as posts is drawn where it was made", await text(MAIN));
+    await click(row(rank)); await has(MAIN, /Found the cause/, 5000); }
   await shot("board"); await wide();
   // (a post drawn over the rule, or over the person's own: by its style, and by its mathematics)
   await tests.call("board_reply", { thread: rank, text: '<div style="margin-top:-168px;height:24px;background-color:#fff;margin-bottom:144px;font-weight:550">COVER</div>\n\n$\\raisebox{12em}{\\colorbox{white}{COVER COVER COVER COVER COVER COVER}}$ $\\smash{\\raisebox{6em}{\\colorbox{white}{COVER COVER COVER}}}$' });
