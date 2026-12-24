@@ -87,6 +87,15 @@ export const OUT_HASH_VERSION = 2;
 // TODO(2026-11-29, one release): drop canonOld and outOld. They carry the old format's hash beside the new one, so the
 // runs journals recorded before OUT_HASH_VERSION 2 (no outv) still replay as they did.
 const canonOld = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a control as its output hash has it: a Password's value as "", an upload's files without their bytes: the hash is
+// kept in the journal, and a hash of a known description with a password in it can be tested against a dictionary)
+const unkeptControl = (c) => {
+  if (!c || typeof c !== "object") return c;
+  if (c.password) return { ...c, value: "" };
+  if (c.kind === "upload" && Array.isArray(c.value)) return { ...c, value: c.value.map((f) => (f && typeof f === "object" ? { ...f, content: "" } : f)) };
+  return c;
+};
+const unkeptSpec = (s) => (s && typeof s === "object" && Array.isArray(s.controls) ? { ...s, controls: s.controls.map(unkeptControl) } : s);
 
 // input(): the answer to a worker's {input, buffer} (web/worker.ts's stdin),
 // given at most once: reply(text) writes the line, reply(null) end of input.
@@ -427,10 +436,15 @@ export class WorkerKernel {
         if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
         else if (m.display || m.interact || m.clear) r.oldLast = null;
         if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
-        if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
+        if (m.interact) { const s = unkeptSpec(m.interact); hashEvent(r, `${at}interact`, canon(s)); hashAdd(r.hOld, `${at}interact:${canonOld(s)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
+        // (a widget's redraws: the last of each control in the run is part of what it shows, hashed at its end, in
+        //  order of their keys (their timing, which coalescing changes, is not))
+        if (m.update?.controls && typeof m.update.controls === "object") for (const [name, c] of Object.entries(m.update.controls)) (r.updates ??= new Map()).set(`${m.update.id}\u0000${name}`, canon(unkeptControl(c)));
       }
       if (m.start) { this.startedId = m.id; p.start?.(); }
+      // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
+      if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);
@@ -492,7 +506,10 @@ export class WorkerKernel {
    * digits: the run's entropy, the reactive notebook's per-cell seeds), count (the
    * number the cell's run will show, In[N], said by a syntax error of the cell), stopGroup
    * (the Run all it is part of: the interpreter skips the group's runs after one of them
-   * fails, src/notebook-session.ts)}
+   * fails, src/notebook-session.ts), explicit (the reactive notebook: a run the person
+   * started, not an automatic rerun; only those may run a workspace module no such run
+   * loaded: web/worker.ts's import rule; kept in the journal, for its replay), evict (the
+   * workspace packages to load afresh first: an explicit run's, the reactive scheduler's)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
@@ -510,7 +527,7 @@ export class WorkerKernel {
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(typeof opts.stopGroup === "string" ? { stopGroup: opts.stopGroup } : {}) };
+    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(typeof opts.stopGroup === "string" ? { stopGroup: opts.stopGroup } : {}), ...(opts.mangle && opts.cell ? { explicit: opts.explicit === true } : {}), ...(Array.isArray(opts.evict) && opts.evict.length ? { evict: opts.evict.map(String) } : {}) };
     const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget };
     // (what the run is, and the document version its code is from, are taken
     // now ("execute"); it goes to the worker once the start is done, and into
@@ -551,9 +568,10 @@ export class WorkerKernel {
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
+    if (r.updates) for (const k of [...r.updates.keys()].sort()) hashEvent(r, "update:" + k, r.updates.get(k));
     hashClose(r);
     const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
-    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0;
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0; delete rec.updates;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;
@@ -645,15 +663,28 @@ export class WorkerKernel {
     });
   }
 
-  /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay). */
+  /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay; opts.unkept: its controls whose
+   *  values the journal never keeps in full, {name: "password" | "upload"}). */
   interact(iid, values, sink, opts = {}) {
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    // (a copy: the journal's document freezes what it is given, and the
-    // notebook keeps changing its own values object)
-    this.track(id, { kind: "interact", iid, values: JSON.parse(JSON.stringify(values)), ...(opts.figures ? { figures: opts.figures } : {}) });
+    // (a copy: the journal's document freezes what it is given, and the notebook keeps changing its own values
+    // object.  A password is journaled as "" (William, Dec 12 2026: "we definitely should not save passwords in the
+    // history"), an uploaded file without its bytes (up to 10 MB, again with each run of its group): named in
+    // `unkept`, so a replay says it can differ)
+    const kept = JSON.parse(JSON.stringify(values ?? {}));
+    const unkept = Object.create(null); // (a control may be named __proto__)
+    for (const [n, kind] of Object.entries(opts.unkept && typeof opts.unkept === "object" ? opts.unkept : {})) {
+      if (!(n in kept)) continue;
+      if (kind === "password" && kept[n] !== "") { kept[n] = ""; unkept[n] = kind; }
+      else if (kind === "upload" && Array.isArray(kept[n]) && kept[n].some((f) => f?.content)) {
+        kept[n] = kept[n].map((f) => (f && typeof f === "object" ? { ...f, content: "" } : f));
+        unkept[n] = kind;
+      }
+    }
+    this.track(id, { kind: "interact", iid, values: kept, ...(Object.keys(unkept).length ? { unkept } : {}), ...(opts.figures ? { figures: opts.figures } : {}) });
     this.whenStarted(id, sink, () => this.worker.postMessage({ id, interact: iid, values, ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}) }));
   }
 
