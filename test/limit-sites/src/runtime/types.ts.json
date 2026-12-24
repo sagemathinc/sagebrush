@@ -32,6 +32,11 @@
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
  },
+ "src/runtime/types.ts :: one :: if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a NumPy array argument before one converted by Python code is not supported yet`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a capability gap by its kind, no size: a NumPy array's bytes are a copy here, so one taken before an argument whose conversion runs Python code is refused, never answered from a copy that code may have made old"
+ },
  "src/runtime/types.ts :: reduceBytearray :: if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
   "class": "none",
   "owner": "python",

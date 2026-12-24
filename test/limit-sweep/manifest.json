@@ -694,7 +694,7 @@
   ["src/runtime/types.ts :: iteratorType :: this.i = typeof this.i === \"number\" && this.i < ENUMERATE_NATIVE_INCREMENT_LIMIT ? this.i + 1 : O.add(this.i, 1); #0", "register", "B2", "other"],
   ["src/runtime/types.ts :: makeRange :: if (n > 9223372036854775807n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0", "register", "B2", "refusal"],
   ["src/runtime/types.ts :: one :: if (Cls === PyBytes && kinds[0] === \"i\" && name !== \"split\" && name !== \"rsplit\" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, \"byte string is too large\"); #0", "register", "B2", "refusal"],
-  ["src/runtime/types.ts :: one :: if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a NumPy array argument before one converted by Python code is not supported yet`); #0", "register", "B2", "refusal"],
+  ["src/runtime/types.ts :: one :: if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a memoryview or array argument before one converted by Python code is not supported yet`); #0", "register", "B2", "refusal"],
   ["src/runtime/types.ts :: paramsOf :: if (a.starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`); #0", "register", "B2", "refusal"],
   ["src/runtime/types.ts :: paramsOf :: raise(T.NotImplementedError, `substituting the type variables of ${repr(a)} is not supported yet`); #0", "register", "B2", "refusal"],
   ["src/runtime/types.ts :: push :: if (path.has(t)) raise(T.RecursionError, \"maximum recursion depth exceeded in __parameter__ calculation\"); #0", "register", "B2", "other"],
