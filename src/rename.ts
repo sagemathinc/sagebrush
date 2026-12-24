@@ -2092,13 +2092,13 @@ function varCallsBound(code: string, name: string, to: string): string | null {
     const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
     const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
     const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
-    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\r?\\n|$)`, "y");
     tail.lastIndex = end;
     if (!tail.test(code)) return null;
     if (lhs) {
       const targets = lhs[1].split(/\s*,\s*/);
       if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
-    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
+    } else if (start === i) inserts.push([i, as.join(", ") + (as.length === 1 && call[2].includes(",") ? ", = " : " = ")]); // (var('x,') gives a tuple)
     else return null;
   }
   // (the targets given, in one pass: last first above, so each position is the cell's as written)
