@@ -429,9 +429,10 @@ Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+| `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last row neither order is more right than
-the other; Sagebrush's doesn't depend on the CPU.
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.

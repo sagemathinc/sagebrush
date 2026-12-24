@@ -65,6 +65,7 @@ export function isBuiltinModule(name: string): boolean {
   return Object.hasOwn(factories, name);
 }
 
+export const mathIntrinsics = new WeakMap<object, string>();
 export function newBuiltinModule(name: string, fill: (m: any) => void) {
   factories[name] = fill;
 }
@@ -247,6 +248,7 @@ export function importModule(name: string): any {
       throw e;
     }
     checkModuleArity(m);
+    if (name === "math") for (const k of Object.keys(m)) if (typeof m[k] === "function") mathIntrinsics.set(m[k], k);
     // Attach public documentation to the final callable, including functions whose argument checks were
     // installed by the module itself. No private runtime slots or catalog internals become Python attributes.
     for (const k of Object.keys(m)) {
@@ -2335,6 +2337,9 @@ export class MT {
   }
   seed(x: any) {
     let v: bigint;
+    // (an int subclass, an IntEnum's member say, is its own value, as CPython's PyLong_Check: not its hash, which is
+    // another number below 0 and from 2^61 - 1 up; NumPy's integers and bools, ints only here, are hashed as there)
+    if (isinstance(x, T.int) && lookupType(typeOf(x), "_pyjs_numpy_scalar") !== true) x = O.index(x);
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
     else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
