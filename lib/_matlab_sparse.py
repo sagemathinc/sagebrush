@@ -2858,6 +2858,7 @@ _NATIVE = {
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
 isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell isstruct isstring iscellstr isobject is_function_handle
 disp display feval struct cell deal isfield whos exist clear jsonencode anynan allfinite typecast
+height width isStringScalar convertStringsToChars convertCharsToStrings
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs""".split())
