@@ -65,6 +65,7 @@ __all__ = [
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
+    "hyp1f1", "hyperu",
 ]
 
 _NAN = float("nan")
@@ -163,7 +164,16 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
                 raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
-        c, arrs = _loop(shown, args, cplx is not None)
+        confluent = shown in ("hyp1f1", "hyperu")
+        c, arrs = _loop(shown, args, confluent or cplx is not None)
+        if confluent:
+            if c in "FD":
+                raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % shown)
+            # Booleans with a Python integer and no other array take the default
+            # integer's loop.
+            if (any(type(x) is int for x in args)
+                    and all(v.dtype.kind == "b" for x, v in zip(args, arrs) if not _weak(x))):
+                c = "d"
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
         if (shown in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc", "zeta")
@@ -184,6 +194,15 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if shown == "zeta" and c in "fd":
             # (wrapped as every ufunc's result: an operand's __array_wrap__, a scalar for a 0-d one)
             return np._ufunc_result(f, args, _zeta_vector(b, c), subok, index=0)
+        if confluent:
+            from _numpy import _confluent
+            _admit_work(b[0].size * (nin + 2) * 16, "scipy.special." + shown)
+            cols = [(a if a.dtype.char == c else a.astype(c)).ravel() for a in b]
+            result = _confluent(shown, *cols)
+            if type(result) is int:
+                raise NotImplementedError("scipy.special.%s(%r, %r, %r): an accurate value needs more work than one element may take"
+                                          % (shown, *(float(v[result]) for v in cols)))
+            return np._ufunc_result(f, args, result.reshape(shape), subok, index=0)
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
@@ -660,15 +679,32 @@ def _ndtri(y0):
         y2 = y * y
         x = y + y * (y2 * _polevl(y2, _NDTRI_P0) / _p1evl(y2, _NDTRI_Q0))
         return x * 2.50662827463100050242E0
-    x = _math.sqrt(-2.0 * _math.log(y))
+    x = _ndtri_tail(_math.log(y))
+    return -x if code != 0 else x
+
+
+def _ndtri_exp(y):
+    """Scalar inverse of log_ndtr, retaining the tail when exp(y) underflows."""
+    if y > 0:
+        return _NAN
+    if y < -2.:
+        return -_ndtri_tail(y)
+    if y > _math.log1p(-_math.exp(-2.)):
+        return -_ndtri(-_math.expm1(y))
+    return _ndtri(_math.exp(y))
+
+
+def _ndtri_tail(log_y):
+    x = _math.sqrt(-2. * log_y)
+    if x == _math.inf:
+        return _math.sqrt(-log_y) * _math.sqrt(2.)
     x0 = x - _math.log(x) / x
     z = 1.0 / x
     if x < 8.0:
         x1 = z * _polevl(z, _NDTRI_P1) / _p1evl(z, _NDTRI_Q1)
     else:
         x1 = z * _polevl(z, _NDTRI_P2) / _p1evl(z, _NDTRI_Q2)
-    x = x0 - x1
-    return -x if code != 0 else x
+    return x0 - x1
 
 
 def _ndtr_c(z):
@@ -2804,6 +2840,11 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+# Both scalar and array calls take the native real loop.
+hyp1f1 = _ufunc("hyp1f1", 3, None)
+hyperu = _ufunc("hyperu", 3, None)
 
 
 try:

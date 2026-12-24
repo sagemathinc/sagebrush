@@ -2,29 +2,16 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import pin from "../web/vendor/octave/manifest.json" with { type: "json" };
-import { check, checkRuntime, checkWire, distribution, mirror } from "./octave-sources.mjs";
+import { check, checkRuntime, checkWire, distribution, mirror, runtimeFile } from "./octave-sources.mjs";
 
-// Set the release location here once hosting is decided. Local builds use the same file layout.
-const OCTAVE_RUNTIME_BASE = process.env.OCTAVE_RUNTIME_BASE || process.env.OCTAVE_RUNTIME_DIR || "";
+// The default is the published Release. A local build, or a mirror with its layout, can be named instead.
+const base = process.env.OCTAVE_RUNTIME_BASE || process.env.OCTAVE_RUNTIME_DIR || "";
 const cache = new URL("../build/octave/", import.meta.url);
 
-async function readRaw(name) {
-  if (!OCTAVE_RUNTIME_BASE) throw new Error("Set OCTAVE_RUNTIME_BASE to the build output directory or HTTPS base");
-  if (!OCTAVE_RUNTIME_BASE.startsWith("https://")) {
-    const dir = OCTAVE_RUNTIME_BASE.startsWith("file:") ? fileURLToPath(OCTAVE_RUNTIME_BASE) : OCTAVE_RUNTIME_BASE;
-    return readFileSync(join(dir, name));
-  }
-  const r = await fetch(OCTAVE_RUNTIME_BASE.replace(/\/$/, "") + "/" + name);
-  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
-}
-
 async function wrap(name, entry) {
-  const raw = await readRaw(name);
-  check(raw, entry.sha256, name);
+  const raw = await runtimeFile(name, entry, base);
   return name.endsWith(".gz") ? raw : gzipSync(raw, { level: 9 });
 }
 
