@@ -1,0 +1,217 @@
+{
+ "cases": [
+  {
+   "id": "na-rm-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n[1] 12.5\n[1] NA\n[1] NA\n[1] 48\n[1] -1\n[1] 9\n[1] \"x\"\n[1] 1 9\n[1] NA NA\n[1] \"1\" \"x\"\nE: invalid 'type' (character) of argument \nE: invalid 'type' (complex) of argument \n[1] 1\n"
+  },
+  {
+   "id": "na-rm-of-other-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n[1] 8\n[1] 10\n[1] NA\n"
+  },
+  {
+   "id": "na-rm-without-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 6\n[1] NA\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "na-rm-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: sum not defined for \"Date\" objects \nW: no non-missing arguments to min; returning Inf \nE: ‘sum’ not meaningful for factors \n"
+  },
+  {
+   "id": "finite-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf -Inf\n"
+  },
+  {
+   "id": "diff-arguments-of-other-types",
+   "status": 0,
+   "stderr": "Warning message:\n‘<’ not meaningful for factors \n",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: invalid comparison with complex values \nE: non-numeric argument to binary operator \nE: invalid comparison with complex values \n"
+  },
+  {
+   "id": "diff-empty-factor-of-doubles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "diff-factor-joined",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "summary-factor-call-negative",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-negative-integers",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1L, c(5L, -3L), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-negative-run",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1:1, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-negative-run-down",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, -1:-3, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-infinite",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, c(-1, 2.5, Inf), -Inf, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-nan",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, NaN, c(k = NaN), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-empty-strings",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, character(0), logical(0), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-complex",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, 0+1i, c(0+1i, -2+0i), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-empty-complex",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, complex(0), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-list",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, list(-1, k = Inf), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "summary-factor-call-nested-factor",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, list(1L), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-na-rm-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 7 hours\nTime difference of 7 hours\nTime difference of 9 hours\nTime differences in hours\n[1] 1 9\n"
+  },
+  {
+   "id": "difftime-na-rm-without-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 5 hours\nTime difference of 5 hours\nTime difference of 3 hours\nTime differences in hours\n[1] 2 3\n"
+  },
+  {
+   "id": "date-na-rm-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-04\"\n[1] NA\n[1] \"1970-01-03\"\n[1] \"1970-01-03\" \"1970-01-04\"\n"
+  },
+  {
+   "id": "ordered-na-rm-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA>\nLevels: a\n"
+  },
+  {
+   "id": "factor-beside-a-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n  u v w \n7 2 1 2 \n  k f.u f.v f.w \n\"s\" \"2\" \"1\" \"2\" \n              u   v   w \n1.5 1.0 2.0 2.0 1.0 2.0 \na.u a.v a.w \n  2   1   2 \n[1] 1\n"
+  },
+  {
+   "id": "factor-beside-a-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b a\nLevels: a b\n"
+  },
+  {
+   "id": "matrix-and-bind-of-a-factor",
+   "status": 0,
+   "stderr": "Warning message:\nIn cbind(o, f) :\n  number of rows of result is not a multiple of vector length (arg 1)\n",
+   "stdout": "     [,1] [,2] [,3]\n[1,] \"b\"  \"a\"  \"b\" \n     [,1] [,2]\n[1,] \"x\"  \"x\" \n[2,] \"y\"  \"y\" \n     [,1] [,2]\n[1,] \"a\"  NA  \n[1] 0 0\n     k  \n[1,] \"b\"\n[2,] \"a\"\n[3,] \"b\"\n  u v w\nf 2 1 2\n  1 2 3\n  f    \nu 2 1.5\nv 1 2.0\nw 2 3.0\n     o      \n[1,] \"1\" \"s\"\n[2,] \"2\" \"t\"\n  f\nu 2\nv 1\nw 2\n  o f\nu 1 2\nv 2 1\nw 1 2\n  u v w\n  1 2 3\nk 2 1 2\n[1] 2 0\n"
+  },
+  {
+   "id": "summary-factor-call-nested-ordered",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, list(1L), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "diff-of-an-empty-quotient",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "diff-lag-with-a-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 2 2\n[1] 1 1 1\nNULL\n[1] 1 1 1\n[1] 0 0\n[1] 3 5\nTime differences in days\n[1] 1 1\ninteger(0)\n[1] 0 0\n[1] \"* not defined for \\\"Date\\\" objects\"\n[1] \"both arguments of * cannot be \\\"difftime\\\" objects\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "diff-lag-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid comparison with complex values\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"invalid comparison with complex values\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"invalid comparison with complex values\"\n[1] \"invalid comparison with complex values\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n[1] \"'lag' and 'differences' must be integers >= 1\"\n"
+  },
+  {
+   "id": "na-rm-alone-as-is",
+   "status": 0,
+   "stderr": "Warning message:\nIn max(na.rm = I(TRUE)) : no non-missing arguments to max; returning -Inf\nWarning message:\nIn min(na.rm = I(1)) : no non-missing arguments to min; returning Inf\n",
+   "stdout": "[1] 0\n[1] 0\n[1] 1\n[1] -Inf\n[1] Inf\n[1] FALSE\n[1] \"NA in coercion to boolean\"\n[1] \"NA in coercion to boolean\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"NA in coercion to boolean\"\n"
+  },
+  {
+   "id": "ordered-na-rm-among-the-codes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b\nLevels: c < a < b\n[1] <NA>\nLevels: c < a < b\n[1] <NA>\nLevels: c < a < b\n[1] b\nLevels: c < a < b\n[1] b\nLevels: c < a < b\n[1] <NA>\nLevels: a\n[1] <NA>\nLevels: a\n[1] c\nLevels: c < a < b\nordered()\nLevels: c < a < b\nordered()\nLevels: c < a < b\n[1] <NA>\nLevels: a\n[1] b\nLevels: c < a < b\n[1] c    <NA>\nLevels: c < a < b\n[1] c b\nLevels: c < a < b\n[1] <NA> <NA>\nLevels: a\n"
+  },
+  {
+   "id": "difftime-na-rm-among-the-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 13 days\nTime difference of 12 days\nTime difference of NA hours\nTime difference of 12 days\nTime difference of 13 days\nTime difference of 5 hours\nTime difference of 12 days\nTime difference of 9 days\nTime difference of NA days\nTime difference of 0 days\nTime difference of 5 hours\nTime differences in days\n[1] 1 7\nTime differences in hours\n[1] 5 5\nTime differences in days\n[1] 5 7\nTime difference of 604800 secs\n"
+  },
+  {
+   "id": "na-rm-without-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer [1] 1 2\ninteger [1] 3\ninteger [1] 3\ndouble [1] 2\ninteger [1] 2\ninteger [1] 1\ndouble [1] NA\ninteger [1] 3\ndouble [1] 5.5\n"
+  },
+  {
+   "id": "bind-warns-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: number of rows of result is not a multiple of vector length (arg 1) \n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    2\n[3,]    3    6    1\n[4,]    1    8    3\nW: number of columns of result is not a multiple of vector length (arg 2) \n     [,1] [,2] [,3] [,4] [,5]\n[1,]    1    2    3    4    5\n[2,]    1    2    1    2    1\n[3,]    1    2    3    1    2\nW: number of rows of result is not a multiple of vector length (arg 2) \n     [,1] [,2] [,3] [,4]\n[1,]    1    3    1    1\n[2,]    2    4    2    2\nW: number of columns of result is not a multiple of vector length (arg 1) \n     [,1] [,2] [,3]\n[1,]    1    2    1\n[2,]    1    2    3\n[3,]    1    2    3\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_85.R",
+ "format": "rill-out",
+ "v": 1
+}

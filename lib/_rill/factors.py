@@ -10,11 +10,15 @@ Levels are ordered as R orders them: numbers by value, strings by R's collation 
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
+import bisect
 import math
 
 from . import collate, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, RVector, has_class, unmatched
+from .values import MISSING, NULL, RVector, has_class, int_, unmatched
+
+
+INT_MAX = 2147483647  # R's .Machine$integer.max, 2^31 - 1
 
 
 def is_factor(v):
@@ -137,7 +141,7 @@ def used_levels(codes, levels):
 
 def droplevels(sess, call, args):
     """droplevels(x, exclude =): a factor without the levels no element has, the rest in their order; an element whose
-    level is one of the strings exclude is missing."""
+    level is one of the strings exclude is missing (?droplevels; rill-tests/fac/test_17.R)."""
     x = _arg(args, "x")
     if not is_factor(x):
         raise NotSupported("droplevels() of this kind of value")
@@ -244,10 +248,6 @@ def as_vector(sess, call, args):
 
 # ---------------------------------------------------------------- cut
 
-# the most significant digits cut's labels are written with (R reduces dig.lab past this, with a warning), and the
-# most intervals a number of breaks may ask for (R's integer range less one: its breaks are one more)
-MAX_DIG = 50
-MAX_INTERVALS = 2 ** 31 - 2
 
 
 # (the classes with an S3 method of cut besides cut.default)
@@ -256,9 +256,7 @@ CUT_METHOD_CLASSES = {"Date", "POSIXt", "POSIXct", "POSIXlt"}
 
 def cut(sess, call, args):
     """cut(x, breaks, labels = NULL, include.lowest = FALSE, right = TRUE, dig.lab = 3, ordered_result = FALSE):
-    each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE).  A
-    single number of breaks divides the range into that many equal intervals, its outer limits moved out by 0.1%
-    of the range (?cut)."""
+    each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE)."""
     x = _arg(args, "x")
     cls = (getattr(x, "attrs", None) or {}).get("class")
     if cls is not None and set(cls.data) & CUT_METHOD_CLASSES:
@@ -272,73 +270,53 @@ def cut(sess, call, args):
         raise RError('argument "breaks" is missing, with no default', call)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("cut() of this kind of value")
+    if isinstance(br, RVector) and br.type == "logical" and len(br.data) == 1:
+        # (NA, and TRUE and FALSE, which are 1 and 0; cut-logical-breaks)
+        raise RError("invalid number of intervals", call)
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
     right = True if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")
     lowest = False if _arg(args, "include.lowest") is MISSING else _flag(_arg(args, "include.lowest"), "cut(include.lowest =)")
     ordered = False if _arg(args, "ordered_result") is MISSING else _flag(_arg(args, "ordered_result"), "cut(ordered_result =)")
     dl = _arg(args, "dig.lab")
-    dig = 3
-    if dl is not MISSING:
-        if not (isinstance(dl, RVector) and dl.type in ("integer", "double") and len(dl.data) == 1 and dl.data[0] is not None):
-            raise NotSupported("cut(dig.lab =) other than a number")
-        d = dl.data[0]
-        # (R: NA, NaN and Inf are errors; a fraction steps from itself, 2.5 to 11.5, to labels Rill doesn't model;
-        # past 50 digits R warns and uses 50)
-        if not math.isfinite(d) or d != int(d):
-            raise NotSupported("cut(dig.lab =) other than a whole number")
-        if d > MAX_DIG:
-            raise NotSupported("cut(dig.lab =) past %d" % MAX_DIG)
-        dig = int(d)
+    if dl is MISSING:
+        dl = int_([3])  # (the page's usage: dig.lab = 3)
+    elif dl is not NULL and not (isinstance(dl, RVector) and (
+            not dl.data or dl.type in ("logical", "integer", "double") and len(dl.data) == 1)):
+        raise NotSupported("cut(dig.lab =) other than a number")
     n = len(x.data)
     if len(br.data) == 1:
-        nb = br.data[0]
-        # (R: fewer than 2, NA or -Inf is "invalid number of intervals" from the S3 method; Inf, or more than an
-        # integer holds, an error from seq.int; a fraction is truncated; all refused, A1.3)
-        if nb is None or not math.isfinite(nb) or nb != int(nb) or not 2 <= nb <= MAX_INTERVALS:
-            raise NotSupported("cut() with this number of breaks")
-        k = int(nb)
+        k = _interval_count(sess, x, br.data[0], call)
     else:
         k = len(br.data) - 1
-    # (the whole peak, before any of it is built: the numbers as doubles, the breaks, the codes and the labels)
-    with mem.reserve(n, "integer", (n, "double"), (k + 1, "double"), (k, "character")):
+    # (the whole peak, before any of it is built: the numbers as doubles, the breaks, the codes and the labels,
+    # whose ends are strings of their own)
+    with mem.reserve(n, "integer", (n, "double"), (k + 1, "double"), (3 * k, "character")):
         xs = [None if e is None or (x.type == "double" and e != e) else float(e) for e in x.data]
         if len(br.data) == 1:
-            lo = hi = None
-            for e in xs:
-                if e is None:
-                    continue
-                if math.isinf(e):
-                    # (R stops: the range's end isn't finite, its message naming seq.int, A1.3)
-                    raise NotSupported("cut() into intervals of a range with an infinite end")
-                lo = e if lo is None or e < lo else lo
-                hi = e if hi is None or e > hi else hi
-            if lo is None:
-                raise NotSupported("cut() of no finite values")
-            dx = hi - lo
-            if dx == 0:
-                raise NotSupported("cut() of values that are all equal")
-            step = dx / k
-            breaks = [lo + j * step for j in range(k + 1)]
-            breaks[0], breaks[-1] = lo - dx / 1000, hi + dx / 1000
+            breaks = _equal_breaks(sess, [e for e in xs if e is not None], k, x.type == "integer")
         else:
             breaks = sorted(float(e) for e in br.data if e is not None)
-            if len(breaks) != len(br.data) or any(math.isinf(b) or b != b for b in breaks):
-                raise NotSupported("cut() with NA or infinite breaks")
-            if len(set(breaks)) != len(breaks):
-                raise RError("'breaks' are not unique", call)
+            if len(breaks) != len(br.data) or any(b != b for b in breaks):
+                raise NotSupported("cut() with NA breaks")
+        if len(set(breaks)) != len(breaks):
+            raise RError("'breaks' are not unique", call)
         lab = _arg(args, "labels")
         if lab is MISSING or lab is NULL:
-            levels = _interval_labels(breaks, dig, right, lowest)
+            if dl is NULL or not dl.data:
+                raise RError("argument of length 0", PLAIN)
+            levels = _interval_labels(breaks, dl.data[0], right, lowest, call)
         elif isinstance(lab, RVector) and lab.type == "logical" and (len(lab.data) == 1 and list(lab.data) == [False]):
             levels = None
+        elif isinstance(lab, RVector) and lab.type == "logical":
+            raise NotSupported("cut() with these labels")
         else:
             levels = _strings(lab, "cut(labels =)")
-            if len(levels) != k or any(l is None for l in levels):
+            if len(levels) != k:
+                raise RError("number of intervals and length of 'labels' differ", call)
+            if any(l is None for l in levels):
                 raise NotSupported("cut() with these labels")
-        codes = []
-        for e in xs:
-            codes.append(None if e is None else _interval(e, breaks, right, lowest))
+        codes = [None if e is None else _interval(e, breaks, right, lowest) for e in xs]
         if levels is None:
             return RVector("integer", codes)
         merged = list(dict.fromkeys(levels))
@@ -354,44 +332,116 @@ def cut(sess, call, args):
         return make(codes, levels, ordered)
 
 
+def _interval_count(sess, x, nb, call):
+    """The number of intervals breaks = nb asks for, a fraction dropped (cut(x, 2.5) makes 2); fewer than 2 is an
+    error."""
+    if nb is None or nb != nb or nb < 2:
+        raise RError("invalid number of intervals", call)
+    if nb >= INT_MAX:
+        # (the number of breaks, one more, is past the integers: sep-count-limit)
+        low = high = None
+        for e in x.data:
+            if e is not None and e == e:
+                low = e if low is None or e < low else low
+                high = e if high is None or e > high else high
+        if low is None:
+            raise NotSupported("cut() of no numbers into this many intervals")
+        sess.warn("NAs introduced by coercion to integer range", call)
+        # (the range is looked at first, as with a smaller count: cut-count-infinite)
+        _range_checked(sess, low, high, x.type == "integer")
+        raise RError("'length.out' must be a finite number", PLAIN)
+    return int(nb)
+
+
+def _equal_breaks(sess, xs, k, whole):
+    """The ends of k intervals of equal length over the numbers xs: "the range of the data is divided into breaks pieces
+    of equal length, and then the outer limits are moved away by 0.1% of the range" (cut's page).  whole:
+    xs were integers."""
+    if not xs:
+        raise NotSupported("cut() of no numbers into a number of intervals")
+    low, high = min(xs), max(xs)
+    _range_checked(sess, low, high, whole)
+    if low == high:
+        # ("if x is a constant vector, equal-length intervals are created": they span 0.1% of the value on either
+        # side, or of 1 for zeros: cut(rep(1, 5), 4) goes from 0.999 to 1.001, cut(rep(-3, 5), 2) from -3.003 to
+        # -2.997, cut(rep(0, 5), 4) from -0.001 to 0.001, R 4.5.3)
+        margin = abs(low or 1.0) / 1000
+        low, high, margin = low - margin, high + margin, 0.0
+    else:
+        margin = (high - low) / 1000
+    # (the widened ends of a constant are looked at too: sep-constant-largest)
+    for end, name in ((low, "from"), (high, "to")):
+        if math.isinf(end):
+            raise RError("'%s' must be a finite number" % name, PLAIN)
+    if math.isinf(high - low):
+        raise NotSupported("cut() of numbers this far apart")
+    step = (high - low) / k
+    return [low - margin, *(low + i * step for i in range(1, k)), high + margin]
+
+
+def _range_checked(sess, low, high, whole):
+    """R's error for a range no intervals can be made over.  whole: the numbers were integers."""
+    # (sep-integer-range: the range of integers is an integer, NA past them; sep-one-infinity: Inf - Inf is NaN)
+    if whole and high - low > INT_MAX:
+        sess.warn("NAs produced by integer overflow", PLAIN)
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+    if low == high and math.isinf(low):
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+
+
 def _interval(e, breaks, right, lowest):
     """The 1-based interval holding e, or None (outside, or on an excluded end): (a, b] or [a, b) as ?cut defines
     them, compared exactly, so 0.1 * 3 lies above a break of 0.3 (R 4.5.3, rill-tests/fac/test_15.R#cut-near-breaks)."""
-    k = len(breaks) - 1
-    for i in range(k):
-        a, b = breaks[i], breaks[i + 1]
-        if right:
-            if a < e <= b or (lowest and i == 0 and e == a):
-                return i + 1
-        else:
-            if a <= e < b or (lowest and i == k - 1 and e == b):
-                return i + 1
-    return None
+    # (the breaks below e, with e's own when the intervals are closed on the left)
+    i = bisect.bisect_left(breaks, e) if right else bisect.bisect_right(breaks, e)
+    if lowest and e == breaks[0 if right else -1]:
+        return 1 if right else len(breaks) - 1
+    return i if 0 < i < len(breaks) else None
 
 
-def _interval_labels(breaks, dig, right, lowest):
-    """"(a,b]" labels, each break written with `dig` significant digits, more until neighbours differ (?cut's
-    dig.lab), up to 12.  Where neighbours are still equal at 12, every interval is "Range_k" instead (R 4.5.3)."""
-    k = len(breaks) - 1
-    # (a negative dig.lab writes every break as formatC's default, 6 significant digits, so the negative steps are
-    # one try; then 0 up to 12, R 4.5.3)
-    for d in ([6] if dig < 0 else []) + list(range(max(dig, 0), max(12, dig) + 1)):
-        s = [_g(b, d) for b in breaks]
-        if all(s[i] != s[i + 1] for i in range(k)):
+def _interval_labels(breaks, dig, right, lowest, call):
+    """The labels "(a,b]" of the intervals between breaks (doubles, increasing), "[a,b)" with right = FALSE: written
+    with dig significant digits or, "if needed to distinguish between any pair of endpoints", more, up to 12; failing
+    that, Range_1, Range_2, ... (rill-tests/fac/, cut-labels-range).  lowest closes the end interval on both sides."""
+    if dig is None or dig != dig:
+        raise RError("NA/NaN argument", PLAIN)
+    if dig == math.inf:
+        raise RError("negative length vectors are not allowed", call)
+    # (50 is the most digits R writes: at 51 it warns and takes 50; cut-dig-lab-fifty)
+    if dig == -math.inf:
+        raise RError("result would be too long a vector", PLAIN)
+    if dig > 50 or dig < 0 and dig != int(dig):
+        raise NotSupported("cut() with this dig.lab")
+    if dig < 0:
+        # (a negative number is as six digits, whichever it is: then 0, 1, ... are tried)
+        tries = [-1, *range(13)]
+    else:
+        # (a fraction is dropped for the digits, but counts towards the 12: 2.7, 3.7, ..., 11.7)
+        tries = [int(dig) + i for i in range(max(int(12 - dig), 0) + 1)]
+    for d in tries:
+        text = [_g(b, d) for b in breaks]
+        if all(a != b for a, b in zip(text, text[1:])):
             break
     else:
-        return ["Range_%d" % (i + 1) for i in range(k)]
-    out = []
-    for i in range(k):
-        lo_b = "(" if right and not (lowest and i == 0) else "["
-        hi_b = "]" if right or (lowest and i == k - 1) else ")"
-        out.append("%s%s,%s%s" % (lo_b, s[i], s[i + 1], hi_b))
-    return out
+        return ["Range_%d" % (i + 1) for i in range(len(breaks) - 1)]
+    if breaks[0] == -math.inf and breaks[-1] == math.inf:
+        # (written as wide as -Inf: "(60, Inf]" with both among the breaks, "(60,Inf]" with one, R 4.5.3)
+        text[-1] = " Inf"
+    left, end = "(]" if right else "[)"
+    labels = [left + a + "," + b + end for a, b in zip(text, text[1:])]
+    if lowest and right:
+        labels[0] = "[" + labels[0][1:]
+    elif lowest:
+        labels[-1] = labels[-1][:-1] + "]"
+    return labels
 
 
 def _g(x, d):
     """x written with d significant digits, as C's %g does (formatC's default)."""
-    s = "%.*g" % (d, x + 0.0)  # (0 + breaks, as R writes them: a negative zero is "0")
+    if math.isinf(x):
+        return "Inf" if x > 0 else "-Inf"
+    # (a negative number of digits is as six: rill-tests/fac/test_5.R, cut-dig-lab-negative)
+    s = "%.*g" % (d if d >= 0 else 6, x + 0.0)  # (0 + breaks, as R writes them: a negative zero is "0")
     if "e" in s:
         mant, ex = s.split("e")
         s = "%se%s%02d" % (mant, ex[0], abs(int(ex)))

@@ -3957,10 +3957,10 @@ cases = {
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
-  # (review) cut: the codes, the numbers as doubles, the k + 1 breaks and the k labels, all before any
-  # of them is built (a number of breaks, and breaks given)
-  "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
-  "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # (review) cut: the codes, the numbers as doubles, the k + 1 breaks and three strings for each of the k labels
+  # (the label and its two ends), all before any of them is built (a number of breaks, and breaks given)
+  "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 3 * 4 * 136,
+  "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 3 * 136,
   # (#3580's review) array: its whole peak in one reservation: each extent (an integer and its conversion, a
   # double), the values, and the dimnames' strings made from numbers (here 50 of them)
   "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
@@ -4064,11 +4064,11 @@ cases = {
   # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
   # newline, twice)
   "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
-  # (prop.table: the result as doubles and one total per group, tables.GROUP_BYTES each (a measured bound, pinned
-  # below); arithmetic on a table: the result and each operand as doubles, as for any vector)
-  "prop.table(tx)": 50 * 64 + 192,
-  # (one total per row: 50 groups, each GROUP_BYTES)
-  "prop.table(txd, 1)": 50 * 64 + 50 * 192,
+  # (prop.table: the result, the totals and two integers a cell, its margin's slices; with them the division's own:
+  # its result and each operand as doubles, the whole's total being one; arithmetic on a table: the result and each
+  # operand as doubles, as for any vector)
+  "prop.table(tx)": 2 * 50 * 64 + 2 * 50 * 32 + 2 * 50 * 64 + 64,
+  "prop.table(txd, 1)": 2 * 50 * 64 + 2 * 50 * 32 + 3 * 50 * 64,
   "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   # (the default gap is already in the layout bound; a larger gap adds two held rows' separators/padding)
@@ -4150,8 +4150,8 @@ cases = {
   "which(lx)": 25 * 32,
   "which.max(z)": 32,
   "which.max(w)": 32 + 136,
-  # (range combines its arguments as c() does: that copy, the result and its widest operand, is the peak)
-  "range(z)": 50 * 64 * 2,
+  # (range of one vector reads it in place: the two values at a string each, and min()'s or max()'s one double)
+  "range(z)": 2 * 136 + 64,
   "cumsum(z)": 50 * 64,
   "cumsum(x)": 50 * 32,
   "cumprod(x)": 50 * 64,
@@ -4243,6 +4243,7 @@ cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
 # (I: its copy of x, classed)
 cases["I(x)"] = 50 * 32
 # (outer: what the operation's own outer reservations hold when a further one is asked for, merge()'s alone)
+# (outer: what the operation's own outer reservations hold when a further one is asked for, prop.table()'s)
 peak, outer = [0], [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -5881,13 +5882,13 @@ print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].
   assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
 });
 
-// (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
-// tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
-// sums and rounds them (the engine's live heap after full collections) stays within what it reserves
+// (review) prop.table's totals: one per group of cells sharing the margin's levels; with a total per cell of a
+// 20,000-cell table of doubles, the memory it really holds while it sums and rounds them (the engine's live heap after
+// full collections) stays within what is reserved at that moment
 test("§8.5: prop.table() with a total per cell holds no more than it reserves", () => {
   const got = py(`
 import json, sys
-from _rill import mem, tables
+from _rill import mem
 from _rill.summary import _LD
 from _rill.eval import Session
 from _rill.parse import parse
@@ -5899,12 +5900,13 @@ s.evaluate(parse("t <- table(1:20000) / 1")[0])
 e = parse("prop.table(t, 1)")[0]
 s.evaluate(e)
 # (the live heap after a full collection, at the first total's rounding and at the last, when every total is held)
-samples, real = [], _LD.to_double
+samples, open_, real = [], [], _LD.to_double
 calls = [0]
 def sampled(self):
     calls[0] += 1
     if calls[0] in (1, 20000):
         samples.append(used())
+        open_.append(mem.open_bytes())
     return real(self)
 base = used()
 _LD.to_double = sampled
@@ -5912,7 +5914,7 @@ try:
     s.evaluate(e)
 finally:
     _LD.to_double = real
-print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 20000 * tables.GROUP_BYTES]))
+print(json.dumps([max(samples) - base, min(open_)]))
 `);
   if (got === null) return;
   const [held, reserved] = got;
@@ -6410,6 +6412,57 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   for (const [code, [over, entries]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(entries > 0, `${code}: reserved`);
+    assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
+  }
+});
+
+// (Codex on #23683) the vectors made of the data frames are held until the summary ends, a level is not copied for the
+// dimnames, and the number of intervals is looked at without a copy of the numbers
+test("§8.5: data frames' summaries, tapply() without simplifying and cut() into Inf intervals stay within their reservations", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for pre in ["d <- data.frame(x = rep(1, 8192), y = rep(2L, 8192))", "g <- factor(1, levels = 1:160000)", "x <- rep(1, 200000)",
+            "f <- factor(rep(1, 10000))", "z <- data.frame(row.names = 1:10000)", "h <- rep(list(f), 40)"]:
+    s.evaluate(parse(pre)[0])
+d16 = ", ".join(["d"] * 16)
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+for src in ["sum(%s)" % d16, "prod(%s)" % d16, "max(%s)" % d16, "range(%s)" % d16, "tapply(1, g, sum, simplify = FALSE)",
+            "cut(x, Inf)", "tapply(z, h, sum)", "matrix(f, 100)", "unlist(list(f, 1))"]:
+    e = parse(src)[0]
+    for _ in range(2):
+        try:
+            s.evaluate(e)
+        except RError:
+            pass
+    seen, asked = [], [0]
+    def entering(self):
+        seen.append(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+        asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+        return real_enter(self)
+    mem.Reservation.__enter__ = entering
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    try:
+        s.evaluate(e)
+    except RError:
+        pass
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    # (and its peak, the error's call included, within the most it reserved)
+    seen.append(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [max(seen), len(seen) - 1]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [over]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
   }
 });

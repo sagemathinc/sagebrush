@@ -248,6 +248,8 @@ def zapsmall(sess, call, args):
     if x is NULL or (isinstance(x, (RList, RVector)) and not x.data and not x.attrs):
         # (R 4.5.3: nothing to round, zapsmall(NULL) is NULL)
         return x
+    if isinstance(x, RList) and x.attrs and "class" in x.attrs:
+        raise NotSupported("zapsmall() of this kind of value")
     if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
         err = RError(NONNUM, PLAIN)
         err.frames = ["zapsmall", "mFUN"]
@@ -268,6 +270,7 @@ def zapsmall(sess, call, args):
     if mx is None:
         return x
     if math.isinf(mx):
+        # (rill-tests/math/test_33.R)
         d = 0.0
     elif mx > 0:
         # (no ceiling: R 4.5.3's zapsmall(c(2, 1e-7)) keeps 1e-07, digits 7 - log10(2) rounding to 7)
