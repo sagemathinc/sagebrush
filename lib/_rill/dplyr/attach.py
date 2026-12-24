@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, _Piped, column_name, env_get, evaluate, pronoun_get, quosures, warning_once
+from .mask import Dot, Mask, Quosure, _Piped, column_name, env_get, evaluate, pronoun_get, quosures, warning_once, with_refusal
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -166,7 +166,7 @@ def select_(sess, call, args):
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
-        raise RlangError(err.message, call, "select")
+        raise with_refusal(RlangError(err.message, call, "select"), err.refusal)
     keep = groups.group_vars_of(data)
     if keep:
         # (a grouped tibble keeps its grouping columns, first, and says which it added; a renamed one is grouped
@@ -235,7 +235,10 @@ def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
         if isinstance(v, RList) or not isinstance(v, RVector):
             raise NotSupported("a mutate() value that isn't a vector")
         if v.attrs and "dim" in v.attrs:
-            raise NotSupported("a mutate() value with these attributes")
+            refusal = NotSupported("a mutate() value with these attributes")
+            # (R takes one of a dimension as a column: warning_once)
+            refusal.taken = len(v.attrs["dim"].data) == 1 and len(v.data) in (1, mask.size)
+            raise refusal
         mask.set(col, _recycled(v, n, hold))
         if hold is not None:
             # (after the set: a replaced buffer stays reserved while its replacement is built)
@@ -529,8 +532,8 @@ METHODS = {
     "[.tbl_df": index_tbl_df,
     "head.tbl_df": head_tbl_df,
     "tail.tbl_df": tail_tbl_df,
-    "$.rill_data_pronoun": pronoun_get,
-    "[[.rill_data_pronoun": pronoun_get,
+    "$.rlang_data_pronoun": pronoun_get,
+    "[[.rlang_data_pronoun": pronoun_get,
     "$.rill_env_pronoun": env_get,
     "[[.rill_env_pronoun": env_get,
 }

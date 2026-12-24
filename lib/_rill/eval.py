@@ -255,6 +255,14 @@ class MaskScope(dict):
         self.made.add(name)
         dict.__setitem__(self, name, value)
 
+    def remove(self, name):
+        """rm() of a name the expression assigned: a column of that name is seen again."""
+        self.made.discard(name)
+        if name in self.columns:
+            dict.__setitem__(self, name, self.columns[name])
+        else:
+            del self[name]
+
 
 # (the mask of each running dplyr verb's argument, innermost last, as an entry of Session.scopes; None: no columns, select())
 MASKS = []
@@ -564,6 +572,8 @@ class RError(Exception):
         # (stop(call. = FALSE): no call, and none to be filled in from the function running)
         self.callless = False
 
+        # (a NotSupported where part of the message isn't known: dplyr/mask.py's with_refusal)
+        self.refusal = None
         # (Rill's own lack of something R has, which no handler catches: _lacking)
         self.lacking = False
         # (it names no call, stop(call. = FALSE)'s, rather than one the evaluator finds)

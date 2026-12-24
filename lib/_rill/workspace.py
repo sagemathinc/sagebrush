@@ -192,11 +192,17 @@ def _remove(sess, call, args, todo, bindings, frame):
             todo.append(e.data[0])
         else:
             raise RError("... must contain names or character strings", call)
-    if type(bindings) is MaskScope and any(n in bindings.columns for n in todo):
-        # (a column stays, dplyr 1.2.1: mutate(d, z = { x <- 9; rm(x); x }) is the column)
-        raise NotSupported("rm() of a column's name in a dplyr verb's argument")
     for n in todo:
-        if n in bindings:
+        if type(bindings) is MaskScope:
+            # (what the expression assigned goes, a column stays, dplyr 1.2.1, rill-tests/dplyr/test_18.R:
+            # mutate(d, z = { x <- 9; rm(x); x }) is the column, and rm(x) alone finds no x)
+            if n in (".data", ".env"):
+                raise NotSupported("rm() of a pronoun")
+            if n in bindings.made:
+                bindings.remove(n)
+            else:
+                sess.warn("object '%s' not found" % n, call)
+        elif n in bindings:
             envs.unbind(sess, frame, bindings, n)
         else:
             sess.warn("object '%s' not found" % n, call)
@@ -239,7 +245,8 @@ def _exists(sess, call, args):
         found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
         return RVector("logical", [found is not envs._NOT_FOUND])
     if not inherits and sess.masked():
-        raise NotSupported("exists(inherits = FALSE) in a dplyr verb's argument")
+        # (what the expression assigned and the pronouns, no column: dplyr 1.2.1, rill-tests/dplyr/test_18.R)
+        return RVector("logical", [n in (sess.scopes[-1][0].made if sess.scopes else sess.frame.bindings) or n in (".data", ".env")])
     found = n in _frame(sess) or inherits and (
         any(n in scope for scope, _ in sess.scopes)
         or envs.find(sess, sess.frame, n, True, "any", "exists", probe=True) is not envs._NOT_FOUND)

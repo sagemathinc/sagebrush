@@ -205,16 +205,23 @@ def match_arg(sess, call):
     else:
         frame = sess.frame
         formal = args["arg"]
-        if sess.masked():
-            raise NotSupported("match.arg() without choices in a dplyr verb's argument")
-        if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
-                sess._in_eval():
+        masked = sess.masked()
+        if not masked and (frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
+                sess._in_eval()):
             raise NotSupported("match.arg() without choices outside a function's own formal")
-        defaults = dict(frame.closure.definition.args[0][1].items)
-        default = defaults.get(formal.name, MISSING)
-        if default is MISSING:
-            raise NotSupported("match.arg() of a formal without a default")
-        choices = yield default
+        if masked:
+            # (a dplyr verb's argument is no function's code: R finds no choices, rill-tests/dplyr/test_18.R)
+            if v is NULL or not v.data and "several.ok" in args:
+                raise NotSupported("match.arg() of no choice in a dplyr verb's argument")
+            if not v.data:
+                raise fail("'arg' must be of length 1")
+            choices = RVector("character", [])
+        else:
+            defaults = dict(frame.closure.definition.args[0][1].items)
+            default = defaults.get(formal.name, MISSING)
+            if default is MISSING:
+                raise NotSupported("match.arg() of a formal without a default")
+            choices = yield default
     if not (isinstance(choices, RVector) and choices.type == "character"):
         raise NotSupported("match.arg() with choices that aren't strings")
     opts = choices.data

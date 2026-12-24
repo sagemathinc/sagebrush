@@ -2428,6 +2428,22 @@
    "cases": 1,
    "out_sha256": "5680e6653655eecbd89a3e5ea302929fb802c1c49ba6cf4a99546c7f36d10d9a",
    "r_sha256": "9e14b68afa727d49a87e1c6cc09b3828b8342a1be1bdfe57f78a477ab7d7c13d"
+  },
+  "rill-tests/dplyr/test_18.R": {
+   "cases": 8,
+   "glibc": "glibc 2.39",
+   "locale": "C.UTF-8",
+   "out_sha256": "68adb9a8a64d94a4a056b2c150b4a24ffefa56d17e4a7fca5e2f5394bb410a24",
+   "packages": {
+    "dplyr": "1.2.1",
+    "pillar": "1.11.1",
+    "rlang": "1.3.0",
+    "tibble": "3.3.1",
+    "tidyr": "1.3.2",
+    "tidyverse": "2.0.0",
+    "vctrs": "0.7.3"
+   },
+   "r_sha256": "748e2a9c108f9ad17c8fca157a0cb9d564fb15e55112050afbed8a577e67e6ac"
   }
  },
  "format": "rill-provenance",

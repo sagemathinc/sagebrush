@@ -17,8 +17,8 @@ from ..eval import MaskScope, NotSupported, RError, ended
 from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import (MASKS, Quosure, argument_text, caused, check_env, enclosing, failing_call, info_line, jumps, run,
-                   written_in)
+from .mask import (MASKS, Quosure, _symbols, argument_text, bare_env, caused, enclosing, env_pronoun, failing_call, info_line,
+                   jumps, run, with_refusal, written_in)
 from .rlang import RlangError
 
 
@@ -55,12 +55,11 @@ def _fn_name(e):
 def _value(sess, e, helper):
     """The value of e, an argument of a helper such as all_of(); an error in it is the helper's (dplyr 1.2.1: "In
     argument: `all_of(nope)`.").  It is no function's code, as another verb's argument isn't (Session.masked)."""
-    check_env(e, True)
-    return _helped(sess, e, helper, lambda: _framed(sess, e) if _calls_any(e, _FRAMED) else run(sess, e))
+    return _helped(sess, e, helper, lambda: _framed(sess, e) if ".env" in _symbols(e) or _calls_any(e, _FRAMED) else run(sess, e))
 
 
 def _framed(sess, e):
-    entry = [MaskScope({}), len(sess.stacks)]
+    entry = [MaskScope({".env": env_pronoun(bare_env(e))}), len(sess.stacks)]
     sess.scopes.append(entry)
     try:
         return jumps(sess, e, entry=entry)
@@ -78,8 +77,13 @@ def _helped(sess, e, helper, value):
     except (NotSupported, RlangError):
         raise
     except RError as err:
-        raise SelectError("%s%s" % (
-            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(failing_call(sess, err, e), err.message)))
+        where, refusal = "", err.refusal
+        try:
+            where = failing_call(sess, err, e)
+        except NotSupported as unknown:
+            refusal = unknown
+        raise with_refusal(SelectError("%s%s" % (
+            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(where, err.message))), refusal)
     finally:
         sess.handlers = handlers
 

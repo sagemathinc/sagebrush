@@ -17,13 +17,13 @@ import re
 
 from .. import mem
 from ..errors import stop_call
-from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
+from ..eval import PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
 from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
-                   inner_group, jumps, outside, written_in)
+                   inner_group, jumps, outside, with_refusal, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -408,7 +408,7 @@ def _selected(sess, mask, dots, fn, plan=None, top=False, whole=False, site=None
     except SelectError as err:
         if err.message.startswith("Can't select columns with "):
             raise NotSupported("%s() of a position that isn't a whole number" % fn)
-        failed = RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), []))
+        failed = with_refusal(RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), [])), err.refusal)
         if fn == "pick":
             failed.in_group = _no_group
         raise failed
@@ -566,7 +566,8 @@ def _computed(sess, fn, col, value, f, name, apart):
     try:
         v = call_function(sess, f, (), call)
         if not unnamed and any(c is None for c, _ in sess.warnings[warned:]):
-            raise NotSupported("the call of a warning in %s()'s function" % fn)
+            # (R names a call there that Rill doesn't know: refused where it is read)
+            sess.warnings[warned:] = [(PLAIN if c is None else c, m) for c, m in sess.warnings[warned:]]
         return v
     except RlangError as err:
         if err.message == OUTSIDE:

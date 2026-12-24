@@ -3,7 +3,7 @@ variables, enclosed by the caller's environment, as with() does (withdata.py's s
 .data$x and .data[["x"]] name a column even where a variable of the same name exists; in .data[[i]], i is evaluated
 in the caller's environment, never the mask's, when the argument is taken (as rlang injects it, so an error there
 is the caller's and messages show the name), and must give one column's name.  A column .data lacks is an error
-when (and only if) that lookup runs: .data is a list of class rill_data_pronoun whose $ and [[ methods
+when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun whose $ and [[ methods
 (pronoun_get, in dplyr's METHODS) look the name up.
 
 An argument that calls or makes the program's own functions is evaluated in an environment of the columns instead
@@ -46,6 +46,8 @@ class Mask:
         # (for a group's part: the whole columns by name, and the grouping variables, which across() reads)
         self.full, self.keys = full, keys
         self.expr = self.verb = None
+        # (whether the running argument has .env other than in .env$x and .env[["x"]], bare_env())
+        self.bare = False
         # (the columns each pick() of the running argument selects, by its arguments' identity: across.py)
         self.picks = {}
         # (what each selection in a function of .fns is read with, by its arguments' identity: across.py)
@@ -65,18 +67,49 @@ class Mask:
 
     def scope(self):
         scope = dict(self.cols)
-        scope[".data"] = RList([self.cols[k] for k in self.order],
-                               {"names": RVector("character", list(self.order)),
-                                "class": RVector("character", [PRONOUN_CLASS])})
+        scope[".data"] = DataPronoun([(k, self.cols[k]) for k in self.order])
         if ".env" not in scope:
-            scope[".env"] = _env_pronoun()
+            scope[".env"] = env_pronoun(self.bare)
         return MaskScope(scope)
 
 
-def _env_pronoun():
+class DataPronoun(RList):
+    """.data as a value, which a function can be given (dplyr 1.2.1, rill-tests/dplyr/test_18.R: f(.data, "x")): its
+    columns by $, [[ and with().  R's has no names, names() character(0); what else would read its elements is refused."""
+    __slots__ = ("columns",)
+
+    class Attrs(dict):
+        """Its attributes, where another is asked for: refused."""
+
+        def __missing__(self, name):
+            raise NotSupported("the .data pronoun used like this")
+
+    def __init__(self, columns):
+        self.columns = columns
+        self.attrs = self.Attrs({"names": RVector("character", []), "class": RVector("character", [PRONOUN_CLASS])})
+
+    @property
+    def data(self):
+        raise NotSupported("the .data pronoun used like this")
+
+
+class _EnvPronoun(_Entry):
+    """.env as a value, which Rill has none for."""
+    __slots__ = ()
+
+    def enter(self, sess, konts):
+        raise NotSupported("the .env pronoun used like this")
+
+
+ENV_PRONOUN = _EnvPronoun()
+
+
+def env_pronoun(bare):
     """.env, the variables outside the data (env_get): it hides a variable of this name (dplyr 1.2.1: .env <- list(y = 9);
     y <- 2; mutate(data.frame(y = 1), z = .env$y) gives 2), as a column of this name hides it.  A promise with its
-    value, which tells it from such a column (MaskScope)."""
+    value, which tells it from such a column (MaskScope).  bare: where it may be read as a value (bare_env)."""
+    if bare:
+        return _Promise(ENV_PRONOUN, None)
     p = _Promise(Sym(".env"), None)
     p.value = RList([], {"class": RVector("character", [ENV_CLASS])})
     return p
@@ -93,7 +126,7 @@ def _pronoun_index(e):
     return i
 
 
-PRONOUN_CLASS = "rill_data_pronoun"
+PRONOUN_CLASS = "rlang_data_pronoun"
 ENV_CLASS = "rill_env_pronoun"
 
 
@@ -542,8 +575,6 @@ def _call_text(call):
     arguments, if (x) ... for an if, an operator's or an index's whole."""
     call = as_written(call)
     fn = call.fn.name if isinstance(call.fn, Sym) else None
-    if fn == "{":
-        raise NotSupported("an error in a block given as {{ }}")
     if isinstance(call.fn, Lang):
         # (a function given by an expression is no call's, but for x$f() and x[["f"]]())
         return deparse(call.fn) + "()" if getattr(call.fn.fn, "name", None) in ("$", "[[") else ""
@@ -564,7 +595,7 @@ class _NoColumn(RError):
 
 
 def pronoun_get(sess, call, args):
-    """`$.rill_data_pronoun` and `[[.rill_data_pronoun`: the column named, or rlang's error naming the lookup."""
+    """`$.rlang_data_pronoun` and `[[.rlang_data_pronoun`: the column named, or rlang's error naming the lookup."""
     pron = args[0][1]
     if call.fn.name == "$":
         key = call.args[1][1]
@@ -582,9 +613,9 @@ def pronoun_get(sess, call, args):
             raise NotSupported("the .data pronoun subset with something other than one string")
         name = i.data[0]
         shown = Lang(call.fn, [(None, Sym(".data")), (None, RVector("character", [name]))])
-    names = pron.attrs["names"].data
-    if name in names:
-        return pron.data[names.index(name)]
+    for k, col in pron.columns:
+        if k == name:
+            return col
     raise _NoColumn("Column `%s` not found in `.data`." % name, shown)
 
 
@@ -599,28 +630,21 @@ def env_get(sess, call, args):
         return run(sess, key)
 
 
-def check_env(e, any_use=False, cols=()):
-    """Refuse a pronoun in e other than as .data$x or .data[["x"]], and so .env: Rill's .data is a list of a class of its
-    own, and it has no value for .env (any_use: refuse these uses of .env too).  One of cols, the columns, is no
-    pronoun."""
+def bare_env(e, cols=()):
+    """Whether e has the pronoun .env other than as .env$x or .env[["x"]].  One of cols, the columns, is no pronoun."""
     if isinstance(e, Quosure):
-        check_env(e.expr, any_use, cols)
-    elif isinstance(e, Sym):
-        if e.name in (".data", ".env") and e.name not in cols:
-            raise NotSupported("the %s pronoun used like this" % e.name)
-    elif isinstance(e, Lang):
+        return bare_env(e.expr, cols)
+    if isinstance(e, Sym):
+        return e.name == ".env" and e.name not in cols
+    if isinstance(e, Lang):
         args = [a for _, a in e.args]
-        if isinstance(e.fn, Sym) and e.fn.name in ("$", "[[") and len(args) == 2 and isinstance(args[0], Sym) and \
-                args[0].name in ((".data",) if any_use else (".data", ".env")):
+        if isinstance(e.fn, Sym) and e.fn.name in ("$", "[[") and len(args) == 2 and isinstance(args[0], Sym):
             args = args[1:]
         elif isinstance(e.fn, Sym) and e.fn.name in ("missing", "<-", "=") and args and isinstance(args[0], Sym):
             # (a name whose value isn't read)
             args = args[1:]
-        for a in (e.fn, *args):
-            check_env(a, any_use, cols)
-    elif isinstance(e, Formals):
-        for _, a in e.items:
-            check_env(a, any_use, cols)
+        return any(bare_env(a, cols) for a in (e.fn, *args))
+    return isinstance(e, Formals) and any(bare_env(a, cols) for _, a in e.items)
 
 
 def _symbols(e):
@@ -684,6 +708,8 @@ def _in_call(call):
     if type(getattr(call, "shown", None)) is Lang:
         # (lapply's FUN(X[[i]], ...))
         call = call.shown
+    if isinstance(call.fn, Sym) and call.fn.name == "{":
+        raise NotSupported("an error in a block given as {{ }}")
     where = _call_text(call)
     if not where:
         return ""
@@ -938,7 +964,7 @@ def info_line(sess, text, limit=_LINE):
     return "\n".join(out)
 
 
-def argument_error(sess, call, verb, argument, group, cause, lacking=False):
+def argument_error(sess, call, verb, argument, group, cause, lacking=False, refusal=None):
     """The verb's error in one of its arguments: the argument, the group where there is one, and what caused it.
     lacking: whether that is something R has and Rill doesn't, which no handler catches."""
     lines = [info_line(sess, "In argument: `%s`." % argument)]
@@ -946,6 +972,13 @@ def argument_error(sess, call, verb, argument, group, cause, lacking=False):
         lines.append(info_line(sess, "In group %s." % group, _GROUP_LINE))
     err = RlangError("\n".join(lines) + cause, call, verb)
     err.group, err.lacking = group, lacking
+    return with_refusal(err, refusal)
+
+
+def with_refusal(err, refusal):
+    """err, where refusal, a NotSupported, says that part of its message isn't known: whoever reads it is refused, and
+    a handler that doesn't goes on (conditions.Unread)."""
+    err.refusal = refusal
     return err
 
 
@@ -975,8 +1008,12 @@ WARNING = ("rlang_warning", "warning", "condition")
 
 
 class VerbWarning(str):
-    """The text of a verb's warning."""
-    __slots__ = ()
+    """The text of a verb's warning.  refusal: with_refusal()'s."""
+    refusal = None
+
+
+# (whether each running evaluation of a verb's argument holds its warnings, _collecting)
+HOLDING = []
 
 
 def warning_once(sess, steps):
@@ -990,6 +1027,13 @@ def warning_once(sess, steps):
             except StopIteration as end:
                 result = end.value
                 break
+            except NotSupported as refusal:
+                if held and sess.handlers is not None and getattr(refusal, "taken", False):
+                    from ..conditions import exits
+                    if exits(sess, WARNING):
+                        # (a value R takes as a column and Rill doesn't: tryCatch(warning =) has its warning all the same)
+                        break
+                raise
             finally:
                 WARNED.pop()
             value = yield e
@@ -1003,10 +1047,13 @@ def warning_once(sess, steps):
             text = ("There were %d warnings in `%s()`.\nThe first warning was:\n%s\n\u2139 Run `dplyr::last_dplyr_warnings()` "
                     "to see the %d remaining warning%s." % (len(held), verb, text, len(held) - 1, "s"[len(held) == 2:]))
         text = VerbWarning(text)
+        text.refusal = getattr(held[0][1], "refusal", None)
         if sess.handlers is not None:
             from ..conditions import warned
             if sess.handlers[0].suppresses() or warned(sess, text, None, True, WARNING):
                 return result
+        if text.refusal is not None and not HOLDING:
+            raise text.refusal
         sess.queue_warning(text, None)
     return result
 
@@ -1020,18 +1067,26 @@ def _collecting(sess, expr, verb, argname, group):
         from ..conditions import VERB
         sess.handlers = (VERB, handlers)
     sess.warnings = raised = []
+    HOLDING.append(True)
     try:
         yield
     finally:
+        HOLDING.pop()
         sess.handlers, sess.warnings = handlers, queued
     for call, message in raised:
         text = ""
         if not WARNED[-1]:
+            where, refusal = "", None
             if isinstance(message, VerbWarning):
-                raise NotSupported("a dplyr verb's warning inside another verb's argument")
-            text = "\u2139 In argument: `%s`.\n%sCaused by warning%s:\n! %s" % (
-                argument_text(argname, expr), "" if group is None else "\u2139 In group %s.\n" % group,
-                _warning_call(call), message)
+                refusal = message.refusal or NotSupported("a dplyr verb's warning inside another verb's argument")
+            else:
+                try:
+                    where = _warning_call(call)
+                except NotSupported as unknown:
+                    refusal = unknown
+            text = VerbWarning("\u2139 In argument: `%s`.\n%sCaused by warning%s:\n! %s" % (
+                argument_text(argname, expr), "" if group is None else "\u2139 In group %s.\n" % group, where, message))
+            text.refusal = refusal
         WARNED[-1].append((verb, text))
 
 
@@ -1042,7 +1097,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     if isinstance(expr, Quosure):
         with written_in(sess, expr.env, expr.data):
             return evaluate(sess, mask, expr.expr, verb, call, argname, group)
-    check_env(expr, cols=mask.cols)
+    mask.bare = bare_env(expr, mask.cols)
     # (what across() reads: dplyr takes an unnamed one apart, and calls the functions of any other)
     mask.expr, mask.verb = expr if argname is None else None, verb
     try:
@@ -1079,7 +1134,8 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # selection has no groups to name and leaves this verb's)
         group = inner_group(err, group)
         raise argument_error(sess, call, verb, argument_text(argname, expr), group,
-                             "\nCaused by error" + err.top_level()[len("Error"):], err.lacking)
+                             "\nCaused by error" + (err.top_level()[len("Error"):] if err.refusal is None else ""), err.lacking,
+                             err.refusal)
     except RError as err:
         if verb is None:
             if isinstance(err, _NoColumn):
@@ -1090,7 +1146,11 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         if "<object>" in err.message and _has_quosure(expr):
             raise NotSupported("an error's message that shows {{ }} as R keeps it")
         arg = argument_text(argname, expr)
-        where = failing_call(sess, err, expr)
+        where, refusal = "", err.refusal
+        try:
+            where = failing_call(sess, err, expr)
+        except NotSupported as unknown:
+            refusal = unknown
         # (across.py's in_group: a function from the group of this argument to the one the message names)
         group = err.in_group(group) if hasattr(err, "in_group") else group
-        raise argument_error(sess, call, verb, arg, group, caused(where, err.message), err.lacking)
+        raise argument_error(sess, call, verb, arg, group, caused(where, err.message), err.lacking, refusal)

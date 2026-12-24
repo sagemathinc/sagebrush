@@ -41,6 +41,11 @@ def _lacking(message, name, call=None, sess=None):
     """The error for a name found nowhere.  Where R has it and Rill doesn't, no handler catches the error, as none
     catches a refusal: tryCatch(tapply(1, 1, sum), error = function(e) "no") is a value in R, never "no" here."""
     note = _later(name, sess)
+    if note and call is not None and message.startswith("could not find function "):
+        from .dplyr.exports import HELPERS
+        if name in HELPERS and (name != "all_of" or not call.args):
+            from .dplyr.rlang import outside_selection
+            return outside_selection(sess, name, call)
     err = RError(message + note, call)
     err.lacking = bool(note)
     return err
@@ -466,6 +471,8 @@ def report_first(sess, err):
 def report(sess, err, fail):
     """The top level's (Session.report): err's text, with the warnings pending, to fail(message, text)."""
     # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
+    if err.refusal is not None:
+        raise err.refusal
     scipen = sess.options["scipen"] if err.scipen is None else err.scipen
     text = (err.top_level() if hasattr(err, "top_level") else _error_text(_shown_message(err), err.call, err.frames, scipen)) + "\n"
     sess.error_message = text

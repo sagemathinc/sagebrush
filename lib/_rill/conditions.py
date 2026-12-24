@@ -146,6 +146,18 @@ class Partial:
         self.message, self.classes = message, classes
 
 
+class Unread(Partial):
+    """The condition of an error or a warning whose message Rill doesn't know in full: reading it is refused."""
+    __slots__ = ("refusal",)
+
+    def __init__(self, refusal, classes):
+        self.refusal, self.classes = refusal, classes
+
+    @property
+    def message(self):
+        raise self.refusal
+
+
 # classes a Partial condition is known not to have
 OTHERS = frozenset(WARNING + MESSAGE + ("simpleError", "simpleCondition", "interrupt")) - {"condition"}
 
@@ -275,7 +287,7 @@ def written(sess, call, own):
 def _error_kind(sess, err):
     """An R error's classes and its condition's other fields (named, their values unknown)."""
     message = err.message
-    if hasattr(err, "top_level"):
+    if hasattr(err, "top_level") and err.kind is None:
         return Classes(("error", "condition")), ()
     if err.kind is not None:
         return err.kind, ()
@@ -300,7 +312,9 @@ def error_condition(sess, err):
     """err's condition, as its handlers get it."""
     if err.condition is None:
         classes, fields = _error_kind(sess, err)
-        if isinstance(classes, Classes) and not isinstance(classes, Unsure):
+        if err.refusal is not None:
+            err.condition = Unread(err.refusal, err.kind or Classes(("error", "condition")))
+        elif isinstance(classes, Classes) and not isinstance(classes, Unsure) or err.kind is not None and hasattr(err, "top_level"):
             err.condition = Partial(err.message, classes)
         else:
             call = err.call
@@ -408,7 +422,7 @@ def signal_error(sess, err):
     stopped = err.condition is not None
     condition = error_condition(sess, err)
     if not stopped:
-        sess.error_message = err.message
+        sess.error_message = err.message if err.refusal is None else None
     if h.token is not None:
         err.target, h.caught = h, Caught(h, condition, err)
         return None
@@ -466,6 +480,12 @@ def handled(sess, classes):
     return sess.handlers is not None and _next(sess.handlers, classes) is not None
 
 
+def exits(sess, classes):
+    """Whether the handler that takes a condition of these classes first is a tryCatch()'s."""
+    node = _next(sess.handlers, classes)
+    return node is not None and not node[0].suppresses() and node[0].token is not None
+
+
 def refuse_message(sess):
     if handled(sess, ("packageStartupMessage",) + MESSAGE):
         raise NotSupported("a handler for a message of R's own")
@@ -488,7 +508,9 @@ def warned(sess, message, call, no_call, classes=WARNING):
     depth = len(sess.stacks)
     sess.nested[depth] = ()
     try:
-        condition = make(message, call, WARNING) if classes is WARNING else Partial(message, classes)
+        refusal = getattr(message, "refusal", None)
+        condition = make(message, call, WARNING) if classes is WARNING else Partial(message, classes) if refusal is None \
+            else Unread(refusal, classes)
         steps = _muffled(sess, "muffleWarning", condition, classes, (), None)
         return sess.evaluate(Running(Callback(steps, frame_call=ANONYMOUS, frame_names=())))
     except RecursionError:

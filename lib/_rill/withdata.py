@@ -144,6 +144,9 @@ def in_function(sess, scopes):
 def _scope(data):
     if data is NULL:
         return NullScope()
+    if hasattr(data, "columns"):
+        # (the .data pronoun, dplyr/mask.py)
+        return {n: v for n, v in data.columns if n}
     if isinstance(data, RList):
         names = data.attrs.get("names") if data.attrs else None
         scope = {}
@@ -237,7 +240,7 @@ def with_(sess, call, args):
     given, expr = expr, _own_expression(sess, expr, data, "with")
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;
     # reserved while expr runs, as it lives that long)
-    with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
+    with mem.reserve(len(getattr(data, "columns", None) or data.data) if isinstance(data, RList) else 0, "character"):
         scope = _scope(data)
         if expr is None:
             err = RError("argument is missing, with no default", PLAIN)
