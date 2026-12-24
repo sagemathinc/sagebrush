@@ -6319,8 +6319,9 @@ class _ContinuedFractionReal(_CFOrder):
             if type(self._x).__name__ == "AlgebraicReal":
                 self._aa = (self._x, [_Fraction(c) for c in self._x.minpoly().list()])
                 return self._aa
-            if hasattr(self._x, "_s") and len(self._x._s) > _CF_MAX_EXPR_CHARS:
-                raise NotImplementedError("the continued fraction of an expression of more than %d characters" % _CF_MAX_EXPR_CHARS)
+            if hasattr(self._x, "_s"):
+                if len(self._x._s) > _CF_MAX_EXPR_CHARS:
+                    raise NotImplementedError("the continued fraction of an expression of more than %d characters" % _CF_MAX_EXPR_CHARS)
             from _sage_qqbar import AA
             try:
                 a = AA(self._x)
