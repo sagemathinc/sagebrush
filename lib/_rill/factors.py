@@ -60,6 +60,30 @@ def make(codes, levels, ordered=False, names=None):
     return RVector("integer", codes, attrs)
 
 
+def one_element(sess, f, i, call, exact):
+    """f[[i]]: the code of that one element, as `[[` takes it from the integer vector the codes are, as a factor of all
+    the levels, ordered as f is, without its name (af-element, af-element-errors).  An error is shown without a call,
+    being of the method's (design/rill.md)."""
+    from .lengths import _method
+    from .lists import double_bracket
+    if _method(sess, "[[", f):
+        raise NotSupported("[[ of a factor with a method of the program's own for it")
+    if f.type != "integer" or not set(f.attrs) <= {"names", "levels", "class"} or list(_class(f)) not in (
+            ["factor"], ["ordered", "factor"]):
+        raise NotSupported("[[ of a factor with other attributes, or whose codes aren't integers")
+    names = f.attrs.get("names")
+    try:
+        if i is MISSING:
+            raise RError("missing subscript", call)
+        out = double_bracket(sess, call, [(None, RVector(f.type, f.data, None if names is None else {"names": names})),
+                                          (None, i), ("exact", RVector("logical", [exact]))])
+    except RError as err:
+        raise plain_error(err.message)
+    if out.data[0] is not None and not 1 <= out.data[0] <= len(levels_of(f)):
+        raise NotSupported("[[ of a factor with a code outside its levels")
+    return RVector("integer", out.data, {"levels": f.attrs["levels"], "class": f.attrs["class"]})
+
+
 def _arg(args, formal, default=MISSING):
     for name, v in args:
         if name == formal:

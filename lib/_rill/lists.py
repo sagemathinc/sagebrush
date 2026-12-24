@@ -128,6 +128,9 @@ def double_bracket(sess, call, args):
         if is_df(rest[0]):
             from .dfops import frame_element
             return frame_element(rest[0], rest[1], double_bracket_df(rest[0], rest[2], call))
+    if len(rest) == 2 and rest[0] is not NULL and has_class(rest[0], "factor"):
+        from .factors import one_element
+        return one_element(sess, rest[0], rest[1], call, exact)
     if len(rest) > 2 and exact and isinstance(rest[0], RVector) and rest[0].attrs and "dim" in rest[0].attrs:
         from .tablefns import one_cell
         return one_cell(rest[0], rest[1:], call)

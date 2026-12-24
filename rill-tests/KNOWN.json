@@ -520,6 +520,31 @@
    "reason": "gl() with several values of n and an empty factor, Date or difftime as k: refused (A3)",
    "sha256": "130bd0f4b49fc118fbdadb3a070c0d00b78943f84ebe695e6ba6936d35e45266"
   },
+  "rill-tests/fac/test_914.R#af-as-factor-own-class": {
+   "class": "not-implemented",
+   "reason": "as.factor() of a value of a class of the program's own: refused; R calls no method as.factor.<class> or factor.<class> (A3)",
+   "sha256": "ea354fb4721f4c032a7c072f44ceabbbbbd300136bf783f246f5b1961739289e"
+  },
+  "rill-tests/fac/test_914.R#af-vapply-factor-value": {
+   "class": "not-implemented",
+   "reason": "vapply() with a factor as FUN.VALUE: refused, as any FUN.VALUE with a class is (A3)",
+   "sha256": "e64ef6c83a9a97bbf855732e282557b3eb1f0340bc753521073ebdd3e2467aef"
+  },
+  "rill-tests/fac/test_914.R#af-own-methods": {
+   "class": "not-implemented",
+   "reason": "lapply(), mapply() and [[ of a factor where the program has a length(), names() or [[ method for it, which R calls: refused (A3)",
+   "sha256": "265aa2bdd79f0e9bd69fb911d0919c02a0ce38070190b2282991cf75a6bdd76a"
+  },
+  "rill-tests/fac/test_914.R#af-own-as-list": {
+   "class": "not-implemented",
+   "reason": "lapply() over an ordered factor where the program has as.list.ordered(), which R calls: refused (A3)",
+   "sha256": "265aa2bdd79f0e9bd69fb911d0919c02a0ce38070190b2282991cf75a6bdd76a"
+  },
+  "rill-tests/fac/test_914.R#af-element-other-arguments": {
+   "class": "not-implemented",
+   "reason": "[[ of a factor with a named argument other than exact, two subscripts or a function as subscript: refused (A3)",
+   "sha256": "b39215be273bcd4cfb8b3ddd9fc0bce73cdd5d7f93e02fb7e9c519292b40df9f"
+  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

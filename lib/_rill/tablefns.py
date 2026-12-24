@@ -103,7 +103,7 @@ def call_of(sess, f, e, args, table):
     if known & {"$<-", "[[<-", "assign"} and isinstance(args[0][1], (RList, REnv)) and not is_df(args[0][1]) or "assign" in known:
         # (a table stored in a list or an environment)
         return f, args
-    if known & {"factor", "ordered"}:
+    if known & {"factor", "ordered", "as.factor", "as.ordered"}:
         # (which compares a table by its counts' text: rill-tests/fac/test_906.R, F-table-by-text)
         return f, args
     handler = None
@@ -197,7 +197,7 @@ def _plain(sess, f, call, args, known=frozenset()):
 # (those that take a table's counts as a vector, under their names when it has one dimension)
 _VECTOR = frozenset((
     "[[", "c", "cumsum", "cumprod", "cummax", "cummin", "rank", "median", "var", "sd", "range", "which", "as.list", "rep",
-    "append", "as.factor", "matrix", "array", "sprintf", "cut", "tabulate", "fivenum", "mad", "strrep",
+    "append", "matrix", "array", "sprintf", "cut", "tabulate", "fivenum", "mad", "strrep",
     "message", "stack", "cat", "isTRUE", "isFALSE", "anyNA", "union", "setdiff", "intersect", "is.element", "toString"))
 _NAMELESS = _VECTOR - {"[[", "c", "which", "var", "sd", "range", "matrix", "array", "as.list", "stack"}
 # (those that take a matrix without its dimnames' own names)

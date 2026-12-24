@@ -82,7 +82,7 @@ def _first(name, args):
 def apply(sess, f, name, args, e):
     """Builtin name of args, one of them of class "noquote": the arguments to give it, or its value (None: neither,
     the value is treated as one with a class of the user's own)."""
-    if name in ("noquote", "factor", "ordered"):
+    if name in ("noquote", "factor", "ordered", "as.factor", "as.ordered"):
         # (factor() compares a value of this class by its text: rill-tests/fac/test_906.R, F-noquote-by-text)
         return args
     if name not in KEEPS and name not in PLAIN:

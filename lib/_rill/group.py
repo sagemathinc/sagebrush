@@ -850,7 +850,8 @@ EXTENT_BUILTINS = STRIPPED | RESHAPED | {
 # and those a factor with an NA level may reach
 NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof",
                                "is.na", "is.factor", "is.ordered", "is.null", "as.integer", "as.character",
-                               "as.vector", "c", "list", "==", "!=", "<", ">", "<=", ">=", "factor", "ordered", "[",
+                               "as.vector", "c", "list", "==", "!=", "<", ">", "<=", ">=", "factor", "ordered",
+                               "as.factor", "as.ordered", "[",
                                "[[", "[<-", "[[<-", "droplevels", "table", "summary", "str", "unique", "duplicated",
                                "sort", "order", "rev", "rep", "paste", "match", "%in%", "min", "max", "range", "head",
                                "tail", "data.frame", "model.matrix", "identical", "seq_along", "$", "+", "-", "*",

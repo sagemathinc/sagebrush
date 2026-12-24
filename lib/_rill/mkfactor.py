@@ -1,4 +1,4 @@
-"""factor() and ordered(), loaded at the first call.
+"""factor(), ordered(), as.factor() and as.ordered(), loaded at the first call.
 
 A factor is a map from the elements of x to positions in a list of distinct level texts.  Here it is made in four steps:
 
@@ -509,4 +509,32 @@ def ordered(sess, call, args):
     return factor(sess, call, args, force_ordered=True)
 
 
-ENTRIES = {"factor": factor, "ordered": ordered}
+def as_factor(sess, call, args):
+    """as.factor(x): a factor as it is, with the levels no element has (af-as-factor-groups: split() deals by
+    as.factor(f), ?split, and has a group for each); anything else as factor(x) makes it, "an abbreviated (sometimes
+    faster) form of factor" (?factor)."""
+    x = _arg(args, "x")
+    if x is MISSING:
+        raise plain_error('argument "x" is missing, with no default')
+    if is_factor(x):
+        if x.type != "integer" or not set(x.attrs) <= {"names", "levels", "class"} or list(_class(x)) not in (
+                ["factor"], ["ordered", "factor"]):
+            raise NotSupported("as.factor() of a factor with other attributes, or whose codes aren't integers")
+        return x
+    if x is not NULL and not isinstance(x, RVector):
+        raise NotSupported("as.factor() of a value that is no atomic vector")
+    if isinstance(x, RVector) and x.type == "integer" and _names_of(x) is not None:
+        # (the page has one value for the two functions; where the names stand among its attributes isn't recorded)
+        raise NotSupported("as.factor() of integers with names (factor() takes them)")
+    return factor(sess, call, [("x", x)])
+
+
+def as_ordered(sess, call, args):
+    """as.ordered(x): "x if this is ordered, and ordered(x) otherwise" (?factor)."""
+    x = _arg(args, "x")
+    if x is MISSING:
+        raise plain_error('argument "x" is missing, with no default')
+    return x if is_factor(x) and "ordered" in _class(x) else ordered(sess, call, args)
+
+
+ENTRIES = {"factor": factor, "ordered": ordered, "as.factor": as_factor, "as.ordered": as_ordered}

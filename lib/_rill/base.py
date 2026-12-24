@@ -2037,6 +2037,8 @@ def _lazy(module, name):
 
 factor_ = _lazy("mkfactor", "factor")
 ordered_ = _lazy("mkfactor", "ordered")
+as_factor_ = _lazy("mkfactor", "as.factor")
+as_ordered_ = _lazy("mkfactor", "as.ordered")
 formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 complex_ = _lazy("rare", "complex")
@@ -2581,6 +2583,8 @@ FORMALS = {
                            "P.values", "has.Pvalue", "eps.Pvalue", "na.print", "quote", "right", DOTS, required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
+    "as.factor": Closure("x"),
+    "as.ordered": Closure("x"),
     "levels": Primitive("x"),
     "nlevels": Closure("x", required=("x",)),
     "is.factor": Closure("x", required=("x",)),
@@ -3203,6 +3207,8 @@ BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor_
 BUILTINS["ordered"] = ordered_
+BUILTINS["as.factor"] = as_factor_
+BUILTINS["as.ordered"] = as_ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_

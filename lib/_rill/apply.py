@@ -40,7 +40,7 @@ def _bare(v):
     return v
 
 
-def _data(value, caller):
+def _data(sess, value, caller):
     if value is NULL:
         return RList([])
     value = _untabled(value)
@@ -48,6 +48,8 @@ def _data(value, caller):
         from .dates import elements, is_time
         if is_time(value):
             return elements(value)
+    if has_class(value, "factor") and caller in ("lapply", "sapply", "vapply", "mapply", "Map"):
+        value = _factor_elements(sess, value, caller)
     if type(value) is RList and value.attrs and "class" in value.attrs:
         from .frames import is_df
         if is_df(value):
@@ -137,6 +139,22 @@ def _if(sess, value, call):
         if n != 1:
             raise RError("the condition has length > 1" if n else "argument is of length zero", call)
     return _condition(value, call)
+
+
+def _factor_elements(sess, x, caller):
+    """The factor x as the calls of lapply() and its kin see it: each element a factor of all the levels, ordered as x
+    is, without its name; the names are the list's (af-lapply-sees, af-sapply-names, af-mapply-sees, af-map-names)."""
+    from .factors import _malformed
+    from .lengths import _method
+    # (R asks the program's methods of these, for the class and .default: af-own-methods)
+    if any(_method(sess, generic, x) for generic in ("as.list", "length", "names", "[[")):
+        raise NotSupported("%s() over a factor with a method of the program's own for it" % caller)
+    if list(x.attrs["class"].data) not in (["factor"], ["ordered", "factor"]) or _malformed(x):
+        raise NotSupported("%s() over a factor of this kind" % caller)
+    out = _classed_elements(x)
+    if out is None:
+        raise NotSupported("%s() over a factor with a dim or attributes of its own" % caller)
+    return out
 
 
 def _classed_elements(x):
@@ -499,7 +517,7 @@ def _iterate(sess, call, args, name, callback=None):
         # vapply-template-before-use-names)
         if template is NULL or isinstance(template, (RClosure, RBuiltin, REnv, Lang, Sym)):
             raise RError("'FUN.VALUE' must be a vector", call)
-    x = _data(given, name)
+    x = _data(sess, given, name)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
@@ -757,7 +775,7 @@ def _multi(sess, call, args, map_only, callback=None):
     force = (lambda v: _under_plain(callback, v, call, "mapply")) if map_only else (lambda v: _force(v, call))
     vectors = []
     for tag, v in rest:
-        vectors.append((tag, _data((yield from force(v)), name)))
+        vectors.append((tag, _data(sess, (yield from force(v)), name)))
     sizes = [len(v) for _, v in vectors]
     more = yield from force(vals.get("MoreArgs", NULL))
     if more is NULL:
@@ -1030,7 +1048,7 @@ def _reduce(sess, call, vals, callback):
         # (nothing to go through: apply/test_43.R reduce-empty-inputs)
         x = NULL
     classed = _classed_elements(x)
-    x = _data(x, "Reduce") if classed is None else classed
+    x = _data(sess, x, "Reduce") if classed is None else classed
     if not len(x):
         # (visible as init is, or NULL: not as x was)
         if "init" not in vals:
@@ -1111,7 +1129,7 @@ def _filter(sess, call, vals, callback):
         # has names beside its dimnames: apply/test_43.R filter-matrix-names)
         x = RVector(x.type, x.data, _names(names_of(x)))
     classed = _classed_elements(x)
-    values = _data(x, "Filter") if classed is None else classed
+    values = _data(sess, x, "Filter") if classed is None else classed
     if x is NULL:
         return NULL
     names = names_of(values)

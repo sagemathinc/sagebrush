@@ -1922,6 +1922,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:as.factor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.ordered": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:subset": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

@@ -5,9 +5,10 @@ BASE = frozenset("""
   ! != $ $<- %% %*% %/% %in% %o% %x% & && ( * + - .GlobalEnv .Machine .Platform .pretty / : < <- <<- <= = == > >= Arg
   Conj Exec F Filter I Im LETTERS Map Mod R.Version R.home R.version R.version.string RNGkind Re Recall Reduce
   Sys.Date Sys.getenv Sys.getlocale Sys.setenv Sys.sleep Sys.time Sys.unsetenv T Tailcall [ [<- [[ [[<- ^ abs acos all
-  all.equal all.vars any apply array arrayInd as.Date as.character as.complex as.double as.environment as.integer
-  as.list as.logical as.numeric as.raw as.table as.vector asin assign atan attach attr baseenv basename break bzfile c
-  callCC capabilities casefold cat cbind ceiling character chol chol2inv choose class close col colMeans colSums
+  all.equal all.vars any apply array arrayInd as.Date as.character as.complex as.double as.environment as.factor
+  as.integer as.list as.logical as.numeric as.ordered as.raw as.table as.vector asin assign atan attach attr baseenv
+  basename break bzfile c callCC capabilities casefold cat cbind ceiling character chol chol2inv choose class close
+  col colMeans colSums
   colnames colnames<- commandArgs complex computeRestarts conditionCall conditionMessage cos cospi crossprod cummax
   cummin cumprod cumsum cut data.frame delayedAssign det detach diag diff difftime dim dim<- dimnames dimnames<-
   dirname do.call double droplevels duplicated eapply emptyenv endsWith environment environmentName errorCondition
