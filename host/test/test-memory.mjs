@@ -254,7 +254,13 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
     ok(drafts.every((l) => !/APPROVED/.test(l)), "a brief whose file says it was approved, not written by the host: listed as a draft", drafts);
     ok(a.ok && M5.get(d.id).approved?.at === t && M5.brief("dated", S).ok && !/7 days ago/.test(M5.brief("dated", S).text), "…approved by the person: as of now, not as its file said", [a, M5.brief("dated", S)]);
     ok(e.ok && h.ok && [f, g].every((x) => !M5.get(x.id).untrusted && !M5.get(x.id).approved) && !M5.brief("edited", S).ok && !M5.brief("newer", S).ok && /until you approve it/.test(e.warn), "…edited, or confirmed: the host's, and still to be approved", [e, h]);
-    ok(waits && M5.get(w.note.id).superseded_by === g.id, "what it replaces stays current, a restart too, until the person confirms it", [waits, M5.get(w.note.id)]); }
+    ok(waits && M5.get(w.note.id).superseded_by === g.id, "what it replaces stays current, a restart too, until the person confirms it", [waits, M5.get(w.note.id)]);
+    // (edited or approved instead, it takes the note for the person's, not what it says it replaces)
+    const old = M5.write({ kind: "decision", description: "Rebase, never merge" }, P).note;
+    const i = { ...c, id: "zzzzzzzz-88888888", description: "Merge, never rebase", provenance: "confirmed", replaces: old.id }, j = by("zzzzzzzz-99999999", "claims", { replaces: old.id });
+    for (const x of [i, j]) writeFileSync(join(dir, "notes", `${x.id}.md`), `---\n${JSON.stringify({ ...x, body: undefined }, null, 1)}\n---\n\n`);
+    const M6 = open(dir, { macKey: key }), ie = M6.edit(i.id, { private: true }), ja = M6.change(j.id, { approve: true }, P), M7 = open(dir, { macKey: key });
+    ok(ie.ok && ja.ok && [M6, M7].every((m) => !m.get(old.id).superseded_by && !m.get(i.id).untrusted && !m.get(i.id).replaces && !m.get(j.id).replaces && m.standing(S).includes("Rebase, never merge")) && ie.warn?.includes(old.id), "edited or approved, not confirmed: what it said it replaces stays, after a restart too, and the edit says so", [ie, ja, M7.get(old.id)]); }
   ok(M2.edit(real.id, { description: "Ship on Tuesdays (checked)" }).ok && !M2.get(real.id).untrusted && M2.standing(S).includes("Ship on Tuesdays (checked)"), "the person's own edit vouches for it: the host's again");
 }
 
