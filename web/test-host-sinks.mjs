@@ -97,7 +97,7 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
   //  it isolated, and output metadata is never changed)
   {
     // (withMark, run: the mark set, and taken out, whatever metadata the cell's file has)
-    const marks = [undefined, null, {}, { a: 1 }, ...["x", 3, null, {}, [], [1], { own: 1 }, { hostOutputs: "yes" }, { hostOutputs: false }, { replaced: '"x"' }, { numbers: { '["metadata","sagebrush"]': '"x"' } }].map((sagebrush) => ({ sagebrush }))]
+    const marks = [undefined, null, {}, { a: 1 }, ...["x", 3, null, {}, [], [1], { own: 1 }, { hostOutputs: "yes" }, { hostOutputs: false }, { replaced: '"x"' }, { v: [1], numbers: { '["metadata","sagebrush"]': '{"v":[1]}' } }, { numbers: { '["metadata","sagebrush"]': '"x"' } }].map((sagebrush) => ({ sagebrush }))]
       .every((md) => { const on = withMark(md, "hostOutputs", true); return on?.sagebrush?.hostOutputs === true && withMark(on, "failed", true)?.sagebrush?.hostOutputs === true && withMark(withMark(on, "failed", true), "failed", undefined)?.sagebrush?.hostOutputs === true && withMark(on, "hostOutputs", undefined)?.sagebrush?.hostOutputs === undefined; });
     const b = body("appendDisplay") ?? "", run = body("execCell") ?? "", mark = body("setHostOutputs") ?? "";
     const set = b.indexOf("const host = sinkHost || hostCell(box);"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");

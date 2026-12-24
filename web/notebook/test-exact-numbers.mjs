@@ -248,9 +248,11 @@ for (const sb of ["9007199254740993", "NaN", '"x"', "{}", "null", "[1,NaN]", "0"
   same(text(parseExact(toIpynb({ ...doc, mode: "cpython" }))), sb === '{"own":NaN}' ? '{"own":NaN,"mode":"cpython"}' : '{"mode":"cpython"}', `the notebook's sagebrush ${sb}${more}, a runtime chosen`);
 }
 // (a mark of Sagebrush's put in a `sagebrush` of the file's that can't hold one (#23333): the file's own noted beside it, also
-// in the file written, and as it was once no mark is left, whichever goes first, also after a save and an open between)
-for (const sb of ['"x"', "3", "null", "{}", "[]", "[1,NaN]", "false", "9007199254740993", '"a\\"}"', undefined, '{"own":NaN}', '{"replaced":{"a":1}}', '{"replaced":"no JSON"}']) for (const more of ["", '"k":9007199254740993']) for (const between of [false, true]) {
-  const md = [sb && `"sagebrush":${sb}`, more].filter(Boolean).join(), what = `marks beside the file's own ${sb} (${more}${between ? ", saved between" : ""})`;
+// in the file written, and as it was once no mark is left, whichever goes first, also after a save and an open between.  An object that is itself like that note is noted whole; one with more numbers than
+// are noted one by one holds the mark)
+const MANY = `{"v":[${Array(NOTES_MAX + 1).fill("9007199254740993")}]}`, LIKE = ['{"replaced":"3"}', '{"replaced":"null"}', '{"replaced":"{}"}', JSON.stringify({ replaced: '{"replaced":"3"}' })];
+for (const sb of [MANY, ...LIKE, '{"replaced":"3","a":1}', '{"replaced":"{\\"a\\":1}"}', '"x"', "3", "null", "{}", "[]", "[1,NaN]", "false", "9007199254740993", '"a\\"}"', undefined, '{"own":NaN}', '{"replaced":{"a":1}}', '{"replaced":"no JSON"}']) for (const more of ["", '"k":9007199254740993']) for (const between of [false, true]) {
+  const md = [sb && `"sagebrush":${sb}`, more].filter(Boolean).join(), what = `marks beside the file's own ${sb?.slice(0, 60)} (${more}${between ? ", saved between" : ""})`;
   const t = `{"cells":[{"cell_type":"code","id":"a","metadata":{${md}},"source":[],"execution_count":null,"outputs":[]}],"metadata":{},"nbformat":4,"nbformat_minor":5}`;
   let doc = clone(open(t));
   const text = () => stringifyExact(parseExact(toIpynb(doc)).cells[0].metadata), its = JSON.stringify;
@@ -258,7 +260,7 @@ for (const sb of ['"x"', "3", "null", "{}", "[]", "[1,NaN]", "false", "900719925
   const first = text();
   same(first, `{${md}}`, `${what}: opened`);
   set("failed", true);
-  const marked = parseExact(toIpynb(doc)).cells[0].metadata.sagebrush, holds = sb?.startsWith("{") && sb !== "{}";
+  const marked = parseExact(toIpynb(doc)).cells[0].metadata.sagebrush, holds = sb?.startsWith("{") && sb !== "{}" && !LIKE.includes(sb);
   same([marked.failed, holds || sb === undefined ? undefined : marked.replaced], [true, holds ? undefined : sb], `${what}: the mark and the file's own, both in the file`);
   if (holds) same(stringifyExact(marked), sb.slice(0, -1) + ',"failed":true}', `${what}: an object holds the mark itself`);
   set("manual", true); set("failed", undefined);

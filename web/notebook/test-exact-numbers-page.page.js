@@ -124,7 +124,7 @@ window.run = async () => {
   // (a cell's own `sagebrush` that isn't an object (#23333): kept through each mark the notebook puts in the cell (made
   // manual, an R run that ends in an error, a remote kernel's run), also saved and opened again with the mark, and as it was
   // once the mark goes)
-  for (const sb of ['"x"', "3", "null", "{}", "[1, NaN]"]) for (const [mark, mode] of [["manual", "python"], ["failed", "r"], ["hostOutputs", "python"]]) {
+  for (const sb of ['"x"', "3", "null", "{}", "[1, NaN]", '{"replaced": "3"}']) for (const [mark, mode] of [["manual", "python"], ["failed", "r"], ["hostOutputs", "python"]]) {
     const src = `{"cells": [{"cell_type": "code", "id": "a", "metadata": {"sagebrush": ${sb}, "tags": ["t"]}, "source": ["run"], "execution_count": null, "outputs": []}], "metadata": ${mode === "r" ? '{"kernelspec": {"name": "ir", "display_name": "R", "language": "R"}, "language_info": {"name": "R"}}' : '{"language_info": {"name": "python"}}'}, "nbformat": 4, "nbformat_minor": 5}`;
     const own = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
     // (outside the reactive notebook nothing runs on a remote kernel: remote for the run itself only, after run's two reads)
@@ -141,11 +141,13 @@ window.run = async () => {
       await sleep(20); await nb.saved();
     };
     const plain = `{"sagebrush": ${sb.replace(", ", ",")},"tags": ["t"]}`, got = [md()];
-    await set(true); got.push(nb.snapshot().cells[0].metadata?.sagebrush?.[mark], IP.toIpynb(nb.snapshot()).includes(`"replaced": ${J(sb.replace(", ", ","))}`));
+    await set(true); got.push(nb.snapshot().cells[0].metadata?.sagebrush?.[mark], IP.toIpynb(nb.snapshot()).includes(`"replaced": ${J(sb.replace(/([,:]) /, "$1"))}`));
     nb.load(IP.fromFile("cell.ipynb", IP.toIpynb(nb.snapshot()))); await sleep(20);
     got.push(nb.snapshot().cells[0].metadata?.sagebrush?.[mark]);
     await set(false); got.push(md());
-    out[`a cell's own sagebrush ${sb}, ${mark}`] = { ok: J(got) === J([plain, true, true, true, plain]), got };
+    // (an object with keys has the run's time as well)
+    const ran = mark !== "manual" && /^\{"/.test(sb) ? plain.replace("},", ",\"ms\": 1},") : plain;
+    out[`a cell's own sagebrush ${sb}, ${mark}`] = { ok: J(got) === J([plain, true, true, true, ran]), got };
     await nb.saved(); nb.destroy(); await st.release(); root.remove();
   }
   // (a document's own copy through the workspace's record, exported there)
