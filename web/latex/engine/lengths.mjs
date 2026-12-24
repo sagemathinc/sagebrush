@@ -37,7 +37,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(1e6, parseFloat(s) || 0)]; };
     const value = (nm) => {
       if (nm === "\\textheight") return { page: 1 };
-      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.lenOf(nm, ctx);
+      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.paperLen?.(nm) ?? R.lenOf(nm, ctx);
       return x ?? (LENGTHS.has(nm.slice(1)) ? { bad: nm.slice(1), reg: true } : null);
     };
     // (each: [the index after it, its value], or null where there is none)
@@ -129,7 +129,8 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   proto.len = function (t, ctx) {
     if (t.length > 200) return null;
     const T = t.match(/\\[A-Za-z@]+|\s+|[^]/gu) ?? [], s = this.scan((k) => (/^\s/.test(T[k] ?? "") ? " " : T[k]), ctx), e = s.expr(0, true, 1);
-    return e && s.sp(e[0]) >= T.length ? e[1] : null;
+    let k = e && s.sp(e[0]); if (e && T[k] === "\\relax") k = s.sp(k + 1);
+    return e && k >= T.length ? e[1] : null;
   };
   // (an argument's text for CSS: of a named length or a sum, its parts')
   proto.dimText = function (s, ctx, abs) {

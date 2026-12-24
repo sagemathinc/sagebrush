@@ -182,6 +182,9 @@ export function install(proto, CMDS, deps) {
     },
     // the width of a slide's text, the paper less 1 cm a side, in points; another class's, article's
     textPt() { return this.cls === "beamer" ? (slidePaper(this.clsOpt)[0] - 20) * MM : 345; },
+    // (\paperwidth and \paperheight in a sum, for lengths.mjs: shares of that text, so they scale with the slide; null of
+    //  another length or class)
+    paperLen(nm) { const i = ["\\paperwidth", "\\paperheight"].indexOf(nm); return i < 0 || this.cls !== "beamer" ? null : { line: slidePaper(this.clsOpt)[i] * MM / this.textPt() }; },
     // The lengths of columns and minipages, as pdfLaTeX has them: pt(s), the length s in points, a part of the text one of
     // ctx.box (the width of the column or minipage around, in points; none: the text's); part(s), that part, or null of
     // another length (a bare number a part too, colWidth's own rule; one that can't be read, all of it); css(x, of), x points
@@ -195,7 +198,7 @@ export function install(proto, CMDS, deps) {
         "\\paperwidth": pw, "\\paperheight": ph, "\\textheight": ph - 4 };
       const line = ctx.box ?? text, seen = new Map();
       const read1 = (s) => {
-        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?\s*$/i.exec(s), k = units[m?.[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
+        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?\s*(?:\\relax\s*)?$/i.exec(s), k = units[m?.[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
         if (m && (k || !m[3] || /^\\(textwidth|linewidth|columnwidth|hsize)$/.test(m[3]))) {
           const n = m[1].split("-").length % 2 ? m[2] ? parseFloat(m[2].replace(",", ".")) || 0 : 1 : 0;
           return k ? [null, Math.min(16384, n * k)] : [Math.min(100, n)];

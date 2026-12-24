@@ -246,8 +246,10 @@ const html = (r) => r.chunks.join("");
   for (const [x, ...pts] of [
     [inMini("\\w", "A"), 113.811], [inMini("\\textwidth-2cm", "A"), 250.384], [inMini("\\w", inMini("\\dimexpr\\linewidth-1cm\\relax", "A")), 113.811, 85.358],
     ["\\fbox{" + inMini(".5\\linewidth", "A") + "}", 153.645], [cols("totalwidth=\\dimexpr\\textwidth-2cm\\relax", ".5\\textwidth", "2cm"), 250.384, 153.645, 56.906],
+    [cols("onlytextwidth", "0.5\\paperwidth-1cm", "0.5\\paperwidth-1cm"), 153.645, 153.645], [inMini("\\dimexpr.3\\paperheight-2mm\\relax", "A"), 76.257], [inMini("\\p-1cm", "A"), 80.803],
+    [inMini(".5\\paperwidth", inMini("\\dimexpr\\linewidth-5mm\\relax", "A")), 182.098, 167.872], [inMini("2cm\\relax", "A"), 56.906], [inMini(".5\\textwidth-1cm\\relax", "A"), 125.192],
   ]) {
-    const got = [...html(new Engine({}).update("\\documentclass{beamer}\n\\usepackage{calc}\\newlength{\\w}\\setlength{\\w}{4cm}\n\\begin{document}\n\\begin{frame}" + x + "\\end{frame}\\end{document}")).matchAll(/style="width:([\d.]+)cqw/g)].map((m) => m[1] / 93.332 * 307.29);
+    const got = [...html(new Engine({}).update("\\documentclass{beamer}\n\\usepackage{calc}\\newlength{\\w}\\setlength{\\w}{4cm}\\newlength{\\p}\\setlength{\\p}{.3\\paperwidth}\n\\begin{document}\n\\begin{frame}" + x + "\\end{frame}\\end{document}")).matchAll(/style="width:([\d.]+)cqw/g)].map((m) => m[1] / 93.332 * 307.29);
     check(got.length === pts.length && got.every((g, i) => Math.abs(g - pts[i]) < 0.1), "a length of the document's or a sum, as wide as pdfLaTeX has it: " + x, [got, pts]);
   }
   // (a table's columns on a slide, in a document with lengths of its own: 0.3 of a 16:9 slide's 398.34pt and 12pt of padding are 33.01% of it, as pdfLaTeX's; the X column the rest)
