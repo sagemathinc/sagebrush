@@ -7,6 +7,194 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const reopenRuns = ["rerunReopened", "rerunOpening"];
 const pendingEdits = ["blankPaste", "blankMove", "blankFigures"];
 
+// What is saved while a cell runs, each case in a notebook with its own interpreter, all at once.  Its worker runs one
+// thing at a time: "wait 900" (silent, for 900 ms), "print 900" (a line each 100 ms), "move 900" (moves the bar of the
+// cell "bar", a widget, each 100 ms), "click" (a button, whose callback prints for 1.5 s).
+async function savedMeanwhile() {
+  const stream = (text) => [{ output_type: "stream", name: "stdout", text }];
+  const open = async (cells, { reactive = false, merged } = {}) => {
+    const sent = [], saves = [];
+    let queue = Promise.resolve(), told = null;
+    const say = (m) => w1.onmessage({ data: m });
+    const work = async (m) => {
+      sent.push(m.code ?? "callback");
+      const [what, ms = "20"] = m.interact !== undefined ? ["print", "1500"] : m.code.split(" ");
+      say({ id: m.id, start: true });
+      if (what === "bar") say({ id: m.id, interact: { id: "i1", name: "f", controls: [{ kind: "progress", name: "p", value: 0, min: 0, max: 100 }] } });
+      if (what === "click") say({ id: m.id, interact: { id: "i1", name: "f", controls: [{ kind: "button", name: "go", text: "Go" }] } });
+      for (let t = 0; t < Number(ms); t += 100) {
+        await sleep(Math.min(100, ms - t));
+        if (what === "print") say({ id: m.id, stream: "stdout", text: "line\n" });
+        if (what === "move") say({ id: m.id, update: { id: "i1", controls: { p: { kind: "progress", name: "p", value: t / 100, min: 0, max: 100 } } } });
+      }
+      say({ id: m.id, done: true, ms: 1 });
+    };
+    const w1 = { terminate() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
+    const k = new WorkerKernel({ createWorker: () => w1 });
+    k.start();
+    let doc = { id: crypto.randomUUID(), name: "meanwhile", mode: "python", rev: 1, cells };
+    const st = { id: doc.id, load: async () => structuredClone(doc), subscribe: (f) => ((told = f), () => {}), save: async (d) => {
+      saves.push(structuredClone(d));
+      doc = { ...structuredClone(d), rev: doc.rev + 1 };
+      if (merged && saves.length === 1) { doc = { ...merged(structuredClone(d)), rev: doc.rev }; return { saved: "saved", rev: doc.rev, doc: structuredClone(doc) }; }
+      return { saved: "saved", rev: doc.rev };
+    } };
+    const root = document.body.appendChild(document.createElement("div"));
+    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$/.test(c) ? c : "1", "c", { mode })) } } : {}) });
+    await nb.attach(st);
+    return { nb, st, saves, sent, k, type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
+  };
+  const old = { outputs: stream("kept\n"), n: "3" };
+  const cases = {
+    // Run all: the first cell ends, the second runs, the third waits
+    async runAll() {
+      const o = await open([{ id: "a", code: "print 100", ...old }, { id: "b", code: "print 3200", ...old }, { id: "c", code: "print 200", ...old }]);
+      const all = o.nb.runAll();
+      await sleep(2900);
+      const mid = structuredClone(o.saves), running = o.nb.cells().map((c) => c.el.className);
+      await all;
+      await sleep(700);
+      o.end();
+      return { mid, running, saves: o.saves.length, last: o.last() };
+    },
+    // the page left while the second runs
+    async leave() {
+      const o = await open([{ id: "a", code: "print 100", ...old }, { id: "b", code: "print 1500", ...old }, { id: "c", code: "print 200", ...old }]);
+      void o.nb.runAll().catch(() => {});
+      await sleep(900);
+      o.nb.detach();
+      await sleep(50);
+      const left = o.last();
+      o.end();
+      return left;
+    },
+    // a reactive notebook's first run, which makes its seed
+    async seed() {
+      const o = await open([{ id: "a", code: "wait 1500", ...old, n: "1" }], { reactive: true });
+      const run = o.nb.run(o.nb.cells()[0]);
+      await sleep(1300);
+      const mid = o.saves.length;
+      await run;
+      await sleep(700);
+      o.end();
+      return { mid, saves: o.saves.length, seed: /^[0-9a-f]{64}$/.test(o.last()?.seed), cell: o.last()?.cells[0] };
+    },
+    // a widget in a cell that has ended, moved by another's run
+    async widget() {
+      const o = await open([{ id: "a", code: "bar" }, { id: "b", code: "move 2600" }, { id: "c", code: "1" }]);
+      await o.nb.run(o.nb.cells()[0]);
+      await sleep(700);
+      const n = o.saves.length, bar = o.nb.cells()[0].out.querySelector(".progress"), run = o.nb.run(o.nb.cells()[1]);
+      await sleep(600);
+      o.type(2, "typed");
+      await sleep(1450);
+      const r = { before: n, mid: o.saves.slice(n).map((d) => d.cells[2].code), bar: !!bar, running: o.nb.cells()[1].el.classList.contains("running") };
+      await run;
+      await sleep(700);
+      o.end();
+      return { ...r, saves: o.saves.length - n };
+    },
+    // a save that comes back merged with an edit made elsewhere
+    async merge() {
+      const metadata = { tags: ["x"], sagebrush: { failed: true } };
+      const o = await open([{ id: "a", code: "print 2000", ...old, metadata }, { id: "b", code: "1" }, { id: "c", code: "2" }], { merged: (d) => { d.cells[2].code = "theirs"; d.cells[0].metadata.tags = ["x", "theirs"]; return d; } });
+      const run = o.nb.run(o.nb.cells()[0]);
+      await sleep(300);
+      o.type(1, "typed");
+      await sleep(1000);
+      const mid = structuredClone(o.saves);
+      await run;
+      await sleep(700);
+      o.end();
+      return { mid, last: o.last() };
+    },
+    // a file's own metadata.sagebrush, a text or a list
+    async imported() {
+      const o = await open([{ id: "a", code: "print 1500", ...old, metadata: { sagebrush: "imported" } }, { id: "b", code: "print 100", ...old, metadata: { sagebrush: ["a", 1] } }, { id: "c", code: "1" }]);
+      void o.nb.runAll().catch(() => {});
+      await sleep(200);
+      o.type(2, "typed");
+      await sleep(700);
+      const timed = o.last()?.cells.map((c) => c.metadata?.sagebrush);
+      o.nb.detach();
+      await sleep(50);
+      const left = o.last()?.cells.map((c) => c.metadata?.sagebrush);
+      o.end();
+      return { timed, left };
+    },
+    // a cell with half an output, and its finished version put in its place
+    async adopt() {
+      const o = await open([{ id: "a", code: "wait 10", outputs: stream("half\n"), n: null }, { id: "b", code: "1" }]);
+      o.nb.adopt({ ...(await o.st.load()), cells: [{ id: "a", code: "wait 10", outputs: stream("half\nwhole\n"), n: "3" }, { id: "b", code: "1" }] });
+      await sleep(50);
+      o.type(1, "typed");
+      await sleep(700);
+      const saved = o.last();
+      o.nb.detach();
+      await o.nb.attach(o.st);
+      const a = o.nb.cells()[0], r = { saved: saved?.cells[0], out: a.out.textContent, n: a.n.textContent };
+      o.end();
+      return r;
+    },
+    // an interact's callback, which prints as it runs
+    async callback() {
+      const o = await open([{ id: "a", code: "click" }, { id: "b", code: "1" }]);
+      await o.nb.run(o.nb.cells()[0]);
+      await sleep(700);
+      const was = o.last().cells[0];
+      o.nb.cells()[0].out.querySelector(".interact button").click();
+      await sleep(400);
+      o.type(1, "typed");
+      await sleep(700);
+      const r = { was, shows: o.nb.cells()[0].out.textContent, mid: o.last() };
+      await sleep(1400);
+      o.end();
+      return { ...r, last: o.last() };
+    },
+    // typed in while another cell runs; then the notebook opened from that save, as after a crash
+    ...Object.fromEntries(["wait", "print"].map((what) => [what, async () => {
+      const o = await open([{ id: "a", code: `${what} 2600`, ...old }, { id: "b", code: "1" }]);
+      const [a] = o.nb.cells(), run = o.nb.run(a);
+      await sleep(800);
+      const before = o.saves.length;
+      o.type(1, "typed");
+      await sleep(1400);
+      const r = { before, clock: a.time.textContent, shows: a.out.textContent, mid: structuredClone(o.saves) };
+      await run;
+      await sleep(700);
+      Object.assign(r, { saves: o.saves.length, last: o.last() });
+      o.end();
+      r.opened = [];
+      if (r.mid.length) for (const reactive of [false, true]) {
+        const p = await open(r.mid[0].cells, { reactive });
+        await sleep(700);
+        const c = p.nb.cells()[0];
+        r.opened.push({ marks: /running|queued/.test(c.el.className), out: c.out.textContent, sent: p.sent.length });
+        p.end();
+      }
+      return r;
+    }])),
+    // left just after such a save, and opened again before the run ends: its result comes there
+    async back() {
+      const o = await open([{ id: "a", code: "print 2000", ...old }, { id: "b", code: "1" }]);
+      void o.nb.run(o.nb.cells()[0]).catch(() => {});
+      await sleep(300);
+      const n = o.saves.length;
+      o.type(1, "typed");
+      while (o.saves.length === n) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+      o.nb.detach();
+      await sleep(300);
+      await o.nb.attach(o.st);
+      const opened = o.nb.cells()[0].out.textContent;
+      await sleep(2300);
+      const r = { opened, out: o.nb.cells()[0].out.textContent, last: o.last() };
+      o.end();
+      return r;
+    },
+  };
+  return Object.fromEntries(await Promise.all(Object.entries(cases).map(async ([name, f]) => [name, await f().catch((e) => ({ error: String(e?.stack ?? e).slice(0, 300) }))])));
+}
+
 window.run = async () => {
   const w0 = { terminate() {}, postMessage(m) {
     if (m.interact !== undefined) {
@@ -17,9 +205,7 @@ window.run = async () => {
     if (m.code === undefined) return;
     w0.onmessage({ data: { id: m.id, start: true } });
     if (m.code === "interact") w0.onmessage({ data: { id: m.id, interact: { id: "i1", name: "f", controls: [{ kind: "button", name: "go", text: "Go" }] } } });
-    const ms = m.code === "long" || m.code === "prints" ? 3000 : m.code === "slow" ? 400 : 40;
-    const printing = m.code === "prints" && setInterval(() => w0.onmessage({ data: { id: m.id, stream: "stdout", text: "line\n" } }), 100);
-    setTimeout(() => { clearInterval(printing); w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }); }, ms);
+    setTimeout(() => w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }), m.code === "slow" ? 400 : 40);
   } };
   const k = new WorkerKernel({ createWorker: () => w0 });
   k.start();
@@ -69,54 +255,7 @@ window.run = async () => {
   await sleep(200);
   const out = { one, allEvents, peakAll, midAll, endAll, owned: owners.every(Boolean) && owners.length > 0 };
   out.twice = { events, midTwice, end: count };
-  // (saved while a cell runs: what is typed, once, whether the run prints or not; the run itself saves nothing till it
-  //  ends)
-  out.midRun = {};
-  for (const code of ["long", "prints"]) {
-    const saves = [], at = document.body.appendChild(document.createElement("div"));
-    const memory = (doc) => ({ load: async () => doc, save: async (d) => { saves.push(structuredClone(d)); return { saved: "saved", rev: saves.length }; }, subscribe: () => () => {} });
-    const typing = createNotebook(at, { kernel: k, reactive: false });
-    await typing.attach(memory({ name: "typed", mode: "python", rev: 0, cells: [{ id: "a", code, outputs: [{ output_type: "stream", name: "stdout", text: "before\n" }], n: "1" }, { id: "b", code: "1" }] }));
-    const [a, b] = typing.cells(), run = typing.run(a);
-    await sleep(1000);
-    const before = saves.length;
-    b.ta.value = "typed";
-    b.ta.dispatchEvent(new Event("input", { bubbles: true }));
-    await sleep(1400);
-    const v = (out.midRun[code] = { running: a.el.classList.contains("running"), clock: a.time.textContent, before, typed: saves.map((d) => d.cells[1].code), lines: a.out.textContent.split("\n").length - 1 });
-    const mid = saves.at(-1);
-    await run;
-    await sleep(700);
-    v.saves = saves.length;
-    v.ended = { cell: saves.at(-1)?.cells[0], time: a.time.textContent };
-    typing.detach();
-    at.remove();
-    // (the page gone then, the notebook opened again from that save: not running, said, and nothing sent to run)
-    if (mid) {
-      v.mid = mid.cells[0];
-      const sent = [], w1 = { terminate() {}, postMessage(m) {
-        if (m.code === undefined) return;
-        sent.push(m.code);
-        w1.onmessage({ data: { id: m.id, start: true } });
-        setTimeout(() => w1.onmessage({ data: { id: m.id, done: true, ms: 1 } }), 40);
-      } };
-      v.opened = {};
-      for (const reactive of [false, true]) {
-        sent.length = 0;
-        const k1 = new WorkerKernel({ createWorker: () => w1 }), again = document.body.appendChild(document.createElement("div"));
-        k1.start();
-        const nb1 = createNotebook(again, { kernel: k1, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(c, "c", { mode })) } } : {}) });
-        await nb1.attach(memory({ ...structuredClone(mid), rev: 0 }));
-        await sleep(700);
-        const c = nb1.cells()[0], o = (v.opened[reactive ? "reactive" : "classic"] = { marks: /running|queued/.test(c.el.className), time: c.time.textContent, title: c.time.title, out: c.out.textContent, sent: [...sent], kept: nb1.snapshot().cells[0].metadata });
-        await nb1.run(c);
-        await sleep(100);
-        Object.assign(o, { ran: sent.includes(code), after: c.time.textContent, marked: nb1.snapshot().cells[0].metadata ?? null });
-        nb1.detach();
-        again.remove();
-      }
-    }
-  }
+  out.meanwhile = await savedMeanwhile();
   // (an interact's rerun shown on its cell, then the cell's own run before the rerun settles: one run under way for
   //  the cell, and none once both are done)
   const ci = nb.cells()[3];
