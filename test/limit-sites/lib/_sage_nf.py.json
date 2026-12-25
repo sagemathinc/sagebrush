@@ -9,6 +9,11 @@
   "owner": "number fields",
   "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__ne__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "An element with no form in radicals: != then compares the values, as == does."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"matrix exponents are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -33,6 +38,10 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Trace to an intermediate field needs a relative field map."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.conjugate :: raise NotImplementedError(\"conjugate requires a quadratic number field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",

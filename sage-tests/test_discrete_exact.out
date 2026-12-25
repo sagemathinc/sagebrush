@@ -18,7 +18,7 @@
 21 True
 22 True
 23 True
-24 a
+24 TypeError
 25 SagebrushMemoryError
 26 SagebrushMemoryError
 27 SagebrushMemoryError

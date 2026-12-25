@@ -43,7 +43,7 @@ T(21, lambda: Partitions(10^4,min_part=2).cardinality() == number_of_partitions(
 T(22, lambda: Partitions(10^4,length=5000).cardinality() == number_of_partitions(5000))
 # The parts from 1 to b of partitions of n into at most k parts and those with k and b exchanged are as many (conjugation).
 T(23, lambda: all(Partitions(n,max_length=k,max_part=b).cardinality() == Partitions(n,max_length=b,max_part=k).cardinality() for n in (17,40) for k in range(1,12) for b in range(1,12)))
-# One field made twice: a value is converted by its coefficients (no coercion, as in Sage, whose conversion is a TypeError).
+# One field made twice: no value of the default one is converted into the PARI one, as in Sage.
 T(24, lambda: GF(9,'a',impl='pari_ffelt')(GF(9,'a').gen()))
 # Counts whose list of partial counts would take more than a quarter of the memory are refused before it is made (Sage
 # computes on, for minutes or longer).
