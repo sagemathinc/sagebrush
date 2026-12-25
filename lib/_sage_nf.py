@@ -2756,15 +2756,26 @@ class NumberFieldElement(_RationalValue):
         return _q(sum(m[i][i] for i in range(len(m))))
 
     def valuation(self, P):
-        """The normalized valuation at a prime ideal.
+        """The normalized valuation at a prime ideal P of the field, or at an
+        element that generates one.
 
         EXAMPLES::
 
             sage: x = polygen(QQ, 'x')
             sage: K.<a> = NumberField(x^2 + 5)
-            sage: (a/2).valuation(K.prime_above(2))
-            -2
+            sage: (a/2).valuation(K.prime_above(2)), K(50).valuation(a)
+            (-2, 4)
+            sage: K(1/2).valuation(2)
+            Traceback (most recent call last):
+            ...
+            TypeError: P must be an ideal
         """
+        from _sage_nf_ideal import NumberFieldIdeal
+        if not isinstance(P, (NumberFieldIdeal, NumberFieldElement)):
+            # (an integer too: the prime 2 need not generate a prime ideal)
+            raise TypeError("P must be an ideal")
+        if P._K != self._K:
+            raise ValueError("P must be an ideal in the same number field")
         return self._K.ideal(self).valuation(P)
 
     def multiplicative_order(self):

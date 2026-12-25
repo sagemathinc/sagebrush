@@ -64,6 +64,11 @@
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
  },
+ "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Import of the symbolic limit function."
+ },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -347,6 +352,26 @@
   "owner": "sage",
   "reason": "The estimated working allocation is checked against a share of the available heap."
  },
+ "lib/sage_all.py :: _check_factorial_size :: \"\"\"OverflowError when the factorial of n >= 0 could be past the limit, #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "the largest integer of the JavaScript runtime has 2^30 bits: a factorial past that has no representation there, and is refused before it is multiplied"
+ },
+ "lib/sage_all.py :: _complex_factorial :: raise NotImplementedError(\"the factorial of an element of %s is not available in Sagebrush yet\" % make) #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "a factorial off the real line in ComplexField(p), or of an interval that holds a pole or is far out, isn't available yet: a missing feature, no size bound on a computation"
+ },
+ "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s is not available in Sagebrush yet\" % x) #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "a factorial off the real line in ComplexField(p), or of an interval that holds a pole or is far out, isn't available yet: a missing feature, no size bound on a computation"
+ },
+ "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s, which holds a pole, is not available in Sagebrush yet\" % x) #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "a factorial off the real line in ComplexField(p), or of an interval that holds a pole or is far out, isn't available yet: a missing feature, no size bound on a computation"
+ },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -468,6 +493,16 @@
   "explained": true,
   "owner": "Sage arithmetic"
  },
+ "lib/sage_all.py :: factorial :: raise NotImplementedError(\"The Function factorial does not support numpy arrays as arguments\") #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Sage 10.10's own answer for NumPy arrays, in its words: refuses nothing for size"
+ },
+ "lib/sage_all.py :: factorial :: raise OverflowError(\"argument too large for factorial\") #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Sage 10.10's own error for n >= 2^64, in its words"
+ },
  "lib/sage_all.py :: flatten :: \"\"\"Flatten nested containers of the given types, up to max_level deep.\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel"
@@ -493,10 +528,5 @@
   "class": "none",
   "owner": "sage layer (prime_pi engine route)",
   "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
- },
- "lib/sage_all.py ::  :: desolve_rk4, piecewise, taylor, limit, #0": {
-  "class": "none",
-  "owner": "Sage symbolic ring",
-  "reason": "Import of the symbolic limit function."
  }
 }
