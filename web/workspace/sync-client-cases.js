@@ -7719,6 +7719,8 @@ async function trashReadBefore(off, phase, tries = 5) {
       // (nothing changed: the move was past that step before it could be set.  Once more, then)
       if (at === null && tries > 1) return await trashReadBefore(off, phase, tries - 1);
       const now = await filesHere(b);
+      // (step "pass" is about a file of the folder.  It was in Trash already, or refused: the other one is there, and once more)
+      if (phase === "pass" && at === "/other.txt" && now[at] === "mine, since" && tries > 1) return await trashReadBefore(off, phase, tries - 1);
       check(at !== null && (phase !== "pass" || at === "/big/3.txt") && now[at] === "mine, since", `${what}: what was changed since is where it was: ` + J([at, now[at], await live()]));
       // (nothing of the move is left behind: another large one is made)
       await b.mkdir("/other folder");
