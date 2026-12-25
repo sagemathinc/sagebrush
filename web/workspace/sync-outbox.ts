@@ -61,8 +61,9 @@ const CURRENT = "sync:current";
 export type WireOp = { dseq: number; t: number; by: string; op: string; path: string; to?: string; kind: Kind; ref?: string; fid?: string; parent?: string; sha256?: string; size?: number; base?: string ; releases?: { address: string; add: number }[]; document?: string; cekId?: string; keyEpoch?: number; wrappedCek?: string };
 /** An outbox record: its op, fixed when made, and its decision so far.  `lseq`: the local op it was made from;
  * `id`: the identity it is for (the index byIdent's key); `accepted`: the server's seq, once acked; `heldSeq`: a
- * successor's, the held write it carries (its ledger row is that one's, task #14). */
-export type OutboxRecord = { ns: string; dseq: number; lseq: number; id: string; op: WireOp; accepted?: number; pin?: number; heldSeq?: number; retry?: boolean; person?: boolean; at?: number };
+ * successor's, the held write it carries (its ledger row is that one's, task #14); `resent`: it goes once more, the
+ * server having said it lacks what the op names (sendAgain). */
+export type OutboxRecord = { ns: string; dseq: number; lseq: number; id: string; op: WireOp; accepted?: number; pin?: number; heldSeq?: number; retry?: boolean; person?: boolean; at?: number; resent?: true };
 /** The ledger row a record owns (task #14, CORR-T14-1): a successor's held write, else its own op; none for a
  * journal's (lseq 0). */
 export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== undefined ? (r.heldSeq > 0 ? r.heldSeq : undefined) : r.lseq > 0 ? r.lseq : undefined;
@@ -71,9 +72,8 @@ export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== u
  * takes `bytes` past it (the hardening review's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
  * (shown: status()). */
 type Totals = { count: number; bytes: number; charged: number; full?: { at: number; count: number; bytes: number } };
-/** Why a refused record's bytes weren't at the server: too large, or gone here; or the server lost them (`lost`): they, or
- * what the file is by then, go up once more. */
-export type Unsent = "large" | "gone" | "lost";
+/** Why a refused record's bytes weren't at the server: too large, or gone here. */
+export type Unsent = "large" | "gone";
 /** How many files have a version that stays here, and how many of them for it is too large. */
 export type Stays = { n: number; large: number };
 const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
@@ -1066,9 +1066,9 @@ export class Outbox {
    * successor (its current state, based on that answer) is then scheduled for the scan.  A dseq with no record
    * (decided before) is passed over.  `unsent`: the refused records whose file's bytes couldn't be sent, and why;
    * returns what becomes of them: the version is still the file's newest here, and so "stays" (NsState.stays), or a "newer"
-   * one is to go up. */
-  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, Unsent> = new Map()): Promise<Map<number, "stays" | "newer">> {
-    const stay = new Map<number, "stays" | "newer">();
+   * one is to go up.  `again`: the refused records to go once more, in their place ("again" of those that do). */
+  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, Unsent> = new Map(), again: ReadonlySet<number> = new Set()): Promise<Map<number, "stays" | "newer" | "again">> {
+    const stay = new Map<number, "stays" | "newer" | "again">();
     await inTx(this.w.ws, ["outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const out = tx.objectStore("outbox"), meta = tx.objectStore("meta");
       await fence(meta, this.lease);
@@ -1076,7 +1076,7 @@ export class Outbox {
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
       const lg = new LedgerTx(tx, this.ns);
-      let refused = false, cuts = 100, undecidedFrom: number | undefined;
+      let refused = false, cuts = 100, undecidedFrom: number | undefined, resend: number | undefined;
       let prev = (await req(meta.get(key(this.ns, "sealedPrev")))) as SealedPrev | undefined;
       for (const d of results) {
         OUTBOX.cut?.(cuts++);
@@ -1110,6 +1110,12 @@ export class Outbox {
             const own = ownedSeq(r);
             if (own !== undefined) await lg.decide(own, r.dseq, "accepted");
           }
+        } else if (again.has(d.dseq) && !r.resent && r.accepted === undefined && !results.some((x) => x.dseq > d.dseq && !("undecided" in x))) {
+          // (it stays, and what is sealed is sealed again from it on)
+          resend = d.dseq;
+          undecidedFrom = Math.min(undecidedFrom ?? Infinity, d.dseq);
+          stay.set(d.dseq, "again");
+          refused = true;
         } else {
           out.delete([this.ns, d.dseq]);
           // (what was sealed after it names its envelope, which the log will never have: sealed again)
@@ -1141,6 +1147,7 @@ export class Outbox {
       // the record: a crash leaves both or neither.  A stronger reason already recorded (invalid, diverged) stays)
       if (refused) await obligate(meta, this.ns, "refused");
       if (undecidedFrom !== undefined) await this.unseal(tx, undecidedFrom);
+      if (resend !== undefined) await this.sendAgain(tx, lg, resend, scanned, t);
       OUTBOX.cut?.(cuts);
       meta.put(t, key(this.ns, "outbox"));
       await lg.finish();
@@ -1367,10 +1374,52 @@ export class Outbox {
       await this.unseal(tx, from);
     });
   }
+  /** This device's newest op in the log, read to its end and verified: the one the next envelope follows, whatever was taken
+   * to be it, and what isn't accepted yet is sealed again after it. */
+  async follow(last: SealedPrev | undefined): Promise<void> {
+    await inTx(this.w.ws, ["outbox", "meta"], "readwrite", async (tx) => {
+      const meta = tx.objectStore("meta"), k = key(this.ns, "sealedPrev");
+      await fence(meta, this.lease);
+      if (last) meta.put({ dseq: last.dseq, hash: last.hash } satisfies SealedPrev, k);
+      else meta.delete(k);
+      await this.unseal(tx, 1);
+    });
+  }
   private async unseal(tx: IDBTransaction, from: number) {
     const out = tx.objectStore("outbox"), meta = tx.objectStore("meta");
     const recs = (await req(out.getAll(IDBKeyRange.bound([this.ns, from], [this.ns, Number.MAX_SAFE_INTEGER])))) as OutboxRecord[];
     for (const r of recs) if (r.accepted === undefined) meta.delete(sealedKey(this.ns, r.dseq));
+  }
+
+  /** Record `from`, refused, sent once more: its number is used up, so it takes the next, and every one after it, none
+   * decided or in flight, the one after its own.  So what is in a folder still goes after the folder. */
+  private async sendAgain(tx: IDBTransaction, lg: LedgerTx, from: number, scanned: number | undefined, t: Totals) {
+    const out = tx.objectStore("outbox"), meta = tx.objectStore("meta"), pins = tx.objectStore("pins"), mark = (d: number) => `sync:${this.ns}:mismatch:${String(d).padStart(16, "0")}`;
+    const recs = (await req(out.getAll(IDBKeyRange.bound([this.ns, from], [this.ns, Number.MAX_SAFE_INTEGER])))) as OutboxRecord[];
+    const marks = new Set((await req(meta.getAllKeys(IDBKeyRange.bound(mark(from), mark(Number.MAX_SAFE_INTEGER))))) as string[]);
+    for (const r of recs.reverse()) {
+      const was = r.dseq, dseq = was + 1, next: OutboxRecord = { ...r, dseq, op: { ...r.op, dseq }, ...(was === from ? { resent: true as const } : {}) };
+      out.delete([this.ns, was]);
+      out.add(next);
+      t.bytes += recordBytes(next) - recordBytes(r);
+      t.charged += chargeOf(next) - chargeOf(r);
+      if (marks.has(mark(was))) {
+        meta.delete(mark(was));
+        meta.put(1, mark(dseq));
+      }
+      if (isRelease(r) || isDocKey(r)) continue;
+      if (r.pin !== undefined) {
+        const pin = (await req(pins.get([r.id, r.pin]))) as Pin | undefined;
+        if (pin && pin.owner?.ns === this.ns && pin.owner.dseq === was) pins.put({ ...pin, owner: { ns: this.ns, dseq } } satisfies Pin);
+      }
+      const p = await pendingOf(tx, r.id), st = stateOf(p, this.ns);
+      if (st.allocated?.dseq === was) putPending(tx, p, this.ns, { ...st, allocated: { ...st.allocated, dseq } }, scanned);
+      const own = ownedSeq(r);
+      if (own !== undefined) await lg.own(own, dseq);
+    }
+    const rel = (await req(meta.get(key(this.ns, "releaseOut")))) as number | undefined;
+    if (rel !== undefined && rel >= from) meta.put(rel + 1, key(this.ns, "releaseOut"));
+    meta.put((((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1) + 1, key(this.ns, "dseq"));
   }
 
   /** File `id`'s present version to go up as a record of its own (scanPage), made from `base`. */
@@ -1411,8 +1460,7 @@ export class Outbox {
         else if (!st.held && !st.successor) {
           st.unsent = { sha256: sha, ...(base !== undefined ? { base } : {}) };
           // (its bytes couldn't be sent, and it is the newest here: not tried again as it is)
-          if (unsent === "lost" && mine) await this.successor(tx, r.id, st, base);
-          else if (unsent && unsent !== "lost" && mine) st.stays = { sha256: sha, why: unsent };
+          if (unsent && mine) st.stays = { sha256: sha, why: unsent };
         }
       }
     }

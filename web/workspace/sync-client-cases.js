@@ -7213,7 +7213,7 @@ async function sealedRefusal() {
   // (three changes made offline go in one message: the server refuses the second; the third is undecided)
   for (const p of ["/r1", "/r2", "/r3"]) await w.mkdir(p);
   await ctl("log", { reset: true });
-  await ctl("refuseSealed", { dseq: 2, code: "missing" });
+  await ctl("refuseSealed", { dseq: 2, code: "invalid" });
   const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
   // (settled: scanned past the three, every record decided, nothing in flight)
   check(await until(() => settled(w, c), 15_000), "sealed refusal: every record decided: " + J(c.status));
@@ -7223,7 +7223,7 @@ async function sealedRefusal() {
   const third1 = sends.filter((m) => m !== firstMsg).flatMap((m) => m.json.map((j) => JSON.parse(j))).find((o) => o.dseq === 3);
   check(firstMsg && third1 && third1.env !== third0.env, "sealed refusal: the undecided third was sealed again (other bytes) and sent again: " + J(sends.map((m) => m.dseqs)));
   const refusals = await metaGet(w.ws, `sync:${nsOf(c)}:refused`);
-  check(Array.isArray(refusals) && refusals.some((r) => r.dseq === 2 && r.code === "missing"), "sealed refusal: the second's refusal kept: " + J(refusals));
+  check(Array.isArray(refusals) && refusals.some((r) => r.dseq === 2 && r.code === "invalid"), "sealed refusal: the second's refusal kept: " + J(refusals));
   await stop(c);
 }
 
@@ -9106,7 +9106,7 @@ async function sealedRebuildChain() {
     const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
     await wa.mkdir("/c1");
     if (lost) for (const p of ["/c2", "/c3"]) await wa.mkdir(p);
-    await ctl("refuseSealed", { dseq: lost ? next + 1 : next, code: "missing" });
+    await ctl("refuseSealed", { dseq: lost ? next + 1 : next, code: "invalid" });
     await ctl("log", { reset: true });
     await ctl("set", { set: { serverNotices: true, ...(lost ? { dropAcks: 1, closeAfterDrop: true } : {}) } });
     hold = !lost;
@@ -9150,7 +9150,7 @@ async function sealedRebuildVersions() {
   await wa.mkdir("/refused");
   await wa.dropVersions("/h.txt");
   const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
-  await ctl("refuseSealed", { dseq: next + 1, code: "missing" });
+  await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
   let kept;
   W.REBUILD.before = async (phase) => { if (phase === "done") kept ??= (await metaGet(wa.ws, `sync:${ns}:pass:releases`))?.length ?? 0; };
   a = viewClient(wa, { ...sealedWith(f), WebSocket: pagesAfter(() => a.conn?.rebuilding || a.stats.rebuildPasses > 0) });
@@ -9274,7 +9274,7 @@ async function sealedRebuildReleased() {
         await wa.mkdir("/accepted");
         await wa.mkdir("/refused");
         await wa.dropVersions("/h.txt");
-        await ctl("refuseSealed", { dseq: next + 1, code: "missing" });
+        await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
       } else {
         const ob = new W.Outbox(wa, await W.switchTo(wa, ns));
         // (an older copy of the workspace: at a dseq the server decided for another change)
@@ -9486,7 +9486,7 @@ async function sealedNothingAfterRefused() {
     const n1 = await next();
     for (const p of ["/r1", "/r2"]) await wa.mkdir(p);
     await ctl("log", { reset: true });
-    await ctl("refuseSealed", { dseq: n1 + 1, code: "missing" });
+    await ctl("refuseSealed", { dseq: n1 + 1, code: "invalid" });
     a = viewClient(wa, { ...sealedWith(f), WebSocket: Late });
     check(await until(async () => (await dseqs()).length >= 1, 10_000), `${t}, its answer late: (sent)`);
     await sleep(200);
@@ -9511,7 +9511,7 @@ async function sealedNothingAfterRefused() {
         check((await ob.addReleases(adds.slice(0, 1), { person: true })) === n, `${tag}: (its record)`);
         await r.testRelease(adds.slice(0, 1));
         check(await until(async () => (await refRows(id)).some(([, add, rel]) => add === adds[0].add && rel !== null), 15_000), `${tag}: (released by the other)`);
-      } else await ctl("refuseSealed", { dseq: n, code: "missing" });
+      } else await ctl("refuseSealed", { dseq: n, code: "invalid" });
       if (kind === "a key declaration") check((await ob.addDocKey((dseq) => ({ dseq, t: Date.now(), by: "person", op: "doc-key", path: "/", kind: "folder", document: crypto.randomUUID(), cekId: "0".repeat(32), keyEpoch: 1, wrappedCek: "A".repeat(80) }))) === n, `${tag}: (its record)`);
       const body = bytes(3000, 60 + kind.length);
       await wa.create(`/w-${k}.bin`, { content: body });
@@ -9623,9 +9623,17 @@ async function sealedPutAnswers() {
     await wa.create("/lacks.bin", { content: one });
     check(await until(() => isBytes(wb, "/lacks.bin", one), 15_000) && a.stats.rebuildPasses === 1 && J(await said()) === "[]", `${t}, lacking it after all: put again, and synced: ` + J([a.stats.rebuildPasses, await said(), a.status]));
     await until(() => settled(wa, a));
+    // (and lacking it again: said not to have been sent, never "Synced" alone)
+    await put({ status: 200, body: { have: true }, times: 2 });
+    await wa.create("/still.bin", { content: bytes(3000, 75) });
+    check(await until(async () => J(await said()) === '[["/still.bin","not_sent"]]' && (await settled(wa, a)), 15_000) && /^Synced, 1 file not \(not sent\)/.test(W.foot(a.status)), `${t}, lacking it twice: named: ` + J([await said(), W.foot(a.status)]));
+    await put(null);
+    await wa.write("/still.bin", bytes(3000, 76));
+    check(await until(() => isBytes(wb, "/still.bin", bytes(3000, 76)), 15_000) && (await until(async () => J(await said()) === "[]" && (await settled(wa, a)), 5000)), `${t}, lacking it twice: saved again, it goes up: ` + J(await said()));
+    const passes = a.stats.rebuildPasses;
     await put({ status: 400, body: { error: "invalid" }, times: 2 });
     await wa.create("/twice.bin", { content: two });
-    check(await until(() => isBytes(wb, "/twice.bin", two), 15_000) && a.stats.rebuildPasses === 1 && J(await said()) === "[]", `${t}, 400 twice: sent again: ` + J([a.stats.rebuildPasses, await said(), a.status]));
+    check(await until(() => isBytes(wb, "/twice.bin", two), 15_000) && a.stats.rebuildPasses === passes && J(await said()) === "[]", `${t}, 400 twice: sent again: ` + J([a.stats.rebuildPasses, await said(), a.status]));
     await until(() => settled(wa, a));
     await put({ status: 400, body: { error: "invalid" }, times: 3 });
     await wa.create("/never.bin", { content: three });
@@ -9642,6 +9650,131 @@ async function sealedPutAnswers() {
     await stop(b);
   }
 }
+
+/** Whatever one change the server refuses, once: at the end both devices hold the same names and texts, each once, or what
+ * isn't there is named.  `began`: with everything made before sync first ran, or while this browser was offline. */
+async function refusedEach(began) {
+  const t = `sealed, one change refused, ${began}`, offline = began === "made offline";
+  const make = async (w) => {
+    await w.mkdir("/d");
+    await w.create("/d/a.txt", { content: "a" });
+    await w.create("/d/n.ipynb");
+    await w.create("/b.txt", { content: "b" });
+    await w.create("/m.ipynb");
+    await w.mkdir("/e");
+    await w.mkdir("/e/in");
+    await w.create("/e/in/f.txt", { content: "f" });
+    if (!offline) { await w.create("/gone.txt", { content: "gone" }); await w.create("/was.txt", { content: "was" }); }
+    await w.remove("/gone.txt");
+    await w.rename("/was.txt", "/d/is.txt");
+    if (offline) { await w.write("/edit.txt", "edited"); await w.remove("/out"); }
+  };
+  const names = async (w) => J(await Promise.all((await Promise.all(["/", "/Trash"].map((d) => w.list(d, { recursive: true }).catch(() => [])))).flat().filter((e) => e.path !== "/Trash").map(async (e) => [e.path, e.kind, ...(e.kind === "file" ? [e.remote ? "(not here)" : new TextDecoder().decode(await w.contents(e))] : [])])).then((l) => l.sort((x, y) => (x[0] < y[0] ? -1 : 1))));
+  const diff = (x, y) => { const p = JSON.parse(x).map(J), q = JSON.parse(y).map(J); return { less: p.filter((e) => !q.includes(e)), more: q.filter((e) => !p.includes(e)) }; };
+  const bad = [];
+  let last = 1, ran = 0, was = 0;
+  for (let i = 0; i < last; i++) {
+    const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh();
+    await f.provider.chain(true);
+    await ctl("set", { set: { serverNotices: true } });
+    let a;
+    if (offline) {
+      await wa.create("/gone.txt", { content: "gone" });
+      await wa.create("/was.txt", { content: "was" });
+      await wa.create("/edit.txt", { content: "as it was" });
+      await wa.mkdir("/out");
+      await wa.create("/out/o.txt", { content: "o" });
+      a = viewClient(wa, sealedWith(f));
+      if (!(await until(() => settled(wa, a)))) bad.push([i, "not synced first", a.status]);
+      was = (await metaGet(wa.ws, `sync:${nsOf(a)}:dseq`)) - 1;
+      await stop(a);
+    }
+    await make(wa);
+    const want = await names(wa);
+    // (one the server never refuses, first: how many changes there are)
+    if (i > 0) await ctl("refuseSealed", { dseq: was + i, code: "missing" });
+    a = viewClient(wa, sealedWith(f));
+    const b = viewClient(wb, sealedWith(f, pb));
+    try {
+      const op = i > 0 && (await until(async () => (await all(wa.ws, "outbox")).find((r) => r.dseq === was + i), 5000));
+      const what = [i, op?.op?.op, op?.op?.path];
+      await until(async () => a.stats.rebuildPasses >= (i > 0 ? 1 : 0) && (await settled(wa, a)), 15_000);
+      if (i === 0) last = (await metaGet(wa.ws, `sync:${nsOf(a)}:dseq`)) - was;
+      const said = ((await metaGet(wa.ws, `sync:${nsOf(a)}:refused`)) ?? []).map((r) => [r.path, r.code]);
+      const ok = await until(async () => (await settled(wa, a)) && (await settled(wb, b)) && (await names(wa)) === want && (await names(wb)) === want, 4000);
+      // (nothing kept for a number no longer its own: no pin, and each change here decided)
+      const ns = nsOf(a), pins = (await all(wa.ws, "pins")).filter((p) => p.owner?.ns === ns).length, open = (await all(wa.ws, "syncLedger")).filter((x) => x.ns === ns && x.d !== 1).map((x) => [x.lseq, x.s]);
+      if (pins || open.length || a.stats.rebuildPasses !== (i > 0 ? 1 : 0)) bad.push([what, "left over", pins, open, a.stats.rebuildPasses]);
+      if (!ok || said.length || a.debug().halted || b.debug().halted) bad.push([what, said, a.status.state, a.debug().halted, b.debug().halted, { here: diff(want, await names(wa)) }, { there: diff(want, await names(wb)) }]);
+      ran++;
+    } finally {
+      await stop(a);
+      await stop(b);
+    }
+  }
+  await ctl("set", { set: { serverNotices: false } });
+  check(ran === last && last > 10, `${t}: each of them, and none: ` + J([ran, last]));
+  for (const x of bad) check(false, `${t}: ` + J(x));
+  check(!bad.length, `${t}: the same names and texts on both, each once`);
+}
+async function sealedAgainBefore() {
+  // (a refused change goes once more before what was made after it, each under its next number: a release's and a key
+  // declaration's answers are still told to whoever waits for them; refused again, it is named, and the rest goes on)
+  const id = await account(), f = await sealedFixture(id), pb = await f.device(), w = await fresh(), wb = await fresh(), t = "sealed, refused, then sent once more";
+  await f.provider.chain(true);
+  await ctl("set", { set: { serverNotices: true } });
+  // (one change a message, so each is confirmed by itself)
+  const per = W.CLIENT.opsPerMessage;
+  let held = null;
+  class Late extends WebSocket {
+    // (what goes after the refusal: a while later, so the numbers are seen as they were given)
+    send(x) { if (held && JSON.parse(x).t === "sops") setTimeout(() => this.readyState === 1 && super.send(x), 700); else super.send(x); }
+    set onmessage(g) {
+      super.onmessage = (e) => {
+        const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+        if (m.t === "ack" && m.ops?.some((o) => "code" in o) && held === null) held = () => g(e); else g(e);
+      };
+    }
+  }
+  const a = viewClient(w, { ...sealedWith(f), WebSocket: Late }), b = viewClient(wb, sealedWith(f, pb));
+  try {
+    check(await until(async () => (await settled(w, a)) && (await settled(wb, b))), `${t}: both synced`);
+    const adds = await threeAdds(id, w, a, "/n.txt"), ns = nsOf(a);
+    check(await until(async () => (await settled(w, a)) && (await outbox(w)) === 0), `${t}: (all sent)`);
+    const n = await metaGet(w.ws, `sync:${ns}:dseq`);
+    await ctl("log", { reset: true });
+    await ctl("refuseSealed", { dseq: n, code: "missing" });
+    await w.mkdir("/x");
+    check(await until(() => held !== null, 10_000), `${t}: (refused, its answer on its way)`);
+    await w.create("/x/in.txt", { content: "in" });
+    check(await until(async () => (await outbox(w)) === 2, 5000), `${t}: (the file's change made)`);
+    const told = outcome(a.docDeclarations().declare(await declFor(f, f.provider, crypto.randomUUID(), 1)), 20_000), released = a.testRelease(adds.slice(0, 1));
+    check(await until(async () => (await outbox(w)) === 4, 5000), `${t}: (made after it: ${await outbox(w)})`);
+    const last = (await metaGet(w.ws, `sync:${ns}:dseq`)) - 1, mark = (d) => `sync:${ns}:mismatch:${String(d).padStart(16, "0")}`;
+    await metaPutRaw(w.ws, mark(last), 1);
+    W.CLIENT.opsPerMessage = 1;
+    held();
+    const key = async () => (await all(w.ws, "outbox")).find((x) => x.op.op === "doc-key")?.dseq, waits = () => [...a.dk.values()].map((x) => x.dseq);
+    check(await until(async () => (await metaGet(w.ws, `sync:${ns}:dseq`)) === last + 2, 5000) && (await until(async () => J(waits()) === J([await key()]), 500)), `${t}: who declared waits for that change's own number: ` + J([waits(), await key()]));
+    check((await told).ok, `${t}: the declaration answered: ` + J(await told));
+    await released;
+    check(await until(async () => (await settled(w, a)) && (await outbox(w)) === 0, 15_000) && (await metaGet(w.ws, `sync:${ns}:releaseOut`)) === undefined, `${t}: the release done with: ` + J([a.status, await metaGet(w.ws, `sync:${ns}:releaseOut`)]));
+    check((await metaGet(w.ws, mark(last))) === undefined && (await metaGet(w.ws, mark(last + 1))) === 1, `${t}: what was found of a record's bytes is still said of that one`);
+    const order = itemsOf(sealedSends(await ctl("log"))).map((o) => o.dseq);
+    check(order[0] === n && order[1] === n + 1 && new Set(order).size === order.length, `${t}: each number once: ` + J([n, order]));
+    check((await until(async () => !!(await wb.stat("/x/in.txt")), 10_000)) && J((await wb.list("/")).map((e) => e.path).sort()) === J((await w.list("/")).map((e) => e.path).sort()) && !(await w.stat("/x (2)")), `${t}: the folder once, what is in it in it: ` + J([(await w.list("/")).map((e) => e.path), (await wb.list("/", { recursive: true })).map((e) => e.path)]));
+    await w.mkdir("/next");
+    check(await until(async () => !!(await wb.stat("/next")), 10_000), `${t}: a change made after all that goes up: ` + J(a.status));
+    await sameLog(t, w, a, wb, b);
+  } finally {
+    W.CLIENT.opsPerMessage = per;
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+const sealedRefusedEach = () => refusedEach("made offline");
+const sealedRefusedEachNew = () => refusedEach("made before sync");
 
 async function sealedOtherAnswers() {
   // (a server that keeps answering for another envelope than the one sent: rebuilt at once, then after longer waits, then
@@ -9717,40 +9850,65 @@ async function sealedFollowsNewest() {
 }
 
 async function sealedNothingDecided() {
-  // (a server that decides nothing of what it is sent: sent again after longer and longer waits, the log read on, then read
-  // back whole; decided again, everything goes up, no halt)
-  const f = await sealedFixture(await account()), w = await fresh(), was = W.CLIENT.backoff, t = "sealed, nothing decided";
-  W.CLIENT.backoff = { ...was, min: 100, jitter: 0 };
-  let none = false;
-  const at = [], pulls = [];
+  // (a first change the server doesn't decide: the log is read to its end, this device's newest change there is the one the
+  // next follows, and all of it goes once more; the same again: sync stops, says so, keeps what isn't sent, and tries again
+  // only after a reload)
+  const f = await sealedFixture(await account()), pb = await f.device(), w = await fresh(), wb = await fresh(), t = "sealed, nothing decided";
+  await f.provider.chain(true);
+  let none = 0, sends = 0, pulls = [], drop = false;
   class Deaf extends WebSocket {
     set onmessage(g) { this.g = g; super.onmessage = g; }
     send(x) {
       const m = JSON.parse(x);
-      if (none && m.t === "pull_index") pulls.push(Date.now());
-      if (!none || m.t !== "sops") return super.send(x);
-      at.push(Date.now());
-      const ops = m.ops.map((o) => ({ dseq: o.dseq, undecided: true }));
-      setTimeout(() => this.g({ data: JSON.stringify({ t: "ack", req: m.req, ops }) }), 5);
+      if (m.t === "pull_index") pulls.push(sends);
+      if (m.t === "pull_index" && drop && sends === 1) { drop = false; return this.close(); }
+      if (m.t !== "sops") return super.send(x);
+      sends++;
+      if (none <= 0) return super.send(x);
+      none--;
+      setTimeout(() => this.g({ data: JSON.stringify({ t: "ack", req: m.req, ops: m.ops.map((o) => ({ dseq: o.dseq, undecided: true })) }) }), 5);
     }
   }
-  const c = viewClient(w, { ...sealedWith(f), WebSocket: Deaf });
+  const start = () => viewClient(w, { ...sealedWith(f), WebSocket: Deaf }), b = viewClient(wb, sealedWith(f, pb));
+  await ctl("set", { set: { serverNotices: true } });
+  let c = start();
   try {
     check(await until(() => settled(w, c)), `${t}: synced`);
-    none = true;
-    await w.mkdir("/a");
-    await w.mkdir("/b");
-    check(await until(() => c.stats.rebuildPasses >= 1, 15_000), `${t}: the log read back after some tries: ` + J([at.length, c.status]));
-    const n = at.length, gaps = at.slice(1).map((x, i) => x - at[i]);
-    check(n === W.UNDECIDED.pulls + 1 && gaps[0] >= 100 && gaps[1] >= 200 && gaps[2] >= 400, `${t}: sent again after longer and longer waits: ` + J(gaps));
-    check(pulls.some((x) => x > at[2] && x < at[3]), `${t}: …the log read on before that: ` + J(pulls.length));
-    await sleep(1500);
-    check(at.length <= n + 2, `${t}: …never at full speed after it: ` + J([n, at.length]));
-    none = false;
-    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 20_000) && !c.debug().halted && !c.stats.sealedHalt, `${t}: decided again, all of it goes up: ` + J([c.status, c.debug().halted]));
-  } finally {
-    W.CLIENT.backoff = was;
+    for (const p of ["/one.txt", "/two.txt"]) { await w.create(p, { content: p }); await until(async () => (await settled(w, c)) && (await outbox(w)) === 0); }
+    const ns = nsOf(c), k = `sync:${ns}:sealedPrev`, right = await metaGet(w.ws, k);
+    for (const [how, wrong] of [["another envelope", { dseq: right.dseq, hash: "A".repeat(43) }], ["none", undefined]]) {
+      if (wrong) await metaPutRaw(w.ws, k, wrong);
+      else await rawTx(w.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(k); });
+      none = 1; sends = 0; pulls = [];
+      await w.mkdir("/" + how);
+      check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 10_000) && sends === 2 && !c.debug().halted && c.stats.rebuildPasses === 0, `${t}, its newest change taken to be ${how}: sent again, once: ` + J([sends, c.status, c.debug().halted, c.stats.rebuildPasses]));
+      check(pulls.includes(1), `${t}, ${how}: …the log read on before that: ` + J(pulls));
+      await sameLog(`${t}, ${how}`, w, c, wb, b);
+    }
+    // (the connection ends before the log is read on: read on the next one, before anything is sent)
+    await metaPutRaw(w.ws, k, { ...(await metaGet(w.ws, k)), hash: "A".repeat(43) });
+    none = 1; sends = 0; pulls = []; drop = true;
+    await w.mkdir("/dropped");
+    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 15_000) && sends === 2 && !drop, `${t}, the connection ending then: sent again, once: ` + J([sends, drop, c.status, c.debug().halted]));
+    await sameLog(`${t}, the connection ending then`, w, c, wb, b);
+    none = Infinity; sends = 0;
+    await w.mkdir("/kept");
+    const said = () => c.status.state === "paused" && /doesn't take this device's changes as the next ones.*Reload the page to try again/.test(c.status.reason ?? "");
+    check(await until(said, 10_000) && sends === 2 && c.debug().halted === "unplaced" && (await outbox(w)) === 1, `${t}, each time: two sends, then stopped, said, the change kept: ` + J([sends, c.status, await outbox(w)]));
+    await w.mkdir("/more");
+    await ctl("closeAll");
+    await until(() => c.stats.connects >= 2 && c.debug().halted === "unplaced", 10_000);
+    await sleep(1000);
+    check(sends === 2 && said(), `${t}, each time: …nothing more, on another connection either: ` + J([sends, c.stats.connects, c.status]));
     await stop(c);
+    none = 0;
+    c = start();
+    check(await until(async () => (await settled(w, c)) && (await outbox(w)) === 0, 15_000), `${t}: reloaded, all of it goes up: ` + J([c.status, c.debug().halted]));
+    await sameLog(`${t}, reloaded`, w, c, wb, b);
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(c);
+    await stop(b);
   }
 }
 
@@ -10499,7 +10657,7 @@ const CASES = {
   sealedRefusedMoved,
   sealedOldAddresses,
   sealedLargeSaved,
-  sealedPutAnswers,
+  sealedPutAnswers, sealedRefusedEach, sealedRefusedEachNew, sealedAgainBefore,
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided,

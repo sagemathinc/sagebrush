@@ -225,12 +225,11 @@ const key = (ns: string, what: string) => `sync:${ns}:${what}`;
  * plaintext client, a rebuild, a conflict) stops notebooks too.
  */
 const DOCS_UNDER_HALT: ReadonlySet<string> = new Set(["sealed-halt", "sealed-log-full"]);
-/** The halts at an op of the log this device can't accept: no page is read under them, a rebuild's neither. */
 /** The server's answers for another op than the one sent: how many in a row until it is asked only once a day (tests set it). */
 export const OTHER_OP = { most: 8, restMs: 24 * 3_600_000 };
-/** Messages of which the server decided nothing, in a row, until the log is read on (tests set it). */
-export const UNDECIDED = { pulls: 3 };
+/** How often in a row a blob's PUT is answered 400 until its file is said not to have been sent. */
 const REFUSED_PUTS = 3;
+/** The halts at an op of the log this device can't accept: no page is read under them, a rebuild's neither. */
 const LOG_HALTS: ReadonlySet<string> = new Set(["sealed-halt", "sealed-unverified"]);
 const mismatchKey = (ns: string, dseq: number) => key(ns, "mismatch:" + String(dseq).padStart(16, "0"));
 /** (e2e PR 3b-2) the copies a sealed upload or download holds at once, by its size: the bytes, the sealing's or the
@@ -314,6 +313,9 @@ type Conn = {
   head?: number;
   /** welcome's next_dseq: the server's decided prefix (D6's server_next) */
   serverNext?: number;
+  /** nothing is sent until the log, asked for after this many pulls, is read to its end: this device's newest op there is
+   * the one to go on from (unplaced) */
+  follow?: number;
   /** halted (sealed-halt) for the server's log isn't the one read before, not for an op of it: it may only have answered wrong */
   less?: boolean;
   /** a rebuild is under way (D6): sending halted, pages read only for it */
@@ -745,11 +747,12 @@ export class SyncClient {
     }
   }
 
-  /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
-  /** the addresses a blob was put at again after the server, which had said it holds it, refused an op for its lack */
-  private putAgain = new Set<string>();
+  /** messages in a row, in this namespace, whose first change the server didn't decide, with no refusal before it: what it
+   * was sealed after isn't this device's newest op in the server's log.  At the second sync stops, until a reload */
+  private unplaced: { ns: string; n: number } | null = null;
   /** how often in a row a blob's PUT was answered 400, by its path */
   private badPuts = new Map<string, number>();
+  /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
   private aheadNs: string | null = null;
   /** Ahead of the server (the server went back to older data, as after a restore from a backup): said, and no connection
    * made, so nothing is sent, read, rebuilt or downloaded in this namespace again.  Returns after CLIENT.aheadMs, for the
@@ -968,6 +971,14 @@ export class SyncClient {
     else {
       const rb = await this.metaGet<{ why: string }>(key(c.ns, "rebuild"));
       if (rb?.why === "invalid" || rb?.why === "diverged") c.halted = rb.why;
+      else if (this.unplaced?.ns === c.ns) {
+        // (stopped until a reload; or the connection ended before the log was read on, or the answer came)
+        if (this.unplaced.n > 1) c.halted = "unplaced";
+        else {
+          c.follow = this.pullsAsked;
+          c.discover = true;
+        }
+      }
     }
     if (this.paused?.until) this.wake(c, "unpause", this.paused.until, () => this.unpause(c));
     if (!c.writable) this.say({ state: "paused", ns: c.ns, reason: m.state === "readonly" ? "read-only" : String(m.state) });
@@ -1298,6 +1309,13 @@ export class SyncClient {
     if (!m.more && c.target > last) c.target = last;
     // (nor is there more to wait for, whatever head the welcome named)
     if (!m.more) c.unread = undefined;
+    // (what this device's next change follows, asked for after the server didn't place one)
+    if (!m.more && c.follow !== undefined && this.opts.e2e) {
+      if ((asked?.kind === "index" ? asked.n ?? 0 : 0) > c.follow) {
+        await c.ob.follow((pullAfter as SealMod.PullState | undefined)?.devices[this.w.device]);
+        c.follow = undefined;
+      } else c.discover = true;
+    }
     // (the log read to its end: a release refusal checked against it, or a sweep of the adds due; e2e PR 5d)
     if (!m.more && this.opts.e2e && this.opts.onIndex) {
       await this.releases(c);
@@ -1425,8 +1443,16 @@ export class SyncClient {
       }
     }
     if (!p || p.kind !== "ops") return;
-    c.pending.delete(m.req);
-    hubOf(this.w.ws).answered(c.ns, c.ob.lease.gen, p.recs.map(ownedSeq).filter((x): x is number => x !== undefined));
+    // (sealed: in flight until it is kept, so nothing is read to be sent meanwhile: a refused one may move the others on)
+    if (!this.opts.e2e) c.pending.delete(m.req);
+    try {
+      await this.opsAck(c, m, p.recs);
+    } finally {
+      if (c.pending.delete(m.req)) this.kick();
+    }
+  }
+  private async opsAck(c: Conn, m: Record<string, unknown>, recs: OutboxRecord[]) {
+    hubOf(this.w.ws).answered(c.ns, c.ob.lease.gen, recs.map(ownedSeq).filter((x): x is number => x !== undefined));
     if (!Array.isArray(m.ops)) return c.end("closed");
     const results = m.ops as ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[];
     // (the server decides in dseq order with no gaps: its decided prefix, D6's server_next, follows each ack, so a
@@ -1434,44 +1460,50 @@ export class SyncClient {
     for (const d of results) if (isNat(d?.dseq) && !("undecided" in d)) c.serverNext = Math.max(c.serverNext ?? 1, d.dseq + 1);
     // (a sealed file op refused for its blob, which couldn't be sent (sealedBlobsFor): its version stays here, not sent
     // again as it is.  Its bytes, if they were gone, looked for again when the file is next saved)
-    const unsent = new Map<number, Unsent>(), lost = this.opts.e2e ? results.flatMap((d) => ("code" in d && d.code === "missing" ? [d.dseq] : [])) : [];
-    if (lost.length) for (const [dseq, s] of await c.ob.sealed(lost)) if (s.adds.length === 1) {
-      const at = s.adds[0], op = p.recs.find((r) => r.dseq === dseq)?.op.op;
-      // (one the server had said it holds: sent again, bytes and all, once a page)
-      const lost = c.have.delete(at) && !this.putAgain.has(at);
-      if (lost) this.putAgain.add(at);
-      if (op === "create" || op === "write" || op === "adopt") unsent.set(dseq, lost ? "lost" : c.final.has(at) ? "large" : "gone");
+    // (`missing`, though all of it is here: the op goes once more, with its bytes if it names any, then is refused for good)
+    const unsent = new Map<number, Unsent>(), again = new Set<number>(), lost = this.opts.e2e ? results.flatMap((d) => ("code" in d && d.code === "missing" ? [d.dseq] : [])) : [];
+    if (lost.length) for (const [dseq, s] of await c.ob.sealed(lost)) {
+      const at = s.adds[0], op = recs.find((r) => r.dseq === dseq)?.op.op;
+      if (op === RELEASE || op === DOC_KEY_OP) continue;
+      if (at === undefined || c.have.delete(at)) again.add(dseq);
+      if (at !== undefined && (op === "create" || op === "write" || op === "adopt")) unsent.set(dseq, c.final.has(at) ? "large" : "gone");
       c.gone.delete(at);
     }
-    let stay: Map<number, "stays" | "newer">;
+    let stay: Map<number, "stays" | "newer" | "again">;
     try {
-      stay = await c.ob.acked(results, unsent);
+      stay = await c.ob.acked(results, unsent, again);
     } catch (e) {
       if (!(e instanceof SealedMismatch)) throw e;
       return this.otherOp(c, e.message);
     }
     if (this.opts.e2e && results.some((d) => "seq" in d)) await this.timerOk(c.ns, "diverged");
+    // (one goes again under the next number, and those after it each under the one after its own: a declare's too)
+    for (const [d, what] of stay) if (what === "again") for (const w of this.dk.values()) if (w.ns === c.ns && w.dseq !== undefined && w.dseq > d) w.dseq++;
     // (undecided ones, after a refusal in their message: sealed again, from the lowest, once nothing is in flight)
-    if (results.some((d) => "undecided" in d)) c.resync = true;
-    // (nothing decided at all: what it was sealed after isn't this device's newest accepted one as the server has it.  Sent
-    // again after longer and longer waits, never at once; then the log is read on, which may have a newer one; then read
-    // back whole, by a rebuild, which goes on from the newest there)
-    if (results.length && results.every((d) => "undecided" in d)) {
-      await this.timerFail(c.ns, "ops");
-      const n = this.timers.get("ops")?.n ?? 0;
-      if (n > UNDECIDED.pulls) return this.otherOp(c, "the server decides nothing of what this device sends");
-      if (n === UNDECIDED.pulls) c.discover = true;
-      this.pull(c);
-      return this.kick();
+    const un = results.findIndex((d) => "undecided" in d);
+    if (un >= 0 || stay.size) c.resync = true;
+    // (undecided, and nothing refused before it: what it was sealed after isn't this device's newest op as the server has it.
+    // The log is read to its end, the newest there taken, and all of it sealed after that and sent once more; the same
+    // again, nothing decided between them: sync stops, said, rather than going round)
+    if (results.some((d) => !("undecided" in d))) this.unplaced = null;
+    if (un >= 0 && !results.slice(0, un).some((d) => "code" in d)) {
+      this.unplaced = { ns: c.ns, n: this.unplaced?.ns === c.ns ? this.unplaced.n + 1 : 1 };
+      if (this.unplaced.n > 1) {
+        c.halted = "unplaced";
+        this.showWaiting(c, (await c.ob.status()).count);
+        return;
+      }
+      c.follow = this.pullsAsked;
+      c.discover = true;
     }
-    await this.timerOk(c.ns, "ops");
-    const byDseq = new Map(p.recs.map((r) => [r.dseq, r]));
+    if (un !== 0) await this.timerOk(c.ns, "ops");
+    const byDseq = new Map(recs.map((r) => [r.dseq, r]));
     const refused = results.filter((d): d is { dseq: number; code: string } => "code" in d);
     if (refused.length) {
       // (a refusal is final: the record is gone; the index is rebuilt from the server's log and what is queued, step 4)
       const at = this.clock.now();
       // (an earlier version's bytes gone, a newer one, or itself once more, going up: nothing for the person to do)
-      const add = refused.filter((d) => stay.get(d.dseq) !== "newer").map((d) => {
+      const add = refused.filter((d) => stay.get(d.dseq) !== "newer" && stay.get(d.dseq) !== "again").map((d) => {
         const r = byDseq.get(d.dseq), why = unsent.get(d.dseq), limit = c.ob.over(r?.op.size ?? 0);
         return { dseq: d.dseq, path: r?.op.path ?? "", at, ...(why && r ? { ...(stay.has(d.dseq) ? { id: r.id } : {}), ...(why === "large" ? { code: "too_large", ...(limit !== undefined ? { limit } : {}) } : { code: "not_sent" }) } : { code: String(d.code).slice(0, 64) }) };
       });
@@ -1685,6 +1717,7 @@ export class SyncClient {
     if (d.more && !d.full && !d.wait) this.again = true;
     // (the scan: local changes made into records, as the outbox has room)
     await c.ob.scan();
+    if (c.follow !== undefined) return this.showWaiting(c, (await c.ob.status()).count);
     if (c.resync) {
       if (c.pending.size > 0 && [...c.pending.values()].some((p) => p.kind === "ops")) return;
       c.resync = false;
@@ -1798,6 +1831,7 @@ export class SyncClient {
     if (c.halted === "sealed-log-full") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's encrypted change log is full" });
     if (c.halted === "not-a-device") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device isn't one of this account's encryption devices any more" });
     if (c.halted === "blob-conflict") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server holds other bytes for one of this device's files. Delete my synced data to start again" });
+    if (c.halted === "unplaced") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "the server doesn't take this device's changes as the next ones after those it has. They are kept, and your files here are safe. Reload the page to try again" });
     if (c.halted === "stuck") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's queue can't continue here: Delete my synced data to start again" });
     if (c.rebuilding) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "rebuilding sync", stuck: true });
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
