@@ -125,6 +125,12 @@ only on the host's computer, by its user (the admin endpoint below), never from 
 run in a terminal (`sagebrush-host run`) it prints one there. Whoever gets a link, or reads the host's `state/` folder, can
 reach every conversation: think of `pair` that way when an agent on that computer asks to run it.
 
+**Ending a pairing.** A browser that shouldn't reach this host any more (a computer you no longer have, say) is removed in
+another browser: the host's page, under Details, Paired with. With no other browser left, on the host itself:
+`sagebrush-host browsers` lists them, each with a code, and `sagebrush-host browsers remove CODE` ends that one's pairing.
+Either way it's disconnected at once, the notebooks only it uses end, and it has to be paired again to come back. Agents'
+work that runs goes on.
+
 **The port.** At its first start a host picks a free port on 127.0.0.1 (from 20000 to 32767, below the ones the system
 uses for outgoing connections), and keeps it in `state/loopback-port.json`: restarts, upgrades and reboots don't change
 it, so paired browsers find the host again. `--port N` chooses it instead, and is kept too. If the port is taken when
@@ -174,7 +180,8 @@ old command can't see the new host come up, so it's run with `--no-wait`.)
 - `~/.sagebrush-host`: conversations, messages between agents, memory, paired devices, the host's keys, its relay token, the installed versions,
   and its copies of Claude Code and Codex;
 - `~/.sagebrush-host-private`: each conversation's private settings, for every host of yours on this computer;
-- `~/sagebrush-open-models`: the files open models worked on (look through it first).
+- `~/sagebrush-open-models`: the files open models worked on (look through it first);
+- `~/sagebrush-agents`: the files agents made in chats where you limited what they may do (look through it first).
 
 It prints the command that deletes the first two for good. Only the host's own entries are in it: if the host's folder
 holds anything else, they're named one by one, and the private folder is left out while another host of yours is
