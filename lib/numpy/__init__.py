@@ -1328,12 +1328,10 @@ def _keeps_matrix(f, wrap=lambda r, args, kw: _as_matrix(r), first=False, nested
     name = f.__code__.co_varnames[0]
 
     def g(*args, **kw):
-        if not _np._holds_matrix(args, nested is not False) and not (
-                kw and _np._holds_matrix(list(kw.values()), nested is not False)):
-            return f(*args, **kw)
         return _load_matrix().call(f, name, wrap, first, nested, args, kw)
     g.__name__, g.__qualname__, g.__doc__, g.__module__, g.__wrapped__ = f.__name__, f.__qualname__, f.__doc__, f.__module__, f
-    return _stands_for_c(g, None)  # (NumPy has no such frame: a warning's stacklevel doesn't count it)
+    # (without a matrix the runtime calls f itself; NumPy has no frame for g: a warning's stacklevel doesn't count it)
+    return _np._matrix_or(_stands_for_c(g, None), f, nested is not False)
 
 
 def _no_matrix(what):

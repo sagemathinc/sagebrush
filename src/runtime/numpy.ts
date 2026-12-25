@@ -10980,6 +10980,17 @@ newBuiltinModule("_numpy", (m) => {
     return false;
   };
   fn("_holds_matrix", (xs: any, nested: any) => holdsMatrix(xs, nested === true, 0));
+  // lib/numpy's _keeps_matrix: the Python function g, which a call without a numpy.matrix among its arguments skips for
+  // f, called as it is (so such a call costs no tuple and dict of the arguments)
+  fn("_matrix_or", (g: any, f: any, nested: any) => {
+    const deep = nested === true;
+    const w: any = (...a: any[]) => (holdsMatrix(a, deep, 0) ? g(...a) : f(...a));
+    for (const k of Object.keys(g)) if (k !== "$kw" && k !== "$raw") w[k] = g[k];
+    w.$kw = (pos: any[], names: string[], values: any[]) =>
+      Obj.callKw(holdsMatrix(pos, deep, 0) || holdsMatrix(values, deep, 0) ? g : f, pos, names, values);
+    w.$kwPos = true;
+    return w;
+  });
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
