@@ -239,3 +239,4 @@ export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
   return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) + (always.on || (short && long) ? "" : !short ? LONG : stores === "columns" ? TALL : SHORT) :
     s.reason ?? (s.weighing?.worse ? WIDE : short || long ? SMALL : NEVER)]);
 });
+export { tryMatlab, matlabSignatures } from "./matlab-compiler";
