@@ -76,6 +76,11 @@ try {
   const ID = H.transport.keys.id;
   const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`;
   const side = text("#threads"), log = text("#log"), who = text("#who");
+  // (what a screen reader is told)
+  const told = `(document.querySelector("#said[role=log]")?.lastChild?.textContent ?? "")`;
+  // (…each line as it comes, from here on)
+  const listen = () => ev(`(window.__told = [], window.__ear?.disconnect(), window.__ear = new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (m.target.id === "said") window.__told.push(n.textContent); }), window.__ear.observe(document.body, { subtree: true, childList: true }), true)`);
+  const heard = () => ev(`JSON.stringify(window.__told)`);
   const click = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.click(), true)`);
   const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
   // (a click in the box, as a person's: it may be drawn, not being written in, since the page last changed)
@@ -111,6 +116,7 @@ try {
   ok("HC-at-once", await seen(`/hello host/.test(${log})`, 600), "the first message is shown at once", await ev(log));
   ok("HC-caret", await ev(`!!document.activeElement?.closest("#editor")`), "the caret stays in the box");
   ok("HC-answer", await seen(`${turns(1)} && document.querySelector("#log .turn").innerText.replace(/\\s+/g, " ").includes("hello host")`, 20000), "the agent on the host answers", await ev(log));
+  ok("HC-told", await seen(`${told} === "Claude Code answered."`, 3000), "…and a screen reader is told so", await ev(told));
   ok("HC-place", await ev(`/on lab box/.test(document.querySelector("#log .turn").innerText)`), "the turn says where it ran", await ev(log));
   const id = new URLSearchParams(await ev("location.search")).get("chat");
   ok("HC-address", /^[a-z2-7]{16}$/.test(id ?? ""), "the address names it by the host's id", await ev("location.href"));
@@ -159,6 +165,7 @@ try {
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
   ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+  ok("HC-told-stopped", await seen(`${told} === "Claude Code stopped."`, 3000), "…and a screen reader is told so", await ev(told));
 
   // ---- renamed, pinned, deleted, there
   const more = async (label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click(), true)`); };
@@ -168,17 +175,76 @@ try {
   ok("HC-renamed", (await seen(`/Renamed there/.test(${side})`)) && (await (async () => { for (let i = 0; i < 40 && onHost()?.title !== "Renamed there"; i++) await sleep(100); return onHost()?.title === "Renamed there"; })()), "renamed on the host too", onHost());
   ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
+  const hint = `(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`;
+  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
+
   // ---- the host stopped, and started again
   const hostPort = H.transport.loopbackPort;
+  // (the box, empty and written in, in a narrow chat: as tall as what it says, whatever changes that)
+  const clipped = `(() => { const t = document.querySelector("#editor textarea"); return !t || t.scrollHeight > t.clientHeight + 1; })()`, wideBox = (w) => ev(`(document.querySelector("#editor").style.width = "${w}", true)`);
+  await box(); await wideBox("240px"); await sleep(300);
+  const cut = [await ev(clipped)];
+  // (what the header's tooltip and the box say of the host, each moment it's looked at)
+  await ev(`(() => { const said = window.__said = new Set(); window.__saying = setInterval(() => { const who = document.querySelector("#who"), w = /connecting…/.test(who.textContent) ? "connecting" : /not connected/.test(who.textContent) ? "not connected" : "on", h = ${hint}; if (!h) return; said.add([w, /: connecting…$/.test(who.title) ? "connecting" : /: not connected$/.test(who.title) ? "not connected" : "on", h.includes("(connecting)") ? "connecting" : h.includes("(not connected)") ? "not connected" : "on"].join("|")); }, 10); return true; })()`);
   H.stop();
   ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
+  ok("HC-told-off", await seen(`${told}.endsWith("lab box: not connected.")`, 3000), "…and a screen reader is told so", await ev(told));
+  ok("HC-box-off", await seen(`${hint} === "Message Claude Code on lab box (not connected)…"`, 5000), "…and that it isn't connected", await ev(hint));
+  await sleep(100); cut.push(await ev(clipped));
+  await wideBox("150px"); await sleep(300); cut.push(await ev(clipped));
+  await wideBox("");
+  ok("HC-box-fits", cut.every((x) => !x), "…all of it seen in a narrow chat, also when it changes or the chat gets narrower", cut);
   await say("while away");
   ok("HC-kept", await seen(`/while away/.test(${text("#editor")}) && !/while away/.test(${log})`, 15000), "a message then: not shown as sent, its text kept in the box", { box: await ev(text("#editor")), log: await ev(log) });
   ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
+  const said = await ev(`(clearInterval(window.__saying), [...window.__said])`);
+  ok("HC-box-says", said.some((x) => x.startsWith("connecting|")) && said.every((x) => new Set(x.split("|")).size === 1), "the header, its tooltip and the box say the same of the host, also while it's being reached", said);
   H = startHost({ ...hostOpts, port: hostPort });
   await box(); await enter();
   ok("HC-again", await seen(`${turns(5)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
   ok("HC-once", (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "while away").length === 1, "…and the host has it once");
+  ok("HC-told-back", await seen(`/Claude Code answered\\.$/.test(${told})`, 3000), "…and a screen reader is told of the answer", await ev(told));
+  await say("fail now");
+  ok("HC-told-failed", await seen(`/stub failure/.test(${log}) && /Error: stub failure\\.$/.test(${told})`, 15000), "a turn that failed: the error, to a screen reader too", { told: await ev(told), log: await ev(log) });
+  // (each turn, also one with another right behind it, and one that is over at once with the same words)
+  {
+  const idle = `document.querySelector("#stop").hidden && !/Working|Thinking…/.test(${log})`;
+  const already = await ev(`document.querySelectorAll("#log .turn").length`);
+  await listen();
+  await say("slow fail");
+  await until(`!document.querySelector("#stop").hidden`, 5000);
+  await box(); await send("Input.insertText", { text: "slow next" }); await sleep(60);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 1 });
+  await seen(turns(already + 2), 20000); await until(idle);
+  ok("HC-told-both", (await heard()) === '["Error: stub failure.","Claude Code answered."]', "one that failed with a message waiting behind it: the error, then the next one's answer", { heard: await heard(), log: await ev(log) });
+  await listen();
+  // (drawn only once it's all in: no frame between)
+  await ev(`(window.__raf = window.requestAnimationFrame, window.__held = [], window.requestAnimationFrame = (f) => { window.__held.push(f); return 1; }, true)`);
+  await say("quick one"); await sleep(1500);
+  await ev(`(window.requestAnimationFrame = window.__raf, window.__held.splice(0).forEach((f) => requestAnimationFrame(f)), true)`);
+  await seen(turns(already + 3), 15000); await sleep(300);
+  await say("quick two"); await seen(turns(already + 4), 15000); await sleep(300);
+  ok("HC-told-each", (await heard()) === '["Claude Code answered.","Claude Code answered."]', "answered twice: said twice, also one that is over before it's drawn", await heard());
+  // (nothing of it while Home is shown, or of what was meanwhile once the chat is back)
+  await listen();
+  await say("slow fail"); await until(`!document.querySelector("#stop").hidden`, 5000);
+  await click("#brand"); await until(`document.body.classList.contains("file-main")`, 5000);
+  await sleep(4000);
+  await click(`#threads .thread[data-thread="${id}"]`);
+  ok("HC-told-home", (await seen(turns(already + 5), 15000)) && (await sleep(500), await heard()) === "[]", "one that failed while Home is shown isn't said there, nor once its chat is back", { heard: await heard(), log: await ev(log) });
+  // (its host gone while another chat is shown: said by the header as it's opened, not to a screen reader as news)
+  await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000);
+  await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
+  await until(`!/lab box/.test(${who})`, 5000);
+  await listen();
+  H.stop();
+  await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await click(`#threads .thread[data-thread="${id}"]`);
+  await until(`/not connected/.test(${who})`, 10000); await sleep(500);
+  const silent = await heard();
+  H = startHost({ ...hostOpts, port: hostPort });
+  ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
+  }
 
   // ---- the classic UI: none of it, with the host still paired
   await go(`${origin}/agents/?speed=20&ui=classic`);
@@ -188,9 +254,41 @@ try {
   // ---- deleted there; then the host forgotten: its section gone
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  // (another chat there, deleted while it's shown: on to the one beside it; then the last: a new one there)
+  const place = `document.querySelector("#threads .thread.on")?.dataset.thread`, sure = `([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`;
+  await click("#threads .thost .tnew-host");
+  await until(`${place} !== ${JSON.stringify(id)}`);
+  await say("a second chat");
+  await until(turns(1), 20000);
+  const second = await ev(place), rowOf = `document.querySelector('#threads .thread[data-thread="${second}"]')`;
+  await ev(`(${rowOf}.closest(".trow").querySelector(".thread-more").click(), true)`);
+  await until(`!!document.querySelector(".tmenu")`);
+  await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
+  await sleep(300); await ev(sure);
+  ok("HC-deleted-next", (await seen(`!${rowOf} && ${place} === ${JSON.stringify(id)} && /hello host/.test(${log}) && /on lab box/.test(${who})`, 8000)), "a chat deleted while it's shown: the host's chat beside it is shown, not one of another place", { place: await ev(place), who: await ev(who) });
+  // (from Home: Home stays; the list changed elsewhere while it's being deleted: on to one that is there still; and
+  //  another one deleted meanwhile changes nothing of that)
+  const add = async (t) => { await click("#threads .thost .tnew-host"); await until(`!document.querySelector("#log .turn")`); await say(t); await until(turns(1), 20000); await sleep(300); return ev(place); };
+  const drop = async (c) => { await ev(`(document.querySelector('#threads .thread[data-thread="${c}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); };
+  const inList = (c) => `!!document.querySelector('#threads .thread[data-thread="${c}"]')`;
+  const third = await add("a third chat");
+  await click("#brand"); await until(`document.body.classList.contains("file-main")`);
+  await drop(third);
+  ok("HC-deleted-home", await seen(`!${inList(third)}`, 8000) && await ev(`document.body.classList.contains("file-main")`), "deleted while Home is shown: Home stays");
+  await click(`#threads .thread[data-thread="${id}"]`); await until(`${place} === ${JSON.stringify(id)}`);
+  const fourth = await add("a fourth chat"), fifth = await add("a fifth chat"), real = H.chats.remove;
+  await ev(`(document.querySelector('#threads .thread[data-thread="${fifth}"]').click(), true)`); await until(`${place} === ${JSON.stringify(fifth)}`);
+  // (as the host begins to delete the fifth, another client deletes the fourth, the one beside it)
+  H.chats.remove = function (c) { H.chats.remove = real; real.call(this, fourth); return real.call(this, c); };
+  await drop(fifth);
+  ok("HC-deleted-beside-gone", await seen(`!${inList(fifth)} && !${inList(fourth)} && ${place} === ${JSON.stringify(id)}`, 8000), "the one beside it deleted elsewhere meanwhile: on to the next that is there", await ev(place));
+  const steps = await ev("history.length");
   await more("Delete");
   await sleep(300);
-  await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`);
+  await ev(sure);
+  ok("HC-deleted-last", await seen(`/on lab box/.test(${who}) && ${place} !== ${JSON.stringify(id)} && !document.querySelector("#log .turn")`, 8000), "…the last one: a new chat on the same host", await ev(who));
+  await sleep(500);
+  ok("HC-deleted-step", (await ev("history.length")) <= steps + 1, "…one step for Back, with no other chat between", [steps, await ev("history.length")]);
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
   await click("#threads .thost .thost-name");
   await until(`!!document.querySelector("dialog.host-page-dlg[open]")`, 5000);

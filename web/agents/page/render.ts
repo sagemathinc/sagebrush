@@ -19,6 +19,7 @@ import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
+import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
 import { typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
@@ -109,6 +110,8 @@ export function renderThread() {
   // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  const end = thread.entries.at(-1);
+  later = end && shown?.length && !shown.includes(end) ? (end.kind === "turn" ? end.turn_id : end.id) : "";
   for (const entry of shown ?? thread.entries) {
     if (entry.kind === "user" && inline.has(entry.id)) continue;
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
@@ -171,9 +174,10 @@ function focusNext({ ids, at }: { ids: string[]; at: number }) {
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
  *  something was added or changed (`came`) since the person left it. */
 let endOf = "", endAt = "";
+let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
-  const log = $("#log"), b = $("#to-end"), away = log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  const log = $("#log"), b = $("#to-end"), away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
@@ -188,6 +192,7 @@ export function mountToEnd() {
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
   b.addEventListener("mousedown", (e) => e.preventDefault());
   b.onclick = () => {
+    if (later) revealEntry(later);
     const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
     // (the key held down still isn't the message box's; and the box, written in, may take more room: to the end again,
     //  unless the person has scrolled meanwhile)
