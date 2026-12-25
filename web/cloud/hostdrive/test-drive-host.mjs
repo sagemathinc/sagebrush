@@ -4,7 +4,8 @@
 //   bun web/cloud/hostdrive/test-drive-host.mjs
 // ci: checks.2 order=60 runner=bun
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Drive } from "../../../host/src/drive/drive.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -15,7 +16,8 @@ import { check, until } from "../../../host/test/kit.mjs";
 import { startSite, startStore, workshop } from "./drive-kit.mjs";
 
 const { ok, done } = check("drive-host");
-const { root, store, put, copyOf, same } = await workshop("sbdriveh-");
+const root = mkdtempSync(join(tmpdir(), "sbdriveh-"));
+const { store, put, copyOf, same } = await workshop(root);
 {
   const home = join(root, "home"), dir = join(home, ".sagebrush-host"), W = join(home, "work"), logs = [];
   mkdirSync(home); put(W, "one.txt", "one\n");

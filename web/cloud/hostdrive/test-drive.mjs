@@ -7,7 +7,8 @@
 // ci: checks.1 order=60 runner=bun
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeIndexes, poly1305, RepoKey } from "../../../host/src/drive/repo-key.ts";
 import { Pace, sign, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -17,7 +18,8 @@ import { startStore, workshop } from "./drive-kit.mjs";
 import { check, spawnTracked } from "../../../host/test/kit.mjs";
 
 const { ok, done } = check("drive");
-const { root, store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } = await workshop("sbdrive-");
+const root = mkdtempSync(join(tmpdir(), "sbdrive-"));
+const { store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } = await workshop(root);
 
 // ---- the pieces
 {

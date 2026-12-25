@@ -1,8 +1,7 @@
 // What the drive suites share: the real store (web/cloud/store/serve.ts, on a folder), and a stand-in for the site's one
 // route a host calls (POST /api/drive/v1/token), which mints with the volume's owner key as the site does with its own.
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCore } from "../../../host/src/drive/core-module.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -56,9 +55,9 @@ export function startSite(store) {
   return site;
 }
 
-/** A folder for a suite, the store and the core, and what saves a folder in this process and reads its copy back. */
-export async function workshop(prefix) {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+/** For a suite with its own folder `root` (removed at its end): the store and the core, and what saves a folder in this
+ *  process and reads its copy back. */
+export async function workshop(root) {
   if (process.env.KEEP !== "1") process.on("exit", () => rmSync(root, { recursive: true, force: true }));
   const store = await startStore(join(root, "store")), core = await loadCore();
   const old = (p, s = 60) => { const t = Date.now() / 1000 - s; utimesSync(p, t, t); };
@@ -88,5 +87,5 @@ export async function workshop(prefix) {
     return { head, files, nodes, repo, snap };
   }
   const same = (files, want) => JSON.stringify(Object.keys(files).sort()) === JSON.stringify(Object.keys(want).sort()) && Object.entries(want).every(([p, b]) => files[p].equals(Buffer.from(b)));
-  return { root, store, core, old, put, RULES, PASS, volumeStore, saveIn, copyOf, same };
+  return { store, core, old, put, RULES, PASS, volumeStore, saveIn, copyOf, same };
 }

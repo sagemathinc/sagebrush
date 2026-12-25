@@ -103,9 +103,11 @@ export class VolumeStore {
         continue;
       }
       this.o.sent?.(body?.length ?? 0); this.o.got?.(r.body.length);
-      // (what was read or stored comes with its version: a "200 OK" without one, a sign-in page's, stored nothing)
-      if (r.status < 300 && (query || ETAG.test(r.etag))) return r;
-      const text = new TextDecoder().decode(r.body.subarray(0, 2000)), code = /<Code>([A-Za-z0-9]{1,60})<\/Code>/.exec(text)?.[1] ?? "Error";
+      // (what was read or stored comes with its version, and a list is one: a "200 OK" without that, a sign-in
+      //  page's, stored nothing)
+      const text = new TextDecoder().decode(r.body.subarray(0, 2000));
+      if (r.status < 300 && (query ? /<ListBucketResult[\s>]/.test(text) : ETAG.test(r.etag))) return r;
+      const code = /<Code>([A-Za-z0-9]{1,60})<\/Code>/.exec(text)?.[1] ?? "Error";
       // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there)
       if ((r.status === 404 && code === "NoSuchKey") || (r.status === 412 && code === "PreconditionFailed")) return r;
       if (tries < 3 && (r.status >= 500 || r.status < 300)) { await this.nap(1000 * 2 ** tries); continue; }
@@ -135,7 +137,6 @@ export class VolumeStore {
     const prefix = this.at(path).slice(1);
     const r = await this.call("GET", "", null, {}, `?list-type=2&max-keys=1000&prefix=${enc(prefix)}`);
     const text = new TextDecoder().decode(r.body);
-    if (!/<ListBucketResult[\s>]/.test(text)) throw new StoreError(r.status, "Error");
     return [...text.matchAll(/<Key>([^<&]*)<\/Key>/g)].map((m) => m[1]).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
   }
 }
