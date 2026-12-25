@@ -216,6 +216,8 @@ value(V, "NA and an unknown attribute", with_attrs(dbl([1.0, None]), tsp=dbl([1.
 check(V, "order of strings", sorted(["zz", "TRUE", "NA", "\u00e9", "c", "B", "b", "apple", "a"], key=collate.key),
       ["a", "apple", "b", "B", "c", "\u00e9", "NA", "TRUE", "zz"])
 value(V, "strings in that order", chr_(["b", "B", "a"]), "character", "b")
+for words, want in ((["a", "a\001", "a"], "a\001"), (["a\001", "a", "a"], "a"), (["b", "a", "\002b", "c\001", "a"], "b")):
+    value(V, "strings with one key keep the order of x", chr_(words), "character", want)
 for what in (object(), Lang(sym("~"), [(None, sym("y")), (None, sym("x"))], {"class": chr_(["formula"])})):
     sess = Session()
     try:
@@ -474,6 +476,31 @@ stops(Z, "gmtoff text (s16)", rewritten({"gmtoff": chr_(["a"] * 3)}), NotSupport
 for b in ("gone", None):
     for a in ({"names": chr_(["a", "b", "c"])}, {"levels": chr_(["1", "2", "3"]), "class": chr_(["factor"])}, {"class": chr_(["Date"])}):
         stops(Z, "hour with attributes (s25, s29, s30, s44)", rewritten({"hour": RVector("integer", [1, 2, 3], a)}, b), NotSupported)
+
+# round 15: strings with equal keys keep the order of x. The key here ignores "\001", as Rill's shared order can
+R15 = "round 15"
+A, A1 = "a", "a\001"
+own_key = unit.collate.key
+unit.collate.key = staticmethod(lambda text: own_key(text.replace("\001", "")))
+for words, want in (((A, A1, A), A1), ((A1, A, A), A), ((A, A, A1), A), ((A1, A, A1), A), ((A,), A), ((A1,), A1),
+                    ((A, A1, A, A1, A1), A), ((A1, A1, A1, A, A), A1), (("b", A1, "0", A, "c"), A), (("b", A, "0", A1, "c"), A1),
+                    ((A, "b", A1), A1), ((A1, "b", A), A), (("0", A, A1), A), (("0", A1, A), A1)):
+    value(R15, f"equal keys {words}", chr_(list(words)), "character", want)
+    value(R15, f"equal keys, na.rm {words}", chr_([None, *words, None]), "character", want, na_rm=T)
+    value(R15, f"equal keys, NA kept {words}", chr_([*words, None]), "character", None)
+    value(R15, f"equal keys, noquote {words}", with_attrs(chr_(list(words)), **{"class": chr_(["noquote"])}),
+          "character", want, {"class": ["noquote"]})
+check(R15, "nchar of the example", len(run(chr_([A, A1, A]))[0].data[0]), 2)
+for words in ((A, A), (A1, A1), (A, A1), (A1, A), (A, A1, A, A1), (A1, A, A, "b"), ("0", A, A1, "b")):  # rows 26, 27
+    value(R15, f"even count {words}", chr_(list(words)), "double", None, warns=1)
+    value(R15, f"even count, na.rm {words}", chr_([*words, None]), "double", None, warns=1, na_rm=T)
+many = [word + "\001" * (i % 3) for i, word in enumerate(random.Random(15).choices("abcde", k=9001))]
+places = sorted(range(9001), key=lambda i: (many[i][0], i))
+value(R15, "9001 strings, many equal keys", chr_(list(many)), "character", many[places[4500]])
+unit.collate.key = staticmethod(own_key)
+value(R15, "a list of words", chr_("pear apple fig cherry banana kiwi plum".split()), "character", "fig")
+value(R15, "a list of words, na.rm", chr_(["pear", None, "apple", "fig"]), "character", "fig", na_rm=T)
+value(R15, "a list of words, even", chr_("pear apple fig kiwi".split()), "double", None, warns=1)
 
 # the mean of two doubles against the definition: no neighbouring double is nearer to the exact mean
 rng = random.Random(1)

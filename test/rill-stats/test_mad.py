@@ -5,11 +5,13 @@ Labels such as "a1.6" name the program whose answer is expected here, as in rill
 """
 
 import datetime
+import decimal
 import math
 import random
 from fractions import Fraction
 
 from _rill import mad as module
+from _rill.values import cplx_of
 from rill_stub import (
     BUILTINS, NULL, NotSupported, RError, RList, RVector, chr_, dbl, int_, lgl,
 )
@@ -588,6 +590,103 @@ for row in [
 same("a35.2 exactly", call_mad(stamps(-3, 0, 7, 8, 4), constant=int_([536870911])).data, [2147483644])
 same("a37.1 exactly", "%.10g" % call_mad(far, center=stamps(float(low_top), type="double")).data[0], "3183859262")
 same("a37.5 exactly", "%.10g" % call_mad(whole([top, low_top, 5], "Date")).data[0], "3183859248")
+
+group("round 16")
+
+
+def z(*values):
+    return RVector("complex", list(values))
+
+
+def result(x, **named):
+    """What mad() gives: (type, values), "error" or "refused"."""
+    try:
+        r = call_mad(x, **named)
+    except RError:
+        return "error"
+    except NotSupported:
+        return "refused"
+    return r.type, r.data
+
+
+def gives(label, want, x, **named):
+    got = result(x, **named)
+    check(f"{label}: {got}", got == want if isinstance(want, str) else got == ("double", [want]))
+
+
+# 1: complex values near the largest double. [121 to 123, 126]
+for far in (1e308, -1e308):
+    p = [complex(far, k) for k in range(5)]
+    gives("one value", 0., z(p[1]))
+    gives("two values", .5, z(p[1], p[2]), constant=1.)
+    gives("three values", 1., z(p[1], p[2], p[3]), constant=1.)
+    gives("three values, usual constant", 1.4826, z(p[1], p[2], p[3]))
+    gives("four values", 1., z(*p[1:]), constant=1.)
+    gives("four values, low", .5, z(*p[1:]), constant=1., low=True)
+    gives("four values, high", 1.5, z(*p[1:]), constant=1., high=True)
+    gives("imaginary parts", 1., z(complex(1, far), complex(2, far), complex(3, far)), constant=1.)
+    gives("real centre", 2., z(p[1], p[2], p[3]), center=far, constant=1.)
+    gives("complex centre", 1., z(p[1], p[2], p[3]), center=z(p[2]), constant=1.)
+    gives("real x, complex centre", 3., [far] * 3, center=z(p[3]), constant=1.)
+    for k in (1, 2, 3, 4):
+        check(f"real x, {k} values, complex constant", result([far] * k, constant=z(1j)) == ("complex", [0j]))
+        gives(f"{k} values, distance too large", "refused", z(*p[1:k + 1]), center=-far)
+        gives(f"{k} values, distance too large, complex centre", "refused", z(*p[1:k + 1]), center=z(-p[1]), constant=1e-3)
+        gives(f"real x, {k} values, distance too large", "refused", [far] * k, center=z(complex(-far, 1)))
+    check("complex constant", result(z(p[1], p[2], p[3]), constant=z(2 + 1j)) == ("complex", [2 + 1j]))
+    gives("only one distance too large", "refused", z(1j, 2j, 3j, p[1]), center=-far)
+    wide = z(complex(far, 1), 1j, complex(-far, 1))
+    gives("opposite values", 1e308, wide, constant=1.)
+    gives("opposite values, usual constant", float(Fraction(1.4826) * Fraction(1e308)), wide)
+    for constant in (2., -2., [1., 2.], z(2 + 0j), z(1j, 2j)):
+        gives("product too large", "refused", wide, constant=constant)
+    gives("infinite constant", INF, wide, constant=INF)
+    gives("no product with a missing middle", None, z(p[1], NA), constant=2.)
+gives("an infinite value", INF, z(complex(INF, 1), 1j, 2j), center=0., high=True, constant=INF)
+gives("a distance that is infinite", INF, z(complex(-INF, 1)), center=0.)
+gives("no distance to an infinite centre", None, z(complex(INF, 1)), constant=1.)
+top_double = 1.7976931348623157e308
+gives("the largest distance", top_double, z(complex(top_double, 0)), center=0., constant=1.)
+gives("just above the largest distance", "refused", z(complex(top_double, top_double)), center=0., constant=1.)
+gives("smallest numbers", 5e-324, z(5e-324 + 0j, 0j, 5e-324j), center=0., constant=1.)
+gives("real x, product too large", INF, [1e308], center=0., constant=2.)
+gives("real x, exact product", float(2 * Fraction(1.7e308) * Fraction(.1)), [-1.7e308], center=1.7e308, constant=.1)
+gives("real x, middle too large, complex constant", "refused", [-1.7e308], center=1.7e308, constant=z(.1 + 0j))
+check("real x, a4.9", result([1, 2, 3, 4], center=0, constant=z(complex(1e308, 2))) == ("complex", [complex(INF, 5)]))
+
+rng, wrong = random.Random(16), 0
+with decimal.localcontext(decimal.Context(prec=2300, Emax=99999, Emin=-99999)):
+    for i in range(500):
+        a, b, c, d = (rng.choice([-1, 1]) * math.ldexp(rng.random(), rng.choice([0, 1, 1024, -1022, -1060, rng.randint(-1074, 1024)]))
+                      for _ in range(4))
+        D = decimal.Decimal
+        want = float(((D(a) - D(c)) ** 2 + (D(b) - D(d)) ** 2).sqrt())
+        wrong += result(z(complex(a, b)), center=z(complex(c, d)), constant=1.) != ("refused" if want == INF else ("double", [want]))
+        wrong += module._mean(a, c) != float((D(a) + D(c)) / 2)
+check(f"distances and means against 2300 digits: {wrong} wrong", not wrong)
+
+# 2: missing complex constants and centres. [124, 125]
+for x in ([1, 2, 3], [1., 2., 4., 9.], [NA, 1.], [], z(1j, 2j, 5j), z(NA), [1e308]):
+    check("constant NA", result(x, constant=z(NA)) == ("complex", [NA]))
+    for part in (complex(NAN, 0), complex(0, NAN), complex(NAN, NAN), complex(NAN, INF)):
+        gives("constant with NaN in a part", "refused", x, constant=z(part))
+        gives("one of several", "refused", x, constant=z(1j, NA, part))
+        gives("centre with NaN in a part", None if x == [] else "refused", x, center=z(part))
+    gives("centre NA", None, x, center=z(NA))
+# (what as.complex(NA) is in Rill: a missing real part and 0i)
+check("constant as.complex(NA)", result([1, 2, 3], constant=z(cplx_of(None, 0.), 1j)) == ("complex", [NA, 1j]))
+for a, b in ((None, 1.), (1., None), (0., None)):
+    gives("constant with NA in one part", "refused", [1, 2, 3], constant=z(cplx_of(a, b)))
+check("one of two constants NA", result([1, 2, 3], constant=z(1j, NA)) == ("complex", [1j, NA]))
+gives("a real constant NA", None, z(1j, 2j, 5j), constant=dbl([NA]))
+check("a real constant NaN", math.isnan(mad(z(1j, 2j, 5j), constant=NAN)))
+gives("a real centre NaN", None, z(1j, 2j, 5j), center=NAN)
+
+# 3: data frames, their columns and memory. [127]
+gives("columns are pooled", 1.4826, frame(int_([1, 2]), dbl([NA, 3.]), dbl([]), lgl([NA])), na_rm=True)
+gives("a text column", "error", frame(int_([1, 2]), chr_(["a", "b"])), na_rm=True)
+gives("a special column", "refused", frame(int_([1, 2]), RVector("integer", [1, 2], {"class": chr_(["foo"])})), na_rm=True)
+gives("without na.rm", "error", frame(int_([1, 2]), RVector("integer", [1, 2], {"class": chr_(["foo"])})))
 
 group("count of days")
 start = datetime.date(1970, 1, 1).toordinal()

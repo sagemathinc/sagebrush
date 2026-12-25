@@ -935,6 +935,108 @@ def round_13():
             check(G, "row 138", out(f, RList([x, inner], outer)), "refused")
 
 
+def round_17():
+    """Rows 166 to 169: complex numbers with a missing part, a factor's levels. The first checks of
+    each part are the examples of ANSWERS.md, "Repairs for the pull request"."""
+    G, I = "round 17, rows 166 to 169", "Warning: imaginary parts discarded in coercion"
+    MISSING, NUMERIC = "Error: missing observations in cov/cor", "Error: '%s' must be numeric"
+    T = lgl([True])
+    z = lambda *v: RVector("complex", [None if t is None else complex(t) for t in v])
+    part = complex(1, NaN)
+    check(G, "example", [out("var", z(part, 2, 3)), out("sd", z(part, 2, 3)), out("var", z(part, 2, 3), na_rm=T),
+                         out("sd", z(part, 2, 3), na_rm=T)], [["NA"], ["NA"], ["0.5"], ["0.7071068"]])
+    check(G, "example, all.obs", out("var", z(part, 2, 3), use=s("all.obs")), MISSING)
+    # every way an element can be missing gives what None gives, in every place, with every use
+    y = c(4, 9, 1, 7, 2)
+    places = [lambda e: (z(3, e, 5, 1, 9),), lambda e: (z(3, e, 5, 1, 9), y), lambda e: (y, z(3, e, 5, 1, 9)),
+              lambda e: (matrix(z(3, e, 5, 1, 9, 2, 8, 5, 1, e), 5, 2),), lambda e: (y, matrix(z(3, e, 5, 1, 9, 2, 8, 5, 1, e), 5, 2)),
+              lambda e: (frame(a=y, b=z(3, e, 5, 1, 9)),), lambda e: (y, frame(b=z(3, e, 5, 1, 9))),
+              lambda e: (frame(a=y, m=matrix(z(3, e, 5, 1, 9, 2, 8, 5, 1, e), 5, 2)),),
+              lambda e: (frame(a=y, i=frame(b=z(3, e, 5, 1, 9), k=int_([1, 2, 3, 5, 4]))),),
+              lambda e: (frame(a=y, b=z(3, e, 5, 1, 9), t=chr_("51432")),),
+              lambda e: (z(e, e, e, e, e),), lambda e: (z(e, 2, e, e, e),), lambda e: (z(e),)]
+    ways = (part, complex(NaN, 2), complex(NaN, 0), complex(NaN, NaN), complex(Inf, NaN), complex(NaN, -Inf))
+    for i, place in enumerate(places):
+        options = [{"use": s(u)} for u in USES_] + [{"na_rm": T}, {}]
+        for k in options:
+            want = out("var", *place(None), **k)
+            for way in ways:
+                check(G, "var, place %d" % i, out("var", *place(way), **k), want)
+        x = place(None)[0]
+        if len(place(None)) == 1 and isinstance(x, RVector):
+            for k in ({}, {"na_rm": T}):
+                for way in ways:
+                    check(G, "sd, place %d" % i, out("sd", *place(way), **k), out("sd", x, **k))
+    check(G, "None itself", [out("var", z(3, NA, 5, 1, 9)), out("var", z(3, NA, 5, 1, 9), na_rm=T), out("var", z(NA, NA), na_rm=T),
+                             out("sd", z(NA, NA), na_rm=T), out("var", z(NA, 2), na_rm=T), out("sd", z(NA, 2, 6), na_rm=T)],
+          [["NA"], ["11.66667"], ["NA"], ["NA"], ["NA"], ["2.828427"]])
+    check(G, "none left, complete.obs", out("var", z(part, part), use=s("complete")), "Error: no complete element pairs")
+    check(G, "pairs and rows in a matrix", [out("var", matrix(z(part, 2, 4, 1, 5, 7), 3, 2), use=s(u)) for u in ("e", "p", "n")],
+          [["NA", "NA", "NA", "9.333333"], ["2", "2", "2", "9.333333"], ["2", "2", "2", "2"]])
+    # the warning belongs to elements that aren't missing
+    check(G, "warning", [out("var", z(part, 2, 3 + 1j)), out("var", z(part, 2, 3 + 1j), na_rm=T), out("sd", z(complex(NaN, 5), 2, 3), na_rm=T),
+                         out("var", z(part, 2 + 1j, 3), z(part, 1, 5 + 2j), na_rm=T)], [["NA", I], ["0.5", I], ["0.7071068"], ["2", I, I]])
+    check(G, "infinite, not missing", [out("var", z(complex(Inf, 0), 2, 3)), out("sd", z(complex(2, Inf), 2, 4))], [["NaN"], ["1.154701", I]])
+    # cov and cor take no complex data
+    for f in ("cov", "cor"):
+        for u in USES_:
+            for e in (part, 1j, None):
+                x = z(3, e, 5, 1, 9)
+                check(G, f + ", complex", [out(f, x, y, use=s(u)), out(f, y, x, use=s(u)), out(f, frame(a=y, b=x), use=s(u)),
+                                           out(f, matrix(z(3, e, 5, 1), 2, 2), use=s(u))],
+                      [NUMERIC % "x", NUMERIC % "y", NUMERIC % "x", NUMERIC % "x"])
+    # levels
+    many = [str(i) for i in range(1, 30001)]
+    big = lambda *codes: factor(codes, *many)
+    check(G, "30,000 levels", [out("var", frame(x=big(1, 2))), out("var", frame(x=big(30000, 1, 29999))), out("var", frame(x=big(1, 30001, 3))),
+                               out("var", frame(x=big(1, None, 3)), na_rm=T), out("var", frame(x=factor([1, 2, 3], "7", "b", "9")))],
+          [["0.5"], ["2.9997e+08"], ["NA"], ["2"], ["NA", "Warning: NAs introduced by coercion"]])
+    check(G, "a level no code names isn't read", out("var", frame(x=factor([1, 3], "7", "b", "9"))), ["2"])
+    check(G, "components without data", out("var", frame(a=c(1, 2), t=RList(
+        [int_([70, 71]), RVector("double", []), NoData()], {"names": chr_(["year", "mon", "sec"]), "class": chr_(["POSIXlt", "POSIXt"])}))), "refused")
+
+
+def odd_factors(two=False):
+    """Objects of class "factor" whose codes or levels aren't those of a factor. two: with two values
+    each, for columns side by side."""
+    codes = [("complex", [1 + 0j, 2 + 0j]), ("complex", [1 + 0j, None]), ("complex", [complex(1, NaN), 2j]),
+             ("double", [1.0, 2.0]), ("double", [NaN, 2.0]), ("double", [Inf, -Inf]), ("character", ["1", "2"]),
+             ("character", ["a", None]), ("logical", [True, False]), ("logical", [None, None]), ("integer", [0, 2]), ("integer", [-1, None])]
+    if not two:
+        codes += [(k, d[:1]) for k, d in codes] + [("complex", []), ("double", [])]
+    make = lambda kind, data, levels: RVector(kind, data, {"levels": levels, "class": chr_(["factor"])})
+    return [make(k, d, chr_(["1", "2"])) for k, d in codes] + [
+        make(k, [1, 2], levels) for k in ("integer", "complex") for levels in (int_([1, 2]), RList([s("1"), s("2")]), Function())]
+
+
+def round_18():
+    """Row 170: the type of a factor's codes is tested before they are compared."""
+    G, NONE = "round 18, row 170", "Error: a factor without levels"
+    for x in odd_factors(two=True):
+        name = "%s %r" % (x.type, x.data)
+        for f in ("var", "cov", "cor"):
+            inner = frame(a=c(3, 5), i=frame(k=x))
+            check(G, f + ", " + name, [out(f, frame(a=x)), out(f, frame(a=c(3, 5), b=x)), out(f, c(3, 5), frame(b=x)), out(f, inner)],
+                  ["refused"] * 4)
+    for x in odd_factors():
+        if len(x.data) == 1:
+            for f in ("var", "cov", "cor"):
+                check(G, "%s, use = %s %r" % (f, x.type, x.data), out(f, c(3, 5), c(1, 2), use=x),
+                      "Error: invalid 'use' argument" if x.data == [None] and x.type == "integer" else "refused")
+    for kind, data in (("complex", [1j, 2j]), ("double", [1.0, 2.0]), ("integer", [0, 1])):
+        for attrs in ({}, {"levels": NULL}):
+            check(G, "no levels, " + kind, out("var", frame(a=RVector(kind, data, {**attrs, "class": chr_(["factor"])}))), NONE)
+    # what a factor may hold stays as it was
+    check(G, "codes that fit", [out("var", frame(a=factor([1, 2], "1", "4"))), out("var", frame(a=factor([1, 3], "1", "4"))),
+                                out("var", frame(a=factor([None, None], "1"))), out("var", c(3, 5), c(1, 2), use=factor([1], "all.obs"))],
+          [["4.5"], ["NA"], ["NA"], ["1"]])
+
+
+class NoData:
+    """An object whose data are None (check/report-16.md, finding 3)."""
+    attrs = data = None
+
+
 def times():
     rnd = random.Random(3)
     for n in (1000, 100000):
@@ -961,7 +1063,7 @@ def zoo_calls():
            RVector("double", [2.0, None], {"dim": int_([2, 1]), "class": t(["ts"]), "tsp": dbl([None, 4, 1])}),
            RVector("double", [2.0], {"class": t(["ts"]), "tsp": dbl([])}), dbl([]), dbl([1]), c(1, NA, NaN), c(Inf, -Inf, 1), c(1e308, -1e308, 5e-324),
            int_([2 ** 31 - 1, -5, None]), lgl([None]), t([]), t([None]), t(["1", "NA", ""]), t(["all"]),
-           t(["comp"]), t(["pair"]), t(["k"]), t(["s"]), RVector("complex", [1j, None]), RList([]),
+           t(["comp"]), t(["pair"]), t(["k"]), t(["s"]), RVector("complex", [1j, None]), RVector("complex", [complex(1, NaN), 2, complex(NaN, 3)]), RList([]),
            RList([NULL]), RList([Function(), c(1, 2)], {"class": t(["foo"])}), factor([1, None], "a"),
            RVector("double", [1.0, None, 3.0], {"class": t(["ts"]), "tsp": dbl([1, 3, 1])}),
            RVector("double", [1.0, 2.0, 3.0], {"class": t(["ts"]), "tsp": dbl([2, 2.5, 4])}),
@@ -979,6 +1081,7 @@ def zoo_calls():
     odd += [frame(a=c(1, 2, 4), b=t(["1", "x", None]), z=RList([bare, NULL, Function()])), frame(a=c(Inf, NaN, NA), b=t(["1", "2", "3"]))]
     odd += [frame(a=c(1, 2, 4), b=odd[-9]), frame(a=c(1, 2, 4), b=odd[-2]), RVector("double", [], {"dim": int_([2 ** 31 - 1, 0])}),
             RVector("double", [], {"dim": int_([0, 2 ** 31 - 1])})]
+    odd += [f for x in odd_factors() if x.type != "integer" or min(x.data[0], 1) < 1 for f in (x, frame(a=x))]
     options = {"var": [{}, {"use": s("comp")}, {"use": s("pair")}], "sd": [{}]}
     options["cov"] = options["cor"] = [{"use": s(u), "method": s(m)} for u in USES_ for m in "pks"]
     for x in odd:
@@ -1019,6 +1122,8 @@ round_13()
 round_14()
 round_15()
 round_16()
+round_17()
+round_18()
 assert seen | set(WAIT) == set(range(1, 71))
 good = len(passed.get("recorded cases", ()))
 print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d." % (
@@ -1026,7 +1131,7 @@ print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d
 for number, data in WAIT.items():
     print("   to be run with Rill's own data: case %d, %s" % (number, data))
 for group in ("cases that wait for data, the rest of the program", "ANSWERS.md", "help pages",
-              "own choices", "asked, lists a to x", "types first", "round 13, list ra", "round 14, lists zd and ze", "round 15, lists zg to zj", "round 16, points 1 to 9", "odd values"):
+              "own choices", "asked, lists a to x", "types first", "round 13, list ra", "round 14, lists zd and ze", "round 15, lists zg to zj", "round 16, points 1 to 9", "round 17, rows 166 to 169", "round 18, row 170", "odd values"):
     good, bad = len(passed.get(group, ())), len(failed.get(group, ()))
     print("%s: %d pass out of %d" % (group, good, good + bad))
 if "--times" in sys.argv:

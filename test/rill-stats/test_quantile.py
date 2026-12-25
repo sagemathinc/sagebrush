@@ -68,7 +68,7 @@ def q(x, probs=None, **more):
 
 def arguments(more):
     def wrap(v):
-        return v if isinstance(v, RVector) else lgl([v]) if isinstance(v, bool) \
+        return v if isinstance(v, RVector) or v is NULL else lgl([v]) if isinstance(v, bool) \
             else dbl([v]) if isinstance(v, float) else int_([v])
 
     return [(k.replace("na_rm", "na.rm"), wrap(v)) for k, v in more.items()]
@@ -366,7 +366,7 @@ ERRORS = {
     "TRUE as digits (A12)": lambda: q(seq(1, 3), digits=True),
     "a list with something as probs (A19)": lambda: q(seq(1, 3), RList([dbl([.5])])),
     "IQR of strings that aren't numbers": lambda: spread(chr_(["a", "b"])),
-    "infinite fuzz (A16)": lambda: q(seq(1, 3), fuzz=INF),
+    "infinite fuzz": lambda: q(seq(1, 3), fuzz=INF),
     "strings with type 7": lambda: q(chr_(["a", "b"])),
     "plain factor with type 7": lambda: q(factor([1, 2, 3], ["1", "2", "3"], "factor")),
     "IQR of strings, type 1": lambda: spread(chr_(["a", "b"]), type=1),
@@ -428,83 +428,293 @@ def classes(v):
     return ((v.attrs or {}).get("class") or chr_([])).data
 
 
-# Point 1. The rule once more, in whole numbers only and written apart from quantile.py
+# "Repairs for the pull request", point 1, written from its text in fractions and
+# apart from quantile.py. The answer is a float or REFUSED.
 
-def by_the_text(x, p, type, fuzz):
+REFUSED_HERE = "refused"
+EPS = Fraction(1, 2 ** 52)
+A = [0, 0, Fraction(-1, 2), 0, Fraction(1, 2), 0, 1, Fraction(1, 3), Fraction(3, 8)]
+B = [0, 0, 0, 0, 0, 1, -1, Fraction(1, 3), Fraction(1, 4)]
+
+
+def by_the_text(x, p, type):
+    """x sorted floats, infinite ones allowed."""
     n = len(x)
-    pp = Fraction(p)
-    a = [0, 0, Fraction(-1, 2), 0, Fraction(1, 2), 0, 1, Fraction(1, 3), Fraction(3, 8)][type - 1]
-    b = [0, 0, 0, 0, 0, 1, -1, Fraction(1, 3), Fraction(1, 4)][type - 1]
-    t = a + (n + b) * pp
+    t = A[type - 1] + (n + B[type - 1]) * Fraction(p)
     r = Fraction(float(t))
     k = math.floor(r + Fraction(1, 2))
-    at = lambda i: Fraction(x[min(max(i, 1), n) - 1])
-    if r == k or (r < k and r * (1 + Fraction(fuzz)) >= k):
-        if type == 3 and r != k and k % 2 == 0:  # row 158
-            return None
-        if type == 2:
-            return float((at(k) + at(k + 1)) / 2)
-        return float(at(k + k % 2) if type == 3 else at(k))
-    j = math.floor(r)
-    if type <= 3:
-        return float(at(j + 1))
-    w = min(max(t - j, 0), 1)
-    return float((1 - w) * at(j) + w * at(j + 1))
+    d = abs(t - k)
+    at = lambda i: x[min(max(i, 1), n) - 1]
+
+    def mean(i, w):
+        """(1 - w) x[i] + w x[i + 1] with 0 < w < 1: a Fraction or an odd float."""
+        u, v = at(i), at(i + 1)
+        if u == v:
+            return u if math.isinf(u) else Fraction(u)
+        if math.isinf(u) or math.isinf(v):
+            return u + v  # the infinite one, or NaN for opposite ones
+        return (1 - w) * Fraction(u) + w * Fraction(v)
+
+    def whole():
+        return mean(k, Fraction(1, 2)) if type == 2 else at(k + k % 2) if type == 3 else at(k)
+
+    def not_whole():
+        j = math.floor(r)
+        return at(j + 1) if type <= 3 else mean(j, t - j)
+
+    if r == k:
+        return float(whole())
+    if type == 7 or k < 1 or d > 6 * EPS * k:
+        return float(not_whole())
+    if type == 3 and k % 2 == 0:  # "After round 18": from above and from below
+        return float(at(k)) if at(k) == at(k + 1) else REFUSED_HERE
+    if r > k and type <= 3:
+        return float(not_whole())
+    if d <= 2 * EPS * k:
+        return float(whole())
+    one, two = whole(), not_whole()
+    if float(one) == float(two):
+        return float(two)
+    if type >= 4 and math.isfinite(one) and math.isfinite(two):
+        one, two = Fraction(one), Fraction(two)
+        if abs(one - two) <= Fraction(1, 2 ** 40) * min(abs(one), abs(two)):
+            return float(two)
+    return REFUSED_HERE
+
+
+def ours(x, p, type):
+    try:
+        return quantile_values(x, [p], type)[0]
+    except NotSupported:
+        return REFUSED_HERE
+
+
+def same(a, b):
+    return a == b or a != a and b != b
+
+
+def beside(p, steps):
+    """The double `steps` doubles above p, below it if negative."""
+    for _ in range(abs(steps)):
+        p = math.nextafter(p, math.inf if steps > 0 else -math.inf)
+    return p
 
 
 random.seed(17)
-EPS = 2.0 ** -52
-good, near = True, 0
+wrong, near, no_answer = [], 0, 0
 for trial in range(20000):
     n, type = random.randint(1, 300), random.randint(1, 9)
     x = [float(k * k) for k in range(1, n + 1)]
     p = random.choice([random.random(), random.randint(0, 100) / 100, random.randint(0, 20) * .05,
                        random.randint(0, n) / n, 1 - random.randint(0, 20) / 20])
-    p = min(max(p * (1 + random.randint(-3, 3) * EPS), 0.), 1.)
-    a, b = {1: (0, 0), 2: (0, 0), 3: (-.5, 0), 4: (0, 0), 5: (.5, 0), 6: (0, 1), 7: (1, -1),
-            8: (1 / 3, 1 / 3), 9: (.375, .25)}[type]
-    r = a + (n + b) * p
-    near += 0 < abs(r - round(r)) < 1e-12
-    want = by_the_text(x, p, type, 0 if type == 7 else 4 * EPS)
-    good &= (fails(NotSupported, lambda: quantile_values(x, [p], type)) if want is None
-             else quantile_values(x, [p], type) == [want])
-check(f"point 1: 20000 random calls, {near} close to a whole position", good and near > 1000)
-check("point 1: above a whole position fuzz does nothing, below it does",
+    p = min(max(beside(p, random.randint(-9, 9)), 0.), 1.)
+    t = A[type - 1] + (n + B[type - 1]) * Fraction(p)
+    near += 0 < abs(t - round(t)) < 1e-12
+    got = ours(x, p, type)
+    no_answer += got is REFUSED_HERE
+    if not same(got, by_the_text(x, p, type)):
+        wrong.append((n, type, p))
+print(wrong[:3] or "", end="\n" if wrong else "")
+check(f"point 1: 20000 random calls, {near} close to a whole position, {no_answer} refused",
+      not wrong and near > 2000 and no_answer > 100)
+
+
+# Point 6: the borders, for every type, small and large n, first to last rank
+
+def border_samples(n, k):
+    """Sorted samples in which the ranks beside k differ much, not at all, or a little."""
+    count = range(1, n + 1)
+    yield "huge after k", [float(i) if i <= k else 1e300 for i in count]
+    yield "infinite after k", [float(i) if i <= k else INF for i in count]
+    yield "minus infinite before k", [float(i) if i >= k else -INF for i in count]
+    yield "k between two infinities", [-INF if i < k else INF if i > k else 5. for i in count]
+    yield "opposite infinities", [-INF if i <= k else INF for i in count]
+    yield "equal", [3.5] * n
+    yield "around zero", [float(i - k) for i in count]
+    yield "neighbours", [1 + i * 2. ** -52 for i in count]
+    yield "gaps of 2^-20", [1 + i * 2. ** -20 for i in count]
+
+
+STEPS = [0] + [sign * s for s in (1, 2, 3, 4, 5, 8, 40) for sign in (-1, 1)]
+wrong, tried_here, kinds = [], 0, {}
+for type in range(1, 10):
+    for n in (1, 2, 3, 10, 11, 999, 1000):
+        for k in sorted({1, 2, 5, 6, n - 1, n, n + 1} & set(range(1, n + 2))):
+            if n + B[type - 1] == 0:
+                continue  # type 7 with one observation: no p to look for
+            p0 = float((k - A[type - 1]) / Fraction(n + B[type - 1]))
+            for label, x in border_samples(n, k):
+                for step in STEPS:
+                    p = beside(p0, step)
+                    if not 0 <= p <= 1:
+                        continue
+                    tried_here += 1
+                    want, got = by_the_text(x, p, type), ours(x, p, type)
+                    kinds[type, want is REFUSED_HERE] = kinds.get((type, want is REFUSED_HERE), 0) + 1
+                    if not same(want, got):
+                        wrong.append((type, n, k, label, step, want, got))
+print(wrong[:3] or "", end="\n" if wrong else "")
+check(f"point 6: {tried_here} calls at the borders, {sum(v for (_, no), v in kinds.items() if no)} refused",
+      not wrong and {t for t, no in kinds if no} == {2, 3, 4, 5, 6, 8, 9})
+
+# The same as plain numbers. With n = 10 and p = 0.5 - m 2^-54 the position n p is
+# 5 - 10 m 2^-54; the limits 2 e k and 6 e k are 40 and 120 of 2^-54, so m up to 4 is
+# whole and m up to 12 open. The doubles above 0.5 are the even m.
+ten_values = [1., 2., 3., 4., 5., 60., 70., 80., 90., 100.]
+half_plus = lambda m: .5 + m * 2. ** -54
+PLAIN = [  # x, p, type, answer
+    # Type 1: x[5] up to the whole position, x[6] above it
+    (ten_values, half_plus(0), 1, 5.), (ten_values, half_plus(-1), 1, 5.), (ten_values, half_plus(-8), 1, 5.),
+    (ten_values, half_plus(-40), 1, 5.), (ten_values, half_plus(2), 1, 60.), (ten_values, half_plus(40), 1, 60.),
+    # Type 2: the mean of 5 and 60 while the position is whole
+    (ten_values, half_plus(0), 2, 32.5), (ten_values, half_plus(-1), 2, 32.5), (ten_values, half_plus(-4), 2, 32.5),
+    (ten_values, half_plus(-5), 2, REFUSED_HERE), (ten_values, half_plus(-12), 2, REFUSED_HERE),
+    (ten_values, half_plus(-13), 2, 5.), (ten_values, half_plus(2), 2, 60.), (ten_values, half_plus(8), 2, 60.),
+    # Type 4: x[5] while whole; beyond that 5 + 55 * 10 m 2^-54 above, and x[4] = 4 far away below
+    (ten_values, half_plus(4), 4, 5.), (ten_values, half_plus(-4), 4, 5.),
+    # open, and the two answers differ by 550 * 6 * 2^-54, far less than 5 * 2^-40: the interpolation
+    (ten_values, half_plus(6), 4, 5 + 3300 * 2. ** -54), (ten_values, half_plus(14), 4, 5 + 7700 * 2. ** -54),
+    # with Inf or a huge value after x[5] the open positions are refused
+    ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(4), 4, 5.), ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(6), 4, REFUSED_HERE),
+    ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(12), 4, REFUSED_HERE), ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(14), 4, INF),
+    ([1., 2., 3., 4., 5.] + [2. ** 54] * 5, half_plus(4), 4, 5.),
+    ([1., 2., 3., 4., 5.] + [2. ** 54] * 5, half_plus(12), 4, REFUSED_HERE),
+    ([-INF] * 4 + [5.] * 6, half_plus(-4), 4, 5.), ([-INF] * 4 + [5.] * 6, half_plus(-8), 4, REFUSED_HERE),
+    ([-INF] * 4 + [5.] * 6, half_plus(-13), 4, -INF),
+    ([-INF] * 5 + [INF] * 5, half_plus(4), 4, -INF), ([-INF] * 5 + [INF] * 5, half_plus(8), 4, REFUSED_HERE),
+    # Equal observations: no refusal
+    ([7.] * 10, half_plus(-8), 2, 7.), ([7.] * 10, half_plus(8), 4, 7.), ([7.] * 10, half_plus(8), 3, 7.),
+    ([1.] * 5 + [INF] * 5, half_plus(-8), 1, 1.), ([-INF] * 10, half_plus(-8), 2, -INF),
+    # Type 3, position n p - 1/2, n = 9: 4 at p = 1/2 (even), 3 at 7/18, 5 at 11/18 (odd)
+    (ramp(9), .5, 3, 4.), (ramp(9), half_plus(-1), 3, REFUSED_HERE), (ramp(9), half_plus(-10), 3, REFUSED_HERE),
+    (ramp(9), half_plus(-11), 3, 4.), (ramp(9), half_plus(-40), 3, 4.),
+    (ramp(9), half_plus(2), 3, REFUSED_HERE), (ramp(9), half_plus(10), 3, REFUSED_HERE), (ramp(9), half_plus(12), 3, 5.),
+    # Type 3, n = 11: 5 at p = 1/2 (odd): whole gives x[6], just below too, further below x[5]
+    (ramp(11), .5, 3, 6.), (ramp(11), half_plus(-3), 3, 6.), (ramp(11), half_plus(-4), 3, REFUSED_HERE),
+    (ramp(11), half_plus(-10), 3, REFUSED_HERE), (ramp(11), half_plus(-11), 3, 5.), (ramp(11), half_plus(2), 3, 6.),
+    # Type 6, position 10 p with n = 9, and type 5, position 9 p + 1/2 with n = 9
+    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(4), 6, 5.), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(6), 6, REFUSED_HERE),
+    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(14), 6, INF), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(4), 5, 5.),
+    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(8), 5, REFUSED_HERE), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(14), 5, INF),
+    # Type 7, position 8 p + 1 with n = 9: no zone. Doubles near 5 are 2^-50 apart, so m = -1 is a
+    # tie that is rounded to the even 5; m = -2 and m = 2 are doubles beside it
+    ([-INF] * 4 + [5.] * 5, half_plus(-1), 7, 5.), ([-INF] * 4 + [5.] * 5, half_plus(-2), 7, -INF),
+    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(2), 7, INF),
+]
+bad = [(p, t, want, ours(x, p, t), by_the_text(sorted(x), p, t)) for x, p, t, want in PLAIN
+       if not same(want, ours(x, p, t)) or not same(want, by_the_text(sorted(x), p, t))]
+print(*bad, sep="\n", end="\n" if bad else "")
+check(f"point 6: {len(PLAIN)} answers as plain numbers", not bad and len(PLAIN) >= 30)
+
+ten = dbl(ramp(10))
+check("point 1: the examples of the text", ours([1., 2., 3., INF], .75 + 2 ** -53, 4) == 3.
+      and ours([1., 2., 3., 1e18], .75 + 2 ** -53, 4) == 3.
+      and refused(ten, dbl([.5 - 2 ** -51]), type=2)
+      and q(ten, dbl([k * .1 for k in range(11)]), type=1, names=False).data
+      == [1., 1., 2., 4., 4., 5., 7., 8., 8., 9., 10.])
+# "After round 18": type 3 at an even k reached only by rounding, from both sides (row 167)
+near_powers = [k + .5 ** k for k in range(1, 176)]
+check("row 167: the programs of the text are refused", refused(int_(list(range(1, 51))), dbl([.29]), type=3)
+      and refused(int_(list(range(1, 26))), dbl([.58]), type=3)
+      and refused(dbl(near_powers), dbl([.7]), type=3, names=False)
+      and all(ours(x, p, 3) is REFUSED_HERE for x, p in (
+          (ramp(50), .29), (ramp(25), .58), (near_powers, .7))))
+pairs = [float(k) for k in range(1, 26) for _ in range(2)]  # x[14] = 7, x[15] = 8
+shifted = [0.] + pairs[:49]  # x[14] = x[15] = 7
+check("row 168: equal neighbours have an answer", ours(shifted, .29, 3) == 7. and ours(pairs, .29, 3) is REFUSED_HERE
+      and q(dbl(shifted), dbl([.29]), type=3).data == [7.] and refused(dbl(pairs), dbl([.29]), type=3)
+      and ours([2.] * 14 + [9.] * 11, .58, 3) is REFUSED_HERE and ours([2.] * 13 + [9.] * 12, .58, 3) == 9.)
+# With n = 2k + 1 and p = 1/2 - s 2^-54 the position lies n s 2^-54 below k, and 6 e k is
+# 24 k of 2^-54, so s up to 9 (n = 5) or 11 is refused. Above 1/2 the doubles are 2^-53 apart.
+wrong = [(n, side, s) for n, k in ((5, 2), (9, 4), (13, 6), (17, 8), (101, 50), (1001, 500))
+         for side, answers in ((-1, {0: k, 1: None, 2: None, 3: None, 8: None, 40: k}),
+                               (1, {1: None, 2: None, 3: None, 8: k + 1, 40: k + 1}))
+         for s, want in answers.items()
+         if ours(ramp(n), beside(.5, side * s), 3) != (REFUSED_HERE if want is None else want)
+         or ours([1.] * (k - 1) + [6.] * (n - k + 1), beside(.5, side * s), 3) != 6.]
+print(wrong or "", end="\n" if wrong else "")
+check("row 167: doubles beside an even k, several n", not wrong)
+check("row 167: an odd k is as before", quantile_values(ramp(45), [.7], 3) == [32.]
+      and [ours(ramp(11), beside(.5, -s), 3) for s in (0, 1, 2, 3, 8, 40)] == [6., 6., 6., 6., REFUSED_HERE, 5.])
+
+# Every recorded answer near a whole position: given, or refused and listed here, never another
+# value. S14 and S15 are in SETTLE-ANSWERS.md, J1 to J3 in "Answers from the first join".
+hundred = [.07, .14, .28, .29, .55, .56, .57, .58]
+by_tenths, by_twentieths = [k * .1 for k in range(11)], [.05 * k for k in range(21)]
+powers = lambda n: [k + .5 ** k for k in range(1, n + 1)]
+RECORDED = {  # name: (x, probs, type, R's answers, places refused here)
+    "S14.1a": (ramp(10), by_tenths, 1, [1, 1, 2, 4, 4, 5, 7, 8, 8, 9, 10], []),
+    "S14.1b": (ramp(10), by_tenths, 2, [1, 1.5, 2.5, 4, 4.5, 5.5, 7, 8, 8.5, 9.5, 10], []),
+    "S14.1c": (ramp(10), by_tenths, 3, ramp(10)[:1] + ramp(10), []),
+    "S14.2a": (ramp(100), hundred, 1, [8, 15, 29, 29, 56, 57, 57, 58], []),
+    "S14.2b": (ramp(100), hundred, 2, [8, 15, 29, 29.5, 56, 57, 57.5, 58.5], []),
+    "S14.2c": (ramp(100), hundred, 3, [7, 14, 28, 29, 55, 56, 57, 58], []),
+    "S14.3": (ramp(20), by_twentieths, 1,
+              [1, 1, 2, 4, 4, 5, 7, 8, 8, 9, 10, 11, 13, 13, 15, 15, 16, 17, 18, 19, 20], []),
+    "S14.4": (ramp(15), by_tenths, 3, [1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15], [3, 7]),
+    "S14.5": (ramp(45), [.7], 3, [32], []),
+    "S14.6": (ramp(50), [1 - .93], 3, [4], [0]),
+    "S14.7": (ramp(125), [.036], 3, [4], [0]),
+    "J1": (powers(275), [0.01090909090909091], 2, [4.0625], []),
+    "J2": (near_powers, [.7], 3, [123], [0]),
+    "J3a": (powers(104), [0.57692307692307687], 4, [60], []),
+    "J3b": (powers(164), [0.042682926829268296], 4, [7.0078125], []),
+}
+RECORDED.update({f"S15 {n} {k}": (ramp(n), [.3 - k * 2 ** -54, .3 + k * 2 ** -54], 1, [n * .3, n * .3 + 1], [])
+                 for n in (10, 100, 1000) for k in (1, 2, 3, 4, 5, 8, 16)})
+wrong = []
+for name, (x, ps, t, theirs, no) in RECORDED.items():
+    for i, (p, want) in enumerate(zip(ps, theirs)):
+        got = ours(x, p, t)
+        if (got is REFUSED_HERE) != (i in no) or got is not REFUSED_HERE and not math.isclose(got, want, rel_tol=1e-14):
+            wrong.append((name, p, want, got))
+print(*wrong, sep="\n", end="\n" if wrong else "")
+check("recorded answers near a whole position: given or refused, never another value", not wrong)
+check("point 1: above a whole position types 1 and 2 move on, just below they don't",
       quantile_values(ramp(100), [.55, .57], 1) == [56., 57.]
       and quantile_values(ramp(100), [.55, .57], 2) == [56., 57.5])
-check("point 1: one rule for quantile(), quantile_values() and IQR()", all(
+check("rows 158 and 167: type 3 at an even k from both sides, by its kinds", all(
+    refused(x, dbl([half_plus(m)]), type=3) for m in (2, -2) for x in (
+        dbl(ramp(9)), chr_(list("abcdefghi")), classed("double", ramp(9), "Date"),
+        factor(list(range(1, 10)), list("abcdefghi"), "ordered", "factor"),
+        RVector("complex", [complex(1, i) for i in range(9)])))
+      and all(q(chr_(["a"] * 9), dbl([half_plus(m)]), type=3).data == ["a"]
+              and q(RVector("complex", [1j] * 9), dbl([half_plus(m)]), type=3).data == [1j] for m in (2, -2)))
+check("row 161: complex numbers part by part", refused(
+    RVector("complex", [complex(1, i) for i in range(10)]), dbl([half_plus(-8)]), type=2)
+      and q(RVector("complex", [complex(1, 2)] * 10), dbl([half_plus(-8)]), type=2).data == [1 + 2j])
+check("row 162: quartiles are never refused, one rule for all three", all(
     q(dbl(ramp(n)), dbl([.25, .75]), type=t, names=False).data == quantile_values(ramp(n), [.25, .75], t)
-    and spread(dbl(ramp(n)), type=t).data[0]
-    == quantile_values(ramp(n), [.75], t)[0] - quantile_values(ramp(n), [.25], t)[0]
-    for t in (1, 2, 3, 4, 5, 6, 7) for n in range(1, 41)))
-ten = dbl(ramp(10))
-check("point 1: a user's fuzz makes 2.999 whole", q(ten, dbl([.2999]), type=2, fuzz=.001, names=False).data == [3.5]
-      and q(ten, dbl([.2999]), type=2, fuzz=1e-5, names=False).data == [3.]
-      and q(ten, dbl([.2999]), type=4, fuzz=.001, names=False).data == [3.]
-      and q(ten, dbl([.2999]), type=7, fuzz=.1, names=False).data == [4.]
-      and refused(ten, dbl([.4499]), type=3, fuzz=.001, names=False))
-check("point 1: just above, types 1 to 3 and 7 answer, the others refuse",
-      [q(ten, dbl([.3001]), type=t, fuzz=.01, names=False).data for t in (1, 2)] == [[4.], [4.]]
-      and not refused(ten, dbl([1 / 3 + 1e-6]), type=7, fuzz=.01)
-      and all(refused(ten, dbl([p]), type=t, fuzz=.01) for t, p in
-              ((4, .3001), (5, .2501), (6, 3.001 / 11), (8, (2.667 / (31 / 3))), (9, 2.626 / 10.25))))
-check("point 1: a user's fuzz past the last observation", refused(ten, dbl([.9999]), type=6, fuzz=.01)
-      and not refused(ten, dbl([1.]), type=6, fuzz=.01) and not refused(ten, dbl([.9999]), type=4, fuzz=.01))
-check("point 1: between two whole numbers", refused(ten, dbl([.25]), type=1, fuzz=.3)
-      and q(ten, dbl([.25]), type=1, fuzz=.1, names=False).data == [3.])
-check("point 1: fuzz of 1/2 and more refused, FALSE is 0", refused(ten, fuzz=.5) and refused(ten, fuzz=True)
-      and refused(ten, fuzz=1e300) and q(ten, fuzz=False, names=False).data == q(ten, names=False).data
-      and error(ten, fuzz=dbl([.1, .1])) and error(ten, fuzz=dbl([NA])) and error(ten, fuzz=dbl([NAN])))
-good = True
-for n in range(1, 61):
-    for t in range(1, 10):
-        for p in [k * .05 for k in range(20)] + [k / 100 for k in range(101)]:
-            try:
-                quantile_values(ramp(n), [p], t)
-                q(dbl(ramp(n)), dbl([p]), type=t)
-            except NotSupported:
-                good &= t == 3 and n in (25, 50)  # row 158
-check("point 1: no refusal with the default fuzz but row 158's", good)
+    and math.isclose(spread(dbl(ramp(n)), type=t).data[0], quantile_values(ramp(n), [.75], t)[0]
+                     - quantile_values(ramp(n), [.25], t)[0], abs_tol=1e-9)
+    for t in range(1, 10) for n in range(1, 301)))
+check("row 162: the distance from a whole number", all(
+    t == round(t) or abs(t - round(t)) >= Fraction(1, 16)
+    for k in range(9) for n in range(1, 301) for p in (Fraction(1, 4), Fraction(1, 2), Fraction(3, 4))
+    for t in [A[k] + (n + B[k]) * p]))
+
+# "Repairs", point 2
+own_fuzz = 4 * 2. ** -52
+check("point 2: the type's own fuzz changes nothing", all(
+    q(ten, type=t, fuzz=0. if t == 7 else own_fuzz).data == q(ten, type=t).data for t in range(1, 10))
+      and q(ten, fuzz=False).data == q(ten, fuzz=0).data == q(ten).data)
+check("point 2: any other is refused", refused(dbl(ramp(1000)), dbl([.5]), type=2, fuzz=.002)
+      and refused(dbl(ramp(100)), dbl([.55]), fuzz=.02)
+      and all(refused(ten, type=t, fuzz=f) for t in range(1, 10) for f in (True, 1e-15, .5, 1e300, 5e-324))
+      and refused(ten, fuzz=own_fuzz) and refused(ten, type=1, fuzz=0.))
+check("point 2: no usable number is an error", all(error(ten, type=t, fuzz=f) for t in (1, 7) for f in (
+    dbl([.1, .1]), dbl([]), dbl([NA]), dbl([NAN]), dbl([INF]), dbl([-1e-300]), lgl([NA]), chr_(["0"]), NULL)))
+
+# "Repairs", points 3 and 5
+check("point 3: large numbers that cancel",
+      f"{q(dbl([-1e16] + [1e16] * 5), dbl([.1])).data[0]:.7f}" == "0.5551115")
+check("point 5: equal keys keep the order of the input",
+      q(chr_(["a", "a\x01", "a"]), dbl([.5]), type=1).data == ["a\x01"]
+      and q(chr_(["b", "a\x02", "a", "a\x01", "a\x02"]), dbl([0., .3, .5, .7, 1.]), type=1).data
+      == ["a\x02", "a", "a\x01", "a\x02", "b"])
+check("row 47a: a date and a time difference as probs", all(
+    q(dbl([1., 5., 2., 9., 4.]), p).data == [4.] and names(q(dbl([1., 5., 2., 9., 4.]), p)) == ["50%"]
+    for p in (classed("double", [.5], "Date"), classed("double", [.5], "difftime", units=chr_(["mins"])))))
 
 # Point 2
 check("point 2: logical values and whole numbers give doubles", all(
@@ -526,9 +736,11 @@ check("point 2: factors without an order", all(error(factor(c, ["a"], "factor"),
 z = RVector("complex", [2 + 1j, 1 + 5j, 1 - 5j, 1 + 0j])
 check("point 2: complex, ties by the imaginary part", q(z, dbl([0., .5, 1.]), type=1).data == [1 - 5j, 1 + 0j, 2 + 1j]
       and q(z, dbl([.5]), type=7).data == [1 + 2.5j])
-far = q(RVector("complex", [complex(1, -INF), complex(2, 3), complex(INF, INF)]), dbl([.25, .75, NA, NAN])).data
-check("point 2: complex, infinite parts by themselves", far[0] == complex(1.5, -INF) and far[1] == complex(INF, INF)
-      and far[2] is None and cmath.isnan(far[3]))
+far = RVector("complex", [complex(1, -INF), complex(2, 3), complex(3, 4), complex(INF, INF)])
+check("repairs, point 4: complex, an infinite part is refused where it is used",
+      all(refused(far, dbl([p]), type=t) for p in (0., .1, 1.) for t in range(1, 10))
+      and q(far, dbl([.5, NA]), type=7).data == [2.5 + 3.5j, NA] and q(far, dbl([.5]), type=1).data == [2 + 3j]
+      and refused(RVector("complex", [complex(1, 1), complex(INF, 2)]), dbl([.5])))
 
 # Point 3
 zone = chr_(["America/New_York"])
@@ -726,7 +938,7 @@ for function, formals in ((quantile, ["x", "probs", "na.rm", "names", "type", "d
             for second in formals[i + 1:]:
                 for b in ODD:
                     attempt(function, [("x", dbl([3., 1., 2.]))] * (first != "x") + [(first, a), (second, b)])
-for f in (1e-300, 1e-15, .3, 1.5, 1e15, 1e300, 1e308, 1.7e308):  # huge fuzz with every type and size
+for f in (0., 4 * 2. ** -52, .3, 1.7e308):
     for t in range(1, 10):
         for n in (0, 1, 2, 50):
             attempt(quantile, [("x", dbl(ramp(n))), ("probs", dbl([0., 1e-300, .3, 1.])),
@@ -735,13 +947,7 @@ for problem in broken[:3]:
     print(problem)
 check(f"no Python exception in {tried} odd calls", not broken)
 
-# Type 3 just below an even rank (row 158)
-sums = lambda n: [k + .5 ** k for k in range(1, n + 1)]
-check("row 158: refused, and only there", fails(NotSupported, lambda: quantile_values(sums(175), [.7], 3))
-      and refused(seq(1, 50), dbl([.29]), type=3)
-      and quantile_values(ramp(50), [.3], 3) == [15.] and quantile_values(sums(275), [.01090909090909091], 2) == [4.0625])
-
-# options(scipen =) and the names (row 157)
+# options(scipen =) and the names (row 169)
 
 def penalized(scipen, probs, **more):
     sess = Warnings()
@@ -754,11 +960,11 @@ def penalized(scipen, probs, **more):
 
 
 tiny = [k * 1e-9 for k in range(120)]
-check("row 157: above 0, names without an exponent stand", penalized(999, [0., .5, 1 / 3]) == penalized(0, [0., .5, 1 / 3])
+check("row 169: above 0, names without an exponent stand", penalized(999, [0., .5, 1 / 3]) == penalized(0, [0., .5, 1 / 3])
       == ["0%", "50%", "33.33333%"] and penalized(999, [k / 100 for k in range(101)]) == penalized(0, [k / 100 for k in range(101)]))
-check("row 157: above 0, names with an exponent are refused", any("e" in name for name in penalized(0, tiny)) and penalized(1, tiny) == "refused")
-check("row 157: below 0, refused", penalized(-1, [.5]) == "refused")
-check("row 157: without names scipen plays no part", penalized(-5, [.5], names=False) == "no names" and penalized(-5, [NA]) == [""])
+check("row 169: above 0, names with an exponent are refused", any("e" in name for name in penalized(0, tiny)) and penalized(1, tiny) == "refused")
+check("row 169: below 0, refused", penalized(-1, [.5]) == "refused")
+check("row 169: without names scipen plays no part", penalized(-5, [.5], names=False) == "no names" and penalized(-5, [NA]) == [""])
 
 others = results[in_cases:]
 print(f"CASES.md: {passed_cases} of {in_cases} checked cases pass (30 recorded; "
