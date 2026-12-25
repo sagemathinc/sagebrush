@@ -85,6 +85,8 @@ export type Pass = {
 const passKey = (ns: string) => `sync:${ns}:pass`;
 const passCursorKey = (ns: string) => `sync:${ns}:pass:cursor`;
 const genNextKey = (ns: string) => `sync:${ns}:genNext`;
+/** The highest generation any namespace had when sync was last reset here (sync-reset.ts): every one after is above it. */
+const GEN_TOP = "sync:genTop";
 export const cleanKey = (ns: string) => `sync:${ns}:clean`;
 /** The committed reissue journal draining now (its prefix in adoptJournal), if any. */
 export const journalKey = (ns: string) => `sync:${ns}:journal`;
@@ -177,7 +179,8 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
     }
     // (alloc_floor: the next dseq only rises; a device behind the server (a restored older copy) allocates from it)
     if (serverNext > localNext) meta.put(serverNext, `sync:${ns}:dseq`);
-    const gen = (((await req(meta.get(genNextKey(ns)))) as number | undefined) ?? (((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0)) + 1;
+    const last = ((await req(meta.get(genNextKey(ns)))) as number | undefined) ?? ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0;
+    const gen = Math.max(last, ((await req(meta.get(GEN_TOP))) as number | undefined) ?? 0) + 1;
     meta.put(gen, genNextKey(ns));
     const p: Pass = { phase: "log", gen, n0: flag.n, serverNext, pages: { log: 0, capture: 0, view: 0, retire: 0, clean: 0 } };
     meta.put(p, passKey(ns));
