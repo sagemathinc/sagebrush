@@ -242,7 +242,11 @@ try {
     ok(n1[0] === "one\n\n\n\ntwo\n\n" && JSON.stringify(n1) === JSON.stringify(n2) && n3 === "one\n\n\n\ntwo\n\nthree", "T16: selected, copied and left: the message is as it was, its empty paragraphs too", [n1, n2, n3]);
     const lists = [];
     for (const [first, then] of [["'1. one", "'two"], ["'- one", ""]]) { id = await start(); await keys(first, "enter", ...(then ? [then] : ["enter", "'words"]), "all", "right", "enter", "'three"); lists.push(await now(id)); }
-    ok(JSON.stringify(lists) === JSON.stringify(["1. one\n2. two\n3. three", "- one\nwords\n\nthree"]), "T16: Ctrl+A, then the arrow to its end: Enter goes on as the last paragraph does", lists);
+    ok(JSON.stringify(lists) === JSON.stringify(["1. one\n2. two\n3. three", "- one\n\nwords\n\nthree"]), "T16: Ctrl+A, then the arrow to its end: Enter goes on as the last paragraph does", lists);
+    // (a list left, then words: the blank line the box puts between them is nobody's step, and Undo goes on over it)
+    id = await start(); await keys("'- one", "enter", "enter", "'words", "left", "'x"); const apart = [await now(id)];
+    for (const k of ["z", "z", "z", "z", "z", "Z", "Z", "Z", "Z", "Z"]) { await keys(k); apart.push(await now(id)); }
+    ok(apart[0] === "- one\n\nwordxs" && apart[1] === "- one\n\nwords" && apart[3] === "- one\n- " && apart[5] === "" && apart[6] === "- one" && apart[9] === "- one\n\nwords" && apart[10] === apart[0], "T16: words after a list, a blank line put between them: Undo and Redo go over all of it", apart);
     id = await start(); await keys("'one", "enter", "'two", "all", "left", "'x"); const l1 = [await now(id), await drawn()];
     ok(l1[0] === "xone\n\ntwo" && l1[1] === 2, "T16: …or the arrow to its start: the first paragraph is written in", l1);
     id = await start(); await keys("'one", "enter", "'two"); for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "ф", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });

@@ -36,7 +36,7 @@ export interface Block { src: string; sep: string }
 /** A change of the text being written: at `at`, `del` went and `ins` came; the caret or selection before it. */
 /** `cuts`: the blocks before and after, and the caret after, where a key made or joined them (or all was one field): what
  *  the text alone doesn't tell. */
-type Step = { at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Block[]; now?: Block[]; c?: number } };
+type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Block[]; now?: Block[]; c?: number } };
 type Steps = { done: Step[]; undone: Step[] };
 
 const BLANK = /^[ \t]*$/;
@@ -380,7 +380,8 @@ export class BlockEditor {
     const by = this.place - at, mine = (l: Step[], redo: boolean) => {
       let i = l.length;
       for (let k = n; i > 0; i--) {
-        const p = l[i - 1], [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
+        // (the line breaks that came with it stay)
+        const q = l[i - 1], a = redo ? q.at : q.at + (q.lead ?? 0), p = l[i - 1] = q.lead && a === at ? { ...q, at, ins: q.ins.slice(q.lead), lead: 0, s: Math.max(q.s, at), e: Math.max(q.e, at) } : q, [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
         if (p.at < at || p.at + go.length > at + k) break;
         k += come.length - go.length;
         if (p.s < at || p.e > at + (redo ? k + go.length - come.length : k)) break;
@@ -543,7 +544,8 @@ export class BlockEditor {
       }
     }
     const from = this.place, was = ta.value, open = this.open;
-    this.beside(at, gone, words);
+    this.still = true;
+    try { this.beside(at, gone, words); } finally { this.still = false; }
     if (ta.value === was) { this.keepSteps(from, was.length); this.open = open && this.steps.done.length > 0; }
     else { this.steps = { done: [], undone: [] }; this.open = false; }
   }
@@ -799,10 +801,31 @@ export class BlockEditor {
     for (let m = i; m < j; m++) gap += (m > i ? bs[m].src : "") + (m === r ? "" : m + 1 === r ? e!.sep : bs[m].sep);
     gap += /^\s*/.exec(bs[j].src)![0];
     if (/\n[ \t]*\n/.test(gap) || (gap.includes("\n") && (kindOf(bs[j].src.trimStart()) !== "paragraph" || /code|math|heading/.test(kindOf(splitBlocks(bs[i].src).at(-1)!.src))))) return;
-    const at = i + 1 === r ? e! : bs[i];
+    const at = i + 1 === r ? e! : bs[i], was = at.sep.length;
     at.sep = apart(at.sep);
     this.offset = undefined;
+    if (at !== e) this.grown(joinBlocks(bs.slice(0, i + 1)).length + was, at.sep.slice(was));
   }
+  /** Line breaks (`t`) came into the text at `at` with what was typed: they are of that step, so Undo takes them out with
+   *  it; the other steps go on meaning the same words. (Not in a key's step, which has them in it, nor beside words of the
+   *  page's, see keepSteps.) */
+  private grown(at: number, t: string) {
+    if (!this.o.selectsAll || this.still || !t) return;
+    const n = t.length, go = (l: Step[], redo: boolean) => {
+      let k = at;
+      for (let i = l.length; i-- > 0; ) {
+        const p = l[i], here = redo ? p.del : p.ins, then = redo ? p.ins : p.del, d = k - p.at;
+        // (typed at the start of the block below them)
+        if (!d && !redo && i === l.length - 1 && !p.lead) { l[i] = { ...p, ins: t + p.ins, lead: n, cuts: undefined }; return; }
+        if (d <= 0) l[i] = { ...p, at: p.at + n, s: p.s + n, e: p.e + n, cuts: undefined };
+        else if (d < here.length) { l[i] = { ...p, [redo ? "del" : "ins"]: here.slice(0, d) + t + here.slice(d), cuts: undefined }; return; }
+        else { l[i] = { ...p, cuts: undefined }; k += then.length - here.length; }
+      }
+    };
+    go(this.steps.done, false);
+    go(this.steps.undone, true);
+  }
+  private still = false;
   private input() {
     const i = this.active;
     this.blocks[i].src = this.ta.value;
@@ -897,8 +920,8 @@ export class BlockEditor {
       return true;
     }
     const o = all ? this.place : 0, n = o + ta.value.length;
-    if (all && (this.whole || p.at < o || p.at + go.length > n || s < o || e > n + come.length - go.length)) {
-      this.arrange(this.put(p.at, go.length, come) ?? cut(now), s, e);
+    if (all && (this.whole || p.lead || p.at < o || p.at + go.length > n || s < o || e > n + come.length - go.length)) {
+      this.arrange(this.put(p.at, go.length, come, p.lead, redo) ?? cut(now), s, e, !!p.lead && !redo);
       this.o.onChange?.(this.value);
       return true;
     }
@@ -908,11 +931,19 @@ export class BlockEditor {
     return true;
   }
 
-  /** The blocks with a change made in one of them, the others as they are; null: it isn't in one alone. */
-  private put(at: number, n: number, come: string): Block[] | null {
+  /** The blocks with a change made in one of them, the others as they are; null: it isn't in one alone. `lead`: so many
+   *  line breaks that come (`redo`), or go, with it, between that one and the one above. */
+  private put(at: number, n: number, come: string, lead = 0, redo = false): Block[] | null {
     if (this.whole) return null;
     let from = 0;
     for (const [i, b] of this.blocks.entries()) {
+      if (lead && i && from === (redo ? at : at + lead) && (redo ? n : n - lead) <= b.src.length) {
+        // (what was written stays one block, as it was while it was written)
+        const all = copies(this.blocks), up = all[i - 1];
+        all[i].src = (redo ? come.slice(lead) : come) + b.src.slice(redo ? n : n - lead);
+        up.sep = redo ? up.sep + come.slice(0, lead) : up.sep.slice(0, -lead);
+        return all;
+      }
       const k = at - from;
       if (k >= 0 && k + n <= b.src.length) {
         const its = cut(b.src.slice(0, k) + come + b.src.slice(k + n));
@@ -952,15 +983,15 @@ export class BlockEditor {
     this.open = open;
   }
   /** These blocks, writing at `s` to `e` of their text: in the block with both, or in all of it as one. The field stays
-   *  where it is on the page, so its focus isn't lost. */
-  private arrange(bs: Block[], s: number, e: number) {
+   *  where it is on the page, so its focus isn't lost. `below`: of two that meet at `s`, the lower one. */
+  private arrange(bs: Block[], s: number, e: number, below = false) {
     if (this.whole) document.removeEventListener("selectionchange", this.moved);
     this.whole = undefined;
     this.kept = false;
     let i = 0, at = 0;
     for (; i < bs.length - 1; i++) {
       const b = bs[i], end = at + b.src.length, next = end + b.sep.length;
-      if (s <= end) break;
+      if (s <= end && !(below && s === next)) break;
       if (s < next) {
         // (between two blocks: an empty one there)
         bs = [...bs.slice(0, i), { src: b.src, sep: b.sep.slice(0, s - end) }, { src: "", sep: b.sep.slice(s - end) }, ...bs.slice(i + 1)];
@@ -1047,7 +1078,8 @@ export class BlockEditor {
   private blockKey(e: KeyboardEvent, act: () => void) {
     e.preventDefault();
     const all = this.o.selectsAll, from = this.value, at = this.place + this.ta.selectionStart, was = all ? copies(this.blocks) : [], own = joinBlocks(this.blocks);
-    act();
+    this.still = true;
+    try { act(); } finally { this.still = false; }
     const now = joinBlocks(this.blocks);
     if (all && now !== own) this.record({ ...change(own, now), s: at, e: at, cuts: { was, now: copies(this.blocks), c: this.place + this.ta.selectionStart } }, false);
     this.o.onBlockKey?.(e, from, this.value);

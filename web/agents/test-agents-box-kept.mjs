@@ -110,6 +110,13 @@ async function random(seed, steps) {
       F?.blur();
       if (kept && ed.value !== v) return bad("left");
       if (rnd(3)) ed.focus(rnd(2) ? "end" : "start");
+    } else if (k === 9 && F && ed.o.selectsAll) {
+      // (all of it selected; or something typed and taken back: a blank line that came below with it may stay)
+      const lines = (t) => t.split("\n").filter((l) => l.trim()).join("\n");
+      const some = rnd(2) && !(ed.empty && !ed.empty.own.src), one = ed.whole; // (its paragraphs again, after that)
+      log.push([some ? "all" : "undone"]);
+      if (some) ed.selectAll(); else { ed.open = false; document.execCommand("insertText", false, "zz"); ed.history(false); }
+      if (ed.field !== F || document.activeElement !== F || (some ? ed.value !== v : (!one && F.value !== was) || lines(ed.value) !== lines(v))) return bad("all or undone");
     } else {
       // (where paragraphs meet: a message comes there, or the paragraph that begins there goes)
       const all = `\n\n${v}\n\n`, starts = [];
@@ -222,7 +229,8 @@ const B = await browser();
 try {
   const P = await B.tab(), H = hands(P);
   await P.ev(`(document.body.innerHTML = '<div id="editor"></div>', window.__mb = URL.createObjectURL(new Blob([${J(code)}], { type: "text/javascript" })), true)`);
-  const start = (v, at) => P.ev(`import(__mb).then(({ BlockEditor, splitBlocks }) => { window.cuts = (t) => splitBlocks(t).length; const plain = (s) => { const d = document.createElement("div"); d.textContent = s; d.style.whiteSpace = "pre-wrap"; return d.innerHTML; }; window.told = []; window.ed = new BlockEditor(${J(v)}, { render: plain, highlight: plain, keepEmpty: true, onChange: (x) => told.push(x) }); document.querySelector("#editor").replaceChildren(ed.el); ed.focusAt(${at}); return true; })`);
+  let whole = true; // (as the page has it: Ctrl+A selects all of it, and Undo is the whole text's; a board's block has neither)
+  const start = (v, at) => P.ev(`import(__mb).then(({ BlockEditor, splitBlocks }) => { window.cuts = (t) => splitBlocks(t).length; const plain = (s) => { const d = document.createElement("div"); d.textContent = s; d.style.whiteSpace = "pre-wrap"; return d.innerHTML; }; window.told = []; window.ed = new BlockEditor(${J(v)}, { render: plain, highlight: plain, keepEmpty: true, selectsAll: ${whole}, onChange: (x) => told.push(x) }); document.querySelector("#editor").replaceChildren(ed.el); ed.focusAt(${at}); return true; })`);
   const put = (at, gone, words = "") => P.ev(`(ed.putBeside(${at}, ${gone}, ${J(words)}), true)`);
   const value = () => P.ev(`ed.value`), blur = () => P.ev(`(document.activeElement.blur(), ed.value)`);
   const select = (a, b, way = "forward") => P.ev(`(${FIELD}.setSelectionRange(${a}, ${b}, ${J(way)}), true)`);
@@ -249,7 +257,7 @@ try {
     ["code being written, blank lines in it", ["```\nx\n\ny\n```", 7, [0, 0, "x\n\n"], [0, 3]], "```\nx\n\nXy\n```"],
     ["a picture being written about", ["![a](b.png)", 3, [0, 0, "![a](b.png)\n\n"]], "![a](b.png)\n\n![aX](b.png)"],
   ];
-  for (const [what, args, want] of ALIKE) { const got = await once(...args); ok(got === `true ${want}`, what, { got, want: `true ${want}` }); }
+  for (whole of [false, true]) for (const [what, args, want] of ALIKE) { const got = await once(...args); ok(got === `true ${want}`, what, { got, want: `true ${want}` }); }
   // (blanks and line breaks typed)
   await start("mine", 4); await H.key("Enter"); await H.type("  "); await put(0, 0, "msg\n\n"); await H.type("X");
   ok((await value()) === "msg\n\nmine\n\n  X" && (await blur()) === "msg\n\nmine\n\n  X", "a new paragraph's own spaces are there once", await value());
@@ -302,6 +310,13 @@ try {
   ok(sel === "3,6,backward" && (await value()) === "one.\n\nmy X words", "a selection stays, and typing replaces that alone", { sel, v: await value() });
   await start("", 0); await put(0, 0, "go"); await P.ev(`(ed.focusAt(0), true)`); await select(0, 2); await put(2, 0, "\n\nhello"); await H.type("X");
   ok((await value()) === "X\n\nhello", "a message selected as the next one comes: typing replaces the one, not both", await value());
+  // (all of it selected, over two paragraphs, as one comes: that one isn't part of what's typed over; and Undo has both again)
+  await start("a b\n\nc d", 3); await H.key("a", 2, ["selectAll"]); await put(0, 0, "one.\n\n"); await H.type("X"); const over = await value();
+  await H.key("z", 2, ["undo"]);
+  ok(over === "one.\n\nX" && (await value()) === "one.\n\na b\n\nc d", "all of it selected as a message comes: typing replaces what was selected, and Undo brings it back", [over, await value()]);
+  // (words in a new paragraph taken back, what was below it gone meanwhile: the caret is in that one again)
+  await start("go\n\nmsg", 2); await H.key("Enter"); await put(2, 7); await H.type("X"); const x = await value(); await H.key("z", 2, ["undo"]); await H.type("Y");
+  ok(x === "go\n\nX" && (await value()) === "go\n\nY", "words in a new paragraph, undone: what's typed next is in that one", [x, await value()]);
   // (an input method at work, in the middle of a word)
   await start("ab", 1); await mark(P); await H.compose("に");
   await put(0, 0, "one.\n\n"); await H.compose("にほ");
@@ -335,8 +350,9 @@ try {
   //      wherever paragraphs meet. The text is always what the page and the person made of it, told by their places alone.
   await P.ev(`(window.__random = ${random}, true)`);
   let bad = null;
-  for (let r = 0; r < ROUNDS && !bad; r++) { await start(["", "", "go\n\nhello", "mine"][r % 4], 0); bad = await P.ev(`__random(${SEED + r}, 60)`); }
+  for (let r = 0; r < ROUNDS && !bad; r++) { whole = r % 8 > 3; await start(["", "", "go\n\nhello", "mine"][r % 4], 0); bad = await P.ev(`__random(${SEED + r}, 60)`); }
   ok(!bad, `${ROUNDS} times at random: all that's typed and all that came is there, each where it was put, and the selection as it was`, bad);
+  whole = true;
   // (…with a real mouse, a message coming between its button's going down and up)
   let off = null;
   for (let r = 0; r < Math.min(40, ROUNDS) && !off; r++) {
