@@ -120,7 +120,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   addEventListener("message", onMessage);
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
-  const unwatch = loc.onChange(() => { if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); });
+  const unwatch = loc.onChange(() => { if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); }, o.path);
   // (as a workspace .tex: files.ts mountTexFrame)
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };

@@ -8,9 +8,10 @@
 // - Nothing is thrown away by a refusal: writeIfUnchanged answers {conflict} with what's there now, or {missing}; any
 //   other refusal (the host's own folder, a permission, the host unreachable) is an Error whose message a person
 //   reads, and the person's text stays where it is.
-// - Changes: each folder listed, and that of each open file, is watched (fs.watch, this connection only; past
-//   WATCH_MAX the oldest let go, one with an open file last), watched again after the connection comes back, and fs.changed tells the panel to read again. While the host can't be
-//   reached and the location is shown, it's tried again now and then, so a host that comes back is shown again.
+// - Changes: each folder listed (the last WATCH_MAX of them) and the folder of each open file is watched (fs.watch, this
+//   connection only), again after the connection comes back, and fs.changed tells the panel to read again. An open file's
+//   folder that can't be watched (it's gone for now, or too many are) is looked at every now and then. While the host
+//   can't be reached and the location is shown, it's tried again now and then, so a host that comes back is shown again.
 // - The host's Trash: listed at "trash:" (outside the home folder's own paths, so it hides no folder), one entry per
 //   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
@@ -29,6 +30,8 @@ export type HostConn = {
 
 export const HOST_TRASH_DIR = "trash:";
 export const WATCH_MAX = 40;
+/** and with those of open files, this many (the host takes 50 of a connection) */
+export const WATCH_ALL = 48;
 export const RETRY_MIN_MS = 5_000, RETRY_MAX_MS = 60_000;
 /** what one read of a file may total (a text file's editor; bigger files aren't opened here) */
 export const READ_MAX = 64 << 20;
@@ -72,10 +75,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   let home: string | null = null;
   const listeners = new Set<() => void>();
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
-  // (folders watched on this connection, oldest first; watched again when the connection comes back)
-  const watched: string[] = [];
-  // (the folders of the files that are open, and how many are in each: watched as long, whether they were listed or not)
-  const open = new Map<string, number>();
+  // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
+  //  connection now, or just asked for)
+  const listed: string[] = [], open = new Map<string, Set<() => void>>(), watched = new Set<string>();
+  let opened = 0; // (which connection this is)
 
   // (while it can't be reached and something shows it: tried again now and then (5 s, doubling to a minute), so a host
   //  that comes back is shown again without the person having to do anything)
@@ -120,24 +123,55 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   // (the host's etag, the version read and versions() give too; a host before listings carried it: its size and time)
   const version = (e: { mtime: number; size: number; etag?: string }) => (typeof e.etag === "string" && e.etag ? e.etag : `m${e.mtime}:${e.size}`);
 
-  async function watch(dir: string) {
-    if (closed) return;
-    // (asked again on each listing: the host's watch is the same one if it's still there, and a fresh one if the folder
-    //  was removed and made again, which ends the old watch)
-    const i = watched.indexOf(dir);
-    if (i >= 0) watched.splice(i, 1);
-    watched.push(dir);
-    while (watched.length > WATCH_MAX) {
-      const old = watched.splice(Math.max(0, watched.findIndex((d) => d !== dir && !open.has(d))), 1)[0];
-      void conn.call("fs.unwatch", { path: await abs(old).catch(() => old) }).catch(() => {});
+  /** Which folders to watch: open files' first, then those listed last. */
+  const wanted = () => { const w = new Set([...open.keys()].slice(0, WATCH_ALL)); let n = 0; for (const d of [...listed].reverse()) if (n < WATCH_MAX && w.size < WATCH_ALL) { n++; w.add(d); } return w; };
+  /** Asked again on each listing and change too: the host's watch is the same one if it's still there, and a fresh one if
+   *  the folder was removed and made again, which ends the old watch. */
+  async function ask(dir: string) {
+    const mine = opened;
+    watched.add(dir);
+    try { await call("fs.watch", { path: await abs(dir) }); } catch (e) {
+      // (another connection meanwhile: asked for on that one)
+      if (mine !== opened) return;
+      watched.delete(dir);
+      // (one the host refuses is let go; no answer is no refusal)
+      const k = (e as HostFileError).reason === "offline" ? -1 : listed.indexOf(dir);
+      if (k >= 0) listed.splice(k, 1);
+      askLater();
     }
-    try { await call("fs.watch", { path: await abs(dir) }); } catch { const k = watched.indexOf(dir); if (k >= 0) watched.splice(k, 1); }
+  }
+  /** What isn't wanted any more is let go, and what is and isn't watched is asked for. */
+  function settle() {
+    if (closed || !conn.online()) return;
+    const w = wanted();
+    for (const d of [...watched]) if (!w.has(d)) { watched.delete(d); void abs(d).then((path) => conn.call("fs.unwatch", { path })).catch(() => {}); }
+    for (const d of w) if (!watched.has(d)) void ask(d);
+    askLater();
+  }
+  // (an open file whose folder isn't watched: asked for again, and the file looked at, after 5 s, doubling to a minute)
+  let later: ReturnType<typeof setTimeout> | null = null, wait = RETRY_MIN_MS;
+  const unwatched = () => [...open.keys()].filter((d) => !watched.has(d));
+  function askLater() {
+    if (later || closed) return;
+    if (!unwatched().length) { wait = RETRY_MIN_MS; return; }
+    later = setTimeout(async () => {
+      later = null;
+      if (closed || !conn.online()) return;
+      wait = Math.min(wait * 2, RETRY_MAX_MS);
+      const w = wanted();
+      await Promise.all(unwatched().map(async (d) => { if (w.has(d)) await ask(d); for (const f of [...(open.get(d) ?? [])]) { try { f(); } catch {} } }));
+      askLater();
+    }, wait);
   }
 
   const offNotify = conn.onNotify((method, params) => {
     if (method !== "fs.changed") return;
     const p = (params as { path?: unknown } | null)?.path;
-    if (typeof p === "string" && rel(p) !== null) tell();
+    const dir = typeof p === "string" ? rel(p) : null;
+    if (dir === null) return;
+    // (it may have been its removal, which ends the watch: asked for before anything there is looked at)
+    if (open.has(dir) && watched.has(dir)) void ask(dir);
+    tell();
   });
   let wasOnline = conn.online();
   const offState = conn.onState(() => {
@@ -147,11 +181,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (!now) tryAgain();
     else {
       backoff = RETRY_MIN_MS;
-      // (a new connection has none of the old one's watches)
+      // (a new connection has none of the old one's watches; told again once they're there, for what changed until then)
       home = null;
-      const again = [...new Set([...watched, ...open.keys()])];
-      watched.length = 0;
-      void (async () => { for (const d of again) await watch(d); })();
+      watched.clear();
+      const mine = ++opened;
+      void Promise.all([...wanted()].map(ask)).then(() => { if (!closed && mine === opened) tell(); askLater(); });
     }
     tell();
   });
@@ -186,15 +220,20 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       // (told once for each time it asked: the same function may follow several files)
       const f = () => cb(), p = path === undefined ? null : pathOf(path), dir = p === null ? null : p.replace(/\/[^/]*$/, "") || "/";
       listeners.add(f);
-      if (dir !== null) { open.set(dir, (open.get(dir) ?? 0) + 1); if (!watched.includes(dir)) void watch(dir); }
-      let on = true;
+      if (dir !== null) {
+        const its = open.get(dir) ?? new Set();
+        if (!its.size) { wait = RETRY_MIN_MS; if (later) clearTimeout(later); later = null; }
+        open.set(dir, its.add(f));
+        // (asked for even if it's watched: the folder may have been made anew since)
+        if (conn.online() && watched.has(dir)) void ask(dir);
+        settle();
+      }
       return () => {
-        if (!on) return;
-        on = false;
         listeners.delete(f);
-        if (dir === null) return;
-        const n = open.get(dir)! - 1;
-        if (n) open.set(dir, n); else open.delete(dir);
+        const its = dir === null ? undefined : open.get(dir);
+        if (!its?.delete(f) || its.size) return;
+        open.delete(dir!);
+        settle();
       };
     },
 
@@ -207,7 +246,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       const given = dir;
       dir = pathOf(given) ?? given;
       const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
-      void watch(dir);
+      const at = listed.indexOf(dir);
+      if (at >= 0) listed.splice(at, 1);
+      listed.push(dir);
+      if (listed.length > WATCH_MAX) listed.shift();
+      if (watched.has(dir)) void ask(dir);
+      settle();
       const out: LocationEntry[] = [];
       for (const e of Array.isArray(r?.entries) ? r.entries : []) {
         if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) continue;
@@ -319,7 +363,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       retry = null;
       // (its folders let go on the connection, which another location (this host's next) may share)
       if (conn.online() && home !== null) for (const d of watched) { const a = d === "/" ? home : (home === "/" ? d : home + d); void conn.call("fs.unwatch", { path: a }).catch(() => {}); }
-      watched.length = 0;
+      watched.clear(); open.clear();
+      if (later) clearTimeout(later);
+      later = null;
       offNotify(); offState(); listeners.clear();
     },
   };
