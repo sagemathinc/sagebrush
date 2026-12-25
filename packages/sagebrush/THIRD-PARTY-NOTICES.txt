@@ -249,7 +249,7 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 `lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
 `numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
 `numpy/_core/src/multiarray/ctors.c`),
-`lib/numpy/random.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
+`lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
