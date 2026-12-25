@@ -2264,7 +2264,7 @@ class _ModnTerm:
 
     def _pair(self, o):
         if not isinstance(o, _ModnTerm):
-            raise TypeError("unsupported operand in a polynomial")
+            raise TypeError("no operation of a polynomial with %r" % (o,))
         a, b = self._v, o._v
         if isinstance(a, (int, _F)) and isinstance(b, (int, _F)):
             return a, b

@@ -947,6 +947,7 @@ def _coefficients(B, x):
         import _sage_rpoly
         n = (x[-1] - x.start) // x.step + 1  # (len() of a range stops at 2^63)
         _sage_rpoly._admit(n, "Converting a range to a polynomial of degree %d" % (n - 1))
+    x = list(x)  # (read once: a caller's list may count its reads)
     plain = (int, _F, _sa().Rational) if B is QQ else (int,)
     return [c if type(c) in plain else _coefficient(B, c) for c in _numbers(x, B)]
 
