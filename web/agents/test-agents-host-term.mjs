@@ -312,6 +312,16 @@ try {
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
   await line("echo st=$KEPT.");
   ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
+  // (…also when the host refuses to join it just then: it's asked again, and neither ended nor begun anew)
+  {
+    const attach = H.terms.attach, close = H.terms.close, runs = () => H.terms.list({ key: "" }).filter((t) => t.kind === "folder").map((t) => t.run).join(), was = runs();
+    let no = 0, closed = 0;
+    H.terms.attach = function (v, id, ...r) { if (id !== "main" && no++ < 2) throw new TermError("too much waits here", "busy"); return attach.call(this, v, id, ...r); };
+    H.terms.close = function (v, id) { if (id !== "main") closed++; return close.call(this, v, id); };
+    await reload();
+    ok("HT-back-busy", await seen(`/trying again/.test(${said})`, 15000) && await has(/^st=present\./m, 15000) && no === 3 && !closed && !!was && runs() === was, "a folder's shell that can't be joined at once after a reload: it's joined a moment later, the same one", { no, closed, was, runs: runs(), said: await ev(said) });
+    H.terms.attach = attach; H.terms.close = close;
+  }
   await press(`${D}.querySelector('.ht-hide')`);
   // (someone at the terminal's button before the page has quite started: the message box doesn't take the focus from there)
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const t = setInterval(() => { const b = document.querySelector(".ht-open"); if (b && !b.hidden && b.checkVisibility()) { clearInterval(t); b.focus(); } }, 0); }` });

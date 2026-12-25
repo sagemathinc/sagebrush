@@ -258,6 +258,13 @@ class Session {
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
     if (r.closed) return; // (the link says so itself)
     if (r.timeout) { this.stuck(c); return; }
+    // (one that runs there, and couldn't be joined just now: it's not ended for that, nor another begun)
+    if (r.error && (this.run || this.back) && r.error.code !== -32601 && reasonOf(r) !== "gone") {
+      this.say(`${r.error.message}: trying again…`);
+      clearTimeout(this.retry);
+      this.retry = setTimeout(() => { if (!this.over && this.client === c) void this.join(c); }, AGAIN_MS[Math.min(this.tries++, AGAIN_MS.length - 1)]);
+      return;
+    }
     if (r.error && this.quiet && !this.run) { this.quiet(); return; }
     if (r.error) {
       if (r.error.code === -32601) this.end(`${this.record.name} runs an older version, without a terminal. On that computer run: sagebrush-host upgrade`, "Try again");
