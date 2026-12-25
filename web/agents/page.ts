@@ -73,7 +73,7 @@ import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
 import { copyText, fileLinks, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -372,7 +372,7 @@ async function newInBrowser() {
   if (delegateUi.showing() !== null) delegateUi.close();
   if (!(await mayLeaveThread())) return;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
-  if (!uiNext() || !shownUnused()) session.newThread();
+  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();

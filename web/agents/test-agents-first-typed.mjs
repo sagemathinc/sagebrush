@@ -151,6 +151,15 @@ try {
     const now = await shown(), d = await drafts();
     ok("FT-new-click", now !== was && (await box()) === "reviewtext" && d[now] === "reviewtext" && !d[was], "New chat clicked in an empty chat, then typed: the words are the new chat's", { was, now, b: await box(), d });
 
+    // (a first visit's own chat, unused, is the new one: not a second beside it. It isn't stored before it's used, so its id
+    //  is another at each load)
+    await seed([], { "sb-ui": "next" });
+    await reload({ path: "/agents/?ui=next&chat&speed=20", wait: 900 });
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("in the only one"); }, wait: 900 });
+    const only = await ev(`[...new Set([...document.querySelectorAll("#threads [data-thread]")].map((e) => e.dataset.thread))]`), kept = await drafts();
+    ok("FT-new-only", only.length === 1 && only[0] === (await shown()) && (await box()) === "in the only one" && kept[only[0]] === "in the only one", "…in a first visit's only chat: that is the new one, with the words", { only, at: await shown(), b: await box(), kept });
+    await seed(CHATS, { "sb-ui": "next" });
+
     await fresh();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("sent to a new one"); await key("Enter", 13, 8); } });
     const sent = `[...document.querySelectorAll("#log .user")].filter((e) => /sent to a new one/.test(e.textContent)).length`;

@@ -1,7 +1,7 @@
 // ci: web-runner-sync.1 order=64 runner=bun chrome
 // A chat nobody answers yet, on the new Agents page (page/no-agent.ts), in headless Chromium on the built page: no made-up
 // answer; the empty chat says in one line how to start, with a press for each way; a message sent stays in the box, and the
-// ways are shown; New agent and New chat show the first visit's own chat while it is unused; a note is kept, and the box says why it can't send; a chat the old page's stand-in answered is shown as
+// ways are shown; New agent and New chat show the first visit's own chat while it is the only one and unused; a note is kept, and the box says why it can't send; a chat the old page's stand-in answered is shown as
 // it was and gets no more of it; an open model chosen, the line is gone; an agent connected, its bar
 // covers nothing. The stand-in is there for tests on this device alone, and on the old page as before.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-no-agent.mjs

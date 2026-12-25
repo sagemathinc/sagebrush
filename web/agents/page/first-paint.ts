@@ -128,6 +128,8 @@ function place() {
 let fresh = "", landed = "";
 const known = new Set<string>(), began = Date.now();
 const isNew = (id: string) => (isNewHostChat(id) ? parseInt(id.split("-")[1], 36) >= began : !known.has(id) && !isHostChat(id));
+/** The chat shown is the new one asked for: it was there, and nobody has used it (page.ts newInBrowser). */
+export const takenAsNew = () => { known.delete(state.current); };
 function land() {
   if (!fresh || over || !isNew(state.current) || current().entries.length || draftOf !== state.current) return;
   const words = fresh;

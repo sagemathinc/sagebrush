@@ -90,6 +90,15 @@ try {
     await sleep(300);
   };
   /** A message sent through the composer (the editor focused, the text typed, Ctrl+Enter), and its turn waited out. */
+  /** Words in the box of a first visit's own chat: in use then, so that New chat makes a second. */
+  const use = async () => {
+    await until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, 5000);
+    await ev(`(document.querySelector("#editor .mb-block")?.click(), true)`);
+    await until(`!!document.querySelector("#editor textarea")`, 5000);
+    await ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    await send("Input.insertText", { text: "kept words" });
+    await sleep(200);
+  };
   const say = async (text, wait) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -543,6 +552,7 @@ try {
   //  screen); the place menu's "3D view"; a newer build said by the side panel's toggles; the chats read early
   {
     await fresh(1600, { query: "&ui=next&chat" });
+    await use();
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`document.querySelectorAll('#threads .trow').length >= 2`, 5000);
     await sleep(300);
@@ -605,6 +615,7 @@ try {
       await press("Enter");
     };
     const rows = () => ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.dataset.thread)`);
+    await use();
     for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await sleep(200); }
     const [a, b, c] = await rows();
     await keyed(b, "Rename");
