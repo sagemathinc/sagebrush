@@ -249,6 +249,12 @@ let state;
   for (let i = 0; i < 12; i++) { put(dir, `d${i % 3}/n${i}.txt`, `n${i}\n`); want[`d${i % 3}/n${i}.txt`] = `n${i}\n`; }
   const r = await saveIn(v4, dir, { state: s, step: { files: 1, index: 5 } }), c = await copyOf(v4);
   ok(!r.error && r.steps === 12 && c.head.index.length <= 5 && same(c.files, want), "a long list of index files is made short, and every file is still there", [r.error?.message, c.head.index.length]);
+  // (…in the versions before, too: each names the one it was made from, and is read by the list HEAD has now)
+  put(dir, "d0/n0.txt", "changed since\n"); want["d0/n0.txt"] = "changed since\n"; await saveIn(v4, dir, { state: s });
+  const now = await copyOf(v4), rs = await volumeStore(v4, "ro"), get = async (k) => (await rs.get(`repo/${k}`)).body, past = [], was = [];
+  for (let id = now.head.snapshot; id;) { const v = await now.repo.snapshot(id, get); past.push(v); id = v.parent; }
+  for (const v of past) was.push(await now.repo.read(v, "d0/n0.txt", get).then((b) => Buffer.from(b).toString(), (e) => e.kind));
+  ok(past.length === 13 && now.head.index.length < past.length && past.every((v, n) => !n || v.time_ms < past[n - 1].time_ms) && was[0] === "changed since\n" && was[1] === "n0\n" && was.slice(1).every((t, n, a) => t === "n0\n" || (t === "MissingBlob" && a[n + 1] !== "n0\n")), "every version before can still be read, back to the first", [past.length, now.head.index.length, was]);
   put(dir, "d0/more.txt", "more\n"); want["d0/more.txt"] = "more\n";
   const m = await saveIn(v4, dir, { state: s });
   ok(!m.error && same((await copyOf(v4)).files, want), "and saving goes on from it", m.error?.message);

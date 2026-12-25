@@ -5,8 +5,8 @@ list it and open its files while the host is off, and so it can be put back on t
 person turns it on. The host is the only writer: the copy follows the folder, never the other way round.
 
 The parts: `host/src/drive/` (the host), `web/cloud/hostdrive/` (the site's account side, the same code on the hosted
-site and on a self-hosted one), `web/cloud/store/` (the store, sb-store), and the page's part, which isn't there yet:
-until it is, nothing turns this on.
+site and on a self-hosted one), `web/cloud/store/` (the store, sb-store), and the page's
+part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,host-copy}.ts`.
 
 ## Who makes the volume, who holds its key
 
@@ -56,6 +56,24 @@ host doesn't put one back that's older than the browser or the host that saved i
   turn on again (a new volume, a new password).
 - **Agents on the host** run as the person's own user (files/place.ts says what that means): isolation from the host's
   state folder is the isolation profiles' work, not this one's.
+
+## In Files
+
+The host's line says "saved in Cloud" and when, in place of "connected"; the folder is chosen, measured, paused, turned
+off, put back and deleted from its menu. While the host can't be reached, the page asks the site whether there's a copy
+(one small request), and if so the line says "offline · read only copy" and when it was saved: the saved folder opens in
+its place below the home folder, its files open read only and can be downloaded. Nothing is written anywhere.
+
+- A file in the saved folder has "Earlier versions…" in its menu, whether the host is on or off: how it was at each save
+  that changed it, the newest first, to look at or download. Each version of the copy names the one before, and the
+  browser goes back from one to the next, a part at a time (`hostlink/host-copy.ts` `earlier`). Nothing on the host is
+  changed. A file that isn't in the folder any more isn't listed, so what it was can't be looked for this way yet.
+- A file read from the host itself is never replaced by the copy's, which may be older. What the person typed and
+  isn't saved is never compared with the copy: it waits for the host.
+- The host back, everything shown is the host's again, an open file included.
+- A file is fetched in the store's own objects, up to 16 MB each, even when the file is small; what was fetched is kept
+  in memory (48 MB at most) while the page is open.
+- When the copy was saved, as the host's line says it before the copy is opened, is the site's word.
 
 ## What is saved
 

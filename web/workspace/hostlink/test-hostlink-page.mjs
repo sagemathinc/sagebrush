@@ -689,14 +689,17 @@ try {
     ok(paired === 1 && (await P.ev(`h.open()`))?.open === 1, "F-1: paired again, a link open in this tab");
     const e0 = await P.ev(`h.epoch()`);
     // (what the Agents page keeps of the hosts' chats: chat-cache.ts, agents/page/host-agents.ts)
-    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|terms)/.test(k)) }))()`);
-    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1", 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1" || n === "sagebrush-host-copies-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|terms)/.test(k)) }))()`);
+    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); for (const n of ["sagebrush-host-chats-v1", "sagebrush-host-copies-v1"]) await new Promise((r) => { const q = indexedDB.open(n, 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
     const k0 = await kept();
     await P.ev(`h.forget()`);
     const k1 = await kept();
-    ok(k0.dbs.length === 1 && k0.keys.length === 7 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, their lists, pins, choices and new ones, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
+    ok(k0.dbs.length === 2 && k0.keys.length === 7 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, what opens their folders saved in Cloud, their lists, pins, choices and new ones, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
     const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
     ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
+    const C = (generation, more) => ({ volume: "v1", password: "p1", folder: "/w", home: "/", generation, ...more });
+    const seen2 = await P.ev(`h.copies(${JSON.stringify(C(3))}, ${JSON.stringify([C(2), C(5), C(9, { volume: "v2" }), C(9, { password: "p2" }), C(5, { at: 70 }), C(6, { at: 60 })])}, ${JSON.stringify([C(7), C(1, { volume: "v2", password: "p2" })])})`);
+    ok(seen2.out.map((a) => a && a.volume + a.password + a.generation + (a.at ? "@" + a.at : "")).join() === "v1p13,v1p15,v1p15,v1p15,v1p15@70,v1p16@70," && seen2.kept === 40, "F-1: a version seen of a host's saved copy is kept if it's newer, for that copy only, and never over another copy the host tells of meanwhile", seen2);
     const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
     ok(twice.ok && twice.records === 0 && twice.db === false && P.errors.length === 0, "F-2: with nothing paired, and called again: nothing thrown, nothing left", twice);
   }

@@ -70,6 +70,8 @@ function dialog(): HTMLDialogElement {
   return d;
 }
 
+/** Told of a host forgotten by the person, once it is. */
+export const onForgot = new Set<(h: HostRecord) => void>();
 /** Forget a host, and say how it went. False when a sign-out came while the site was asked for its relays: that host
  *  went with the rest, and nothing is dialed after. */
 export async function forget(h: HostRecord): Promise<boolean> {
@@ -79,6 +81,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   // (what this browser kept of its chats too, whichever UI this is and whichever showed them)
   if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); void keepOnlyHosts(new Set(hostRecords().map((x) => x.id))); }
   toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`, 4000);
+  if (!hostRecords().some((x) => x.id === h.id)) for (const f of onForgot) f(h);
   return true;
 }
 

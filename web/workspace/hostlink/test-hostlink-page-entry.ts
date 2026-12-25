@@ -9,6 +9,7 @@ import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
 import { chatCache } from "./chat-cache";
+import { accessStore, type CopyAccess } from "./copy-access";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
@@ -51,6 +52,21 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   async seen(id: string) {
     const real = indexedDB.deleteDatabase; indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
     try { return [await askOwner(async () => ({ state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
+  },
+  /** what opens a host's saved copy, after each of these in turn, and with both of the last at once */
+  async copies(first: CopyAccess, seen: CopyAccess[], both: [CopyAccess, CopyAccess]) {
+    const S = accessStore("test-copies"), out: (CopyAccess | null)[] = [];
+    await S.put("x", first);
+    for (const a of seen) { await S.saw("x", a); out.push(await S.get("x")); }
+    let kept = 0;
+    for (let i = 0; i < 40; i++) {
+      await S.put("x", first);
+      await Promise.all([S.saw("x", both[0]), new Promise((r) => setTimeout(r, i % 5)).then(() => S.put("x", both[1]))]);
+      if ((await S.get("x"))?.volume === both[1].volume) kept++;
+    }
+    await S.drop("x"); await S.saw("x", first); out.push(await S.get("x"));
+    indexedDB.deleteDatabase("test-copies");
+    return { out, kept };
   },
   /** hold the device key's database open here (another tab's use of it), and let it go */
   hold: () => new Promise((r) => { const o = indexedDB.open(DB); o.onsuccess = () => { (window as any).heldDb = o.result; r(true); }; }),

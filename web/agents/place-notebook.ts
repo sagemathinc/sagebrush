@@ -8,6 +8,7 @@
 // overwrite either way. On Close: saved, or what couldn't be written kept as a copy beside it, or (neither) it stays,
 // downloadable. Its outputs are another place's: drawn isolated (the component's hostOutputs), never in this page's DOM.
 import type { FileLocation } from "../workspace/locations";
+import { readOnlyWords } from "../workspace/copied";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
@@ -224,7 +225,7 @@ export function mountPlaceNotebook(o: {
     if (st.kind === "conflict") chrome.saved("Not saved");
     else if (st.kind === "saving") chrome.saved("Saving…");
     else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
-    else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+    else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : readOnlyWords(loc, o.path));
     if (comp && st.kind === "gone" && st.why === NOT_TEXT) { warned = true; chrome.warn(`${name}: ${st.why} now in ${loc.label}.`); }
     else if (warned && st.kind === "clean" && !doc.unshown()) { warned = false; chrome.unwarn(); }
     lock();
@@ -463,7 +464,7 @@ export function mountPlaceNotebook(o: {
     shownText = now();
     fileText = good = text;
     chrome.wire();
-    chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+    chrome.saved(loc.writable() ? `Saved in ${loc.label}` : readOnlyWords(loc, o.path));
     // (what the document said while there was no notebook to say it of; one that's being closed takes no typing)
     said();
     if (closing) comp.setReadOnly?.(true);

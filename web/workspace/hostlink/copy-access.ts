@@ -1,0 +1,106 @@
+// What opens the copies of this browser's hosts' folders saved in Cloud (host/docs/drive.md): each paired host gives its
+// folder's volume, password and place over its own encrypted connection (drive.access), and it's kept here so the copy
+// opens while that host is off. In IndexedDB, sealed with an AES-GCM key made here that page scripts can use but never
+// read (`extractable: false`, as the device key: device-key.ts says what that is worth). Gone with the host, and at a
+// sign-out (sign-out.ts deletes the database). Anything that fails here only means the copy doesn't open.
+import { deleteDb, HOST_COPIES_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
+
+export type CopyAccess = {
+  volume: string; password: string;
+  /** the saved folder, and the host's home folder: absolute paths there */
+  folder: string; home: string;
+  /** the newest version of the copy this browser has seen, or the host says it saved */
+  generation: number;
+  /** …and that version's own time, inside it (an older host doesn't say): a site can put any number on an older one */
+  at?: number;
+};
+type Row = { host: string; iv: Uint8Array; sealed: ArrayBuffer };
+export type AccessStore = {
+  get(host: string): Promise<CopyAccess | null>;
+  put(host: string, a: CopyAccess): Promise<void>;
+  /** a version of this copy was seen: kept if it's newer, and only while it's still this copy that's kept */
+  saw(host: string, a: CopyAccess): Promise<void>;
+  drop(host: string): Promise<void>;
+  /** only these hosts' are kept */
+  keepOnly(hosts: Set<string>): Promise<void>;
+};
+const ALG = "AES-GCM";
+const whole = (a: any): a is CopyAccess => !!a && [a.volume, a.password, a.folder, a.home].every((x) => typeof x === "string" && x) && Number.isSafeInteger(a.generation) && (a.at === undefined || Number.isSafeInteger(a.at));
+
+export function accessStore(name = HOST_COPIES_DB): AccessStore {
+  // (opened for each use and closed after it: a sign-out in another tab waits for nobody to delete it)
+  const run = async <T>(mode: IDBTransactionMode, f: (rows: IDBObjectStore, keys: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+    const db = await new Promise<IDBDatabase>((ok, no) => {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore("rows", { keyPath: "host" }); r.result.createObjectStore("keys"); };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+    try {
+      const t = db.transaction(["rows", "keys"], mode), q = f(t.objectStore("rows"), t.objectStore("keys"));
+      return await new Promise<T>((ok, no) => { t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error ?? q.error); });
+    } finally { db.close(); }
+  };
+  const theKey = () => run("readonly", (_r, k) => k.get("key") as IDBRequest<CryptoKey | undefined>);
+  const makeKey = async (): Promise<CryptoKey> => {
+    const had = await theKey();
+    if (had) return had;
+    const made = await crypto.subtle.generateKey({ name: ALG, length: 256 }, false, ["encrypt", "decrypt"]);
+    // (two tabs at once: the first one's stays)
+    await run("readwrite", (_r, k) => k.add(made, "key")).catch(() => {});
+    return (await theKey())!;
+  };
+  // (whose row it is goes into the seal: one host's is never read as another's)
+  const of = (host: string) => new TextEncoder().encode(host);
+  const read = async (host: string): Promise<{ a: CopyAccess; iv: Uint8Array; key: CryptoKey } | null> => {
+    try {
+      const row = await run("readonly", (r) => r.get(host) as IDBRequest<Row | undefined>), key = row && (await theKey());
+      if (!row || !key) return null;
+      const a = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: ALG, iv: row.iv as BufferSource, additionalData: of(host) }, key, row.sealed)));
+      return whole(a) ? { a, iv: row.iv, key } : null;
+    } catch { return null; }
+  };
+  const seal = async (host: string, a: CopyAccess, key: CryptoKey): Promise<Row> => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return { host, iv, sealed: await crypto.subtle.encrypt({ name: ALG, iv, additionalData: of(host) }, key, new TextEncoder().encode(JSON.stringify(a))) };
+  };
+  return {
+    get: async (host) => (await read(host))?.a ?? null,
+    async put(host, a) {
+      // (signed out meanwhile, in this tab or another: nothing is kept after it)
+      const epoch = linkEpoch();
+      const row = await seal(host, a, await makeKey());
+      if (linkEpoch() !== epoch) { if (paired()?.size === 0) await deleteDb(name); return; }
+      await run("readwrite", (r) => r.put(row));
+      const mine = () => { const now = paired(); return now ? this.keepOnly(now) : Promise.resolve(); };
+      if (linkEpoch() !== epoch) return void (await mine());
+      undoOnForget(() => void mine());
+    },
+    async saw(host, a) {
+      // (written only over the row that was read: another tab, or the host's own word, may come between)
+      for (let i = 0; i < 3; i++) {
+        const was = await read(host);
+        if (!was || was.a.volume !== a.volume || was.a.password !== a.password) return;
+        const at = Math.max(was.a.at ?? -Infinity, a.at ?? -Infinity), generation = Math.max(was.a.generation, a.generation);
+        if (generation === was.a.generation && at === (was.a.at ?? -Infinity)) return;
+        const row = await seal(host, { ...was.a, generation, ...(at === -Infinity ? {} : { at }) }, was.key);
+        let done = false;
+        await run("readwrite", (r) => {
+          const q = r.get(host) as IDBRequest<Row | undefined>;
+          q.onsuccess = () => { done = !q.result || q.result.iv.join() === was.iv.join(); if (q.result && done) r.put(row); };
+          return q;
+        });
+        if (done) return;
+      }
+    },
+    async drop(host) { await run("readwrite", (r) => r.delete(host)); },
+    async keepOnly(hosts) {
+      // (an empty list only if that's what is written: one that can't be read forgets nothing)
+      if (!hosts.size && !paired()) return;
+      if (!hosts.size) return void (await deleteDb(name));
+      try { for (const h of await run("readonly", (r) => r.getAllKeys())) if (!hosts.has(String(h))) await run("readwrite", (r) => r.delete(h)); } catch {}
+    },
+  };
+}
+/** The paired hosts; null: the list can't be read. */
+const paired = (): Set<string> | null => { try { return new Set((JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]") as { id: string }[]).map((x) => x.id)); } catch { return null; } };

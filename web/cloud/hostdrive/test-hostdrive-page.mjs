@@ -1,0 +1,423 @@
+// ci: web-sync.1 order=22 runner=bun chrome
+// A host's folder saved in Cloud, as the person has it (host/docs/drive.md), in headless Chrome: the built page on a
+// self-hosted site (web/cloud/portable) with a place for hosts' folders, and the assembled host paired over loopback.
+// Turned on from Files, its size said before anything is sent; saved, and the host's line says so; the host off: its
+// folders open from the copy, its files too, read only and said to be, also after a reload; back, and an open file is
+// the host's again. The site never has a word of the files. Signed out, nothing in the browser opens the copy.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/cloud/hostdrive/test-hostdrive-page.mjs
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort } from "../../test-port.mjs";
+import { startHost } from "../../../host/src/main.ts";
+import { check } from "../../../host/test/kit.mjs";
+import { startSyncServer } from "../portable/sync-server.ts";
+import { PortableDiskBucket } from "../portable/r2-disk.ts";
+import { PortableAssets } from "../portable/assets.ts";
+import { buildAssetManifest } from "../portable/asset-manifest.ts";
+import { insertAccount, issueSession, SESSION } from "../portable/auth/store.ts";
+
+const { ok, done } = check("hostdrive-page"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const DIST = new URL("../../dist/", import.meta.url).pathname, STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
+const root = mkdtempSync(join(tmpdir(), "sb-hostdrive-page-"));
+for (const d of ["data", "state", "home/proj/sub", "chrome"]) mkdirSync(join(root, d), { recursive: true });
+const home = join(root, "home"), key = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+const free = () => { const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), p = l.port; l.stop(true); return p; };
+const port = free(), origin = `http://127.0.0.1:${port}`;
+const site = await startSyncServer({
+  port, dataDir: join(root, "data"), stateDir: join(root, "state"), bucket: new PortableDiskBucket(join(root, "bucket")),
+  auth: { mode: "builtin", origin },
+  site: { origin, filesOrigin: "http://files.localhost:1", assets: new PortableAssets(DIST, await buildAssetManifest(DIST)), engines: new PortableDiskBucket(join(root, "engines")), filesPort: 0, dailyHourUtc: 24 },
+  vars: { SESSION_KEY: "page", SYNC_URL_KEY: "u", DEFAULT_LIMITS: JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20 }) },
+  drives: { accounts: "*", store_key: key(), admin_key: key() },
+});
+const account = insertAccount(site.d1.db, { email: "person@example.org", role: "user", actor: "host", v: null });
+const { credential_generation } = site.d1.db.query("SELECT credential_generation FROM selfhost_accounts WHERE account_id = ?").get(account);
+const token = issueSession(site.d1.db, { account_id: account, credential_generation }).token;
+
+const SECRET = "a line only the person has";
+writeFileSync(join(home, "proj", "notes.txt"), `${SECRET}\n`);
+writeFileSync(join(home, "proj", "other.txt"), "the other one, saved\n");
+writeFileSync(join(home, "proj", "sub", "deep.txt"), "deep down\n");
+process.env.STUB_LOG = join(root, "stub.log");
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(root, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, drive: { times: { quiet: 300, gap: 300, start: 300, retry: 500, retryMost: 1000 } } };
+let H = startHost({ ...hostOpts, port: 0 }), on = true;
+const id = H.transport.keys.id, hostPort = H.transport.loopbackPort, LOC = `machine:${id}`;
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${join(root, "chrome")}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+try {
+  const cdpPort = await devtoolsPort(join(root, "chrome"), undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets?.some((t) => t.type === "page"); i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0, exceptions = [], requests = [];
+  const waiting = new Map();
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const i = ++n; waiting.set(i, r); cdp.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const seen = async (expr, ms = 15_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+  await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: join(root, "state") });
+  await send("Network.setCookie", { name: SESSION, value: token, url: origin, secure: true, httpOnly: true, path: "/", sameSite: "Lax" });
+  const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); if (!(await seen(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20_000))) throw new Error("the page didn't load"); };
+  const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
+  const row = (name) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(LOC)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name)})`;
+  /** a place or folder opened, if it isn't: it may be open and its rows still on their way, and a press would close it */
+  const unfold = (sel) => ev(`(() => { const r = ${sel}; if (r.getAttribute("aria-expanded") !== "true") r.click(); return true; })()`);
+  const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
+  const line = () => ev(`(${place})?.textContent ?? ""`);
+  const press = (sel) => ev(`(${sel}.click(), true)`);
+  const menu = async (sel) => { await ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`); return ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.textContent)`); };
+  const pick = (label) => press(`[...document.querySelectorAll('.ft-menu button')].find((b) => b.textContent.startsWith(${JSON.stringify(label)}))`);
+  const dlg = `document.querySelector('dialog.sb-drive-dlg[open]')`, inDlg = (label) => `[...${dlg}.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)})`;
+  const art = `document.querySelector('#artifacts')?.textContent ?? ""`;
+  const vers = `[...${dlg}.querySelectorAll('.sb-versions:not([hidden]) .row')]`, pre = `${dlg}?.querySelector('.sb-versions:not([hidden]) pre')?.textContent`;
+  const versionsOf = async (name, n) => { items = await menu(row(name)); await pick("Earlier versions…"); return seen(`${vers}.length === ${n} && /(Nothing older|No other version) is kept\\./.test(${dlg}.querySelector('.sb-hosts-msg').textContent)`); };
+  const until = async (f, ms = 15_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await Promise.resolve().then(f).catch(() => false)) return true; return false; };
+  const start = () => { H = startHost({ ...hostOpts, port: hostPort }); on = true; };
+
+  // ---- signed in, paired
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  ok((await ev(`fetch("/api/share/me").then((r) => r.status)`)) === 200, "(signed in)");
+  await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
+  await seen(`!!document.querySelector('dialog[open] .sb-yes')`);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  ok(await seen(`!!${row("proj")}`), "(paired: the host's home folder in Files)", await line());
+  const drives = () => ev(`fetch("/api/drive/v1/hosts").then((r) => r.json()).then((x) => x.hosts.length)`);
+
+  // ---- turned on for a folder: its size first, nothing sent before it's pressed
+  let items = await menu(row("proj"));
+  ok(items.some((x) => x.startsWith("Save in Cloud…")), "a folder's menu offers to save it in Cloud", items);
+  // (the host elsewhere, where this address is nothing: its own requests to the site fail)
+  const real = globalThis.fetch, look = H.drive.look.bind(H.drive);
+  let lost = "all", looked = 0;
+  globalThis.fetch = (u, o) => (String(u).startsWith(origin) && (lost === "all" || (lost === "grant" && o?.headers?.authorization)) ? Promise.reject(new TypeError("refused")) : real(u, o));
+  H.drive.look = (o) => { looked++; return look(o); };
+  await pick("Save in Cloud…");
+  const cant = `(${dlg}?.textContent ?? "").includes("lab box can't reach this site at ${origin}, so it can't save there.")`;
+  ok(await seen(cant, 3000) && looked === 0 && !(await ev(`!!${inDlg("Save in Cloud")} || !!${dlg}.querySelector('select')`)), "a host that can't reach this site: that's said at once, nothing measured, nothing to press", await ev(`${dlg}?.textContent`));
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-unreached.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  ok((await drives()) === 0 && H.drive.status().state === "off", "…nothing on the site, nothing on the host");
+  lost = "grant";
+  await press(inDlg("Try again"));
+  await seen(`!!${inDlg("Save in Cloud")} && !${inDlg("Save in Cloud")}.disabled`);
+  await press(inDlg("Save in Cloud"));
+  ok(await seen(`/can't reach .* nothing is saved/.test(${dlg}?.querySelector('.sb-hosts-msg')?.textContent ?? "")`) && await seen(`fetch("/api/drive/v1/hosts").then((r) => r.json()).then((x) => x.hosts.length === 0)`) && H.drive.status().state === "off", "it goes away as Save is pressed: said, and nothing half on", await ev(`${dlg}?.textContent`));
+  lost = "";
+  await press(inDlg("Cancel"));
+  await menu(row("proj"));
+  await pick("Save in Cloud…");
+  ok(await seen(`/^3 files, \\d+ B\\. Sending it takes under a minute/.test(${dlg}?.querySelector('.sb-drive-size')?.textContent ?? "")`), "the dialog counts first: the files, their size and how long", await ev(`${dlg}?.textContent`));
+  ok((await ev(`${dlg}.querySelector('select').value`)) === "/proj" && (await drives()) === 0 && H.drive.status().on === false, "for the folder it was opened on; nothing is made or sent till it's pressed");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-choose.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  await press(inDlg("Save in Cloud"));
+  ok(await seen(`/~\\/proj: saved in Cloud just now/.test(${dlg}?.textContent ?? "")`, 20_000), "pressed: saved, and the dialog says so", await ev(`${dlg}?.textContent`));
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-saved.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  await press(inDlg("Close"));
+  ok(await seen(`/saved in Cloud just now/.test((${place})?.textContent ?? "")`), "the host's line in Files: saved in Cloud", await line());
+  const stored = () => { let s = ""; const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else s += p + "\n" + readFileSync(p, "latin1"); } }; walk(join(root, "data")); return s; };
+  const all = stored();
+  ok(all.length > 1000 && !all.includes(SECRET) && !all.includes("notes.txt") && !all.includes(H.drive.access().password), "nothing the site keeps has a line of a file, a file's name, or the key");
+
+  const objects = () => readdirSync(join(root, "data", "host-drives"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.parentPath.includes("/vols/")).length;
+  ok(objects() > 4, "(its objects are there)", objects());
+
+  // ---- a file open from the host, and the host off
+  await press(row("proj"));
+  await seen(`!!${row("notes.txt")}`);
+  await press(row("notes.txt"));
+  ok(await seen(`(${art}).includes(${JSON.stringify(SECRET)})`), "(a file open from the host)");
+  const isDb = () => ev(`indexedDB.databases().then((x) => x.map((d) => d.name))`);
+  const dbs = await isDb();
+  stop();
+  ok(await seen(`/offline · read only copy, just now/.test((${place})?.textContent ?? "")`), "the host off: its line says so, that this is the saved copy, and that it's read only", await line());
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-off.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  ok((await ev(art)).includes(SECRET), "the open file stays");
+
+  // ---- the page loaded again with the host off
+  requests = [];
+  await go(`${origin}/agents/?speed=20`);
+  // (its rows as they were on the last visit are there at once; from then on, whether they're ever gone)
+  await seen(`!!${row("other.txt")}`);
+  await ev(`(() => { window.gone = 0; const look = () => { if (!${row("other.txt")}) window.gone++; }; window.watch = new MutationObserver(look); window.watch.observe(document.querySelector("#side-files-body"), { childList: true, subtree: true }); look(); return true; })()`);
+  ok(await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`), "the page loaded again, the host still off: the copy is there", await line());
+  await unfold(place);
+  ok(await seen(`!!${row("proj")}`), "the way to the saved folder is listed");
+  await unfold(row("proj"));
+  ok(await seen(`!!${row("other.txt")} && !!${row("sub")}`), "the folder opens");
+  // (the copy's own listing in place of what was kept: once its parts were asked for, and nothing more is for a while)
+  const parts = () => requests.filter((u) => /key=repo%2F(snapshots|data)/.test(u)).length;
+  await until(async () => { const n = parts(); await sleep(600); return n > 1 && parts() === n; });
+  ok(requests.some((u) => u.includes("/api/drive/v1/object")) && !requests.some((u) => /sb-store/.test(u)), "read through the site by the person's session, never from the store itself");
+  ok(await ev(`(window.watch.disconnect(), window.gone === 0)`), "…and the rows never went while the copy was being read", await ev("window.gone"));
+  // (the site doesn't give the copy's parts for a moment, from the page's start, so none was read before: said, and asked
+  //  for again it's read, though the host is still off)
+  const cut = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.fetch0 = fetch; window.fetch = (u, o) => (String(u?.url ?? u).includes("key=repo%2F") ? Promise.reject(new TypeError("Failed to fetch")) : fetch0(u, o));` })).identifier;
+  await go(`${origin}/agents/?speed=20`);
+  await seen(`!!${row("proj")}`);
+  await unfold(row("proj"));
+  const note = `[...document.querySelectorAll("#side-files-body .ft-note")].some((x) => /Couldn't list it/.test(x.textContent))`;
+  ok(await seen(note), "(a folder in it that can't be read just now)");
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: cut });
+  await ev(`(window.fetch = fetch0, true)`);
+  await menu(row("proj"));
+  await pick("Refresh");
+  ok(await seen(`!!${row("sub")} && !${note}`), "…asked for again: from the saved copy");
+  await unfold(row("sub"));
+  ok(await seen(`!!${row("deep.txt")}`), "…and a folder in it");
+  await press(row("other.txt"));
+  ok(await seen(`(${art}).includes("the other one, saved") && /[Rr]ead only · saved copy, just now/.test(${art})`), "a file opens, said to be read only and from the saved copy", await ev(art));
+  ok(await ev(`![...document.querySelectorAll('#artifacts .mode-toggle')].some((b) => !b.hidden && b.offsetParent !== null && /Edit/.test(b.textContent))`), "no editing is offered");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-off-file.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  items = await menu(row("other.txt"));
+  ok(items.some((x) => x.startsWith("Download")), "a file's menu has Download", items);
+  ok(await ev(`[...document.querySelectorAll('.ft-menu button')].filter((b) => /^(Rename|Delete|Cut)/.test(b.textContent)).every((b) => b.disabled)`), "…and nothing that changes it");
+  await pick("Download");
+  const got = join(root, "state", "other.txt");
+  for (let i = 0; i < 100 && !(() => { try { return readFileSync(got, "utf8"); } catch { return ""; } })(); i++) await sleep(50);
+  ok((() => { try { return readFileSync(got, "utf8"); } catch { return null; } })() === "the other one, saved\n", "…which gives the file");
+  await menu(row("sub"));
+  await pick("Download");
+  const zip = join(root, "state", "sub.zip"), zipped = () => { try { return readFileSync(zip); } catch { return Buffer.alloc(0); } };
+  for (let i = 0; i < 200 && !zipped().length; i++) await sleep(50);
+  ok(zipped().includes("sub/deep.txt") && zipped().includes(readFileSync(join(home, "proj", "sub", "deep.txt"))), "…and a folder is downloaded as a .zip", zipped().length);
+
+  ok(await versionsOf("other.txt", 1), "its earlier versions are there with the host off, too", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Close"));
+
+  // ---- the host back, the file changed there meanwhile
+  writeFileSync(join(home, "proj", "other.txt"), "the other one, newer on the host\n");
+  const changed = Date.now();
+  start();
+  // (told of its saving over and over as the page connects: before it knows the host's home folder, too)
+  const telling = setInterval(() => H.transport.notify("drive.changed", H.drive.status()), 1);
+  ok(await seen(`(${art}).includes("newer on the host") && !/saved copy/.test(${art})`, 40_000), "the host back: the open file is the host's again, as it is there now", await ev(art));
+  ok(await seen(`!/offline/.test((${place})?.textContent ?? "") && [...document.querySelectorAll('#artifacts .mode-toggle')].some((b) => !b.hidden && b.offsetParent !== null && /Edit/.test(b.textContent))`), "…and can be edited", await line());
+  ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`) , "…its line says saved in Cloud again", await line());
+  clearInterval(telling);
+
+  // ---- a file as it was before
+  const newest = "the other one, once more\n", copyNow = async () => (await ev(`fetch("/api/drive/v1/object?key=HEAD&host=${id}").then((r) => r.json())`)).snapshot;
+  ok(await until(() => { const s = H.drive.status(); return s.state === "saved" && s.saved.time >= changed; }, 40_000), "(what changed on the host is saved)", H.drive.status());
+  const last = await copyNow();
+  writeFileSync(join(home, "proj", "other.txt"), newest);
+  ok(await until(async () => (await copyNow()) !== last, 40_000), "(a file changed again, and saved)");
+  ok(await versionsOf("other.txt", 3) && items.includes("Earlier versions…"), "a file's menu has its earlier versions: every one that was saved, till nothing older is kept", await ev(`${dlg}?.textContent`));
+  ok(await ev(`/the last one saved/.test(${vers}[0].textContent) && !/the last one saved/.test(${vers}[1].textContent)`), "the newest first, said to be the last one saved");
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-versions.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  const inRow = (i, label) => `[...${vers}[${i}].querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)})`;
+  const box = () => ev(`(() => { const d = ${dlg}, r = d.getBoundingClientRect(), b = [...d.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return { at: [r.top, r.left, r.width, r.height].join(), fits: d.scrollWidth <= d.clientWidth && b.every((x) => x.right <= r.right) }; })()`), listed = await box();
+  ok(listed.fits, "all of it fits in the dialog", listed);
+  await press(inRow(2, "Open"));
+  ok(await seen(`${pre} === "the other one, saved\\n"`), "the oldest opened: as it was then", await ev(pre));
+  ok((await box()).at === listed.at, "…in the same place: nothing moves", [listed, await box()]);
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-version.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  await press(inDlg("Back"));
+  await press(inRow(1, "Open"));
+  ok(await seen(`${pre} === "the other one, newer on the host\\n"`), "…and the one between", await ev(pre));
+  await press(inDlg("Back"));
+  await ev(`(${inRow(2, "Download")}.click(), ${inRow(2, "Download")}.click(), true)`);
+  const past = () => readdirSync(join(root, "state")).filter((f) => /^other \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.txt$/.test(f)).map((f) => readFileSync(join(root, "state", f), "utf8"));
+  ok(await until(() => past()[0] === "the other one, saved\n"), "downloaded as it was, with when in its name", past());
+  await sleep(500);
+  const others = () => readdirSync(join(root, "state")).filter((f) => /^other \d/.test(f)).length;
+  ok(others() === 1, "…once, though pressed twice", others());
+  ok(readFileSync(join(home, "proj", "other.txt"), "utf8") === newest, "the file on the host is as it is");
+  await press(inDlg("Close"));
+  // (the site stops answering on the way: what was found stays, and it goes on from there, none listed twice)
+  await ev(`(() => { const f = window.fetch0 = window.fetch; let n = 0; window.fetch = (u, o) => (/key=repo%2Fsnapshots/.test(String(u)) && ++n > 2 ? Promise.reject(new TypeError("Failed to fetch")) : f(u, o)); return true; })()`);
+  await menu(row("other.txt")); await pick("Earlier versions…");
+  ok(await seen(`/can't be read now/.test(${dlg}?.querySelector('.sb-hosts-msg')?.textContent ?? "") && !!${inDlg("Try again")}`), "the site doesn't answer any more: said, and Try again", await ev(`${dlg}?.textContent`));
+  const sofar = await ev(`${vers}.length`);
+  await ev(`(window.fetch = window.fetch0, true)`);
+  await press(inDlg("Try again"));
+  ok(await seen(`${vers}.length === 3 && /Nothing older is kept\\./.test(${dlg}.querySelector('.sb-hosts-msg').textContent) && !${inDlg("Try again")}`) && sofar < 3, "…which goes on from there", [sofar, await ev(`${dlg}?.textContent`)]);
+  await press(inDlg("Close"));
+  // (more of them than are looked for at a time)
+  for (let i = 0; i < 19; i++) { const was = await copyNow(); writeFileSync(join(home, "proj", "other.txt"), `${"x".repeat(i + 1)}\n`); await until(async () => (await copyNow()) !== was, 20_000); }
+  await menu(row("other.txt")); await pick("Earlier versions…");
+  ok(await seen(`!!${inDlg("Look further back")} && ${vers}.length === 20`), "twenty at first, and Look further back", await ev(`${vers}.length`));
+  await press(inDlg("Look further back"));
+  ok(await seen(`${vers}.length === 22 && /Nothing older is kept\\./.test(${dlg}.textContent) && !${inDlg("Look further back")}`), "…which finds the rest", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Close"));
+  // (what the site is asked for, held back from the `n`th on: let go one by one, or all. What reads the copy does one thing
+  //  at a time, so what's pressed waits for the one it's at)
+  const hold = (what, n) => ev(`(() => { const f = window.fetch0 = window.fetch, held = []; let k = 0; window.holds = held; window.next = () => { held.shift()?.(); return true; }; window.go = () => { window.fetch = f; k = -1e9; held.splice(0).forEach((r) => r()); return true; }; window.fetch = async (u, o) => { if (String(u).includes("key=repo%2F${what}") && ++k >= ${n}) await new Promise((r) => held.push(r)); return f(u, o); }; return true; })()`);
+  const listed1 = "x".repeat(19) + "\n", isHeld = () => seen("window.holds.length === 1");
+  await hold("snapshots", 4);
+  await menu(row("other.txt")); await pick("Earlier versions…");
+  await isHeld(); await seen(`${vers}.length > 1`);
+  await press(inRow(0, "Open")); await ev("next()");
+  ok(await seen(`${pre} === ${JSON.stringify(listed1)}`) && await isHeld(), "one opened while the others are still looked for", await ev(pre));
+  await press(inDlg("Back"));
+  ok(await ev(`${vers}.length < 20 && !${inDlg("Look further back")} && /Looking/.test(${dlg}.textContent)`), "…and back: still looking, and not to be asked for twice", await ev(`${dlg}?.textContent`));
+  await press(inRow(0, "Open")); await ev("next()");
+  await seen(`${pre} === ${JSON.stringify(listed1)}`);
+  await ev("go()"); await seen(`${dlg}.querySelectorAll('.sb-versions[hidden] .row').length === 20`); await sleep(300);
+  ok((await ev(pre)) === listed1, "the last one found: what's open stays open", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Back"));
+  ok(await ev(`${vers}.length === 20 && !!${inDlg("Look further back")}`), "…and all of them are in the list", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Close"));
+  await hold("snapshots", 3);
+  await menu(row("other.txt")); await pick("Earlier versions…");
+  await isHeld();
+  await press(inDlg("Close"));
+  requests = [];
+  await ev("go()"); await sleep(700);
+  ok(requests.filter((u) => /key=repo%2Fsnapshots/.test(u)).length <= 1, "closed while it looks: nothing more is asked for", requests);
+  await menu(row("other.txt")); await pick("Earlier versions…");
+  await seen(`!!${inDlg("Look further back")}`);
+  await hold("data", 1);
+  await press(inRow(9, "Download"));
+  if (await isHeld()) {
+    await press(inDlg("Close"));
+    await ev("go()"); await sleep(700);
+    ok(others() === 1, "closed before it was read: not downloaded any more", others());
+  } else ok(false, "(its bytes are asked for once it's pressed)");
+  writeFileSync(join(home, "proj", "other.txt"), newest);
+  ok(await versionsOf("notes.txt", 1), "a file that never changed: one, and that no other is kept", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Close"));
+  writeFileSync(join(home, "outside.txt"), "not in the saved folder\n");
+  ok(await seen(`!!${row("outside.txt")}`) && !(await menu(row("outside.txt"))).includes("Earlier versions…") && !(await menu(row("proj"))).includes("Earlier versions…"), "a file outside the saved folder, or a folder: not offered");
+
+  // ---- paused, and turned off
+  await menu(place);
+  await pick("Saved in Cloud…");
+  await press(inDlg("Pause"));
+  ok(await seen(`/saving in Cloud paused/.test(${dlg}?.textContent ?? "") && !!${inDlg("Go on")}`) && H.drive.status().state === "paused", "paused from the dialog");
+  await press(inDlg("Turn off"));
+  ok(await seen(`/off\\. The copy stays, read only/.test(${dlg}?.textContent ?? "")`) && H.drive.status().on === false && (await drives()) === 1, "turned off: the copy stays, and the dialog says so", await ev(`${dlg}?.textContent`));
+
+  // ---- turned on again, and something doesn't answer: the copy is never deleted for that
+  const had = objects(), turnOn = H.drive.turnOn.bind(H.drive), posts = () => requests.filter((u) => /\/hosts(\/|$)/.test(u)).length;
+  const isOn = () => ev(`fetch("/api/drive/v1/hosts").then((r) => r.json()).then((x) => x.hosts[0]?.on)`);
+  const again = async () => { await press(`[...${dlg}.querySelectorAll('button')].find((b) => /^(Turn on…|Another folder…)$/.test(b.textContent))`); await seen(`[...(${dlg}?.querySelectorAll('option') ?? [])].some((o) => o.value === "/proj")`); await ev(`(() => { const s = ${dlg}.querySelector('select'); s.value = "/proj"; s.onchange(); return true; })()`); await seen(`!!${inDlg("Save in Cloud")} && !${inDlg("Save in Cloud")}.disabled`); };
+  const msg = `(${dlg}?.querySelector('.sb-hosts-msg')?.textContent ?? "")`;
+  let asked = 0;
+  H.drive.turnOn = async () => { asked++; throw new Error("not now"); };
+  await again();
+  // (the page's question fails once, or the answer isn't one)
+  for (const [what, answer] of [["503", `new Response("{}", { status: 503 })`], ["another program's page", `new Response("<html>", { status: 200 })`], ["no answer", `null`]]) {
+    await ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { if (!o?.method && String(u).endsWith("/drive/v1/hosts")) { window.fetch = f; const r = ${answer}; if (!r) throw new TypeError("no answer"); return r; } return f(u, o); }; return true; })()`);
+    await press(inDlg("Save in Cloud"));
+    ok(await seen(`${msg}.includes("The site didn't answer") && !${inDlg("Save in Cloud")}.disabled`) && asked === 0 && (await drives()) === 1 && (await isOn()) === false && objects() === had, `what the site has isn't known (${what}): said, and nothing is asked of either`, await ev(msg));
+  }
+  await press(inDlg("Save in Cloud"));
+  ok(await until(async () => asked === 1 && (await ev(msg)) !== "" && (await isOn()) === false) && (await drives()) === 1 && objects() === had, "the host refuses: its access ends again, the copy is there", [asked, await ev(msg), await drives(), objects()]);
+  // (the host slower than most answers)
+  H.drive.turnOn = async (o) => { await sleep(17_000); return turnOn(o); };
+  await press(inDlg("Save in Cloud"));
+  ok(await seen(`/~\\/proj: saved in Cloud just now/.test(${dlg}?.textContent ?? "")`, 40_000) && (await drives()) === 1 && (await isOn()) === true && H.drive.status().state !== "stopped", "the host answers late: on, and nothing was ended meanwhile", [await ev(`${dlg}?.textContent`), await drives(), await isOn(), H.drive.status()]);
+  // (it did it, and the answer never came)
+  H.drive.turnOn = async (o) => { await turnOn(o); stop(); return new Promise(() => {}); };
+  await again();
+  await press(inDlg("Save in Cloud"));
+  ok(await until(async () => /didn't answer|isn't connected/.test(await ev(`${dlg}?.textContent ?? ""`)) || /read only/.test(await ev(`${dlg}?.textContent ?? ""`))) && (await drives()) === 1 && (await isOn()) === true && objects() >= had, "the connection goes as the host does it: its access and the copy stay", [await ev(`${dlg}?.textContent`), await isOn()]);
+  await ev(`(${dlg}?.close(), true)`);
+  start();
+  ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000) && H.drive.status().state !== "stopped", "…and the host goes on saving once it's back", [await line(), H.drive.status()]);
+  await menu(place); await pick("Saved in Cloud…");
+  // (off, while the site doesn't say: the host is off all the same, and it's said)
+  await ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { if (!o?.method && String(u).endsWith("/drive/v1/hosts")) { window.fetch = f; return new Response("{}", { status: 503 }); } return f(u, o); }; return true; })()`);
+  await press(inDlg("Turn off"));
+  ok(await seen(`${msg}.includes("The site didn't answer") && !!${inDlg("Turn off")}`) && H.drive.status().on === false, "turned off while the site doesn't answer: the host stops, and it's said", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Turn off"));
+  ok(await until(async () => (await isOn()) === false) && (await seen(`/off\\. The copy stays, read only/.test(${dlg}?.textContent ?? "")`)), "…and once more: the site too");
+
+  // ---- the copy put back, beside the folder
+  await press(inDlg("Restore…"));
+  ok(await seen(`${dlg}?.querySelector('input')?.value === "~/proj restored" && !${inDlg("Restore")}.disabled`), "Restore: beside the folder itself, on this host, unless the person says otherwise", await ev(`${dlg}?.innerHTML`));
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-restore.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  lost = "all";
+  await press(inDlg("Restore"));
+  ok(await seen(`(${dlg}?.textContent ?? "").includes("lab box can't reach this site at ${origin}, so it can't restore from there.")`) && !H.drive.status().restore, "Restore on a host that can't reach this site: said, and nothing begun", await ev(`${dlg}?.textContent`));
+  lost = "";
+  await press(inDlg("Restore"));
+  ok(await seen(`/Restored to ~\\/proj restored: 3 files\\./.test(${dlg}?.textContent ?? "")`), "restored, and the dialog says so", await ev(`${dlg}?.textContent`));
+  ok(readFileSync(join(home, "proj restored", "notes.txt"), "utf8") === `${SECRET}\n` && readFileSync(join(home, "proj restored", "sub", "deep.txt"), "utf8") === "deep down\n" && readFileSync(join(home, "proj", "other.txt"), "utf8") === newest, "the files are there, and the folder itself is as it was");
+  // (the folder's own copy not whole there: nothing of it is saved till it is, or till the person says to leave the rest out)
+  const saveNow = H.drive.saveNow.bind(H.drive), was = H.drive.status(), saves = [];
+  H.drive.saveNow = (emptied) => { saves.push(emptied); return H.drive.status(); };
+  const held = setInterval(() => H.transport.notify("drive.changed", { ...was, on: true, state: "stopped", why: "restore", restore: { folder: join(home, "proj"), state: "done", done: { files: 2, bytes: 20, had: 0, kept: 1, missing: 1, names: ["sub/deep.txt"] } } }), 100);
+  const asIs = "Save it as it is", rest = "Leave the rest out of the copy";
+  ok(await seen(`/not saved in Cloud: the rest of its copy isn't back in the folder yet/.test(${dlg}?.textContent ?? "") && /1 file not restored, the first: sub\\/deep\\.txt\\. 1 of them can't be written there\\.$/.test(${dlg}.querySelector('.sb-drive-back').textContent) && !!${inDlg(asIs)} && !${inDlg("Save now")}`), "its own folder, not whole again: that's said, and what to do", await ev(`${dlg}?.textContent`));
+  await press(inDlg(asIs));
+  ok(await ev(`!!${inDlg(rest)}`) && saves.length === 0, "…saving it as it is asks again first");
+  await press(inDlg(rest));
+  ok(await until(() => saves.length === 1) && saves[0] === true, "…and then says so to the host", saves);
+  await seen(`!!${inDlg(asIs)}`);
+  await press(inDlg("Restore…"));
+  ok(await seen(`${dlg}?.querySelector('input')?.value === "~/proj"`), "…and Restore goes on in that folder", await ev(`${dlg}?.querySelector('input')?.value`));
+  clearInterval(held);
+  H.drive.saveNow = saveNow;
+  await press(inDlg("Cancel"));
+  stop();
+  ok(await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`), "…and still opens while the host is off", await line());
+  await press(inDlg("Delete the copy"));
+  ok((await drives()) === 1 && (await ev(`!!${inDlg("Delete it for good")}`)), "Delete the copy asks again before it does");
+  await press(`${dlg}.querySelector('.row button:last-child')`);
+
+  // (the list of hosts can't be read: that isn't a list with none)
+  await ev(`(() => { const k = "sb-hosts-v1", v = localStorage.getItem(k); localStorage.setItem(k, "{"); window.dispatchEvent(new Event("sb-hosts-changed")); return new Promise((r) => setTimeout(() => { localStorage.setItem(k, v); window.dispatchEvent(new Event("sb-hosts-changed")); r(true); }, 700)); })()`);
+  // (what's in it: an empty one is made by whoever looks)
+  const rows = await ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-copies-v1"); r.onerror = () => done(-1); r.onsuccess = () => { const db = r.result, end = (n) => { db.close(); done(n); }; if (!db.objectStoreNames.contains("rows")) return end(0); const q = db.transaction("rows").objectStore("rows").count(); q.onsuccess = () => end(q.result); q.onerror = () => end(-1); }; })`);
+  ok(rows === 1, "the list of hosts unreadable for a moment: what opens their copies stays", rows);
+
+  // ---- signed out: nothing here opens the copy
+  ok(dbs.includes("sagebrush-host-copies-v1") , "(what opens the copy is kept in this browser)", dbs);
+  exceptions = exceptions.filter((x) => !/ResizeObserver/.test(x));
+  ok(exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  await go(`${origin}/agents/?speed=20`);
+  await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`);
+  // (the dialog of a file's versions, when the hosts are forgotten here: gone, with what it shows)
+  await unfold(place);
+  await seen(`!!${row("proj")}`);
+  await unfold(row("proj"));
+  await seen(`!!${row("notes.txt")}`);
+  await versionsOf("notes.txt", 1);
+  await ev(`(window.dispatchEvent(new Event("sb-hosts-forgotten")), true)`);
+  ok(await seen(`!document.querySelector('dialog.sb-drive-dlg')`), "a file's versions open as the hosts are forgotten: closed");
+  await press(`document.querySelector('.sbacct-btn')`);
+  const out = `[...document.querySelectorAll('.sbacct-menu *')].find((b) => b.children.length === 0 && b.textContent.trim() === "Sign out")`;
+  await seen(`!!${out}`);
+  await press(out);
+  await sleep(1500);
+  ok(await seen(`indexedDB.databases().then((x) => !x.some((d) => d.name === "sagebrush-host-copies-v1"))`), "signed out: what opened the copy is gone from this browser", await isDb());
+
+  // ---- paired again, and the host forgotten: its copy asked about
+  await send("Network.setCookie", { name: SESSION, value: issueSession(site.d1.db, { account_id: account, credential_generation }).token, url: origin, secure: true, httpOnly: true, path: "/", sameSite: "Lax" });
+  start();
+  await go(`${origin}/agents/?speed=20`);
+  await go(`${origin}/agents/?speed=20&again=1#${H.transport.pairing().query}`);
+  await seen(`!!document.querySelector('dialog[open] .sb-yes')`);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  ok(await seen(`!!${row("proj")}`) && await seen(`indexedDB.databases().then((x) => x.some((d) => d.name === "sagebrush-host-copies-v1"))`), "paired again: the host gives this browser what opens the copy again", await line());
+  await press(`document.getElementById("sb-hosts-btn")`);
+  await seen(`!!document.querySelector('.sb-hosts-list .sb-forget')`);
+  await press(`document.querySelector('.sb-hosts-list .sb-forget')`);
+  ok(await seen(`/Delete its saved copy too\?/.test(${dlg}?.textContent ?? "")`), "the host forgotten: whether to delete its saved copy too is asked");
+  ok(await seen(`indexedDB.databases().then((x) => !x.some((d) => d.name === "sagebrush-host-copies-v1"))`) && (await drives()) === 1, "…nothing here opens it any more, and it isn't deleted unasked", await isDb());
+  await press(inDlg("Delete it"));
+  ok(await seen(`!${dlg}`) && (await drives()) === 0 && objects() === 0, "Delete it: gone from the site, its objects too");
+} catch (e) {
+  ok(false, "the suite ran to its end", String(e?.stack ?? e).slice(0, 600));
+} finally {
+  stop();
+  chrome.kill("SIGKILL");
+  await site.drives?.stop();
+  site.server.stop(true); site.filesServer?.stop(true); site.runtime.closeAll();
+  await sleep(200);
+  if (process.env.KEEP !== "1") rmSync(root, { recursive: true, force: true }); else console.log(root);
+}
+done();
+function stop() { if (on) { on = false; H.stop(); } }

@@ -1,0 +1,125 @@
+// ci: web-runner order=614 runner=bun
+// A host's saved copy as this browser reads it through its site (host-copy.ts), against a stand-in site and reader: what
+// counts as no copy, one older than a copy already seen refused, asked again with what was seen, the paths of a saved
+// folder below the home folder, and nothing but the head fetched before a folder or a file is wanted.
+//   bun web/workspace/hostlink/test-host-copy.mjs
+import { check } from "../../../host/test/kit.mjs";
+import { pastName, textOf } from "../copied.ts";
+import { hostCopy } from "./host-copy.ts";
+
+const { ok, done } = check("host-copy");
+const HEX = (c) => c.repeat(64), HOST = "h".repeat(26);
+const access = { row: { volume: "vol", password: "pw", folder: "/home/me/proj", home: "/home/me", generation: 3 }, puts: 0, async get() { return access.row && { ...access.row }; }, async put(_h, a) { access.puts++; access.row = { ...a }; }, async saw(_h, a) { const r = access.row; if (r && r.volume === a.volume && r.password === a.password) access.row = { ...r, generation: Math.max(r.generation, a.generation), at: Math.max(r.at ?? 0, a.at ?? 0) }; }, async drop() { access.row = null; }, async keepOnly() {} };
+let head = { snapshot: HEX("a"), generation: 3, time: 1000, index: [HEX("b")] }, status = 200, asked = [], loads = 0, opened = [], raw = null, inside = 1000, between = null;
+const ask = async (u, init) => {
+  between?.();
+  asked.push([new URL(u, "http://x").searchParams.get("key"), init?.headers?.["if-none-match"] ?? null, init?.credentials]);
+  if (status !== 200) return new Response("no", { status });
+  const etag = `"${raw ?? JSON.stringify(head).length + head.generation}"`;
+  if (init?.headers?.["if-none-match"] === etag) return new Response(null, { status: 304 });
+  return new Response(raw ?? JSON.stringify(head), { headers: { etag } });
+};
+const FILES = { "": [{ name: "a.txt", type: "file", size: 2, mtime_ms: 7 }, { name: "sub", type: "dir", size: 0, mtime_ms: 8 }], sub: [{ name: "b.txt", type: "file", size: 3, mtime_ms: 9 }] };
+const load = async () => (loads++, { openCopy: async () => ({
+  async at(v) { opened.push(v.snapshot[0]); return inside; },
+  async list(p) { if (!FILES[p]) throw Object.assign(new Error("not there"), { kind: "MissingBlob" }); return FILES[p]; },
+  async read(p) { return new TextEncoder().encode(p); },
+}) });
+const C = hostCopy(HOST, access, load, ask), text = (r) => r && new TextDecoder().decode(r.bytes);
+
+ok(JSON.stringify(await C.look()) === JSON.stringify({ time: 1_000_000 }) && asked.length === 1 && asked[0][0] === "HEAD" && asked[0][2] === "same-origin" && loads === 0, "whether there's a copy: one small request, by the person's session, nothing loaded", asked);
+ok((await C.look())?.time === 1_000_000 && asked[1][1], "asked again: with what was seen, answered 304", asked);
+ok((await C.list("/home/me")).map((e) => e.name + e.dir).join() === "projtrue" && (await C.list("/home"))[0].name === "me" && loads === 0, "above the saved folder: only the way to it, nothing loaded");
+ok((await C.list("/home/me/other")) === null && (await C.list("/home/me/proj2")) === null && (await C.read("/home/me/projx")) === null && (await C.read("/etc/passwd")) === null, "outside it: not in the copy");
+ok((await C.list("/home/me/proj")).map((e) => e.name).join() === "a.txt,sub" && loads === 1 && opened.join() === "a", "the folder's entries, the copy opened once", opened);
+ok(text(await C.read("/home/me/proj/sub/b.txt")) === "sub/b.txt" && (await C.version("/home/me/proj/sub/b.txt")) === (await C.list("/home/me/proj/sub"))[0].version, "a file, its version the same read and listed");
+ok((await C.read("/home/me/proj/sub")) === null && (await C.read("/home/me/proj/nope/x")) === null && (await C.list("/home/me/proj/nope")) === null, "a folder isn't a file; what isn't there isn't there");
+FILES[""].push({ name: "l", type: "symlink", size: 0, mtime_ms: 7 });
+ok((await C.list("/home/me/proj")).map((e) => `${e.name}:${!!e.link}`).join() === "a.txt:false,sub:false,l:true", "a link in it is said to be one");
+FILES[""].pop();
+head = { ...head, snapshot: HEX("c"), generation: 5, time: 2000 };
+ok((await C.look()).time === 2_000_000 && access.row.generation === 5, "a newer one: shown, and remembered as seen", access.row);
+await C.list("/home/me/proj");
+ok(opened.join() === "a,c", "…and what's read is that one", opened);
+head = { ...head, snapshot: HEX("a"), generation: 4 };
+ok((await C.look()) === null && (await C.list("/home/me/proj")) === null, "one older than a copy already seen: none, never shown as the latest");
+head = { ...head, generation: 6 };
+ok((await C.look()) !== null, "(a newer one again)");
+for (const s of [401, 403, 404]) { status = s; ok((await C.look()) === null && (await C.list("/home/me/proj")) === null, `the site says ${s}: no copy`); status = 200; await C.look(); }
+status = 503;
+ok(await C.look().then(() => false, () => true) && (await C.list("/home/me/proj")) !== null, "the site can't say (503): thrown, and what's open stays");
+status = 200;
+for (const [what, r] of [["not JSON", "<html>"], ["a snapshot that isn't one", JSON.stringify({ ...head, snapshot: "../x" })], ["an index that isn't one", JSON.stringify({ ...head, index: ["../../HEAD"] })]]) { raw = r; ok((await C.look()) === null, `a head that isn't one (${what}): none`); }
+raw = null;
+
+// ---- the number is the site's word, the time inside a version isn't
+access.row = { ...access.row, at: 5000 }; inside = 5000; head = { ...head, snapshot: HEX("d"), generation: 10 };
+await C.look();
+ok((await C.list("/home/me/proj")).length === 2 && access.row.at === 5000, "the version the host saved last: open", access.row);
+inside = 4000; head = { ...head, snapshot: HEX("a"), generation: 11 };
+await C.look();
+const old = await C.list("/home/me/proj").catch((e) => e);
+ok(old instanceof Error && /older/.test(old.message) && (await C.read("/home/me/proj/a.txt").catch((e) => e)) instanceof Error && access.row.at === 5000, "an older one under a newer number: said, and nothing of it shown", old);
+inside = 6000; head = { ...head, snapshot: HEX("e"), generation: 12 };
+await C.look();
+ok((await C.list("/home/me/proj")).length === 2 && access.row.at === 6000, "a newer one: open, and its time remembered", access.row);
+// (the host tells of another copy, in another folder, while the site is asked of the one before)
+head = { ...head, generation: 13 };
+between = () => { between = null; access.row = { volume: "vol2", password: "pw2", folder: "/home/me/other", home: "/home/me", generation: 1 }; };
+await C.look();
+ok(access.row.volume === "vol2" && access.row.password === "pw2" && access.row.generation === 1, "what the host said meanwhile stays", access.row);
+
+// ---- a file as it was before
+{
+  // (the folder's versions, the newest first: v1 has no a.txt, v3 is v4's a.txt still, and v2's went back to the older one)
+  const at = (m, size, type = "file") => [{ name: "a.txt", type, size, mtime_ms: m }], V = {
+    [HEX("6")]: { time_ms: 600, parent: HEX("5"), files: at(50, 5) }, [HEX("5")]: { time_ms: 500, parent: HEX("4"), files: at(50, 5) },
+    [HEX("4")]: { time_ms: 400, parent: HEX("3"), files: [] }, [HEX("3")]: { time_ms: 300, parent: HEX("2"), files: at(50, 5) },
+    [HEX("2")]: { time_ms: 200, parent: HEX("1"), files: at(20, 2) }, [HEX("1")]: { time_ms: 100, files: at(20, 3) } };
+  let fail = null, seen = [];
+  const missing = () => Object.assign(new Error("MissingBlob: cloud volume"), { kind: "MissingBlob" });
+  const reader = { async at() { return 9000; }, async past(of) { seen.push(of[0]); if (fail?.(of)) throw fail(of); return V[of]; },
+    async list(p, of) { return p === "" ? V[of ?? HEX("6")].files : FILES[p]; }, async read(p, of) { if (fail?.(of)) throw fail(of); return new TextEncoder().encode(`${p} in ${of?.[0]}`); } };
+  access.row = { volume: "vol3", password: "pw", folder: "/home/me/proj", home: "/home/me", generation: 1 };
+  head = { ...head, snapshot: HEX("6"), generation: 20 };
+  const P = hostCopy(HOST, access, async () => ({ openCopy: async () => reader }), ask), f = "/home/me/proj/a.txt";
+  let told = [];
+  const say = (x) => told.push(`${x.time}:${x.size}:${x.of[0]}`), go = async (o = {}) => { told = []; seen = []; return P.earlier(f, say, o); };
+  ok((await go()) === null && told.length === 0, "before the site is asked for the copy: none");
+  await P.look();
+  ok((await go()) === null && told.join() === "300:5:6,200:2:2,100:3:1", "a file's versions, the newest first: each once, with the first save that had it so, also past one without the file", told);
+  ok(told.length === 3 && seen.join("") === "654321", "…going from each version to the one it was made from", seen);
+  let back = await go({ steps: 2 });
+  ok(told.length === 0 && back?.of === HEX("4") && seen.join("") === "65", "no more versions of the folder than asked for at a time", [told, back]);
+  back = await go({ from: back, most: 1 });
+  ok(told.join() === "300:5:6" && back !== null, "gone on from there: a version found on both sides is one, and no more are told than asked for", told);
+  ok((await go({ from: back })) === null && told.join() === "200:2:2,100:3:1", "…to the end, none told twice", told);
+  // (the site stops answering on the way)
+  fail = (of) => of === HEX("2") && new Error("503"); back = null; told = []; seen = [];
+  const e = await P.earlier(f, say, { looked: (_t, b) => { back = b; } }).catch((x) => x), had = told.slice();
+  fail = null;
+  ok(e instanceof Error && (await P.earlier(f, say, { from: back })) === null && had.length === 0 && told.join() === "300:5:6,200:2:2,100:3:1", "an error on the way is thrown, and it can go on from where it was", [had, told]);
+  fail = (of) => of === HEX("2") && missing();
+  ok((await go()) === null && told.join() === "300:5:6", "an older version that isn't kept any more: what's kept begins after it", told);
+  fail = (of) => of === HEX("6") && missing();
+  ok((await go().catch((x) => x)) instanceof Error, "…but the last one saved has to be there");
+  fail = null;
+  const stop = new AbortController();
+  ok((await go({ signal: stop.signal, looked: () => stop.abort() }).catch((x) => x.name)) === "AbortError" && seen.length === 1, "stopped: nothing more is asked for", seen);
+  const [, second] = await (async () => { const all = []; await P.earlier(f, (x) => all.push(x)); return all; })();
+  ok(new TextDecoder().decode(await P.readPast(f, second)) === "a.txt in 2", "read as it was then, not as it is now");
+  fail = (of) => of === HEX("2") && missing();
+  ok(/a part of the saved copy isn't there/.test((await P.readPast(f, second).catch((x) => x)).message), "…a part of it missing: said in words");
+  fail = null;
+  ok((await P.earlier("/home/me/elsewhere/a.txt", say)) === null && (await P.readPast("/etc/passwd", second).catch((x) => x)) instanceof Error, "a file outside the saved folder: none");
+  V[HEX("1")].files = at(20, 3, "symlink");
+  ok((await go()) === null && told.join() === "300:5:6,200:2:2", "a link that had its name isn't a version of the file", told);
+}
+{
+  const t = new Date(2026, 11, 4, 9, 5, 7).getTime(), enc = (x) => new TextEncoder().encode(x);
+  ok(["notes.txt", "a.tar.gz", "Makefile", ".env"].map((n) => pastName(n, t)).join("|") === "notes 2026-12-04 09.05.07.txt|a.tar 2026-12-04 09.05.07.gz|Makefile 2026-12-04 09.05.07|.env 2026-12-04 09.05.07", "a file downloaded as it was: when is in its name, and its ending stays", pastName("notes.txt", t));
+  ok(textOf(enc("ü ∑\n")) === "ü ∑\n" && textOf(enc("a\0b")) === null && textOf(new Uint8Array([0xff, 0xfe, 0x41])) === null && textOf(new Uint8Array(1 << 20).fill(65))?.length === 1 << 20 && textOf(new Uint8Array((1 << 20) + 1).fill(65)) === null, "shown: only what is text, and at most 1 MB");
+}
+access.row = null; asked = [];
+ok((await C.look()) === null && asked.length === 0, "nothing this browser could open: the site isn't asked");
+done();

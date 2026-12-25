@@ -5,6 +5,7 @@
 // origin: its code runs there, never as this site), and what isn't text (a picture, a PDF, anything binary) shown as it
 // is, read only, with Download.
 import type { FileLocation } from "../../workspace/locations";
+import { readOnlyWords } from "../../workspace/copied";
 import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
@@ -259,7 +260,7 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     box.replaceChildren(view);
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
-    o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · read only`);
+    o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · ${readOnlyWords(o.loc, o.path).replace(/^R/, "r")}`);
   };
   o.head.say("Reading…");
   const unwatch = o.loc.onChange(() => void draw(), o.path);
