@@ -81,9 +81,11 @@ export interface UserEntry {
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
   // (it didn't go, or it was waiting as the page closed and the agent's log no longer says whether it went: only the
-  //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; absent, it isn't known whether it went)
+  //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; "page": the page it waited in, for an agent of its own, is gone; "turn": the running turn it was for ended before its agent was given it; absent, it isn't known whether it went)
   unsent?: true;
-  unsent_why?: "full" | "over" | "disconnected" | "run";
+  unsent_why?: "full" | "over" | "disconnected" | "run" | "page" | "turn";
+  // (a queued one: on its way into the turn that runs in the page itself, whose agent hasn't been given it yet)
+  steers?: true;
   /** (a chat on a host) it went, and no answer came: whether the host has it isn't known. The person may take it back */
   doubt?: true;
   /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a
@@ -390,6 +392,9 @@ export function codeLine(code: unknown): string {
   const lines = String(code ?? "").split(/\r\n|\n|\r/).map((l) => l.trim()).filter(Boolean);
   return (lines.find((l) => !l.startsWith("#")) ?? lines[0] ?? "").slice(0, 120);
 }
+/** What is shown and searched as text (a tool's output, say) as text: a program may give a list or a record there, which
+ *  is its JSON. */
+export const asText = (x: unknown): string => (typeof x === "string" ? x : x === undefined || x === null ? "" : JSON.stringify(x) ?? "");
 /** A record's own entry for `k`, never one inherited (an id like "__proto__" or "toString"). */
 export const own = <T,>(rec: Record<string, T> | undefined, k: string): T | undefined => (rec && Object.hasOwn(rec, k) ? rec[k] : undefined);
 

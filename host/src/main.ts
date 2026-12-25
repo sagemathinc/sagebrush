@@ -119,11 +119,11 @@ export type HostOptions = {
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
-  /** cloning agents (clones/clones.ts): off unless true, and nothing sets it yet: neither a flag nor the config file, until
-   *  who may have what by it has been reviewed. Off, the clone.* verbs refuse and no agent has the clone_agent tool */
+  /** cloning agents (clones/clones.ts): on unless false. Off, the clone.* verbs refuse and no agent has the clone_agent
+   *  tool */
   clone?: boolean;
   /** notebooks on this host (kernels/): for tests, a stand-in sagebrush command, shorter times */
-  kernels?: Pick<KernelsOptions, "command" | "limits">;
+  kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
@@ -377,7 +377,7 @@ export function startHost(o: HostOptions) {
     // (cloning an agent: the person's own clones, and what an agent may ask them for; a file of requests that can't be
     //  read is left as it is, and nothing is cloned)
     let cloneOff = "cloning agents is off on this host";
-    if (o.clone === true) {
+    if (o.clone !== false) {
       try {
         const ws = watches;
         clones = openClones({

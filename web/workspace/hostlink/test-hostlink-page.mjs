@@ -228,7 +228,10 @@ try {
       await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     }
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
-    await seen(P, `!!document.querySelector("dialog[open] .sb-copy")`, 5000);
+    // (the line itself, not the unseen one that keeps its room while the site is asked)
+    await seen(P, `!!document.querySelector("dialog[open] .sb-copy") && !document.querySelector("dialog[open] .sb-hosts-wait")`, 5000);
+    const reach = await P.ev(`(() => { const a = document.querySelector("dialog[open] .sb-hosts-reach"), b = document.querySelector("dialog[open] .sb-hosts-cmd"); return { t: a.innerText, before: a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top, lines: a.innerText.split("\\n").length }; })()`);
+    ok(/^Agents run as you there: they can read and change your files\.\s+They don't ask first, unless you choose another mode in a chat\.$/.test(reach.t) && reach.before && reach.lines === 2, "W-9: before the line to copy: what the agents of a host it installs can reach", reach);
     const copied = await P.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { got, says: b.textContent }; })()`);
     ok(copied.got === LINE && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
     const refused = await P.ev(`(async () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { sel: String(getSelection()), says: b.textContent }; })()`);
@@ -264,6 +267,37 @@ try {
     ok((await A.ev(`h.open()`))?.open === 1 && (await T.ev(`h.open()`))?.open === 1, "S-0: a link to the host open in this tab and in a second tab");
     await T.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
     ok(await seen(T, `[...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].some((x) => /lab box/.test(x.textContent))`, 5000), "S-0: …whose Hosts list shows it");
+    // (the records alone gone from the storage and back, as another tab's change of them, with no word of a sign-out)
+    const recs = await A.ev(`localStorage.getItem("sb-hosts-v1")`);
+    await A.ev(`localStorage.removeItem("sb-hosts-v1")`);
+    ok(await seen(T, `/isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-0: …and follows the records: gone in another tab, gone from the list");
+    await A.ev(`localStorage.setItem("sb-hosts-v1", ${JSON.stringify(recs)})`);
+    ok(await seen(T, `/lab box/.test(document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")?.textContent ?? "")`, 5000), "S-0: …and back");
+    // (other hosts come and go in the other tab, with a Forget under way here (its key's look-up unanswered), and the focus)
+    {
+      const rec = (id, name) => JSON.stringify({ id, name, key: "A".repeat(43), port: 9, paired: 1 }), two = H2.keys.id, three = two.slice(0, -1) + (two.endsWith("a") ? "b" : "a");
+      const inT = async (n) => seen(T, `h.records().length === ${n}`, 5000);
+      await A.ev(`h.plant(${rec(two, "box two")})`); await inT(2);
+      await T.ev(`(() => { document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click(); document.getElementById("sb-hosts-btn").click(); })()`);
+      ok(await seen(T, `document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item").length === 2`, 5000), "S-0: opened again: both hosts");
+      const before = await T.ev(`(() => {
+        const row = (n) => [...document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item")].find((x) => x.textContent.includes(n));
+        window.rows = { lab: row("lab box"), two: row("box two") };
+        const real = indexedDB.open; indexedDB.open = () => ({});
+        rows.two.querySelector(".sb-forget").click();
+        rows.lab.querySelector(".sb-chats").focus();
+        return new Promise((r) => setTimeout(() => { indexedDB.open = real; r({ says: rows.two.querySelector(".sb-forget").textContent, told: h.told() }); }, 500));
+      })()`);
+      let came = 0;
+      for (let i = 0; i < 5; i++) { await A.ev(`h.plant(${rec(three, "box three")})`); if (await inT(3)) came++; await A.ev(`h.unplant(${JSON.stringify(three)})`); if (await inT(2)) came++; }
+      await new Promise((r) => setTimeout(r, 200));
+      const now = await T.ev(`(() => { const f = rows.two.querySelector(".sb-forget"); return { forget: [rows.two.isConnected, f.disabled, f.textContent].join(), told: h.told(), focus: rows.lab.isConnected && document.activeElement === rows.lab.querySelector(".sb-chats") }; })()`);
+      ok(came === 10 && before.says === "Forgetting…" && now.forget === "true,true,Forgetting…", "S-0: another host comes and goes five times in the other tab: a Forget under way here stays so", { came, before, now });
+      ok(/^[1-9]/.test(before.told) && now.told === before.told, "S-0: …each host's version line is still the one there was", { before, now });
+      ok(now.focus, "S-0: …and the focus stays where it was", now);
+      await A.ev(`h.unplant(${JSON.stringify(two)})`);
+      ok(await seen(T, `!rows.two.isConnected && rows.lab.isConnected`, 5000), "S-0: a host forgotten in the other tab goes from the list, alone");
+    }
     // (Sign out, from the account menu)
     ok(await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000), "S-1: the account menu, signed in");
     const n = A.loads;
@@ -274,8 +308,22 @@ try {
     ok(after.kept === null && after.records === 0 && after.db === false, "S-2: signed out, this browser keeps no host records (no pinned host keys) and no device key", after);
     // (the second tab: its link closed, its list emptied, by the sign-out in the first)
     ok(await seen(T, `h.ended()[0]?.reason === "signed out"`, 5000), "S-3: the second tab's open link to the host is closed", await T.ev(`h.ended()`));
-    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts");
+    ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item") && /isn't paired/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000), "S-3: …and its Hosts list shows no hosts", await T.ev(`document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent`));
     ok((await T.ev(`h.records().length`)) === 0, "S-3: …and it finds no records either");
+    // (a tab that hears of the sign-out before its own view of the storage has it: its list is drawn from the old view, and
+    //  again once the storage says so)
+    const late = await T.ev(`(async () => {
+      h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })});
+      const kept = localStorage.getItem("sb-hosts-v1"), real = Storage.prototype.getItem, d = document.querySelector("dialog.sb-hosts-dlg[open]");
+      const settled = async () => { for (let i = 0; i < 100 && /Looking/.test(d.textContent); i++) await new Promise((r) => setTimeout(r, 50)); return /isn't paired/.test(d.textContent) ? "none" : d.querySelector(".sb-hosts-list").textContent; };
+      localStorage.removeItem("sb-hosts-v1");
+      Storage.prototype.getItem = function (k) { return k === "sb-hosts-v1" ? kept : real.call(this, k); };
+      try { o.hear(); await settled(); } finally { Storage.prototype.getItem = real; }
+      const old = await settled();
+      window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1", oldValue: kept, newValue: null }));
+      return { old, now: await settled() };
+    })()`);
+    ok(late.old !== "none" && late.now === "none", "S-3: …also when it hears of the sign-out before its storage has changed", late);
     // (signed in again: no hosts)
     signedIn = true;
     const m = A.loads; await A.send("Page.reload", {}); await settle(A, m);
@@ -746,6 +794,36 @@ try {
     for (let ms = 1; ms <= 12; ms++) { const r = await P.ev(`o.pairThenForget(${JSON.stringify(link)}, ${ms})`); if (r.records || r.db) left.push({ ms, ...r }); }
     ok(left.length === 0, "O-2: …nor signed out 1 to 12 ms in, wherever that falls", left);
     ok(P.errors.length === 0, "O-2: no exceptions", P.errors);
+  }
+  // ---- another tab's sign-out heard only as this tab writes a key or a chat's copy, the deletion done before: taken back
+  {
+    const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`);
+    const key = await P.ev(`o.lateWrite("key", "write")`);
+    ok(key.heard === 1 && key.before === true && key.after.join() === "false", "O-3: a device key whose write is under way as another tab's sign-out is heard: gone a second later", key);
+    await P.ev(`h.forget()`);
+    const chat = await P.ev(`o.lateWrite("chat", "write")`);
+    ok(chat.heard === 1 && chat.before === false && chat.after.join() === "false", "O-3: …and the copy of a host's chat: gone at once", chat);
+    await P.ev(`h.forget()`);
+    const early = await P.ev(`o.lateWrite("chat", "open")`);
+    ok(early.heard === 1 && early.before === false && early.after.join() === "false", "O-3: …heard while the copies' database is being opened: no copy written", early);
+    await P.ev(`h.forget()`); await P.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
+    const anew = await P.ev(`o.lateWrite("chat", "write", ["since"])`);
+    ok(anew.before === false && anew.after.join() === "false,true", "O-3: …a host remembered by then: only what was written before the sign-out was heard goes", anew);
+    // (a host remembered by then, in each of these, so the copies go one by one)
+    const again = async (X) => { await X.ev(`h.forget()`); await X.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`); };
+    await again(P); const same = await P.ev(`o.lateChat("same")`);
+    ok(same.heard && same.last === 3, "O-4: a chat kept again right after the sign-out was heard, in the same millisecond: that copy stays", same);
+    await again(P); const between = await P.ev(`o.lateChat("between")`);
+    ok(between.looked && between.last === 3, "O-4: …kept again while the copies to take back are being looked up: it stays", between);
+    await again(P); const fails = await P.ev(`o.lateChat("fails")`);
+    ok(fails.heard && fails.last === null, "O-4: a copy whose replacement couldn't be written, then the sign-out heard: gone", fails);
+    await again(P);
+    const X = await B.tab(); await go(X, site + "/agents/"); const closed = await X.ev(`o.lateChat("closed")`);
+    await new Promise((r) => setTimeout(r, 100)); await B.send("Target.closeTarget", { targetId: X.targetId }); await new Promise((r) => setTimeout(r, 1500));
+    const left = await P.ev(`o.chatLast()`);
+    ok(closed.heard && left === null, "O-4: …the tab that wrote it closed 100 ms after it heard: gone", { closed, left });
+    await P.ev(`h.forget()`);
+    ok(P.errors.length === 0, "O-3, O-4: no exceptions", P.errors);
   }
   // ---- pairing dialogs open at a sign-out in another tab: gone, whether asked about or under way
   for (const fails of [false, true]) {

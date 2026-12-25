@@ -9,7 +9,7 @@
 //   rename, remove, restore, create, write: the index byIdent [ns, id], one cursor each, stopping at the first
 //   undecided).  At most 10,000 records read in all (each record has one identity), within the outbox's 1 MiB.
 // - ⚠ "conflict copy": paths the view listed as conflicts (the capped `listed` note); ⚠ "too large to sync yet": data
-//   files whose fetch was finalized so.
+//   files whose fetch was finalized so, and those whose version here is too large to send.
 import type { Workspace } from "./api";
 import { req } from "./db";
 import { finalKey } from "./sync-fetch";
@@ -22,7 +22,7 @@ export const ROWICON = {
 };
 
 export type Icons = { up: Set<string>; tooLarge: Set<string>; conflict: Set<string> };
-type NsState = { held?: boolean; successor?: unknown; again?: true };
+type NsState = { held?: boolean; successor?: unknown; again?: true; stays?: { why: string } };
 type Pending = { id: string; latest?: { seq: number }; byNs?: Record<string, NsState> };
 
 /** The icons of identities `ids` (at most ROWICON.max: the rest ignored) and of paths `paths`, in one transaction. */
@@ -47,7 +47,7 @@ export function rowIcons(w: Workspace, ids: string[], paths: string[]): Promise<
         const st = p?.byNs?.[ns];
         if ((p?.latest && p.latest.seq > scanned) || st?.held || st?.again || st?.successor !== undefined) out.up.add(id);
         else if (await undecided(byIdent, ns, id)) out.up.add(id);
-        if ((await req(meta.get(finalKey(ns, id)))) !== undefined) out.tooLarge.add(id);
+        if (st?.stays?.why === "large" || (await req(meta.get(finalKey(ns, id)))) !== undefined) out.tooLarge.add(id);
       }
     })().catch((e) => { try { tx.abort(); } catch {} no(e); });
   });

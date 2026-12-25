@@ -30,6 +30,7 @@ Each generated case checks both the result and the expected execution path.
 | Array identity and nested arrays | jit-differential compares which arrays are one object, within the return and back to the inputs. Generated tuple arguments exercise array ranks 0 through 3. |
 | Helpers that return tuples | jit-differential generates 300 functions (6,000 with `JIT_LONG=1`) that unpack, swap and keep what one or two compiled helpers return, always compiled and as ordinary calls. |
 | Dispatcher lifetime and fallback | njit counts weakly held captures after five collections and checks shadowing, recursion, changed bindings, range registration and decoration after import. |
+| Without a mark, in the browser | After the web build, run `node web/test-jit-auto.mjs` (Chromium): off, on, and a wrong result found and kept in the browser only. |
 | Random programs and prototype cases | jit-differential reuses the NumPy corpus and generates 300 programs by default, seeded with `0x1a51`. |
 
 ## What compiles
@@ -44,6 +45,10 @@ run as ordinary Python, and for each signature the line that was refused and why
 
 `bench/njit/array_ops.py` does the same for single operations on whole arrays, on rows of 3, 100 and 10,000 elements:
 [array_ops.md](array_ops.md). The same test runs it.
+
+Without a mark, behind the switch of [design/jit-auto.md](../../design/jit-auto.md) that is off: `auto_speed.py` compares each of
+these functions, and some that never compile, with the switch off and on (the same test runs it with `--check`), and
+`auto_cost.py` shows what the switch costs at worst.
 
 Operations on whole arrays that use each other's results are merged into one loop with no arrays in between:
 `(a[:-2] + a[1:-1] + a[2:]) / 3` reads each element once. A result that is not finite, or an integer past `2**53`, rolls

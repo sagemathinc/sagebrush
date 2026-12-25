@@ -21,11 +21,15 @@ export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
-  showChat(chat: string): void;
+  /** the chat shown, for its menus; null: another agent's is, so they go, and nothing the frame says brings them back */
+  showChat(chat: string | null): void;
   clear(chat: string): void;
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
+  /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
+  close(why?: string): void;
+  release(): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -38,6 +42,12 @@ export type LinuxFrameDeps = {
   terminal?(): boolean;
   /** a short notice to the person */
   say?(text: string): void;
+  /** whether anything new may go to an agent now (page/linux-may.ts); release: that has changed */
+  may?(): boolean;
+  /** the frame is made: Linux is this account's from here on */
+  begun?(): void;
+  /** the site says to the frame that it can't be used now (agent-frame-host.ts) */
+  off?(why: "other" | "off" | "out", text: string): void;
 };
 
 // (the pinned versions, as the frame reports them; until it has, the pins it is built with)
@@ -67,6 +77,10 @@ function chatOf(id: string): Chat {
   if (!c || typeof c !== "object") c = {};
   if (!isAgent(c.agent)) { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch {} c.agent = isAgent(last) ? last : null; }
   return c;
+}
+/** The agent chosen for a chat, by its short name, whether or not it can be used now (null: none was). */
+export function agentChosen(id: string): string | null {
+  try { const a = okChat(id) ? JSON.parse(localStorage.getItem(`lp-chat-${id}`) ?? "null")?.agent : null; return isAgent(a) ? AGENTS[a].short : null; } catch { return null; }
 }
 function putChat(id: string, c: Chat) { try { if (okChat(id)) localStorage.setItem(`lp-chat-${id}`, JSON.stringify(c)); } catch {} }
 
@@ -124,13 +138,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     box.toggleAttribute("inert", true);
     document.body.append(box);
     panel = box;
+    d.begun?.();
     host = hostFrame({
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call,
       ready: (v) => { version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); },
       show,
+      off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
-      steerLost: () => d.say?.("Your message reached the agent after its turn had ended, so it wasn't delivered: send it again."),
+      ...(d.may ? { may: d.may } : {}),
       unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
@@ -138,7 +154,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     return host;
   }
   termBtn.onclick = () => {
-    if (d.terminal?.()) return;
+    if (d.terminal?.() || d.may?.() === false) return;
     if (!host) { ensure().terminal(); show(true); return; }
     const on = panel!.classList.contains("min");
     if (on) host.terminal();
@@ -176,11 +192,16 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     putChat(id, c);
     try { localStorage.setItem(LAST, agent); } catch {}
   }
+  /** The chooser that is open, closed with nothing chosen. */
+  let unchoose: (() => void) | null = null;
   function choose(id: string, opts: { history?: boolean; carry?: (on: boolean) => void } = {}): Promise<string | null> {
     return new Promise((done) => {
       const dlg = el("div", { className: "lp-dlg" });
       dlg.setAttribute("role", "dialog");
-      const close = (v: string | null) => { dlg.remove(); done(v); };
+      const close = (v: string | null) => { dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
+      const none = () => close(null);
+      unchoose?.();
+      unchoose = none;
       const box = el("div", { className: "lp-box" });
       const cancel = () => { const b = el("button", { type: "button", textContent: "Cancel" }); b.onclick = () => close(null); return el("div", { className: "lp-row" }, b); };
       const step1 = () => {
@@ -266,6 +287,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
       pinPlaces(id);
       const h = ensure();
+      // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
+      //  interrupted, and Retry)
+      emit({ type: "turn_started" });
       // (its pictures: those of the person's own message, never of a conversation given before it, below)
       const pictures = d.pictures?.(prompt) ?? null;
       // (a clear the frame hasn't had: first, on the same port as the turn)
@@ -286,7 +310,13 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
     },
     choose,
-    showChat: (id) => drawOptions(id),
+    showChat(id) {
+      if (id !== null) return drawOptions(id);
+      shownChat = null;
+      // (the line there may be an open model's own: only these menus are taken away)
+      const box = document.getElementById("agent-opts");
+      if (box?.querySelector(":scope > .lp-ver")) { box.replaceChildren(); box.hidden = true; }
+    },
     clear(id) { const c = chatOf(id); delete c.preamble; forget(id, c); putChat(id, c); },
     setPreamble(id, log) {
       const c = chatOf(id);
@@ -296,5 +326,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
     },
     running: busy,
+    release: () => host?.release(),
+    close(why) {
+      host?.close(why); host = null;
+      panel?.remove(); panel = null;
+      unchoose?.();
+      (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
+      termBtn.remove();
+      const box = document.getElementById("agent-opts");
+      if (box) { box.replaceChildren(); box.hidden = true; }
+    },
   };
 }
