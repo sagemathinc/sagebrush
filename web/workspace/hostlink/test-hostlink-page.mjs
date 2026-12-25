@@ -222,7 +222,7 @@ try {
     ok(next.files === "+ Host" && next.home === "Add a host" && next.header === "", "W-2: the switch on, the next UI: beside the Files heading and on Home, each once, none in its hidden header", next);
     for (const id of ["sb-hosts-btn", "sb-hosts-home"]) {
       await P.ev(`document.getElementById(${JSON.stringify(id)}).click()`);
-      await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd")`, 5000);
+      await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd") && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-wait")`, 5000);
       const d = await P.ev(`(() => { const d = document.querySelector("dialog.sb-hosts-dlg[open]"); return d && { h: d.querySelector("h3").textContent, cmd: d.querySelector(".sb-hosts-cmd code").textContent, text: d.textContent }; })()`);
       ok(d?.h === "Add a host" && d.cmd === LINE && /pairing link/.test(d.text) && /same machine/.test(d.text) && /current pair/.test(d.text) && !/computer/.test(d.text), `W-3: ${id} opens the dialog: the line that installs a host of this page's, that its link pairs, and how to get one from a host there is already`, d);
       await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
@@ -239,10 +239,12 @@ try {
     // (a self-hosted site that serves its own relay: the host is to come through it)
     meAnswer = () => Response.json({ relay: "self" }, { headers: { "cache-control": "no-store" } });
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
-    await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd")`, 5000);
+    await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd") && !document.querySelector("dialog[open] .sb-hosts-wait")`, 5000);
     const own = await P.ev(`document.querySelector("dialog[open] .sb-hosts-add").textContent`);
+    // (closed, as at S-0 below)
+    await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     meAnswer = null;
-    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /relay token/.test(own), "W-8: a site with its own relay: the line names it, and that it asks for a token", own);
+    ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /put it in SB_RELAY_TOKEN in that terminal first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
   // ---- signing out forgets this browser's hosts, in every tab
@@ -773,6 +775,9 @@ try {
     ok(await seen(A, `!!document.querySelector("${who}")`, 5000), `${say}: the page shows the account ${fails ? "still signed in" : "signed out"}`);
     await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
     ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`t.kept()`)) === null, `${say}: …and no hosts, every record and the key gone`);
+    // (closed: an open one asks the site anew when another tab says who is signed in, a closed one never, and S-0 below
+    //  counts what is asked)
+    await A.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     ok([A, T, U].every((x) => x.errors.length === 0), `${say}: no exceptions in any tab`, [A.errors, T.errors, U.errors]);
   }
   // (a pairing the person cancelled, the dialog's close event still to come, as in a tab in the background: a sign-out
