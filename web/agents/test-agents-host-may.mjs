@@ -230,6 +230,16 @@ try {
   ok("HM-reopened-folder", waited && await (async () => { for (let i = 0; i < 200 && !existsSync(join(home, "proj", "after.md")); i++) await sleep(25); return existsSync(join(home, "proj", "after.md")); })() && !existsSync(join(home, "work", "after.md")), "a folder set as the sheet was open again, the choice before it still on its way: the message runs there", [waited, H.chats.get(A).meta, await ev(text("dialog.use-dlg"))]);
   await idle(A); H.chats.set(A, { folder: "" });
 
+  // (in a chat longer than the page, at its end: the end stays in view over the card, and once it has gone)
+  {
+    const below = `(() => { const l = document.querySelector("#log"); return l.scrollHeight > l.clientHeight + 100 ? Math.round(l.scrollHeight - l.scrollTop - l.clientHeight) : "short"; })()`;
+    say(A, "A long paragraph of many words. ".repeat(120)); await idle(A); await until(`!/Working…/.test(${text("#log")})`); await sleep(300);
+    await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(200);
+    say(A, "ask touch end"); await until(`!!document.querySelector("#host-approvals .apq")`); await sleep(300);
+    const over = await ev(below); await answer("Allow once"); await idle(A); await until(`!document.querySelector("#host-approvals")`); await sleep(300);
+    ok("HM-end", over < 5 && (await ev(below)) < 5, "a card in a long chat, at its end: what was said last stays in view", { over, after: await ev(below) });
+  }
+
   // (several, and a double press: the second of it is on the next card)
   say(A, "askhold touch h"); await waits(A, 3); await until(`document.querySelectorAll("#host-approvals .apq").length === 3`);
   let spot = await (async () => { const q = await button("Allow once"); await ev(`(document.querySelector('${q}').scrollIntoView({ block: "nearest" }), true)`); await sleep(500); return post(q); })();

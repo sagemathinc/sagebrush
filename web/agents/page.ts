@@ -78,8 +78,8 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
+import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { copyText, fileLinks, keepEnd, md, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -324,6 +324,7 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+if (uiNext()) keepEnd();
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
 //  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
 //  the chat's ✕, as the prototype has 🔍 and Turns | Chat)
