@@ -694,11 +694,32 @@ section("references", () => {
     ["order-not-drawn", S("\\cite{x}"), String.raw`\node[l,pin=a] (A) at (0,0) {\cite{y}};`, "|y,x|??"],
     ["interval-not-drawn", String.raw`\tikzset{/tikz/l/.style={pin=above:{P\label{q}}}}`, String.raw`\node[label={$[0,1)$},l] {A};`, "||1"],
     ["every-not-drawn", String.raw`\tikzset{every circle node/.style={label=\cite{x}},every node/.style={label=\cite{y}}}`, String.raw`\node[pin=a] {B};`, "|y|??"],
+    // (a style is its scope's, its group's or its path's, Codex on #24216; and every one's of the nodes in it)
+    ["scope-not-drawn", "", String.raw`[l/.style={label=below:{\cite{x}}}]\begin{scope}[l/.style={draw}]\node[l,text width=2cm] {A};\end{scope}\node[l] at (3,0) {B};`, "|x|??"],
+    ["scope-tikzset-not-drawn", S("\\cite{x}"), String.raw`\begin{scope}\tikzset{l/.style={label=\cite{y}}}\node[text width=2cm] {A};\end{scope}\node[l] {B};`, "|x|??"],
+    ["path-not-drawn", S("\\cite{x}"), String.raw`\node[l/.style={draw},l,text width=2cm] {A};\node[l] {B};`, "|x|??"],
+    ["loop-not-drawn", S("\\cite{x}"), String.raw`\foreach \i in {1,2} {\tikzset{l/.style={draw}}\node[l,text width=2cm] {A};}\node[l] {B};`, "|x|??"],
+    ["every-in-scope-not-drawn", "", String.raw`\begin{scope}[every node/.style={label=\cite{y}}]\node[text width=2cm] {A};\end{scope}\begin{scope}[every node/.style={label=\cite{x}}]\draw (0,0)--(1,0);\end{scope}`, "|y|??"],
+    ["every-in-itself", "", String.raw`[m/.style={label={[every node/.style={m}]a node}},every node/.style={m}]\node[text width=2cm] {\cite{x}};`, "|x|??"],
+    ["argument-key-not-drawn", String.raw`\tikzset{l/.style={label=above:{\cite{#1}}},m/.style={l=y}}`, String.raw`\node[l=x] {A};\node[m] {A};`, "|x,y|??"],
+    ["path-label-not-drawn", S("\\cite{x}"), String.raw`[l]\begin{scope}[l]\draw[l] (0,0) -- node[text width=2cm] {\cite{y}} (1,0);\end{scope}`, "|y|??"],
+    ["every-node-order-not-drawn", "", String.raw`[every node/.style={label=\cite{x}}]\node[text width=2cm] (node) {\cite{y}};\draw (node) -- (1,0);`, "|y,x|??"],
+    ["mixed-keys-not-drawn", "", String.raw`\foreach \i in {y} \node[text width=2cm] {\cite{x,\i}};`, "|x|??"],
     ["loop", S("\\cite{\\k}"), "\\foreach \\i/\\k in {1/x,2/y} \\node[l] at (\\i,0) {A};", "A[1]A[2]|x,y|??"],
     ["loop-ref", S("\\ref{\\i}$\\i$"), "\\foreach \\i in {s} \\node[l] {A};", "A1s||??"],
   ]) { const g = all(pre, pic); check("references-style-" + n, g === want, g); }
   // (a plot's variable a style declares is the plot's in a loop too)
   { const p = (o) => draw(String.raw`[curve/.style={domain=0:2,samples=5,variable=\x,thick}]\foreach \x in {1,2} \draw[` + o + String.raw`] plot (\x,{\x*\x});`).replace(/tk\d+/g, ""); check("plot-variable-in-a-style", p("curve") === p("domain=0:2,samples=5,variable=\\x,thick"), p("curve")); }
+  // (random pictures: counted without being drawn (an option no preview draws at their end), the keys and the order the drawing gives)
+  {
+    let sd = 7; const rnd = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }, pick = (a) => a[Math.floor(rnd() * a.length)];
+    const cite = () => "\\cite{" + pick([..."abcdef"]) + "}", name = () => pick(["l", "m"]), def = () => pick([name(), name(), "every node"]) + "/." + pick(["style", "append style"]) + "={" + pick(["draw", "red,label=below:{" + cite() + "}", "label=" + cite()]) + "}";
+    const o = () => { const a = []; while (rnd() < 0.6) a.push(pick([name, name, def, () => "label={" + cite() + "}"])()); return a.length ? "[" + a.join() + "]" : ""; }, node = () => "\\node" + o() + " {" + pick(["A", cite()]) + "};";
+    const step = (d) => (d > 2 ? node : pick([node, node, () => "\\tikzset{" + def() + "}", () => "\\draw" + o() + " (0,0) -- node" + o() + " {" + cite() + "} (1,1);", () => "\\begin{scope}" + o() + body(d + 1) + "\\end{scope}", () => "\\foreach \\i in {1} {" + body(d + 1) + "}"]))(), body = (d) => Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => step(d)).join("");
+    let n = 0; const bad = [], keys = (pic) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}\tikzset{l/.style={label=\cite{a}},m/.style={red}}\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}\begin{thebibliography}{9}\bibitem{a} A\end{thebibliography}\end{document}`, { cold: true });
+    for (let k = 0; k < 200; k++) { const pic = o() + body(0), u = keys(pic), v = keys(pic + "\\node[text width=1cm] {};"); if (u.problems.length) continue; n++; const w = v.cites?.keys.join() ?? ""; if (!w.startsWith(u.cites?.keys.join() ?? "")) bad.push([pic, u.cites?.keys.join(), w]); }
+    check("references-counted-as-drawn", n > 100 && !bad.length, [n, bad[0]]);
+  }
   // (styles naming styles, many times over, in a picture that isn't drawn: a bounded count)
   { const t0 = performance.now(), names = [..."abcdefghijklmnop"]; all("\\tikzset{" + names.map((c, k) => c + c + "/.style={" + (k ? (names[k - 1].repeat(2) + ",").repeat(9) : "label=\\cite{x}") + "}").join() + "}", ("\\node[pp,text width=2cm] {A" + "[".repeat(2000) + "};\\end{tikzpicture}\\begin{tikzpicture}").repeat(40)); check("references-count-bounded", performance.now() - t0 < 1500, performance.now() - t0); }
   // (the limits count the line's own text with its references', in bytes)

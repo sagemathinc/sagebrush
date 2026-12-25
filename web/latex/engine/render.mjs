@@ -683,10 +683,12 @@ class Renderer {
   tikzRef(n) { if (n.cmd === "nocite") this.cited(null, n.key); else if (n.t === "L") this.label(n.key); else this.cited(n); }
   // (the references of a picture that isn't drawn, in the order written, a node's text before its options: a style's where an
   //  option names it, its argument in its place; an unused style's not, nor a loop variable's. Its work is bounded for the
-  //  whole document, styles naming styles many times over: past that, all those written in the picture)
+  //  whole document, styles naming styles many times over: past that, all those written in the picture. A style defined in a
+  //  {scope}, a group or a path's or node's options ends with it; only a node's options are typeset, its label=, and every
+  //  node's after its text: a picture's, a scope's or a path's only define (pdflatex 3.1.11a, measured))
   tikzCount(src) {
-    const defs = new Map(); this.tikzFuel ??= 4e6;
-    const mark = (i) => { const r = this.tikzNodes[i - 1]; if (!/[\\#]/.test(r.key)) this.tikzRef(r); };
+    let defs = new Map(), quiet = false, arg = "#"; this.tikzFuel ??= 4e6;
+    const mark = (i) => { const r = this.tikzNodes[i - 1], key = ((k) => (/cite/.test(r.cmd) ? k.split(",") : [k]))(r.key.replace(/#1/g, () => arg)).filter((k) => !/[\\#]/.test(k)).join(); if (key && !quiet) this.tikzRef({ ...r, key }); };
     // (the end of an option, or of a group: a bracket inside braces is text, $[0,1)$)
     const end = (s, i, comma) => {
       for (let d = 0, b = 0; i < s.length && --this.tikzFuel > 0; i++) {
@@ -701,27 +703,39 @@ class Renderer {
       for (let i = 0, j; i < s.length && this.tikzFuel > 0; i = j + 1) {
         j = end(s, i, true);
         const [, k, v] = /^\s*([^={[]*)=?([^]*)$/.exec(s.slice(i, j)), name = k.trim().replace(/^\/tikz\//, ""), m = /^(.*?)\/\.([a-z]*) ?style/.exec(name), was = defs.get(m ? m[1] : name);
-        if (m) defs.set(m[1], (m[2] ? (was ?? "") + "," : "") + v.trim().replace(/^\{([^]*)\}$/, "$1"));
+        if (m) { this.tikzFuel -= defs.size; defs = new Map(defs).set(m[1], (m[2] ? (was ?? "") + "," : "") + v.trim().replace(/^\{([^]*)\}$/, "$1")); }
         else if (was === undefined) text(v, n + 1);
-        else { let q = 0; opts(was.replace(/#\d/g, () => (q++ ? "" : v)), n + 1); if (!q) text(v, n + 1); }
+        else { const a = arg; let q = 0; arg = /^[^\\{}\ue001]+$/.test(v) ? v.trim() : "#"; opts(was.replace(/#\d/g, () => (q++ ? "" : v)), n + 1); arg = a; if (!q) text(v, n + 1); }
       }
     };
+    const define = (o, n) => { const q = quiet; quiet = true; opts(o, n); quiet = q; };
     const text = (s, n) => {
-      let wait = [];
-      const flush = () => { for (const o of wait) opts(o, n + 1); wait = []; };
-      if (n <= 40) for (const re = /\ue001(\d+):|\\tikzset *\{|\\[^]|[[{;]/g; this.tikzFuel > 0;) {
+      // (base: the styles where the path began, its picture's or scope's own options read; node: a node's options, till its text)
+      const outer = defs, scopes = []; let base = defs, first = !n, node = null;
+      const flush = () => {
+        if (!node) return;
+        const was = defs, own = node; node = null; this.tikzFuel -= defs.size;
+        for (const [k, v] of defs) if (/^every (.* )?node$/.test(k) && k.split(" ").slice(1, -1).every((w) => s.includes(w))) opts(v, n + 1);
+        for (const o of own) opts(o, n + 1);
+        defs = was;
+      };
+      if (n <= 40) for (const re = /\ue001(\d+):|\\tikzset *\{|\\(begin|end) *\{scope\}|\\?(?<![A-Za-z])(node|coordinate|matrix)(?![A-Za-z\d.)])|\\[^]|[[{;]/g; this.tikzFuel > 0;) {
         const m = re.exec(s), i = re.lastIndex; if (!m) break;
         if (m[1]) mark(m[1]);
-        else if (m[0] === ";") flush();
+        else if (m[2] === "begin") { flush(); scopes.push(base); base = defs; first = true; continue; }
+        else if (m[2]) { flush(); defs = base = scopes.pop() ?? outer; }
+        else if (m[3]) { flush(); node = []; }
+        else if (m[0] === ";") { flush(); defs = base; }
         else if (m[0][0] !== "\\" || m[0].length > 2) {
           const t = s.slice(i, re.lastIndex = end(s, i));
-          if (m[0] === "[") wait.push(t); else if (m[0] === "{") { text(t, n + 1); flush(); } else { flush(); opts(t, n + 1); }
+          if (m[0] === "[") { if (node) node.push(t); else { define(t, n + 1); if (first) base = defs; } }
+          else if (m[0] === "{") { text(t, n + 1); flush(); } else { define(t, n + 1); base = defs; }
         }
+        first = false;
       }
-      flush();
+      flush(); defs = outer;
     };
-    opts(this.tikzStyles || "", 0); text(src, 0);
-    for (const [k, v] of defs) if (/^every /.test(k) && (/ (picture|path)$/.test(k) || k.split(" ").slice(1).every((w) => src.includes(w)))) opts(v, 0);
+    define(this.tikzStyles || "", 0); text(src, 0);
     if (this.tikzFuel <= 0) for (const m of src.matchAll(/\ue001(\d+):/g)) mark(m[1]);
   }
   inline(nodes, ctx) { const f = new Flow(true); this.group(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
