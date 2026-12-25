@@ -475,7 +475,7 @@ async function serve(argv: string[]) {
       vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
       relay: c.relay,
-      drives: c.drives?.on ? c.drives : undefined,
+      drives: c.drives && { ...c.drives, off: !c.drives.on },
     });
     site = s;
     const { controlHandler } = await import("./auth/control.ts");

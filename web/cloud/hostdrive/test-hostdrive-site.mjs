@@ -37,11 +37,14 @@ const FRONT = `export default { fetch: (r, env) => (new URL(r.url).pathname.star
 const ASSETS = `export default { fetch: () => new Response("no such page", { status: 404 }) };`;
 const siteScript = siteBundle(SITE_INDEX), site = { modules: true, script: siteScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 const vars = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
+const drive = { DRIVE_STORE_URL: `${base}/store`, DRIVE_STORE_ADMIN: `site:${ADMIN}`, DRIVE_BYTES: "50000000" };
 const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port,
   workers: [
     { name: "front", modules: true, script: FRONT, compatibilityDate: "2026-10-01", serviceBindings: { SITE: "site", STORE: "store" } },
-    { name: "site", ...site, bindings: { ...vars, DRIVE_ACCOUNTS: A, DRIVE_STORE_URL: `${base}/store`, DRIVE_STORE_ADMIN: `site:${ADMIN}`, DRIVE_BYTES: "50000000" }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
+    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
+    // (the site with this turned off, its store still bound)
+    { name: "off", ...site, bindings: { ...vars, ...drive }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
     // (the site as it is before anything of this is bound)
     { name: "unbound", ...site, bindings: vars, serviceBindings: { ASSETS: "assets" } },
     { name: "store", modules: true, script: siteBundle(join(here, "../store/worker.ts")), compatibilityDate: "2026-10-01", r2Buckets: ["BUCKET"], durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
@@ -87,10 +90,18 @@ ok(host({ ...o, cookie, password: saved.password, read: "notes.txt" }).text === 
 
 // (the daily job, with a copy left half removed)
 await db.prepare("UPDATE host_drives SET deleting = 1").run();
-const bucket = await mf.getR2Bucket("BUCKET", "store"), objects = async () => (await bucket.list({ prefix: `vols/${made.volume}/` })).objects.length;
+const bucket = await mf.getR2Bucket("BUCKET", "store"), objects = async (v = made.volume) => (await bucket.list({ prefix: `vols/${v}/` })).objects.length;
 const before = await objects();
 await (await mf.getWorker("site")).scheduled({ cron: "0 3 * * *" });
 ok(before > 4 && (await objects()) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "a copy left to be removed: the site's daily job removes every object, and then its row", [before, await objects()]);
+
+// (turned off for the site: no routes, and what was to be removed still is, whatever its objects are called)
+const more = await (await post("/api/drive/v1/hosts", { host: HOST }, { cookie })).json(), off = await mf.getWorker("off");
+await bucket.put(`vols/${more.volume}/repo/notes&plans`, "x");
+await db.prepare("UPDATE host_drives SET deleting = 1, grant_hash = NULL, account_id = '', host = ''").run();
+const closed = (await off.fetch(`${base}/api/drive/v1/hosts`, { headers: { cookie } })).status, there = await objects(more.volume);
+await off.scheduled({ cron: "0 3 * * *" });
+ok(closed === 404 && there === 1 && (await objects(more.volume)) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "turned off for the site: its routes are 404, and a deleted account's copy is still removed", [closed, there, await objects(more.volume)]);
 
 clearTimeout(watchdog);
 await mf.dispose();

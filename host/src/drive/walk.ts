@@ -55,7 +55,10 @@ function matcher(rules: string[]): (rel: string, name: string) => boolean {
   return (rel, name) => names.has(name) || paths.has(rel) || globs.some((g) => (g.length === 1 ? glob(g[0], name) : whole(g, rel)));
 }
 
-export type Found = { path: string; size: number; mtimeMs: number; ctimeMs: number; ino: number; mode: number };
+export type Found = { path: string; size: number; mtimeMs: number; ctimeMs: number; id: string; mode: number };
+/** Which file or folder it is, whatever it's called: its inode, and when that was made, since the number of one that was
+ *  deleted is given to the next. ("": not known.) */
+export const idOf = (s: { ino: number; birthtimeMs: number }) => (s.ino ? `${s.ino} ${s.birthtimeMs}` : "");
 export type Left = {
   /** files over FILE_MAX: how many, their bytes, and the first ones' names */
   big: number; bigBytes: number;
@@ -74,12 +77,11 @@ export type Walked = {
   /** folders walked (for the watch) */
   folders: number;
   /** folders of which something couldn't be read, so what's in them isn't known: nothing under these is taken as deleted
-   *  ("": the whole folder's own files) */
-  unknown: string[];
-  /** every file over FILE_MAX */
-  big: string[];
-  /** the inodes of those folders, and of those files: under another name since the last save, they're known by them */
-  unknownInos: Set<number>; bigInos: Set<number>;
+   *  ("": the whole folder's own files); and which ones they are (idOf): under another name since the last save, they're
+   *  known by that */
+  unknown: Set<string>; unknownIds: Set<string>;
+  /** every file over FILE_MAX: which one it is, and when it last changed, its name too */
+  big: Map<string, { id: string; ctimeMs: number }>;
 };
 export const noneLeft = (): Left => ({ big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, names: [] });
 
@@ -93,31 +95,35 @@ function marked(dir: string): boolean {
 }
 
 /** Walk `root`, giving each file to be saved to `file` and each folder walked to `folder`, with its path from
- *  `root` and its inode. */
-export async function walk(root: string, rules: Rules, o: { file?: (f: Found) => void; folder?: (abs: string, rel: string, ino: number) => void; ms?: number; max?: number; signal?: AbortSignal } = {}): Promise<Walked> {
-  const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, folders: 0, unknown: [], big: [], unknownInos: new Set(), bigInos: new Set() };
+ *  `root` and which one it is. */
+export async function walk(root: string, rules: Rules, o: { file?: (f: Found) => void; folder?: (abs: string, rel: string, id: string) => void; ms?: number; max?: number; signal?: AbortSignal } = {}): Promise<Walked> {
+  const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, folders: 0, unknown: new Set(), unknownIds: new Set(), big: new Map() };
   const skip = matcher(rules.skip), end = o.ms ? Date.now() + o.ms : Infinity, max = o.max ?? FILES_MAX;
   const note = (path: string, why: Left["names"][number]["why"]) => { if (out.left.names.length < NAMED) out.left.names.push({ path, why }); };
-  const inoOf = (abs: string) => { try { return lstatSync(abs).ino; } catch { return 0; } };
-  const unknown = (rel: string, ino: number) => { if (out.unknown.at(-1) !== rel) out.unknown.push(rel); if (ino) out.unknownInos.add(ino); };
-  const stack: { rel: string; depth: number }[] = [{ rel: "", depth: 0 }];
+  const lookAt = (abs: string) => { try { return idOf(lstatSync(abs)); } catch { return ""; } };
+  const unknown = (rel: string, id: string) => { out.unknown.add(rel); if (id) out.unknownIds.add(id); };
+  const stack: { rel: string; depth: number; up?: { rel: string; id: string } }[] = [{ rel: "", depth: 0 }];
   let since = Date.now();
   while (stack.length) {
-    const { rel, depth } = stack.pop()!, abs = rel ? join(root, rel) : root, ino = inoOf(abs);
+    const { rel, depth, up } = stack.pop()!, abs = rel ? join(root, rel) : root, id = lookAt(abs);
     // (the host's own folder, whatever name led here)
     let real: string;
-    try { real = realpathSync(abs); } catch { out.left.unreadable++; unknown(rel, ino); note(rel, "unreadable"); continue; }
+    try { real = realpathSync(abs); } catch (e) {
+      // (the folder it's in may be listed but not entered: then nothing at all is known of what's in that)
+      if (up && !id && (e as NodeJS.ErrnoException).code !== "ENOENT") unknown(up.rel, up.id);
+      out.left.unreadable++; unknown(rel, id); note(rel, "unreadable"); continue;
+    }
     if (rules.never.some((n) => under(real, n))) continue;
     let names;
     try { names = readdirSync(abs, { withFileTypes: true }); } catch (e) {
       if (!rel) throw e;
-      out.left.unreadable++; unknown(rel, ino); note(rel, "unreadable"); continue;
+      out.left.unreadable++; unknown(rel, id); note(rel, "unreadable"); continue;
     }
     if (rel && names.some((e) => e.name === "CACHEDIR.TAG") && marked(abs)) { out.left.folders++; continue; }
     // (a virtual environment, whatever it's called)
     if (rel && names.some((e) => e.name === "pyvenv.cfg")) { out.left.folders++; continue; }
     out.folders++;
-    o.folder?.(abs, rel, ino);
+    o.folder?.(abs, rel, id);
     const inHome = rules.homes.some((h) => under(real, h) && under(h, real));
     names.sort((a, b) => (a.name < b.name ? 1 : -1));
     for (const e of names) {
@@ -131,7 +137,7 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
       if (e.isDirectory()) {
         if (REMADE.has(e.name)) { out.left.folders++; continue; }
         if (depth >= DEPTH_MAX) { out.left.unreadable++; note(path, "unreadable"); continue; }
-        stack.push({ rel: path, depth: depth + 1 });
+        stack.push({ rel: path, depth: depth + 1, up: { rel, id } });
         continue;
       }
       if (!e.isFile()) { out.left.other++; note(path, "other"); continue; }
@@ -141,14 +147,14 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
         const c = (x as NodeJS.ErrnoException).code;
         if (c === "ENOENT" || c === "ENOTDIR") continue;
         out.left.unreadable++; note(path, "unreadable");
-        unknown(rel, ino);
+        unknown(rel, id);
         continue;
       }
       if (!st.isFile()) continue;
-      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.push(path); if (st.ino) out.bigInos.add(st.ino); note(path, "big"); continue; }
+      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.set(path, { id: idOf(st), ctimeMs: st.ctimeMs }); note(path, "big"); continue; }
       if (out.files >= max) { out.stopped = "files"; return out; }
       out.files++; out.bytes += st.size;
-      o.file?.({ path, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, ino: st.ino, mode: st.mode & 0o7777 });
+      o.file?.({ path, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, id: idOf(st), mode: st.mode & 0o7777 });
     }
   }
   return out;

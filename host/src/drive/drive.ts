@@ -174,7 +174,7 @@ export class Drive {
     return this.on(o);
   }
   /** How much there is to save, before anything is turned on. */
-  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Omit<Walked, "unknown" | "big"> & { folder: string }> {
+  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Omit<Walked, "unknown" | "big" | "unknownIds"> & { folder: string }> {
     const folder = this.folderOf(o.folder);
     // (one at a time, and the last asked for is the one that's wanted)
     this.looker?.kill("SIGTERM");
@@ -183,7 +183,7 @@ export class Drive {
       const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look } }, (c) => { mine = this.looker = c; });
       if (this.looker !== mine) throw new FsError("another folder was asked for since", "conflict");
       if ("failed" in r) throw new FsError("that folder can't be read");
-      return { ...(r.done as Omit<Walked, "unknown" | "big">), folder };
+      return { ...(r.done as Omit<Walked, "unknown" | "big" | "unknownIds">), folder };
     } finally { if (this.looker === mine) this.looker = null; }
   }
   /** Turn it on. The same volume goes on with its password; another starts afresh. */

@@ -71,8 +71,11 @@ The files of one folder: names, bytes, modification times and permission bits. L
   them named.
 - always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
 - what can't be read now: counted, and the version that was saved before stays. A folder or file that has another name by
-  now stays under the old one until it can be read, unless something new has that name. A file that was moved into
-  such a folder since the last save isn't seen there: it leaves the current version, and stays in the ones before.
+  now stays under the old one until it can be read, unless something new has that name. (It's known by its inode and when
+  that was made. When the host's list of what it saved is lost these aren't known: then what's gone from the folder stays
+  when it may be a folder or file that can't be read, or one that grew past 64 MB since the last save, as long as that's
+  there.) A file that was moved into such a folder since the last save
+  isn't seen there: it leaves the current version, and stays in the ones before.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
 that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
@@ -80,9 +83,10 @@ last change, at least five minutes after the save before it, and once every six 
 changes. Only changed files are read; when the host's list of what it saved is lost, each file is read once more, and what
 is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
 and a file isn't written over in the copy before what was in it is saved under the name it has now, so a file that was
-moved is in every version there is on the way, also when a new file took its old name. (A move is known by the file's
-size and time. Not covered: names exchanged among files of more than 128 MB together, and a copy made without its time
-over a file that was saved.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
+moved is in every version there is on the way, also when a new file took its old name. Files whose names were exchanged
+go in one step, with nothing else when they're more than a step. (A move is known by which file it is, as above, or else
+by the file's size and time. Not covered: names exchanged among files of more than 128 MB together, a copy made without its time over a
+file that was saved, and files of one size and time that were exchanged by copying.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.
 
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
@@ -91,14 +95,18 @@ A folder that is gone or empty, when it had files, isn't taken as "everything wa
 ## At the storage limit
 
 The site gives each host's volume a limit (20 GB unless the site's owner sets another), and the store refuses a write
-past it. An account has copies of at most 20 hosts, and 40 with the ones still being deleted. Saving stops at the limit,
+past it. When the site's owner changes it, it holds for each host from the next time that asks for access. An account has
+copies of at most 20 hosts, and 40 with the ones still being deleted. Saving stops at the limit,
 the page says so, and what is saved stays readable. Nothing is ever deleted to make room. Older versions of files count:
 nothing prunes them yet. Until then, room is made by deleting the saved copy and saving again.
 
 ## Turning it off, deleting
 
 Pause stops saving and keeps everything. Turn off ends the host's access as well; the saved copy stays, readable from
-the browsers that have its key. Delete removes the copy from the store. Deleting the account deletes every host's.
+the browsers that have its key. Delete removes the copy from the store; a write that was on its way then is waited for, by
+the site's daily job, before the copy counts as gone. When the store can't be told, the site says so and keeps note of it:
+the same asked again, the host's next access or the daily job tells it. Deleting the account deletes every host's copy,
+also while this is turned off for the site. Deleting everything one has shared doesn't: the account goes on, and so do they.
 
 ## The saving program
 
@@ -115,11 +123,13 @@ A HEAD lists the repository's index files, one more at each step. Past 200 the h
 - **Self-hosted**: `sagebrush-server drive --data DIR on`. The store runs in the site's own process, its objects in the
   data folder; its two keys are made then, and kept in `config.json` (0600) with the site's others.
 - **Hosted** (nothing is bound yet, and the routes answer 404 until it is):
-  - the store Worker (`web/cloud/store`) deployed with an `ADMIN_KEYS` entry for the site;
+  - the store Worker (`web/cloud/store`) deployed with an `ADMIN_KEYS` entry for the site, and a `CREATE_PER_MIN` that's
+    enough for all its people together (10 unless it's set);
   - `DRIVE_STORE`: a service binding from the site to that Worker;
   - `DRIVE_STORE_URL`: that Worker's public address, which hosts send to (its own `PUBLIC_URL`);
   - `DRIVE_STORE_ADMIN`: a secret of the site, `<id>:<base64url key>`, the same entry (32 random bytes, a new one);
-  - `DRIVE_ACCOUNTS`: `*`, or the accounts that may use it; and, if 20 GB a host isn't right, `DRIVE_BYTES`;
+  - `DRIVE_ACCOUNTS`: `*`, or the accounts that may use it (taken away, this is off, and what was being deleted still
+    goes; without the others above that waits till they're back); and, if 20 GB a host isn't right, `DRIVE_BYTES`;
   - migration `0025_host_drives.sql` on the share database.
 
 ## The host's verbs

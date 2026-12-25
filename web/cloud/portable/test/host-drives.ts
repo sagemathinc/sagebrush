@@ -11,11 +11,12 @@ import { portableEnv } from "../workers-shim";
 import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { insertAccount, issueSession, SESSION } from "../auth/store";
-import { handleHostDrive, purgeHostDrives, READABLE, type HostDriveEnv } from "../../hostdrive/server.ts";
+import { handleHostDrive, hostDriveScheduled, purgeHostDrives, READABLE, type HostDriveEnv } from "../../hostdrive/server.ts";
+import { bindPurge, scheduled } from "../../share/server.ts";
 import { drivesProblem } from "../cli";
 import { startHostDrives } from "../host-drives";
 import { Drive } from "../../../../host/src/drive/drive.ts";
-import { Pace, VolumeStore, type Creds } from "../../../../host/src/drive/s3.ts";
+import { Pace, sign, VolumeStore, type Creds } from "../../../../host/src/drive/s3.ts";
 import { openCopy } from "../../../workspace/copy-reader.ts";
 
 const dir = process.argv[2];
@@ -49,6 +50,7 @@ const start = (drives: SyncServerOptions["drives"], more: Partial<SyncServerOpti
   drives, ...more,
 });
 const stop = async (s: Server) => { await s.drives?.stop(); for (const k of Object.keys(portableEnv)) delete portableEnv[k]; s.server.stop(true); s.filesServer?.stop(true); s.runtime.closeAll(); s.d1.db.close(); };
+const files = (d: string): string[] => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : [join(d, e.name)])) : []);
 const key = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 const at = (p: string, init: RequestInit = {}) => fetch(origin + p, { redirect: "manual", ...init });
 const post = (p: string, body: unknown, cookie: string, headers: Record<string, string> = {}) => at("/api/drive/v1/" + p, { method: "POST", headers: { origin, cookie, "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -65,15 +67,15 @@ const person = (email: string) => {
     return `${SESSION}=${(issueSession(s.d1.db, { account_id: id, credential_generation }) as { token: string }).token}`;
   } };
 };
-const ann = person("ann@example.org"), bob = person("bob@example.org"), annC = ann.signIn(), bobC = bob.signIn();
+const ann = person("ann@example.org"), bob = person("bob@example.org"), cat = person("cat@example.org"), annC = ann.signIn(), bobC = bob.signIn();
 ok((await get("hosts", annC)).status === 404 && (await post("hosts", { host: HOST }, annC)).status === (await at("/api/nothing/here", { method: "POST", headers: { origin, cookie: annC }, body: "{}" })).status && (await at("/sb-store/s3/sb/x")).status === 404, "off unless asked for: its routes and the store aren't there (as any path the site doesn't know)");
 await stop(s);
 ok(/own origin/.test(await start({ accounts: "*", store_key: key(), admin_key: key() }, { site: undefined }).then(() => "started", (e) => String(e.message))), "on without a site origin: refused at start");
 ok(drivesProblem(undefined) === null && drivesProblem({ on: true, accounts: "*", store_key: key(), admin_key: key() }) === null
   && [{ on: true, accounts: [], store_key: key(), admin_key: key() }, { on: "yes", accounts: "*", store_key: key(), admin_key: key() }, { on: true, accounts: "*", store_key: "short", admin_key: key() }, { on: true, accounts: "*", admin_key: key() }, { on: true, accounts: "*", store_key: key(), admin_key: key(), bytes: -1 }, null].every((d) => drivesProblem(d)), "config.json's part is checked: no list, no key, a wrong size are refused, never taken as everyone");
 
-// ---- on, for one account
-const drives = { accounts: ["ann@example.org"], store_key: key(), admin_key: key(), bytes: 5_000_000 };
+// ---- on, for those named
+const drives = { accounts: ["ann@example.org", "cat@example.org"], store_key: key(), admin_key: key(), bytes: 5_000_000 };
 s = await start(drives);
 ok((await get("hosts", bobC)).status === 403 && (await post("hosts", { host: HOST }, bobC)).status === 403, "an account that isn't named: refused");
 ok((await get("hosts", "")).status === 401 && (await post("hosts", { host: HOST }, "")).status === 401, "nobody signed in: refused");
@@ -186,11 +188,107 @@ const c1 = await creds(made.grant);
   ok(down?.status === 502 && !JSON.stringify(await down.json()).includes("v_"), "the store down: said, nothing kept");
 }
 
+// ---- ended while the store can't be told
+type Row = { volume: string; account_id: string; host: string; deleting: number | null; grant_hash: string | null; fence_owed: string | null };
+const rowOf = (volume: string) => s.d1.db.query("SELECT * FROM host_drives WHERE volume = ?").get(volume) as Row | null;
+const kept = (v: string) => files(join(dir, "data/host-drives/buckets/sb/vols", v)).length;
+const makes = async (host: string, cookie: string) => (await (await post("hosts", { host }, cookie)).json()) as { volume: string; grant: string };
+/** The site's routes with a store that answers everything but what ends access. */
+const cut = async (p: string, body: unknown) => {
+  const real = (portableEnv as unknown as HostDriveEnv).DRIVE_STORE!;
+  const env = { ...portableEnv, DRIVE_STORE: { fetch: async (r: Request) => { if (r.url.endsWith("/v1/epoch")) throw new Error("down"); return real.fetch(r); } } } as unknown as HostDriveEnv;
+  return (await handleHostDrive(new Request(origin + "/api/drive/v1/" + p, { method: "POST", headers: { cookie: annC, origin }, body: JSON.stringify(body) }), env, { waitUntil() {} } as never))!.status;
+};
+const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, volume).create(`repo/${crypto.randomUUID()}`, new Uint8Array(1)))) ?? "written";
+{
+  const H = "h".repeat(26);
+  for (const [what, p] of [["turned off", "hosts/off"], ["deleted", "hosts/delete"]]) {
+    const g = await makes(H, annC), c = await creds(g.grant), first = await cut(p, { host: H, grant: g.grant }), between = await writes(c, g.volume), again = await cut(p, { host: H, grant: g.grant });
+    const r = await post(p, { host: H, grant: g.grant }, annC);
+    ok(first === 502 && between === "written" && again === 502 && r.status === 200 && (await writes(c, g.volume)) === "AccessDenied" && !rowOf(g.volume)?.fence_owed, `${what} while the store can't be told: said, and the same asked again ends the access given out before`, [first, between, again, r.status]);
+    if (p === "hosts/delete") ok(((await r.json()) as { done: boolean }).done && !rowOf(g.volume) && kept(g.volume) === 0, "…and removes the copy");
+  }
+  const g = await makes(H, annC), c = await creds(g.grant);
+  const first = await cut("hosts/off", { host: H }), on = await cut("hosts", { host: H }), g2 = await makes(H, annC);
+  ok(first === 502 && on === 502 && g2.volume === g.volume && (await writes(c, g.volume)) === "AccessDenied" && (await writes(await creds(g2.grant), g.volume)) === "written", "turned on again: not before what the host had is over", [first, on]);
+  const c2 = await creds(g2.grant), off = await cut("hosts/off", { host: H, grant: g2.grant });
+  s.d1.db.query("UPDATE host_drives SET grant_hash = ? WHERE volume = ?").run(Bun.SHA256.hash(g2.grant, "hex"), g.volume);
+  const c3 = await creds(g2.grant);
+  ok(off === 502 && (await writes(c2, g.volume)) === "AccessDenied" && (await writes(c3, g.volume)) === "written", "a host given access again at that very moment: what it had is over first");
+  const off2 = await cut("hosts/off", { host: H, grant: g2.grant });
+  await hostDriveScheduled(portableEnv as never);
+  ok(off2 === 502 && (await writes(c3, g.volume)) === "AccessDenied" && !rowOf(g.volume)!.fence_owed && rowOf(g.volume)!.deleting === null, "nobody asks again: the daily job tells the store, and the copy stays");
+  ok((await post("hosts/off", { host: H, grant: g2.grant }, annC)).status === 200 && (await post("hosts/off", { host: H, grant: g.grant }, annC)).status === 409, "asked again when it's done: it is; with an older grant: refused");
+}
+
+// ---- a copy is removed whole
+{
+  const H = "i".repeat(26), g = await makes(H, annC), c = await creds(g.grant);
+  for (const n of ["notes&plans", "it's <here> \"now\"", "&amp;"]) await storeOf(c, g.volume).create(`repo/${encodeURIComponent(n).replace(/'/g, "%27")}`, new Uint8Array(3));
+  const n = kept(g.volume), d = (await (await post("hosts/delete", { host: H }, annC)).json()) as { done: boolean };
+  ok(n === 3 && d.done && kept(g.volume) === 0, "objects with any name are removed", [n, d, kept(g.volume)]);
+}
+{
+  // (a write let in before the copy is deleted, and stored after)
+  const H = "i".repeat(26), g = await makes(H, annC), c = await creds(g.grant), url = `${c.endpoint}/${c.bucket}/vols/${g.volume}/repo/late`;
+  let more!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start(x) { more = x; x.enqueue(new Uint8Array(500)); } });
+  const put = (portableEnv as unknown as HostDriveEnv).DRIVE_STORE!.fetch(new Request(url, { method: "PUT", body, duplex: "half", headers: { ...sign(c, "PUT", url, { headers: { "if-none-match": "*" }, payload: "UNSIGNED-PAYLOAD" }), "content-length": "1000" } } as RequestInit));
+  await Bun.sleep(300);
+  const d = (await (await post("hosts/delete", { host: H }, annC)).json()) as { done: boolean };
+  more.enqueue(new Uint8Array(500)); more.close();
+  const stored = (await put).status, left = kept(g.volume), row = !!rowOf(g.volume);
+  await hostDriveScheduled(portableEnv as never);
+  ok(d.done === false && stored === 200 && left === 1 && row && kept(g.volume) === 0 && !rowOf(g.volume), "a write that was on its way when the copy was deleted: not done yet, and the daily job removes it", [d, stored, left, row, kept(g.volume)]);
+}
+
+// ---- the last place, asked for twice at once
+{
+  const has = (s.d1.db.query("SELECT COUNT(*) AS n FROM host_drives WHERE account_id = ? AND deleting IS NULL").get(ann.id) as { n: number }).n;
+  const fill = s.d1.db.query("INSERT INTO host_drives (volume, account_id, host, created) VALUES (?, ?, ?, 1)");
+  for (let i = has; i < 19; i++) fill.run(`v_fill${i}`, ann.id, `fill${i}`);
+  const both = await Promise.all(["j", "k"].map((x) => post("hosts", { host: x.repeat(26) }, annC))), at409 = both.find((r) => r.status === 409);
+  ok(both.map((r) => r.status).sort().join() === "200,409" && /at most 20 hosts/.test((await at409?.text()) ?? ""), "the last place asked for twice at once: one gets it, the other is told there's none", both.map((r) => r.status));
+  s.d1.db.query("DELETE FROM host_drives WHERE volume LIKE 'v_fill%' OR host IN (?, ?)").run("j".repeat(26), "k".repeat(26));
+}
+
+// ---- another limit, for the hosts there are too
+{
+  const H = "l".repeat(26), g = await makes(H, annC), take = async (grant: string) => (await refused(storeOf(await creds(grant), g.volume).create(`repo/${crypto.randomUUID()}`, new Uint8Array(200_000)))) ?? "written";
+  const was = await take(g.grant);
+  await stop(s); s = await start({ ...drives, bytes: 100_000 });
+  const less = await take(g.grant);
+  await stop(s); s = await start(drives);
+  const g2 = await makes(H, annC), more = await take(g2.grant);
+  ok([was, less, more].join() === "written,QuotaExceeded,written", "the site's limit changed: it holds for a host from its next access on, and for one turned on again", [was, less, more]);
+  await post("hosts/delete", { host: H }, annC);
+}
+
+// ---- someone deletes what they shared, and an account goes
+{
+  const H = "m".repeat(26), c1 = cat.signIn(), g = await makes(H, c1);
+  await storeOf(await creds(g.grant), g.volume).create("repo/x", new Uint8Array(9));
+  s.d1.db.query("UPDATE accounts SET deleting = 1 WHERE account_id = ?").run(cat.id);
+  const during = (await asHost(g.grant)).status;
+  s.d1.db.query("UPDATE accounts SET deleting = NULL WHERE account_id = ?").run(cat.id);
+  const r = await at("/api/share/delete-everything", { method: "POST", headers: { origin, cookie: c1, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete" }) });
+  const over = await until(async () => { await scheduled(portableEnv as never); return !s.d1.db.query("SELECT 1 FROM purges WHERE status <> 'done'").get(); });
+  s.d1.db.query("INSERT OR IGNORE INTO accounts (account_id, created) VALUES (?, 1)").run(cat.id);
+  const l = (await (await get("hosts", cat.signIn())).json()) as typeof listed;
+  ok(r.status === 200 && over && kept(g.volume) === 1 && l.hosts?.[0]?.host === H && l.hosts[0].on && (await asHost(g.grant)).status === 200, "everything someone shared deleted: their hosts' copies stay, and the hosts go on", [r.status, over, kept(g.volume), l]);
+  ok(during === 503, "…and a host that asks in the middle of it is told to ask again, not that its access is over", during);
+  // (turned off for the site: an account's deletion still takes its copies)
+  await stop(s); s = await start({ ...drives, off: true });
+  ok((await get("hosts", cat.signIn())).status === 404 && (await asHost(g.grant)).status === (await at("/api/nothing/here", { method: "POST", body: "{}" })).status && (await at("/sb-store/s3/sb/x")).status === 404, "turned off for the site: its routes and the store aren't there");
+  await bindPurge(portableEnv as never, cat.id, crypto.randomUUID(), "admin");
+  const gone = await until(async () => { await scheduled(portableEnv as never); return !rowOf(g.volume); }, 5000);
+  ok(gone && kept(g.volume) === 0, "…and an account deleted meanwhile takes its copies with it", [gone, kept(g.volume), rowOf(g.volume)]);
+  await stop(s); s = await start(drives);
+}
+
 // ---- restarted, and removed
 await stop(s); s = await start(drives);
 ok((await (await reader(annC)).read("notes.txt")) === "from the host\n", "after the server's restart the copy is there");
-const files = (d: string): string[] => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : [join(d, e.name)])) : []);
-const kept = (v: string) => files(join(dir, "data/host-drives/buckets/sb/vols", v)).length;
 {
   ok(kept(made.volume) > 5 && !files(join(dir, "data/host-drives")).some((f) => { const b = readFileSync(f); return b.includes("from the host") || b.includes("notes.txt"); }), "on the server's disk: no name, no text", kept(made.volume));
   const d = (await (await post("hosts/delete", { host: HOST }, annC)).json()) as { done: boolean };
@@ -204,7 +302,6 @@ const kept = (v: string) => files(join(dir, "data/host-drives/buckets/sb/vols", 
   await purgeHostDrives({ ...portableEnv, DRIVE_STORE: { fetch: async () => { throw new Error("down"); } } } as never, ann.id);
   const r = row();
   ok(r && r.grant_hash === null && r.account_id === "" && r.host === "" && r.deleting && (await asHost(n.grant)).status === 401 && ((await (await get("hosts", annC)).json()) as typeof listed).hosts.length === 0, "the account's data deleted while the store is down: cut off from it at once, nothing of it in what's left", r);
-  const { hostDriveScheduled } = await import("../../hostdrive/server.ts");
   await hostDriveScheduled(portableEnv as never);
   ok(!row() && kept(n.volume) === 0, "and the daily job removes the objects", [row(), kept(n.volume)]);
 }

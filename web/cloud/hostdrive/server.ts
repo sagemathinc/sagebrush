@@ -6,18 +6,20 @@
 //                                                (shown only here; the one before ends)
 //   POST /api/drive/v1/hosts/off      {host}  -> {ok}: the grant ends, and all access minted so far; the copy stays
 //   POST /api/drive/v1/hosts/delete   {host}  -> {done}: as off, and the copy is removed (false: it goes on by itself)
-//     (off and delete with {grant}: only if that's still the grant given last; else 409, and nothing is done)
+//     (off and delete with {grant}: only if that's still the grant given last, or was when it was ended; else 409, and
+//      nothing is done. Sent again after no answer, or one that the store can't be reached, either goes on with the rest)
 //   GET  /api/drive/v1/keys?host=H            -> {keys: [id]}: the volume's key files
 //   GET  /api/drive/v1/object?host=H&key=K    -> one object as it's stored, encrypted (HEAD, repo/...)
 //   POST /api/drive/v1/token   Authorization: Bearer <grant>  -> the store's credentials, short-lived, for that volume
 // All but the last are the person's: signed in, same origin, an account that may (DRIVE_ACCOUNTS). The last is a host's.
 // Inert, 404, until bound: SHARE_DB (migration 0025), DRIVE_STORE (the store), DRIVE_STORE_URL (its public address),
-// DRIVE_STORE_ADMIN (this site's admin key there: "<base64url>" or "<id>:<base64url>") and DRIVE_ACCOUNTS.
+// DRIVE_STORE_ADMIN (this site's admin key there: "<base64url>" or "<id>:<base64url>") and DRIVE_ACCOUNTS. Without the
+// last the routes are 404 and what was being removed goes on being removed.
 // Nothing here logs a grant, a credential or a volume.
 import { ID_RE } from "../../../host/src/relay/wire.ts";
-import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
+import { isLive, sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { hmac, sha256hex, sigV4 } from "../store/auth.ts";
-import { b64uDecode, b64uEncode } from "../store/backend.ts";
+import { b64uDecode, b64uEncode, xmlEsc, xmlUnesc } from "../store/backend.ts";
 
 export interface HostDriveEnv extends ShareEnv {
   DRIVE_STORE?: { fetch(req: Request): Promise<Response> };
@@ -44,7 +46,9 @@ const err = (status: number, error: string) => json({ error }, status);
 const seconds = () => Math.floor(Date.now() / 1000);
 const EMPTY = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-const bound = (env: HostDriveEnv) => !!(env.SHARE_DB && env.DRIVE_STORE && env.DRIVE_STORE_URL && env.DRIVE_STORE_ADMIN && (env.DRIVE_SELF || env.DRIVE_ACCOUNTS));
+/** The store can be asked: enough to remove what's to be removed, also while nobody may use this. */
+const reaches = (env: HostDriveEnv) => !!(env.SHARE_DB && env.DRIVE_STORE && env.DRIVE_STORE_URL && env.DRIVE_STORE_ADMIN);
+const bound = (env: HostDriveEnv) => reaches(env) && !!(env.DRIVE_SELF || env.DRIVE_ACCOUNTS);
 export function driveAllowed(env: HostDriveEnv, account: string): boolean {
   if (env.DRIVE_SELF) return env.DRIVE_SELF.allows(account);
   const list = (env.DRIVE_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -70,6 +74,16 @@ async function admin(env: HostDriveEnv, path: string, body: unknown, message: (t
 }
 const byHash = (what: string) => (t: string, _text: string, sha: string) => `${what}\n${t}\n${sha}`;
 const fence = (env: HostDriveEnv, volume: string) => admin(env, "/v1/epoch", { volume }, byHash("sb-admin-epoch"));
+const budget = (env: HostDriveEnv, volume: string, b?: number) => admin(env, "/v1/budget", { volume, b }, byHash("sb-admin-budget"));
+/** End the access minted for a volume, if its row says that's owed: written there with the end of the grant, and taken
+ *  back once the store has done it. So whatever comes next for the row does what a store that was away didn't. */
+async function settle(env: HostDriveEnv, volume: string): Promise<void> {
+  const owed = (await env.SHARE_DB!.prepare("SELECT fence_owed FROM host_drives WHERE volume = ?1").bind(volume).first<{ fence_owed: string | null }>())?.fence_owed;
+  if (!owed) return;
+  await fence(env, volume);
+  // (each end writes a mark of its own: one that came while the store was asked is still owed)
+  await env.SHARE_DB!.prepare("UPDATE host_drives SET fence_owed = NULL WHERE volume = ?1 AND fence_owed = ?2").bind(volume, owed).run();
+}
 const mint = (env: HostDriveEnv, volume: string, mode: "ro" | "rw" | "cleanup", more: { host?: string; role: string }) =>
   admin(env, "/v1/tokens", { volume, mode, ttlSec: TOKEN_S, ...more }, (t, text) => `sb-admin\n${t}\n${text}`) as unknown as Promise<Creds>;
 
@@ -133,20 +147,32 @@ export async function handleHostDrive(req: Request, env: HostDriveEnv, ctx: Ctx)
     if (b.grant !== undefined && (typeof b.grant !== "string" || !GRANT_RE.test(b.grant))) return err(400, "grant: as it was given");
     if (route === "POST hosts") return await grant(env, s.id, s.session, b.host);
     if (route === "POST hosts/off" || route === "POST hosts/delete") {
-      const v = await volumeOf(env, s.id, b.host);
-      if (!v) return err(404, "no copy of that host");
-      const del = route.endsWith("delete"), only = b.grant === undefined ? null : await sha256hex(b.grant as string);
-      // (the grant first: from here on nothing new is minted for it (token, below), and then everything minted ends)
-      const set = await env.SHARE_DB!.prepare(`UPDATE host_drives SET grant_hash = NULL, deleting = COALESCE(?2, deleting) WHERE volume = ?1 AND (?3 IS NULL OR grant_hash = ?3)`).bind(v, del ? seconds() : null, only).run();
-      if (only && !set.meta?.changes) return err(409, "it was turned on again since");
-      await fence(env, v);
-      return json(del ? { done: await empty(env, v, 15_000) } : { ok: true });
+      return await end(env, s.id, b.host, route.endsWith("delete"), b.grant === undefined ? null : await sha256hex(b.grant as string));
     }
     return err(404, "not found");
   } catch (e) {
     if (e instanceof StoreDown) return err(502, "the store can't be reached right now; try again soon");
     throw e;
   }
+}
+
+/** Turn a host off, or delete its copy; `only`: the hash of the grant this is meant for. */
+async function end(env: HostDriveEnv, account: string, host: string, del: boolean, only: string | null): Promise<Response> {
+  const db = env.SHARE_DB!;
+  // (the grant first: from here on nothing new is minted for it (token, below), and then everything minted ends)
+  const set = await db.prepare(`UPDATE host_drives SET grant_hash = NULL, ended_hash = COALESCE(grant_hash, ended_hash), fence_owed = ?5, deleting = ?3
+    WHERE account_id = ?1 AND host = ?2 AND deleting IS NULL AND (?4 IS NULL OR COALESCE(grant_hash, ended_hash) = ?4) RETURNING volume`).bind(account, host, del ? seconds() : null, only, crypto.randomUUID()).all<{ volume: string }>();
+  let volumes = set.results.map((r) => r.volume);
+  // (asked again: the copy is being removed since the first time)
+  if (!volumes.length) volumes = (await db.prepare("SELECT volume FROM host_drives WHERE account_id = ?1 AND host = ?2 AND deleting IS NOT NULL AND (?3 IS NULL OR ended_hash = ?3) AND (?4 = 1 OR fence_owed IS NOT NULL)").bind(account, host, only, del ? 1 : 0).all<{ volume: string }>()).results.map((r) => r.volume);
+  if (!volumes.length) return (await volumeOf(env, account, host)) ? err(409, "it was turned on again since") : err(404, "no copy of that host");
+  const till = Date.now() + 15_000;
+  let done = true;
+  for (const v of volumes) {
+    await settle(env, v);
+    if (del && !(await empty(env, v, Math.max(0, till - Date.now())))) done = false;
+  }
+  return json(del ? { done } : { ok: true });
 }
 
 async function volumeOf(env: HostDriveEnv, account: string, host: string | null): Promise<string | null> {
@@ -160,40 +186,62 @@ async function list(env: HostDriveEnv, account: string): Promise<Response> {
 }
 
 async function grant(env: HostDriveEnv, account: string, session: string, host: string): Promise<Response> {
-  const db = env.SHARE_DB!, value = "hd_" + b64uEncode(crypto.getRandomValues(new Uint8Array(32))), hash = await sha256hex(value), now = seconds();
+  const db = env.SHARE_DB!, value = "hd_" + b64uEncode(crypto.getRandomValues(new Uint8Array(32))), hash = await sha256hex(value), now = seconds(), limit = limitOf(env);
   const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?3 AND s.account_id = ?2 AND a.deleting IS NULL)";
-  let volume = await volumeOf(env, account, host), madeNow = false;
-  if (!volume) {
+  /** why there's no room for one more, or null */
+  const full = async () => {
     const n = await db.prepare("SELECT COUNT(*) AS n, COUNT(deleting) AS going FROM host_drives WHERE account_id = ?1").bind(account).first<{ n: number; going: number }>();
     if (n && n.n - n.going >= MAX_HOSTS) return err(409, `at most ${MAX_HOSTS} hosts: delete one's copy first`);
-    if (n && n.n >= MAX_COPIES) return err(409, "the copies deleted before are still being removed: try again later");
+    return n && n.n >= MAX_COPIES ? err(409, "the copies deleted before are still being removed: try again later") : null;
+  };
+  /** one of the statements below that ask for a live session did nothing: for that reason, or because the copies changed meanwhile */
+  const refused = async () => ((await isLive(db, { id: account, session })) ? (await full()) ?? err(409, "it was changed at the same moment: try again") : err(401, "not signed in"));
+  let volume = await volumeOf(env, account, host), madeNow = false;
+  if (volume) {
+    await settle(env, volume);
+    // (the site's limit may be another since the volume was made)
+    await budget(env, volume, limit);
+  } else {
+    const no = await full();
+    if (no) return no;
     const made = (await admin(env, "/v1/volumes", {}, byHash("sb-admin-volume"))).volume;
     if (typeof made !== "string") throw new StoreDown("volume");
-    await admin(env, "/v1/budget", { volume: made, b: limitOf(env) }, byHash("sb-admin-budget"));
+    await budget(env, made, limit);
     // (one statement: only while the session is live and its account isn't being deleted, and only the first of two
     //  requests at once; the other's volume was never used)
     const put = await db.prepare(`INSERT OR IGNORE INTO host_drives (volume, account_id, host, created) SELECT ?1, ?2, ?4, ?5
       WHERE (SELECT COUNT(*) FROM host_drives WHERE account_id = ?2 AND deleting IS NULL) < ?6 AND (SELECT COUNT(*) FROM host_drives WHERE account_id = ?2) < ?7 AND ${LIVE}`).bind(made, account, session, host, now, MAX_HOSTS, MAX_COPIES).run();
     volume = await volumeOf(env, account, host);
-    if (!volume) return err(401, "not signed in");
+    if (!volume) return refused();
     madeNow = put.meta?.changes === 1 && volume === made;
   }
-  const set = await db.prepare(`UPDATE host_drives SET grant_hash = ?4 WHERE volume = ?1 AND account_id = ?2 AND deleting IS NULL AND ${LIVE}`).bind(volume, account, session, hash).run();
-  if (!set.meta?.changes) return err(401, "not signed in");
-  return json({ volume, grant: value, limit: limitOf(env), made: madeNow });
+  const set = await db.prepare(`UPDATE host_drives SET grant_hash = ?4, budget = ?5 WHERE volume = ?1 AND account_id = ?2 AND deleting IS NULL AND ${LIVE}`).bind(volume, account, session, hash, limit).run();
+  if (!set.meta?.changes) return refused();
+  return json({ volume, grant: value, limit, made: madeNow });
 }
 
 /** A host's: its grant for short-lived write access. */
 async function token(req: Request, env: HostDriveEnv): Promise<Response> {
   const given = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
   if (!GRANT_RE.test(given)) return err(401, "no such grant");
-  const hash = await sha256hex(given);
-  const row = () => env.SHARE_DB!.prepare("SELECT d.volume, d.account_id, d.host FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE d.grant_hash = ?1 AND d.deleting IS NULL AND a.deleting IS NULL AND a.disabled IS NULL").bind(hash).first<{ volume: string; account_id: string; host: string }>();
+  const hash = await sha256hex(given), limit = limitOf(env);
+  const row = () => env.SHARE_DB!.prepare("SELECT d.volume, d.account_id, d.host, d.budget, a.deleting IS NOT NULL AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE d.grant_hash = ?1 AND d.deleting IS NULL AND a.disabled IS NULL").bind(hash).first<{ volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
+  // (its account's shares are being deleted, which the account and this copy outlive: a host told "no such grant" would
+  //  stop for good. An account that goes itself takes the grant with it)
+  const busy = () => err(503, "not right now; try again soon");
   const d = await row();
+  if (d?.busy) return busy();
   if (!d || !driveAllowed(env, d.account_id)) return err(401, "no such grant");
+  // (what an earlier end of this volume's access still owes, before anything new is given out)
+  await settle(env, d.volume);
+  if (d.budget !== limit) {
+    await budget(env, d.volume, limit);
+    await env.SHARE_DB!.prepare("UPDATE host_drives SET budget = ?2 WHERE volume = ?1").bind(d.volume, limit).run();
+  }
   const c = await mint(env, d.volume, "rw", { host: d.host, role: "host" });
   // (ended while this was minted: it may have been minted after the volume's access was ended, so it isn't given)
   const now = await row();
+  if (now?.busy) return busy();
   if (now?.volume !== d.volume) return err(401, "no such grant");
   await env.SHARE_DB!.prepare("UPDATE host_drives SET last_used = ?2 WHERE grant_hash = ?1").bind(hash, seconds()).run();
   const { accessKeyId, secretAccessKey, sessionToken, endpoint, bucket, region, expires } = c;
@@ -208,7 +256,7 @@ async function keys(env: HostDriveEnv, volume: string): Promise<Response> {
 }
 /** The keys of a listing; what isn't one says nothing of what's there. */
 const listed = (xml: string) => { if (!/<ListBucketResult[\s>]/.test(xml)) throw new StoreDown("list"); return keysIn(xml); };
-const keysIn = (xml: string) => [...xml.matchAll(/<Key>([^<&]*)<\/Key>/g)].map((m) => m[1]);
+const keysIn = (xml: string) => [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => xmlUnesc(m[1]));
 
 async function object(req: Request, env: HostDriveEnv, volume: string, key: string): Promise<Response> {
   if (!READABLE.test(key)) return err(400, "key: an object of the copy");
@@ -223,19 +271,29 @@ async function object(req: Request, env: HostDriveEnv, volume: string, key: stri
 }
 
 // ---------- removing a copy ----------
-/** Remove a volume's objects for up to `ms`; its row goes with the last. False: there's more (the daily job goes on). */
+/** Remove a volume's objects for up to `ms`; its row goes with the last. False: there's more (the daily job goes on).
+ *  Its access has been ended before (settle), so no new write begins. */
 async function empty(env: HostDriveEnv, volume: string, ms: number): Promise<boolean> {
   const end = Date.now() + ms, c = await mint(env, volume, "cleanup", { role: "delete" });
-  for (;;) {
+  for (let still = false; ; ) {
     const l = await s3(env, c, "GET", "", `list-type=2&max-keys=100&prefix=${encodeURIComponent(`vols/${volume}/`)}`);
     if (!l.ok) { await l.body?.cancel(); throw new StoreDown("list"); }
     const found = listed(await l.text());
-    if (!found.length) {
+    if (!found.length && still) {
       await env.SHARE_DB!.prepare("DELETE FROM host_drives WHERE volume = ?1 AND deleting IS NOT NULL").bind(volume).run();
       return true;
     }
+    if (!found.length) {
+      // (a write that had begun before its access was ended may still land: the row stays until the store knows of none,
+      //  and then one more look says it's empty)
+      const open = ((await budget(env, volume)).stored as { open?: unknown } | undefined)?.open;
+      if (typeof open !== "number") throw new StoreDown("open");
+      if (open) return false;
+      still = true;
+      continue;
+    }
     if (Date.now() > end) return false;
-    const r = await s3(env, c, "POST", "", "delete=", { body: `<Delete><Quiet>true</Quiet>${found.map((k) => `<Object><Key>${k}</Key></Object>`).join("")}</Delete>` });
+    const r = await s3(env, c, "POST", "", "delete=", { body: `<Delete><Quiet>true</Quiet>${found.map((k) => `<Object><Key>${xmlEsc(k)}</Key></Object>`).join("")}</Delete>` });
     const said = await r.text();
     // (none of them went: what stops it isn't over by asking again at once)
     if (!r.ok || (said.match(/<Error>/g)?.length ?? 0) >= found.length) throw new StoreDown("delete");
@@ -248,28 +306,32 @@ export async function purgeHostDrives(env: HostDriveEnv, account: string): Promi
   if (!env.SHARE_DB) return;
   let volumes: string[];
   try {
-    volumes = (await env.SHARE_DB.prepare("UPDATE host_drives SET grant_hash = NULL, deleting = COALESCE(deleting, ?2), account_id = '', host = '' WHERE account_id = ?1 RETURNING volume").bind(account, seconds()).all<{ volume: string }>()).results.map((r) => r.volume);
+    volumes = (await env.SHARE_DB.prepare("UPDATE host_drives SET grant_hash = NULL, ended_hash = NULL, fence_owed = ?3, deleting = COALESCE(deleting, ?2), account_id = '', host = '' WHERE account_id = ?1 RETURNING volume").bind(account, seconds(), crypto.randomUUID()).all<{ volume: string }>()).results.map((r) => r.volume);
   } catch (e) {
     if (/no such table/i.test(String((e as Error)?.message))) return;
     throw e;
   }
-  if (!bound(env)) return;
+  if (!reaches(env)) return;
   const end = Date.now() + 15_000;
   for (const v of volumes) {
-    try { await fence(env, v); await empty(env, v, Math.max(0, end - Date.now())); } catch (e) { if (!(e instanceof StoreDown)) throw e; }
+    try { await settle(env, v); await empty(env, v, Math.max(0, end - Date.now())); } catch (e) { if (!(e instanceof StoreDown)) throw e; }
   }
 }
 
-/** The daily job: what's left of copies that are being removed. */
+/** The daily job: access whose end the store hasn't been told, and what's left of copies that are being removed. */
 export async function hostDriveScheduled(env: HostDriveEnv): Promise<void> {
-  if (!bound(env)) return;
-  let rows: { volume: string }[];
-  try { rows = (await env.SHARE_DB!.prepare("SELECT volume FROM host_drives WHERE deleting IS NOT NULL ORDER BY deleting LIMIT 50").all<{ volume: string }>()).results; }
+  if (!reaches(env)) return;
+  const rows = async (where: string) => (await env.SHARE_DB!.prepare(`SELECT volume FROM host_drives WHERE ${where}`).all<{ volume: string }>()).results;
+  let owed: { volume: string }[], going: { volume: string }[];
+  try { owed = await rows("fence_owed IS NOT NULL LIMIT 200"); going = await rows("deleting IS NOT NULL ORDER BY deleting LIMIT 50"); }
   catch (e) { if (/no such table/i.test(String((e as Error)?.message))) return; throw e; }
   const end = Date.now() + 300_000;
-  for (const { volume } of rows) {
-    if (Date.now() > end) return;
-    // (fenced again: the first time may have failed)
-    try { await fence(env, volume); await empty(env, volume, Math.min(60_000, end - Date.now())); } catch (e) { if (!(e instanceof StoreDown)) throw e; }
-  }
+  const each = async (l: { volume: string }[], f: (volume: string) => Promise<unknown>) => {
+    for (const { volume } of l) {
+      if (Date.now() > end) return;
+      try { await f(volume); } catch (e) { if (!(e instanceof StoreDown)) throw e; }
+    }
+  };
+  await each(owed, (v) => settle(env, v));
+  await each(going, async (v) => { await settle(env, v); await empty(env, v, Math.min(60_000, end - Date.now())); });
 }

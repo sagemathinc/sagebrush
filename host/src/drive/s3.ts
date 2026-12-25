@@ -110,8 +110,9 @@ export class VolumeStore {
       const text = new TextDecoder().decode(r.body.subarray(0, 2000));
       if (r.status < 300 && (query ? /<ListBucketResult[\s>]/.test(text) : ETAG.test(r.etag)) && (method !== "PUT" || bare(r.etag) === payload || bare(r.etag) === md5(body!) || (await this.has(path, body!)))) return r;
       const code = /<Code>([A-Za-z0-9]{1,60})<\/Code>/.exec(text)?.[1] ?? "Error";
-      // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there)
-      if ((r.status === 404 && code === "NoSuchKey") || (r.status === 412 && code === "PreconditionFailed")) return r;
+      // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there.
+      //  And only of what was read: a write that's answered so stored nothing, and a list has no such answer)
+      if ((r.status === 404 && code === "NoSuchKey" && method === "GET" && !query) || (r.status === 412 && code === "PreconditionFailed" && method === "PUT")) return r;
       if (tries < 3 && (r.status >= 500 || r.status < 300)) { await this.nap(1000 * 2 ** tries); continue; }
       if (tries < 1 && r.status === 403 && code !== "QuotaExceeded") { fresh = true; continue; }
       throw new StoreError(r.status, code, r.status < 300 ? "something else answers in the store's place" : undefined);

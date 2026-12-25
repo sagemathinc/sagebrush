@@ -606,7 +606,7 @@ D="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server drive --data /v
 $D on --accounts you@example.edu,someone@example.edu   # only these accounts
 $D on                                                  # or every account
 $D on --bytes 50000000000                              # how much each host may take (20 GB unless you say)
-$D off                                                 # what is stored stays
+$D off                                                 # what is stored stays (a deleted account's is removed)
 sudo systemctl restart sagebrush                       # either takes effect at the next start
 ```
 
@@ -615,4 +615,4 @@ sudo systemctl restart sagebrush                       # either takes effect at 
 - **Files are encrypted on the host.** The site keeps no key to them, so you can't read them, and you can't get them back for someone who has lost the host and every browser paired with it.
 - **Keep `drives.store_key` in `config.json`.** Without it nothing stored can be reached. A backup has it.
 - A host sends what it saves to `/sb-store/` on the site. The proxy must let request bodies of up to 64 MB through there. Caddy does.
-- Deleting an account deletes its hosts' copies.
+- An account's deletion takes its hosts' copies with it, also while this is off. Someone who deletes everything they shared keeps them: each host's copy is deleted on its own.

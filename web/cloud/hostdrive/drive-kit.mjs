@@ -74,7 +74,7 @@ export async function workshop(root) {
   /** One save in this process, its own list unless given one. */
   async function saveIn(v, folder, o = {}) {
     const n = counted(), state = o.state ?? join(root, `state${++states}`);
-    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied }, { store: o.store ?? (await volumeStore(v, "rw", n)), core, step: o.step, progress: o.progress }).catch((e) => ({ error: e }));
+    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied }, { store: o.store ?? (await volumeStore(v, "rw", n)), core, step: o.step, progress: o.progress, ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
     return { ...r, sent: n.sent, got: n.got, state };
   }
   /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. */

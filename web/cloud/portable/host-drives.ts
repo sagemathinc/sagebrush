@@ -2,6 +2,7 @@
 // (web/cloud/store) in this process, its objects and its ledger in data/host-drives (so a backup has them), its writes
 // under the site's disk gate as the buckets' are.  A host reaches it at <site>/sb-store/s3/; its admin routes are this
 // process's only, by the DRIVE_STORE binding.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { BadBody, type Backend } from "../store/backend.ts";
 import { DiskBackend } from "../store/backend-disk.ts";
@@ -11,6 +12,8 @@ import { COPY_MS, usageKey } from "../store/usage.ts";
 import { gate, openDatabase } from "./disk-gate.ts";
 
 export interface HostDrives {
+  /** turned off: nobody may use it, and the store is there only so that what's to be removed is (a deleted account's) */
+  off?: boolean;
   accounts: "*" | readonly string[];
   /** 32 random bytes each, base64url: what the store signs its credentials with, and this site's admin key there */
   store_key: string;
@@ -34,6 +37,9 @@ function gated(b: Backend): Backend {
   };
 }
 
+/** Whether a site has ever had hosts' copies. */
+export const hadHostDrives = (dataDir: string) => existsSync(join(dataDir, "host-drives"));
+
 export function startHostDrives(dataDir: string, origin: string, o: HostDrives) {
   const at = o.path ?? STORE_PATH;
   const dir = join(dataDir, "host-drives"), backend = gated(new DiskBackend(dir)), ledgers = new FileLedgers(dir, undefined, undefined, openDatabase);
@@ -41,6 +47,8 @@ export function startHostDrives(dataDir: string, origin: string, o: HostDrives) 
     STORE_KEY: o.store_key, ADMIN_KEY: o.admin_key, backend, ledger: (b, v) => ledgers.for(b, v), BASE_PATH: at, PUBLIC_URL: origin + at,
     // (an object of a host's is at most some 17 MB: a pack of the format)
     MAX_BODY_BYTES: 64 * 2 ** 20,
+    // (volumes are made by this site alone, for all its people from the one address)
+    CREATE_PER_MIN: 600,
   };
   const copy = () => ledgers.copyUsageAll(async (b, v, name) => {
     const g = await backend.get(b, usageKey(b, v, name));
@@ -62,7 +70,7 @@ export function startHostDrives(dataDir: string, origin: string, o: HostDrives) 
     binding: { fetch: (req: Request) => handle(req, env) },
     /** a request that came to the site, or null when it isn't the store's: the S3 side only, which its credentials guard */
     async fetch(req: Request): Promise<Response | null> {
-      if (!new URL(req.url).pathname.startsWith(at + "/")) return null;
+      if (o.off || !new URL(req.url).pathname.startsWith(at + "/")) return null;
       if (!new URL(req.url).pathname.startsWith(at + "/s3/")) return new Response("not found", { status: 404 });
       return handle(req, env, { clientIp: req.headers.get("cf-connecting-ip") ?? undefined });
     },

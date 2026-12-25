@@ -24,7 +24,7 @@ import { reconcile, resumeAll, type Revoke } from "./auth/machine";
 import { liveSession, SESSION, sessionEnd, sha256Hex } from "./auth/store";
 import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
 import { listenFiles } from "./files-listener";
-import { startHostDrives, STORE_PATH, type HostDrives } from "./host-drives";
+import { hadHostDrives, startHostDrives, STORE_PATH, type HostDrives } from "./host-drives";
 
 export interface SyncServerOptions {
   dataDir: string;
@@ -49,8 +49,8 @@ export interface SyncServerOptions {
   relay?: { accounts: "*" | readonly string[]; limits?: Partial<Record<"HOST_RELAY_PREAUTH" | "HOST_RELAY_REG", [number, number] | null>> };
   /**
    * The site's own store for its people's hosts' folders (host-drives.ts, web/cloud/hostdrive), at /api/drive/v1/* and
-   * /sb-store/s3/*: who may use it, every account or those with these emails, and its keys.  Only with `site`.  Unset:
-   * none, those paths answer 404.
+   * /sb-store/s3/*: who may use it, every account or those with these emails, and its keys.  Only with `site`.  Unset, or
+   * `off`: none, those paths answer 404 (`off`: what's stored of a deleted account is still removed).
    */
   drives?: HostDrives;
   /** serve GET /__portable/metrics (benchmarks; never on a public port) */
@@ -199,8 +199,9 @@ export async function startSyncServer(opts: SyncServerOptions) {
       console.warn("The relay is on and no trusted_proxy is set: everyone who comes through the HTTPS proxy counts as one address, and shares one limit (RUNBOOK.md, \"The relay\").");
   }
   // ---- hosts' copies: off unless asked for, and never without the site's own origin (a host is given the store's address)
-  if (opts.drives && (!opts.site || !URL.canParse(opts.site.origin))) throw new Error("hosts' folders need the site's own origin (public_url)");
-  const drives = opts.drives ? startHostDrives(opts.dataDir, opts.site!.origin, opts.drives) : null;
+  const driveSite = !!opts.site && URL.canParse(opts.site.origin);
+  if (opts.drives && !opts.drives.off && !driveSite) throw new Error("hosts' folders need the site's own origin (public_url)");
+  const drives = opts.drives && (!opts.drives.off || (driveSite && hadHostDrives(opts.dataDir))) ? startHostDrives(opts.dataDir, opts.site!.origin, opts.drives) : null;
   const driveNamed = !opts.drives || opts.drives.accounts === "*" ? null : JSON.stringify(opts.drives.accounts);
   const { monitorEventLoopDelay } = await import("node:perf_hooks");
   const loop = monitorEventLoopDelay({ resolution: 10 });
@@ -218,8 +219,8 @@ export async function startSyncServer(opts: SyncServerOptions) {
       DRIVE_STORE: drives.binding, DRIVE_STORE_URL: opts.site!.origin + STORE_PATH, DRIVE_STORE_ADMIN: opts.drives!.admin_key,
       ...(opts.drives!.bytes ? { DRIVE_BYTES: String(opts.drives!.bytes) } : {}),
       // (asked each time: a disabled account's hosts are refused at once)
-      DRIVE_SELF: { allows: (account: string) => !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)
-        && (driveNamed === null || !!d1.db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ? AND email_canon IN (SELECT value FROM json_each(?))").get(account, driveNamed)) },
+      ...(opts.drives!.off ? {} : { DRIVE_SELF: { allows: (account: string) => !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)
+        && (driveNamed === null || !!d1.db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ? AND email_canon IN (SELECT value FROM json_each(?))").get(account, driveNamed)) } }),
     } : {}),
   });
   runtime = new PortableRuntime({
