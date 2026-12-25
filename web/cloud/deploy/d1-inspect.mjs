@@ -2,11 +2,14 @@
 // name, tbl_name, sql; never a row of data) and the rows of every migrations table (names and timestamps), for a person
 // deciding how a database's migration record matches its schema (DEV's fleet DB listed every fleet migration as pending,
 // Dec 7 2026, the queue's DEV deploy record).  DEV only: the ids come from d1-migrate.mjs's dbIds(config, "dev"), which
-// refuses a config it can't read and any DEV id that is also a PROD one.  The SQL is fixed here: two SELECTs, the second
-// only over cf's own migrations table (MIGRATION_TABLES), when sqlite_master names it.
+// refuses a config it can't read and any DEV id that is also a PROD one.  The SQL is fixed here: the schema's SELECT, one
+// over cf's own migrations table (MIGRATION_TABLES), when sqlite_master names it, and one that counts the account
+// deletions still waiting (WAITING_SQL), when it names the share database's purges table: one row of eight numbers, no
+// account, hash, request id or time of any deletion.
 //   node web/cloud/deploy/d1-inspect.mjs ids                  -> "share <uuid>" and "fleet <uuid>" lines (fleet only when set)
 //   node web/cloud/deploy/d1-inspect.mjs schema-sql           -> the schema SELECT
-//   node web/cloud/deploy/d1-inspect.mjs rows-sql <cf stdout> -> one "<table>\t<SELECT>" line per allowlisted table in it
+//   node web/cloud/deploy/d1-inspect.mjs rows-sql <cf stdout> -> one "<table>\t<SELECT>" line per allowlisted table in it,
+//                                                                and one for purges (the counts) when it is there
 // And one write, mode mark-applied (fleet2's plan, the coordinator's OK, Dec 7 2026): record fleet migration files as
 // applied in cf's own migrations table, never running a file.  Only DEV's fleet database; only a prefix of the fleet
 // migration files in file order (0001 up to some N), nothing recorded before (read-only: sqlite_master and the table) and
@@ -68,6 +71,19 @@ export function migrationTables(text) {
 export function rowsSql(table) {
   if (!MIGRATION_TABLES.includes(table)) throw new Error(`${JSON.stringify(table)} isn't an allowlisted migrations table (${MIGRATION_TABLES.join(", ")}): its rows are never read`);
   return `SELECT id, name, applied_at FROM "${table}" ORDER BY id`;
+}
+
+// The account deletions not yet done, by how far they are, and how many of each were asked for over a week ago (created is
+// in seconds).  Every column is a count: a status is only compared, never printed, and one that isn't known counts as other.
+const WAITING = { pending: "status = 'pending'", running: "status = 'running'", files: "status = 'files'", other: "status NOT IN ('pending', 'running', 'files')" };
+export const WAITING_TABLE = "purges";
+export const WAITING_SQL = `SELECT ${Object.entries(WAITING).flatMap(([n, is]) => [`COUNT(CASE WHEN ${is} THEN 1 END) AS ${n}`,
+  `COUNT(CASE WHEN ${is} AND created < CAST(strftime('%s', 'now') AS INTEGER) - 604800 THEN 1 END) AS ${n}_over_a_week`]).join(", ")} FROM "${WAITING_TABLE}" WHERE kind = 'admin' AND status <> 'done'`;
+// Whether a schema answer names the purges table, as a table.  text: cf's stdout for SCHEMA_SQL.
+export function hasWaiting(text) {
+  const rows = parseRows(text);
+  if (rows === null) throw new Error("cf's answer to the schema query isn't JSON with result rows: refused (fail closed)");
+  return rows.some((r) => r.type === "table" && r.name === WAITING_TABLE);
 }
 
 // cf's migrations table and its row, verbatim from cf 1.0.0-beta.12 (web/cloud/site's lockfile)
@@ -134,9 +150,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (ids.fleet) console.log(`fleet ${ids.fleet}`);
     } else if (cmd === "schema-sql") console.log(SCHEMA_SQL);
     else if (cmd === "rows-sql" && arg) {
-      const t = migrationTables(readFileSync(arg, "utf8"));
+      const text = readFileSync(arg, "utf8"), t = migrationTables(text);
       for (const n of t.unread) console.error(`not read (not the allowlisted migrations table; schema above only): ${JSON.stringify(n)}`);
       for (const n of t.read) console.log(`${n}\t${rowsSql(n)}`);
+      if (hasWaiting(text)) console.log(`${WAITING_TABLE}\t${WAITING_SQL}`);
     }
     else if (cmd === "mark-sql" && arg) {
       const m = markNames(arg);

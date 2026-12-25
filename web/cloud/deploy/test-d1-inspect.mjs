@@ -1,6 +1,6 @@
 // ci: web-sync.11 order=48
 // d1-inspect.mjs (cloud-dev-d1-inspect.yml): the read-only SQL is fixed; a migrations table name reaches SQL only as a
-// plain identifier; mark-applied records only a prefix of the fleet's files in order, with cf's own statements, each
+// plain identifier; the waiting account deletions are only counted; mark-applied records only a prefix of the fleet's files in order, with cf's own statements, each
 // pending before and the pending list after exactly the rest.
 //   node --test web/cloud/deploy/test-d1-inspect.mjs
 import { test } from "node:test";
@@ -9,8 +9,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { SCHEMA_SQL, migrationTables, rowsSql, fleetFiles, markNames, markSql, markRefusal, CF_CREATE, parseRows, tableState, recordedNames, EXISTS_SQL, RECORDED_SQL } from "./d1-inspect.mjs";
+import { SCHEMA_SQL, migrationTables, rowsSql, fleetFiles, markNames, markSql, markRefusal, CF_CREATE, parseRows, tableState, recordedNames, EXISTS_SQL, RECORDED_SQL, WAITING_SQL, hasWaiting } from "./d1-inspect.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const cli = (...a) => spawnSync(process.execPath, ["web/cloud/deploy/d1-inspect.mjs", ...a], { cwd: ROOT, encoding: "utf8" });
@@ -59,6 +60,32 @@ test("migrations tables: rows only from cf's own d1_migrations, and only as a ta
   assert.equal(r.stdout, 'd1_migrations\tSELECT id, name, applied_at FROM "d1_migrations" ORDER BY id\n');
   assert.match(r.stderr, /not read .*"table Migrations_old"/);
   assert.match(r.stderr, /not read .*"table fleet_migrations_requests"/);
+});
+
+test("the waiting account deletions: counts only, over the share database's own purges table", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(/CREATE TABLE purges \([\s\S]*?\n\);/.exec(readFileSync(ROOT + "web/share/migrations/0001_init.sql", "utf8"))[0]);
+  const none = { pending: 0, pending_over_a_week: 0, running: 0, running_over_a_week: 0, files: 0, files_over_a_week: 0, other: 0, other_over_a_week: 0 };
+  const count = () => db.prepare(WAITING_SQL).all().map((r) => ({ ...r }));
+  assert.deepEqual(count(), [none]);
+  const now = Math.floor(Date.now() / 1000), day = 86400;
+  const add = db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?, ?, ?, ?, ?, ?)");
+  let n = 0;
+  for (const [kind, status, days] of [["admin", "pending", 0], ["admin", "pending", 8], ["admin", "running", 6.9], ["admin", "files", 7.1], ["admin", "files", 30], ["admin", "files", 1],
+    ["admin", "acct-SECRET", 9], ["admin", "done", 9], ["self", "pending", 9], ["self", "files", 9], ["collection", "done", 9]])
+    add.run(`rid-SECRET-${++n}`, `hash-SECRET-${n}`, `acct-SECRET-${n}`, kind, status, Math.floor(now - days * day));
+  assert.deepEqual(count(), [{ pending: 2, pending_over_a_week: 1, running: 1, running_over_a_week: 0, files: 3, files_over_a_week: 2, other: 1, other_over_a_week: 1 }]);
+  assert.doesNotMatch(WAITING_SQL, /[;\t\n*]|account|hash|request|MIN|MAX/);
+  // (only a table of that name, exactly; an unreadable answer is refused)
+  assert.equal(hasWaiting(cfOut([{ type: "table", name: "purges" }])), true);
+  for (const o of [{ type: "view", name: "purges" }, { type: "index", name: "purges" }, { type: "table", name: "purges_old" }, { type: "table", name: "Purges" }]) assert.equal(hasWaiting(cfOut([o])), false, JSON.stringify(o));
+  assert.throws(() => hasWaiting("garbage"), /fail closed/);
+  // (the CLI: the counts beside the migrations table, each on its own line)
+  const d = mkdtempSync(join(tmpdir(), "d1-inspect-"));
+  writeFileSync(join(d, "schema"), cfOut([{ type: "table", name: "d1_migrations" }, { type: "table", name: "purges" }]));
+  const r = cli("rows-sql", join(d, "schema"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `d1_migrations\tSELECT id, name, applied_at FROM "d1_migrations" ORDER BY id\npurges\t${WAITING_SQL}\n`);
 });
 
 test("the ids: DEV's, from the site's config (the share DB, and the fleet DB once set)", () => {
