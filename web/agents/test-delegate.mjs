@@ -5,9 +5,10 @@
 // timeout or disconnect never stopping the capability's revoke; Start refused from its first moment), and a proposal's
 // files checked against their blob ids.
 //   bun web/agents/test-delegate.mjs
-import { AgentPairing } from "../workspace/agent-pair.ts";
-import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
+import { AgentPairing, parseReloadRecord, RELOAD_KEY } from "../workspace/agent-pair.ts";
+import { DelegateTasks, chipOf, currentOf, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
 import { grantField, titleOf } from "./delegate-ui.ts";
+import { TaskClient } from "../workspace/tasks-client.ts";
 import { TASK_RESULTS, taskEntry } from "../workspace/tasks-schema.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
 import { isDone, mergedParams, newRecord, prepare, run } from "./delegate-merge.ts";
@@ -19,6 +20,7 @@ const until = async (f, ms = 3000) => { const t = Date.now(); while (Date.now() 
 const why = async (p) => { try { await p; return "resolved"; } catch (e) { return e?.code ?? String(e); } };
 const page = { origin: "http://127.0.0.1:1", path: "/test" };
 const pairWith = (H) => new AgentPairing(H.port, { code: "abcd" }, { verbsFor: () => ({}), store: { agentGrants: async () => ({}), putAgentGrant: async () => {} }, trashEntry: async () => null, page });
+const storageOf = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } });
 const sentTasks = (H) => H.got.filter((m) => typeof m.method === "string" && m.method.startsWith("tasks."));
 
 // ---- the switch, the list, the chips
@@ -517,32 +519,195 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   D8.attach(fakeLink);
   ok(D8.state() === "unoffered" && D8.missing() === "relay", "granted over a relay, even an agent that offers delegate.1: unoffered, and why: the relay", D8.missing());
 
-  ok(grantField(fakeLink, () => true, () => {}) === null, "relay: no Delegate field even with delegate.1 and a kept choice");
+  ok(grantField(fakeLink) === null, "relay: no Delegate field even with delegate.1");
 
-  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-  const claude = { name: "Claude", client: "claude-code" }, codex = { name: "Codex", client: "codex" };
-  ok(!delegateWanted(store, claude), "no choice yet: not wanted");
-  chooseDelegate(store, claude, true);
-  ok(delegateWanted(store, claude) && !delegateWanted(store, codex), "chosen on for one agent: wanted for it only");
-  chooseDelegate(store, claude, false);
-  ok(!delegateWanted(store, claude) && mem.size === 0, "chosen off: forgotten");
-  const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); }, removeItem: () => { throw new Error("denied"); } };
-  chooseDelegate(broken, claude, true);
-  ok(!delegateWanted(broken, claude) && !delegateWanted(null, claude), "storage that can't be used, or none: no choice, nothing thrown");
-
-  // (the switch keeps the choice: on, then off)
-  const H9 = delegateHost();
-  const D9 = new DelegateTasks({ changed: () => {} });
-  D9.keepIn(store, "tasks");
-  const P9 = pairWith(H9);
-  D9.attach(P9);
+  // (the Allow dialog's box, its elements stood in for: always unticked, and the choices an earlier version kept by the
+  //  agent's claimed client and name deleted)
+  const mem = new Map([["sb-delegate-wanted-v1:claude-code:Claude Code", "1"], ["unrelated", "kept"]]);
+  const had = globalThis.document;
+  globalThis.document = { createElement: () => ({ append() {} }) };
+  const H9 = delegateHost(), P9 = pairWith(H9);
   await P9.paired();
-  await P9.allow({ folders: ["/"], write: true, expires: null }, false);
-  ok(D9.turnOn() && delegateWanted(store, P9.hello.agent), "Turn on: the choice kept (on) for this agent");
-  await D9.turnOff([]);
-  ok(!delegateWanted(store, P9.hello.agent), "Turn off: the choice kept (off)");
+  ok(grantField(P9).grant().delegate === undefined, "a new pairing: Tasks unticked");
+  globalThis.document = had;
+  dropClaimedChoices(storageOf(mem));
+  ok([...mem.keys()].join() === "unrelated", "the old choices deleted, nothing else", [...mem.keys()]);
+  dropClaimedChoices(null);
+  dropClaimedChoices({ getItem: () => null, setItem() {}, removeItem() {}, get length() { throw new Error("denied"); } });
+  ok(true, "storage that can't be used, or none: nothing thrown");
   P9.revoke();
   H9.stop();
+}
+
+// ---- saved updates go with their grant, and never sooner: each tab its own sessionStorage and page, the browser's
+//      storage and the workspace's remembered grants shared. The pairings are real; each write and removal is theirs
+{
+  const browser = () => ({ local: new Map(), grants: new Map() });
+  const SESSION = "S".repeat(43), scope = { workspace: "w", page: "http://127.0.0.1:1/test" };
+  const saved = (m) => [...m.keys()].filter((k) => k.includes(":news:")).map((k) => k.split(":news:")[1]);
+  const settle = () => sleep(30);
+  // (a tab: its storage lasts over its pages. page(): a page loaded in it, `state.held` the grant its reload code is
+  //  trying or offering; the page's own returning() is run by test-agents-delegate.mjs)
+  const tab = (B, session = new Map()) => ({ B, session, page() {
+    const state = { held: null, grantsFail: false };
+    const d = new DelegateTasks({ changed() {}, closeMs: 300 });
+    const store = { agentGrants: async () => { if (state.grantsFail) throw new Error("no database"); return Object.fromEntries(B.grants); }, putAgentGrant: async (id, g) => void (g === null ? B.grants.delete(id) : B.grants.set(id, structuredClone(g))) };
+    d.keepIn(storageOf(B.local), "ws", { tab: storageOf(session), remembered: store.agentGrants, returning: () => {
+      return [parseReloadRecord(session.get(RELOAD_KEY) ?? null)?.grant, state.held].filter((g) => g && (g.expires === null || Date.now() < g.expires)).map((g) => ({ id: g.id, expires: g.expires }));
+    } });
+    void d.sweep();
+    const make = async (H, how, grant, remember = false) => {
+      const p = new AgentPairing(H.port, how, { verbsFor: () => ({}), store, trashEntry: async () => null, page, reload: { storage: storageOf(session), scope, leaving: () => false } });
+      d.attach(p);
+      await p.paired();
+      await p.allow({ folders: ["/"], write: true, expires: null, delegate: true, ...grant }, remember);
+      await settle();
+      return p;
+    };
+    return { d, state, make };
+  } });
+  const start = (x, title = "Private title") => x.d.start({ title, prompt: "Private request", docs: [], run: false });
+  const code = { code: "abcd" };
+  const host = () => delegateHost({ session: SESSION });
+  const hour = () => Date.now() + 3600_000;
+
+  { // revoked
+    const H = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, {});
+    await start(x);
+    ok(saved(T.session).join() === p.grant.id && !saved(T.B.local).length, "a grant not remembered: its updates in its own tab's storage only", [saved(T.session), saved(T.B.local)]);
+    const batch = x.d.takeNews();
+    // (a Start whose answer had come, taken up only after the revoke)
+    let answer;
+    TaskClient.of(p).request = () => new Promise((r) => { answer = r; });
+    const late = start(x, "Late");
+    await p.revoke("revoked by the person");
+    ok(!saved(T.session).length, "revoked: its saved updates removed at once");
+    batch.done(false);
+    answer({ task: "a".repeat(32), base: "b".repeat(40), seq: 0 });
+    ok((await late) === "a".repeat(32), "(the late answer was taken)");
+    await settle();
+    ok(!saved(T.session).length && ![...T.session.values()].join().includes("Private"), "a message refused, and a Start answered, after the revoke: nothing saved again");
+    H.stop();
+  }
+  { // expired, connected and not
+    const H = host(), T = tab(browser()), x = T.page();
+    await x.make(H, code, { expires: Date.now() + 600 });
+    await start(x);
+    ok(saved(T.session).length === 1, "before its end: saved");
+    await sleep(800);
+    ok(!saved(T.session).length, "expired while connected: removed");
+    const p2 = await x.make(H, code, { expires: Date.now() + 700 });
+    await start(x);
+    p2.drop("lost");
+    x.state.held = p2.lostRecord.grant; // (its record kept for the bar's Reconnect)
+    await settle();
+    ok(saved(T.session).length === 1, "its connection lost, before its end: kept");
+    await sleep(900);
+    ok(!saved(T.session).length, "its end reached while not connected: removed");
+    H.stop();
+  }
+  { // lost, then back
+    const H = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, { expires: hour() });
+    await start(x);
+    const id = p.grant.id;
+    p.drop("lost");
+    x.state.held = p.lostRecord.grant;
+    await settle();
+    ok(p.lostRecord?.grant.id === id && saved(T.session).join() === id, "a connection lost, its record kept for a Reconnect: updates kept");
+    const r = p.lostRecord, failed = new AgentPairing(1, { session: r.session, pairingId: r.pairingId, agent: r.agent }, { verbsFor: () => ({}), store: { agentGrants: async () => ({}), putAgentGrant: async () => {} }, trashEntry: async () => null, page });
+    x.d.attach(failed);
+    failed.paired().catch(() => {});
+    await failed.revoke("no answer from the agent");
+    await settle();
+    ok(saved(T.session).join() === id, "a try that got no answer: still kept");
+    const back = x.make(H, { session: r.session, pairingId: r.pairingId, agent: r.agent }, r.grant);
+    await back;
+    x.state.held = null;
+    await x.d.sweep();
+    ok(saved(T.session).join() === id && /Private request/.test(x.d.takeNews()?.text ?? ""), "the same grant again: its updates still there to tell");
+    // (and a page loaded anew in this tab, its record there; then one being tried; then given up)
+    const y = T.page();
+    await settle();
+    ok(saved(T.session).join() === id, "a reload whose record can still restore the grant: kept at page start");
+    y.state.held = r.grant;
+    T.session.delete(RELOAD_KEY);
+    await y.d.sweep();
+    ok(saved(T.session).join() === id, "the record taken, the return being tried: kept");
+    y.state.held = null;
+    await y.d.sweep();
+    ok(!saved(T.session).length, "the return given up: removed");
+    (await back).revoke(); H.stop();
+  }
+  { // replaced
+    const H = host(), H2 = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, {});
+    await start(x);
+    p.drop("lost");
+    const q = await x.make(H2, code, {});
+    await start(x, "Second");
+    ok(q.grant.id !== p.lostRecord?.grant.id && saved(T.session).join() === q.grant.id, "another grant in its place: the first one's updates removed, the new one's kept", saved(T.session));
+    q.revoke(); H.stop(); H2.stop();
+  }
+  { // a remembered grant revoked
+    const H = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, { expires: hour() }, true);
+    await start(x);
+    ok(saved(T.B.local).join() === p.grant.id, "a remembered grant: its updates in the browser's storage");
+    await p.revoke("revoked by the person");
+    await settle();
+    ok(!saved(T.B.local).length, "revoked: removed");
+    H.stop();
+  }
+  { // saved in the browser's storage by an earlier version, this tab's grant one not remembered
+    const H = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, { expires: hour() });
+    await start(x);
+    const key = "ws:news:" + p.grant.id, r = parseReloadRecord(T.session.get(RELOAD_KEY));
+    T.B.local.set(key, T.session.get(key));
+    T.session.delete(key);
+    const y = T.page();
+    await settle();
+    const q = await y.make(H, { session: r.session, pairingId: r.pairingId, agent: r.agent }, r.grant);
+    ok(q.grant.id === p.grant.id && /Private request/.test(y.d.takeNews()?.text ?? "") && saved(T.session).join() === p.grant.id && !saved(T.B.local).length, "an earlier version's updates of this tab's own grant: moved to its tab's storage, and told", [saved(T.session), saved(T.B.local)]);
+    q.revoke(); H.stop();
+  }
+  { // two tabs
+    const B = browser(), T1 = tab(B), T2 = tab(B), H1 = host(), H2 = host();
+    const x1 = T1.page(), p1 = await x1.make(H1, code, { expires: hour() });
+    await start(x1, "One");
+    const x2 = T2.page(), p2 = await x2.make(H2, code, { expires: hour() }, true), G2 = p2.grant.id;
+    await start(x2, "Two");
+    ok(saved(T1.session).join() === p1.grant.id && saved(B.local).join() === G2 && !saved(T2.session).length, "a remembered grant's updates are in the browser's storage, as its grant is", [saved(B.local), saved(T2.session)]);
+    B.local.set("ws:news:" + "e".repeat(32), "{}");
+    B.local.set("other:news:" + "e".repeat(32), "another workspace's");
+    const x3 = tab(B).page();
+    x3.state.grantsFail = true;
+    await settle();
+    ok(saved(B.local).length === 3, "a new tab that can't read the grants: nothing removed");
+    x3.state.grantsFail = false;
+    await x3.d.sweep();
+    ok(B.local.has("ws:news:" + G2) && saved(T1.session).join() === p1.grant.id, "a new tab: both other tabs' updates kept");
+    ok(!B.local.has("ws:news:" + "e".repeat(32)) && B.local.has("other:news:" + "e".repeat(32)), "and what no grant is left for removed, this workspace's only");
+    await p1.revoke("revoked by the person");
+    await settle();
+    ok(!saved(T1.session).length && B.local.has("ws:news:" + G2), "one tab revokes its grant: its own updates go, the other tab's stay");
+    p2.drop("the tab closed");
+    await settle();
+    await tab(B).page().d.sweep();
+    ok(B.local.has("ws:news:" + G2), "the remembered grant's tab gone, the grant in force: kept for its return in any tab");
+    const [pid, k] = [...B.grants][0];
+    B.grants.set(pid, { ...k, grant: { ...k.grant, expires: Date.now() - 1 } });
+    await tab(B).page().d.sweep();
+    ok(!B.local.has("ws:news:" + G2), "that grant expired with no page open: its updates removed at the next page start");
+    H1.stop(); H2.stop();
+  }
+  { // a duplicated tab: a copy of the storage, its record not usable there
+    const T = tab(browser()), H = host(), x = T.page(), p = await x.make(H, code, {});
+    await start(x);
+    const copy = tab(T.B, new Map(T.session));
+    copy.session.delete(RELOAD_KEY);
+    copy.page();
+    await settle();
+    ok(!saved(copy.session).length && saved(T.session).join() === p.grant.id, "a duplicated tab drops its copy; the first tab's updates stay");
+    p.revoke(); H.stop();
+  }
 }
 
 // ---- Task updates for Pair: each once, in front of the person's next message. A first listing sets the baseline.
@@ -610,7 +775,7 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     const kept = new Map();
     const reload = p => {
       const d = new DelegateTasks({ changed() {} });
-      d.keepIn({ getItem: k => kept.get(k), setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }, "workspace");
+      d.keepIn(storageOf(new Map()), "workspace", { tab: storageOf(kept) });
       d.attach(p);
       return d;
     };

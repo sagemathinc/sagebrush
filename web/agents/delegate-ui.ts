@@ -5,7 +5,7 @@
 //   - Task… beside Send (William, Dec 10 2026: the person types the task in the message box, as always, then chooses
 //     Task… instead of Send): off while the box is empty; a dialog with no editor says what will happen, with the
 //     documents (the file open in the pane, editable) and, folded under Options, where it runs (this computer) and
-//     May run code (only if the grant may, frozen at Start); the title is the task's first line;
+//     May run code (only if the grant may, frozen at Start; said outside Options while ticked); the title is the task's first line;
 //   - the Tasks list under the chats, each with its chip;
 //   - a task's view in place of the chat: its status, its thread (the agent's turns), and its proposal's card, which
 //     opens the proposal view (the review chunk's) in a dialog, with its actions: Merge (delegate-merge.ts: each
@@ -14,7 +14,7 @@
 //     the same task; its next round replaces the one shown, in place).
 // Shown only for an agent on this computer whose hello offers delegate.1: nothing changes for any other.
 import type { Thread, Turn } from "../workspace/agent-chat/events";
-import { AgentError, type AgentPairing, type Hello } from "../workspace/agent-pair";
+import { AgentError, type AgentPairing } from "../workspace/agent-pair";
 import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, type DelegateDoc, type DelegateMissing, type DelegateTasks } from "./delegate";
 import { MergeError, clearPicks, closeRest, isDone, loadPicks, mergedParams, newRecord, prepare, recordOf, revise, run, savePicks, unpicked, unresolved, type FileMerge, type MergeIO, type MergeRecord, type Picks, type Pinned } from "./delegate-merge";
 
@@ -42,6 +42,7 @@ export const DELEGATE_UI_TEXT = {
   whereNote: "The task's copy and its runs stay on this computer.",
   run: "May run code",
   runNote: "Fixed for this task once it starts.",
+  runsHere: "It may run code on this computer.",
   runNotGranted: "Your grant to this agent doesn't allow running code.",
   runsUnavailable: "Running code in a delegated task isn't available yet.",
   noDocs: "No documents: add one under Documents, or open a file in the pane first.",
@@ -110,15 +111,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 class MissingDoc extends Error {}
 
 /** The Allow dialog's Tasks box (agent-ui.ts grantExtra), on the Agents page only: for an agent on this computer
- * that offers delegate.1, ticked as this browser last chose for that agent, so a new pairing needn't be turned on again
- * each time; the header's switch still turns it on or off at any time. Null: nothing to ask. */
-export function grantField(p: AgentPairing, wanted: (agent: Hello["agent"]) => boolean, chosen: (agent: Hello["agent"], on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null {
+ * that offers delegate.1. It always starts unticked: the agent's name is its own claim, and nothing shows that a new
+ * pairing is an agent the person chose before. The header's switch turns it on or off at any time. Null: nothing to
+ * ask. */
+export function grantField(p: AgentPairing): { nodes: Node[]; grant(): { delegate?: true } } | null {
   const hello = p.hello;
   if (p.link || !hello?.features?.includes("delegate.1")) return null;
-  const box = el("input", { type: "checkbox", checked: wanted(hello.agent) });
+  const box = el("input", { type: "checkbox" });
   const label = el("label", {}, box, "Tasks");
   const note = el("div", { className: "note", textContent: `${hello.agent.name.trim().slice(0, 40) || "The agent"} may work in the background on its own copy of the documents you choose, and propose the changes back to you. This page may then read every task of this agent installation.` });
-  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: (on) => chosen(hello.agent, on) };
+  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}) };
 }
 
 /** The task's title is its first line. Count code points as tasks.list does,
@@ -314,6 +316,15 @@ export function mountDelegate(h: DelegateHost) {
     const run = el("input", { type: "checkbox", id: "delegate-run", disabled: !mayRun, checked: mayRun });
     const msg = el("p", { className: "msg", role: "alert" });
     const start = el("button", { type: "submit", className: "primary", textContent: T.runBg });
+    // (May run code is folded under Options and can start ticked: said outside them too while it is, just above the
+    //  button. A status, so a change is announced, and the button's description, as the dialog opens on it)
+    const runsHere = mayRun ? el("p", { className: "runs-here", id: "delegate-runs-here", role: "status" }) : null;
+    if (runsHere) {
+      const say = () => { runsHere.textContent = run.checked ? T.runsHere : ""; };
+      run.onchange = say;
+      say();
+      start.setAttribute("aria-describedby", runsHere.id);
+    }
     const dlg = el("dialog", { className: "delegate-dlg sheet", ariaLabel: T.sheetTitle });
     const first = titleOf(task);
     const form = el("form", {},
@@ -324,6 +335,7 @@ export function mountDelegate(h: DelegateHost) {
       el("details", { className: "options" }, el("summary", { textContent: T.options }),
         el("div", { className: "field" }, el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
         el("div", { className: "field" }, el("label", {}, run, " ", T.run), el("small", { textContent: !runs ? T.runsUnavailable : h.mayRun() ? T.runNote : T.runNotGranted }))),
+      ...(runsHere ? [runsHere] : []),
       msg,
       el("menu", {}, el("button", { type: "button", value: "cancel", textContent: "Cancel", onclick: () => dlg.close() }), " ", start));
     dlg.append(form);
