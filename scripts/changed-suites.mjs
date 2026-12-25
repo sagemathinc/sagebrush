@@ -9,13 +9,13 @@
 //
 // GROUND says what each target needs beyond that job's own setup (the built site served on port 8765): the installs
 // and the build its own job makes first.  A target that isn't in it isn't run here: the checks job's (every pull
-// request runs it), the long tier's, and the few whose job is no browser's (LEFT_OUT, each with its reason).
+// request runs it), the long tier's, the hosted service's, and the few whose job is no browser's (LEFT_OUT, each
+// with its reason).
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SITE = [["scripts/ci-npm-ci.sh", "web/site"], ["scripts/ci-npm-ci.sh", "web/test-workers"]];
-const HOSTED = [...SITE, ["node", "web/cloud/prepare-site.mjs"], ["scripts/ci-npm-ci.sh", "web/cloud/site"]];
 const BOARD = [["bash", "-c", "cd packages/sagebrush-board && bun build.mjs"]];
 const TERMINAL = { build: { SAGEBRUSH_TERMINAL: "1" } };
 // (target: {before: commands, build: the environment of a build of the site made for it, env: its suites'})
@@ -46,10 +46,6 @@ const GROUND = {
   "web-sync.6": { before: SITE },
   "web-sync.8": { before: SITE },
   "web-sync.9": { before: SITE },
-  "web-sync.10": { before: HOSTED },
-  "web-sync.11": { before: HOSTED },
-  "web-sync.12": { before: HOSTED },
-  "web-sync.13": { before: HOSTED },
   "web-browser/terminal.3": TERMINAL,
   "web-browser/terminal.4": { ...TERMINAL, after: [["node", "app/build-frontend.mjs"]] },
   "web-browser/latex": { build: { SAGEBRUSH_LATEX_PREVIEW: "test" } },
@@ -59,6 +55,7 @@ const GROUND = {
   "web-sync.4": { before: SITE },
 };
 export const TARGETS = Object.keys(GROUND);
+const HOSTED = "the hosted service's: its site is prepared by that service's own code, which this file may not name";
 export const LEFT_OUT = {
   checks: "every pull request runs the checks job",
   census: "every pull request runs the census job",
@@ -68,6 +65,9 @@ export const LEFT_OUT = {
   "export-controls": "the long tier's: each control builds the site again",
   "lookalike-controls": "the long tier's: each control builds the site again",
   "sync-slowed": "the long tier's: the sync suites slowed down",
+  // (its preparation is a program of the hosted service's own tree, which has another license: a file here may not name it,
+  // scripts/check-no-server-imports.mjs)
+  "web-sync.10": HOSTED, "web-sync.11": HOSTED, "web-sync.12": HOSTED, "web-sync.13": HOSTED,
   "interrupt-matrix": "a job of its own, by the clock: nothing may run beside it",
 };
 export const ran = (target) => Object.hasOwn(GROUND, target);
