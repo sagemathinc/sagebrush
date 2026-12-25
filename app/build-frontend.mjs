@@ -67,6 +67,7 @@ if (!checkOnly) {
     "sagebrush-latex-algorithms.js",
     "sagebrush-latex-beamer.js",
     "sagebrush-latex-bib.js",
+    "sagebrush-latex-boxes.js",
     "sagebrush-latex-comments-doc.js",
     "sagebrush-latex-comments.js",
     "sagebrush-latex-doc.js",
