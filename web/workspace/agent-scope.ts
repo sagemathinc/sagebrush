@@ -1,6 +1,6 @@
-// An agent grant's scope rule (design/agent-endpoint.md §1; agent-autonomous-o4-memory r2, §0-§2), pure and shared: the
-// sync server's check imports it today, and a device's check of a relayed verb imports it once grants are sealed to
-// the person's devices, so the reserved folder can't drop out at that cutover.
+// An agent grant's scope rule, pure and shared. Nothing imports it now (the sync server's check, which did, is gone): a
+// device's check of a relayed verb imports it once grants are sealed to the person's devices, so the reserved folder
+// can't drop out at that cutover.
 
 import { normPath, within } from "./paths.ts";
 

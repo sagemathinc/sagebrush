@@ -51,9 +51,9 @@ const N = "5ea1ed00-0002-4e2e-8e2e-e2e2e2e2e202"; // no key chain yet
 const R = "5ea1ed00-0003-4e2e-8e2e-e2e2e2e2e203"; // read-only
 const P = "5ea1ed00-0004-4e2e-8e2e-e2e2e2e2e204"; // the sync generation: deleting the synced data, and after
 const S = "5ea1ed00-0005-4e2e-8e2e-e2e2e2e2e205"; // what a device that pulls needs: the signed fields, acks, a refusal's end
-const X = "5ea1ed00-0006-4e2e-8e2e-e2e2e2e2e206"; // the agents' index of an account that becomes encrypted
+const X = "5ea1ed00-0006-4e2e-8e2e-e2e2e2e2e206"; // an account whose log begins in the clear
 const Y = "5ea1ed00-0007-4e2e-8e2e-e2e2e2e2e207"; // an account encrypted before its first grant
-const Z = "5ea1ed00-0008-4e2e-8e2e-e2e2e2e2e208"; // (unused: an index building over plaintext ops can no longer get a key chain)
+const WK = "5ea1ed00-0008-4e2e-8e2e-e2e2e2e2e208"; // its alarm, and what agents' old access left in it
 const K = "5ea1ed00-0009-4e2e-8e2e-e2e2e2e2e209"; // releases keyed to the add they end
 const L = "5ea1ed00-000a-4e2e-8e2e-e2e2e2e2e20a"; // an object made before the index's references
 const F = "5ea1ed00-000b-4e2e-8e2e-e2e2e2e2e20b"; // a sealed op in flight when its session signs out (S07)
@@ -72,11 +72,11 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const cocalc = async () => Response.json(plan);
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
-const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, N, R, P, S, X, Y, Z, K, L, F, G, D, NB, BH, BR, BM, RR, MR].join(",");
+const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
+const listed = [A, N, R, P, S, X, Y, WK, K, L, F, G, D, NB, BH, BR, BM, RR, MR].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], outboundService: cocalc, ratelimits: ratelimits("4102") },
   ],
 }));
@@ -430,18 +430,14 @@ await section("sealed ops: signed by a current device, under the current head", 
   await seam(A, { sealedCap: 1_000_000 });
   n += 3;
 
-  // (an account with a key chain is encrypted (e2e PR 5d): its agents' index isn't rebuilt, sealed ops or not; and its
-  // log takes no plaintext op (an index log is plaintext or sealed, never both): refused for the whole message, nothing
-  // applied, this device's next dseq unchanged)
+  // (an account with a key chain is encrypted (e2e PR 5d): its log takes no plaintext op (an index log is plaintext or
+  // sealed, never both): refused for the whole message, nothing applied, this device's next dseq unchanged)
   const rows0 = await logRows();
   const plain = await ws.ask({ t: "ops", ops: [{ dseq: n, t: Date.now(), by: "person", op: "mkdir", path: "/after-sealed", kind: "folder", fid: "00000000000005b1" }] });
   ok(plain?.t === "error" && plain.code === "conflict" && plain.detail?.reason === "sealed_account" && (await logRows()) === rows0, "a plaintext op after the sealed ones: refused (conflict, sealed_account), nothing applied: " + J(plain));
   const still = await ws.ask({ t: "sops", ops: [await signed(W, d, st, dev, n)] });
   ok(Number.isInteger(still?.ops?.[0]?.seq), "…and the same dseq goes on as a sealed op: accepted");
   n += 1;
-  const rb = await at(SITE, "/api/sync/v1/index/rebuild", { method: "POST", headers: { cookie: s, origin: SITE, "content-type": "application/json" }, body: "{}" });
-  const rbb = await rb.json().catch(() => ({}));
-  ok(rb.status === 409 && rbb.reason === "encrypted", "the agents' index of an account with a key chain isn't rebuilt: 409, encrypted: " + J({ status: rb.status, body: rbb }));
   ws.ws.close();
 });
 
@@ -647,69 +643,70 @@ await section("an object made before the index's references: its restart makes t
   ws.ws.close();
 });
 
-await section("an index log is plaintext or sealed, never both; an encrypted account's agents' index: off, every route that reads it refused", async () => {
-  const agentCall = (token, verb, params) => at(SITE, "/api/agent/v1/" + verb, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify(params) });
-  const grant = async (s, id) => (await (await post(s, id, "/api/sync/v1/grants", { agent: "an agent", scopes: [{ path: "/", access: "read" }] })).json()).token;
-  // (X: plaintext first, its agents' index built; then no key chain can begin over it: genesis refused, and nothing changes)
+await section("an index log is plaintext or sealed, never both", async () => {
+  // (X: plaintext first; then no key chain can begin over it: genesis refused, and nothing changes)
   const s = await enabled(X);
   const ws = await socket(s);
   const n = (await hello(ws, "sealed-dev-x001")).next_dseq;
   const mk = await ws.ask({ t: "ops", ops: [{ dseq: n, t: Date.now(), by: "person", op: "mkdir", path: "/before", kind: "folder", fid: "0000000000000d01" }] });
   ok(Number.isInteger(mk?.ops?.[0]?.seq), "(a plaintext op, before the account has a key chain)");
-  const token = await grant(s, X);
-  let st = null;
-  const ax = await objectOf(X);
-  for (let k = 0; k < 100 && st?.status !== 200; k++) {
-    await ax.testIndex({ step: true });
-    st = await agentCall(token, "stat", { path: "/before" });
-    if (st.status !== 200) await new Promise((r) => setTimeout(r, 50));
-  }
-  ok(st?.status === 200, "(before any key chain: the agents' index is built and answers)");
   const W = account(X);
   const g = await W.genesis();
   const gr = await post(s, X, "/api/sync/v1/e2e/chain", g.body);
   const grb = await gr.json().catch(() => ({}));
   ok(gr.status === 409 && grb.error === "conflict" && grb.reason === "plaintext_log" && (await seam(X, {})).e2e_chain <= 0,
     "genesis over a log that holds a plaintext op: refused (409 conflict, plaintext_log), no chain stored: " + J({ status: gr.status, body: grb }));
-  ok((await agentCall(token, "stat", { path: "/before" })).status === 200, "…and the plaintext account goes on as before: its agents' index still answers");
   ws.ws.close();
-  // (Y: a key chain first: its first grant starts no index, every route that reads one is refused, its log takes no
-  // plaintext op, and sealed ops go on)
+  // (Y: a key chain first: its log takes no plaintext op, and sealed ops go on)
   const sy = await enabled(Y);
   const Wy = account(Y);
   const gy = await Wy.genesis();
   ok((await post(sy, Y, "/api/sync/v1/e2e/chain", gy.body)).status === 201, "(Y: a key chain first, over an empty log)");
-  const ty = await grant(sy, Y);
-  const iy = await (await objectOf(Y)).testIndex({});
-  ok((await agentCall(ty, "stat", { path: "/" })).status === 409 && (iy?.state ?? null) === null,
-    "Y: its first grant starts no index, and its agents' stat is refused: " + J(iy?.state ?? null));
-  const refused = async (what) => {
-    const r = await agentCall(ty, what.verb, what.params);
-    const b = await r.json().catch(() => ({}));
-    return r.status === 409 && b.error === "conflict" && b.reason === "encrypted";
-  };
-  const verbs = [{ verb: "stat", params: { path: "/" } }, { verb: "list", params: { folder: "/" } }, { verb: "list", params: { folder: "/", recursive: true } }];
-  ok((await Promise.all(verbs.map(refused))).every(Boolean), "Y: stat, list and a recursive list are refused (409 conflict, encrypted)");
-  const rb = await at(SITE, "/api/sync/v1/index/rebuild", { method: "POST", headers: { ...hdr(sy, Y, SITE), "content-type": "application/json" }, body: "{}" });
-  const rbb = await rb.json().catch(() => ({}));
-  ok(rb.status === 409 && rbb.reason === "encrypted", "Y: rebuilding the index is refused too: " + J({ status: rb.status, body: rbb }));
   const wy = await socket(sy);
   const ny = (await hello(wy, "sealed-dev-y001")).next_dseq;
   const pl = await wy.ask({ t: "ops", ops: [{ dseq: ny, t: Date.now(), by: "person", op: "mkdir", path: "/after-chain", kind: "folder", fid: "0000000000000d02" }] });
   ok(pl?.t === "error" && pl.code === "conflict" && pl.detail?.reason === "sealed_account", "Y: a plaintext op after its key chain: refused (conflict, sealed_account): " + J(pl));
   const op = await signed(Wy, gy.d, gy.next, "sealed-dev-y001", ny);
   ok(Number.isInteger((await wy.ask({ t: "sops", ops: [op] }))?.ops?.[0]?.seq), "Y: …a sealed op at that dseq: accepted");
-  ok((await Promise.all(verbs.map(refused))).every(Boolean), "Y: after it, every route still refused");
-  const iy2 = await (await objectOf(Y)).testIndex({});
-  ok((iy2?.state ?? null) === null, "Y: and no index was started from a log it can't read: " + J(iy2?.state ?? null));
   wy.ws.close();
-  // (an index still building when a key chain is made can no longer happen: an index builds only over plaintext ops,
-  // and genesis is refused over any, as X's row shows; Z is kept in the account list, unused)
-  const sn = await enabled(N);
-  const tn = await grant(sn, N);
-  const pn = await agentCall(tn, "stat", { path: "/" });
-  const bn = await pn.json().catch(() => ({}));
-  ok(bn.reason !== "encrypted" && [200, 503].includes(pn.status), "a plaintext account's agents' stat is answered as before: " + pn.status);
+});
+
+await section("an alarm already due is never postponed by a later wake", async () => {
+  await enabled(WK);
+  const wake = async (v) => (await objectOf(WK)).testWake(v);
+  const DAY = 86_400_000, NINETY = 90 * DAY;
+  // (the alarm handler can't run inside the one call, so each row sees wakeBy's own decision)
+  const late = await wake({ alarmIn: -5_000, wake: NINETY });
+  ok(late.alarm !== null && late.alarm <= 1_000, "overdue (5 s past, not yet run), then a wake 90 days out: it stays due, not 90 days out: " + late.alarm);
+  const exact = await wake({ alarmIn: 0, wake: NINETY });
+  ok(exact.alarm !== null && exact.alarm <= 1_000, "exactly due, then a wake 90 days out: it stays due: " + exact.alarm);
+  const soon = await wake({ alarmIn: -5_000, wake: 1 });
+  ok(soon.alarm !== null && soon.alarm <= 1_000, "overdue, then a wake at once: due: " + soon.alarm);
+  const keep = await wake({ alarmIn: 3_600_000, wake: NINETY });
+  ok(keep.alarm === 3_600_000, "an alarm an hour out, then a wake 90 days out: the hour is kept: " + keep.alarm);
+  const earlier = await wake({ alarmIn: 3_600_000, wake: 60_000 });
+  ok(earlier.alarm === 60_000, "an alarm an hour out, then a wake in a minute: the minute: " + earlier.alarm);
+  const none = await wake({ alarmIn: null, wake: 60_000 });
+  ok(none.alarm === 60_000, "no alarm, then a wake in a minute: the minute: " + none.alarm);
+});
+
+// (agents' access through the site is gone: what it stored in an account stays, unused, until that account's data is deleted)
+await section("an account with the agents' old tables, its index still building: the alarm does its other work and rests; deleting the synced data drops them", async () => {
+  const s = await enabled(WK);
+  const DAY = 86_400_000, now = Date.now(), o = await objectOf(WK), before = (await o.testOldAgents({})).alarms;
+  await o.testOldAgents({ plant: { logged: [now - 8 * DAY, now - 9 * DAY, now - 6 * DAY] } });
+  let r = null;
+  ok(await until(async () => (r = await o.testOldAgents({})).alarms > before && r.alarm !== null && r.alarm > now + DAY / 2, 10_000), "the alarm runs through, and its next time is the log's (a day out), not at once: " + J(r));
+  const ran = r.alarms;
+  await new Promise((f) => setTimeout(f, 1_000));
+  r = await o.testOldAgents({});
+  ok(r.alarms === ran, "and it doesn't run again and again for the index: " + J({ ran, now: r.alarms }));
+  ok(J(r.rows) === J({ grants: 60, access_log: 1, ix_entries: 1, ix_cursors: 1 }) && r.state === "building", "the old rows stay as they were; only the log's past 7 days are gone: " + J(r));
+  for (const [m, path] of [["GET", "/api/sync/v1/grants"], ["POST", "/api/sync/v1/index/rebuild"], ["POST", "/api/agent/v1/stat"]])
+    ok((await at(SITE, path, { method: m, headers: { ...hdr(s, WK, SITE), "content-type": "application/json" }, ...(m === "POST" ? { body: "{}" } : {}) })).status === 404, "no such route: " + path);
+  const { generation } = await (await at(SITE, "/api/sync/v1/status", { headers: hdr(s, WK, SITE) })).json();
+  ok((await post(s, WK, "/api/sync/v1/delete", { confirm: "delete", generation })).status === 202, "the person deletes their synced data");
+  ok(await until(async () => (r = await (await objectOf(WK)).testOldAgents({})) && J(r.rows) === "{}" && r.state === null, 15_000), "the old tables are gone with it: " + J(r));
 });
 
 await section("a plaintext op raced against genesis: exactly one of the two lands, decided in the account object's own steps", async () => {
@@ -977,7 +974,7 @@ await section("read-only, and the switch off", async () => {
   ok((await post(s, R, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
   const ws = await socket(s);
   const w = await hello(ws, "sealed-dev-r001");
-  await (await objectOf(R)).testAgent({ readonly: true });
+  await (await objectOf(R)).testReadonly();
   const ro = await ws.ask({ t: "sops", ops: [await signed(W, g.d, g.next, "sealed-dev-r001", w.next_dseq)] });
   ok(ro?.code === "readonly", "a read-only account takes no sealed ops (they are content, unlike the key chain's own writes): " + JSON.stringify(ro));
   ws.ws.close();

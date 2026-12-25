@@ -233,7 +233,7 @@ function path(p: unknown, what: string): string {
 
 export const OPS = ["create", "mkdir", "write", "rename", "duplicate", "remove", "restore", "adopt", "forget", "dropVersions"] as const;
 export type OpName = (typeof OPS)[number];
-/** Ops only a person may send, from a session: never a grant (§3, design/agent-endpoint.md §4). */
+/** Ops only a person may send, from a session: never an agent's (§3). */
 export const PERSON_ONLY = new Set<OpName>(["forget", "dropVersions"]);
 
 export interface Op {
