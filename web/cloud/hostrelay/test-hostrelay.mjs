@@ -119,14 +119,14 @@ async function register(s, token, o = {}) {
   d.leg.send(JSON.stringify(msg));
   return { L: d.leg, ch, okMsg: await d.leg.json(o.wait ?? 3000), id };
 }
-async function connect(id, { cookie, token, headers = {} } = {}) {
+async function connect(id, { cookie, token, headers = {}, more = {} } = {}) {
   const d = await dial(`/relay/v1/connect?host=${id}`, { ...(cookie ? { cookie, origin: SITE } : {}), ...headers });
-  if (d.leg) d.leg.send(JSON.stringify({ t: "connect", ...(token ? { token } : {}) }));
+  if (d.leg) d.leg.send(JSON.stringify({ t: "connect", ...(token ? { token } : {}), ...more }));
   return d;
 }
 async function accept(s, id, pipe, o = {}) {
   const d = await dial(`/relay/v1/accept?pipe=${pipe}&host=${id}`, o.headers ?? {});
-  d.leg?.send(JSON.stringify({ t: "accept", id: o.claim ?? id, sig: (o.signer ?? s).sign(acceptText(o.origin ?? ORIGIN, pipe)) }));
+  d.leg?.send(JSON.stringify({ t: "accept", id: o.claim ?? id, sig: (o.signer ?? s).sign(acceptText(o.origin ?? ORIGIN, pipe)), ...(o.more ?? {}) }));
   return d;
 }
 
@@ -829,6 +829,76 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
   const after = await count();
   ok(after.t === 0 && after.m === 0 && after.k === 1, "the oldest revoked tokens pruned: their hosts' rows go with them, a live token's stay", after);
   rk.L?.close();
+}
+
+// ---- ends that say what they've read (host/src/relay/marks.ts; the rule itself: host/test/test-relay-marks.mjs)
+{
+  // (a Worker's socket doesn't say what waits, so there what's unproven is what's limited; the portable server's does)
+  const says = "answer" in mf, MiB = 2 ** 20, READS = { reads: 1 }, isMark = (t) => typeof t === "string" && t.startsWith('{"t":"mark"');
+  const open = async (limits, client, host) => {
+    const s = newSigner(), h = await register(s, tokA.token), headers = { "x-test-limits": JSON.stringify({ pipeOpenBurst: 100, ...limits }) };
+    const pipe = async (cl = client, ho = host) => { const c = await connect(h.id, { cookie: ca, headers, more: cl }); return { c: c.leg, a: (await accept(s, h.id, (await h.L.json())?.pipe, { more: ho })).leg }; };
+    return { h, pipe, ...(await pipe()) };
+  };
+  /** what a leg gets: its bytes counted, its texts kept, its marks answered or not */
+  const reader = (l, answers) => { const r = { bytes: 0, texts: [] }; r.done = (async () => { for (let m; (m = await l.next(8000)) !== null; ) { if (typeof m !== "string") r.bytes += m.length; else { r.texts.push(m); if (isMark(m) && (answers === true || answers-- > 0)) l.send(m); } if (m === "end") return; } })(); return r; };
+  const fill = (l, bytes) => { let n = 0; for (; n < bytes; n += 60_000) l.send(new Uint8Array(60_000)); return n; };
+  await Promise.all([
+    (async () => {
+      const { h, c, a } = await open({}, READS, READS), r = reader(c, true);
+      let sent = 0, read = 0, max = 0, most = 0;
+      const first = await a.json(); max = first?.max;
+      while (sent < 16 * MiB) {
+        while (sent < 16 * MiB && sent - read < max) { a.send(new Uint8Array(60_000)); sent += 60_000; most = Math.max(most, sent - read); }
+        const m = sent < 16 * MiB ? await a.json(8000) : null;
+        if (sent < 16 * MiB) { if (m?.t !== "read") break; read = m.n; max = m.max; }
+      }
+      a.send("end"); await r.done;
+      ok(first?.t === "read" && first.n === 0 && r.bytes === sent && sent >= 16 * MiB && c.closed === null, "both ends take part: a message of 16 MiB goes across within the window", { first, sent, bytes: r.bytes, most, closed: c.closed });
+      ok(r.texts[0] === JSON.stringify(first) && r.texts.slice(1, -1).every(isMark), "…the reader is told the same window, and gets marks", r.texts.slice(0, 2));
+      h.L.close();
+    })(),
+    (async () => {
+      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, READS, {}), r = reader(c, false), t0 = Date.now();
+      fill(a, 1.5 * MiB);
+      ok((await a.closedWith(8000)) === 4413 && (await c.closedWith()) === 4413 && Date.now() - t0 >= 600, "a client that answers no mark: the pipe ends, 4413", [a.closed, c.closed, Date.now() - t0, r.bytes]);
+      h.L.close();
+    })(),
+    (async () => {
+      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS), r = reader(a, 1);
+      // (this one answers the first mark, and no other)
+      fill(c, 1.5 * MiB);
+      ok((await c.closedWith(8000)) === 4413 && (await a.closedWith()) === 4413, "…and so does a host's side that answers once and then no more", [a.closed, c.closed, r.bytes]);
+      h.L.close();
+    })(),
+    (async () => {
+      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, READS, {}), r = reader(c, true);
+      const n = fill(a, 1.5 * MiB);
+      await sleep(1500); a.send("end"); await r.done;
+      ok(r.bytes === n && c.closed === null, "one that answers stays, though nothing more is sent for longer than that", [r.bytes, n, c.closed]);
+      c.send(JSON.stringify({ t: "mark", v: "x" }));
+      ok((await a.next()) === JSON.stringify({ t: "mark", v: "x" }), "a text that isn't the answer waited for is passed on");
+      const q = await open({}, {}, {}); fill(q.a, 1.2 * MiB); q.a.send("end");
+      const all = []; do all.push(await q.c.next()); while (all.at(-1) && all.at(-1) !== "end");
+      ok(all.length === 22, "ends that don't take part get nothing added", all.length);
+      h.L.close(); q.h.L.close();
+    })(),
+    says ? null : (async () => {
+      const { h, c, a } = await open({ bufferedBytes: 2 * MiB }, READS, {}); reader(c, false);
+      fill(a, 3 * MiB);
+      ok((await a.closedWith(8000)) === 4413 && (await c.closedWith()) === 4413, "more unproven than one reader may have: the pipe ends", [a.closed, c.closed]);
+      h.L.close();
+    })(),
+    says ? null : (async () => {
+      const p = await open({ unprovenBytesPerId: 4 * MiB }, READS, {}), q = await p.pipe(), w = await p.pipe({}, {});
+      for (const x of [p, q, w]) reader(x.c, false);
+      fill(p.a, 2.5 * MiB); await sleep(200); fill(w.a, 3 * MiB); await sleep(200);
+      ok(p.a.closed === null, "under what one host's readers may have unproven: the pipe stays", p.a.closed);
+      fill(q.a, 2 * MiB);
+      ok((await p.a.closedWith(8000)) === 4413 && q.a.closed === null && w.a.closed === null, "over it: the pipe with the most ends, and only that one", [p.a.closed, q.a.closed, w.a.closed]);
+      p.h.L.close();
+    })(),
+  ]);
 }
 
 // ---- an account's purge

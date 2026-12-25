@@ -250,10 +250,12 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   ok(await until(() => slow.c.bytes >= n || slow.c.gone, 30_000) && slow.c.bytes === n && slow.a.code === null && Date.now() - t0 > 2500, "a message of 16 MiB to a slow client arrives whole, though it takes longer than that", [slow.c.bytes, n, slow.a.code, Date.now() - t0]);
   slow.c.end();
   // (one that read a while, then stopped: its time starts then, and is up soon after)
+  HOST_RELAY_LIMITS.stalledMs = 2400;
   const later = await open(4 * MiB);
   send(later.a, 18 * MiB); await Bun.sleep(600); later.c.rate = 0; const t1 = Date.now();
-  ok((await later.a.closed(15_000)) === 4413 && Date.now() - t1 < 1.25 * 1500 + 700, "a client that stops after a while: its pipe ends within a quarter more than stalledMs", [later.a.code, Date.now() - t1]);
+  ok((await later.a.closed(15_000)) === 4413 && Date.now() - t1 < 1.25 * 2400 + 700, "a client that stops after a while: its pipe ends within a quarter more than stalledMs", [later.a.code, Date.now() - t1]);
   later.c.end();
+  HOST_RELAY_LIMITS.stalledMs = 1500;
   // (the sender is done and closes: the reader gets the rest, then the close)
   const rest = await open(4 * MiB), m = send(rest.a, 16 * MiB);
   await Bun.sleep(300); rest.a.ws.close(4001, "done");
@@ -507,6 +509,17 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
     const idle = await rest("rest6@example.org", "client", "cookie", () => Bun.sleep(2500), 2 ** 20);
     HOST_RELAY_LIMITS.pipeIdleMs = wasIdle;
     ok(cut(idle), "…or it isn't done within pipeIdleMs, though it reads", idle);
+    // (what waits for a pipe whose sender has closed counts in the 64 MiB of its host, too: here it has the most)
+    const p = person("rest7@example.org"), cookie = p.signIn(), k = newHost(), h = await register(k, (await newToken(cookie)).token);
+    const stuck = async (bytes: number) => { const c = await slowLine(port, `/relay/v1/connect?host=${idOf(k.pub)}`, JSON.stringify({ t: "connect" }), { rate: 0, host, headers: { origin, cookie } }), a = await accept(k, (await h.c.json())?.pipe); let n = 0; for (; n < bytes; n += 60_000) a.ws.send(new Uint8Array(60_000)); await Bun.sleep(300); return { c, a, n }; };
+    const shut = await stuck(19 * 2 ** 20);
+    shut.a.ws.close(4001, "done"); await shut.a.closed();
+    const others = [];
+    for (let i = 0; i < 5; i++) others.push(await stuck(14 * 2 ** 20));
+    shut.c.rate = 64 * 2 ** 20;
+    ok(await until(() => shut.c.gone, 10_000) && shut.c.bytes < shut.n && others.every((o) => o.a.code === null), "…or what waits for its host's pipes is too much, and it has the most", [shut.c.bytes, shut.n, others.map((o) => o.a.code)]);
+    for (const o of others) o.c.end();
+    h.c.ws.close();
   }
 
   // ---- relay off, with a host and pipes connected

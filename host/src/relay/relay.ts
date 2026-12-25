@@ -24,7 +24,8 @@
 // Limits against denial of service (Limits below; defaults.ts): sockets at once per IP and in all; registrations per
 // IP per minute; pipes per host id, and pipe opens per host id per minute (a token bucket, as each one makes the host
 // do a handshake); frame size; time to register, to connect, to accept and idle; bytes held or buffered per pipe,
-// and buffered per host id; a reader that takes nothing (readers.ts).
+// and buffered per host id; a reader that takes nothing (readers.ts), or, for an end that says what it has read
+// ("reads":1 in its connect or accept: marks.ts), one whose answer doesn't come.
 // Close codes: 4400 a connect that isn't one, 4401 a bad signature, 4403 not admitted, 4404 the host isn't
 // connected, 4408 too slow or idle, 4409 replaced by a newer registration, 4413 too many bytes held or buffered,
 // 4429 too many pipes open, 4430 pipes opened too fast; 1009 (the WebSocket's own) a frame over maxFrame. An HTTP 429
@@ -33,6 +34,7 @@
 import { randomBytes } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
+import { answered, ask, dueAt, readText, type Flow } from "./marks.ts";
 import { Readers } from "./readers.ts";
 import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
@@ -59,7 +61,7 @@ export type RelayOptions = {
 };
 
 type Reg = { ws: Sock; pub: Uint8Array; account: string };
-type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string } };
+type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string; to: Sock }; reads: { client: boolean; host: boolean }; flow: { up: Flow; down: Flow } };
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
@@ -113,7 +115,7 @@ export function startRelay(o: RelayOptions) {
    *  counts in every limit, and a reader that takes nothing is given up as ever. */
   function left(p: Pipe, by: Sock, code: number, reason: string) {
     const to = by === p.client ? p.host : p.client;
-    if (!p.rest && to && waits(to) > L.stalledBytes) p.rest = { code, reason };
+    if (!p.rest && to && waits(to) > L.stalledBytes) p.rest = { code, reason, to };
     else endPipe(p, code, reason);
   }
   /** …which is when so little waits that an ordinary close can bring it */
@@ -123,6 +125,19 @@ export function startRelay(o: RelayOptions) {
   const readers = new Readers<Sock>(() => L, waits);
   const waiting = (p: Pipe) => waits(p.client) + (p.host ? waits(p.host) : 0);
   const SLOW = "too much waiting for a reader";
+  /** the time `s`, one side of a pipe, is given up: by what it has said it read, or by what its socket still holds */
+  const dueOf = (p: Pipe, s: Sock, now: number) => (p.reads[s === p.client ? "client" : "host"] ? (s === p.client ? dueAt(p.flow.down, p.down, L) : dueAt(p.flow.up, p.up, L)) : readers.due(s, now));
+  /** A text frame from one side: whether it's its answer to a mark, and so not for the other side */
+  function proved(p: Pipe, from: Sock, m: string | Uint8Array): boolean {
+    const [me, dir, sent, sender] = from === p.client ? (["client", "down", p.down, p.host] as const) : (["host", "up", p.up, p.client] as const);
+    const f = p.reads[me] && typeof m === "string" ? answered(p.flow[dir], m) : null;
+    if (!f) return false;
+    p.flow[dir] = f;
+    mark(p, dir, from, sent);
+    if (sender && !p.rest && p.reads.client && p.reads.host) sender.send(readText(f.read, L.windowBytes));
+    return true;
+  }
+  function mark(p: Pipe, dir: "up" | "down", to: Sock, sent: number) { const k = ask(p.flow[dir], sent, L); if (k) { p.flow[dir] = k.flow; to.send(k.text); } }
 
   /** Forward one message, unless too much waits for its reader, or for this host's readers in all: the pipe with the most
    *  waiting is closed then. */
@@ -132,6 +147,7 @@ export function startRelay(o: RelayOptions) {
     const n = size(m), r = to.send(m);
     // (0: Bun dropped it; an empty message is 0 bytes too)
     if (readers.sent(to, n) || (r === 0 && n > 0)) { endPipe(p, 4413, SLOW); return; }
+    if (p.reads[up ? "host" : "client"]) mark(p, up ? "up" : "down", to, up ? p.up : p.down);
     if (!waits(to)) return;
     const all = [...(pipesOf.get(p.id) ?? [])].map((k) => pipes.get(k)!).map((q) => ({ q, w: waiting(q) }));
     if (all.reduce((t, x) => t + x.w, 0) > L.bufferedBytesPerId) endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).q, 4413, SLOW);
@@ -142,7 +158,7 @@ export function startRelay(o: RelayOptions) {
     for (const p of [...pipes.values()]) {
       rested(p);
       if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
-      else if ([p.client, p.host].some((s) => s && (readers.due(s, now) ?? Infinity) <= now)) endPipe(p, 4413, SLOW);
+      else if ((p.rest ? [p.rest.to] : [p.client, p.host]).some((s) => s && (dueOf(p, s, now) ?? Infinity) <= now)) endPipe(p, 4413, SLOW);
     }
     for (const [id, b] of buckets) if (b.n + ((now - b.at) * L.pipeOpensPerMinute) / 60_000 >= L.pipeOpenBurst) buckets.delete(id);
     for (const [ip, ts] of regsOf) { const keep = ts.filter((t) => now - t < 60_000); if (keep.length) regsOf.set(ip, keep); else regsOf.delete(ip); }
@@ -175,7 +191,8 @@ export function startRelay(o: RelayOptions) {
     const h = typeof r?.id === "string" ? hosts.get(r.id) : undefined;
     if (r?.t !== "accept" || !p || p.host || !h || p.id !== r.id || (d.want !== undefined && d.want !== r.id) || !verifySig(h.pub, acceptText(origin, d.pipe), r.sig)) { close(ws, 4401, "bad accept"); return; }
     clearTimeout(d.timer); clearTimeout(p.timer);
-    d.p = p; p.host = ws; p.last = Date.now();
+    d.p = p; p.host = ws; p.last = Date.now(); p.reads.host = r.reads === 1;
+    if (p.reads.client && p.reads.host) for (const s of [p.client, ws]) s.send(readText(0, L.windowBytes));
     for (const x of p.held) forward(p, ws, x, true);
     p.held = []; p.heldBytes = 0;
   }
@@ -198,7 +215,7 @@ export function startRelay(o: RelayOptions) {
     clearTimeout(d.timer);
     const pipe = randomBytes(16).toString("base64url");
     const now = Date.now();
-    const p: Pipe = { pipe, id: d.id, account: h.account, client: ws, openedAt: now, last: now, up: 0, down: 0, held: d.pre, heldBytes: d.preBytes };
+    const p: Pipe = { pipe, id: d.id, account: h.account, client: ws, openedAt: now, last: now, up: 0, down: 0, held: d.pre, heldBytes: d.preBytes, reads: { client: r.reads === 1, host: false }, flow: { up: { read: 0 }, down: { read: 0 } } };
     d.pre = []; d.preBytes = 0;
     p.timer = setTimeout(() => { if (!p.host) endPipe(p, 4408, "the host didn't answer"); }, L.acceptMs);
     set.add(pipe); pipesOf.set(d.id, set); pipes.set(pipe, p); d.p = p; d.state = "open";
@@ -259,7 +276,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         if (d.kind === "accept") {
-          if (d.p) { if (!d.p.done && !d.p.rest) forward(d.p, d.p.client, m, false); return; }
+          if (d.p) { if (!d.p.done && !proved(d.p, ws, m) && !d.p.rest) forward(d.p, d.p.client, m, false); return; }
           accept(ws, d, m);
           return;
         }
@@ -272,7 +289,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         const p = d.p;
-        if (!p || p.done || p.rest) return;
+        if (!p || p.done || proved(p, ws, m) || p.rest) return;
         if (p.host) { forward(p, p.host, m, true); return; }
         // (before the host accepts: held, within heldBytes; a copy, as Bun may reuse the buffer)
         p.heldBytes += size(m);

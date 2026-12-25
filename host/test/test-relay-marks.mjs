@@ -1,0 +1,121 @@
+// What an end has read, as it says itself (src/relay/marks.ts): the rule with a clock of its own; then the relay with
+// ends that take part and ends that don't: a sender that keeps to its window gets a message of any size across, a slow
+// reader that answers isn't given up, one that doesn't answer is.
+// ci: checks.1 order=94 runner=bun
+import { DEFAULTS } from "../src/defaults.ts";
+import { answered, ask, dueAt } from "../src/relay/marks.ts";
+import { startRelay } from "../src/relay/relay.ts";
+import { idOf } from "../src/relay/wire.ts";
+import { check, until } from "./kit.mjs";
+import { acceptRaw, connectRaw, newSigner, registerRaw, sleep, watchdog } from "./relay-kit.mjs";
+import { slowLine } from "./slow-line.mjs";
+
+const { ok: say, done } = check("relay-marks"), ok = watchdog(say);
+const D = DEFAULTS.relay, MiB = 2 ** 20, READS = { reads: 1 };
+
+// ---- the rule
+{
+  const L = { markBytes: 100, stalledBytes: 200, stalledMs: 1000, slowestBytesPerS: 100 };
+  ok(ask({ read: 0 }, 99, L, 0) === null, "little is unproven: no mark");
+  const k = ask({ read: 0 }, 150, L, 0), k2 = ask({ read: 0 }, 150, L, 0);
+  ok(k.flow.read === 0 && k.flow.mark.to === 150 && JSON.parse(k.text).t === "mark" && k.text !== k2.text, "more: a mark, another each time");
+  ok(ask(k.flow, 5000, L, 0) === null, "one on its way: no other");
+  ok(answered(k.flow, k2.text) === null && answered(k.flow, k.text + " ") === null && answered({ read: 0 }, k.text) === null && answered(k.flow, undefined) === null, "only the text it waits for is an answer");
+  ok(JSON.stringify(answered(k.flow, k.text)) === '{"read":150}', "the answer: what was sent before the mark is read");
+  ok(dueAt(k.flow, 200, L) === null && dueAt(k.flow, 201, L) === 2500, "given up after stalledMs and the time those bytes take on the slowest line", dueAt(k.flow, 201, L));
+  ok(dueAt({ read: 500 }, 900, L) === null, "no mark on its way: nothing is due");
+}
+ok(D.markBytes < D.stalledBytes && D.markBytes + 65_535 < D.windowBytes, "a sender at its window always has a mark on its way");
+
+// ---- the relay
+const relays = [], relay = (limits = {}) => { const r = startRelay({ origin: "ws://placeholder", port: 0, admit: () => ({ account: "a" }), limits: { pipeOpenBurst: 100, ...limits } }); relays.push(r); return r; };
+async function hostAt(L) {
+  const s = newSigner(), id = idOf(s.pub), h = await registerRaw(L.url, s);
+  const taken = async (more) => { const o = await h.c.json(); return acceptRaw(L.url, s, id, o.pipe, L.origin, undefined, more); };
+  return {
+    h,
+    pipe: async (client, host) => { const c = connectRaw(L.url, id, "c".repeat(32), client); return { c, hs: await taken(host) }; },
+    slow: async (rate, client, host) => { const c = await slowLine(L.port, `/v1/connect?host=${id}`, JSON.stringify({ t: "connect", token: "c".repeat(32), ...client }), { rate }); const texts = []; c.onText = (t) => texts.push(t); return { c, texts, hs: await taken(host) }; },
+  };
+}
+/** Sends `bytes` in the channel's pieces, never more than the relay said on the way, as an end does; the most it had there */
+async function paced(hs, bytes) {
+  let sent = 0, read = 0, max = 0, most = 0;
+  while (sent < bytes || read < bytes - D.markBytes) {
+    while (max && sent < bytes && sent - read < max) { hs.send(new Uint8Array(60_000)); sent += 60_000; most = Math.max(most, sent - read); }
+    const m = await hs.json(20_000);
+    if (m?.t !== "read") return { sent, read, most, got: m, close: hs.closeInfo };
+    read = m.n; max = m.max;
+  }
+  return { sent, read, most };
+}
+const isMark = (t) => typeof t === "string" && JSON.parse(t).t === "mark";
+
+await Promise.all([
+  (async () => {
+    // (a slow reader that answers; both take part)
+    const L = relay({ stalledMs: 700 }), H = await hostAt(L), p = await H.slow(4 * MiB, READS, READS);
+    const texts = p.texts; p.c.onText = (t) => { texts.push(t); if (isMark(t)) p.c.say(t); };
+    let waited = 0; const look = setInterval(() => { waited = Math.max(waited, L.stats().waiting); }, 20);
+    const r = await paced(p.hs, 16 * MiB); clearInterval(look);
+    ok(r.sent >= 16 * MiB && await until(() => p.c.bytes === r.sent, 10_000), "a message of 16 MiB, sent within the window, reaches a slow reader whole", { ...r, bytes: p.c.bytes });
+    ok(r.most <= D.windowBytes + 60_000 && waited <= D.windowBytes + 65_536, "…never more than the window on its way", { most: r.most, waited });
+    ok(texts[0] === JSON.stringify({ t: "read", n: 0, max: D.windowBytes }), "both are told the window when the pipe opens", texts[0]);
+    p.c.end(); H.h.c.close();
+  })(),
+  (async () => {
+    // (it reads everything and answers nothing)
+    const L = relay({ stalledMs: 1000, slowestBytesPerS: MiB }), H = await hostAt(L), p = await H.pipe(READS, {}), t0 = Date.now();
+    for (let i = 0; i < 35; i++) p.hs.send(new Uint8Array(60_000));
+    const c = await p.hs.closed, ms = Date.now() - t0;
+    ok(c.code === 4413 && ms >= 1200 && ms < 5000 && L.stats().pipes === 0, "a reader that never answers a mark: given up (4413)", { c, ms });
+    H.h.c.close();
+  })(),
+  (async () => {
+    // (it answers the first mark only, and nothing more is sent after)
+    const L = relay({ stalledMs: 700, slowestBytesPerS: 4 * MiB }), H = await hostAt(L), p = await H.pipe(READS, {});
+    for (let i = 0; i < 30; i++) p.hs.send(new Uint8Array(60_000));
+    let t; do t = await p.c.next(); while (t && !isMark(t));
+    p.c.send(t);
+    ok((await p.hs.closed).code === 4413, "one that answers once, then no more: given up too", p.hs.closeInfo);
+    H.h.c.close();
+  })(),
+  (async () => {
+    // (so slow that this machine's buffers don't move for longer than stalledMs, but it answers: 256 KiB a second)
+    const L = relay({ stalledMs: 300, slowestBytesPerS: 100_000 }), H = await hostAt(L), p = await H.slow(MiB / 4, READS, {}), t0 = Date.now();
+    p.c.onText = (t) => { if (isMark(t)) p.c.say(t); };
+    let n = 0; for (; n < 1.5 * MiB; n += 60_000) p.hs.send(new Uint8Array(60_000));
+    ok(await until(() => p.c.bytes === n || p.c.gone, 15_000) && p.c.bytes === n && Date.now() - t0 > 3000, "a very slow reader that answers gets it all", [p.c.bytes, n, Date.now() - t0]);
+    p.c.end(); H.h.c.close();
+  })(),
+  (async () => {
+    // (one takes part, the other doesn't: an end of an earlier release)
+    const L = relay(), H = await hostAt(L), p = await H.pipe({}, READS);
+    for (let i = 0; i < 5; i++) p.c.send(new Uint8Array(60_000));
+    let t; do t = await p.hs.next(); while (t && typeof t !== "string");
+    ok(isMark(t), "an end that takes part is asked, though the other doesn't", t);
+    p.hs.send(t); p.c.send("after");
+    ok(await p.hs.next() === "after", "…and its answer brings it nothing more");
+    p.hs.send(t); p.hs.send("mine");
+    ok(await p.c.next() === t && await p.c.next() === "mine", "the answer itself isn't passed on; the same text again is (nobody waits for it now)");
+    p.c.send(JSON.stringify({ t: "mark", v: "x" }));
+    ok(await p.hs.next() === JSON.stringify({ t: "mark", v: "x" }), "what an end that doesn't take part says is passed on, whatever it is");
+    const q = await H.pipe({}, {});
+    for (let i = 0; i < 20; i++) q.hs.send(new Uint8Array(60_000));
+    q.hs.send("end");
+    const all = []; do all.push(await q.c.next()); while (all.at(-1) && all.at(-1) !== "end");
+    ok(all.length === 21, "neither does: nothing is added to the pipe", all.length);
+    p.c.close(); q.c.close(); H.h.c.close();
+  })(),
+  (async () => {
+    // (the sender closes: the reader gets the rest, answering on)
+    const L = relay({ stalledMs: 700 }), H = await hostAt(L), p = await H.slow(4 * MiB, READS, {}); let n = 0;
+    p.c.onText = (t) => { if (isMark(t)) p.c.say(t); };
+    for (; n < 16 * MiB; n += 60_000) p.hs.send(new Uint8Array(60_000));
+    await sleep(300); p.hs.close(4001);
+    ok(await until(() => p.c.gone, 15_000) && p.c.bytes === n && p.c.code === 4001, "the sender closes while much waits: a reader that answers gets the rest, then the close", [p.c.bytes, n, p.c.code]);
+    H.h.c.close();
+  })(),
+]);
+for (const r of relays) await r.stop?.();
+done();
