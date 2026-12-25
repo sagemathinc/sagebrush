@@ -1144,11 +1144,6 @@
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "7e7edb574cd8f2b56ed8821927d8fdad3fad7b659e9666187cfdd8183ed7f961"
-  },
-  "rill-tests/stats/test_2.R#quantile-position-fuzz-small-g": {
-   "class": "own-arithmetic",
-   "reason": "the position is a whole one but for rounding, so ours is that observation, 7.0078125; R's result is one unit higher in the last binary place",
-   "sha256": "dbfb7d2f5eb7c22a29b5b037ec828fc9041d3c483cedc6fa417009592af1aa55"
   }
  },
  "format": 1

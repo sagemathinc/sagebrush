@@ -1765,7 +1765,7 @@ cases = {
   # of a named vector, its five names; median 4,096 besides, for its frames or its error)
   "median(z)": 64 + 50 * 64 + 4096,
   # (statjoin.py: quantile and IQR hold their results and for each number of x 64 bytes, the places, values and sorted
-  # copy of those that aren't missing; quantile 640 for each probability and its name.  mad: for each number 61 bytes of
+  # copy of those that aren't missing; quantile 640 for each probability and its name, more if one is near 0.  mad: for each number 61 bytes of
   # lists and two whole numbers of 34.  Each has 20,000 besides.  var, sd, cov and cor, for whole numbers of 6 bits, 43 bytes each: 36 bytes and one of them for each
   # number, 330 and one twice for each row, 1,350 and four for each column, 80 for each result and 20,000; sd makes its
   # numbers first, 45 each and 430 for the column.  Their derivation: rill-tests/basis/)

@@ -19,7 +19,7 @@ for (const [file, lines] of [
   ["test_median.py", ["CASES.md: 54 of 54 pass", "case 20, modelled: 2 of 2 pass", "help page: 7 of 7 pass", "own choices: 38 of 38 pass",
     "second version: 37 of 37 pass", "round 11: 10 of 10 pass", "round 12: 35 of 35 pass", "round 13: 32 of 32 pass", "round 14: 164 of 164 pass",
     "round 15: 75 of 75 pass", "second reading: 7 of 7 pass"]],
-  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 164 of 164 pass"]],
+  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 172 of 172 pass"]],
   ["test_spread.py", ["Recorded cases: 70. Pass 65, differ 0, to be run with Rill's own data 5.", "the rest of the program: 3 pass out of 3",
     "ANSWERS.md: 12 pass out of 12", "help pages: 15 pass out of 15", "own choices: 67 pass out of 67", "lists a to x: 33 pass out of 33",
     "types first: 23 pass out of 23", "round 13, list ra: 45 pass out of 45", "round 14, lists zd and ze: 114 pass out of 114",
@@ -162,6 +162,13 @@ jobs += [("var", dict(x=series(1.0), y=series(1.0))), ("var", dict(x=series(1.0)
 jobs += [(f, dict(x=factor(1, 2, 3))) for f in ("median", "var", "sd")] + [("var", dict(x=factor(1, 2, 3), y=V.dbl([1.0, 2.0, 4.0]))), ("var", dict(x=V.dbl([1.0, 2.0, 4.0]), y=factor(1, 2, 3)))]
 jobs += [("median", dict(x=x)) for x in (frame, V.RVector("raw", [1, 2]), V.dbl([1.0]), V.dbl([]), V.chr_(["a", "b"]), V.RVector("double", [1.0], {"class": one("foo")}))]
 jobs += [("median", {"x": V.dbl([1.0]), "na.rm": V.lgl([True, True])}), ("median", {})]
+# (percentages of very small probabilities, up to 751 digits and 370 places after the point; strings read as numbers of very
+# different size, whose whole numbers have some 2,000 bits)
+jobs += [("quantile", {"x": V.dbl([1.0, 2.0, 3.0]), "probs": V.dbl([1e-300 * i for i in range(1, 100)]), "digits": V.dbl([50.0])}),
+         ("quantile", {"x": V.dbl([1.0, 2.0, 3.0]), "probs": V.dbl([5e-324] * 99), "digits": V.dbl([50.0])}),
+         ("quantile", {"x": V.dbl([1.0, 2.0, 3.0]), "probs": V.dbl([1e-300 * i for i in range(1, 5001)])})]
+uneven = lambda: V.chr_(["%.1fe%d" % (rnd.uniform(1, 9), rnd.choice((-1, 1)) * rnd.randint(285, 305)) for _ in range(1000)])
+jobs += [("var", dict(x=columns([uneven() for _ in range(10)], 1000)))]
 class Session:
     options = {"scipen": 0}
     def warn(self, message, call=None): pass
@@ -195,7 +202,7 @@ print(json.dumps(out))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
-  assert.equal(got.length, 123);
+  assert.equal(got.length, 127);
   for (const [name, how, peak, need, short, shortPeak, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);
@@ -209,7 +216,7 @@ print(json.dumps(out))
 
 // (collate.Sorting: strings whose keys don't fit are compared without keys, each checked first for characters the order
 // doesn't know; where the keys fit, making them is the check)
-test("strings sorted without keys, for little memory: a character the order doesn't know is refused", { timeout: 60000 }, () => {
+test("strings sorted without keys, for little memory: a character the order doesn't know is refused, a late difference counts", { timeout: 60000 }, () => {
   const r = spawnSync("python3", ["-I", "-c", `
 import json, sys
 sys.path.append("lib")
@@ -235,11 +242,19 @@ def middle(strings, room):
     return [got, [k is collate.key for k in kinds]]
 long = [c + "a" * 5000 for c in "cba"]
 other = long[:2] + ["a" * 5000 + chr(0x6f22)]
-print(json.dumps([middle(x, room) for x in (long, other) for room in (1 << 30, 120000)]))
+# (the first is after the second, a control character being ignored and an upper-case letter after its lower-case one:
+# rill-tests/str/test_13.R, compare-ignored-controls and sort-order-long-distinct-strings; it shows after 100 equal letters)
+late = [chr(1) + "b" * 100 + "C", "b" * 100 + "c"]
+def late_order(room):
+    mem._allowance = lambda: (room - mem.open_bytes(), None)
+    with collate.Sorting(lambda extra: mem.reserve(2, "list", extra_bytes=extra), late) as k:
+        return [k is collate.key, [len(s) for s in sorted(late, key=k)]]
+print(json.dumps([middle(x, room) for x in (long, other) for room in (1 << 30, 120000)] + [late_order(1 << 30), late_order(3600)]))
 `], { cwd: ROOT, encoding: "utf8", timeout: 50000 });
   assert.equal(r.status, 0, r.stderr);
   const no = "ordering strings with characters other than printable ASCII and Latin letters";
-  assert.deepEqual(JSON.parse(r.stdout), [["baa", [true]], ["baa", [false]], [no, [true]], [no, [false]]]);
+  assert.deepEqual(JSON.parse(r.stdout), [["baa", [true]], ["baa", [false]], [no, [true]], [no, [false]],
+    [true, [101, 102]], [false, [101, 102]]]);
 });
 
 // The inputs of the reviews of the pull request, each in a program of its own; the values are R 4.5.3's unless the title
@@ -252,8 +267,21 @@ const REVIEW: [name: string, programs: [src: string, stdout: string, stderr?: st
     ["z <- complex(real=1:3, imaginary=c(NA,0,0)); tryCatch(var(z,use=\"all.obs\"), error = function(e) cat(\"an error\\n\"))", "an error\n"],
     ["var(complex(real=1:3,imaginary=c(NaN,0,0)))", "[1] NA\n"]]],
   ["quantile(): type 2 where rounding decides is refused", [["quantile(1:10,0.5-2^-51,type=2)", "", ROUNDS(2, "0.49999999999999956", 10)]]],
-  ["quantile(): a position just above an observation's own is that observation", [
-    ["quantile(c(1,2,3,Inf),.75+2^-53,type=4,names=FALSE); quantile(c(1,2,3,1e18),.75+2^-53,type=4,names=FALSE)", "[1] 3\n[1] 3\n"]]],
+  // (R's recorded answers go both ways, 3 for the first call and Inf at 70% for the third, and no page says when it gives
+  // which: types 4, 5, 6, 8 and 9, rill-tests/basis/quantile/BASIS.md, row 173)
+  ["quantile(): a position just above an observation's own is refused beside an infinite or a huge value", [
+    ["quantile(c(1,2,3,Inf),.75+2^-53,type=4)", "", ROUNDS(4, "0.7500000000000001", 4)],
+    ["quantile(c(1,2,3,1e18),.75+2^-53,type=4)", "", ROUNDS(4, "0.7500000000000001", 4)],
+    ["quantile(c(1:7, Inf, Inf, Inf), seq(0, 1, 0.1), type = 4)", "", ROUNDS(4, "0.7000000000000001", 10)],
+    ["quantile(c(1:28, rep(Inf, 22)), 0.55, type = 5)", "", ROUNDS(5, "0.55", 50)],
+    ["quantile(c(1:7, rep(Inf, 17)), 0.28, type = 6)", "", ROUNDS(6, "0.28", 24)],
+    ["quantile(c(1:5, rep(Inf, 4)), 0.5 + 2^-53, type = 8)", "", ROUNDS(8, "0.5000000000000001", 9)],
+    ["quantile(c(1:26, rep(Inf, 5)), 0.01 * 82, type = 9)", "", ROUNDS(9, "0.8200000000000001", 31)],
+    ["quantile(c(1:7, Inf, Inf, Inf), 0.7, type = 4)", "70% \n  7 \n"]]],
+  ["quantile() of type 8 at a position that is whole or rounds to a whole number, and IQR() of large numbers: ours, kept", [
+    ["quantile(c(1:9, rep(Inf, 8)), 0.5, type = 8)", "50% \n  9 \n"],
+    ["quantile(c(1:7, rep(Inf, 76)), 0.08, type = 8); quantile(c(1:7, rep(1e18, 76)), 0.08, type = 8)", "8% \n 7 \n8% \n 7 \n"],
+    ["IQR(1e16 + c(0, 2, 4))", "[1] 2\n"]]],
   ["quantile(): large numbers that cancel, the exact value kept", [["quantile(c(-1e16,rep(1e16,5)),.1)", "      10% \n0.5551115 \n"]]],
   ["quantile(): a fuzz of the caller's own is refused", [
     ["quantile(1:1000,.5,type=2,fuzz=.002)", "", NO("quantile() with another 'fuzz' than the default of its type")],
@@ -293,6 +321,25 @@ const REVIEW: [name: string, programs: [src: string, stdout: string, stderr?: st
     ["mad(rep(-2147483647L, 3), center = 1L)", "[1] NA\n", "Warning message:\nIn mad(rep(-2147483647L, 3), center = 1L) :\n  a difference is too large for an integer and becomes NA\n"],
     ["median(list(NA_real_, 1), na.rm = TRUE)", "", "Error in median(list(NA_real_, 1), na.rm = TRUE) : \n  a list has no median; median() needs a vector\n"],
     ["cov(matrix(0, 1, 12000))", "", NO("so many columns (the result would not fit into memory)")]]],
+  // (each for a fault that no other test noticed; the rows are those of rill-tests/basis/<function>/BASIS.md)
+  ["the faults no test noticed: NaN in IQR(), complex numbers, the largest integer, na.rm as text, ties in names, warnings", [
+    // quantile 19: a missing value in x is an error; page quantile, x and na.rm
+    ["IQR(c(1, NaN, 3))", "", "Error in IQR(c(1, NaN, 3)) : \n  'x' has missing values; na.rm = TRUE leaves them out\n"],
+    // mad 51: ordered by the real, then the imaginary part, so the centre is 1+4i
+    ["mad(c(1+1i, 1+9i, 1+4i), constant = 1)", "[1] 3\n"],
+    // mad 50 and 61: only what is beyond 2147483647 is NA
+    ["mad(c(0L, 2147483647L, 2147483647L), center = 0L, constant = 1L)", "[1] 2147483647\n"],
+    // mad 122: the root is the nearest double
+    ['sprintf("%.17g", mad(c(0i, 1+1i, 2+2i), constant = 1))', '[1] "1.4142135623730951"\n'],
+    // median 4: T, TRUE, true and True are true
+    ['median(c(1, NA, 3), na.rm = "true")', "[1] 2\n"],
+    // quantile 31, 96 and 155: 10.5 goes to the even digit, and from 100 probabilities on all have an exponent if that is narrower
+    ["names(quantile(1:3, c(.105, rep(1e-6, 99)), digits = 2))[1]", '[1] "1e+01%"\n'],
+    // mad 46 and 50, each with its warning, and 105: the warnings beside a value are all given
+    ["mad(c(0L, 2147483647L, 1L), center = c(-2147483647L, 0L), constant = 1L)", "[1] NA\n",
+      "Warning messages:\n1: In mad(c(0L, 2147483647L, 1L), center = c(-2147483647L, 0L), constant = 1L) :\n  'x' and 'center' differ in length, and some of the values are used once more than others\n2: In mad(c(0L, 2147483647L, 1L), center = c(-2147483647L, 0L), constant = 1L) :\n  a difference is too large for an integer and becomes NA\n"],
+    // var 95 and 156: with x and y a constant beside missing values calls for no warning
+    ["cor(c(1, NA, 3), c(2, 2, 2))", "[1] NA\n"]]],
 ];
 for (const [name, programs] of REVIEW) {
   test(`review: ${name}`, { timeout: 100000 }, () => {

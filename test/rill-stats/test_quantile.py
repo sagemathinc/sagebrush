@@ -439,8 +439,9 @@ A = [0, 0, Fraction(-1, 2), 0, Fraction(1, 2), 0, 1, Fraction(1, 3), Fraction(3,
 B = [0, 0, 0, 0, 0, 1, -1, Fraction(1, 3), Fraction(1, 4)]
 
 
-def by_the_text(x, p, type):
-    """x sorted floats, infinite ones allowed."""
+def by_the_text(x, p, type, round_21=False):
+    """x sorted floats, infinite ones allowed. With round_21 the text before the "third
+    repair": types 4, 5, 6, 8, 9 whole up to 2 e k above k, too."""
     n = len(x)
     t = A[type - 1] + (n + B[type - 1]) * Fraction(p)
     r = Fraction(float(t))
@@ -472,7 +473,7 @@ def by_the_text(x, p, type):
         return float(at(k)) if at(k) == at(k + 1) else REFUSED_HERE
     if r > k and type <= 3:
         return float(not_whole())
-    if type != 7 and d <= 2 * EPS * k:
+    if type != 7 and d <= 2 * EPS * k and (r < k or round_21):  # "After round 21", point 1
         return float(whole())
     one, two = whole(), not_whole()
     if float(one) == float(two):
@@ -560,8 +561,9 @@ check(f"point 6: {tried_here} calls at the borders, {sum(v for (_, no), v in kin
       not wrong and {t for t, no in kinds if no} == {2, 3, 4, 5, 6, 7, 8, 9})
 
 # The same as plain numbers. With n = 10 and p = 0.5 - m 2^-54 the position n p is
-# 5 - 10 m 2^-54; the limits 2 e k and 6 e k are 40 and 120 of 2^-54, so m up to 4 is
-# whole and m up to 12 open. The doubles above 0.5 are the even m.
+# 5 - 10 m 2^-54; the limits 2 e k and 6 e k are 40 and 120 of 2^-54, so below 5
+# (m negative) m up to 4 is whole and m up to 12 open. Above 5 types 4, 5, 6, 8 and 9
+# are open up to m = 12 (row 173). The doubles above 0.5 are the even m.
 ten_values = [1., 2., 3., 4., 5., 60., 70., 80., 90., 100.]
 half_plus = lambda m: .5 + m * 2. ** -54
 far_up, minus_far = [1., 2., 3., 4., 5.] + [INF] * 4, [-INF] * 4 + [5.] * 5  # both 5 at rank 5
@@ -574,18 +576,21 @@ PLAIN = [  # x, p, type, answer
     (ten_values, half_plus(0), 2, 32.5), (ten_values, half_plus(-1), 2, 32.5), (ten_values, half_plus(-4), 2, 32.5),
     (ten_values, half_plus(-5), 2, REFUSED_HERE), (ten_values, half_plus(-12), 2, REFUSED_HERE),
     (ten_values, half_plus(-13), 2, 5.), (ten_values, half_plus(2), 2, 60.), (ten_values, half_plus(8), 2, 60.),
-    # Type 4: x[5] while whole; beyond that 5 + 55 * 10 m 2^-54 above, and x[4] = 4 far away below
-    (ten_values, half_plus(4), 4, 5.), (ten_values, half_plus(-4), 4, 5.),
+    # Type 4: x[5] while whole; above that 5 + 55 * 10 m 2^-54, and x[4] = 4 far away below.
+    # m = 2: 1100 of 2^-54 are 68.75 of 2^-50; m = 4: 137.5, a tie that goes to the even 138
+    (ten_values, half_plus(0), 4, 5.), (ten_values, half_plus(2), 4, 5 + 69 * 2. ** -50),
+    (ten_values, half_plus(4), 4, 5 + 138 * 2. ** -50), (ten_values, half_plus(-4), 4, 5.),
     # open, and the two answers differ by 550 * 6 * 2^-54, far less than 5 * 2^-40: the interpolation
     (ten_values, half_plus(6), 4, 5 + 3300 * 2. ** -54), (ten_values, half_plus(14), 4, 5 + 7700 * 2. ** -54),
     # with Inf or a huge value after x[5] the open positions are refused
-    ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(4), 4, 5.), ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(6), 4, REFUSED_HERE),
+    ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(2), 4, REFUSED_HERE), ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(4), 4, REFUSED_HERE),
+    ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(0), 4, 5.), ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(6), 4, REFUSED_HERE),
     ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(12), 4, REFUSED_HERE), ([1., 2., 3., 4., 5.] + [INF] * 5, half_plus(14), 4, INF),
-    ([1., 2., 3., 4., 5.] + [2. ** 54] * 5, half_plus(4), 4, 5.),
+    ([1., 2., 3., 4., 5.] + [2. ** 54] * 5, half_plus(4), 4, REFUSED_HERE),
     ([1., 2., 3., 4., 5.] + [2. ** 54] * 5, half_plus(12), 4, REFUSED_HERE),
     ([-INF] * 4 + [5.] * 6, half_plus(-4), 4, 5.), ([-INF] * 4 + [5.] * 6, half_plus(-8), 4, REFUSED_HERE),
     ([-INF] * 4 + [5.] * 6, half_plus(-13), 4, -INF),
-    ([-INF] * 5 + [INF] * 5, half_plus(4), 4, -INF), ([-INF] * 5 + [INF] * 5, half_plus(8), 4, REFUSED_HERE),
+    ([-INF] * 5 + [INF] * 5, half_plus(4), 4, REFUSED_HERE), ([-INF] * 5 + [INF] * 5, half_plus(8), 4, REFUSED_HERE),
     # Equal observations: no refusal
     ([7.] * 10, half_plus(-8), 2, 7.), ([7.] * 10, half_plus(8), 4, 7.), ([7.] * 10, half_plus(8), 3, 7.),
     ([1.] * 5 + [INF] * 5, half_plus(-8), 1, 1.), ([-INF] * 10, half_plus(-8), 2, -INF),
@@ -597,8 +602,8 @@ PLAIN = [  # x, p, type, answer
     (ramp(11), .5, 3, 6.), (ramp(11), half_plus(-3), 3, 6.), (ramp(11), half_plus(-4), 3, REFUSED_HERE),
     (ramp(11), half_plus(-10), 3, REFUSED_HERE), (ramp(11), half_plus(-11), 3, 5.), (ramp(11), half_plus(2), 3, 6.),
     # Type 6, position 10 p with n = 9, and type 5, position 9 p + 1/2 with n = 9
-    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(4), 6, 5.), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(6), 6, REFUSED_HERE),
-    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(14), 6, INF), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(4), 5, 5.),
+    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(4), 6, REFUSED_HERE), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(6), 6, REFUSED_HERE),
+    ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(14), 6, INF), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(4), 5, REFUSED_HERE),
     ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(8), 5, REFUSED_HERE), ([1., 2., 3., 4., 5.] + [INF] * 4, half_plus(14), 5, INF),
     # Type 7, position 8 p + 1 with n = 9: 5 + 8 m 2^-54, open up to 40 of 2^-54, so m up to 5.
     # Doubles near 5 are 2^-50 apart, so m = -1 is a tie that is rounded to the even 5: whole
@@ -619,8 +624,9 @@ PLAIN = [  # x, p, type, answer
     ([-1.] * 5 + [0.] * 4, half_plus(2), 7, -1 + 2. ** -50), ([0.] * 4 + [1.] * 5, half_plus(-2), 7, 1 - 2. ** -50),
     # 0 beside Inf
     ([0.] * 5 + [INF] * 4, half_plus(2), 7, REFUSED_HERE), ([-INF] * 4 + [0.] * 5, half_plus(-2), 7, REFUSED_HERE),
-    # the other types where they are open; type 4 has n = 10 and is whole up to m = 4
-    (around_0 + [5.], half_plus(4), 4, 0.), (around_0 + [5.], half_plus(6), 4, 60 * 2. ** -54),
+    # the other types where they are open; type 4 has n = 10, so 10 m of 2^-54
+    (around_0 + [5.], half_plus(4), 4, 40 * 2. ** -54), (around_0 + [5.], half_plus(-4), 4, 0.),
+    ([0.] * 5 + [INF] * 4, half_plus(2), 6, REFUSED_HERE), (around_0 + [5.], half_plus(6), 4, 60 * 2. ** -54),
     (around_0 + [5.], half_plus(-6), 4, -60 * 2. ** -54), (around_0, half_plus(6), 5, 54 * 2. ** -54),
     (around_0, half_plus(6), 6, 60 * 2. ** -54), (around_0, half_plus(6), 8, 56 * 2. ** -54),
     (around_0, half_plus(6), 9, 111 * 2. ** -55), (around_0, half_plus(-6), 9, -111 * 2. ** -55),
@@ -628,16 +634,19 @@ PLAIN = [  # x, p, type, answer
     # types 2 and 3 pick or take the mean: refused as before, -1 or 0 for type 3
     (around_0 + [5.], half_plus(-5), 2, REFUSED_HERE), (around_0, half_plus(2), 3, REFUSED_HERE),
     ([-4.] + [0.] * 8, half_plus(2), 7, 0.), ([-INF] * 9, half_plus(-2), 7, -INF),
-    # Type 8 with n = 9: 1/3 + 28/3 p is 5 at 1/2, then 28/3 m of 2^-54. Whole up to 40 of 2^-54
-    # (m = 4: 37.3), open up to 120 (m = 5: 46.7, m = 12: 112), beyond at m = 13 (121.3)
-    (far_up, half_plus(0), 8, 5.), (far_up, half_plus(4), 8, 5.), (far_up, half_plus(6), 8, REFUSED_HERE),
+    # Type 8 with n = 9: 1/3 + 28/3 p is 5 at 1/2, then 28/3 m of 2^-54. Below 5 whole up
+    # to 40 of 2^-54 (m = 4: 37.3), open up to 120 (m = 5: 46.7, m = 12: 112), beyond at
+    # m = 13 (121.3); above 5 open up to m = 12
+    (far_up, half_plus(0), 8, 5.), (far_up, half_plus(2), 8, REFUSED_HERE),
+    (far_up, half_plus(4), 8, REFUSED_HERE), (far_up, half_plus(6), 8, REFUSED_HERE),
     (far_up, half_plus(12), 8, REFUSED_HERE), (far_up, half_plus(14), 8, INF),
     (minus_far, half_plus(-4), 8, 5.), (minus_far, half_plus(-5), 8, REFUSED_HERE),
     (minus_far, half_plus(-12), 8, REFUSED_HERE), (minus_far, half_plus(-13), 8, -INF),
     # 55 * 28/3 * 14 = 7186.7 of 2^-54 are 449.2 of 2^-50
     ([1., 2., 3., 4., 5.] + [60.] * 4, half_plus(14), 8, 5 + 449 * 2. ** -50),
     # Type 9 with n = 9: 3/8 + 37/4 p is 5 at 1/2, then 37/4 m: 37, 46.25, 111, 120.25
-    (far_up, half_plus(0), 9, 5.), (far_up, half_plus(4), 9, 5.), (far_up, half_plus(6), 9, REFUSED_HERE),
+    (far_up, half_plus(0), 9, 5.), (far_up, half_plus(2), 9, REFUSED_HERE),
+    (far_up, half_plus(4), 9, REFUSED_HERE), (far_up, half_plus(6), 9, REFUSED_HERE),
     (far_up, half_plus(12), 9, REFUSED_HERE), (far_up, half_plus(14), 9, INF),
     (minus_far, half_plus(-4), 9, 5.), (minus_far, half_plus(-5), 9, REFUSED_HERE),
     (minus_far, half_plus(-12), 9, REFUSED_HERE), (minus_far, half_plus(-13), 9, -INF),
@@ -650,11 +659,65 @@ print(*bad, sep="\n", end="\n" if bad else "")
 check(f"point 6: {len(PLAIN)} answers as plain numbers", not bad and len(PLAIN) >= 30)
 
 ten = dbl(ramp(10))
-check("point 1: the examples of the text", ours([1., 2., 3., INF], .75 + 2 ** -53, 4) == 3.
-      and ours([1., 2., 3., 1e18], .75 + 2 ** -53, 4) == 3.
+check("point 1: the examples of the text", ours([1., 2., 3., INF], .75, 4) == 3.
       and refused(ten, dbl([.5 - 2 ** -51]), type=2)
       and q(ten, dbl([k * .1 for k in range(11)]), type=1, names=False).data
       == [1., 1., 2., 4., 4., 5., 7., 8., 8., 9., 10.])
+
+# "After round 21", point 1: types 4, 5, 6, 8, 9 just above a whole position (row 173)
+up_to = lambda k, many, rest=INF: [float(i) for i in range(1, k + 1)] + [rest] * many
+TENTHS, TWENTIETHS, HUNDREDTHS = ([i * .1 for i in range(11)], [i * .05 for i in range(21)],
+                                  [i / 100 for i in range(1, 100)])  # as R's seq() and (1:99) / 100
+OPEN_NOW = [  # the programs of the text; round 21 gave the last whole number in each
+    (up_to(7, 3), TENTHS, 4), (up_to(7, 3, 1e18), TENTHS, 4), (up_to(7, 18), [.28], 4),
+    (up_to(7, 17), [.28], 6), (up_to(28, 22), [.55], 5),
+    (up_to(26, 5), [.01 * 82], 9), (up_to(3, 1), [.75 + 2 ** -53], 4), (up_to(3, 1, 1e18), [.75 + 2 ** -53], 4)]
+check(f"row 173: {len(OPEN_NOW)} programs of the text are refused", all(
+    refused(dbl(x), dbl(ps), type=t) for x, ps, t in OPEN_NOW))
+# The text lists one more, type 8 with 83 values at 0.08. There t is above 7 by 0.625 of 2^-52 and
+# the doubles above 7 are 4 of 2^-52 apart, so r = 7 = k, and that is whole by the same text (row 157).
+eighth = Fraction(1, 3) + (83 + Fraction(1, 3)) * Fraction(.08)
+check("NOT as the text's list has it: type 8, 83 values, 0.08 is 7, since r = k (QUESTIONS.md 11)",
+      (eighth - 7) / EPS == Fraction(5, 8) and float(eighth) == 7. and ours(up_to(7, 76), .08, 8) == 7.)
+check("row 173: only the one probability is, and with 0.7 typed as such it isn't",
+      all(v is w or math.isclose(v, w, rel_tol=1e-15) for v, w in zip(
+          [ours(up_to(7, 3), p, 4) for p in TENTHS], [1., 1., 2., 3., 4., 5., 6., REFUSED_HERE, INF, INF, INF]))
+      and q(dbl(up_to(7, 3)), dbl([.7]), type=4).data == [7.])
+check("row 173: the same positions in ordinary data", all(
+    math.isclose(ours(ramp(n), p, t), k, rel_tol=2. ** -40) and ours(ramp(n), p, t) != REFUSED_HERE
+    for n, p, t, k in ((10, 7 * .1, 4, 7), (25, .28, 4, 7), (24, .28, 6, 7), (50, .55, 5, 28), (83, .08, 8, 7),
+                       (31, .01 * 82, 9, 26), (4, .75 + 2 ** -53, 4, 3))))
+rng, wrong, met = random.Random(22), [], {t: 0 for t in (4, 5, 6, 8, 9)}
+ORDINARY = [lambda n: ramp(n), lambda n: [round(rng.uniform(1, 60), 1) for _ in range(n)],
+            lambda n: [rng.gauss(50, 10) for _ in range(n)], lambda n: [float(i - n // 2) for i in range(n)],
+            lambda n: [float(max(0, rng.randint(-3, 6))) for _ in range(n)],
+            lambda n: [float(rng.random() < .4) for _ in range(n)]]
+for n in [4, 10, 24, 25, 31, 50, 83] + list(range(15, 201, 15)) + [81, 133, 181]:
+    for make in ORDINARY:
+        x = sorted(make(n))
+        for t in met:
+            for p in {min(p, 1.) for ps in (TENTHS, TWENTIETHS, HUNDREDTHS) for p in ps}:
+                at = A[t - 1] + (n + B[t - 1]) * Fraction(p)
+                k, got, was = round(at), ours(x, p, t), by_the_text(x, p, t, round_21=True)
+                if got == was and got is not REFUSED_HERE:
+                    continue
+                met[t] += 1
+                above = at > k and 1 <= k < n and at - k <= 2 * EPS * k
+                near = above and got is not REFUSED_HERE and (
+                    abs(got) <= 6 * EPS * k * abs(x[k]) if was == 0 else math.isclose(got, was, rel_tol=2. ** -40))
+                if not near:
+                    wrong.append((n, t, p, was, got))
+print(wrong[:3] or "", end="\n" if wrong else "")
+check(f"row 173: ordinary data, none refused; {met} values changed, by rounding only", not wrong and all(met.values()))
+wrong = 0
+for trial in range(6000):  # the same data a few doubles below k: the results of round 21, bit for bit
+    n, t = rng.randint(2, 200), rng.choice([4, 5, 6, 8, 9])
+    x, k = sorted(rng.choice(ORDINARY)(n)), rng.randint(1, n)
+    p = beside(float((k - A[t - 1]) / Fraction(n + B[t - 1])), -rng.randint(0, 12))
+    if 0 <= p <= 1 and float(A[t - 1] + (n + B[t - 1]) * Fraction(p)) <= k:
+        wrong += not same(ours(x, p, t), by_the_text(x, p, t, round_21=True))
+check("row 173: just below a whole position as before, bit for bit", not wrong)
+
 # "After round 18": type 3 at an even k reached only by rounding, from both sides (row 167)
 near_powers = [k + .5 ** k for k in range(1, 176)]
 check("row 167: the programs of the text are refused", refused(int_(list(range(1, 51))), dbl([.29]), type=3)
@@ -834,6 +897,15 @@ hundred_ps = dbl([k / 100 for k in range(100)])
 check("point 3: 100 probabilities with digits = 23", error(seq(1, 3), hundred_ps, digits=23)
       and len(q(seq(1, 3), hundred_ps, digits=22).data) == 100
       and len(q(seq(1, 3), dbl(hundred_ps.data[1:]), digits=23).data) == 99)
+
+# "After round 21", point 2, and finding 1 of report-21.md (DIFFERENCES.md)
+check("point 2: type 8 exactly whole, IQR() near 1e16, na.rm as text", ours(up_to(9, 8), .5, 8) == 9.
+      and spread(dbl([1e16, 1e16 + 2, 1e16 + 4])).data == [2.]
+      and error(dbl([1., NA, 3.]), **{"na.rm": chr_(["TRUE"])})
+      and fails(RError, lambda: spread(dbl([1., NA, 3.]), na_rm=chr_(["TRUE"]))))
+check("0 and about 1e-15: the three programs", all(f"{v:.6e}" == "2.220446e-15" for v in (
+    ours([0.] * 16 + [1.] * 20 + [2.] * 15, TENTHS[3], 7), ours([float(k) for k in range(-15, 11)], TENTHS[6], 7)))
+      and ours([0.] * 11 + [1.] * 10, .5, 8) == 0.)
 
 # "Repairs", point 2
 own_fuzz = 4 * 2. ** -52
@@ -1089,7 +1161,7 @@ for problem in broken[:3]:
     print(problem)
 check(f"no Python exception in {tried} odd calls", not broken)
 
-# options(scipen =) and the names (row 173)
+# options(scipen =) and the names (row 176)
 
 def penalized(scipen, probs, **more):
     sess = Warnings()
@@ -1102,11 +1174,11 @@ def penalized(scipen, probs, **more):
 
 
 tiny = [k * 1e-9 for k in range(120)]
-check("row 173: above 0, names without an exponent stand", penalized(999, [0., .5, 1 / 3]) == penalized(0, [0., .5, 1 / 3])
+check("row 176: above 0, names without an exponent stand", penalized(999, [0., .5, 1 / 3]) == penalized(0, [0., .5, 1 / 3])
       == ["0%", "50%", "33.33333%"] and penalized(999, [k / 100 for k in range(101)]) == penalized(0, [k / 100 for k in range(101)]))
-check("row 173: above 0, names with an exponent are refused", any("e" in name for name in penalized(0, tiny)) and penalized(1, tiny) == "refused")
-check("row 173: below 0, refused", penalized(-1, [.5]) == "refused")
-check("row 173: without names scipen plays no part", penalized(-5, [.5], names=False) == "no names" and penalized(-5, [NA]) == [""])
+check("row 176: above 0, names with an exponent are refused", any("e" in name for name in penalized(0, tiny)) and penalized(1, tiny) == "refused")
+check("row 176: below 0, refused", penalized(-1, [.5]) == "refused")
+check("row 176: without names scipen plays no part", penalized(-5, [.5], names=False) == "no names" and penalized(-5, [NA]) == [""])
 
 others = results[in_cases:]
 print(f"CASES.md: {passed_cases} of {in_cases} checked cases pass (30 recorded; "
