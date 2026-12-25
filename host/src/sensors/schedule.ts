@@ -84,7 +84,7 @@ const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2
 export function describeSchedule(s: Schedule): string {
   const on = "days" in s && s.days ? ` on ${s.days.map((x) => DAY[x]).join(", ")}` : "";
   if (s.kind === "interval") {
-    const every = s.minutes % 60 === 0 ? (s.minutes === 60 ? "hour" : `${s.minutes / 60} hours`) : `${s.minutes} minutes`;
+    const every = s.minutes % 60 === 0 ? (s.minutes === 60 ? "hour" : `${s.minutes / 60} hours`) : s.minutes === 1 ? "minute" : `${s.minutes} minutes`;
     return `every ${every}${s.window ? ` between ${s.window.start} and ${s.window.end}` : ""}${on}${s.window || s.days ? ` (${s.timezone ?? "UTC"})` : ""}`;
   }
   if (s.kind === "daily") return `daily at ${s.times.join(", ")}${on} (${s.timezone})`;
