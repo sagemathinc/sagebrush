@@ -20,7 +20,7 @@ import { forgetKept, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRA
 import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
-import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
+import { fileMode, leaveFiles, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { signIns } from "./host-accounts";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { updatesOf, versionLine } from "./host-update";
@@ -366,7 +366,7 @@ async function loadIt(l: Live, id: string) {
 async function show(id: string) {
   if (delegateUi.showing() !== null) delegateUi.close();
   document.body.classList.remove("nav-open");
-  if (id === state.current && !fileMode) return;
+  if (id === state.current && !fileMode) { syncPlaceUrl(true); return; } // (as showChat: a step of its own at once)
   if (!(await leaveFiles())) return;
   if (id !== state.current) {
     if (!(await mayLeaveThread())) return;

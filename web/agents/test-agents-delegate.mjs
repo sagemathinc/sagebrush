@@ -14,11 +14,13 @@
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
 import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 import { delegateHost } from "./test-delegate-host.mjs";
+import { startHost } from "../../host/src/main.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
@@ -625,6 +627,33 @@ try {
     await toChat(two);
   }
   for (const t of works) H.emit(t.task, { type: "task_status", status: "working" });
+  }
+  // (the same over a chat on one of the person's hosts: a task over it, the board, and that chat from the list)
+  {
+  const home = mkdtempSync(join(tmpdir(), "sb-delegate-host-")), stub = (n) => new URL(`../../host/test/stubs/${n}`, import.meta.url).pathname;
+  const lab = startHost({ port: 0, dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [site], site, given: { claude: stub("claude"), codex: stub("codex") }, log: () => {} });
+  try {
+    await P.ev(`(location.hash = ${JSON.stringify(lab.transport.pairing().query)}, true)`);
+    await P.until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await P.ev(`document.querySelector('dialog[open] .sb-yes').click()`);
+    await P.until(`/on lab box/.test(document.querySelector('#who').innerText)`, 15000); await sleep(300);
+    await P.draft("hello lab"); await P.ev(`document.querySelector('#send').click()`);
+    const its = await (async () => { for (let i = 0; i < 200; i++) { const c = await P.ev(`new URLSearchParams(location.search).get('chat')`); if (/^[a-z2-7]{16}$/.test(c ?? "")) return c; await sleep(50); } return null; })();
+    await P.until(`document.querySelector('#stop').hidden && /hello lab/.test(document.querySelector('#log .turn')?.innerText ?? '')`, 20000);
+    for (const wait of [800, 0]) {
+      await toChat(two); await toChat(its); await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`); await sleep(500);
+      await P.ev(`document.querySelector('#side-board').click()`);
+      await P.until(`document.body.classList.contains('board-on')`); await sleep(300);
+      await P.ev(`document.querySelector('#threads .thread[data-thread="${its}"]').click()`);
+      await P.until(`!document.body.classList.contains('board-on')`); await sleep(wait);
+      await P.ev(`(history.back(), true)`);
+      const board = await P.until(`document.body.classList.contains('board-on') && /[?&]board/.test(location.search)`, 3000).then(() => true, () => false);
+      const before = { ...(await step(-1, "task")), at: await P.ev(`location.search`) };
+      ok(!!its && board && before.what === "task" && before.at.includes(`chat=${its}`) && /[?&]task=/.test(before.at), `the next UI: a task over a host's chat, the board, and that chat: Back ${wait ? "" : "at once "}is the board, then the task`, { its, board, before });
+    }
+    await toChat(two);
+    await P.ev(`(localStorage.removeItem('sb-hosts-v1'), dispatchEvent(new Event('sb-hosts-forgotten')), true)`);
+    await P.until(`!document.querySelector('#threads .thost')`, 10000);
+  } finally { await lab.stop(); rmSync(home, { recursive: true, force: true }); }
   }
   await toChat(two);
   H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
