@@ -125,7 +125,7 @@ try {
     const put = (p, t) => { for (let d = p; (d = d.slice(0, d.lastIndexOf("/"))); ) dirs.add(d); files.set(p, { b: typeof t === "string" ? enc.encode(t) : t.slice(), v: ++gen, id: "f" + gen, at: Date.now() }); };
     for (const [p, t] of Object.entries(${JSON.stringify(files)})) put(p, t);
     const S = { files, dirs, calls, put, on: true, rw: true, hook: null, slowRead: 0, held: null, trashed: null, quiet: false, tell: () => { if (!S.quiet) for (const f of [...subs]) f(); }, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
-    const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).b.length, mtime_ms: files.get(p).at, version: String(files.get(p).v), id: files.get(p).id } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
+    const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).b.length, mtime_ms: files.get(p).at, version: String(files.get(p).v), ...(S.noIds ? {} : { id: files.get(p).id }) } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
     const kids = (d) => [...files.keys(), ...dirs].filter((p) => p !== "/" && (p.slice(0, p.lastIndexOf("/")) || "/") === d);
     const fail = (code, m) => { throw Object.assign(new Error(m), { code }); };
     const same = (p, x) => { if (!files.has(p) && !dirs.has(p)) fail("missing", p + " isn't there"); if (x?.id !== undefined && files.get(p)?.id !== x.id) fail("conflict", p + " was replaced meanwhile"); };
@@ -206,7 +206,7 @@ try {
   const far = (id, files, how, f) => part(id, async () => {
     await ev(`(() => { for (const p of ${JSON.stringify(files)}) ${m}.put(p, p); ${m}.tell(); Object.assign(${m}, ${JSON.stringify(how)}); return true; })()`);
     try { await rowSoon(files[0].replace(/^(\/[^/]*)\/.*/, "$1"), M); await f(); }
-    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, quiet: false, listHook: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
+    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, noIds: false, quiet: false, listHook: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
   });
   /** The machine's next listing of its top waits until `letGo` is called. */
   const holdTop = () => ev(`(() => { let first = true; ${m}.holding = false; ${m}.listHook = async (d, now) => { if (d === "/" && first) { first = false; ${m}.holding = true; await new Promise((r) => (${m}.letGo = r)); } return now(); }; return true; })()`);
@@ -264,6 +264,33 @@ try {
     await said("/Renamed qa/");
     const on = await both("/qa.txt"), gone = await deletes();
     ok("SF-rename-reused", on.ok && gone === "/qa.txt" && (await mText("/qc.txt")) === "/qa.txt", "another file made at the old name and clicked before the answer: the keyboard, the selection and Delete are about that one", { on: on.is, gone });
+  });
+  // (the other way round: the file itself clicked again, and only then another made at its old name; `far` places may
+  //  have no ids to tell files by)
+  for (const noIds of [false, true]) {
+    const id = `SF-rename-replaced${noIds ? "-no-ids" : ""}`;
+    for (const more of [false, true]) await far(id + (more ? "-more" : ""), ["/qa.txt", "/qb.txt"], { slowAfter: 1800, quiet: true, noIds }, async () => {
+      if (noIds) { await ev(`(${m}.quiet = false, ${m}.tell(), true)`); await sleep(400); await ev(`(${m}.quiet = true, true)`); }
+      await rename("/qa.txt", "qc.txt"); await sleep(100); await mouse(row("/qb.txt", M)); await mouse(row("/qa.txt", M), more ? 2 : 0);
+      await ev(`(${m}.put("/qa.txt", "another"), ${m}.quiet = false, ${m}.tell(), true)`); await rowSoon("/qc.txt", M);
+      await said("/Renamed qa/");
+      const on = await both("/qc.txt", more ? "/qb.txt,/qc.txt" : "/qc.txt"), gone = await deletes();
+      ok(id + (more ? "-more" : ""), on.ok && gone === (more ? "/qb.txt,/qc.txt" : "/qc.txt") && (await mText("/qa.txt")) === "another", `the file clicked again while it's renamed${more ? ", beside another" : ""}, then another made at its old name: the keyboard, the selection and Delete are about the renamed one${noIds ? " (a place without ids)" : ""}`, { on: on.is, gone });
+    });
+  }
+  for (const how of ["toggled", "range"]) await far(`SF-rename-listing-${how}`, ["/qa.txt", "/qb.txt"], { quiet: true }, async () => {
+    await mouse(row("/qa.txt", M)); await holdTop(); await rename("/qa.txt", "qa2.txt"); await until(`${m}.holding`, 5000); await sleep(150);
+    if (how === "toggled") { await mouse(row("/qb.txt", M), 2); await mouse(row("/qb.txt", M), 2); } else await mouse(row("/qb.txt", M), 8);
+    await ev(`(${m}.letGo(), true)`); await said("/Renamed qa/");
+    const on = await both(how === "toggled" ? "/qa2.txt" : "/qb.txt", how === "toggled" ? "/qa2.txt" : "/qa2.txt,/qb.txt"), gone = await deletes();
+    ok(`SF-rename-listing-${how}`, on.ok && gone === (how === "toggled" ? "/qa2.txt" : "/qa2.txt,/qb.txt"), `before the new name is listed, ${how === "toggled" ? "another file added to the selection and taken out again" : "the selection extended to the next file"}: Delete is about what's shown selected`, { on: on.is, gone });
+  });
+  await far("SF-rename-again", ["/qa.txt", "/qb.txt"], { slowAfter: 1500 }, async () => {
+    await mouse(row("/qa.txt", M)); await rename("/qa.txt", "qc.txt"); await rowSoon("/qc.txt", M);
+    await ev(`(${m}.slowAfter = 0, true)`); await rename("/qc.txt", "qd.txt");
+    await said("/Renamed qc/"); await said("/Renamed qa/");
+    const on = await both("/qd.txt"), gone = await deletes();
+    ok("SF-rename-again", on.ok && gone === "/qd.txt", "renamed again before the first rename is answered: the keyboard and the selection are on it, under its last name", { on: on.is, gone });
   });
   await far("SF-rename-selected", ["/qaa.txt", "/qab.txt", "/qz.txt"], { slowBefore: 700 }, async () => {
     await rename("/qaa.txt", "qac.txt"); await sleep(100); await mouse(row("/qab.txt", M)); await press("ArrowUp", { vk: 38, modifiers: 8 });
