@@ -274,8 +274,15 @@ export const LATEX_LAZY_CAPS = {
   //  7,663 / 3,021: Dec 18, Codex round 2 on #18132 (siunitx's \qty[options]{..}; \nicefrac's font): 7,599 / 2,957
   //  measured + 64)
   //  7,663 / 3,034: Dec 22, the physics fix-ups re-measured: 7,599 / 2,970 measured + 64, Node's gzip)
+  //  9,687 / 3,660: Dec 18, a tabular in a formula as an array of text cells (latex-math PR 3): 9,623 / 3,596 measured
+  //  + 64)
+  //  10,865 / 4,076: Dec 18, Codex round 1 on #18181 (spans keep their columns, nested matrices and tabulars, text
+  //  arguments, row-break options, rule arguments, \tabularnewline): 10,801 / 4,012 measured + 64)
+  //  10,868 / 4,077: Dec 18, Codex round 2 on #18181 (a booktabs [width] after a space): 10,804 / 4,013 measured + 64)
+  //  10,868 / 4,088: Dec 22, tabular in math re-measured: 10,804 / 4,024 measured + 64, Node's gzip)
   //  9,694 / 3,879: Dec 24, both together (the document's symbols and the physics fix-ups): 9,630 / 3,815 measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 9694, gzip: 3879 },
+  //  12,899 / 4,940: Dec 24, the tabular with both: 12,835 / 4,876 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 12899, gzip: 4940 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
