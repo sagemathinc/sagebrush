@@ -279,3 +279,45 @@ print("own color", 'fill="red">Accuracy</text>' in fig._repr_svg_(), "matplotlib
 `);
   assert.deepEqual(out.trim().split("\n"), ["title True", "[]", "own color True True"]);
 });
+
+test("the package has the modules pyplot imports as attributes, each loaded when first read", () => {
+  const out = run(`
+import sys
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import seaborn as sns
+sns.set_theme(style="whitegrid")
+fig, ax = plt.subplots()
+print("matplotlib.patches" in sys.modules)
+r = mpl.patches.Rectangle((0, 0), 1, 1, linestyle="--")
+print(type(r).__name__, r.get_linestyle(), mpl.patches is sys.modules["matplotlib.patches"])
+print([m for m in "axes cm collections container figure gridspec image legend lines patches path table text transforms".split()
+       if getattr(mpl, m).__name__ != "matplotlib." + m])
+print(hasattr(mpl, "nothing"))
+`);
+  assert.deepEqual(out.trim().split("\n"), ["False", "Rectangle -- True", "[]", "False"]);
+});
+
+test("a title is drawn in its own weight, whatever that of a title set later and not shown", () => {
+  const out = run(`
+import re
+import matplotlib.pyplot as plt
+import seaborn as sns
+for theme in (False, True):
+    if theme:
+        sns.set_theme(style="whitegrid")
+    for center, side, text in (("bold", "normal", ""), ("normal", "bold", ""), ("bold", "normal", "Side"), ("normal", "bold", "Side")):
+        fig, ax = plt.subplots()
+        ax.set_title("Center", fontweight=center)
+        ax.set_title(text, loc="left", fontweight=side)
+        tags = re.findall("<text([^>]*)>(Center|Side)</text>", fig._repr_svg_())
+        print(theme, center, repr(text), sorted((s, 'font-weight="bold"' in t) for t, s in tags))
+`);
+  const rows = [
+    "bold '' [('Center', True)]",
+    "normal '' [('Center', False)]",
+    "bold 'Side' [('Center', True), ('Side', False)]",
+    "normal 'Side' [('Center', False), ('Side', True)]",
+  ];
+  assert.deepEqual(out.trim().split("\n"), ["False", "True"].flatMap((theme) => rows.map((row) => theme + " " + row)));
+});

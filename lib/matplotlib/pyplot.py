@@ -7675,9 +7675,7 @@ class Axes:
             own["title"] = _titles.titles(self, o)
             if any(own.values()):
                 o["own_texts"] = own
-        if self._title_bold():
-            o["title_weight"] = "bold"
-        o.setdefault("title_weight", "normal")
+        o.setdefault("title_weight", "bold" if self._title_bold() else "normal")
         for a in ("x", "y"):
             if self._label_bold(a):
                 o[a + "label_weight"] = "bold"
