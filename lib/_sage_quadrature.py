@@ -808,27 +808,30 @@ class _Wide:
     """m*2^e with m a double, 1/2 <= |m| < 1: a real value that neither overflows nor underflows, so a quotient of
     two huge values is right. m can also be 0, infinite or NaN (then e is 0). When lost, 0 stands for some tiny
     number and an infinity for some huge one; where that number matters, the result is NaN. The exponent e may be
-    off by at most `off` (e^t for a huge t, itself rounded)."""
+    off by at most `off` (e^t for a huge t, itself rounded). err bounds the relative error that comes from gamma
+    values: gamma(x + 1/3) at x = 10^10 has 4 digits, and gamma(x + 10^-9)/gamma(x) - 1 few. As a float, a value
+    known to less than 9 digits is NaN. exact: no operation so far has rounded (x + 1/2, not x + 1/3)."""
 
-    __slots__ = ("m", "e", "lost", "off")
+    __slots__ = ("m", "e", "lost", "off", "err", "exact")
 
-    def __init__(self, m, e=0, lost=False, off=0):
+    def __init__(self, m, e=0, lost=False, off=0, err=0.0, exact=False):
         self.m, k = math.frexp(m)
         special = m == 0 or not math.isfinite(m)
         self.e, self.lost, self.off = 0 if special else e + k, lost and special, 0 if special else off
+        self.err, self.exact = 0.0 if special else err, exact
 
     def __float__(self):
-        if self.off and abs(self.e) < self.off + 1100:
+        if self.off and abs(self.e) < self.off + 1100 or self.err > 1e-9 and abs(self.e) < 1100:
             return math.nan
         if self.e > 1024:
             return math.copysign(math.inf, self.m)
         return math.ldexp(self.m, max(self.e, -1100))
 
     def __abs__(self):
-        return _Wide(abs(self.m), self.e, self.lost, self.off)
+        return _Wide(abs(self.m), self.e, self.lost, self.off, self.err)
 
     def __neg__(self):
-        return _Wide(-self.m, self.e, self.lost, self.off)
+        return _Wide(-self.m, self.e, self.lost, self.off, self.err, self.exact)
 
     def __gt__(self, o):
         return (self - o).m > 0
@@ -844,7 +847,11 @@ class _Wide:
         o = _wide(o)
         if self._hides(o) or o._hides(self):
             return _Wide(math.nan)
-        return _Wide(self.m * o.m, self.e + o.e, self.lost or o.lost, self.off + o.off)
+        exact = self.exact and o.exact
+        if exact:
+            n = int(self.m * 2.0 ** 53) * int(o.m * 2.0 ** 53)
+            exact = (n // (n & -n or 1)).bit_length() <= 53
+        return _Wide(self.m * o.m, self.e + o.e, self.lost or o.lost, self.off + o.off, self.err + o.err, exact)
 
     def __add__(self, o):
         o = _wide(o)
@@ -858,7 +865,13 @@ class _Wide:
         off = self.off + o.off
         if off and big.e - small.e < off + 60:
             return _Wide(math.nan)
-        return _Wide(big.m + math.ldexp(small.m, max(small.e - big.e, -200)), big.e, False, big.off)
+        low, err = math.ldexp(small.m, max(small.e - big.e, -200)), 0.0
+        m = big.m + low
+        if big.err or small.err:
+            if m == 0:
+                return _Wide(math.nan)
+            err = (abs(big.m) * big.err + abs(low) * small.err) / abs(m)
+        return _Wide(m, big.e, False, big.off, err, big.exact and small.exact and big.e - small.e < 200 and low - (m - big.m) == 0)
 
     __radd__, __rmul__ = __add__, __mul__
 
@@ -871,7 +884,7 @@ class _Wide:
     def _inverse(self):
         if self.m == 0:
             return _Wide(math.copysign(math.inf, self.m), 0, self.lost)
-        return _Wide(1.0 / self.m, -self.e, self.lost, self.off)
+        return _Wide(1.0 / self.m, -self.e, self.lost, self.off, self.err)
 
     def __truediv__(self, o):
         return self * _wide(o)._inverse()
@@ -901,7 +914,8 @@ class _Wide:
             return r
         if self.off:
             return _Wide(math.nan)
-        r = _wide_exp(n * _wide_log(abs(self)))
+        p, q = n.as_integer_ratio()
+        r = _wide_exp_fixed(p * (_log_fixed(abs(self.m)) + self.e * _LN2_100) // q, abs(n) * self.err)
         return -r if self.m < 0 and n % 2 else r
 
     def __rpow__(self, a):
@@ -909,7 +923,11 @@ class _Wide:
 
 
 def _wide(v):
-    return v if isinstance(v, _Wide) else _Wide(float(v))
+    if isinstance(v, _Wide):
+        return v
+    v = float(v)
+    # (a constant with more binary digits is taken for a rounded one, as 1/3 is)
+    return _Wide(v, exact=(1024 * v).is_integer())
 
 
 def _wide_log(v):
@@ -925,12 +943,12 @@ def _wide_exp(t):
     return _wide_exp_fixed((p << 100) // q)
 
 
-def _wide_exp_fixed(t):
-    """e^(t/2^100) for an integer t, as large as a double's or a gamma value's logarithm."""
+def _wide_exp_fixed(t, err=0.0):
+    """e^(t/2^100) with the relative error err, for an integer t."""
     k, r = divmod(t, _LN2_100)
     size = abs(t) >> 100
     # (past 2^30 even the leading digits of e^t are unknown: t is rounded)
-    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if size < 2 ** 30 else size >> 44)
+    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if size < 2 ** 30 else size >> 44, err)
 
 
 def _log_fixed(t):
@@ -948,14 +966,17 @@ def _log_fixed(t):
     return e * _LN2_100 + (2 * total if p > q else -2 * total)
 
 
-def _wide_gamma(t):
-    """gamma(t) for a double t > 170, by Stirling's series. The logarithm is
-    in fixed point: as a double it would lose the digits of gamma(1000)
-    past the 12th."""
+def _wide_gamma(t, err=0.0):
+    """gamma(t) for a double t > 170 with the relative error err, by Stirling's
+    series. The logarithm is in fixed point: as a double it would lose the
+    digits of gamma(1000) past the 12th."""
     p, q = t.as_integer_ratio()
     # 1/(12*t) - 1/(360*t^3) + 1/(1260*t^5), and log(2*pi)/2
     rest = (1 / 12 - (1 / 360 - 1 / (1260 * t * t)) / (t * t)) / t + 0.9189385332046727
-    return _wide_exp_fixed((2 * p - q) * _log_fixed(t) // (2 * q) - (p << 100) // q + int(rest * 2 ** 100))
+    k, r = divmod((2 * p - q) * _log_fixed(t) // (2 * q) - (p << 100) // q + int(rest * 2 ** 100), _LN2_100)
+    # (the error of the logarithm)
+    err = t * math.log(t) * err + 2 * _EPS + t * 2.0 ** -88
+    return _Wide(math.exp(r / 2 ** 100), k, False, 0 if err < 0.01 else int(min(2 * err, 2.0 ** 1000)) + 1, err)
 
 
 class _WideMath:
@@ -975,24 +996,40 @@ class _WideMath:
             t = args[0]
             v = float(t)
             if name in ("exp", "sinh", "cosh", "expm1") and abs(v) >= 700:
+                r = _wide_exp(v if name == "exp" else abs(v))
+                r = _Wide(r.m, r.e, r.lost, r.off, abs(v) * t.err)
                 if name == "exp":
-                    return _wide_exp(v)
+                    return r
                 if name == "expm1" and v < 0:
                     return _Wide(-1.0)
-                r = _wide_exp(abs(v))
-                r = _Wide(r.m, r.e - (name != "expm1"), r.lost, r.off)
+                r = _Wide(r.m, r.e - (name != "expm1"), r.lost, r.off, r.err)
                 return -r if name == "sinh" and v < 0 else r
             if name == "gamma" and 170 < v < math.inf and not t.off:
-                return _wide_gamma(v)
+                return _wide_gamma(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
             if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
                 if name == "log" and len(args) == 1:
-                    return _Wide(_wide_log(t))
+                    r = _wide_log(t)
+                    return _Wide(r, err=t.err / abs(r) + (_EPS if t.err else 0.0))
                 if name == "sqrt":
-                    return _Wide(math.sqrt(t.m * (1 + t.e % 2)), t.e // 2)
+                    return _Wide(math.sqrt(t.m * (1 + t.e % 2)), t.e // 2, err=0.5 * t.err)
             try:
-                return _Wide(f(*map(float, args)), 0, True)
+                at = [float(t) for t in args]
+                r = f(*at)
+                if not math.isfinite(r):
+                    return _Wide(r, 0, True)
+                err = 2.0 ** -1074 / abs(r) if 0 < abs(r) < 2.0 ** -1022 else 0.0
+                if name == "gamma" and r:
+                    # (its slope: about log|v|, and 1/d at the distance d from a pole)
+                    d = abs(v - round(v)) if v < 0.5 else 1.0
+                    err += abs(v) * (math.log(abs(v) + 2) + 4 / d) * (t.err + (0.0 if t.exact else 0.5 * _EPS)) + 4 * _EPS
+                else:
+                    for i, t in enumerate(args):
+                        if t.err:
+                            near = f(*at[:i], at[i] * (1 + 2.0 ** -20), *at[i + 1:])
+                            err += abs(near - r) * 2 ** 20 * t.err / abs(r) if r else math.inf
+                return _Wide(math.nan if r == 0 and err else r, 0, True, err=err)
             except (OverflowError, ZeroDivisionError):
                 return _Wide(math.nan)
             except ValueError:

@@ -10410,17 +10410,20 @@ def _held_quadrature(f, x, a, b):
 
 def _held_sample(f, names, fast, notes):
     """The integrand of a held integral, for N: fast where no part of f is past the doubles, else computed with an
-    exponent that has no bound. notes receives an "overflow", or "hidden" where the doubles gave the value in spite of
-    one, and the points outside the "domain"."""
+    exponent that has no bound. notes receives an "overflow", or "hidden" where only a divisor by a special function is
+    past the doubles, and the points outside the "domain"."""
     hidden, wide = _infinite_divisor(f, names, False), None
 
     def sample(t):
         nonlocal wide
-        past = True
+        past, special = True, False
         try:
             v = fast(_IntegrationPoint(t))
-            if _m.isfinite(v) and not hidden(t):
-                return v
+            if _m.isfinite(v):
+                kind = hidden(t)
+                if not kind:
+                    return v
+                special = kind == "special"
         except ZeroDivisionError:
             past, v = False, _INF
         except OverflowError:
@@ -10432,12 +10435,13 @@ def _held_sample(f, names, fast, notes):
             return _m.nan
         if wide is None:
             wide = _wide_callable(f, names)
-        w = wide(t)
+        w, rough = wide(t)
         if past:
-            if w != w:
-                w = _exact_sample(f, names, t)
-            # (1/gamma(175) is 0 in doubles, and about that)
-            notes["hidden" if abs(w - v) < 1e-300 else "overflow"] = t
+            if w != w or rough:
+                exact = _exact_sample(f, names, t)
+                w = exact if exact == exact else w
+            # (the tail of x^4/gamma(x) is no sign of a peak that no sample met)
+            notes["hidden" if special else "overflow"] = t
         return w if past or _m.isfinite(w) else v
     return sample
 
@@ -10451,8 +10455,8 @@ def _exact_sample(f, names, t):
 
 
 def _infinite_divisor(f, names, principal):
-    """A function of t: whether a divisor in f is infinite at t. A product past the doubles raises no error, and
-    1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
+    """A function of t: whether a divisor in f is infinite at t ("special" when all of those are special functions).
+    A product past the doubles raises no error, and 1/oo is 0: e^x/(3 + e^x*(1 + x)) would be 0 at x = 705."""
     body = _call("pysrc", f._s)[0]
     bases, i = [], body.find(" ** (-")
     while i >= 0:
@@ -10466,25 +10470,34 @@ def _infinite_divisor(f, names, principal):
         i = body.find(" ** (-", i + 1)
     if not bases:
         return lambda t: False
+    special = ["_m." not in b and "**" not in b for b in bases]
     values = _ieee_source("(%s,)" % ", ".join(bases), names, principal)
 
     def hidden(t):
-        for v in values(t):
-            v = getattr(v, "v", v)
-            if _m.isinf(abs(v)):
-                return True
-        return False
+        found = False
+        for v, kind in zip(values(t), special):
+            if _m.isinf(abs(getattr(v, "v", v))):
+                if not kind:
+                    return True
+                found = "special"
+        return found
     return hidden
 
 
 def _wide_callable(f, names):
-    from _sage_quadrature import _wide, _WideMath
+    from _sage_quadrature import _wide, _Wide, _WideMath
     m = _WideMath(_M)
     env = dict(_FAST_GLOBALS, _m=m, _gamma=m.of(_gamma, "gamma"),
                _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), "gamma" if name == "gamma" and len(v) == 1 else None)(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
-    return lambda t: float(fast(_wide(t)))
+
+    def at(t):
+        # (the value, and whether its last digits are noise, which a quadrature would subdivide for)
+        v = _wide(fast(_Wide(t, exact=True)))
+        w = float(v) if v.err < 1e-11 else _m.nan
+        return w, v.err > 2e-14 and w != 0
+    return at
 
 
 def _ieee(f, names, principal):
