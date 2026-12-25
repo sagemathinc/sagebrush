@@ -66,6 +66,11 @@ exp(x)/exp(2*x)
 exp(x)*exp(y)*exp(-x)
 (x*exp(x))**2
 (x*exp(x))**3/exp(x)
+diff(exp(-x), x)**2
+diff(exp(-x), x)**2 == exp(-2*x)
+(-exp(x))**2 - exp(2*x)
+(-exp(x))**-4
+(-E)**2 - E**2
 sqrt(exp(x))
 sqrt(exp(r))
 sqrt(exp(2*x))

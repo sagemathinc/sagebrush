@@ -3343,7 +3343,9 @@ def _power(b, x, kinds):
         if kb == "mul" and "P{n" in b._s:
             return _tidy(_prod([_power(f, x, kinds) for f in b.operands()]), kinds)
         r = b ** x
-        return _tidy(r, kinds) if r._s[0] == "M" or kinds and r._s.startswith("P{F3:abs1") and kb != "abs" else r
+        # (an even power of -exp(x) is a power of exp(x), so exp's)
+        return _tidy(r, kinds) if r._s[0] == "M" or r._s[0] == "P" and _exps(r._s) \
+            or kinds and r._s.startswith("P{F3:abs1") and kb != "abs" else r
     if kb == "num":
         if b._s[0] not in "nf" or b.is_zero():
             return _E.SR(0) if kinds and _frac(b) == 0 and _positive(x, kinds) else b ** x
