@@ -2411,6 +2411,59 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     }
     // (natbib's \\setcitestyle, \\bibpunct and \\citestyle and elsarticle's \\biboptions, ignored before: each line pdflatex's,
     //  two passes, its spaces apart; the last with one in a group, one in a footnote and one in the text)
+    // (settings that act on each other, each line pdflatex's, spaces aside: \\biboptions after punctuation only or after the
+    //  list, commas in braces, \\bibpunct's macros as they are at the citation, one group's setting given again)
+    {
+      const off = [
+        ["{elsarticle}", "\\setcitestyle{square}\\biboptions{authoryear}", "\\citep{c}. \\citep{d}.", "", "[Doe,2001a].[Doe,2001b]."],
+        ["{elsarticle}", "\\setcitestyle{square}", "\\citep{c}. \\biboptions{authoryear}\\citep{d}.", "", "[Doe,2001a].[Doe,2001b]."],
+        ["{elsarticle}", "\\setcitestyle{numbers}\\biboptions{authoryear}", "\\citep{c}. \\citep{d}.", "", "(3).(4)."],
+        ["{elsarticle}", "\\bibpunct{(}{)}{;}{n}{,}{,}\\biboptions{authoryear}", "\\citep{c}. \\citep{d}.", "", "(3).(4)."],
+        ["{elsarticle}", "\\setcitestyle{comma}", "{\\biboptions{authoryear}}\\citep{c}. \\citep{d}.", "", "(Doe,2001a).(Doe,2001b)."],
+        ["{elsarticle}", "", "\\citep{c}. \\setcitestyle{square}\\biboptions{authoryear}\\citep{d}.", "", "(Doe,2001a).[Doe,2001b]."],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{notesep={, {p.} }}\\citep[5]{a}", "", "(Ann,2000,p.5)"],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{{square}}\\citep[5]{a}", "", "[Ann,2000,5]"],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{open={a={b,c}},square,close=x}\\citep[5]{a}", "", "[Ann,2000,5x"],
+        ["{article}", "\\usepackage{natbib}\\def\\op{[}\\def\\cl{]}\\bibpunct{\\op}{\\cl}{;}{a}{,}{,}", "\\def\\op{(}\\def\\cl{)}\\citep{a}", "", "(Ann,2000)"],
+        ["{article}", "\\usepackage{natbib}\\def\\op{[}\\def\\cl{]}\\bibpunct{\\op}{\\cl}{;}{a}{,}{,}", "\\citep{a} {\\def\\op{<}\\citep{a}} \\citep{a}", "", "[Ann,2000]<Ann,2000][Ann,2000]"],
+        ["{article}", "\\usepackage{natbib}\\def\\op{[}\\setcitestyle{open=\\op}", "\\def\\op{(}\\citep{a}", "", "[Ann,2000)"],
+        ["{article}", "\\usepackage{natbib}\\def\\s{: }\\bibpunct{(}{)}{\\s}{a}{\\s}{\\s}", "\\citep{a,b} \\def\\s{+}\\citep{a,b} \\citet{a,b} \\citep{c,d}", "", "(Ann:2000:Bob:2001)(Ann+2000+Bob+2001)Ann(2000)+Bob(2001)(Doe+2001a+b)"],
+        ["{article}", "\\usepackage{natbib}", "{\\citestyle{plain}}\\setcitestyle{square}\\citep{a} {\\citestyle{plain}}\\citep{a}", "", "[1][1]"],
+        ["{article}", "\\usepackage{natbib}", "{\\bibpunct{<}{>}{;}{n}{,}{,}}\\setcitestyle{square}\\citep{a} {\\bibpunct{<}{>}{;}{n}{,}{,}}\\citep{a}", "", "[1]<1>"],
+        ["{elsarticle}", "", "\\citep{a}", "\\biboptions{round}", "(1)"],
+        ["[authoryear]{elsarticle}", "", "\\citep{a}", "\\biboptions{square}", "[Ann,2000]"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{copernicus}", "\\citep{a} \\citep{a,b} \\citet[p]{a}", "", "(Ann,2000)(Ann,2000;Bob,2001)Ann(2000,p)"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{egs}", "\\citep{a} \\citep{a,b} \\citet[p]{a}", "", "(Ann,2000)(Ann,2000;Bob,2001)Ann(2000,p)"],
+        ["{article}", "\\usepackage[numbers]{natbib}", "\\citestyle{egs}\\citep{a} \\citep{a,b}", "", "(Ann,2000)(Ann,2000;Bob,2001)"],
+        ["{article}", "\\usepackage{natbib}\\def\\m{: }\\bibpunct[\\m]{(}{)}{;}{a}{,}{,}", "\\citep[5]{a}", "", "(Ann,2000:5)"],
+        ["{article}", "\\usepackage{natbib}\\def\\m{: }\\bibpunct[\\m]{(}{)}{;}{a}{,}{,}", "\\def\\m{!}\\citep[5]{a}", "", "(Ann,2000!5)"],
+        ["{revtex4-2}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "[Ann2000]"],
+        ["{revtex4-2}", "", "\\setcitestyle{authoryear}\\citep{a,b} \\citet{a} \\citep{c,d}", "", "[Ann2000,Bob2001]Ann[2000][Doe2001a,b]"],
+        ["{revtex4-2}", "", "\\setcitestyle{authoryear,round}\\citep{a} \\setcitestyle{aysep={,}}\\citep{a}", "", "(Ann2000)(Ann,2000)"],
+        ["[aip]{revtex4-2}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "Ann2000"],
+        ["[aps,rmp]{revtex4-1}", "", "\\setcitestyle{numbers}\\citep{a}\\setcitestyle{authoryear}\\citep{a}", "", "(1)(Ann,2000)"],
+        ["[prb]{revtex4-1}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "Ann2000"],
+        ["{revtex4}", "", "\\setcitestyle{authoryear}\\citep{a}", "", "[Ann2000]"],
+        ["{article}", "\\usepackage{natbib}", "\\setcitestyle{open={\\lbrack},close={\\rbrack}}\\citep{a}", "", "[Ann,2000]"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{anngeo}", "\\citep{a}", "", "(Ann,2000)"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{egs}", "\\citep{c}. \\citep{d}", "", "(Doe,2001a).(Doe,2001b)"],
+        ["{article}", "\\usepackage[numbers]{natbib}\\citestyle{anngeo}", "\\citep{c}. \\citep{d}", "", "(Doe,2001a).(Doe,2001b)"],
+        ["{article}", "\\usepackage{natbib}\\makeatletter\\def\\my@o{[}\\bibpunct{\\my@o}{]}{;}{a}{,}{,}\\makeatother", "\\citep{a}", "", "[Ann,2000]"],
+        ["{elsarticle}", "", "{\\setcitestyle{numbers}\\citep{c}}\\biboptions{authoryear} \\citep{c}. \\citep{d}", "", "(3)(Doe,2001a).(Doe,2001b)"],
+        ["{article}", "\\usepackage{natbib}\\setcitestyle{numbers}", "{\\bibpunct{(}{)}{;}{a}{,}{,}}".repeat(70) + "\\citep{a}", "", "(1)"]].map(([cls, pre, body, after, want]) => {
+        const src = "\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\nQQ " + body + " ZZ\n\n\\begin{thebibliography}{4}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Ann(2000)]{a} J.\n\\bibitem[Bob(2001)]{b} K.\n\\bibitem[Doe(2001{\\natexlab{a}})]{c} L.\n\\bibitem[Doe(2001{\\natexlab{b}})]{d} M.\n\\end{thebibliography}\n" + after + "\n\\end{document}\n";
+        return [cls, pre, body, after, /QQ(.*?)ZZ/.exec(new Engine().update(src, { cold: true }).chunks.join("").replace(/<[^>]+>|&nbsp;|\s/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">"))?.[1], want];
+      }).filter((x) => x[4] !== x[5]);
+      check("natbib-settings-that-act-on-each-other", off.length === 0, off);
+      const late = new Engine().update("\\documentclass{elsarticle}\n\\begin{document}\nQQ \\citep{a} ZZ\n\\begin{thebibliography}{1}\\bibitem[Ann(2000)]{a} J.\\end{thebibliography}\n\\biboptions{authoryear,round}\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
+      check("natbib-authors-asked-for-after-the-list-stay-numbers", /QQ \(1\) ZZ/.test(late), late.slice(0, 80));
+      setKatex((src) => "<m>" + src.trim() + "</m>");
+      const own = new Engine().update("\\documentclass{article}\\usepackage{natbib}\n\\begin{document}\nQQ \\setcitestyle{open={$\\langle$},close={$\\rangle$},notesep={ $\\cdot$ }}\\citep[5]{a} ZZ\n\\begin{thebibliography}{1}\\bibitem[Ann(2000)]{a} J.\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
+      setKatex((src) => src);
+      const bare = own.replace(/<(?!\/?m>)[^>]+>/g, "").replace(/\s/g, "");
+      check("natbib-punctuation-in-math", bare.startsWith("QQ<m>\\langle</m>Ann,2000<m>\\cdot</m>5<m>\\rangle</m>ZZ"), bare.slice(0, 200));
+      check("natbib-punctuation-in-math-keeps-its-spaces", own.includes(" <m>\\cdot</m> 5"), own.slice(0, 300));
+    }
     {
       const SBIB = "\\begin{thebibliography}{9}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob et~al.(2001)Bob, Cy, and Di]{b} B.\n\\bibitem[Eve(2002{\\natexlab{a}})]{c} C.\n\\bibitem[Eve(2002{\\natexlab{b}})]{d} D.\n\\bibitem[Eve(2003)]{e} E.\n\\end{thebibliography}\n";
       const SBODY = "\\citep{a,b}; \\citet[p. 2]{a}; \\citep{c,d,e}; \\citep[see][p. 2]{b,a}; \\citealp{a,b}";

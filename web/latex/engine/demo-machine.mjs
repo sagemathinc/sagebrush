@@ -1258,26 +1258,29 @@ export class Machine extends CoreMachine {
     //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
     //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
     //  doesn't)
-    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
+    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|egs|anngeo|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
     // (natbib's \setcitestyle, \bibpunct and \citestyle, each [its number, its group's depth, itself: name, 1 in the document,
     //  arguments], all in order (sb:nst), and the numbers of those whose group is still open (sb:nsl): part of what they set
-    //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended, counts where it
-    //  is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
+    //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
+    //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.readArgShortRaw()), g = nm !== "setcitestyle", s = a.map((t, i) => this.toks2str(i === 3 ? t : this.expanded(t)).slice(0, 1000)), x = s[nm === "bibpunct" ? 3 : 0];   // (all expanded but \bibpunct's letter)
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.readArgShortRaw()), g = nm !== "setcitestyle", bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+      if (bp) s[3] = x;
       let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
       else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
       else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (/^(numbers|super)$/.test(o)) v = true;
-      if (v !== null) { this.setS("sb:natset", "1", true); if (v !== undefined) this.setS("sb:natnum", v ? "1" : "", g); if (this.getS("sb:indoc")) natLab(this); }
+      if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
       const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
       const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
-      const kept = all.filter(([i, d, x]) => x !== op || (d !== depth && here.includes(i))).slice(-63);
+      const open = all.findLastIndex(([i]) => here.includes(i)), kept = all.filter(([i, d, x], k) => x !== op || (here.includes(i) ? d !== depth : k < open)).slice(-63);
       this.setS("sb:nst", JSON.stringify([...kept, [id, depth, op]]), true);
       this.setS("sb:nsl", JSON.stringify([...here.filter((i) => kept.some((k) => k[0] === i)), id]));
     });
+    // (\bibpunct's arguments but its letter, their macros as they are at the citation, as LaTeX prints them there)
+    const punctNow = (m, x) => (/^\["bibpunct".*\\/.test(x) ? JSON.stringify(JSON.parse(x).map((s, i) => (i < 2 || i === 6 || !s?.includes("\\") ? s : m.toks2str(m.expanded(m.tokenizeString(s))).slice(0, 1000)))) : x);
     // (those settings at a citation or a list, for its mark: [1 if its group is open, itself])
-    const natNow = (m) => { const all = m.getS("sb:nst"), here = all && JSON.parse(m.getS("sb:nsl") || "[]"); return all && JSON.stringify(JSON.parse(all).map(([i, , x]) => [here.includes(i) ? 1 : 0, x])); };
+    const natNow = (m) => { const all = m.getS("sb:nst"), here = all && JSON.parse(m.getS("sb:nsl") || "[]"); return all && JSON.stringify(JSON.parse(all).map(([i, , x]) => [here.includes(i) ? 1 : 0, punctNow(m, x)])); };
     // (elsarticle's \biboptions: more of natbib's own options, before any of the others; in the document too the whole
     //  document's, LaTeX's next run reading them at its start: the citations and the list's letters, not those before it)
     P.prim("sb@biboptions", function () {
