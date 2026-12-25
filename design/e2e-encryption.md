@@ -242,6 +242,10 @@ RFC 9180's base mode doesn't authenticate the sender and doesn't prevent replay.
   - Every device stores its latest verified checkpoint.
   - Every index snapshot and document snapshot binds the account, the protocol version, and the checkpoint it was made at.
 - **A signed op's context** binds the account, the protocol, the epoch, the device, its `dseq`, the previous hash, the ciphertext hash and the visible refs.
+- **A sealed op names the envelope it follows** in the clear as well (`after`: the SHA-256 of its device's newest accepted envelope, empty for the device's first), signed with the rest under a second domain, `sagebrush.e2e.sealed-op.v2\n`.
+  - The server takes a new op only if `after` is this device's newest accepted envelope, or the op before it in the same message. Otherwise the op and what follows it stay undecided and spend no `dseq`, and the device seals them again.
+  - A device that reads the log checks the same, and that `after` equals the hash sealed inside.
+  - Ops signed in the first form (no `after`) stay readable, and one sent again gets the answer it had. A new one is asked for again, as under a moved chain head.
 - **A device verifies every envelope from its last trusted checkpoint onward:**
   - the signature;
   - the device's authorization at that chain state;
