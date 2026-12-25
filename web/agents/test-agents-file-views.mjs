@@ -552,6 +552,14 @@ try {
   await send("Network.setBlockedURLs", { urls: ["*/no-such-file*"] }); await send("Network.disable"); await press(toggle); await edit();
   ok("FV-md-editor-back", await ev(`!!${shown}.querySelector('.me-c')`), "…and once it can be, Edit opens it", await ev(`${body}.firstElementChild?.className`));
   await fresh(1440, "&ui=next&editor=plain"); await register(); await make("off.md", "# Off\n"); await look("off.md"); await edit(".mb-edit textarea");
+  // (a picture that comes, or comes anew, after its text: drawn in the plain editor too, what's being written in left alone)
+  await make("late.png", eight); await make("late.md", "Report\n\n![dot](late.png)\n\nEnd\n"); await look("late.md");
+  await ev(`(() => { const l = window.__testLoc, r = l.read; l.read = async function (p, ...x) { if (p === "/late.png") await new Promise((ok) => setTimeout(ok, 300)); return r.call(this, p, ...x); }; return true; })()`);
+  await edit(".mb-edit textarea"); const l0 = await wide(".mb", 8); await send("Input.insertText", { text: "My " });
+  await holds("late.md", "/My/"); await until(`${shown}.querySelector('.saved').textContent === "Saved"`, 5000).catch(() => {});
+  await ev(`(() => { const f = window.__testLoc.files.get("/late.png"); f.b = new Uint8Array(${JSON.stringify(three)}); f.v += 1000; return true; })()`); await press(`${shown}.querySelector('.place-reload')`);
+  ok("FV-md-plain-picture", l0 && await wide(".mb", 3) && !!(await ev(`${shown}.querySelector('.mb').textContent.includes("End")`)), "the plain editor: a picture read again after its text is the new one", l0);
+  await look("off.md"); if (!(await ev(`!!${shown}.querySelector('.mb-edit textarea')`))) await edit(".mb-edit textarea");
   ok("FV-md-off", await ev(`!!${shown}.querySelector('.mb-edit textarea') && !${shown}.querySelector('.me') && ${plain}.hidden`), "?editor=plain: a file's plain editor too");
 
   // ---- the classic UI: its pane head as it was

@@ -1281,6 +1281,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   /** Show page i (0-based), from its start (`end`: at its tour's last step). */
   async function page(i: number, end = false) {
     if (!doc) return;
+    // (a picture on its way is this page's: in first)
+    const coming = editor.arriving(), mine = loadGen;
+    if (coming) { await coming; if (mine !== loadGen || destroyed || !doc) return; }
     // (an item's id is its page's own: the drawer is closed on another page, and a click waiting forgotten)
     board.cancelClick();
     drawer?.close();
@@ -1354,6 +1357,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     go(async () => {
       const g = loadGen, other = l.page !== pageIx;
       if (other) {
+        await editor.arriving();
+        if (destroyed || g !== loadGen) return;
         const p = page(l.page), mine = pageGen;
         await p;
         // (the link is retired with its document, or when another page was
@@ -1553,6 +1558,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     remember(prev);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
+  editor.which = () => loadGen;
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
@@ -2008,6 +2014,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   $("rmpage").onclick = async () => {
     if (!inEdit()) return;
+    await editor.arriving();
     const p = pageOf(doc!, pageIx);
     if (pageCount(doc!) < 2 || (p.nodes?.length && !confirm(`Delete the page “${p.title || "Page " + (pageIx + 1)}” and everything on it? (Undo brings it back.)`))) return;
     await editor.commit((d) => {

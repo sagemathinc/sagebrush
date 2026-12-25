@@ -128,6 +128,8 @@ export class Editor {
   typeset: InPlaceHost["typeset"] = () => {};
   picture: InPlaceHost["picture"] = () => null;
   remotePictures: InPlaceHost["remotePictures"] = () => false;
+  /** which document is on the board, by number (mount.ts): another one, loaded or opened, has another */
+  which: () => number = () => 0;
   /** where pictures are kept (images.ts) */
   images: ImageStore | null = null;
   /** choose pictures to add (mount.ts): "Picture…" in the sticker picker, a note that is only a picture */
@@ -281,7 +283,18 @@ export class Editor {
    * the board is downloaded, or left. */
   async keepWriting() {
     await this.inplace?.end();
+    await this.arriving();
     await this.changing;
+  }
+  /** Done once every picture on its way (pasted, dropped, chosen: read, then made smaller) is on the page shown, which
+   *  stays until then: they are that page's; null: none is. */
+  arriving(): Promise<unknown> | null { return this.coming ? this.came : null; }
+  private coming = 0;
+  private came: Promise<unknown> = Promise.resolve();
+  private bringing<T>(p: Promise<T>): Promise<T> {
+    this.coming++;
+    this.came = Promise.all([this.came, p.then(() => {}, () => {}).finally(() => { this.coming--; })]);
+    return p;
   }
   /** The same, for a page that goes: a change that couldn't be drawn, and so wasn't kept, is tried once more; throws if
    * it still can't be (or another version of the board has come since). */
@@ -747,9 +760,13 @@ export class Editor {
 
   /** Add pictures (files: pasted, dropped, chosen) at (x, y) in the world, each a note that is only the picture; `beside`:
    *  the first with its left edge and top there. */
-  async addImages(files: Iterable<Blob>, x: number, y: number, opts: { paste?: boolean; beside?: boolean } = {}) {
+  addImages(files: Iterable<Blob>, x: number, y: number, opts: { paste?: boolean; beside?: boolean } = {}) {
+    return this.bringing(this.imagesIn(files, x, y, opts));
+  }
+  private async imagesIn(files: Iterable<Blob>, x: number, y: number, opts: { paste?: boolean; beside?: boolean }) {
     if (!this.images) return;
     let left = 0;
+    const which = this.which();
     const added: { id: string; key: string; info: ImageInfo; w: number }[] = [];
     for (const f of files) {
       const p = await prepare(f, opts);
@@ -758,6 +775,8 @@ export class Editor {
       // (at its natural size, in CSS pixels: a 2x screenshot at half its pixels)
       added.push({ id: "p" + Math.random().toString(36).slice(2, 8), key, info: { w: p.w, h: p.h }, w: Math.min(480, p.cssW) });
     }
+    // (another document meanwhile: not one of its)
+    if (which !== this.which()) return;
     if (left) this.say(ONLY_PICTURES);
     if (!added.length) return;
     await this.commit((d) => {
@@ -1274,6 +1293,8 @@ export class Editor {
       canOpenDrawer: (id) => !!this.onOpenDrawer && (this.canOpenDrawer?.(id) ?? false),
       get images() { return ed.images; },
       addBeside: (id, files) => { const it = this.board.item(id); if (it) void this.addImages(files, it.x + it.w + 24, it.y, { paste: true, beside: true }).catch((e) => this.say(String((e as Error)?.message ?? e))); },
+      bringing: (p) => this.bringing(p),
+      which: () => this.which(),
       say: (text) => this.say(text),
       mdEditor: this.mdEditor,
       typeset: this.typeset,

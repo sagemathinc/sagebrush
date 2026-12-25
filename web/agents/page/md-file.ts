@@ -75,7 +75,7 @@ export function mdFile(text: string, o: { label: string; scroller: HTMLElement; 
       first = ed.value;
     },
     focus(box) { const r = box.getBoundingClientRect(); ed.focus(box.scrollTop > 0 ? { x: r.x, y: r.y } : "start"); },
-    refresh() {},
+    refresh() { ed.redraw(); },
     destroy() {},
   };
 }

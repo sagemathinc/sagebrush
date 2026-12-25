@@ -485,6 +485,22 @@ export class BlockEditor {
     for (const v of this.views) if (v !== this.box && v.dataset.placeholder !== undefined) v.dataset.placeholder = one ? text : "";
     if (this.blocks.length === 1) this.ta.placeholder = text;
   }
+  /** The pictures in its text drawn again (one has come, or changed), where they are; the block being written in is, once
+   *  it's shown. */
+  redraw() {
+    this.blocks.forEach((b, i) => {
+      if (i === this.active || !/!\[|<img\b/i.test(b.src)) return;
+      const v = this.views[i], html = this.o.render(b.src);
+      if (html !== this.drawn.get(v)) this.draw(v, html); // (its element stays: one pressed is still the one clicked)
+    });
+  }
+  private drawn = new WeakMap<HTMLElement, string>();
+  private draw(v: HTMLElement, html: string) {
+    this.drawn.set(v, html);
+    v.innerHTML = html;
+    if (this.o.typeset && v.querySelector(".math")) this.o.typeset(v);
+  }
+
   private view(b: Block): HTMLElement {
     const v = document.createElement("div");
     v.className = "mb-block mb-" + kindOf(b.src);
@@ -492,8 +508,7 @@ export class BlockEditor {
       v.classList.add("mb-empty");
       v.dataset.placeholder = this.blocks.length <= 1 ? this.o.placeholder ?? "" : "";
     } else {
-      v.innerHTML = this.o.render(b.src);
-      if (this.o.typeset && v.querySelector(".math")) this.o.typeset(v);
+      this.draw(v, this.o.render(b.src));
     }
     return v;
   }

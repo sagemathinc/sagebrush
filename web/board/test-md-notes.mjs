@@ -129,6 +129,18 @@ try {
   eq("...and left at once", await pg.waitForFunction(() => !!sagebrush.board.snapshot().doc.nodes.find((x) => x.id === "b").image).then(() => true, () => false), true);
   await load({ ...DOC, title: "Pasted in a group" }); await twice(await word("notes", ".board-group")); await inNew(); await paste(); await pg.waitForFunction(() => sagebrush.board.snapshot().doc.nodes.length === 4);
   await press("Escape"); await left(); ns = await nodes(); eq("...in a group: beside it", [ns.find((x) => x.id === "g").text, !!ns.at(-1).image], ["of *notes* here", true]);
+  // ...another page, or another board, asked for while it's being read: it's in the note it was pasted in, never one of the
+  // same id there; the same for those that go beside it; and the page's deleting waits for it too
+  const slowly = (on) => ev((on) => { window.__cib ??= window.createImageBitmap; window.createImageBitmap = on ? async (...a) => { await new Promise((r) => setTimeout(r, 400)); return window.__cib(...a); } : window.__cib; }, on);
+  const two = (title) => ({ sagebrush_board: 1, title, pages: ["One", "Two"].map((t) => ({ title: t, nodes: [{ id: "a", text: `on page ${t}`, x: 0, y: 0, w: 260 }] })) });
+  const pages = () => ev(() => sagebrush.board.snapshot().doc.pages.map((p) => p.nodes.map((x) => [x.text ?? "", !!x.image])));
+  await slowly(true);
+  await load(two("Pasted, then the next page")); await twice(await word("page One")); await inNew(); await press("Control+End", "~!"); await paste(3);
+  const nx = await ev(() => document.querySelector("[data-sbb=pgnext]").getBoundingClientRect().toJSON()); await pg.mouse.click(nx.x + nx.width / 2, nx.y + nx.height / 2); await word("page Two"); await left(); await sleep(600);
+  eq("...and the next page shown at once", await pages(), [[["on page One!", true], ["", true], ["", true]], [["on page Two", false]]]);
+  await load(two("Pasted, then another board")); await twice(await word("page Two")); await inNew(); await paste(2); await load(two("The other board")); await sleep(900);
+  eq("...another board loaded: none of it there", await pages(), [[["on page One", false]], [["on page Two", false]]]);
+  await slowly(false);
   await load({ ...DOC, title: "Not a picture" }); await twice(await word("plain")); await inNew(); await paste(1, "application/pdf");
   eq("...what is no picture: said", await pg.waitForFunction(() => /Only PNG/.test(document.querySelector("[data-sbb=caption]")?.textContent ?? document.body.innerText)).then(() => true, () => false), true); await press("Escape"); await left();
   // the caret at the letter that was double-clicked, though the editor lays code, formulas and quotes out otherwise

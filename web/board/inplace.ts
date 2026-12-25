@@ -73,6 +73,10 @@ export interface InPlaceHost {
   images: ImageStore | null;
   /** pictures that don't go in the item: each a note of its own, beside it */
   addBeside(id: string, files: File[]): void;
+  /** a picture on its way into the item: the page shown stays until it's there */
+  bringing<T>(p: Promise<T>): Promise<T>;
+  /** which document is on the board, by number */
+  which(): number;
   /** said on the board */
   say(text: string): void;
   /** the new Markdown editor's file, for whoever has turned it on (mdedit/option.ts); null: not on this page */
@@ -784,10 +788,13 @@ export class InPlace {
     input.click();
   }
   private failed = (e: unknown) => this.host.say(String((e as Error)?.message ?? e));
-  private async takePicture(f: File, paste = false) {
-    const { images } = this.host, ready = images && await prepare(f, { paste });
+  private takePicture(f: File, paste = false) { return this.host.bringing(this.pictureIn(f, paste)); }
+  private async pictureIn(f: File, paste: boolean) {
+    const { images } = this.host, which = this.host.which(), ready = images && await prepare(f, { paste });
     if (!ready) return this.host.say(ONLY_PICTURES);
     const pic = { key: await images.put(ready.blob), info: { w: ready.w, h: ready.h } };
+    // (another document meanwhile: an item of its may have this one's id)
+    if (which !== this.host.which()) return;
     // (left meanwhile: into the item all the same, or beside it if it has another by now)
     if (this.ended) {
       await this.ending;
