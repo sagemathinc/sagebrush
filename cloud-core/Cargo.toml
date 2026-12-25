@@ -1,0 +1,43 @@
+# Independent from the numerical engine so its build doesn't resolve the native oracle.
+[package]
+name = "sagebrush-cloud-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aes256ctr_poly1305aes = "0.2.1"
+base64 = "0.22"
+hex = "0.4"
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+ruzstd = "0.8"
+scrypt = { version = "0.12", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+zeroize = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.4"
+
+[dev-dependencies]
+rustic_core = { git = "https://github.com/sagemathinc/rustic_core", rev = "08367905b8b147410c9a6fa4d1e601dce5c82c42" }
+rustic_backend = { git = "https://github.com/sagemathinc/rustic_core", rev = "08367905b8b147410c9a6fa4d1e601dce5c82c42", default-features = false }
+tempfile = "3"
+zstd = "0.14"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.test]
+debug = 0
+
+[profile.test.package.scrypt]
+opt-level = 3
+[profile.test.package.salsa20]
+opt-level = 3

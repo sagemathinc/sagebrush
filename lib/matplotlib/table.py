@@ -108,6 +108,10 @@ class Cell(Rectangle):
         if s == "":
             return 0.0
         _check_size(t.get_fontsize(), dpi)
+        if t._bold():
+            # (a bold one's: DejaVu Sans Bold's advances as matplotlib's Agg renderer hints them at this size)
+            from matplotlib._tight_layout import text_width
+            return text_width(s, t.get_fontsize(), dpi, True) * iw
         return 0.6 * t.get_fontsize() / 72.0 * dpi * max(len(u) for u in s.split("\n")) * iw
 
     def get_required_width(self, dpi, iw, ix=0.0):
@@ -154,9 +158,10 @@ class Cell(Rectangle):
 
     def auto_set_font_size(self, dpi, iw, ix=0.0):
         """Shrink the font size until the text fits the cell's width (at least 1), as matplotlib's: returns it."""
-        if not self._builtin_measure():
-            return self._auto_set_font_size_steps(dpi, iw, ix)
         fontsize = self.get_fontsize()
+        # (a bold text's hinted widths needn't grow with the size: matplotlib's loop itself, for the sizes used)
+        if not self._builtin_measure() or (fontsize <= 1000 and self._text._bold()):
+            return self._auto_set_font_size_steps(dpi, iw, ix)
         width = self.get_width()
         required = self.get_required_width(dpi, iw, ix)
         if not (fontsize > 1 and required > width):
@@ -238,6 +243,7 @@ class Table:
                 raise ValueError("Unrecognized location %r. Valid locations are\n\t%s" % (loc, "\n\t".join(self.codes)))
             loc = self.codes[loc]
         self._axes, self._loc, self._bbox = ax, loc, bbox
+        ax._unstale()  # (an autoscale asked for is made, as matplotlib's Table reads the view)
         self._cells, self._edges, self._autoColumns, self._autoFontsize = {}, None, [], True
         self._label, self._visible = "", True
         self.set(**kwargs)
@@ -332,7 +338,7 @@ class Table:
         # (transAxes and its inverse, in display pixels, as matplotlib computes them for the figure's dpi)
         f = self._axes.figure
         fw, fh = f._size[0] * f.dpi, f._size[1] * f.dpi
-        p = self._axes.get_position()
+        p = self._axes._active_position()
         x0, y0 = float(p.x0) * fw, float(p.y0) * fh
         w, h = float(p.x1) * fw - x0, float(p.y1) * fh - y0
         iw, ih = 1 / w, 1 / h
@@ -476,7 +482,8 @@ class _TablePrim(Primitive):
                 py = {"top": Y + H * c.PAD, "bottom": Y + H * (1 - c.PAD)}.get(va, Y + H / 2)
                 rgba = to_rgba(tx.get_color())
                 prim = _TextPrim(tx.get_text(), 0, 0, fontsize=tx.get_fontsize() * 100 / 72, color=to_color(rgba[:3]),
-                                 horizontal_alignment=ha, vertical_alignment="center" if va == "center_baseline" else va)
+                                 horizontal_alignment=ha, vertical_alignment="center" if va == "center_baseline" else va,
+                                 weight="bold" if tx._bold() else None)
                 svg = prim._svg_at(P, (px, py))
                 out.append(svg if rgba[3] >= 1 else '<g fill-opacity="%s">%s</g>' % (_fmt(rgba[3]), svg))
         return "".join(out)
@@ -511,6 +518,28 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
         except NotImplementedError:
             # (columns of several dtypes, an object array in pandas: each value as its column has it)
             cols = [df.iloc[:, j].tolist() for j in range(df.shape[1])]
+            dtypes = [df.iloc[:, j].dtype for j in range(df.shape[1])]
+
+            def unit(dt):
+                # (a column's datetime64 unit as pandas' values see it, else None: a categorical counts as its
+                # categories' dtype)
+                cats = getattr(dt, "categories", None)
+                if cats is not None:
+                    dt = cats.dtype
+                return getattr(dt, "unit", None) if getattr(dt, "kind", None) == "M" else None
+            units = [unit(dt) for dt in dtypes]
+            if len(dtypes) > 1 and getattr(dtypes[0], "categories", None) is not None and all(dt == dtypes[0] for dt in dtypes):
+                units = [None]  # (columns all of one categorical dtype: an object array of its values in pandas)
+            if cols and None not in units:
+                # (only datetime64 columns: pandas' values are a datetime64 array at the finest unit, each
+                # cell NumPy's str of its element, '2026-01-01T00:00:00.000000' for us, 'NaT' for a missing one)
+                digits = max({"s": 0, "ms": 3, "us": 6, "ns": 9}[u] for u in units)
+                def iso(t):
+                    if t is pd.NaT or t is None or t != t:
+                        return "NaT"
+                    frac = "%06d%03d" % (t.microsecond, getattr(t, "nanosecond", 0))
+                    return t.strftime("%Y-%m-%dT%H:%M:%S") + ("." + frac[:digits] if digits else "")
+                cols = [[iso(t) for t in c] for c in cols]
             cellText = [[c[i] for c in cols] for i in range(df.shape[0])]
     rows, cols = len(cellText), len(cellText[0])
     for row in cellText:

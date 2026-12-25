@@ -4,6 +4,7 @@
 // changed the row: a restart, or two timers, never run a day twice, and a run never overlaps another.  A claimed day
 // that fails or crashes waits for the next day: the jobs are idempotent, as they are under Cloudflare's cron.
 import type { Database } from "bun:sqlite";
+import { gate } from "./disk-gate.ts";
 
 export interface JobState { job: string; last_attempt_day: string; last_attempt_at: number | null; last_success_at: number | null; last_error: string | null }
 
@@ -57,8 +58,12 @@ export function startDaily(db: Database, job: string, run: () => Promise<unknown
     });
     await running;
   };
-  const timer = setInterval(() => void tick(), o.everyMs ?? 60_000);
+  // (nobody waits for a tick: an error left to itself, a lock held a moment too long, would end the server)
+  const look = () => void tick().catch((e) => {
+    if (!gate()?.poisoned) log(`daily ${job}: its record couldn't be read or written (${(e as Error)?.message ?? e}): looked at again at the next check`);
+  });
+  const timer = setInterval(look, o.everyMs ?? 60_000);
   (timer as { unref?: () => void }).unref?.();
-  void tick();
+  look();
   return { stop: () => clearInterval(timer), tick };
 }

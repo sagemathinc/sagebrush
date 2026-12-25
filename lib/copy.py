@@ -206,7 +206,11 @@ def _deepcopy_dict(x, memo, deepcopy=deepcopy):
     return y
 d[dict] = _deepcopy_dict
 
-def _deepcopy_method(x, memo): # Copy instance methods
+def _deepcopy_method(x, memo, _builtin=types.MethodDescriptorType): # Copy instance methods
+    # (Sagebrush: a built-in type's method, r.random say, is a "method" here
+    # too; CPython's is a builtin_function_or_method, its own copy)
+    if type(x.__func__) is _builtin:
+        return x
     return type(x)(x.__func__, deepcopy(x.__self__, memo))
 d[types.MethodType] = _deepcopy_method
 

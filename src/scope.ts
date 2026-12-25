@@ -21,6 +21,8 @@ export class Scope {
   // a comprehension).  Annotations of other names are evaluated later, in
   // scopes of their own (Python 3.14), so they are not uses.
   before = new Map<string, number>();
+  // the names a del, or the end of an `except ... as name`, unbinds
+  deleted = new Set<string>();
   nonlocalLines = new Map<string, number>();
   isGenerator = false;
   isAsync = false;
@@ -42,6 +44,13 @@ export class Scope {
   // annotation scope, for its annotated names
   annotation = false;
   annotScope: Scope | null = null;
+  // an annotation of a function's local variable, never evaluated: as
+  // CPython's symbol table, the names it reads are no free variables of the
+  // function, but those of a lambda or comprehension in it are
+  localAnnotation = false;
+  // a comprehension's: how many names its function had bound when it began
+  // (where, inlined, a cell of its own takes the function's name's place)
+  boundAt = 0;
   children = new Map<object, Scope>();
   constructor(
     public kind: ScopeKind,
@@ -134,7 +143,59 @@ function findEnclosing(scope: Scope | null, name: string): Scope | null {
   return null;
 }
 
-const USE = 1, ANNOT = 2, BOUND = 4;
+// A function's names that other scopes share, as CPython's code object's:
+// its cells (co_cellvars), the names it binds that a scope inside it reads
+// as free, and its free variables (co_freevars), the enclosing functions'
+// names it or a scope inside it reads, passed through it.  A list, set or
+// dict comprehension is inlined in its function (PEP 709): the names it
+// reads make no cell there, but a cell of its own is one of the function's.
+// A function or comprehension reading `super` reads `__class__` too; a
+// class's annotation scope reads a name the class binds or annotates from
+// the class.  `moved`: a name of the function an inlined comprehension
+// makes a cell of its own (a lambda in it capturing its target), placed
+// where the first such comprehension begins, among the other locals.
+export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string>; moved: Map<string, number> } {
+  const cells = new Set<string>(), frees = new Set<string>(), moved = new Map<string, number>();
+  const inlinedIn = new Set<Scope>([s]);
+  const outside = (f: Scope) => {
+    for (let p = s.parent; p !== null; p = p.parent) if (p === f) return true;
+    return false;
+  };
+  const visit = (t: Scope, inlined: boolean) => {
+    if (inlined) inlinedIn.add(t);
+    const names = new Set(t.localAnnotation ? [] : [...t.before.keys(), ...t.nonlocals]);
+    if (t.kind !== "class" && !t.annotation && (t.before.get("super") ?? 0) & USE) names.add("__class__");
+    for (const n of names) {
+      const c = t.annotation ? t.parent! : t;
+      if (c.kind === "class" && (c.bound.has(n) || (c.before.get(n) ?? 0) & ANNOT) && !c.nonlocals.has(n)) continue;
+      let r = resolve(t, n);
+      while (r.kind === "class") r = r.outer;
+      if (r.kind !== "free") continue;
+      if (inlinedIn.has(r.scope)) {
+        if (!inlined) cells.add(n);
+        if (!inlined && r.scope !== s && !moved.has(n)) moved.set(n, r.scope.boundAt);
+      } else if (outside(r.scope)) frees.add(n);
+    }
+    for (const c of t.children.values()) visit(c, inlined && c.inlined);
+  };
+  visit(s, true);
+  return { cells, frees, moved };
+}
+
+// Names sorted as CPython's str: by code point (not UTF-16 unit)
+export function sortedNames(xs: Iterable<string>): string[] {
+  return [...xs].sort((x, y) => {
+    const a = Array.from(x), b = Array.from(y);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const d = a[i].codePointAt(0)! - b[i].codePointAt(0)!;
+      if (d !== 0) return d;
+    }
+    return a.length - b.length;
+  });
+}
+
+export const USE = 1;
+const ANNOT = 2, BOUND = 4;
 
 export class SyntaxErr extends Error {
   constructor(
@@ -162,6 +223,8 @@ function checkNonlocals(s: Scope) {
 }
 
 class Collector {
+  // (inside an assert statement compile()'s optimize drops)
+  private dropped = false;
   constructor(private s: Scope) {}
 
   bindTarget(t: A.Expr) {
@@ -242,8 +305,10 @@ class Collector {
         return st.targets.forEach((t) => this.bindTarget(t));
       case "AugAssign":
         this.expr(st.value);
-        if (st.target.k === "Name") this.bind(st.target.id);
-        else this.expr(st.target);
+        if (st.target.k === "Name") {
+          this.bind(st.target.id);
+          if (st.target.alt !== undefined) this.mark(this.s, st.target.alt, USE);
+        } else this.expr(st.target);
         return;
       case "AnnAssign": {
         if (st.value) this.expr(st.value);
@@ -254,7 +319,11 @@ class Collector {
         if (t.k === "Name" && st.simple && (this.s.kind === "module" || this.s.kind === "class")) {
           this.s.annotScope ??= this.annotationScope({});
           this.annotation(this.s.annotScope, st.annotation);
-        } else this.annotation(this.annotationScope(st), st.annotation);
+        } else {
+          const as = this.annotationScope(st);
+          as.localAnnotation = this.s.kind === "function";
+          this.annotation(as, st.annotation);
+        }
         // `(x): int`, not simple: x is neither annotated nor (without a value) bound
         if (t.k !== "Name" || !st.simple) {
           if (st.value || t.k !== "Name") this.bindTarget(t);
@@ -342,7 +411,7 @@ class Collector {
         this.stmts(st.body);
         for (const h of st.handlers) {
           if (h.type) this.expr(h.type);
-          if (h.name) this.bind(h.name);
+          if (h.name) this.bind(h.name), this.s.deleted.add(h.name);
           this.stmts(h.body);
         }
         this.stmts(st.orelse);
@@ -354,11 +423,21 @@ class Collector {
         }
         return this.stmts(st.body);
       case "Assert":
+        // (one compile()'s optimize drops still makes its names and generators, CPython's symbol table reading it; the
+        // code generator's own errors, a yield outside a function, are not found in it)
+        this.dropped = !!st.dropped;
         this.expr(st.test);
         if (st.msg) this.expr(st.msg);
+        this.dropped = false;
         return;
-      case "Delete":
+      case "Delete": {
+        const names = (t: A.Expr): void => {
+          if (t.k === "Name") this.s.deleted.add(t.id);
+          else if (t.k === "Tuple" || t.k === "List") t.elts.forEach(names);
+        };
+        st.targets.forEach(names);
         return st.targets.forEach((t) => this.bindTarget(t));
+      }
       default:
         return;
     }
@@ -369,6 +448,7 @@ class Collector {
     switch (e.k) {
       case "Name":
         this.mark(this.s, e.id, USE);
+        if (e.alt !== undefined) this.mark(this.s, e.alt, USE);
         return;
       case "Const":
         return;
@@ -413,6 +493,9 @@ class Collector {
         // The first iterable is evaluated in the enclosing scope.
         this.expr(e.generators[0].iter);
         const cs = this.newScope("comp", e.kind === "gen" ? "<genexpr>" : `<${e.kind}comp>`, e);
+        let fn: Scope = this.s;
+        while (fn.kind === "comp") fn = fn.parent!;
+        cs.boundAt = fn.bound.size;
         // (not inlined in an annotation scope that can see a class's namespace, as CPython's symtable)
         if (e.kind === "gen") cs.isGenerator = true;
         else cs.inlined = !(this.s.annotation && this.s.parent !== null && this.s.parent.kind === "class");
@@ -443,7 +526,9 @@ class Collector {
       case "Yield":
       case "YieldFrom":
         if (this.s.annotation) throw new SyntaxErr("yield expression cannot be used within an annotation", e.line);
+        if (this.dropped && (this.s.kind === "module" || this.s.kind === "class")) return this.expr(e.value);
         if (this.s.kind !== "function") throw new SyntaxErr("'yield' outside function", e.line);
+        if (this.dropped && this.s.isAsync && e.k === "YieldFrom") return this.expr(e.value);
         if (this.s.isAsync) throw new SyntaxErr(e.k === "YieldFrom" ? "'yield from' inside async function" : "async generators are not supported yet", e.line);
         this.s.isGenerator = true;
         return this.expr(e.value);

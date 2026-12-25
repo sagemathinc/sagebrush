@@ -68,6 +68,42 @@ for p in [3, 65537, 4294967291, 9223372036854775783]:
         assert lazy(h) and h.list()[-1] == h.leading_coefficient() and not lazy(h)
         checked += 1
 
+
+# Sage 10.10. A fallback at either length would also give the right
+# answer. Fail immediately if the Python remainder loop runs.
+def no_remainder(self, other):
+    raise AssertionError("Python remainder in prime-field resultant")
+
+
+saved_mod = FF.Polynomial_ff.__mod__
+FF.Polynomial_ff.__mod__ = no_remainder
+try:
+    for p, n, want, disc in [(2**61 - 1, 16384, 1559266993736286130, 1381123979927937325),
+                             (998244353, 65536, 458761234, 796359774)]:
+        R = PolynomialRing(GF(p), "x")
+        a = R([31*i*i + 5*i + 23 for i in range(n)] + [p - 1])
+        b = R([i**3 + 17 for i in range(n - 1)] + [3])
+        assert a.resultant(b) == want, (p, n)
+        assert a.discriminant() == disc, (p, n)
+        checked += 1
+finally:
+    FF.Polynomial_ff.__mod__ = saved_mod
+
+# Refuse packing before the first conversion to a word array.
+import _capacity
+saved_figure, saved_words = _capacity.heap_figure, FF._words
+try:
+    _capacity.heap_figure = lambda: 1024
+    FF._words = None
+    try:
+        a.resultant(b)
+        raise AssertionError("packing was not refused")
+    except MemoryError as exc:
+        assert type(exc).__name__ == "SagebrushMemoryError"
+finally:
+    _capacity.heap_figure, FF._words = saved_figure, saved_words
+checked += 1
+
 # error records: the code picks the exception, the text is the engine's
 for code, exc in [(6, ValueError), (7, ValueError), (8, RuntimeError)]:
     text = b"a fixed text"
@@ -119,4 +155,22 @@ assert refused(b"SBW1ok" + (9).to_bytes(4, "little"))
 er = b"SBW1er" + (6).to_bytes(2, "little") + (0).to_bytes(8, "little") + (3).to_bytes(2, "little") + b"abc"
 assert not refused(er)
 assert refused(er[:-1]) and refused(er + b"x")
+# the request header cache: a rejected request of another argument count
+# (an op takes p and two polynomials) leaves the cache right for every
+# later call, whatever its field and count; (p, count) pairs once collided
+# in its key
+# (from an empty cache, so the earlier cases' entries don't hide a collision)
+FF._SBW1_HEAD.clear()
+R2, R3 = PolynomialRing(GF(2), "x"), PolynomialRing(GF(3), "x")
+for n in (1, 3, 10, 17):
+    try:
+        FF._engine_bin("nmod_poly_mul", 2, *([R2(1)] * n))
+    except ValueError:
+        pass
+b3 = R3([1] + [0] * 14 + [1])
+assert b3 * b3 == R3([1] + [0] * 14 + [2] + [0] * 14 + [1]), b3 * b3
+b2 = R2([1] * 20)
+assert b2 * b2 == R2([1 if i % 2 == 0 else 0 for i in range(39)]), b2 * b2
+checked += 1
+
 print("ok ff_poly_bin: %d cases" % checked)

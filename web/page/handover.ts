@@ -18,6 +18,7 @@
 // and the page says how many input actions weren't applied.
 
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
+import { authorOf, type Author } from "../workspace/author";
 /** What the page says of input made while this tab was taking over that wasn't applied (`n` input actions: a key, a
  * paste, a cursor move): not replayed into the document, not a storage failure. */
 export const inputNotApplied = (n: number) => `${n} input action${n === 1 ? "" : "s"} made here while this tab was taking over ${n === 1 ? "wasn't" : "weren't"} applied: enter that input again.`;
@@ -43,10 +44,13 @@ export type HandoverPage = {
   notApplied?(n: number): void;
   /** The document shown, and the document `doc` shown in its place as a change made here (saved, recorded): what a
    * whole write asked of this tab while it writes the document is made with (Workspace.write under sync's journal).
+   * `takeBack`: a write that couldn't be saved undone: `was`, the document before it, shown again, but for what changed
+   * here since `wrote`, the document as the write left it.
    * Without them, this tab answers no such write; a shown document of null (the page can't save it now) answers it
    * "lost", nothing changed. */
   shownDoc?(): any;
   replaceDoc?(doc: any): void;
+  takeBack?(was: any, wrote: any): void;
 };
 
 // (what the person typed before this tab could write: text, a deletion, a cursor move or another key, kept in order,
@@ -202,13 +206,20 @@ export function writerHandover(page: HandoverPage) {
   }
   // (a person's use of this tab: only real input (isTrusted) while this window has the focus; a page's own focus, a
   // tab opened in the background or one just shown isn't a use)
-  function used(ev: Event) {
+  // (used()'s answer while taking over: keep only what types into a cell's field; every other key (a shortcut, Tab, a
+  // command-mode key, Ctrl+C or Ctrl+A) left to the page, as before)
+  const TAKING = "taking" as const;
+  function used(ev: Event): boolean | typeof TAKING {
     if (!ev.isTrusted || !document.hasFocus()) return false;
     lastUse = Date.now();
     // (letting go: the key kept, and typed in where it was typed once this tab keeps the lock or has it again)
     if (handing) return true;
     // (writing, nothing kept: typed in as usual; keys still kept, waiting for their field: this one kept after them)
     if (!follows() && writes()) return buffer.length > 0;
+    // (granted the lock and still taking over (its recovery not done, the field still read-only): TAKING, kept only for
+    // typing into a cell's field (the keydown and paste listeners say which), and typed in by taken() once it writes, as
+    // a key typed while it waited. A takeover that failed has let the lock go (writer false): nothing kept then)
+    if (store?.journaled && store.writer && !store.ready) return TAKING;
     // (used again while it still wants it: asked again now with the new time, at most every quarter second)
     if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
     return wanting;
@@ -229,15 +240,19 @@ export function writerHandover(page: HandoverPage) {
   const listen = (target: EventTarget, type: string, f: (ev: any) => void, capture = false) => { target.addEventListener(type, f, capture); listening.push([target, type, f, capture]); };
   listen(page.view, "pointerdown", (ev) => { used(ev); }, true);
   listen(page.view, "keydown", (ev: KeyboardEvent) => {
-    if (!used(ev)) return;
+    const u = used(ev);
+    if (!u) return;
     // (a cursor key before anything is typed moves the cursor where it is, read-only as the cell still is)
     const op = opOf(ev);
     if (!op || ("move" in op && !buffer.length)) return;
+    // (taking over: only typing in a cell's field (text, Enter, Backspace, Delete, and cursor keys among them) is kept)
+    if (u === TAKING && ("key" in op || !fieldIn(document.activeElement))) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     keep(op);
   }, true);
   listen(page.view, "paste", (ev: ClipboardEvent) => {
-    if (!used(ev)) return;
+    const u = used(ev);
+    if (!u || (u === TAKING && !fieldIn(document.activeElement))) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     const text = ev.clipboardData?.getData("text/plain") ?? "";
     if (text) keep({ text });
@@ -350,7 +365,7 @@ export function writerHandover(page: HandoverPage) {
   // the writer (the lock held, loaded, no hand-over begun) made after every wait and right before the change; each
   // request answered by one outcome, kept a while (bounded) and given again to a request asked again.  The asking page
   // trusts no answer for an ok: it reads the record.
-  type Asked = { at: number; state: "preparing" | "ready" | "committing" | "done"; base: number | null; doc: any; rec?: any; readyAt?: number; outcome?: any };
+  type Asked = { at: number; state: "preparing" | "ready" | "committing" | "done"; base: number | null; doc: any; rec?: any; readyAt?: number; outcome?: any; author?: Author };
   const asked = new Map<string, Asked>();
   let writing: Promise<unknown> = Promise.resolve();
   const prune = () => {
@@ -369,10 +384,13 @@ export function writerHandover(page: HandoverPage) {
   };
   function onWrite(m: any) {
     const st = store;
-    if (!st || !page.shownDoc || !page.replaceDoc) return;
+    if (!st || !page.shownDoc || !page.replaceDoc || !page.takeBack) return;
     prune();
     if (m.t === "write") {
-      if (!shape(m, "base,doc,ref,req,t") || !reqOk(m.req) || m.ref !== st.id || !(m.base === null || (Number.isSafeInteger(m.base) && m.base >= 0)) || !docOk(m.doc)) return;
+      // (an agent's write carries its author (S6): this tab's TimeTravel keeps the version before it and its result with
+      // it; an author that isn't one, ignored as any malformed ask is, so nothing is written)
+      const author = "author" in (m ?? {}) ? authorOf(m.author) : undefined;
+      if (author === null || !shape(m, author ? "author,base,doc,ref,req,t" : "base,doc,ref,req,t") || !reqOk(m.req) || m.ref !== st.id || !(m.base === null || (Number.isSafeInteger(m.base) && m.base >= 0)) || !docOk(m.doc)) return;
       const had = asked.get(m.req);
       if (had) {
         if (had.state === "done") post(had.outcome);
@@ -381,7 +399,7 @@ export function writerHandover(page: HandoverPage) {
       }
       // (only the writer answers: a tab that follows leaves it to the one that writes)
       if (!holds(st) || asked.size >= WRITE_MAX) return;
-      const w: Asked = { at: Date.now(), state: "preparing", base: m.base, doc: m.doc };
+      const w: Asked = { at: Date.now(), state: "preparing", base: m.base, doc: m.doc, ...(author ? { author } : {}) };
       asked.set(m.req, w);
       writing = writing.then(() => prepare(m.req, w, st), () => prepare(m.req, w, st));
     } else {
@@ -417,10 +435,21 @@ export function writerHandover(page: HandoverPage) {
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
     if (!sameDoc(shown, rec) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
+    // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
+    // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
+    if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
+    if (w.author && st.history?.fitsCommit && !st.history.fitsCommit({ ...w.doc, mode: w.doc.mode ?? rec.mode }, rec, { author: w.author, step: "after" })) return end(req, w, { t: "failed", req, why: "this change with its author is too large for TimeTravel to keep and sync as one version" });
+    if (!holds(st)) return end(req, w, { t: "lost", req });
     w.rec = rec; w.state = "ready"; w.readyAt = Date.now();
     post({ t: "ready", req });
     // (a commit that never comes: let go after READY_MS, nothing changed)
     setTimeout(() => { if (w.state === "ready") end(req, w, { t: "lost", req }); }, READY_MS + 100);
+  }
+  // (the record an agent's write was made over, shown again in place of the write, what was typed here since kept; not
+  // over another document shown meanwhile)
+  function revert(w: Asked, wrote: any, st: any) {
+    if (store !== st) return;
+    try { page.takeBack!(w.rec, wrote); } catch (e) { console.warn("handover: a write not saved, nor taken back:", e); }
   }
   async function commit(req: string, w: Asked, st: any) {
     await pause("commit", req);
@@ -432,7 +461,13 @@ export function writerHandover(page: HandoverPage) {
     if (!sameDoc(shown, w.rec)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
-    page.replaceDoc!({ ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev });
+    const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };
+    // (an agent's write: its save's version marked with its author, the one save of exactly this document (S6))
+    const mark = w.author ? st.authorNext?.(next, { author: w.author, step: "after" }) ?? null : null;
+    // (and what a cell of it doesn't name: said as none, since a replacement keeps what it says nothing about, #15454.
+    // To the page only: the save is of `next`)
+    page.replaceDoc!({ ...next, cells: w.doc.cells.map((c: any) => ({ ...c, ms: c.ms ?? null, metadata: c.metadata ?? null })) });
+    const wrote = page.shownDoc!();
     // (the replacement's save, asked for by the notebook once its own loading step is done (two microtasks), then
     // waited for: a hand-over that begins meanwhile waits for it too (its quiesce))
     await Promise.resolve();
@@ -440,11 +475,20 @@ export function writerHandover(page: HandoverPage) {
     try {
       await page.quiesce();
     } catch (e) {
+      // (an agent's write not saved: its document taken off the page, the record's shown again, so no later save
+      // (the person's, a metadata-only one) stores it unattributed)
+      if (w.author) revert(w, wrote, st);
       return end(req, w, { t: "failed", req, why: `the change couldn't be saved there (${String((e as Error)?.message ?? e).slice(0, 200)})` });
     }
     const rec = await st.loadRecord().catch(() => null);
+    if (w.author && !mark?.time && (!rec || rec.rev === w.rec.rev)) {
+      revert(w, wrote, st);
+      return end(req, w, { t: "failed", req, why: "the change couldn't be saved there with its version kept in TimeTravel" });
+    }
     await pause("wrote", req);
-    end(req, w, { t: "wrote", req, rev: rec?.rev ?? null });
+    // (its version not kept with the author: said, the write stands)
+    const late = w.author && !mark?.time ? { late: "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version" } : {};
+    end(req, w, { t: "wrote", req, rev: rec?.rev ?? null, ...late });
   }
 
   return {

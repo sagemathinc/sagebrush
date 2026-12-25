@@ -200,7 +200,7 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("draft-large-put-fails-failed", e.saver.failed && /idb aborted/.test(e.saver.state.why), e.saver.state);
 }
 
-// ---- 9b. a file that can't be saved here (the page's write says "readonly", grader #551 A2): nothing written, not
+// ---- 9b. a file that can't be saved here (the page's write says "readonly", the test review #551 A2): nothing written, not
 // Saved, the draft kept (the edits aren't lost), and no failed state (no leave prompt)
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
@@ -239,7 +239,7 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("recover-stale-bar-first", r.recovered === 1 && e.stale === 1 && e.text === "old edits" && f.text === "changed since" && f.writes === 0 && e.draft()?.text === "old edits" && e.saver.state.k === "blocked", { r, st: e.saver.state, f: f.text });
 }
 // (one writer's two records, as while a draft moves between drafts.ts's two stores: its newest gen is the one
-//  recovered, never the older text; grader #551 A5)
+//  recovered, never the older text; the test review #551 A5)
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
   const W = "f".repeat(32), rec = (gen, text) => ({ fid: "F", writerId: W, gen, path: "/a.tex", baseRev: 1, text, t: 0 });
@@ -308,7 +308,7 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("dispose-blocked-writes-nothing-draft-kept", ok && f.text === "theirs" && e.draft()?.text === "mine", { ok, f: f.text });
 }
 
-// ---- 13. a controlled close waits until the latest edit is written or durable (astra U8-DURABLE-CLOSE-1): with the
+// ---- 13. a controlled close waits until the latest edit is written or durable (the correctness review U8-DURABLE-CLOSE-1): with the
 // write not done (blocked, refused, read-only) and the draft a large one whose put is held, dispose resolves only
 // when that put lands (true), or false when it fails; an edit made while it waits is waited for too
 {
@@ -356,7 +356,7 @@ function editor(f, drafts, timers, page = fakePage(f)) {
 }
 
 // ---- leaving (leave.ts, page.ts's leaveOk): the editor shown settled, held, and only the newest intent going on.
-// Fake editors: settle() resolved by the test, dirty() set by it, every hold recorded in one log (grader H10b, R2, R3)
+// Fake editors: settle() resolved by the test, dirty() set by it, every hold recorded in one log (the test review H10b, R2, R3)
 {
   const log = [];
   const ed = (name, { dirty = false } = {}) => { const e = { name, dirtyNow: dirty, settles: 0, res: null };

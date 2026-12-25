@@ -74,7 +74,7 @@ const STAND = withModule(stand);
 // never answered (its fetch hangs until cancelled; the server counts the open ones): the starts Stop's grace
 // must end, not merely abandon (CORR-BASH-S2-R2-1)
 const NEVER = withModule("export function start(port) { port.onmessage = () => {}; }");
-// (r2, astra5 B3-A5-1: modules that say ready, then answer the init malformed, or never answer it)
+// (r2, the correctness review B3-A5-1: modules that say ready, then answer the init malformed, or never answer it)
 const CONF_BAD = withModule(`export function start(port) { port.onmessage = (e) => { if (e.data.init) port.postMessage({ name: "shell.configured", payload: {} }); }; port.postMessage({ name: "shell.ready", payload: { version: "conf-bad" } }); }`);
 const CONF_NEVER = withModule(`export function start(port) { port.onmessage = () => {}; port.postMessage({ name: "shell.ready", payload: { version: "conf-never" } }); }`);
 const HANG = "f".repeat(64);
@@ -108,6 +108,7 @@ writeFileSync(entry, `export { startShell } from ${JSON.stringify(join(here, "lo
 export { ShellHost, MAX_PENDING, STOP_GRACE_MS, WATCHDOG_SLACK_MS } from ${JSON.stringify(join(here, "host.ts"))};
 export * as L from ${JSON.stringify(join(here, "limits.ts"))};
 export { boundedJson, boundedJsonSize, TooLarge } from ${JSON.stringify(join(here, "bounded-json.ts"))};
+export { exactNotebook as mark, numberText as text, parseNotebook as parse } from ${JSON.stringify(join(here, "..", "..", "src", "exact-json.ts"))};
 export * as W from ${JSON.stringify(join(here, "..", "workspace", "index.ts"))};
 `);
 execFileSync("bun", ["build", entry, "--target=browser", "--format=esm", `--outfile=${join(dir, "host-bundle.js")}`], { stdio: ["ignore", "ignore", "inherit"] });
@@ -191,7 +192,7 @@ try {
   chrome.kill();
   server.close();
   await new Promise((r) => setTimeout(r, 200));
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(dir, { recursive: true, force: true });
 }
 process.exit(code);

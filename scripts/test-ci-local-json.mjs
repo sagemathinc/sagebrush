@@ -140,10 +140,10 @@ try {
     ok(withIt.status === 0 && seen === "engine/target keep.txt node_modules notes.txt wasm/.installed.json wasm/m.wasm web/x/node_modules", `with it, the job sees only what a fresh runner's setup gives (${seen})`);
     ok(!existsSync(join(cw, "link-out")) && existsSync(join(cw, "outside/precious.txt")), "an ignored symlink is unlinked, its target untouched");
     // (an untracked file that isn't ignored, beside ignored output in a directory git lists whole (web/ is untracked
-    //  here): uncommitted source, never listed or removed: tests4 on #7931)
+    //  here): uncommitted source, never listed or removed: the test review on #7931)
     ok(!listed.some((p) => p.startsWith("web/new-notes")) && existsSync(join(cw, "web/new-notes.txt")) && !existsSync(join(cw, "web/dist-cocalc")), "an untracked file that isn't ignored, beside ignored output in the same directory, is kept (and the output beside it goes)");
     // (and when git does list such a directory whole (its --directory form for an untracked directory), the walk takes
-    //  only what is ignored: the listing given as web/, the call made directly: tests4 on #7931)
+    //  only what is ignored: the listing given as web/, the call made directly: the test review on #7931)
     mkdirSync(join(cw, "web", "dist-cocalc"), { recursive: true });
     writeFileSync(join(cw, "web", "dist-cocalc", "index.html"), "x");
     const wr = spawnSync("python3", ["-c", `import importlib.util, json, subprocess

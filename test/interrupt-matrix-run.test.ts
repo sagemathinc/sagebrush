@@ -8,10 +8,10 @@ import { join } from "node:path";
 // The interrupt matrix's entry point (web/test-interrupt-matrix.mjs) against a fake launcher
 // (SB_LAUNCHER), a stubborn node program that ignores TERM, INT and HUP and starts a detached
 // child of its own, so the harness's lifecycle is tested without an engine (PR #168 review):
-// - SIGTERM during a signal trial or a calibration leaves nothing running (astra CORR-168-1);
-// - a target that exits after ENTER doesn't crash a later session (astra CORR-168-4);
+// - SIGTERM during a signal trial or a calibration leaves nothing running (the correctness review CORR-168-1);
+// - a target that exits after ENTER doesn't crash a later session (the correctness review CORR-168-4);
 // - a row begun just before the deadline ends with its budget row, the report and no children
-//   (daybreak2 LIMIT-INT168-2).
+//   (the hardening review LIMIT-INT168-2).
 const root = join(__dirname, "..", "..");
 const matrix = join(root, "web", "test-interrupt-matrix.mjs");
 const hasScript = spawnSync("sh", ["-c", "command -v script"]).status === 0;
@@ -104,6 +104,51 @@ test("a target that exits after ENTER, with no RET or KI: its pending Stop is ca
   }
 });
 
+// A target whose calibration takes 4 s, and that is much faster in the next process (the leak series), so its repeats
+// return before their Stops.  Every later process is stopped in time, and keeps `leakMB` more after each Stop.
+function fasterLater(dir: string, leakMB: number) {
+  const f = join(dir, "faster-launcher.cjs");
+  writeFileSync(f, `
+const fs = require("node:fs"), RUNS = ${JSON.stringify(join(dir, "runs"))};
+fs.appendFileSync(RUNS, "x");
+const nth = fs.readFileSync(RUNS, "utf8").length, kept = [];
+const n = Number(/range\\(1, (\\d+) \\+ 1\\)/.exec(fs.readFileSync(process.argv.at(-1), "utf8"))[1]);
+const say = (...a) => fs.writeSync(1, a.join(" ") + "\\n");
+let stop = null;
+process.on("SIGINT", () => stop?.());
+(async () => {
+  for (let i = 1; i <= n; i++) {
+    say("SETUP", i); say("ENTER", i, 0);
+    const stopped = await new Promise((r) => { stop = () => r(true); setTimeout(() => r(false), nth === 1 ? 4000 : nth === 2 ? 400 : 20000); });
+    stop = null;
+    if (stopped) { say("KI", i, 0); kept.push(Buffer.alloc(${leakMB} * 1048576, 1)); } else say("RET", i);
+    say("PROBE", i, "ok"); say("DONE", i, "");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  say("END"); process.exit(0);
+})();
+`);
+  return f;
+}
+for (const [leakMB, outcome] of [[48, "FAIL"], [0, "PASS"]] as const) {
+  test(`repeats that returned before their Stops are run again as one series, and the leak check judges that one: ${leakMB} MB kept after each Stop is ${outcome}`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "intr-run-"));
+    try {
+      const h = harness(dir, ["--pilot", "--host", "cli", "--rows", "E2", "--signals", "none", "--budget-ms", "60000"], fasterLater(dir, leakMB));
+      await exitOf(h);
+      const row = readFileSync(join(dir, "out.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((r) => r.case === "E2");
+      assert.deepEqual(row.sessions.map((x: any) => x.label), ["repeats", "repeats retry"]);
+      assert.equal(row.cells.length, 5);
+      assert.ok(row.cells.every((x: any) => x.outcome === "PASS" && x.retried_from_ms > x.delay_ms), JSON.stringify(row.cells));
+      assert.equal(row.outcome, outcome, JSON.stringify(row.leak));
+      assert.equal(row.leak.ok, !leakMB);
+      if (leakMB) assert.ok(row.leak.growth_kb > row.leak.allowed_kb);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test("a row begun just before the deadline: a budget row, the report written, no children left (daybreak2 LIMIT-INT168-2)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "intr-run-"));
   try {
@@ -141,6 +186,16 @@ test("E6a (retained: true) probes the ring, generators and ideal built before th
   // (and the setup builds them before ENTER, outside the narrow try)
   const setupEnd = r.stdout.indexOf('_p("ENTER"');
   assert.ok(r.stdout.lastIndexOf("I = R.ideal(", setupEnd) > 0);
+});
+
+test("E6a: its ladder has seven different ideals, cyclic-8 (tried first) between the quadrics that fill the gap below it and one past it", () => {
+  const src = (s: number) => spawnSync(process.execPath, [matrix, "--print-driver", "E6a", String(s), "1"], { encoding: "utf8" }).stdout;
+  const rungs = /_rung = (\[.*\])\[(\d+)\]/.exec(src(5))!;
+  const ladder = JSON.parse(rungs[1].replaceAll("(", "[").replaceAll(")", "]"));
+  assert.equal(new Set(ladder.map(String)).size, ladder.length);
+  assert.deepEqual(ladder[5], [0, 8], "cyclic-8, the usual pick, is where the calibration starts");
+  assert.deepEqual(ladder.filter((x: number[]) => !x[0]).map((x: number[]) => x[1]), [7, 8]);
+  assert.equal(ladder.length, 7, "smin 0 and smax 6 are its ends");
 });
 
 test("a Stop dispatch that keeps failing (EPERM): the cells are INVALID with the error kept, the row isn't KNOWN, and --ci fails (astra CORR-168-R2-1)", async () => {
@@ -205,7 +260,7 @@ const next = () => {
   }
   say("SETUP " + i); say("ENTER " + i + " 0.1");
   setTimeout(() => {
-    // (grader's P2: with a worker, the fake says its own thread count before each DONE, on a line the harness's
+    // (the test review's P2: with a worker, the fake says its own thread count before each DONE, on a line the harness's
     // marker parser ignores but keeps in the session's tail, so a missed drop shows whether it happened or the
     // sampler missed it)
     const own = () => { try { return (fs.readFileSync("/proc/self/status", "utf8").match(/^Threads:\\s+(\\d+)/m) ?? [])[1] ?? "?"; } catch { return "?"; } };

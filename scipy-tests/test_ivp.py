@@ -101,6 +101,42 @@ check("terminal 3 t", r.t_events[0], 1e-9)
 r = solve_ivp(lambda t, y, k: -k * y, [0, 5], [2.0], args=(0.5,), events=lambda t, y, k: y[0] - 1, t_eval=[0, 1, 2, 3, 4, 5])
 summary("args events t_eval", r)
 check("args events", r.t_events[0], 1e-9)
+# Event values of every type SciPy's root finder reads as a double. A 0-d
+# array used to be changed in place while the root was refined.
+import warnings
+for _n, _c in (("0-d", np.array), ("0-d f4", lambda v: np.array(v, "f4")), ("f8", np.float64), ("f4", np.float32),
+               ("bool", lambda v: v > 0), ("complex128", np.complex128)):
+    for _m in ("RK45", "Radau", "DOP853"):
+        for _term, _dir in ((False, 0), (True, 0), (False, -1), (False, 1)):
+            def _ev(t, y):
+                return _c(y[0] - 0.25)
+            _ev.terminal, _ev.direction = _term, _dir
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                r = solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0]), method=_m, events=_ev)
+                q = solve_ivp(lambda t, y: -y, (0, 5), np.array([1.0]), method=_m,
+                              events=[lambda t, y: _c(math.cos(3 * t)), lambda t, y: np.asarray(t - 2.5)])
+            _k = "event %s %s %s %s" % (_n, _m, _term, _dir)
+            print(_k, r.status, r.success, len(r.t_events[0]), len(r.t), [len(v) for v in q.t_events])
+            check(_k + " t", r.t_events[0], 1e-6)
+            check(_k + " y", np.ravel(r.y_events[0]), 1e-6)
+            check(_k + " cos", np.concatenate(q.t_events), 1e-6)
+r = solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0, 2.0]), events=lambda t, y: np.asarray(y.sum() - 0.75))
+check("event 0-d sum", r.t_events[0], 1e-9)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    r = solve_ivp(lambda t, y: 1j * y, (0, 5), np.array([1 + 0j]), events=lambda t, y: y[0])
+check("event complex state", r.t_events[0], 1e-6)
+from decimal import Decimal
+for _tiny in ("1e-400", "-1e-400"):
+    r = solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0]), events=lambda t, y: Decimal(_tiny))
+    print("event tiny Decimal", r.status, [len(v) for v in r.t_events])
+for _bad in (lambda t, y: "a", lambda t, y: y - 0.25, lambda t, y: [y[0] - 0.25], lambda t, y: None, lambda t, y: complex(y[0] - 0.25)):
+    try:
+        solve_ivp(lambda t, y: -y, (0, 3), np.array([1.0]), events=_bad)
+        print("no error")
+    except TypeError:
+        print("TypeError")
 print(repr(solve_ivp(lambda t, y: -0.5 * y, [0, 10], [2, 4, 8])))
 
 # the solver class directly
@@ -114,3 +150,56 @@ for bad in [dict(t_eval=[0, 20]), dict(t_eval=[[0, 1]]), dict(first_step=-1), di
         solve_ivp(lambda t, y: -y, [0, 10], [1.0], **bad)
     except ValueError as e:
         print("ValueError", str(e)[:24])
+
+# fun's return is stored into an array of y0's shape, as SciPy's K[s] = f: NumPy's assignment rule (leading axes of
+# length 1 dropped, then broadcast), an empty state taking any shape (#3820); an infinite derivative ends the run with
+# status -1, not a ZeroDivisionError
+for _m in ("RK45", "RK23", "DOP853"):
+    for _lab, _f, _y0, _kw in (("vectorized scalar", lambda t, y: 2.0, [1.0, 2.0], dict(vectorized=True)),
+                               ("vectorized (1,)", lambda t, y: -y.sum(axis=0) * 0.5, [1.0, 2.0], dict(vectorized=True)),
+                               ("[2.0]", lambda t, y: [2.0], [1.0, 2.0], {}),
+                               ("(1, 2)", lambda t, y: -np.array([y]), [1.0, 2.0], {}),
+                               ("(1, 1, 2)", lambda t, y: np.ones((1, 1, 2)), [1.0, 2.0], {}),
+                               ("(1, 1)", lambda t, y: np.array([[-y[0]]]), [1.0], {}),
+                               ("[array([v])]", lambda t, y: [np.array([-y[0]])], [1.0], {}),
+                               ("0-d list", lambda t, y: [np.array(1.0), np.array(2.0, dtype=object)], [1.0, 2.0], {}),
+                               ("empty (0, 1)", lambda t, y: np.zeros((0, 1)), [], {}),
+                               ("empty (2,)", lambda t, y: np.zeros(2), [], {}),
+                               ("inf", lambda t, y: [np.inf], [1.0], {}),
+                               ("-inf at 0", lambda t, y: [-np.inf, 1.0], [0.0, 2.0], {}),
+                               ("inf first_step", lambda t, y: [np.inf], [1.0], dict(first_step=0.1))):
+        with np.errstate(invalid="ignore"):
+            summary("%s %s" % (_m, _lab), solve_ivp(_f, (0, 1), _y0, method=_m, **_kw))
+    for _lab, _f, _y0 in (("(2, 1)", lambda t, y: np.ones((2, 1)), [1.0, 2.0]),
+                          ("(1, 2, 1)", lambda t, y: np.ones((1, 2, 1)), [1.0, 2.0]),
+                          ("[array, array]", lambda t, y: [np.array([1.0]), np.array([2.0])], [1.0, 2.0]),
+                          ("[] for one value", lambda t, y: [], [1.0])):
+        try:
+            with np.errstate(invalid="ignore"):
+                solve_ivp(_f, (0, 1), _y0, method=_m)
+        except ValueError as e:
+            print(_m, _lab, "ValueError", e)
+
+# SciPy's initial step keeps a (1, n) derivative's shape in y0 + h0 * f0, so the second call of fun gets a (1, n)
+# state; after an infinite derivative's step the weights are NaN (np.maximum), never 0, so atol=0 at a zero value
+# ends the run with status -1 (PR #8516)
+for _m in ("RK45", "RK23", "DOP853"):
+    _seen = []
+
+    def _cum(t, y):
+        _seen.append(np.shape(y))
+        return -np.atleast_2d(np.cumsum(y, axis=0))
+
+    summary("%s (1, n) state" % _m, solve_ivp(_cum, (0, 1), [1.0, 2.0], method=_m))
+    print(_m, "(1, n) state shapes", _seen[:3])
+    _seen = []
+
+    def _one(t, y):
+        _seen.append(np.shape(y))
+        return -np.reshape(y, (1, 1))
+
+    summary("%s (1, 1) one value" % _m, solve_ivp(_one, (0, 0.25), [1.0], method=_m))
+    print(_m, "(1, 1) state shapes", _seen[:3])
+    with np.errstate(invalid="ignore"):
+        summary("%s inf atol 0" % _m, solve_ivp(lambda t, y: [np.inf], (1.0, 1.25), [0.0], atol=0.0, first_step=1e-14,
+                                                 method=_m))

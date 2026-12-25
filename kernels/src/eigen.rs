@@ -1,11 +1,11 @@
-//! Householder QR, the symmetric eigenproblem (tred2 + tql2), the general
-//! eigenproblem (orthes + hqr2) and the SVD (Golub-Kahan-Reinsch), ported
-//! operation for operation from src/runtime/numpy_linalg.ts (which follows
-//! JAMA, public domain).  Matrices whose columns the algorithms walk are
+//! Householder QR, the symmetric eigenproblem (tred2 + tql2) and the SVD
+//! (Golub-Kahan-Reinsch), ported operation for operation from
+//! src/runtime/numpy_linalg.ts (which follows JAMA, public domain); the
+//! general eigenproblem is in kernels/geev.  Matrices whose columns the algorithms walk are
 //! stored transposed, so that those walks are contiguous and the
 //! elementwise ones run two lanes at a time.
 
-use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, sqrt, st};
+use crate::{abs, axpy, axpy_neg, hypot, jsmax, ld, rot, sqrt, st};
 use core::arch::wasm32::*;
 
 /// Euclidean norm of x[0..n], scaled to avoid overflow (nrm2 in the TS).
@@ -49,23 +49,6 @@ fn pow2(n: i32) -> f64 {
     f64::from_bits(((n + 1023) as u64) << 52)
 }
 
-/// x' = cs x + sn y, y' = -sn x + cs y
-unsafe fn rot(x: *mut f64, y: *mut f64, len: usize, cs: f64, sn: f64) {
-    let (c, s, ms) = (f64x2_splat(cs), f64x2_splat(sn), f64x2_splat(-sn));
-    let mut i = 0;
-    while i + 2 <= len {
-        let (xv, yv) = (ld(x.add(i)), ld(y.add(i)));
-        st(x.add(i), f64x2_add(f64x2_mul(c, xv), f64x2_mul(s, yv)));
-        st(y.add(i), f64x2_add(f64x2_mul(ms, xv), f64x2_mul(c, yv)));
-        i += 2;
-    }
-    if i < len {
-        let (xv, yv) = (*x.add(i), *y.add(i));
-        *x.add(i) = cs * xv + sn * yv;
-        *y.add(i) = -sn * xv + cs * yv;
-    }
-}
-
 unsafe fn swap(x: *mut f64, y: *mut f64, len: usize) {
     for i in 0..len {
         let t = *y.add(i);
@@ -76,93 +59,216 @@ unsafe fn swap(x: *mut f64, y: *mut f64, len: usize) {
 
 // ------------------------------------------------------------------ QR
 
-/// Householder QR of the m x n matrix c, stored by columns (overwritten:
-/// R is on and above the diagonal).  v: k = min(m, n) columns of length m
-/// (Householder vectors), beta: k scalars, q: qc columns of length m
-/// receiving Q.  As qr() in the TS.
+/// The rounding error of p = v * v, exactly (Dekker's product: no fused multiply-add).
+#[inline(always)]
+fn square_error(v: f64, p: f64) -> f64 {
+    let t = 134217729.0 * v;
+    let h = t - (t - v);
+    let l = v - h;
+    h * h - p + 2.0 * h * l + l * l
+}
+
+/// Euclidean norm of x[0..n], its squares summed in double-double (nrm2Acc in the TS); NaN with a NaN in x.
+unsafe fn nrm2_acc(x: *const f64, n: usize) -> f64 {
+    let mut big = 0.0;
+    for i in 0..n {
+        let a = abs(*x.add(i));
+        if a.is_nan() {
+            return a;
+        }
+        if a > big {
+            big = a;
+        }
+    }
+    if big == 0.0 || !big.is_finite() {
+        return big;
+    }
+    let k = -ilogb(big);
+    let k1 = k / 2;
+    let (s1, s2) = (pow2(k1), pow2(k - k1));
+    let (mut hi, mut lo) = (0.0, 0.0);
+    for i in 0..n {
+        let v = *x.add(i) * s1 * s2;
+        let q = v * v;
+        let s = hi + q;
+        let bb = s - hi;
+        lo += hi - (s - bb) + (q - bb) + square_error(v, q);
+        hi = s;
+    }
+    let s = hi + lo;
+    let se = lo - (s - hi);
+    let mut r = sqrt(s);
+    r += (s - r * r - square_error(r, r * r) + se) / (2.0 * r);
+    r / s1 / s2
+}
+
+/// LAPACK's dlapy2 (lapy2 in the TS).
+fn lapy2(x: f64, y: f64) -> f64 {
+    if x.is_nan() {
+        return x;
+    }
+    if y.is_nan() {
+        return y;
+    }
+    let (x, y) = (abs(x), abs(y));
+    let (w, z) = if x > y { (x, y) } else { (y, x) };
+    if z == 0.0 || w > f64::MAX {
+        return w;
+    }
+    w * sqrt(1.0 + (z / w) * (z / w))
+}
+
+/// LAPACK's dlarfg on x[0..n] = [alpha; x] (larfg in the TS, which says what it does): x[0] becomes beta, the rest
+/// v; returns tau.
+unsafe fn larfg(x: *mut f64, n: usize) -> f64 {
+    const SAFMIN: f64 = f64::MIN_POSITIVE / (f64::EPSILON / 2.0);
+    if n <= 1 {
+        return 0.0;
+    }
+    let mut xnorm = nrm2_acc(x.add(1), n - 1);
+    if xnorm == 0.0 {
+        return 0.0;
+    }
+    let mut alpha = *x;
+    let signed = |v: f64, s: f64| if s.is_sign_negative() && !s.is_nan() { abs(v) } else { -abs(v) };
+    let mut beta = signed(lapy2(alpha, xnorm), alpha);
+    let mut knt = 0;
+    if abs(beta) < SAFMIN {
+        let r = 1.0 / SAFMIN;
+        loop {
+            knt += 1;
+            for i in 1..n {
+                *x.add(i) *= r;
+            }
+            beta *= r;
+            alpha *= r;
+            if !(abs(beta) < SAFMIN && knt < 20) {
+                break;
+            }
+        }
+        xnorm = nrm2_acc(x.add(1), n - 1);
+        beta = signed(lapy2(alpha, xnorm), alpha);
+    }
+    let mut t = (beta - alpha) / beta;
+    if abs(alpha - beta) > TOP {
+        let sc = 1.0 / (alpha * DOWN - beta * DOWN);
+        t = (beta * DOWN - alpha * DOWN) / (beta * DOWN);
+        for i in 1..n {
+            *x.add(i) = *x.add(i) * DOWN * sc;
+        }
+    } else {
+        let sc = 1.0 / (alpha - beta);
+        for i in 1..n {
+            *x.add(i) *= sc;
+        }
+    }
+    for _ in 0..knt {
+        beta *= SAFMIN;
+    }
+    *x = beta;
+    t
+}
+/// 2^1000 and 2^-60, as larfg in the TS.
+const TOP: f64 = f64::from_bits((1000 + 1023) << 52);
+const DOWN: f64 = f64::from_bits((1023 - 60) << 52);
+
+/// c[1..n] . v[1..n] in four partial sums, the last (n - 1) mod 4 terms their own sum, then c[0] (reflDot in the TS).
+#[inline(always)]
+unsafe fn refl_dot(c: *const f64, v: *const f64, n: usize) -> f64 {
+    let (mut a0, mut a1) = (f64x2_splat(0.0), f64x2_splat(0.0));
+    let mut i = 1;
+    while i + 4 <= n {
+        a0 = f64x2_add(a0, f64x2_mul(ld(c.add(i)), ld(v.add(i))));
+        a1 = f64x2_add(a1, f64x2_mul(ld(c.add(i + 2)), ld(v.add(i + 2))));
+        i += 4;
+    }
+    let s = f64x2_add(a0, a1);
+    let mut w = f64x2_extract_lane::<0>(s) + f64x2_extract_lane::<1>(s);
+    if i < n {
+        let mut t = *c.add(i) * *v.add(i);
+        i += 1;
+        while i < n {
+            t += *c.add(i) * *v.add(i);
+            i += 1;
+        }
+        w += t;
+    }
+    w + *c
+}
+
+/// LAPACK's dlarf1f from the left (larfLeft in the TS): (I - tau v v') on the `nc` columns of `c` (`ld` apart), v =
+/// [1, v[1..lv]], its trailing zeros and C's trailing zero columns left out.
+unsafe fn larf_left(v: *const f64, mut lv: usize, tau: f64, c: *mut f64, ld: usize, mut nc: usize) {
+    if tau == 0.0 {
+        return;
+    }
+    while lv > 1 && *v.add(lv - 1) == 0.0 {
+        lv -= 1;
+    }
+    while nc > 0 && (0..lv).all(|i| *c.add((nc - 1) * ld + i) == 0.0) {
+        nc -= 1;
+    }
+    for j in 0..nc {
+        let cj = c.add(j * ld);
+        let t = -tau * refl_dot(cj, v, lv);
+        *cj += t;
+        axpy(cj.add(1), v.add(1), t, lv - 1);
+    }
+}
+
+/// Householder QR of the m x n matrix a, stored by columns, as LAPACK's dgeqr2: R on and above the diagonal, the
+/// reflectors' vectors below it, tau their min(m, n) scalars.  With qc > 0, Q's first qc columns (min(m, n) <= qc <=
+/// m) in q, as dorg2r.  As qrLoops() in the TS.
 #[no_mangle]
-pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, beta: *mut f64, q: *mut f64, qc: usize) {
+pub unsafe extern "C" fn dgeqr(a: *mut f64, m: usize, n: usize, tau: *mut f64, q: *mut f64, qc: usize) {
     let k = if m < n { m } else { n };
     for j in 0..k {
-        let cj = c.add(j * m);
-        let norm = nrm2(cj.add(j), m - j);
-        let vj = v.add(j * m);
-        for i in 0..m {
-            *vj.add(i) = 0.0;
+        let x = a.add(j * m + j);
+        let t = larfg(x, m - j);
+        *tau.add(j) = t;
+        if j + 1 < n {
+            larf_left(x, m - j, t, x.add(m), m, n - j - 1);
         }
-        if norm == 0.0 {
-            *beta.add(j) = 0.0;
-            continue;
-        }
-        let alpha = if *cj.add(j) > 0.0 { -norm } else { norm };
-        // v = (x - alpha e_j) / (x_j - alpha) (entries at most 1: v.v does
-        // not underflow or overflow at extreme scales), as in the TS
-        // (from x / |x|: x_j - alpha itself overflows near 1e308)
-        let d = *cj.add(j) / norm - alpha / norm;
-        for i in j..m {
-            *vj.add(i) = *cj.add(i) / norm / d;
-        }
-        *vj.add(j) = 1.0;
-        let vv = dot4(vj.add(j), vj.add(j), m - j);
-        let b = if vv == 0.0 { 0.0 } else { 2.0 / vv };
-        for col in j..n {
-            let cc = c.add(col * m);
-            let mut sum = dot4(vj.add(j), cc.add(j), m - j);
-            sum *= b;
-            axpy_neg(cc.add(j), vj.add(j), sum, m - j);
-        }
-        *beta.add(j) = b;
     }
-    for col in 0..qc {
-        let qq = q.add(col * m);
-        for i in 0..m {
-            *qq.add(i) = 0.0;
-        }
-        if col < m {
-            *qq.add(col) = 1.0;
-        }
+    if qc == 0 {
+        return;
+    }
+    for i in 0..m * qc {
+        *q.add(i) = 0.0;
+    }
+    for j in 0..qc {
+        *q.add(j * m + j) = 1.0;
     }
     for j in (0..k).rev() {
-        let (vj, b) = (v.add(j * m), *beta.add(j));
-        if b == 0.0 {
-            continue;
+        let (v, t, x) = (a.add(j * m + j), *tau.add(j), q.add(j * m + j));
+        if j + 1 < qc {
+            larf_left(v, m - j, t, x.add(m), m, qc - j - 1);
         }
-        for col in 0..qc {
-            let qq = q.add(col * m);
-            let mut sum = dot4(vj.add(j), qq.add(j), m - j);
-            if sum == 0.0 {
-                continue;
-            }
-            sum *= b;
-            axpy_neg(qq.add(j), vj.add(j), sum, m - j);
+        *x = 1.0 - t;
+        for i in 1..m - j {
+            *x.add(i) = -t * *v.add(i);
         }
     }
 }
 
-/// Q^T B from dgeqr's reflectors, without forming Q: v (k columns of length
-/// m) and beta (k scalars) as dgeqr leaves them; B (m x nb, by columns) is
-/// overwritten by H_{k-1} ... H_1 H_0 B, the reflectors applied in
-/// increasing order.  As qrQtb() in the TS.
+/// Q' B from dgeqr's a and tau, without forming Q: the m x nb B (by columns) overwritten by H_{k-1} ... H_1 H_0 B.
 #[no_mangle]
-pub unsafe extern "C" fn dqtb(v: *const f64, beta: *const f64, m: usize, k: usize, b: *mut f64, nb: usize) {
+pub unsafe extern "C" fn dqtb(a: *const f64, tau: *const f64, m: usize, k: usize, b: *mut f64, nb: usize) {
     for j in 0..k {
-        let (vj, bj) = (v.add(j * m), *beta.add(j));
-        if bj == 0.0 {
-            continue;
-        }
-        for col in 0..nb {
-            let bb = b.add(col * m);
-            let mut sum = dot4(vj.add(j), bb.add(j), m - j);
-            if sum == 0.0 {
-                continue;
-            }
-            sum *= bj;
-            axpy_neg(bb.add(j), vj.add(j), sum, m - j);
-        }
+        larf_left(a.add(j * m + j), m - j, *tau.add(j), b.add(j), m, nb);
     }
 }
 
 // ------------------------------------------------------------------ symmetric eigenproblem
+
+/// 2^-966: far above the numbers that have lost digits (below 2^-1022), and nothing beside a matrix of ordinary
+/// size.  Off-diagonal entries of the reduced matrices up to it are taken for 0: a rotation made of two numbers
+/// that have lost digits isn't one, so eigh(ones((58, 58))) had vectors that were not orthogonal.
+const TINY: f64 = f64::from_bits(((1023 - 966) as u64) << 52);
+/// Below 2^-900 the norm of a column has too few digits for a reflection (the entries' own rounding, near 2^-1074):
+/// it is multiplied by 2^600 first, exactly.
+const FAINT: f64 = f64::from_bits(((1023 - 900) as u64) << 52);
+const UP: f64 = f64::from_bits(((1023 + 600) as u64) << 52);
 
 /// tred2 + tql2.  w (n x n): on entry the transpose of the symmetric
 /// matrix; on exit row j is the eigenvector of d[j] (unsorted).  d, e: n
@@ -299,7 +405,7 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
         tst1 = jsmax(tst1, abs(d!(l)) + abs(e!(l)));
         let mut m = l;
         while m < n {
-            if abs(e!(m)) <= eps * tst1 {
+            if abs(e!(m)) <= eps * tst1 + TINY {
                 break;
             }
             m += 1;
@@ -363,544 +469,13 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
                 p = (-s * s2 * c3 * el1 * e!(l)) / dl1;
                 e!(l) = s * p;
                 d!(l) = c * p;
-                if !(abs(e!(l)) > eps * tst1) {
+                if !(abs(e!(l)) > eps * tst1 + TINY) {
                     break;
                 }
             }
         }
         d!(l) = d!(l) + f;
         e!(l) = 0.0;
-    }
-    0
-}
-
-// ------------------------------------------------------------------ general eigenproblem
-
-fn cdiv(xr: f64, xi: f64, yr: f64, yi: f64) -> (f64, f64) {
-    if abs(yr) > abs(yi) {
-        let rr = yi / yr;
-        let dd = yr + rr * yi;
-        ((xr + rr * xi) / dd, (xi - rr * xr) / dd)
-    } else {
-        let rr = yr / yi;
-        let dd = yi + rr * yr;
-        ((rr * xr + xi) / dd, (rr * xi - xr) / dd)
-    }
-}
-
-/// orthes + hqr2.  h: the n x n matrix by rows (destroyed); w: n x n,
-/// receives the transposed eigenvector matrix V (row j = column j of V);
-/// d, e: real and imaginary parts of the eigenvalues; ort: n doubles of
-/// scratch; tmp: n doubles of scratch.  Returns 0, or 1 if QR did not
-/// converge.  As genEig() in the TS, up to the normalization.
-#[no_mangle]
-#[allow(unused_assignments)]
-pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64, e: *mut f64, ort: *mut f64, tmp: *mut f64) -> i32 {
-    macro_rules! h {
-        ($r:expr, $c:expr) => {
-            *hm.add(($r) * n + ($c))
-        };
-    }
-    macro_rules! v {
-        ($r:expr, $c:expr) => {
-            *w.add(($c) * n + ($r))
-        };
-    }
-    macro_rules! o {
-        ($i:expr) => {
-            *ort.add($i)
-        };
-    }
-    macro_rules! d {
-        ($i:expr) => {
-            *d.add($i)
-        };
-    }
-    macro_rules! e {
-        ($i:expr) => {
-            *e.add($i)
-        };
-    }
-    for i in 0..n {
-        for j in 0..n {
-            v!(i, j) = if i == j { 1.0 } else { 0.0 };
-        }
-        o!(i) = 0.0;
-        d!(i) = 0.0;
-        e!(i) = 0.0;
-    }
-    let low = 0usize;
-    let high = n - 1;
-    // reduce to Hessenberg form (orthes)
-    for m in low + 1..high {
-        let mut scale = 0.0;
-        for i in m..=high {
-            scale += abs(h!(i, m - 1));
-        }
-        if scale != 0.0 {
-            let mut hh = 0.0;
-            for i in (m..=high).rev() {
-                o!(i) = h!(i, m - 1) / scale;
-                hh += o!(i) * o!(i);
-            }
-            let mut g = sqrt(hh);
-            if o!(m) > 0.0 {
-                g = -g;
-            }
-            hh -= o!(m) * g;
-            o!(m) -= g;
-            // columns j = m..n: f_j = sum over i descending of ort[i] H[i][j],
-            // accumulated for all j at once along the rows
-            let fj = tmp.add(m);
-            let cnt = n - m;
-            for j in 0..cnt {
-                *fj.add(j) = 0.0;
-            }
-            for i in (m..=high).rev() {
-                axpy(fj, hm.add(i * n + m), o!(i), cnt);
-            }
-            for j in 0..cnt {
-                *fj.add(j) /= hh;
-            }
-            for i in m..=high {
-                axpy_neg(hm.add(i * n + m), fj, o!(i), cnt);
-            }
-            for i in 0..=high {
-                let mut f = 0.0;
-                for j in (m..=high).rev() {
-                    f += o!(j) * h!(i, j);
-                }
-                f /= hh;
-                axpy_neg(hm.add(i * n + m), ort.add(m), f, high - m + 1);
-            }
-            o!(m) = scale * o!(m);
-            h!(m, m - 1) = scale * g;
-        }
-    }
-    for m in (low + 1..high).rev() {
-        if h!(m, m - 1) != 0.0 {
-            for i in m + 1..=high {
-                o!(i) = h!(i, m - 1);
-            }
-            for j in m..=high {
-                let col = w.add(j * n);
-                let mut g = 0.0;
-                for i in m..=high {
-                    g += o!(i) * *col.add(i);
-                }
-                g = g / o!(m) / h!(m, m - 1);
-                axpy(col.add(m), ort.add(m), g, high - m + 1);
-            }
-        }
-    }
-    // hqr2: real Schur form and eigenvectors
-    let nn = n as isize;
-    let mut big_n: isize = nn - 1;
-    let eps = f64::EPSILON;
-    // (the smallest number safely treated as negligible, as dlahqr's smlnum: safmin n / ulp)
-    let smlnum = f64::MIN_POSITIVE * (n as f64 / eps);
-    let mut exshift = 0.0;
-    let (mut p, mut q, mut r, mut s, mut z) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
-    let (mut t, mut wv, mut x, mut y): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
-    let mut norm = 0.0;
-    for i in 0..n {
-        let j0 = if i > 0 { i - 1 } else { 0 };
-        for j in j0..n {
-            norm += abs(h!(i, j));
-        }
-    }
-    let mut iter = 0;
-    let low = low as isize;
-    let high = high as isize;
-    macro_rules! H {
-        ($r:expr, $c:expr) => {
-            h!(($r) as usize, ($c) as usize)
-        };
-    }
-    macro_rules! V {
-        ($r:expr, $c:expr) => {
-            v!(($r) as usize, ($c) as usize)
-        };
-    }
-    macro_rules! D {
-        ($i:expr) => {
-            d!(($i) as usize)
-        };
-    }
-    macro_rules! E {
-        ($i:expr) => {
-            e!(($i) as usize)
-        };
-    }
-    while big_n >= low {
-        let nb = big_n;
-        let mut l = nb;
-        while l > low {
-            s = abs(H!(l - 1, l - 1)) + abs(H!(l, l));
-            // (both diagonal entries 0: the neighbouring subdiagonal entries, as genEig does)
-            if s == 0.0 {
-                if l >= low + 2 {
-                    s += abs(H!(l - 1, l - 2));
-                }
-                if l + 1 <= nb {
-                    s += abs(H!(l + 1, l));
-                }
-            }
-            if H!(l, l - 1) == 0.0 {
-                break;
-            }
-            if abs(H!(l, l - 1)) < eps * s {
-                // (the Ahues-Tisseur test, as genEig in numpy_linalg.ts: the same flops in the
-                // same order)
-                let sub = abs(H!(l, l - 1));
-                let sup = abs(H!(l - 1, l));
-                let ab = if sub > sup { sub } else { sup };
-                let ba = if sub > sup { sup } else { sub };
-                let dg = abs(H!(l, l));
-                let df = abs(H!(l - 1, l - 1) - H!(l, l));
-                let aa = if dg > df { dg } else { df };
-                let bb = if dg > df { df } else { dg };
-                let s2 = aa + ab;
-                let lim = eps * (bb * (aa / s2));
-                if ba * (ab / s2) <= (if smlnum > lim { smlnum } else { lim }) {
-                    break;
-                }
-            }
-            l -= 1;
-        }
-        if l == nb {
-            H!(nb, nb) = H!(nb, nb) + exshift;
-            D!(nb) = H!(nb, nb);
-            E!(nb) = 0.0;
-            big_n -= 1;
-            iter = 0;
-        } else if l == nb - 1 {
-            wv = H!(nb, nb - 1) * H!(nb - 1, nb);
-            p = (H!(nb - 1, nb - 1) - H!(nb, nb)) / 2.0;
-            q = p * p + wv;
-            z = sqrt(abs(q));
-            H!(nb, nb) = H!(nb, nb) + exshift;
-            H!(nb - 1, nb - 1) = H!(nb - 1, nb - 1) + exshift;
-            x = H!(nb, nb);
-            if q >= 0.0 {
-                z = if p >= 0.0 { p + z } else { p - z };
-                D!(nb - 1) = x + z;
-                D!(nb) = D!(nb - 1);
-                if z != 0.0 {
-                    D!(nb) = x - wv / z;
-                }
-                E!(nb - 1) = 0.0;
-                E!(nb) = 0.0;
-                x = H!(nb, nb - 1);
-                s = abs(x) + abs(z);
-                p = x / s;
-                q = z / s;
-                r = sqrt(p * p + q * q);
-                p /= r;
-                q /= r;
-                for j in nb - 1..nn {
-                    z = H!(nb - 1, j);
-                    H!(nb - 1, j) = q * z + p * H!(nb, j);
-                    H!(nb, j) = q * H!(nb, j) - p * z;
-                }
-                for i in 0..=nb {
-                    z = H!(i, nb - 1);
-                    H!(i, nb - 1) = q * z + p * H!(i, nb);
-                    H!(i, nb) = q * H!(i, nb) - p * z;
-                }
-                for i in low..=high {
-                    z = V!(i, nb - 1);
-                    V!(i, nb - 1) = q * z + p * V!(i, nb);
-                    V!(i, nb) = q * V!(i, nb) - p * z;
-                }
-            } else {
-                D!(nb - 1) = x + p;
-                D!(nb) = x + p;
-                E!(nb - 1) = z;
-                E!(nb) = -z;
-            }
-            big_n -= 2;
-            iter = 0;
-        } else {
-            x = H!(nb, nb);
-            y = 0.0;
-            wv = 0.0;
-            if l < nb {
-                y = H!(nb - 1, nb - 1);
-                wv = H!(nb, nb - 1) * H!(nb - 1, nb);
-            }
-            if iter == 10 {
-                exshift += x;
-                for i in low..=nb {
-                    H!(i, i) -= x;
-                }
-                s = abs(H!(nb, nb - 1)) + abs(H!(nb - 1, nb - 2));
-                x = 0.75 * s;
-                y = x;
-                wv = -0.4375 * s * s;
-            }
-            if iter == 30 {
-                s = (y - x) / 2.0;
-                s = s * s + wv;
-                if s > 0.0 {
-                    s = sqrt(s);
-                    if y < x {
-                        s = -s;
-                    }
-                    s = x - wv / ((y - x) / 2.0 + s);
-                    for i in low..=nb {
-                        H!(i, i) -= s;
-                    }
-                    exshift += s;
-                    x = 0.964;
-                    y = x;
-                    wv = x;
-                }
-            }
-            iter += 1;
-            if iter > 1000 {
-                return 1;
-            }
-            let mut m = nb - 2;
-            while m >= l {
-                z = H!(m, m);
-                r = x - z;
-                s = y - z;
-                p = (r * s - wv) / H!(m + 1, m) + H!(m, m + 1);
-                q = H!(m + 1, m + 1) - z - r - s;
-                r = H!(m + 2, m + 1);
-                s = abs(p) + abs(q) + abs(r);
-                p /= s;
-                q /= s;
-                r /= s;
-                if m == l {
-                    break;
-                }
-                if abs(H!(m, m - 1)) * (abs(q) + abs(r)) < eps * (abs(p) * (abs(H!(m - 1, m - 1)) + abs(z) + abs(H!(m + 1, m + 1)))) {
-                    break;
-                }
-                m -= 1;
-            }
-            for i in m + 2..=nb {
-                H!(i, i - 2) = 0.0;
-                if i > m + 2 {
-                    H!(i, i - 3) = 0.0;
-                }
-            }
-            let mut k = m;
-            while k <= nb - 1 {
-                let notlast = k != nb - 1;
-                if k != m {
-                    p = H!(k, k - 1);
-                    q = H!(k + 1, k - 1);
-                    r = if notlast { H!(k + 2, k - 1) } else { 0.0 };
-                    x = abs(p) + abs(q) + abs(r);
-                    if x == 0.0 {
-                        k += 1;
-                        continue;
-                    }
-                    p /= x;
-                    q /= x;
-                    r /= x;
-                }
-                s = sqrt(p * p + q * q + r * r);
-                if p < 0.0 {
-                    s = -s;
-                }
-                if s != 0.0 {
-                    if k != m {
-                        H!(k, k - 1) = -s * x;
-                    } else if l != m {
-                        H!(k, k - 1) = -H!(k, k - 1);
-                    }
-                    p += s;
-                    x = p / s;
-                    y = q / s;
-                    z = r / s;
-                    q /= p;
-                    r /= p;
-                    for j in k..nn {
-                        p = H!(k, j) + q * H!(k + 1, j);
-                        if notlast {
-                            p += r * H!(k + 2, j);
-                            H!(k + 2, j) -= p * z;
-                        }
-                        H!(k, j) -= p * x;
-                        H!(k + 1, j) -= p * y;
-                    }
-                    let top = if nb < k + 3 { nb } else { k + 3 };
-                    for i in 0..=top {
-                        p = x * H!(i, k) + y * H!(i, k + 1);
-                        if notlast {
-                            p += z * H!(i, k + 2);
-                            H!(i, k + 2) -= p * r;
-                        }
-                        H!(i, k) -= p;
-                        H!(i, k + 1) -= p * q;
-                    }
-                    // V's columns k, k+1, k+2 are rows of w
-                    let c0 = w.add(k as usize * n);
-                    let c1 = c0.add(n);
-                    let (xv, yv, zv, rv, qv) = (f64x2_splat(x), f64x2_splat(y), f64x2_splat(z), f64x2_splat(r), f64x2_splat(q));
-                    let (lo, hi) = (low as usize, high as usize + 1);
-                    let mut i = lo;
-                    if notlast {
-                        let c2 = c1.add(n);
-                        while i + 2 <= hi {
-                            let mut pv = f64x2_add(f64x2_mul(xv, ld(c0.add(i))), f64x2_mul(yv, ld(c1.add(i))));
-                            pv = f64x2_add(pv, f64x2_mul(zv, ld(c2.add(i))));
-                            st(c2.add(i), f64x2_sub(ld(c2.add(i)), f64x2_mul(pv, rv)));
-                            st(c0.add(i), f64x2_sub(ld(c0.add(i)), pv));
-                            st(c1.add(i), f64x2_sub(ld(c1.add(i)), f64x2_mul(pv, qv)));
-                            i += 2;
-                        }
-                        while i < hi {
-                            p = x * *c0.add(i) + y * *c1.add(i);
-                            p += z * *c2.add(i);
-                            *c2.add(i) -= p * r;
-                            *c0.add(i) -= p;
-                            *c1.add(i) -= p * q;
-                            i += 1;
-                        }
-                    } else {
-                        while i + 2 <= hi {
-                            let pv = f64x2_add(f64x2_mul(xv, ld(c0.add(i))), f64x2_mul(yv, ld(c1.add(i))));
-                            st(c0.add(i), f64x2_sub(ld(c0.add(i)), pv));
-                            st(c1.add(i), f64x2_sub(ld(c1.add(i)), f64x2_mul(pv, qv)));
-                            i += 2;
-                        }
-                        while i < hi {
-                            p = x * *c0.add(i) + y * *c1.add(i);
-                            *c0.add(i) -= p;
-                            *c1.add(i) -= p * q;
-                            i += 1;
-                        }
-                    }
-                }
-                k += 1;
-            }
-        }
-    }
-    // back substitution for the eigenvectors of the Schur form
-    if norm != 0.0 {
-        big_n = nn - 1;
-        while big_n >= 0 {
-            let nb = big_n;
-            p = D!(nb);
-            q = E!(nb);
-            if q == 0.0 {
-                let mut l = nb;
-                H!(nb, nb) = 1.0;
-                let mut i = nb - 1;
-                while i >= 0 {
-                    wv = H!(i, i) - p;
-                    r = 0.0;
-                    for j in l..=nb {
-                        r += H!(i, j) * H!(j, nb);
-                    }
-                    if E!(i) < 0.0 {
-                        z = wv;
-                        s = r;
-                    } else {
-                        l = i;
-                        if E!(i) == 0.0 {
-                            H!(i, nb) = if wv != 0.0 { -r / wv } else { -r / (eps * norm) };
-                        } else {
-                            x = H!(i, i + 1);
-                            y = H!(i + 1, i);
-                            q = (D!(i) - p) * (D!(i) - p) + E!(i) * E!(i);
-                            t = (x * s - z * r) / q;
-                            H!(i, nb) = t;
-                            H!(i + 1, nb) = if abs(x) > abs(z) { (-r - wv * t) / x } else { (-s - y * t) / z };
-                        }
-                        t = abs(H!(i, nb));
-                        if eps * t * t > 1.0 {
-                            for j in i..=nb {
-                                H!(j, nb) /= t;
-                            }
-                        }
-                    }
-                    i -= 1;
-                }
-            } else if q < 0.0 {
-                let mut l = nb - 1;
-                if abs(H!(nb, nb - 1)) > abs(H!(nb - 1, nb)) {
-                    H!(nb - 1, nb - 1) = q / H!(nb, nb - 1);
-                    H!(nb - 1, nb) = -(H!(nb, nb) - p) / H!(nb, nb - 1);
-                } else {
-                    let (cr, ci) = cdiv(0.0, -H!(nb - 1, nb), H!(nb - 1, nb - 1) - p, q);
-                    H!(nb - 1, nb - 1) = cr;
-                    H!(nb - 1, nb) = ci;
-                }
-                H!(nb, nb - 1) = 0.0;
-                H!(nb, nb) = 1.0;
-                let mut i = nb - 2;
-                while i >= 0 {
-                    let mut ra = 0.0;
-                    let mut sa = 0.0;
-                    for j in l..=nb {
-                        ra += H!(i, j) * H!(j, nb - 1);
-                        sa += H!(i, j) * H!(j, nb);
-                    }
-                    wv = H!(i, i) - p;
-                    if E!(i) < 0.0 {
-                        z = wv;
-                        r = ra;
-                        s = sa;
-                    } else {
-                        l = i;
-                        if E!(i) == 0.0 {
-                            let (cr, ci) = cdiv(-ra, -sa, wv, q);
-                            H!(i, nb - 1) = cr;
-                            H!(i, nb) = ci;
-                        } else {
-                            x = H!(i, i + 1);
-                            y = H!(i + 1, i);
-                            let mut vr = (D!(i) - p) * (D!(i) - p) + E!(i) * E!(i) - q * q;
-                            let vi = (D!(i) - p) * 2.0 * q;
-                            if vr == 0.0 && vi == 0.0 {
-                                vr = eps * norm * (abs(wv) + abs(q) + abs(x) + abs(y) + abs(z));
-                            }
-                            let (cr, ci) = cdiv(x * r - z * ra + q * sa, x * s - z * sa - q * ra, vr, vi);
-                            H!(i, nb - 1) = cr;
-                            H!(i, nb) = ci;
-                            if abs(x) > abs(z) + abs(q) {
-                                H!(i + 1, nb - 1) = (-ra - wv * H!(i, nb - 1) + q * H!(i, nb)) / x;
-                                H!(i + 1, nb) = (-sa - wv * H!(i, nb) - q * H!(i, nb - 1)) / x;
-                            } else {
-                                let (cr, ci) = cdiv(-r - y * H!(i, nb - 1), -s - y * H!(i, nb), z, q);
-                                H!(i + 1, nb - 1) = cr;
-                                H!(i + 1, nb) = ci;
-                            }
-                        }
-                        t = jsmax(abs(H!(i, nb - 1)), abs(H!(i, nb)));
-                        if eps * t * t > 1.0 {
-                            for j in i..=nb {
-                                H!(j, nb - 1) /= t;
-                                H!(j, nb) /= t;
-                            }
-                        }
-                    }
-                    i -= 1;
-                }
-            }
-            big_n -= 1;
-        }
-        // back transformation: V[i][j] = sum over k <= j of V[i][k] H[k][j],
-        // for all i at once (each sum still in order of k)
-        let (lo, hi) = (low as usize, high as usize + 1);
-        for j in (lo..n).rev() {
-            for i in lo..hi {
-                *tmp.add(i) = 0.0;
-            }
-            let kmax = if j < hi - 1 { j } else { hi - 1 };
-            for k in lo..=kmax {
-                axpy(tmp.add(lo), w.add(k * n + lo), h!(k, j), hi - lo);
-            }
-            for i in lo..hi {
-                v!(i, j) = *tmp.add(i);
-            }
-        }
     }
     0
 }
@@ -963,7 +538,14 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         let ak = col(a, m, k);
         if k < nct {
             S!(k) = nrm2(ak.add(k), m - k);
+            let faint = S!(k) < FAINT;
             if S!(k) != 0.0 {
+                if faint {
+                    for i in k..m {
+                        *ak.add(i) *= UP;
+                    }
+                    S!(k) = nrm2(ak.add(k), m - k);
+                }
                 if A!(k, k) < 0.0 {
                     S!(k) = -S!(k);
                 }
@@ -972,6 +554,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
                     *ak.add(i) /= sk;
                 }
                 A!(k, k) += 1.0;
+                if faint {
+                    S!(k) /= UP;
+                }
             }
             S!(k) = -S!(k);
         }
@@ -994,7 +579,14 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         }
         if k < nrt {
             E!(k) = nrm2(e.add(k + 1), n - k - 1);
+            let faint = E!(k) < FAINT;
             if E!(k) != 0.0 {
+                if faint {
+                    for i in k + 1..n {
+                        E!(i) *= UP;
+                    }
+                    E!(k) = nrm2(e.add(k + 1), n - k - 1);
+                }
                 if E!(k + 1) < 0.0 {
                     E!(k) = -E!(k);
                 }
@@ -1003,6 +595,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
                     E!(i) /= ek;
                 }
                 E!(k + 1) += 1.0;
+                if faint {
+                    E!(k) /= UP;
+                }
             }
             E!(k) = -E!(k);
             if k + 1 < m && E!(k) != 0.0 {
@@ -1087,7 +682,7 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
     }
     let pp = p - 1;
     let eps = f64::EPSILON;
-    let tiny = f64::from_bits(((1023 - 966) as u64) << 52);
+    let tiny = TINY;
     let mut iter = 0usize;
     while p > 0 {
         let pi = p as isize;

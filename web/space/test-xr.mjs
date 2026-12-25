@@ -44,10 +44,10 @@ const cleanup = async () => {
   cleaned = true;
   chrome?.kill("SIGKILL"); server.kill("SIGKILL");
   await Promise.race([chromeGone, sleep(5000)]);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 };
 const finish = async (code) => { await cleanup().catch(() => {}); process.exit(code); };
-process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); if (!cleaned) try { rmSync(profile, { recursive: true, force: true }); } catch {} });
+process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); if (!cleaned) try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} });
 // (Chrome's start, shared: up to 60 s for its DevTools port, one retry, and a failure that says why: web/test-port.mjs)
 const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
   "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })));
@@ -55,11 +55,12 @@ chromeGone = new Promise((r) => chrome.once("exit", r));
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-let id = 0;
+let id = 0, held = false;
 const pending = new Map(), errors = [];
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === "Fetch.requestPaused") held = true;
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
 });
 const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
@@ -122,7 +123,16 @@ const near = await ev(headTo("logistic"));
 ok(near > 4 && near < 14, "you end up in front of it, as on the desktop", { distance: near });
 
 // ---- Run, from the panel (as its button does)
-await ev(`space3d.xr.press('run'), true`);
+// (the press arms the run's own limit before it returns; other 30 s timers on the page come later)
+const limits = await ev(`(() => {
+  const set = window.setTimeout;
+  let n = 0;
+  window.setTimeout = (f, ms, ...rest) => { if (ms === 30000) n++; return set(f, ms, ...rest); };
+  space3d.xr.press('run');
+  window.setTimeout = set;
+  return n;
+})()`);
+ok(limits === 1, "Run on the panel, which has no Stop, has the 30 s limit", limits);
 ok(await until(`space3d.xr.panel?.state === 'done'`, 90000), "Run on the panel runs the object's code", await ev(`space3d.xr.panel`));
 
 // ---- the thumbsticks: left forward moves; right sideways turns 30°
@@ -268,6 +278,31 @@ await ev(`space3d.xr.menuPress('exit'), true`);
 ok(await until(`!space3d.xr.presenting`), "and Exit VR leaves");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 
+// ---- a run started from the panel while the engine is loading, then out of VR: the drawer's Stop ends it at once,
+//      not at the 30 s limit. The engine's module is held back, so no kernel exists.
+await send("Network.enable");
+await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/sagebrush-notebook.js*" }] });
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=intro.space.json` });
+ok(await until(`/objects/.test(${status}) && !${VR}.hidden && space3d.frames > 5`, 30000), "a space loads with the engine held back");
+await ev(`space3d.load({ format: "sagebrush-space", textures: {}, nodes: [{ id: "early", kind: "code", title: "Early", text: "print(42)" }] }, "Early")`);
+await ev(`${VR}.click(), true`);
+ok(await until(`space3d.xr.presenting`), "in VR");
+await ev(`(space3d.xr.open(space3d.space.nodes[0]), true)`);
+ok(await until(`space3d.xr.panel?.buttons.includes("run")`, 5000), "the panel offers Run");
+await ev(`space3d.xr.press("run"), true`);
+for (let i = 0; !held && i < 100; i++) await sleep(100);
+await ev(`space3d.xr.menuPress('exit'), true`);
+ok(held && await until(`!space3d.xr.presenting`), "out of VR, with the run still waiting for the engine");
+await ev(`space3d.select("early")`);
+ok(await until(`document.querySelector(".run")?.disabled && !document.querySelector(".stop").hidden`, 5000), "the drawer offers Stop");
+await ev(`document.querySelector(".stop").click()`);
+ok(await until(`!document.querySelector(".run").disabled`, 10000), "Stop ends the wait before the 30 s limit");
+ok((await ev(`space3d.space.nodes[0].output`)) === "stopped", "and says stopped, not a time limit", await ev(`space3d.space.nodes[0].output`));
+await send("Fetch.disable");
+await ev(`document.querySelector(".run").click()`);
+ok(await until(`space3d.space.nodes[0].output === "42"`, 60000), "the next run works");
+
 // ---- starting a session: no floor reference space, no reference space at all, and a session ended while starting.
 //      Each wraps the next granted session's requestReferenceSpace; a failure leaves the page as it was, never presenting
 const startWith = (how, button = "vr") => ev(`(() => {
@@ -343,6 +378,63 @@ ok(await until(`space3d.xr.presenting`, 8000), "and the next Enter VR works");
 await ev(`space3d.xr.menuPress('exit'), true`);
 ok(await until(restored, 5000), "and leaves");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
+
+// ---- an agent in the space (the demo): its chat panel in the headset, a suggestion pointed at, the keyboard typing
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=agent-lab.space.json` });
+ok(await until(`!!space3d.agent && space3d.agent.messages.length > 0 && !${VR}.hidden`, 30000), "the agent lab loads, and the agent greets");
+await ev(`${VR}.click(), true`);
+ok(await until(`space3d.xr.presenting`, 10000) && (await ev(`space3d.xr.chat`)) === null, "in VR the chat is folded away at first");
+// (pointing at the agent and pulling the trigger: its chat, on the left wrist)
+await ev(`(() => { const W = space3d, rig = W.xr.rig, V = rig.position.constructor, Q = rig.quaternion.constructor;
+  const t = rig.worldToLocal(W.agentFigure.getWorldPosition(new V()).add(new V(0, 1.8, 0)));
+  const c = window.__xrDevice.controllers.right, from = new V(c.position.x, c.position.y, c.position.z);
+  const q = new Q().setFromUnitVectors(new V(0, 0, -1), t.sub(from).normalize()); c.quaternion.set(q.x, q.y, q.z, q.w); return true; })()`);
+await frames(3);
+await tap("right", "trigger");
+ok(await until(`!!space3d.xr.chat`, 5000), "pointing at the agent opens its chat", await ev(`space3d.xr.chat`));
+const sugg = await ev(`space3d.xr.chat.buttons`);
+ok(sugg.length >= 1 && /plot/i.test(sugg[0]), "it offers a suggestion to point at", sugg);
+await ev(`(() => {
+  const W = space3d, rig = W.xr.rig, V = rig.position.constructor, Q = rig.quaternion.constructor;
+  const t = rig.worldToLocal(W.xr.chat.targets[0]);
+  const c = window.__xrDevice.controllers.right, from = new V(c.position.x, c.position.y, c.position.z);
+  const q = new Q().setFromUnitVectors(new V(0, 0, -1), t.sub(from).normalize());
+  c.quaternion.set(q.x, q.y, q.z, q.w);
+})()`);
+await frames(2);
+await tap("right", "trigger");
+ok(await until(`space3d.xr.chat === null`, 3000), "sent: the chat folds away while the agent works");
+ok(await until(`space3d.agent.messages.some((m) => /conductor is 389 and its rank is 2/.test(m.text)) && space3d.agent.state === "ready"`, 90000), "pointing at it: the agent plots 389a, computed by the engine", await ev(`space3d.agent.messages.slice(-1)[0]`));
+ok(await ev(`!!space3d.space.nodes.find((n) => n.figure)?.svg`), "the plot is an object in the space, with its figure");
+// (typing on the keyboard, as a Bluetooth one does in a headset; the chat opened from the wrist menu)
+// Read the text actually painted on the wrist, excluding the bubble and the menu.
+const wrist = await ev(`(() => {
+  const rows = new WeakMap(), ctx = CanvasRenderingContext2D.prototype, draw = ctx.fillText;
+  ctx.fillText = function(text, ...args) {
+    if (!rows.has(this.canvas)) rows.set(this.canvas, []);
+    rows.get(this.canvas).push(text);
+    return draw.call(this, text, ...args);
+  };
+  try { space3d.xr.menuPress("agent"); } finally { ctx.fillText = draw; }
+  const lines = [];
+  space3d.xr.rig.traverseVisible(o => {
+    const painted = rows.get(o.material?.map?.image);
+    if (painted?.includes("✕")) lines.push(...painted);
+  });
+  return lines.map(s => s.trim()).join(" ");
+})()`);
+ok(await until(`!!space3d.xr.chat`, 3000), "the wrist menu's Agent opens it");
+ok(wrist.includes("You: Please draw a plot") && wrist.includes("Agent: Here is 389a") &&
+  wrist.includes("conductor is 389 and its rank is 2"), "wrist shows the question and the computed reply", wrist);
+for (const ch of "show its complex points in 3d") await send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
+ok((await ev(`space3d.xr.chat.typed`)) === "show its complex points in 3d", "the keyboard types into the chat", await ev(`space3d.xr.chat.typed`));
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+ok(await until(`space3d.agent.messages.some((m) => /two square roots/.test(m.text)) && space3d.agent.state === "ready"`, 120000), "Enter sends it: the complex points in 3D", await ev(`space3d.agent.messages.slice(-1)[0]`));
+ok(await ev(`!!space3d.space.nodes.find((n) => n.kind === 'plot3d')?.scene`), "a 3D object with its scene");
+await ev(`space3d.xr.menuPress('exit'), true`);
+ok(await until(`!space3d.xr.presenting`), "leave the lab");
+ok(errors.length === 0, "no page errors in the lab", errors.slice(0, 3));
+await ev(`document.querySelector('[data-c="edit"]').click(); document.querySelector('[data-c="undo"]').click(); document.querySelector('[data-c="undo"]').click()`);
 
 // ---- without a headset: neither button is offered, and the headset's code isn't loaded
 await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: added.result.identifier });

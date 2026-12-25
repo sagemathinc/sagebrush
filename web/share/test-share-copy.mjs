@@ -9,11 +9,13 @@
 //   5. "Back to the book's version" shows the original, whose edits aren't kept; "Open your copy" goes back;
 //   6. "Open my copy" opens the copy in the notebook page, and it runs there in its own folder (#634), reading the
 //      data copied beside it.
-//   7. a deleted copy is forgotten: the next visit opens the book's version (grader's B11).
+//   7. a deleted copy is forgotten: the next visit opens the book's version (the test review's B11).
 //   8. "Copy to my workspace" (no edit needed) makes the copy and opens it in the notebook page; the next visit's button
 //      reads "Open my copy" and opens that same copy, never a second one; a copy deleted while the page shows it is made
 //      again by the button; the button pressed while an edit's copy is still being made opens that one copy.
-//   Also in 1: a ?f= of a data file opens the first notebook, and says so (grader's B8).
+//   9. a chapter in a language the interpreter doesn't run (GNU Octave): Run and Run all are refused, said, and the
+//      reader's copy keeps every saved output.
+//   Also in 1: a ?f= of a data file opens the first notebook, and says so (the test review's B8).
 //   bun web/build.ts && node web/share/test-share-copy.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -48,7 +50,7 @@ let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const J = JSON.stringify;
 const nbJson = (code) => J({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, outputs: [], source: code }] });
-const FILES = { "ch1.ipynb": nbJson("print(open('data/points.csv').read().strip().replace('\\n', ';'))"), "ch2.ipynb": nbJson("print('chapter two')"), "data/points.csv": "x,y\n1,2\n3,4\n" };
+const FILES = { "ch1.ipynb": nbJson("print(open('data/points.csv').read().strip().replace('\\n', ';'))"), "ch2.ipynb": nbJson("print('chapter two')"), "oct.ipynb": J({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "octave", display_name: "Octave", language: "octave" }, sagebrush: { mode: "octave" } }, cells: ["a = 1", "b = a + 1"].map((source, i) => ({ cell_type: "code", id: "o" + i, metadata: {}, execution_count: i + 1, outputs: [{ output_type: "stream", name: "stdout", text: `SAVED-${i}\n` }], source })) }), "data/points.csv": "x,y\n1,2\n3,4\n" };
 // (the reader's own files, from the page: the copy's chunk, as the page loads it)
 const mine = (p) => `import(new URL("/sagebrush-share-copy.js", location.href).href).then((m) => m.openWorkspace()).then((w) => w.read(${J(p)})).then((r) => ({ cells: r.content.cells?.map((c) => c.code ?? c.source), bytes: r.content instanceof Uint8Array || r.content instanceof ArrayBuffer ? new TextDecoder().decode(r.content) : typeof r.content === "string" ? r.content : null }), () => null)`;
 const edit = (text) => ev(`(() => { const ta = document.querySelector('#nb .cell textarea'); ta.value = ${J(text)}; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
@@ -182,6 +184,11 @@ try {
   await until("!!document.querySelector('#nb .cell') && document.querySelector('#mine').textContent === 'Open my copy'", 30000);
   ok(/This is your copy/.test(await line()), "the next visit: \"Open my copy\", and the page shows the copy");
   ok((await pressMine()) === ref, "\"Open my copy\" opens that same copy");
+  // (edited there first, so its record carries the notebook page's autosave: the copy made again below is made from it)
+  await until("document.querySelector('#status')?.textContent.startsWith('ready') && !!document.querySelector('.cell textarea')", 90000);
+  await ev(`(() => { const ta = document.querySelector('.cell textarea'); ta.value = "print('chapter two, mine')"; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await until(`(${mine("/Book/ch2.ipynb")}).then((r) => r.cells.some((c) => /mine/.test(c)))`, 30000);
+  ok(true, "(the copy is edited in the notebook page, and saved)");
   ok((await ev(mine("/Book/ch2 (2).ipynb"))) === null, "…and no second copy was made");
 
   // (the copy deleted while the page shows it: the button makes it again, a new one, and opens that)
@@ -213,7 +220,7 @@ try {
   const raced = await ev(mine("/Book/ch1.ipynb"));
   ok(raced && raced.cells.some((c) => /raced/.test(c)) && (await ev(mine("/Book/ch1 (2).ipynb"))) === null, "…one copy, holding the edit, opened in the notebook page; no second copy");
 
-  // (files switched in one page: from a notebook with a copy to one without, the button follows: grader's K5)
+  // (files switched in one page: from a notebook with a copy to one without, the button follows: the test review's K5)
   await send("Page.navigate", { url: link + "?f=ch1.ipynb" });
   await until("!!document.querySelector('#nb .cell') && document.querySelector('#mine').textContent === 'Open my copy'", 30000);
   ok((await ev(`import(new URL("/sagebrush-share-copy.js", location.href).href).then((m) => m.openWorkspace()).then((w) => w.remove("/Book/ch2.ipynb")).then(() => true)`)) === true, "(ch1, with its copy: \"Open my copy\"; ch2's copy deleted)");
@@ -223,6 +230,22 @@ try {
   const ref3 = await pressMine();
   const fresh = await ev(mine("/Book/ch2.ipynb"));
   ok(!!ref3 && fresh && fresh.cells.some((c) => /chapter two/.test(c)), "…and makes ch2's own copy, opened: " + ref3);
+
+  // ---- 9. a language the interpreter doesn't run: no Run replaces a saved output, in the page or in the reader's copy
+  await send("Page.navigate", { url: link + "?f=oct.ipynb" });
+  await until("!!document.querySelector('#nb .cell') && document.querySelector('#nbname').textContent === 'oct.ipynb'", 30000);
+  await edit("a = 2");
+  await until("/This is your copy/.test(document.querySelector('#copyline').textContent) && !document.querySelector('#copyline').hidden", 20000);
+  await ev("document.querySelector('#nb .cell [data-a=run]').click()");
+  await sleep(1000);
+  await ev("document.querySelector('#runall').click()");
+  await sleep(1000);
+  await edit("a = 3");
+  await until(`(${mine("/Book/oct.ipynb")}).then((r) => !!r && r.cells.includes("a = 3"))`, 10000);
+  const shown = await ev("[...document.querySelectorAll('#nb .cell .out')].map((o) => o.textContent).join('')");
+  const saved = await ev(`import(new URL("/sagebrush-share-copy.js", location.href).href).then((m) => m.openWorkspace()).then((w) => w.read("/Book/oct.ipynb")).then((r) => JSON.stringify(r.content.cells.map((c) => c.outputs)))`);
+  const why = await ev("document.querySelector('#status').textContent");
+  ok(shown === "SAVED-0\nSAVED-1\n" && /SAVED-0/.test(saved) && /SAVED-1/.test(saved) && !/GNU Octave/.test(saved) && /GNU Octave/.test(why), "a GNU Octave chapter: Run and Run all refused, said, and the reader's copy keeps its saved outputs: " + J({ shown, saved, why }));
 } catch (e) {
   failures++;
   console.log("FAIL", e.message);

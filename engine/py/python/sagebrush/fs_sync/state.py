@@ -449,6 +449,13 @@ class Base:
         if self.pending >= BATCH:
             self.flush()
 
+    def rename(self, old, path):
+        """The row of `old` moved to `path` (one name in two spellings), in the pending batch. A row `path` has already
+        is newer and stays; `old` has none afterwards."""
+        self._begin()
+        self._exec("UPDATE OR IGNORE base SET path = ? WHERE path = ?", (path, old))
+        self.record(old, None)
+
     def settle_keys(self):
         """A base from before the racy-clean rule: every key dropped and the base marked as under the rule, in the
         pending batch (committed with the run's last commit, so the run's commit bound is unchanged; a run that dies

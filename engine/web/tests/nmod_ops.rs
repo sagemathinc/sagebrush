@@ -334,7 +334,7 @@ fn caps_and_refusals() {
     // coefficient counts: cap and cap + 1; a zero polynomial is the caller's
     let ones = |n: usize| vec!["1"; n].join(",");
     let req = |f: &str, la: usize, lb: usize| format!(r#"{{"fn":"{}","p":"7","a":"{}","b":"{}"}}"#, f, ones(la), ones(lb));
-    for (f, cap) in [("nmod_poly_mul", MUL_MAX_LEN), ("nmod_poly_divrem", DIV_MAX_LEN), ("nmod_poly_gcd", GCD_MAX_LEN)] {
+    for (f, cap) in [("nmod_poly_mul", MUL_MAX_LEN), ("nmod_poly_divrem", DIV_MAX_LEN), ("nmod_poly_gcd", GCD_MAX_LEN), ("nmod_poly_resultant", GCD_MAX_LEN)] {
         assert!(err(&req(f, cap + 1, 1)).contains("coefficients, more than"), "{f}");
         assert!(err(&req(f, 1, cap + 1)).contains("coefficients, more than"), "{f}");
         assert!(err(&format!(r#"{{"fn":"{}","p":"7","a":"","b":"1"}}"#, f)).contains("zero polynomial"), "{f}");
@@ -373,4 +373,16 @@ fn last_fn_decides() {
     // malformed: serde's error
     let e = err(&format!(r#"{{"fn":"nmod_echelon","x":"{}""#, "0".repeat(ECH_MAX_REQUEST)));
     assert!(!e.contains("the request has"), "{}", e);
+}
+
+#[test]
+fn resultant() {
+    let op = "nmod_poly_resultant";
+    let (a, b) = (&[1, 3, 0, 0, 0, 2], &[96, 0, 0, 3]);
+    assert_eq!(ok(&preq(op, a, b, 101)), "10");
+    assert_eq!(ok(&preq(op, b, a, 101)), "91");
+    for p in [100, 9223372036854775837] {
+        let _ = err(&preq(op, a, b, p));
+    }
+    let _ = err(&preq(op, &[101], b, 101));
 }

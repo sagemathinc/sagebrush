@@ -7,7 +7,6 @@
 # rest folded from it); var/std computing in their dtype; and the signed zero a tie of maximum/minimum/fmax/fmin
 # leaves in short contiguous runs (longer runs depend on NumPy's SIMD dispatch, not printed here).
 import numpy as np
-import sys
 import warnings
 
 A = np.array
@@ -452,14 +451,10 @@ Zx = np.broadcast_to(Zx[..., :1], Zx.shape)
 for u in [np.nanmin, np.nanmax, np.fmin.reduce, np.fmax.reduce]:
     r = u(Zx, axis=(), initial=-0.0, where=np.ones(Zx.shape, dtype=bool))
     print("%s broadcast operand (513, 1, 29) where C-order ones ->" % u.__name__, np.flatnonzero(np.signbit(r)).tolist())
-# (KNOWN: np.ones_like(x, dtype=bool) is laid out in x's memory order by NumPy, in C order by Sagebrush, and the iterator
-# follows the mask's layout here, so the -0.0 positions differ; each side's own asserted)
+# A noncontiguous prototype gives ones_like a mask in the same axis order.
+# Compare the resulting signed-zero positions directly with NumPy.
 r = np.nanmin(Zx, axis=(), initial=-0.0, where=np.ones_like(np.zeros((1, 29, 1027))[..., :1026:2].transpose(2, 0, 1), dtype=bool))
-got = np.flatnonzero(np.signbit(r)).tolist()
-want = [8176, 8177, 14874, 14875] if sys.implementation.name != "cpython" else [14804, 14833, 14847, 14876]
-print("nanmin broadcast operand where ones_like (KNOWN): each side's recorded -0.0 positions:", got == want)
-if got != want:
-    sys.exit("the ones_like-mask KNOWN row of test_b74_reduce.py changed (%s): it needs re-review" % got)
+print("nanmin broadcast operand where ones_like:", np.flatnonzero(np.signbit(r)).tolist())
 
 # Wide integer initial= and dtype= (Codex review of c3d6c88f): initial packed as the scalar itself and a scalar result of
 # dtype kept, so values past 2**53 are exact; and a comparison's where= mask converted before its missing-loop refusal
@@ -703,3 +698,123 @@ with np.errstate(over="raise"):
     print("saturating initial", repr(np.sum(np.array([0], dtype=np.int64), initial=_SaturatingInitial())))
 with np.errstate(over="raise"):
     print("wrapping initial", repr(np.sum(np.array([2**62], dtype=np.int64), initial=2**62)))
+# an array-protocol where= mask is its array, element by element, not one truthy object (#3941)
+class _ArrayMask:
+    def __init__(self, v):
+        self.v = v
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array(self.v) if dtype is None else np.array(self.v, dtype=dtype)
+
+
+show("sum where __array__", lambda: np.sum([2, 9], where=_ArrayMask([True, False])))
+show("prod where __array__", lambda: np.prod([2, 9], where=_ArrayMask([True, False])))
+show("mean where __array__", lambda: np.mean([2.0, 9.0], where=_ArrayMask([True, False])))
+show("add.reduce where __array__", lambda: np.add.reduce([2, 9], where=_ArrayMask([True, False])))
+show("any where __array__", lambda: np.any([1, 1], where=_ArrayMask([False, False])))
+show("sum 2d axis where __array__", lambda: np.sum([[1, 2], [3, 4]], axis=0, where=_ArrayMask([[True, False], [True, True]])))
+show("sum where __array__ float", lambda: np.sum([2, 9], where=_ArrayMask([1.0, 0.0])))
+show("sum where __array__ wrong shape", lambda: np.sum([2, 9], where=_ArrayMask([True, False, True])))
+
+
+class _FloatMask:  # (an __array__ that ignores the bool it is asked for: its float array refused by the safe rule)
+    def __array__(self, *a, **k):
+        print("  __array__ args", a, k)
+        return np.array([1.0, 0.0])
+
+
+show("sum where __array__ ignoring dtype", lambda: np.sum([2, 9], where=_FloatMask()))
+
+
+# which where= masks take the array protocol, and when it is called (Codex review of #6934): a Python scalar subclass,
+# a class (its metaclass's method too) and an object with __array_interface__ keep their truth value; __array__ = None
+# is called and refused; the mask is converted before the operand by sum and prod, after a non-array one by nanmax;
+# var and std into out call it as often as NumPy's _var, an error of the first, dtype-less call first
+def _arr_ft(self, dtype=None, copy=None):
+    return np.array([False, True], dtype=dtype)
+
+
+for _b, _v in ((int, 1), (float, 1.0), (complex, 1j), (str, "x"), (bytes, b"x")):
+    _M = type("_M", (_b,), {"__array__": _arr_ft})
+    show("sum where %s subclass with __array__" % _b.__name__, lambda: np.sum([2, 9], where=_M(_v)))
+
+
+class _ClassMask:
+    __array__ = _arr_ft
+
+
+class _MetaArray(type):
+    __array__ = _arr_ft
+
+
+class _MetaMask(metaclass=_MetaArray):
+    pass
+
+
+show("sum where a class with __array__", lambda: np.sum([2, 9], where=_ClassMask))
+show("sum where a class whose metaclass has __array__", lambda: np.sum([2, 9], where=_MetaMask))
+_keep = np.array([True, True])
+
+
+class _InterfaceMask:  # (NumPy reads the interface ahead of __array__; Sagebrush's ndarray has none, the mask's truth)
+    __array_interface__ = getattr(_keep, "__array_interface__", {"shape": (2,), "typestr": "|b1", "version": 3})
+    __array__ = _arr_ft
+
+
+show("sum where __array_interface__ and __array__", lambda: np.sum([2, 9], where=_InterfaceMask()))
+
+
+class _BufferMask:  # (NumPy reads a bool buffer ahead of __array__; Sagebrush reads no buffer, the mask's truth: 11 both)
+    def __buffer__(self, flags):
+        return memoryview(b"\x01\x01").cast("?")
+
+    __array__ = _arr_ft
+
+
+show("sum where __buffer__ and __array__", lambda: np.sum([2, 9], where=_BufferMask()))
+
+
+class _NoneMask:
+    __array__ = None
+
+
+show("sum where __array__ None", lambda: np.sum([2, 9], where=_NoneMask()))
+
+
+class _NeedsDtype:
+    def __array__(self, dtype=None, copy=None):
+        if dtype is None:
+            raise ValueError("an explicit dtype is required")
+        return np.array([1, 0])
+
+
+show("var out where __array__ needing a dtype", lambda: np.var([2., 9.], out=np.array(0.), where=_NeedsDtype()))
+_log = []
+
+
+class _LogMask:
+    def __array__(self, dtype=None, copy=None):
+        _log.append("mask %s" % dtype)
+        return np.array([True, False], dtype=dtype)
+
+
+class _LogOperand:
+    def __array__(self, dtype=None, copy=None):
+        _log.append("operand %s" % dtype)
+        return np.array([2., 9.])
+
+
+for _lab, _f in (("var out", lambda: np.var([2., 9.], out=np.array(0.), where=_LogMask())),
+                 ("std out", lambda: np.std([2., 9.], out=np.array(0.), where=_LogMask())),
+                 ("var", lambda: np.var([2., 9.], where=_LogMask())),
+                 ("sum", lambda: np.sum(_LogOperand(), where=_LogMask())),
+                 ("prod", lambda: np.prod(_LogOperand(), where=_LogMask())),
+                 ("sum out", lambda: np.sum(_LogOperand(), out=np.array(0.), where=_LogMask())),
+                 ("mean", lambda: np.mean(_LogOperand(), where=_LogMask())),
+                 ("max", lambda: np.max(_LogOperand(), initial=0, where=_LogMask())),
+                 ("add.reduce", lambda: np.add.reduce(_LogOperand(), where=_LogMask())),
+                 ("nanmax array", lambda: np.nanmax(np.array([2., 9.]), initial=0, where=_LogMask())),
+                 ("add.reduce ragged", lambda: np.add.reduce([[2], [9, 8]], where=_LogMask()))):
+    del _log[:]
+    show("__array__ calls: " + _lab, _f)
+    print("  ", _log)

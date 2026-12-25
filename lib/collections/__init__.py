@@ -51,7 +51,7 @@ _deque_iterators_sealed = False
 class _deque_iterator:
     # (as CPython's dequeiter: the deque's mutation count when it was made,
     # a change of it a RuntimeError; reading by position, so reverse() and
-    # item assignment, which change no count, are seen: astra3 A28)
+    # item assignment, which change no count, are seen: the correctness review A28)
     __slots__ = ("_d", "_i", "_n", "_state", "_step")
 
     def __new__(cls, *args, **kwargs):
@@ -126,6 +126,13 @@ _deque_iterators_sealed = True
 def _same(item, x):
     # (CPython's PyObject_RichCompareBool: identity first)
     return item is x or bool(item == x)
+
+
+def _is_array(n):
+    # (a NumPy array, or what is made like one: a number of NumPy's has no items to set)
+    t = type(n)
+    return hasattr(t, "__array__") and hasattr(t, "__setitem__") and hasattr(t, "__rmul__") \
+        and not hasattr(t, "_pyjs_numpy_scalar")
 
 
 class deque:
@@ -219,7 +226,7 @@ class deque:
 
     # (count, in, index and remove walk the deque as it is, compare with
     # identity first, and stop on a mutation by a comparison, as CPython's:
-    # a RuntimeError, but an IndexError for remove, astra3 A31)
+    # a RuntimeError, but an IndexError for remove, the correctness review A31)
     def __contains__(self, x):
         n, state = _dlen(self), self._state
         for i in range(n):
@@ -230,8 +237,11 @@ class deque:
         return False
 
     def _index(self, i):
-        if not isinstance(i, int):
+        if not hasattr(type(i), "__index__"):
             raise TypeError("sequence index must be integer, not '%s'" % type(i).__name__)
+        given, i = i, _index(i)
+        if not -2**63 <= i < 2**63:
+            raise IndexError("cannot fit '%s' into an index-sized integer" % type(given).__name__)
         n = _dlen(self)
         if i < 0:
             i += n
@@ -392,6 +402,8 @@ class deque:
             self._state += 1
 
     def __add__(self, other):
+        if _is_array(other) or hasattr(type(other), "_pyjs_numpy_scalar"):
+            return NotImplemented  # (as in __mul__: CPython asks an array's + first, a NumPy number's too)
         if not isinstance(other, deque):
             raise TypeError('can only concatenate deque (not "%s") to deque' % type(other).__name__)
         d = deque.copy(self)
@@ -403,6 +415,8 @@ class deque:
         return self
 
     def __mul__(self, n):
+        if _is_array(n):
+            return NotImplemented  # (a NumPy array's * comes first, as in CPython, where a deque's is only a repeat)
         d = deque((), self._maxlen)
         d.extend(self._items() * n)
         return d
@@ -410,6 +424,8 @@ class deque:
     __rmul__ = __mul__
 
     def __imul__(self, n):
+        if _is_array(n):
+            return NotImplemented
         items = self._items() * n
         # (an empty deque, or a repeat by 1, is not changed, as CPython's)
         if len(items) == _dlen(self):
@@ -575,7 +591,9 @@ class OrderedDict(dict):
         return dict.__eq__(self, other)
 
     def __ne__(self, other):
-        return not self == other
+        # (NotImplemented passed on, as CPython's: a NumPy array answers for each of its values)
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     __hash__ = None
 
@@ -608,38 +626,81 @@ class OrderedDict(dict):
 
 
 class defaultdict(dict):
-    # (on the class too, as CPython's member is: hasattr(type(d), "default_factory") tells a defaultdict, as
-    # dataclasses.asdict asks; each instance's own shadows it)
-    default_factory = None
+    # a slot, as CPython's member is: the class has its member_descriptor (hasattr(type(d), "default_factory") tells
+    # a defaultdict, as dataclasses.asdict asks) and an instance no __dict__. It reads None while unset (made by
+    # dict.__new__, a subclass __init__ that skips this one, or deleted), and the methods below read and write the
+    # slot itself (_factory), never through the instance, as CPython's C field: a subclass's own default_factory
+    # attribute, property or __setattr__ doesn't change them
+    __slots__ = ("default_factory",)
 
-    def __init__(self, default_factory=None, *args, **kwargs):
+    def __init__(self, default_factory=None, /, *args, **kwargs):
         if default_factory is not None and not callable(default_factory):
             raise TypeError("first argument must be callable or None")
         dict.__init__(self, *args, **kwargs)
-        self.default_factory = default_factory
+        _factory.__set__(self, default_factory)
 
     def __missing__(self, key):
-        if self.default_factory is None:
+        f = _factory.__get__(self)
+        if f is None:
             raise KeyError(key)
-        self[key] = value = self.default_factory()
+        self[key] = value = f()
         return value
 
     def __repr__(self):
-        f = self.default_factory
+        f = _factory.__get__(self)
         fr = "None" if f is None else getattr(f, "__qualname__", None) and repr(f) or repr(f)
-        return "%s(%s, %s)" % (self.__class__.__name__, fr, dict.__repr__(self))
+        return "%s(%s, %s)" % (type(self).__name__, fr, dict.__repr__(self))
 
     def copy(self):
-        return self.__class__(self.default_factory, self)
+        return type(self)(_factory.__get__(self), self)
 
     __copy__ = copy
 
+    # (either way round, a dict of the defaultdict's own type and factory, the left one's if both are, #10533)
+    def __ror__(self, other):
+        return _union(other, self)
+
+    def __reduce__(self, /):
+        # CPython's: the factory as the argument, the items after, no state (a subclass's attributes aren't kept)
+        f = _factory.__get__(self)
+        return type(self), (() if f is None else (f,)), None, None, iter(self.items())
+
+    def __setstate__(self, state):
+        # (not CPython's, which has none: a pickle made before default_factory was a slot has it in the state, as
+        # the instance's __dict__, and no factory argument, so it goes into the slot while that is unset; any other
+        # state as pickle's default sets it, into the instance's __dict__ and slots)
+        slots = None
+        if isinstance(state, tuple) and len(state) == 2:
+            state, slots = state
+        if state:
+            state = dict(state)
+            if "default_factory" in state and _factory.__get__(self) is None:
+                _factory.__set__(self, state.pop("default_factory"))
+            if state:
+                self.__dict__.update(state)
+        if slots:
+            for k, v in slots.items():
+                setattr(self, k, v)
+
     def __or__(self, other):
-        if not isinstance(other, dict):
-            return NotImplemented
-        new = self.copy()
-        new.update(other)
-        return new
+        return _union(self, other)
+
+
+# (CPython's defdict_or: by the operands' types, never a __class__ of theirs, and dict's own update)
+def _union(left, right):
+    d, other = (left, right) if issubclass(type(left), defaultdict) else (right, left)
+    if not issubclass(type(other), dict):
+        return NotImplemented
+    new = type(d)(_factory.__get__(d), left)
+    dict.update(new, right)
+    return new
+
+
+_factory = defaultdict.__dict__["default_factory"]
+# (only Sagebrush's sys has the hook; CPython, which imports this module when lib/ is on its path, as the
+# kedlaya and capacity tests' python3 runs do, keeps the plain member: __init__ always sets the slot)
+if hasattr(_sys, "_sagebrush_member_none"):
+    _factory = _sys._sagebrush_member_none(_factory)
 
 
 # Counter: CPython 3.14's (Lib/collections/__init__.py, with its pure-Python

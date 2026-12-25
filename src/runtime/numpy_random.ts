@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, admitWork, empty, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, moved, rawWords, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -267,6 +267,33 @@ function randomInterval(g: Gen, max: number): number {
   return Number(v);
 }
 
+// One buffer per fill, including across broadcast elements and rejected candidates.
+// Only next32's spare half of a PCG64 output survives the call.
+function narrowBounded(g: Gen, bits: number, lemire: boolean) {
+  const full = (1 << bits) - 1;
+  let word = 0, left = 0;
+  return (rng: number): number => {
+    if (rng === 0) return 0;
+    const excl = rng + 1, mask = lemire ? full : mask32(rng);
+    for (;;) {
+      if (!left) {
+        word = g.next32();
+        left = 32;
+      }
+      const v = word & mask;
+      word >>>= bits;
+      left -= bits;
+      if (!lemire) {
+        if (v <= rng) return v;
+      } else {
+        // Even a full-width product fits in 32 bits.
+        const m = v * excl;
+        if ((m & full) >= (full - rng) % excl) return m >>> bits;
+      }
+    }
+  };
+}
+
 // Legacy bounded integers: masked rejection, inclusive range [0, rng]
 function maskedBounded(g: Gen, rng: number): number {
   if (rng === 0) return 0;
@@ -277,10 +304,14 @@ function maskedBounded(g: Gen, rng: number): number {
     while ((v = (g.next32() & m) >>> 0) > rng);
     return v;
   }
-  const mb = mask64(BigInt(rng));
+  return Number(masked64(g, BigInt(rng)));
+}
+
+function masked64(g: Gen, rng: bigint): bigint {
+  const mb = mask64(rng);
   let v: bigint;
-  while ((v = g.next64() & mb) > BigInt(rng));
-  return Number(v);
+  while ((v = g.next64() & mb) > rng);
+  return v;
 }
 
 // Generator's bounded integers: Lemire's method, inclusive range [0, rng]
@@ -300,17 +331,21 @@ function lemireBounded(g: Gen, rng: number): number {
     }
     return Number(m >> 32n);
   }
-  const excl = BigInt(rng) + 1n;
+  return Number(lemire64(g, BigInt(rng)));
+}
+
+function lemire64(g: Gen, rng: bigint): bigint {
+  const excl = rng + 1n;
   let m = g.next64() * excl;
   let leftover = m & M64;
   if (leftover < excl) {
-    const threshold = (M64 - BigInt(rng)) % excl;
+    const threshold = (M64 - rng) % excl;
     while (leftover < threshold) {
       m = g.next64() * excl;
       leftover = m & M64;
     }
   }
-  return Number(m >> 64n);
+  return m >> 64n;
 }
 
 const LOGGAM_A = [8.333333333333333e-2, -2.777777777777778e-3, 7.936507936507937e-4, -5.952380952380952e-4, 8.417508417508418e-4, -1.917526917526918e-3, 6.41025641025641e-3, -2.955065359477124e-2, 1.796443723688307e-1, -1.3924322169059];
@@ -680,12 +715,120 @@ newBuiltinModule("_nprandom", (m) => {
     if (shape(size) === null) return binomial(g, N, pp, leg);
     return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
   });
-  // integers in [low, high] (inclusive) by the legacy masked method or Lemire's
-  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: any) => {
-    const lo = Number(low), rng = Number(high) - lo;
-    if (rng < 0) raise(T.ValueError, "low >= high");
-    const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
-    return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
+  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, only = false) => {
+    if (size === null && name === "int64" && typeof low === "number" && typeof high === "number") {
+      // (one draw in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
+    }
+    if (name === "int64" && !only && Array.isArray(size) && Number.isSafeInteger(low) && Number.isSafeInteger(high)) {
+      // (an int64 array of draws in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return fill(size, "int64", () => low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng)), g, lemire ? 4 : 3, low, rng);
+    }
+    const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
+    const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
+    const adjust = endpoint ? 0n : 1n;
+    const draw = bits < 32 ? narrowBounded(g, bits, lemire)
+      : (rng: number) => lemire ? lemireBounded(g, rng) : maskedBounded(g, rng);
+    // A 64-bit dtype still draws 32-bit words when the interval fits. Keep wide offsets
+    // and ranges exact until the final store, even when the high bound is exclusive.
+    const exact = (lo: bigint, rng: bigint) => lo + (rng <= 0xffffffffn ? BigInt(draw(Number(rng)))
+      : lemire ? lemire64(g, rng) : masked64(g, rng));
+    const upper = lower + span - 1n + adjust;
+    let allZero = true, invalid = false;
+    const check = (lo: number | bigint, hi: number | bigint) => {
+      if (lo < lower) raise(T.ValueError, `low is out of bounds for ${name}`);
+      if (hi > upper) raise(T.ValueError, `high is out of bounds for ${name}`);
+      if (lo) allZero = false;
+      if (endpoint ? lo > hi : lo >= hi) invalid = true;
+    };
+    const checkOrder = () => {
+      if (invalid) raise(T.ValueError, allZero ? (endpoint ? "high < 0" : "high <= 0") : (endpoint ? "low > high" : "low >= high"));
+    };
+    if (!(low instanceof NDArray || high instanceof NDArray)) {
+      const lo = BigInt(low), hi = BigInt(high), rng = hi - adjust - lo;
+      check(lo, hi);
+      checkOrder();
+      if (size === null) return O.normBig(exact(lo, rng));
+      if (Number.isSafeInteger(Number(lo)) && Number.isSafeInteger(Number(hi)) && rng <= 0xffffffffn) {
+        const start = Number(lo), r = Number(rng);
+        // (32 bits: the int64 fill's numbers, made by its kernel)
+        if (bits === 32) return cast(fill(size, "int64", () => start + draw(r), g, lemire ? 4 : 3, start, r), dt);
+        return fill(size, name, () => start + draw(r), g, bits < 32 ? -1 : lemire ? 4 : 3, start, r);
+      }
+      return fill(size, name, () => admitWide(exact(lo, rng), dt));
+    }
+
+    // Validate the entire broadcast before consuming any of the stream. NumPy checks
+    // array bounds before truncation for the smaller dtypes, after it for 64 bits.
+    const out = empty(shape(size)!, dt);
+    const strides = (a: any) => a instanceof NDArray ? a.strides : out.shape.map(() => 0);
+    const at = (a: any, i: number) => {
+      if (!(a instanceof NDArray)) return a;
+      const v = a.data[i];
+      if (!Number.isFinite(v)) raise(T.ValueError, "cannot convert non-finite bound to integer");
+      return bits === 64 ? Math.trunc(v) : v;
+    };
+    const each = (f: (lo: number | bigint, hi: number | bigint, k: number) => void) =>
+      loop2(out.shape, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
+        if ((k & 1023) === 0) O.pollInterrupt();
+        f(at(low, i), at(high, j), k);
+      });
+    each(check);
+    checkOrder();
+    // (only: the bounds of a shape broader than the draws', checked and nothing drawn)
+    if (only) return null;
+    each((lo, hi, k) => {
+      if (bits === 64) out.data[k] = admitWide(exact(BigInt(lo), BigInt(hi) - adjust - BigInt(lo)), dt);
+      else {
+        const start = Math.trunc(Number(lo)), rng = Math.trunc(Number(hi)) - Number(adjust) - start;
+        // A positive fractional interval can truncate to an empty one, wrapping the range.
+        out.data[k] = rng < 0 ? (bits === 1 ? draw(1) : start + draw(2 ** bits - 1)) : start + draw(rng);
+      }
+    });
+    return out;
+  });
+  // choice(a, size) with replacement and no p, for a 1-D array a (real numeric or string) of n > 0 elements: the
+  // indices drawn exactly as bounded draws them in [0, n) (the same kernel or loop, the same stream),
+  // into a scratch buffer reused from call to call rather than an int64 array, then a[indices]; null (nothing drawn)
+  // for any other operand. The size is checked and the draws and the output admitted (its dimensions, elements and
+  // bytes, as bounded's int64 array is) before any number is drawn or any buffer made, so a refused call leaves the
+  // generator as it was; and a pending Stop is taken before the draws.
+  fn("choice_take", (g: Gen, pop: any, size: any, lemire: any) => {
+    if (!((pop instanceof NDArray && !pop.dt.cplx) || pop instanceof StrArray) || pop.shape.length !== 1) return null;
+    // (a dimension past 2**53, which a number would round, refused before any draw: past int64 in NumPy's words, else
+    // as int64 values beyond 2**53 are, so (0, 2**53 + 1) is never made as (0, 2**53))
+    for (const d of Array.isArray(size) ? size : size === null || size === undefined ? [] : [size]) {
+      if (typeof d === "number" ? Math.abs(d) <= 2 ** 53 : BigInt(d) >= -(2n ** 53n) && BigInt(d) <= 2n ** 53n) continue;
+      if (BigInt(d) > 2n ** 63n - 1n || BigInt(d) < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+      raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
+    }
+    const n = pop.shape[0], sh = shape(size);
+    if (sh === null || n === 0 || n - 1 > 0xffffffff) return null;
+    admitArray(sh, toDtype("int64"));
+    admitArray(sh, pop.dt as any);
+    let m = 1;
+    for (const d of sh) m *= d;
+    admitWork(m * (8 + pop.dt.itemsize), "choice");
+    O.pollInterrupt();
+    // (the scratch replaced by one of exactly m, within what was admitted, when it is too small: never a larger one)
+    if (m <= CHOICE_SCRATCH_ELEMS && choiceScratch.length < m) {
+      choiceScratch = EMPTY_SCRATCH;
+      choiceScratch = new Float64Array(m);
+    }
+    const idx = m <= CHOICE_SCRATCH_ELEMS ? choiceScratch.subarray(0, m) : new Float64Array(m);
+    const rng = n - 1;
+    // (the JavaScript draws a block of 1,024 at a time, Stop polled after each, as the gathers poll)
+    if (!wasm(g, lemire ? 4 : 3, { data: idx } as NDArray, 0, rng)) {
+      for (let i0 = 0; i0 < m; i0 += 1024) {
+        const e = Math.min(m, i0 + 1024);
+        if (lemire) for (let i = i0; i < e; i++) idx[i] = lemireBounded(g, rng);
+        else for (let i = i0; i < e; i++) idx[i] = maskedBounded(g, rng);
+        O.pollInterrupt();
+      }
+    }
+    return take1d(pop, idx, sh);
   });
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
@@ -694,6 +837,43 @@ newBuiltinModule("_nprandom", (m) => {
     for (let i = N - 1; i >= 1; i--) js.push(lemire ? lemireBounded(g, i) : randomInterval(g, i));
     return js;
   });
+  // the same Fisher-Yates swaps made in place on a writable 1-D array's storage (numeric, complex by its pairs, string
+  // or object), each draw as shuffle_order's, in its order; false (nothing drawn) for any other operand
+  fn("shuffle_1d", (g: Gen, x: any, lemire: any) => {
+    if (!(x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) || x.shape.length !== 1 || x.ro) return false;
+    O.pollInterrupt();
+    // (float and complex storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read
+    // as a JS number is quieted): float32 one Uint32 an element, float64 two, a complex number twice its part's;
+    // integer and bool storage holds no NaN and moves as numbers, exactly)
+    const n = x.shape[0], o = x.offset, st = x.strides[0], raw = x.data;
+    const fl = x instanceof NDArray && (x.dt.kind === "f" || x.dt.kind === "c");
+    let d: any = raw, w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
+    if (fl && raw instanceof Float32Array) d = new Uint32Array(raw.buffer, raw.byteOffset, raw.length);
+    else if (fl && raw instanceof Float64Array) {
+      d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
+      w *= 2;
+    } else if (x instanceof NDArray && raw.raw) {
+      const [words, each] = rawWords(x.dt, raw);
+      d = words;
+      w *= each;
+    }
+    const swaps = () => {
+      for (let i = n - 1; i >= 1; i--) {
+        const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
+        const p = w * (o + i * st), q = w * (o + j * st);
+        for (let c = 0; c < w; c++) {
+          const t = d[p + c];
+          d[p + c] = d[q + c];
+          d[q + c] = t;
+        }
+        if ((i & 1023) === 0) O.pollInterrupt();
+      }
+    };
+    // (64-bit integers in a buffer's bytes: exactly, whatever they are)
+    if (x instanceof NDArray && raw.raw) moved(swaps);
+    else swaps();
+    return true;
+  });
   fn("shuffle_index", (g: PCG64, i: number) => randomInterval(g, i));
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
   // large populations), then a shuffle, as numpy/random/_generator.pyx
@@ -701,7 +881,7 @@ newBuiltinModule("_nprandom", (m) => {
     const N = Number(popSize), k = Number(size);
     const lem = (i: number) => lemireBounded(g, i);
     let idx: number[];
-    if (N > 10000 && k > Math.floor(N / 50)) {
+    if (N > 10000 && k > Math.floor(N / (shuffle ? 50 : 20))) {
       const arr = Array.from({ length: N }, (_, i) => i);
       for (let i = N - 1; i >= Math.max(N - k, 1); i--) {
         const j = lem(i);
@@ -761,14 +941,22 @@ newBuiltinModule("_nprandom", (m) => {
   fn("zig_exponential", (g: PCG64, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss ? 1 : 0, g.gauss]);
   fn("set_state", (g: MT19937, key: any, pos: any, hasGauss: any, gauss: any) => {
-    g.key.set(key.map(Number));
-    g.pos = Number(pos);
-    g.hasGauss = !!Number(hasGauss);
-    g.gauss = Number(gauss);
+    // (O.fv: an integral float, such as a gauss of 0.0 or a pos of 3.0, is a FloatBox, which Number makes NaN)
+    const num = (x: any) => O.fv(x) ?? Number(x);
+    g.key.set(key.map(num));
+    g.pos = num(pos);
+    g.hasGauss = !!num(hasGauss);
+    g.gauss = num(gauss);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());
 });
+
+// choice_take's index buffer, reused by the draws of up to 2**17 elements (1 MiB), replaced by one of the size a draw
+// needs when it is too small; a larger draw has its own
+const CHOICE_SCRATCH_ELEMS = 2 ** 17;
+const EMPTY_SCRATCH = new Float64Array(0);
+let choiceScratch = EMPTY_SCRATCH;
 
 // Draws made by the WebAssembly kernel a chunk at a time: 2**24 draws (128 MiB) a chunk, the last part up to 2**25 (256 MiB)
 let randomChunk = 2 ** 24;
@@ -780,3 +968,4 @@ export function setRandomChunk(n: number): number {
 }
 
 export { NDArray };
+export { MT19937, maskedBounded, mask32 };

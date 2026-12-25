@@ -1,0 +1,72 @@
+{
+ "lib/_sage_nf_relative.py :: NumberField_relative._split_eigenvalues :: raise NotImplementedError(\"eigenvalues over a relative number field outside the base field\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Characteristic polynomials over a relative field must split over its base for this factorization method."
+ },
+ "lib/_sage_nf_relative.py :: NumberField_relative._split_eigenvalues :: raise NotImplementedError(\"eigenvalues over a relative number field outside the base field\") #1": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Characteristic polynomials over a relative field must split over its base for this factorization method."
+ },
+ "lib/_sage_nf_relative.py :: NumberField_relative.degree :: raise NotImplementedError(\"For a relative number field you must use relative_degree or absolute_degree as appropriate\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A relative field has two degrees. Sage requires choosing relative_degree or absolute_degree."
+ },
+ "lib/_sage_nf_relative.py :: _FieldMap.is_surjective :: raise NotImplementedError(\"surjectivity queries for relative maps\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Surjectivity of maps involving relative fields has different reference behavior."
+ },
+ "lib/_sage_nf_relative.py :: _NumberFieldHomset.__init__ :: raise NotImplementedError(\"only number field targets are supported\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Image validation and enumeration require a number field target."
+ },
+ "lib/_sage_nf_relative.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"absolute presentation requires an integral monic top equation\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The absolute maps require a primitive element in the reference presentation."
+ },
+ "lib/_sage_nf_relative.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"the generator difference is not primitive\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The absolute maps require a primitive element in the reference presentation."
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.discriminant :: raise NotImplementedError(\"specify relative or absolute discriminant\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A tower has separate relative and absolute discriminants."
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.polynomial :: raise NotImplementedError(\"specify relative or absolute polynomial\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A tower has separate relative and absolute polynomials."
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.relative_discriminant :: raise NotImplementedError(\"relative discriminant ideal requires additional local data\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The discriminant ideal needs local computations beyond coprime discriminants and the quadratic norm argument."
+ },
+ "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with partial splitting\") from e #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
+ },
+ "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with specified embeddings or maps\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
+ },
+ "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the top generator of a relative field\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The top generator has no numerical embedding in the relative representation."
+ },
+ "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"towers over a relative base field are not available\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The quotient implementation requires an absolute base field."
+ }
+}

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-// (the producers' invariant, over the sources (design r4 §6, daybreak3): only the journal's rows (web/journal/rows.js)
+// (the producers' invariant, over the sources (design r4 §6, the hardening review): only the journal's rows (web/journal/rows.js)
 // write a save's intent (a "p" row), only the journal asks for one, and every other writer of the notebooks' history
 // (Resume's copy in index.html, an import's keepBundle) writes rows of {nb, time, env} alone)
 const J = JSON.stringify;
@@ -29,8 +29,8 @@ const statics = [];
 }
 const site = mkdtempSync(join(tmpdir(), "sb-nbj-site-")), src = mkdtempSync(join(tmpdir(), "sb-nbj-src-"));
 let code = 1;
-// (one bundle, so the page, the workspace and the journal share one copy of the notebook's stores)
-writeFileSync(join(src, "entry.js"), [
+// (also build the page stores separately, for the case where the journal and page use different bundles)
+writeFileSync(join(src, "all.js"), [
   `export * as W from ${JSON.stringify(join(here, "../workspace/index.ts"))};`,
   `export * as N from ${JSON.stringify(join(here, "journal.js"))};`,
   `export * as H from ${JSON.stringify(join(here, "history.js"))};`,
@@ -40,7 +40,7 @@ writeFileSync(join(src, "entry.js"), [
   `export * as P from ${JSON.stringify(join(here, "../sync-protocol/protocol.ts"))};`,
   `export * as G from ${JSON.stringify(join(here, "../page/session.ts"))};`,
 ].join("\n"));
-const b = await Bun.build({ entrypoints: [join(src, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
+const b = await Bun.build({ entrypoints: [join(src, "all.js"), join(here, "stores.js")], outdir: site, naming: "[name].js", target: "browser", format: "esm" });
 rmSync(src, { recursive: true, force: true });
 if (!b.success) {
   console.error(b.logs.join("\n"));
@@ -48,7 +48,7 @@ if (!b.success) {
 }
 copyFileSync(join(here, "test-journal.page.js"), join(site, "cases.js"));
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>notebook journal test</title><script type="module">import { run } from "./cases.js"; window.run = run; window.ready = true;</script>`);
-const FILES = ["/all.js", "/cases.js"];
+const FILES = ["/all.js", "/stores.js", "/cases.js"];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   const p = new URL(req.url).pathname;
   if (p !== "/" && !FILES.includes(p)) return new Response("not found", { status: 404 });

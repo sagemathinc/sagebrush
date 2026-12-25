@@ -56,13 +56,9 @@ part of this packet. Public CI and independent final review remain required.
 
 ## Current disposition
 
-20 rows are exact complete observations. 26 rows are capability gaps: missing
-scalar methods or unsupported required scalar method arguments. These provide
-ZERO numerical agreement. Three additional rows return the same encoded number
-with wrong scalar versus zero-dimensional ndarray boxing; these are behavior
-gaps and are not counted as agreement. Every mismatch has the immutable real
-golden and an exact current observation in KNOWN.json, an owning numpy work
-item, and issue #4153. These are observed cases, not 29 distinct new bugs.
+All 49 rows match the complete reference observations, so KNOWN.json has no
+entries. A new mismatch would retain its reference result in golden.json and
+its current observation in KNOWN.json.
 
 The normal harness requires every KNOWN to remain different from reference and
 identical to its pinned current observation. Missing exemption, changed
@@ -93,8 +89,18 @@ The normal test also runs guard_checks.py: 204 simulations across normal Python,
 -O, PYTHONOPTIMIZE=1 and PYTHONOPTIMIZE=2. Explicitly fake external modules and
 canned reference-shaped child bytes cover valid acceptance, wrong pins/profile,
 malformed/missing/short observations, failed children and existing-output
-sentinels. These are guard controls, not fresh reference/target executions or
-numerical agreement. They require only stdlib Python, not installed NumPy.
+sentinels. Each mode runs in one Python child started with that mode's flags
+(the child reports its sys.flags.optimize and the parent refuses a mismatch);
+the child loads the production entry point afresh for each of its 51 checks,
+restores every fake after each one, and reports per-check exit and stdout for
+the parent to judge (issue #15594: one child per check could exceed the CI
+timeout on loaded runners). Its streams are byte-backed like a piped child's,
+and SystemExit maps to the status CPython would give. guard_checks.py
+--self-test compares the worker with fresh interpreters (exit statuses,
+messages, binary and mixed stream writes) in all four modes, and the node
+test runs the 204 checks against mutated recorder/observer copies that must be
+caught. These are guard controls, not fresh
+reference/target executions or numerical agreement. They require only stdlib Python, not installed NumPy.
 The expanded controls fail against the original assertion-based sources and
 pass against the repaired sources. Cases, encoding, golden bytes and KNOWN
 policy are unchanged.

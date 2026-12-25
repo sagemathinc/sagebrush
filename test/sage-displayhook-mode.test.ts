@@ -65,3 +65,22 @@ test("a Sage cell shows a dict inside itself as {...}, sorted, not a RecursionEr
   assert.equal(nested.err, "");
   assert.equal(nested.out, "{2: {1: {...}, 3: 0, 4: 0}}\n");
 });
+
+// Sage 10.10 doctest display. A print() fixture alone misses wrapping.
+test("Sage wraps lists of matrices in bottom-aligned groups and long vector lists by element", async () => {
+  const run = await session();
+  assert.equal((await run("MatrixSpace(GF(2), 2).list()", true)).out, `[
+[0 0]  [1 0]  [0 1]  [0 0]  [0 0]  [1 1]  [1 0]  [1 0]  [0 1]  [0 1]
+[0 0], [0 0], [0 0], [1 0], [0 1], [0 0], [1 0], [0 1], [1 0], [0 1],
+
+[0 0]  [1 1]  [1 1]  [1 0]  [0 1]  [1 1]
+[1 1], [1 0], [0 1], [1 1], [1 1], [1 1]
+]
+`);
+  assert.equal((await run("[vector(row) for row in [[1,0,0,1,0], [0,1,0,0,1], [0,0,1,5,5], [3,6,5,4,2], [1,5,3,3,0]]]", true)).out, `[(1, 0, 0, 1, 0),
+ (0, 1, 0, 0, 1),
+ (0, 0, 1, 5, 5),
+ (3, 6, 5, 4, 2),
+ (1, 5, 3, 3, 0)]
+`);
+});

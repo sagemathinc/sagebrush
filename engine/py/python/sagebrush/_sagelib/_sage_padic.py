@@ -41,28 +41,45 @@ def _check(p, prec, type, print_mode):
     return p, prec, mode
 
 
-def _parent(p, prec, field, mode, pos, max_terms, alphabet=None):
-    key = (p, prec, field, mode, pos, max_terms, alphabet)
+def _parent(p, prec, field, mode, pos, max_terms, alphabet, name, sep, show):
+    key = (p, prec, field, mode, pos, max_terms, alphabet, name, sep, show)
     if key not in _RINGS:
         cls = pAdicFieldCappedRelative if field else pAdicRingCappedRelative
-        _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet)
+        _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet, name, sep, show)
     return _RINGS[key]
 
 
-def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label):
+def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_max_terms, label, names, print_sep, show_prec):
     p, prec, mode = _check(p, prec, type, print_mode)
     if label is not None:
         raise ValueError("label keyword only supported for lattice precision")
+    if isinstance(names, tuple):
+        names = names[0]
+    name = str(p if names is None else names)
+    sep = str(print_sep) if mode == "bars" and print_sep is not None else "|"
+    positional = mode in ("digits", "bars")
+    if show_prec is None or show_prec is True:
+        show_prec = "dots" if positional else "bigoh"
+    if show_prec is False:
+        show_prec = "none"
+    if show_prec not in ("bigoh", "none") and not (positional and show_prec == "dots"):
+        raise ValueError("unsupported precision display for %s" % mode)
+    if mode in ("val-unit", "terse") or print_max_terms == -1:
+        print_max_terms = None
+    if print_max_terms is not None:
+        print_max_terms = int(_sa().ZZ(print_max_terms))
+        if show_prec == "dots":
+            raise ValueError("max_ram_terms must be unset when show_prec is 'dots'")
+        if print_max_terms < 0:
+            raise ValueError("invalid term limit for this precision display")
     alphabet = None
     if mode == "digits":
-        if print_max_terms is not None and print_max_terms >= 0:
-            raise ValueError("max_ram_terms must be unset when show_prec is 'dots'")
         alphabet = _DIGITS if print_alphabet is None else tuple(print_alphabet)
         if p > len(alphabet):
             raise ValueError("the digit alphabet is too short for the prime")
         alphabet = alphabet[:p]
-        print_pos, print_max_terms = True, None
-    return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet)
+        print_pos = True
+    return _parent(p, prec, field, mode, p == 2 or print_pos is not False, print_max_terms, alphabet, name, sep, show_prec)
 
 
 def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -81,7 +98,7 @@ def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         sage: Zp(5, 6, print_mode='terse')(-1)
         15624 + O(5^6)
     """
-    return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
+    return _factory(p, prec, False, type, print_mode, print_pos, print_alphabet, print_max_terms, label, names, print_sep, show_prec)
 
 
 def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -108,7 +125,7 @@ def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         ...
         NotImplementedError: ...
     """
-    return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
+    return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label, names, print_sep, show_prec)
 
 
 def ZpCR(p, prec=20, *args, **kwds):
@@ -171,9 +188,20 @@ class pAdicGeneric_:
 
     _field = False
 
-    def __init__(self, p, prec, mode, pos, max_terms, alphabet=None):
+    def __init__(self, p, prec, mode, pos, max_terms, alphabet, name, sep, show):
         self._p, self._prec, self._mode, self._pos, self._max_terms = p, prec, mode, pos, max_terms
-        self._alphabet = alphabet
+        self._alphabet, self._name, self._sep, self._show = alphabet, name, sep, show
+
+    def __setstate__(self, state):
+        # Earlier capped-relative parents stored the mode but no
+        # printer options. Elements and extensions share that parent.
+        self._name, self._sep = str(state["_p"]), "|"
+        self._show = "dots" if state["_mode"] in ("digits", "bars") else "bigoh"
+        self.__dict__.update(state)
+
+    def __reduce__(self):
+        return _parent, (self._p, self._prec, self._field, self._mode, self._pos,
+                         self._max_terms, self._alphabet, self._name, self._sep, self._show)
 
     def __repr__(self):
         return "%d-adic %s with capped relative precision %d" % (self._p, "Field" if self._field else "Ring", self._prec)
@@ -182,7 +210,7 @@ class pAdicGeneric_:
         return "\\Bold{%s}_{%d}" % ("Q" if self._field else "Z", self._p)
 
     def __hash__(self):
-        return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet))
+        return hash((self._p, self._prec, self._field, self._mode, self._pos, self._max_terms, self._alphabet, self._name, self._sep, self._show))
 
     def __eq__(self, o):
         return self is o
@@ -266,7 +294,13 @@ class pAdicGeneric_:
         """
         return 1
 
-    degree = absolute_degree
+    degree = relative_degree = absolute_degree
+    e = absolute_e = relative_e = ramification_index = absolute_degree
+    f = absolute_f = relative_f = inertia_degree = absolute_degree
+
+    def variable_name(self):
+        """The uniformizer name used for printing."""
+        return self._name
 
     def ngens(self):
         """1.
@@ -298,7 +332,7 @@ class pAdicGeneric_:
             sage: Zp(5, 6).fraction_field()
             5-adic Field with capped relative precision 6
         """
-        return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet)
+        return _parent(self._p, self._prec, True, self._mode, self._pos, self._max_terms, self._alphabet, self._name, self._sep, self._show)
 
     def integer_ring(self):
         """Zp with the same precision cap and printing.
@@ -308,7 +342,7 @@ class pAdicGeneric_:
             sage: Qp(5, 6).integer_ring()
             5-adic Ring with capped relative precision 6
         """
-        return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet)
+        return _parent(self._p, self._prec, False, self._mode, self._pos, self._max_terms, self._alphabet, self._name, self._sep, self._show)
 
     def zero(self):
         """The exact zero.
@@ -340,7 +374,18 @@ class pAdicGeneric_:
         """
         return self(self._p)
 
-    uniformizer = gen
+    uniformizer = uniformiser = gen
+
+    def uniformizer_pow(self, n):
+        """The nth power of the uniformizer, including zero at infinity."""
+        if n == _sa().infinity:
+            return self.zero()
+        n = int(_sa().ZZ(n))
+        if n < 0 and not self._field:
+            raise ValueError("negative valuation")
+        return self._element(_Padic(self._p, n, int(self._prec > 0), self._prec))
+
+    uniformiser_pow = uniformizer_pow
 
     def gens(self):
         """(p,).
@@ -417,7 +462,7 @@ class pAdicGeneric_:
             import _sage_series
             return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
-        ns = _sage_poly.ring_names(names)
+        ns = _sage_poly.ring_names(names.strip() if isinstance(names, str) else names)
         if len(ns) != 1:
             # (Sage: a multivariate polynomial ring, Qp(5)['x,y'] or [('x', 'y')])
             raise NotImplementedError("multivariate polynomial rings over p-adic rings are not available in sagebrush yet")
@@ -646,7 +691,35 @@ def _series_pushout(X, Y):
     choice for one element operation; the review's CORR-D9E-1)."""
     if _coerces(Y, X):
         return X
-    return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet)
+    return _parent(X._p, max(X._prec, Y._prec), X._field or Y._field, X._mode, X._pos, X._max_terms, X._alphabet, X._name, X._sep, X._show)
+
+
+class _PadicExpansion:
+    """A finite sequence of digits displayed with its source element."""
+
+    def __init__(self, value, digits, mode):
+        self._value, self._digits, self._mode = value, digits, mode
+
+    def __repr__(self):
+        suffix = {"simple": "", "smallest": " (balanced)", "teichmuller": " (teichmuller)"}
+        return "%s-adic expansion of %s%s" % (self._value._x.p, self._value, suffix[self._mode])
+
+    def __iter__(self):
+        return iter(self._digits)
+
+    def __len__(self):
+        return len(self._digits)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            from itertools import islice
+            return islice(self, i.start, i.stop, i.step)
+        i = _sa()._c_long(i)
+        if i < 0:
+            raise ValueError("negative indices not supported")
+        if i >= len(self._digits):
+            raise PrecisionError("the element is not known to that precision")
+        return self._digits[i]
 
 
 class pAdicCappedRelativeElement:
@@ -685,11 +758,14 @@ class pAdicCappedRelativeElement:
         x, p = self._x, P._p
         if x.is_exact_zero():
             return "0"
-        big = _bigoh_str(p, x.absprec(), latex)
-        if not x.u:
-            if mode in ("digits", "bars"):
-                return _digits_str(x, mode, P._alphabet)
-            return big
+        name = P._name
+        if latex and name != str(p):
+            from _sage_poly import _latex_variable_name
+            name = _latex_variable_name(name)
+        big = _bigoh_str(name, x.absprec(), latex) if P._show == "bigoh" else ""
+        suffix = " + " + big if big else ""
+        if not x.u and P._show != "dots":
+            return big or "0"
         if mode == "series":
             ds = x.digits() if P._pos else x.balanced_digits()
             terms = [(e, d) for e, d in ds if d != 0]
@@ -697,28 +773,29 @@ class pAdicCappedRelativeElement:
             shown = terms if mt is None or len(terms) <= mt else terms[:mt]
             s = ""
             for i, (e, d) in enumerate(shown):
-                t = _term_str(abs(d), p, e, latex)
+                t = _term_str(abs(d), name, e, latex)
                 if i == 0:
                     s = ("-" + t) if d < 0 else t
                 else:
                     s += (" - " if d < 0 else " + ") + t
             if len(shown) < len(terms):
                 s += " + ..."
-            return s + " + " + big
+            return s + suffix
         if mode == "val-unit":
             u = x.u if P._pos else _centered(x.u, p ** x.r)
             us = str(u) if u >= 0 or x.v == 0 else "(%d)" % u
             if x.v == 0:
-                return "%s + %s" % (us, big)
-            pv = str(p) if x.v == 1 else ("%d^{%d}" % (p, x.v) if latex else "%d^%d" % (p, x.v))
-            return "%s %s %s + %s" % (pv, "\\cdot" if latex else "*", us, big)
+                return us + suffix
+            pv = _term_str(1, name, x.v, latex)
+            return "%s %s %s" % (pv, "\\cdot" if latex else "*", us) + suffix
         if mode == "terse":
             u = x.u if P._pos else _centered(x.u, p ** x.r)
             if x.v >= 0:
-                return "%d + %s" % (u * p ** x.v, big)
-            den = str(p) if x.v == -1 else ("%d^{%d}" % (p, -x.v) if latex else "%d^%d" % (p, -x.v))
-            return "%d/%s + %s" % (u, den, big)
-        return _digits_str(x, mode, P._alphabet)
+                return str(u * p ** x.v) + suffix
+            den = _term_str(1, name, -x.v, latex)
+            return "%d/%s" % (u, den) + suffix
+        digits = _digits_str(x, mode, P)
+        return digits + suffix if digits else big or "0"
 
     def _latex_(self):
         return self._repr_(latex=True)
@@ -874,6 +951,8 @@ class pAdicCappedRelativeElement:
 
         EXAMPLES::
 
+            sage: Zp(3, 6)(28).expansion()
+            3-adic expansion of 1 + 3^3 + O(3^6)
             sage: list(Zp(5, 6)(23).expansion()), Zp(5, 6)(23).expansion(1)
             ([3, 4, 0, 0, 0, 0], 4)
         """
@@ -891,7 +970,7 @@ class pAdicCappedRelativeElement:
             if lift_mode == "simple":
                 return _sa().Integer(x.u // x.p ** (n - x.v) % x.p)
         elif x.is_zero():
-            return []
+            return _PadicExpansion(self, [], lift_mode)
         start = x.v if P._field else min(0, x.v)
         if start_val is not None:
             start = _prec_arg(start_val)
@@ -913,8 +992,10 @@ class pAdicCappedRelativeElement:
         if n is not None:
             return next(d for e, d in enumerate(ds, x.v) if e == n)
         if start > x.v:
-            return [d for e, d in enumerate(ds, x.v) if e >= start]
-        return [_sa().Integer(0)] * (x.v - start) + list(ds)
+            out = [d for e, d in enumerate(ds, x.v) if e >= start]
+        else:
+            out = [_sa().Integer(0)] * (x.v - start) + list(ds)
+        return _PadicExpansion(self, out, lift_mode)
 
     def is_zero(self, absprec=None):
         """Whether self is zero (to its precision, or modulo p^absprec).
@@ -1438,8 +1519,8 @@ def _centered(u, m):
 
 def _bigoh_str(p, n, latex=False):
     if latex:
-        return "O(%d^{%d})" % (p, n)
-    return "O(%d)" % p if n == 1 else "O(%d^%d)" % (p, n)
+        return "O(%s^{%d})" % (p, n)
+    return "O(%s)" % p if n == 1 else "O(%s^%d)" % (p, n)
 
 
 def _term_str(d, p, e, latex=False):
@@ -1447,32 +1528,57 @@ def _term_str(d, p, e, latex=False):
     if e == 0:
         return str(d)
     if latex:
-        pe = str(p) if e == 1 else "%d^{%d}" % (p, e)
+        pe = str(p) if e == 1 else "%s^{%d}" % (p, e)
         return pe if d == 1 else "%d \\cdot %s" % (d, pe)
-    pe = str(p) if e == 1 else "%d^%d" % (p, e)
+    pe = str(p) if e == 1 else "%s^%d" % (p, e)
     return pe if d == 1 else "%d*%s" % (d, pe)
 
 
-def _digits_str(x, mode, alphabet):
-    """Sage's 'digits' and 'bars' modes: '...' then the digits of p^k from
-    k = max(A - 1, 0) down to min(v, 0) (A the absolute precision), '?'
-    where k >= A, a point before p^-1."""
-    if mode == "digits":
-        alphabet = _DIGITS if alphabet is None else alphabet
-        if x.p > len(alphabet):
-            raise ValueError("the digit alphabet is too short for the prime")
+def _digits_str(x, mode, P):
+    """Write known digits high to low. Dots preserve leading zeros and
+    mark missing places with '?'. A zero ball has one extra low zero."""
+    bars = mode == "bars"
+    dots = P._show == "dots"
+    sep = P._sep if bars else ""
+    alphabet = _DIGITS if P._alphabet is None else P._alphabet
+    if not bars and x.p > len(alphabet):
+        raise ValueError("the digit alphabet is too short for the prime")
     A = x.absprec()
-    v = A if x.is_zero() else x.v
-    dig = dict(x.digits())
+    v = A - 1 if x.is_zero() and A <= 0 else x.v
+    _check_padic_memory("p-adic digit display", (abs(v) + abs(A) + 1) * (96 + len(sep)))
+    dig = dict(x.balanced_digits() if bars and not P._pos else x.digits())
+    high = A - 1
+    if not dots:
+        # Trim the full expansion before truncating. A zero at the
+        # truncation boundary is still a displayed digit.
+        limit = A if P._max_terms is None else min(A, max(v + P._max_terms, 0))
+        while high >= v and not dig.get(high):
+            high -= 1
+        high = min(high, limit - 1)
+        if high < v and not v:
+            if bars:
+                raise IndexError("empty digit display")
+            return ""
     out = []
-    for k in range(max(A - 1, 0), min(v, 0) - 1, -1):
-        if k == -1:
+    if v < 0 and high < 0:
+        if bars:
+            out.extend(["", "."])
+            if dots:
+                out.extend(["?"] * -A)
+            else:
+                high = -1
+        elif dots:
+            out.extend(["?", "."] + ["?"] * -A)
+        elif limit <= 0 and high == limit - 1:
+            out.extend([alphabet[0], "."] + [alphabet[0]] * (-limit))
+        else:
+            out.extend(["."] + [alphabet[0]] * max(0, 1 - limit))
+    for k in range(high, min(v, 0) - 1, -1):
+        if k == -1 and high >= 0:
             out.append(".")
         d = dig.get(k, 0)
-        out.append("?" if k >= A else alphabet[d] if mode == "digits" else str(d))
-    if mode == "digits":
-        return "..." + "".join(out)
-    return "..." + "|".join(out)
+        out.append(str(d) if bars else alphabet[d])
+    return ("..." if dots else "") + sep.join(out)
 
 
 def _ratrec(a, m):
@@ -1713,6 +1819,9 @@ class PadicMatrix:
 
     __copy__ = copy
 
+    def __bool__(self):
+        return not self.is_zero()
+
     def is_zero(self):
         return all(x.is_zero() for r in self._rows for x in r)
 
@@ -1846,7 +1955,8 @@ class PadicMatrix:
         return m.dimensions() == a.dimensions() and all(x == y for r, t in zip(a._rows, m._rows) for x, y in zip(r, t))
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     # ---- invariants without division
     def trace(self):
@@ -1903,6 +2013,23 @@ class PadicMatrix:
         return P([self.det(), -self.trace(), self._base(1)])
 
     characteristic_polynomial = charpoly
+
+    def norm(self, p=2):
+        """The p-norm for p = 1, Infinity or 'frob', from the p-adic absolute values of the entries, in RDF.
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5), [[3, 1/5]]); A.norm(1), A.norm(Infinity)
+            (5.0, 6.0)
+            sage: A.norm()
+            Traceback (most recent call last):
+            ...
+            TypeError: a p-adic number is not a real or complex number
+        """
+        from _sage_rdf import _matrix_norm
+        if p == 2 and self._rows and self._ncols:
+            raise TypeError("a p-adic number is not a real or complex number")
+        return _matrix_norm(self, p)
 
     def __getattr__(self, name):
         if name in _PADIC_MATRIX_ELIMINATION:
@@ -1999,8 +2126,10 @@ def padic_matrix(base, *args):
         n, ent = None, args[1]
     if n is not None:
         _check_entries(m, n)
-    if isinstance(ent, (list, tuple, range)) or (hasattr(ent, "__iter__") and not isinstance(ent, (str, pAdicCappedRelativeElement))) \
-            or (hasattr(ent, "__getitem__") and not isinstance(ent, (str, pAdicCappedRelativeElement))):
+    # (a ring element is a scalar even when it has __iter__ or __getitem__: a polynomial, as in Sage)
+    if isinstance(ent, (list, tuple, range)) or not getattr(ent, "_sb_ring_element", False) and (
+            (hasattr(ent, "__iter__") and not isinstance(ent, (str, pAdicCappedRelativeElement)))
+            or (hasattr(ent, "__getitem__") and not isinstance(ent, (str, pAdicCappedRelativeElement)))):
         e = _bounded_list(ent, max(m * n, m) if n is not None else lim)
         if e and isinstance(e[0], (list, tuple)):
             rows = _bounded_rows(e, max(m * n, m) if n is not None else lim)

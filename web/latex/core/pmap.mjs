@@ -3,7 +3,7 @@
 // first decided by the aggregate hash (two 32-bit lanes), then optionally by a full
 // structural comparison (used by the replay=cold check on a sample).
 //
-// Keys are strings. Values must carry a numeric hash: either a number, or an object
+// Keys are strings. Values must carry a numeric hash: a number, a string (hashed here), or an object
 // with an integer field `vh` (computed once when the value is created).
 
 const BITS = 5, WIDTH = 32, MASK = 31;
@@ -21,6 +21,8 @@ function mix(a, b) {                     // 32-bit mix of two 32-bit ints
 export function valueHash(v) {
   if (typeof v === "number") return mix(v | 0, (v / 4294967296) | 0);
   if (v === undefined || v === null) return 0;
+  // (a string's own hash: state such as the class's name or a format's text, told apart by value)
+  if (typeof v === "string") return strHash("s:" + v) >>> 0;
   return v.vh >>> 0;
 }
 function entryHashes(kh, v) {
@@ -64,7 +66,7 @@ function setIn(node, leaf, shift) {
   }
   if (node instanceof Collision) {
     // a new key whose hash differs from the collision bucket's: split into a Node holding BOTH the
-    // whole collision bucket and the new leaf (no entry is lost; astra4 D4 r1 R3)
+    // whole collision bucket and the new leaf (no entry is lost; the correctness review D4 r1 R3)
     if (node.kh !== leaf.kh) return [mergeLeaves(node, leaf, shift), undefined];
     const ls = node.leaves.slice();
     for (let i = 0; i < ls.length; i++) if (ls[i].k === leaf.k) { const old = ls[i]; ls[i] = leaf; return [new Collision(node.kh, ls), old]; }

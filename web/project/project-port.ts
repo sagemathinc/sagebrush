@@ -28,8 +28,9 @@ export interface ProjectPortOptions {
   /** the Python path below which Python may write: the notebook's folder */
   writable: string;
   /** the person's permission for this notebook to change `path` (File > Permissions): true, or why not in words;
-   * asked at every change, after the folder's own rule (default: allowed) */
-  allowed?: (path: string) => true | string;
+   * asked at every change, after the folder's own rule (default: allowed); `what` the change, as web/shims/fs.ts names
+   * it (open, write, mkdir, unlink, rename), only where a grant could let it happen (a refusal to prompt for) */
+  allowed?: (path: string, what?: string) => true | string;
   bounds?: Partial<ProjectBounds>;
   /** how long a folder's listing is reused before it is asked again, in ms (default 2 s) */
   listMs?: number;
@@ -155,6 +156,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   const limits = { write_bytes: bounds.fileBytes, written_bytes: bounds.sessionBytes, ops: 1_000_000 };
   const used = { ops: 0, written_bytes: 0, read_bytes: 0 };
   let open = true;
+  // (the session's end has begun: no change is accepted from then on, so every write it saves was accepted before)
+  let closing = false;
 
   // Python's path -> the project's
   const proj = (p: string) => (root === "/" ? p : p === "/" ? root : root + p);
@@ -241,20 +244,55 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (listGen: invalidate()'s count: a listing asked before it is answered but not kept, as it may predate what the
   // project has now)
   let listGen = 0;
-  async function listing(pp: string): Promise<ListEntry[]> {
+  // (each folder's time, its mtime: when its names were first listed as they are now, so it moves, strictly later, when
+  // a listing finds a name added or removed elsewhere or one that changed kind, as a POSIX folder's does (CPython's
+  // import search keeps a folder's listing while its mtime stays, as src/compile.ts does); the names kept as a short
+  // digest, not themselves)
+  const dirTimes = new Map<string, { names: string; at: number }>();
+  const digest = (entries: ListEntry[]) => {
+    let a = 0x811c9dc5, b = 0x01000193;
+    for (const n of entries.map((e) => e.name + (e.isDir ? "/" : "")).sort()) {
+      for (let i = 0; i <= n.length; i++) {
+        const c = i < n.length ? n.charCodeAt(i) : 0;
+        a = Math.imul(a ^ c, 0x01000193);
+        b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
+      }
+    }
+    return `${entries.length}:${a >>> 0}:${b >>> 0}`;
+  };
+  // (folders whose last listing was over the bound, and when: as a kept listing, not listed again for their time within
+  // listMs or before a cell's start, its entries not kept)
+  const oversized = new Map<string, number>();
+  // (fresh: listed now, the cached listing kept if that fails)
+  async function listing(pp: string, fresh = false): Promise<ListEntry[]> {
     const c = listings.get(pp);
-    if (c && now() - c.at < listMs) return c.entries;
+    if (!fresh && c && now() - c.at < listMs) return c.entries;
     const gen = listGen;
     // (pushes finished when the listing was asked: only a failure from before then can be cleared by its answer)
     const mark = pushesDone;
     const entries = await client.list(pp);
-    if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
+    const names = digest(entries);
+    const t = dirTimes.get(pp);
+    if (t === undefined) dirTimes.set(pp, { names, at: now() });
+    else if (t.names !== names) dirTimes.set(pp, { names, at: Math.max(now(), t.at + 1) });
+    if (entries.length > bounds.entries) {
+      oversized.set(pp, now());
+      throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
+    }
+    oversized.delete(pp);
     if (gen === listGen) listings.set(pp, { at: now(), entries });
     // (a failed push, from before this listing was asked, of a file the listing doesn't have: gone from the project,
     // nothing of another writer's left there to lose; one made there later starts clean.  A failure while the listing
     // was on its way isn't cleared by it: the listing may predate the file that made the push fail)
     for (const [k, f] of [...pushFailed]) if (f.at <= mark && parentOf(k) === pp && !entries.some((x) => x.name === k.slice(k.lastIndexOf("/") + 1))) pushFailed.delete(k);
     return entries;
+  }
+  // (a folder's time, from its own listing (cached for listMs): a stat never fails for it, as a POSIX folder's stat
+  // needs no listing: one that can't be listed now (busy, too large, gone since its parent was listed) keeps its time)
+  async function dirTime(pp: string): Promise<number> {
+    const o = oversized.get(pp);
+    if (o === undefined || now() - o >= listMs) await listing(pp).catch(() => {});
+    return dirTimes.get(pp)?.at ?? 0;
   }
   const forget = (pp: string) => {
     listings.delete(parentOf(pp));
@@ -263,15 +301,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   async function stat(p: string, fresh = false): Promise<Entry | undefined> {
     const pp = proj(p);
-    if (p === "/") return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
+    if (p === "/") return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: await dirTime(pp) };
     const w = pending.get(pp);
     if (w) return { kind: "file", fid: fidOf(pp, "file"), rev: w.rev, size: w.bytes.length, updated: seen.get(`${pp}\0${w.rev}`) ?? 0 };
     // (fresh: the parent listed now, not from the cache: what a change is decided on)
-    if (fresh) listings.delete(parentOf(pp));
     const name = pp.slice(pp.lastIndexOf("/") + 1);
     let entries: ListEntry[];
     try {
-      entries = await listing(parentOf(pp));
+      entries = await listing(parentOf(pp), fresh);
     } catch (e) {
       // (its folder gone: nothing in it is what was there, whatever is made there later)
       if (failureCode(e) === "NOT_FOUND") {
@@ -287,21 +324,21 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       for (const k of [...ids.keys()]) if (within(k, pp)) ids.delete(k);
       return undefined;
     }
-    if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
+    if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: await dirTime(pp) };
     const rev = revOf(pp, x.version);
     return { kind: "file", fid: fidOf(pp, "file"), rev, size: x.size, updated: seen.get(`${pp}\0${rev}`) ?? 0, version: x.version };
   }
 
   // The checks before any change of `p` (the handler calls it first): the notebook's folder only, never a dot-path or a
   // notebook
-  function mutating(p: string) {
-    if (!open) throw refuse("EBADF", p, "this session has ended");
+  function mutating(p: string, what?: string) {
+    if (!open || closing) throw refuse("EBADF", p, "this session has ended");
     if (!within(p, writable)) throw refuse("EACCES", p, "Python writes to the project only in the notebook's folder");
     // (the project's path too: a hidden folder as the root Python sees, say)
     if (proj(p).split("/").some((s) => s.startsWith("."))) throw refuse("EACCES", p, "a hidden path: Python doesn't change those in the project");
     // (a notebook by its name's suffix, in any case: X.IPYNB opens as one too)
     if (p.slice(p.lastIndexOf("/") + 1).toLowerCase().endsWith(".ipynb")) throw refuse("EACCES", p, "a notebook: edit it in its editor");
-    const may = o.allowed ? o.allowed(p) : true;
+    const may = o.allowed ? o.allowed(p, what) : true;
     if (may !== true) throw refuse("EACCES", p, may);
   }
 
@@ -349,6 +386,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (!e) throw refuse("ENOENT", p);
     if (e.kind === "folder") throw refuse("EACCES", p, `a folder isn't ${what} from Python in the project: use the file browser`);
     return e;
+  }
+  // (the change, for the person's prompt, only where a grant could let it happen: a file that is there; a folder isn't
+  // moved or removed from Python (noFolder), so its refusal asks nothing)
+  // (looked up only once the person's permission refuses the change (`also`: its other end): an allowed change lists
+  // nothing more than it did)
+  async function fileWhat(p: string, what: string, also = p): Promise<string | undefined> {
+    if (!o.allowed || (o.allowed(p) === true && o.allowed(also) === true)) return what;
+    return (await stat(p).catch(() => undefined))?.kind === "file" ? what : undefined;
   }
   // The change itself, conditional on the version just looked up (the service checks it with the change, under the
   // path's lock): one that finds something else there is refused, said by what is there now
@@ -528,6 +573,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     check: () => {},
     mutating,
     ws: () => ({ stat: (p: string, o?: { fresh?: boolean }) => stat(p, !!o?.fresh) }),
+    statsRoot: true,
     // A read of p begins: what to call once Python has its content (a read that returned bytes, or the whole of an
     // empty file) and the run wasn't stopped.  Python has then seen the project's version, so a failed push of p
     // recorded before the read began no longer stands in the way of a change; one recorded after (the read was served
@@ -558,7 +604,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       return { entry: { kind: "file", fid: fidOf(pp, "file"), rev, size: r.bytes.length, updated: seen.get(`${pp}\0${rev}`) ?? 0 }, content: r.bytes };
     },
     async commit(p: string, b: Uint8Array, base: { fid: string; rev: number } | null): Promise<{ fid: string; rev: number }> {
-      mutating(p);
+      mutating(p, "write");
       const pp = proj(p);
       if (b.length > bounds.fileBytes) throw new Over("write_bytes");
       const w = pending.get(pp);
@@ -568,14 +614,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       else if (base === null) {
         if (await stat(p)) throw refuse("EEXIST", p);
         // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
-        // "/" is the root folder, there too unless it is the project's top)
+        // "/" is the root folder, there too unless it is the project's top: looked up in its parent's listing, fresh,
+        // which isn't held to the bound on listings, as that folder is outside what Python sees (#5597))
         if (parentOf(p) !== "/") {
           const d = await stat(parentOf(p), true);
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
         } else if (root !== "/") {
-          listings.delete(parentOf(root));
-          const x = (await listing(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
+          const x = (await client.list(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
           if (!x) throw refuse("ENOENT", p);
           if (!x.isDir) throw refuse("ENOTDIR", p);
         }
@@ -592,6 +638,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
         baseSha = sha;
       }
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
+      // (the session's end began while this looked its file up: not accepted, as close() saves only what came before)
+      if (closing) throw refuse("EBADF", p, "this session has ended");
       const grow = b.length - (w?.bytes.length ?? 0);
       if (used.written_bytes + Math.max(0, grow) > bounds.sessionBytes) throw new Over("written_bytes");
       used.ops++;
@@ -609,10 +657,19 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       return { fid: fidOf(pp, "file"), rev };
     },
     async mkdir(p: string, recursive: boolean) {
-      mutating(p);
-      const e = await stat(p, true);
+      // (what is there first, as CPython's mkdir: FileExistsError, or nothing for makedirs, whatever may be changed; the
+      // person is asked (the prompt) only for a folder a grant would let Python make)
+      // (a lookup that fails: refused as before by what may be changed (PermissionError, no prompt), else its error)
+      let e: Entry | undefined;
+      try {
+        e = await stat(p, true);
+      } catch (err) {
+        mutating(p);
+        throw err;
+      }
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
+      mutating(p, service.mkdir ? "mkdir" : undefined);
       // (PermissionError in Python, with these words)
       if (!service.mkdir) throw refuse("EACCES", p, "making folders in the project isn't supported yet: write into an existing folder");
       // (one folder at a time, its parents first: the service makes no parent folders)
@@ -627,7 +684,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       }
       if (missing.length > 1 && !recursive) throw refuse("ENOENT", parentOf(p));
       for (const q of missing) {
-        mutating(q);
+        mutating(q, "mkdir");
         if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
         await client.mkdir(proj(q));
         forget(proj(q));
@@ -635,13 +692,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       used.ops++;
     },
     async rm(p: string, _recursive: boolean, empty = false) {
-      mutating(p);
+      mutating(p, await fileWhat(p, "unlink"));
       await barrier(p, "removed");
       const e = await noFolder(p, "removed");
       // (rmdir: a folder is never removed from Python (noFolder's EACCES), and a file at p now, one that replaced the
       // folder since the caller looked, is not a folder to remove: ENOTDIR, the file kept, never trashed)
       if (empty) throw refuse("ENOTDIR", p);
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
+      if (closing) throw refuse("EBADF", p, "this session has ended");
       await ifStill(p, "removed", e, (v) => client.trash(proj(p), v));
       used.ops++;
       forget(proj(p));
@@ -650,13 +708,15 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     },
     async mv(a: string, b: string) {
       await gatePath(b);
-      mutating(a);
-      mutating(b);
+      const what = await fileWhat(a, "rename", b);
+      mutating(a, what);
+      mutating(b, what);
       const mark = pushesDone;
       await barrier(a, "moved", mark);
       await barrier(b, "moved", mark);
       const e = await noFolder(a, "moved");
       if (o.cancelled?.()) throw refuse("EIO", a, "stopped");
+      if (closing) throw refuse("EBADF", a, "this session has ended");
       await ifStill(a, "moved", e, (v) => client.rename(proj(a), proj(b), v));
       used.ops++;
       forget(proj(a));
@@ -674,6 +734,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const names = new Set((await listing(pp)).map((x) => x.name));
       // (a file Python made that isn't pushed yet is listed too)
       for (const k of pending.keys()) if (parentOf(k) === pp) names.add(k.slice(k.lastIndexOf("/") + 1));
+      // (the bound holds for what Python sees: the project's entries and its own not yet pushed)
+      if (names.size > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
       return [...names].sort().map((name) => ({ name }));
     },
     refuse,
@@ -684,9 +746,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   return Object.assign(port satisfies FilePort, {
     /** every pending write pushed (a cell's end), waiting at most waitMs: a push still paused goes on after */
     settle: () => settleWithin("/"),
-    /** the session's end: what is pending pushed (waiting at most waitMs; a paused one goes on), then every later
-     * operation is EBADF */
+    /** the session's end: no change is accepted from its start (EBADF), what is pending pushed (waiting at most waitMs;
+     * a paused one goes on), then every later operation is EBADF */
     close: async () => {
+      closing = true;
       await settleWithin("/");
       open = false;
     },
@@ -694,6 +757,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     invalidate: () => {
       listGen++;
       listings.clear();
+      oversized.clear();
     },
     /**
      * A write a reload brought back from this browser's drafts (web/project/drafts.ts), by project path: each one checked

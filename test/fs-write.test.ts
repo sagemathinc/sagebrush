@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { writeReplacing, type WriteIo } from "../src/fs-write";
 
 // src/fs-write.ts, `sagebrush notebook`'s api/file PUT: a notebook's new contents in place whole or not at all, with
-// short writes and failures injected through `io`, as astra's LOCAL-CONTAIN-3 did.
+// short writes and failures injected through `io`, as the correctness review's LOCAL-CONTAIN-3 did.
 const dir = mkdtempSync(join(tmpdir(), "sb-fs-write-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 let k = 0;

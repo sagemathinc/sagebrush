@@ -8,6 +8,7 @@ spanning forest in which the parent of b is e_i(b) for the smallest such
 i)."""
 
 from fractions import Fraction as _F
+import numbers as _numbers
 
 import _sage_lie as _lie
 from _sage_lie import CartanType, RootSystem_, _q, _out, _fs, _dot, _addv, _subv, _neg, _smul, _e, _data
@@ -53,7 +54,8 @@ class Tableau:
         return NotImplemented
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         return hash(tuple(tuple(r) for r in self._rows))
@@ -183,21 +185,26 @@ class _FiniteWords:
         if self._letters is None:
             return True
         if self._ranks is None:
+            # (a complex letter, among the first 40, the ones Sage checks (a
+            # later one as before): in Sage 10.10's alphabet of at most 255
+            # integers (words of bytes) one with no __int__ (any Python
+            # complex) is a TypeError; one with an __int__ is taken as its
+            # int(), whatever its imaginary part (np.complex64(1+1j) is 1, with
+            # NumPy's ComplexWarning), or is that int()'s own error (CC(1, 1)'s
+            # TypeError); a larger alphabet refuses it, complex(1) in {1..1000}
+            # too)
+            if checked and _complex_letter(letter):
+                if not self._bytes():
+                    return False
+                if getattr(type(letter), "__int__", None) is None:
+                    raise TypeError("an integer is required")
+                return int(letter) in self._letters
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
             i = _integer_value(letter)
             if i is not None:
                 return i in self._letters
-            if checked and _python_complex(letter):
-                # (a Python complex letter, never ranked as the integer it
-                # equals: in an alphabet of fewer than 256 integers any one
-                # is a TypeError, in a larger one not in the alphabet, as in
-                # Sage 10.10; only among the first 40 letters, the ones Sage
-                # checks, a later one compared by equality as before)
-                if self._letters.stop - self._letters.start < 256:
-                    raise TypeError("an integer is required")
-                return False
             # (no integer value found: compared with each integer, as Sage's
             # alphabet does, only for an alphabet small enough to compare)
             # (the range's size by its ends: len() overflows past 2^63)
@@ -205,18 +212,37 @@ class _FiniteWords:
             return small and _equal_member(letter, self._letters)
         return letter in self._ranks
 
+    def _bytes(self):
+        """Whether the alphabet is Sage's word of bytes: at most 255 integers."""
+        return self._ranks is None and self._letters.stop - self._letters.start <= 255
+
     def rank(self, letter):
         if self._ranks is not None:
             return self._ranks[letter]
+        # (a complex letter of a word of bytes is ranked as its int(), as Sage
+        # stores it: class Offset(complex) with __int__ giving 3 is 3; its
+        # warning, if any, was given when the letter was checked)
+        if self._bytes() and _complex_letter(letter) and getattr(type(letter), "__int__", None) is not None:
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return self._letters.index(int(letter))
         i = _integer_value(letter)
         return self._letters.index(letter if i is None else i)
 
 
-def _python_complex(letter):
-    # (a complex, not a NumPy complex scalar: Sage takes one of those by its
-    # integer value)
-    return isinstance(letter, complex) and \
-        not any(c.__module__ == "numpy" and c.__name__ == "generic" for c in type(letter).__mro__)
+def _complex_letter(letter):
+    """Whether a letter is a complex number, whatever its imaginary part: a
+    numbers.Complex that isn't a numbers.Real (Python's complex, CC, NumPy's
+    complex types), or a CDF or ComplexField(p) element, by its own class
+    (a user's class of the same name is not one)."""
+    if isinstance(letter, _numbers.Complex) and not isinstance(letter, _numbers.Real):
+        return True
+    return any((c.__module__.rpartition(".")[2], c.__name__) in _COMPLEX_CLASSES for c in type(letter).__mro__)
+
+
+_COMPLEX_CLASSES = (("_sage_rdf", "ComplexDoubleElement"), ("_sage_real", "ComplexNumberMP"))
 
 
 def _equal_member(letter, letters):
@@ -231,6 +257,19 @@ def _integer_value(letter):
     it, never by a scan of the alphabet: its int(); for a letter with none,
     its lift() (Qp(5)(1), Zp(5)(1)) or the integer its text reads as
     (GF(4, 'a')(1)); each only when the letter equals it."""
+    # (a NumPy complex's int() without its ComplexWarning: a letter past the
+    # first 40, which Sage doesn't convert, warns of nothing, even with
+    # warnings as errors)
+    if isinstance(letter, complex) and any(c.__module__ == "numpy" and c.__name__ == "generic" for c in type(letter).__mro__):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                i = int(letter)
+            except (TypeError, ValueError, OverflowError):
+                return None
+        return i if i == letter else None
     candidates = []
     try:
         candidates.append(int(letter))
@@ -1864,7 +1903,10 @@ class _KRElement(CrystalElement):
         K = self._P
         WL = K._WL
         n = K._ct._n
-        v = [self.phi(i) - self.epsilon(i) for i in range(0, n + 1)]
+        v = [self.phi(i) - self.epsilon(i) for i in range(1, n + 1)]
+        # (of level 0, so Lambda[0]'s coefficient follows: no 0-arrow needed)
+        c = K._comarks()
+        v.insert(0, -sum(a * x for a, x in zip(c[1:], v)) / c[0])
         return _lie.AffineWeight(WL, [_F(int(x)) for x in v] + [_F(0)])
 
     def _wt(self):
@@ -1879,6 +1921,17 @@ class _KRElement(CrystalElement):
         return sum((self.epsilon(i) * L[i] for i in self._P.index_set()), self._P._WL.zero())
 
 
+def _comarks(self):
+    """The comarks (c_0, ..., c_n) of the affine type: the combination of the
+    Cartan matrix's rows that is 0."""
+    if "_marks" not in self.__dict__:
+        M = self._ct.cartan_matrix()
+        n = self._ct._n + 1
+        A = _sa().matrix(_sa().QQ, [[M[i, j] for j in range(n)] for i in range(n)])
+        self._marks = list(A.left_kernel().basis()[0])
+    return self._marks
+
+
 class KirillovReshetikhinTypeA(Crystal):
     """The Kirillov-Reshetikhin crystal B^{r,s} of type A_n^(1): rectangular
     tableaux, with e_0, f_0 by promotion.
@@ -1890,6 +1943,8 @@ class KirillovReshetikhinTypeA(Crystal):
         sage: [b.f(0) for b in K]
         [None, None, None, None, [[1], [2]], [[1], [3]]]
     """
+
+    _comarks = _comarks
 
     def __init__(self, ct, r, s):
         self._ct, self._r, self._s = ct, r, s
@@ -2121,6 +2176,37 @@ def _kr_shapes(ct, r, s):
     raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r" % (ct,))
 
 
+class _DirectSum(Crystal):
+    """The disjoint union of crystals: each element's parent is its own
+    component."""
+
+    def __init__(self, components):
+        self._components = tuple(components)
+        self._ct, self._space = components[0]._ct, components[0]._space
+        self._repr = "Direct sum of the crystals Family %r" % (self._components,)
+        self.module_generators = tuple(g for C in components for g in C.module_generators)
+
+    def __call__(self, b):
+        if isinstance(b, (list, tuple)):
+            # (the factors: the component is the one with as many)
+            b = next((C(*b) for C in self._components if len(C.module_generators[0]) == len(b)), b)
+        if not isinstance(b, CrystalElement) or b not in self:
+            raise ValueError("%r is not an element of the %r" % (b, self))
+        return b
+
+
+def _e6_adjoint_powers(la, s):
+    """The crystals B(k Lambda_2) of type E6 for k = 0, ..., s: the component of
+    the highest weight element of the k-th tensor power of B(Lambda_2), which
+    is generated by (2, -1) x (1) in 27* x 27."""
+    ct = CartanType("E6")
+    L, M = CrystalOfLetters(ct, True), CrystalOfLetters(ct, False)
+    A = TensorProductOfCrystals([L, M], generators=[[L((2, -1)), M((1,))]])
+    top = A.module_generators[0]
+    return [HighestWeight(0 * la[2])] + [
+        _HW(TensorProductOfCrystals([A] * k, generators=[[top] * k]), k * la[2]) for k in range(1, s + 1)]
+
+
 class KirillovReshetikhinGeneric(Crystal):
     """A Kirillov-Reshetikhin crystal B^{r,s}, with 0-arrows for one-row
     crystals of type C_n^(1).
@@ -2139,23 +2225,25 @@ class KirillovReshetikhinGeneric(Crystal):
         self._WL = _lie.WeightLattice(RootSystem_(ct), True)
         if ct._letter == "E":
             la = _lie.WeightLattice(RootSystem_(CartanType("E%d" % ct._n)), False).fundamental_weights()
-            if (ct._n, r) in ((6, 1), (6, 6), (7, 7)):
-                self._classical = HighestWeight(la[r])
+            if (ct._n, r) == (7, 7):
+                self._classical = HighestWeight(s * la[r])
                 self._dec = "Direct sum of the crystals Family (%r,)" % (self._classical,)
+            elif (ct._n, r) in ((6, 1), (6, 6)):
+                self._classical, self._dec = _DirectSum([HighestWeight(s * la[r])]), None
             elif (ct._n, r) == (6, 2):
-                z = _lie.WeightLattice(RootSystem_(CartanType("E6")), False).zero()
-                self._classical = None
-                self._dec = "Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0,\nFinite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2])"
+                # B(0) + B(Lambda_2) + ... + B(s Lambda_2)
+                self._classical, self._dec = _DirectSum(_e6_adjoint_powers(la, s)), None
             else:
                 raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r" % (ct,))
         else:
             cl, shapes = _kr_shapes(ct, r, s)
             self._classical = Tableaux(cl, shapes=shapes)
             self._dec = None
-        self._space = self._classical._space if self._classical is not None else None
-        if self._classical is not None:
-            gens = self._classical.module_generators
-            self.module_generators = (_KRElement(self, gens[-1]),)
+        self._space = self._classical._space
+        # (each classical component's highest weight element, the largest component's last)
+        self.module_generators = tuple(_KRElement(self, g) for g in self._classical.module_generators)
+
+    _comarks = _comarks
 
     def index_set(self):
         """The (affine) index set.
@@ -2194,8 +2282,10 @@ class KirillovReshetikhinGeneric(Crystal):
 
             sage: K = crystals.KirillovReshetikhin(["D",4,1], 2, 1); K.module_generator()
             [[1], [2]]
+            sage: K.module_generators
+            ([], [[1], [2]])
         """
-        return self.module_generators[0]
+        return self.module_generators[-1]
 
     def weight_lattice_realization(self):
         """The extended weight lattice.
@@ -2218,6 +2308,8 @@ class KirillovReshetikhinGeneric(Crystal):
             sage: K = crystals.KirillovReshetikhin(["D",4,1], 2, 1); K(rows=[[2],[-2]])
             [[2], [-2]]
         """
+        if len(args) == 1 and isinstance(args[0], _KRElement) and args[0]._P is self:
+            return args[0]
         return _KRElement(self, self._classical(*args, **kwds))
 
     def retract(self, b):

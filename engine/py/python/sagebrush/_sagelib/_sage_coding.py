@@ -6,6 +6,7 @@ error-erasure decoding, channels, linear rank metric codes; linear feedback
 shift registers and Berlekamp-Massey; classical cryptosystems."""
 
 import itertools
+import operator as _operator
 import random as _random
 
 
@@ -350,6 +351,10 @@ class Encoder:
         F = self._code.base_field()
         if not _in_vector_space(word, F, int(self._code.dimension())):
             raise ValueError("The value to encode must be in %s" % self.message_space())
+        if not int(self._code.dimension()):
+            # (the zero word of the code's length, as Sage's: a zero-dimensional BCH code's generator matrix
+            # is 0 x 0, and the product was the empty word; audit B1407)
+            return _vector(F, [F(0)] * int(self._code.length()))
         return _vector(F, _vector(F, word) * self.generator_matrix())
 
     def unencode_nocheck(self, c):
@@ -626,6 +631,21 @@ class _Cartesian:
         return e
 
 
+def _number_range(x, name):
+    """(least, most) from a number or a pair of numbers."""
+    if isinstance(x, (list, tuple)):
+        return x  # (as given: rounding 9/2 down to 4 would hide that it is too many)
+    if not isinstance(x, int):
+        raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
+    return x, x
+
+
+def _random_number(ends):
+    """A random integer from ends[0] to ends[1]; a TypeError if one is no
+    integer (random.randint has a ValueError before Python 3.12)."""
+    return _random.randint(*map(_operator.index, ends))
+
+
 class StaticErrorRateChannel(Channel):
     """A channel adding a fixed number of errors (or a number in a range).
 
@@ -636,10 +656,9 @@ class StaticErrorRateChannel(Channel):
     """
 
     def __init__(self, space, number_errors):
-        if isinstance(number_errors, (list, tuple)):
-            number_errors = (int(number_errors[0]), int(number_errors[1]))
-        else:
-            number_errors = (int(number_errors), int(number_errors))
+        number_errors = _number_range(number_errors, "number_errors")
+        if number_errors[1] > int(space.dimension()):
+            raise ValueError("There might be more errors than the dimension of the input space")
         Channel.__init__(self, space, space)
         self._number_errors = number_errors
 
@@ -669,7 +688,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random.randint(*self._number_errors)
+        k = _random_number(self._number_errors)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -687,13 +706,16 @@ class ErrorErasureChannel(Channel):
     """
 
     def __init__(self, space, number_errors, number_erasures):
-        self._ne = int(number_errors)
-        self._nr = int(number_erasures)
+        self._ne = _number_range(number_errors, "number_errors")
+        self._nr = _number_range(number_erasures, "number_erasures")
         n = int(space.dimension())
+        if self._ne[1] + self._nr[1] > n:
+            raise ValueError("The total number of errors and erasures cannot exceed the dimension of the input space")
         Channel.__init__(self, space, _Cartesian([space, _sa().VectorSpace(_sa().GF(2), n)]))
 
     def _repr_(self):
-        return "Error-and-erasure channel creating %d errors and %d erasures of input space %s and output space %s" % (self._ne, self._nr, self._input_space, self._output_space)
+        return "Error-and-erasure channel creating %s errors and %s erasures of input space %s and output space %s" % (
+            format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
 
     def number_errors(self):
         """The number of errors.
@@ -703,7 +725,7 @@ class ErrorErasureChannel(Channel):
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_errors()
             (1, 1)
         """
-        return (self._ne, self._ne)
+        return self._ne
 
     def number_erasures(self):
         """The number of erasures.
@@ -713,7 +735,7 @@ class ErrorErasureChannel(Channel):
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_erasures()
             (2, 2)
         """
-        return (self._nr, self._nr)
+        return self._nr
 
     def transmit_unsafe(self, message):
         """Transmit (the received word, the erasure vector).
@@ -727,12 +749,13 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        pos = _random.sample(range(n), self._ne + self._nr)
+        ne = _random_number(self._ne)
+        pos = _random.sample(range(n), ne + _random_number(self._nr))
         nonzero = [x for x in _elements(F) if x != 0]
-        for i in pos[:self._ne]:
+        for i in pos[:ne]:
             w[i] = w[i] + _random.choice(nonzero)
         er = [0] * n
-        for i in pos[self._ne:]:
+        for i in pos[ne:]:
             w[i] = F(0)
             er[i] = 1
         return (_vector(F, w), _vector(_sa().GF(2), er))
@@ -1409,6 +1432,11 @@ class HammingCode(AbstractLinearCode):
     def __init__(self, base_field, order):
         if not isinstance(order, int):
             raise ValueError("order has to be a Sage Integer or a Python int")
+        if not base_field.is_field():
+            raise ValueError("'base_field' must be a field (and %s is not one)" % (base_field,) if base_field.is_finite()
+                             else "base_field has to be a finite field")
+        if not base_field.is_finite():
+            raise ValueError("base_field has to be a finite field")
         r, q = int(order), int(base_field.order())
         if r < 0:
             raise TypeError("no conversion of this rational to integer")
@@ -1807,16 +1835,39 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
 
     def __init__(self, evaluation_points, dimension, column_multipliers=None):
         pts = list(evaluation_points)
+        if column_multipliers is not None and not hasattr(column_multipliers, "__len__"):
+            # (a generator or another one-shot iterable is Sage's TypeError; it was consumed by the field
+            # search and the multipliers silently became 1s (Codex narrow check of #9918))
+            raise TypeError("the column multipliers must be a list, a tuple or a vector")
         # (the field of the points: the finite field any of them lies in, as Sage's; it was the first one's,
         # so [0, GF(5)(1)] was over GF(2); none, or integers only, is refused)
-        F = None
-        for a in pts:
+        # (the common field of the points and the column multipliers, as Sage's: GF(5) points with a GF(25)
+        # multiplier make a code over GF(25), GF(3) and GF(9) points one over GF(9); a ring that is not a
+        # field, Zmod(9), and parents with no common field, GF(2) and GF(3), are ValueErrors; audit B1407)
+        cands = []
+        for a in pts + ([] if column_multipliers is None else list(column_multipliers)):
             P = a.parent() if hasattr(a, "parent") and not isinstance(a, int) else None
             if P is not None and type(P).__name__ not in ("IntegerRing_", "IntegerRing") and hasattr(P, "order") and hasattr(P, "characteristic") and int(P.characteristic()) > 0:
-                F = P
-                break
-        if F is None:
+                if not any(P is Q for Q in cands):
+                    cands.append(P)
+        if not cands:
             raise ValueError("Evaluation points must be in a finite field (and Integer Ring is not one)")
+        F = None
+        for P in cands:
+            try:
+                if all(Q is P or P.has_coerce_map_from(Q) for Q in cands):
+                    F = P
+                    break
+            except (TypeError, NotImplementedError):
+                continue
+        if F is None:
+            raise ValueError("the evaluation points and column multipliers must lie in a common finite field")
+        try:
+            is_field = F.is_field()
+        except (AttributeError, NotImplementedError):
+            is_field = True
+        if not is_field:
+            raise ValueError("Evaluation points must be in a finite field, not in %s" % (F,))
         n = len(pts)
         # distinct in F, after conversion (0 and 5 are one point of GF(5):
         # the systematic review's R2-EXT-F3)
@@ -2485,6 +2536,13 @@ class LinearRankMetricCode(AbstractLinearCode):
     def __init__(self, generator, sub_field=None, basis=None):
         G = generator
         F = G.base_ring()
+        if not F.is_field():
+            raise ValueError("'generator' must be defined on a field (not a ring)")
+        if sub_field is not None and not sub_field.is_field():
+            raise ValueError("'sub_field' must be a field (and %s is not one)" % (sub_field,))
+        if not F.is_finite() or sub_field is not None and (
+                not sub_field.is_finite() or sub_field.characteristic() != F.characteristic()):
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "NearestNeighbor", metric="rank")
         r = G.rank()
         if r < G.nrows():
@@ -2496,12 +2554,14 @@ class LinearRankMetricCode(AbstractLinearCode):
         self._generator_matrix = G
         self._dimension = r
         p = int(F.characteristic())
-        self._sub = sub_field or _sa().GF(p)
+        self._sub = _sa().GF(p) if sub_field is None else sub_field
         q = int(self._sub.order())
         Q = int(F.order())
         m = 0
         while q ** m < Q:
             m += 1
+        if q ** m != Q:
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         self._m = m
         z = F.gen() if Q != q else F(1)
         # (the matrix form uses the power basis 1, z, ..., as Sage 10.10's does whatever basis is given: with
@@ -2552,7 +2612,12 @@ class LinearRankMetricCode(AbstractLinearCode):
             [0 0 0]
             [1 1 0]
         """
-        cols = [self._coords(x) for x in word]
+        # (relative to the word's own field, as Sage's: a word over the subfield is one row, its entries;
+        # over GF(q^m) it is m rows of coordinates; audit B1407)
+        base = getattr(word, "base_ring", lambda: self._base_field)()
+        if base is self._sub or (base is not self._base_field and int(base.order()) == int(self._sub.order())):
+            return _matrix(self._sub, [[self._sub(x) for x in word]])
+        cols = [self._coords(self._base_field(x)) for x in word]
         return _matrix(self._sub, [[c[i] for c in cols] for i in range(self._m)])
 
     def vector_form_of_matrix(self, M):
@@ -2564,7 +2629,22 @@ class LinearRankMetricCode(AbstractLinearCode):
             True
         """
         F = self._base_field
-        return _vector(F, [sum((F(M[i, j]) * self._basis[i] for i in range(self._m)), F(0)) for j in range(M.ncols())])
+        # (as Sage's: the matrix has as many rows as F's degree over the matrix's own field, so GF(q^m) is
+        # one row, the vector itself, the subfield m rows, and GF(4) under GF(16) two; any other number of
+        # rows is a TypeError (audit B1407; Codex narrow check of #9918: GF(4) rows were read as four))
+        R = M.base_ring()
+        q, Q = int(R.order()), int(F.order())
+        rows = 0
+        while q ** rows < Q:
+            rows += 1
+        if q ** rows != Q:
+            raise TypeError("%s is not a subfield of %s" % (R, F))
+        if M.nrows() != rows:
+            raise TypeError("the matrix must have %d rows over %s" % (rows, R))
+        if rows == 1:
+            return _vector(F, [F(M[0, j]) for j in range(M.ncols())])
+        basis = self._basis if rows == self._m else [F.gen() ** i for i in range(rows)]
+        return _vector(F, [sum((F(M[i, j]) * basis[i] for i in range(rows)), F(0)) for j in range(M.ncols())])
 
     def rank_weight_of_vector(self, word):
         """The rank of the matrix form.
@@ -2693,14 +2773,27 @@ def lfsr_sequence(key, fill, n):
         sage: lfsr_sequence(key, fill, 20)
         [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0]
     """
+    if not isinstance(key, list):
+        raise TypeError("key must be a list")
+    # (the coefficients' common parent, that of their sum: 1 and GF(7)(1) meet in GF(7))
+    try:
+        P = _sa().parent(sum(key[1:], key[0]))
+        finite = P.is_field() and P.is_finite()
+    except (AttributeError, IndexError, TypeError):
+        finite = False
+    if not finite:
+        raise TypeError("universe of sequence must be a finite field")
     k = len(fill)
     s = list(fill)
-    while len(s) < int(n):
-        t = key[0] * s[-k]
+    # (no terms for a negative n; a term's successor is computed with it, so
+    # that a key shorter than the fill is an error for every n > 0, as in Sage)
+    n = max(int(n), 0)
+    for i in range(n):
+        t = key[0] * s[i]
         for j in range(1, k):
-            t = t + key[j] * s[-k + j]
+            t = t + key[j] * s[i + j]
         s.append(t)
-    return s[:int(n)]
+    return s[:n]
 
 
 def lfsr_autocorrelation(L, p, k):
@@ -2713,6 +2806,8 @@ def lfsr_autocorrelation(L, p, k):
         (4/15, 8/15)
     """
     p, k = int(p), int(k)
+    if p <= 0:
+        return _sa().ZZ(0)  # (an empty sum)
     from fractions import Fraction
     tot = sum(int(L[i]) * int(L[(i + k) % p]) for i in range(p))
     return _sa()._q(Fraction(tot, p))

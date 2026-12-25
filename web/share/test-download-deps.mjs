@@ -7,7 +7,7 @@
 //   - the .zip holds exactly the notebook and the checked files, byte for byte; an unchecked file is never read, a
 //     checked one once; unchecked again, it's gone;
 //   - the names: the notebook's folder is the root when every file is inside it, else the workspace paths;
-//   - astra's DEP2B-ZIPNAME-1: a name with \ or a drive (..\x, C:\x) refuses the download before any file is read,
+//   - the correctness review's DEP2B-ZIPNAME-1: a name with \ or a drive (..\x, C:\x) refuses the download before any file is read,
 //     nothing handed over; a nested helper's name is fine;
 //   - the caps: a listed size over a cap disables the button, with why; actual bytes over a cap, one file's or the
 //     total (a file grew after it was listed), stop the download, nothing handed over;
@@ -17,18 +17,17 @@
 //     invalidate()'s stop, the check before every read).
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/share/test-download-deps.mjs
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(join(tmpdir(), "sb-dldeps-"));
 const out = mkdtempSync(join(tmpdir(), "sb-dldeps-out-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, "--window-size=1280,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-dldeps-", ["--headless", "--no-sandbox", `--remote-debugging-port=${port}`, "--window-size=1280,800", "about:blank"]);
 if (!port) port = await devtoolsPort(profile);
 let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
@@ -237,7 +236,7 @@ try {
     ok(!(await ev("window.__zip")), `closing the dialog during the download hands nothing over: ${await result()}`);
   }
   // ---- the same, with the dialog's "close" event not yet run when the read ends (close() clears `open` at once and only
-  // queues the event): the read itself sees the dialog closed, so nothing is handed over whatever the order (grader's
+  // queues the event): the read itself sees the dialog closed, so nothing is handed over whatever the order (the test review's
   // web-export flake: here the event is swallowed once, so this order is certain)
   {
     await openDialog();
@@ -267,7 +266,7 @@ try {
     ok(r.zip && JSON.stringify(Object.keys(r.zip).sort()) === JSON.stringify(["data/points.csv", "proj/Untitled.ipynb", "proj/_code/h.py"]), `a file outside it: every file at its workspace path: ${JSON.stringify(Object.keys(r.zip ?? {}))}`);
   }
 
-  // ---- astra's DEP2B-OPEN-ID-1, daybreak3's A->B->A: the notebook's path is looked up at the click, with its bytes,
+  // ---- the correctness review's DEP2B-OPEN-ID-1, the hardening review's A->B->A: the notebook's path is looked up at the click, with its bytes,
   // and the notebook checked after the lookup: a rename before the click is followed, a switch during the lookup stops it
   const HOLDPATH = "(() => { let go; const p = new Promise((r) => (go = r)); window.__pathGo = go; window.__pathHeld = false; window.sagebrush.downloadTest.afterPath = async () => { window.sagebrush.downloadTest.afterPath = null; window.__pathHeld = true; await p; }; return 1; })()";
   const renameNb = (from, to) => ev(`(async () => { const w = await ${W}; await w.rename(${JSON.stringify(from)}, ${JSON.stringify(to)}); return 1; })()`);
@@ -383,11 +382,7 @@ try {
 } catch (e) {
   ok(false, `the run stopped: ${e?.message ?? e}`);
 } finally {
-  // (Chrome gone before its profile is removed: it writes there until it exits)
-  const gone = new Promise((r) => chrome.once("exit", r));
-  chrome.kill();
-  await Promise.race([gone, sleep(5000)]);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await close();
   rmSync(out, { recursive: true, force: true });
 }
 console.log(failures ? `${failures} of ${count} checks failed` : `ok: ${count} checks`);

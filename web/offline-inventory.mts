@@ -9,7 +9,10 @@
 // The build refuses a catalog over its caps (§3): the service worker repeats the same checks at runtime.
 export const OFFLINE_CAPS = Object.freeze({
   files: 600,
-  stored: 64 * 1024 * 1024,
+  // 72 MiB (was 64 MiB, plan-b8-offline §3). Re-based Dec 19 2026 (coordinator ruling, SIZE): master's catalog reached
+  // 67,154,080 stored bytes at 92a1da7e (#19034's train, mainly #18759's growth of every compiled .pre), 45,216 over
+  // 64 MiB, through ordinary library growth with no single outlier; this leaves about 8.3 MB of headroom.
+  stored: 72 * 1024 * 1024,
   transfer: 16 * 1024 * 1024,
   maxEntry: 16 * 1024 * 1024,
   inventoryRaw: 8192,
@@ -74,10 +77,13 @@ export function itemOfGroup(group: string): string {
   // (a Sage-layer module in a group of its own, such as mod-sage-ffmat or mod-sage-ec-ff (web/lib-chunks.mts groupOf):
   // the Sage item's, so Sage downloaded for offline use has finite-field matrices and curves without "modules")
   if (group.startsWith("mod-sage-")) return "sage";
-  if (group.startsWith("mod-")) return "modules";
+  // (ipywidgets, loaded on its own since it left sci (web/lib-chunks.mts): still the Scientific item's, as it was, so a
+  // browser that kept Scientific Python for offline use keeps the widgets too; a new item would be one it never chose)
+  if (group === "mod-ipywidgets") return "scientific";
   for (const m of MODES) {
     if (m.exact !== undefined ? group === m.exact : group === m.prefix || group.startsWith(m.prefix + "-")) return m.id;
   }
+  if (group.startsWith("mod-")) return "modules";
   throw new Error(`offline inventory: the library group ${JSON.stringify(group)} belongs to no item (web/offline-inventory.mts)`);
 }
 

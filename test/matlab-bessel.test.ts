@@ -69,7 +69,7 @@ test("bessely: negative Z above the cut, zero, negative orders, the scale argume
     "-Inf 0 -2.32373628765076e+306",
     "1     3", "1     4", "single",
     "NaN",
-    // (daybreak's CORR-F00-1: the real part cos(nu pi) Y_nu(1.8) is a double, -1.9058365700442774e302 at 100 digits)
+    // (the hardening review's CORR-F00-1: the real part cos(nu pi) Y_nu(1.8) is a double, -1.9058365700442774e302 at 100 digits)
     "-1.9058365700442768e+302 -Inf",
     "bessely: the connection formula for order -46.384401075334324 cancels at x = 45.581111665644976.",
     "bessely: Sagebrush does not compute bessely of complex Z yet.",

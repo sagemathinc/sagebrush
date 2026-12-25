@@ -67,3 +67,15 @@ test("nmod_charpoly's largest admitted request stays within its memory bound in 
   assert.match(call(e, huge), /the request has \d+ bytes/);
   console.log(`nmod_charpoly wasm: the oversized request grew ${e.memory.buffer.byteLength - before2} bytes (its own bytes)`);
 });
+
+test("mat_charpoly swaps both axes and reconstructs beyond the first prime", () => {
+  const e = instance();
+  // Sage 10.10, matrix(ZZ, rows).charpoly().list()
+  for (const [m, expected] of [
+    ["0,2,3;0,0,5;7,11,13", "-70,-76,-13,1"],
+    ["67108859,0;0,-1", "-67108859,-67108858,1"],
+  ]) {
+    const reply = call(e, JSON.stringify({ fn: "mat_charpoly", m, wire: "csv" }));
+    assert.deepEqual(JSON.parse(reply), { ok: expected });
+  }
+});

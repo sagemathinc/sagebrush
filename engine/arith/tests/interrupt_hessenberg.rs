@@ -1,5 +1,5 @@
 //! The Hessenberg characteristic polynomial polls for Stop in its
-//! recurrence, not only in its reduction (daybreak HARD-FE6-1). An upper
+//! recurrence, not only in its reduction (the hardening review HARD-FE6-1). An upper
 //! Hessenberg matrix needs no reduction (its polled work there is a pivot
 //! search per column, below the polling interval), and with every entry on
 //! or above the subdiagonal equal to 1 the recurrence does its full n^3 / 6
@@ -26,4 +26,14 @@ fn hessenberg_recurrence_is_cancellable() {
     let c = sagebrush_interrupt::catch(|| m.charpoly_hessenberg()).unwrap();
     assert_eq!(c.len(), n + 1);
     assert_eq!(c[n], 1);
+
+    // In the column route this leading block has at most 100^2 each
+    // for packing, applying A and reducing columns. There are no shears.
+    // Only the recurrence takes the work over the first polling interval.
+    let a = Mat::from_rows(&rows[..100].iter().map(|row| row[..100].to_vec()).collect::<Vec<_>>(), md);
+    sagebrush_interrupt::request();
+    let r = sagebrush_interrupt::catch(|| a.charpoly());
+    sagebrush_interrupt::clear();
+    assert!(r.is_err(), "column recurrence did not poll");
+    assert_eq!(a.charpoly(), a.charpoly_hessenberg());
 }

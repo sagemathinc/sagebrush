@@ -6,7 +6,7 @@
 // started with, else the token of the page's put, which the "file" record keeps as `tok`.  A version is followed
 // through a rename and an append, and is no longer read once Python writes the file over or the page puts another
 // version.  William's B-feedback, Nov 1 2026: a bundle of one small notebook had every file in the browser in it; and
-// astra's R1 on #445: reads bound to paths, not versions, exported a version that was never read.  A journal from
+// the correctness review's R1 on #445: reads bound to paths, not versions, exported a version that was never read.  A journal from
 // before `reads` were kept carries none, nor does a file record without a `tok`; resuming one of their runs that read
 // a file says so ("the file ... is not in this browser", web/replay-page.js).
 

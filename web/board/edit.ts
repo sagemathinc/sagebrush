@@ -137,6 +137,15 @@ export class Editor {
   // (edits are to the page shown: pg(d) is it, within the whole document d)
   constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: "person" | "elsewhere") => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
+    // (a change is drawn, then kept: keepWriting waits for those under way. One whose drawing failed isn't kept: held
+    //  here until it is, or a later change of the person's is, made on the board without it)
+    this.change = (d, by) => {
+      const p = change(d, by), n = ++this.made;
+      this.pending++;
+      const ended = p.then(() => { if (this.failed && this.failed.n < n) this.failed = null; }, (error) => { this.failed = { n, d, by, at: this.doc(), error }; }).finally(() => { this.pending--; });
+      this.changing = Promise.all([this.changing, ended]);
+      return p;
+    };
     board.onItemDown = (it, e) => this.down(it, e);
     board.onDoubleClick = (it, x, y) => this.dblclick(it, x, y);
     board.onEdgeDown = (ed) => {
@@ -261,15 +270,34 @@ export class Editor {
     return stepped;
   }
   /** What is being written where it is, kept in the document (writing it
-   * ends): before the board is downloaded. */
+   * ends), and every change made until now given to the host to keep: before
+   * the board is downloaded, or left. */
   async keepWriting() {
     await this.inplace?.end();
+    await this.changing;
+  }
+  /** The same, for a page that goes: a change that couldn't be drawn, and so wasn't kept, is tried once more; throws if
+   * it still can't be (or another version of the board has come since). */
+  async keepAll() {
+    await this.keepWriting();
+    const f = this.failed;
+    if (!f) return;
+    if (this.doc() !== f.at) throw f.error;
+    await this.change(f.d, f.by);
+  }
+  private changing: Promise<unknown> = Promise.resolve();
+  private made = 0;
+  private pending = 0;
+  private failed: { n: number; d: BoardDoc; by?: "person" | "elsewhere"; at: BoardDoc | null; error: unknown } | null = null;
+  /** Whether a change is being drawn, or couldn't be: not kept yet. */
+  get unkept() {
+    return this.pending > 0 || !!this.failed;
   }
   /** Whether something is being written where it is. */
   get writing() {
     return !!this.inplace;
   }
-  /** While the page is leaving (making where it goes, astra's CORR-134-1): nothing starts being
+  /** While the page is leaving (making where it goes, the correctness review's CORR-134-1): nothing starts being
    * written, and no change is made, so nothing can be written that the leaving would lose. */
   private leaving = false;
   holdForLeaving(on: boolean) {
@@ -280,10 +308,10 @@ export class Editor {
     if (this.inplace && !this.board.item(this.inplace.id)) this.inplace.abandon();
   }
   async undo() {
-    // (not while the page is leaving: astra's CORR-59D-1; nor in View, which writes nothing)
+    // (not while the page is leaving: the correctness review's CORR-59D-1; nor in View, which writes nothing)
     if (this.leaving || !this.on) return;
     // (what is being written is kept first: it is what undo takes back; and View again after that wait, if the board
-    // left Edit meanwhile: astra's MODE658-UNDO-1)
+    // left Edit meanwhile: the correctness review's MODE658-UNDO-1)
     await this.inplace?.end();
     if (this.leaving || !this.on) return;
     const cur = this.doc(), prev = this.undos.pop();
@@ -1042,7 +1070,7 @@ export class Editor {
 
   // A press on the add-another control: the new item when that pointer is
   // released there (one released off it, or cancelled, adds nothing; another
-  // pointer's release is not its: daybreak2's INPUT-AS-1).
+  // pointer's release is not its: the hardening review's INPUT-AS-1).
   private addSamePress(e: PointerEvent): boolean {
     const id = this.connecting.value ? null : this.board.addSameAt(e.clientX, e.clientY, e.pointerType === "touch");
     if (!id) return false;
@@ -1059,7 +1087,7 @@ export class Editor {
     addEventListener("pointercancel", cancel);
     return true;
   }
-  // (an addition under way: no other starts until it is done, daybreak2's INPUT-AS-2)
+  // (an addition under way: no other starts until it is done, the hardening review's INPUT-AS-2)
   private adding = false;
 
   /**
@@ -1102,7 +1130,7 @@ export class Editor {
     if (kept === null || !this.board.item(nid)) return;
     // (its size was a guess until laid out (a question's options, a note's
     // width): measured now, and if it is over another item there, moved to
-    // the place that size finds, in the same undo step, astra's CORR-2B8-1)
+    // the place that size finds, in the same undo step, the correctness review's CORR-2B8-1)
     const now = this.board.item(nid)!, src = this.board.item(id) ?? it;
     if (this.inWay(src, now.x, now.y, now.w, now.h, nid).length) {
       const to = this.spotBelow(src, now.w, now.h, nid);
@@ -1379,7 +1407,7 @@ export class Editor {
 export function sameKind(n: DocNode, id: string, shown?: { w: number; h: number }): { node: DocNode; label: string; h: number; write: boolean } | null {
   const pick = <T extends object>(o: T, keys: string[]) => Object.fromEntries(keys.filter((k) => (o as any)[k] !== undefined).map((k) => [k, structuredClone((o as any)[k])]));
   if (n.kind === "ink") return null;
-  // (a group: as large as it shows, its items' room included, astra's CORR-2B8-2)
+  // (a group: as large as it shows, its items' room included, the correctness review's CORR-2B8-2)
   if (n.kind === "group") { const w = Math.round(shown?.w ?? n.w ?? GROUP_W), h = Math.round(shown?.h ?? n.h ?? GROUP_H); return { node: { id: "g" + id, kind: "group", title: "", children: [], ...pick(n, ["layout", "columns", "direction", "color"]), w, h }, label: "Group", h, write: true }; }
   if (n.kind === "sticker") return { node: { id: "k" + id, kind: "sticker", ...pick(n, ["emoji", "icon", "color", "w"]) }, label: "Sticker", h: n.w ?? STICKER_SIZE, write: false };
   if (n.kind === "ask") return { node: { id: "q" + id, kind: "ask", text: "", ...pick(n, ["input", "options", "min", "max", "step", "low", "high", "lines", "color", "w"]) } as DocNode, label: "Question", h: 110, write: false };

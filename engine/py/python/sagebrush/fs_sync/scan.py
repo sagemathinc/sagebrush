@@ -21,7 +21,9 @@ from the file's own filesystem clock, not this computer's (`fs_now`: a probe fil
 with its index file's mtime; one probe per filesystem the walk enters, a mount inside LOCAL_DIR included), so a
 server clock behind this one can't make a fresh key look old. The probe is the one
 thing the scan writes: a TMP_PREFIX file, created and removed at once (and swept if a crash leaves it). Where it
-can't be made (a read-only folder), no key is recorded and every run hashes every file.
+can't be made (a read-only folder), no key is recorded and every run hashes every file. Nor is one on a memory
+filesystem (tmpfs, ramfs: UNKEYED_FS), where a store through a shared writable mapping can change the bytes long after
+the window with no timestamp moving: there every run hashes every file, and no key is trusted.
 
 Bounds (§4.5): past 200,000 entries visited or 100,000 files, the scan stops before planning (TooMany, exit 1). A
 path deeper than 64 folders or longer than 1,024 bytes is skipped and listed (§4.5's "a deeper or longer path is
@@ -38,6 +40,8 @@ import stat
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+
+from .plan import _name_key
 
 # ---- bounds (§4.5, and the workspace's own path rules, web/workspace/paths.ts)
 MAX_ENTRIES = 200_000       # directory entries visited, of any kind: past it, stop before planning
@@ -59,10 +63,49 @@ def _probe_name():
     return "%sclock-%d" % (TMP_PREFIX, int.from_bytes(os.urandom(6), "big"))
 
 
+#: filesystems whose files can change with no timestamp moving: Linux's memory filesystems have no writeback, so msync
+#: doesn't write-protect a shared writable mapping's pages again, and later stores through it, msync'ed or not, leave
+#: mtime and ctime as they were (#6649). No key is kept there.
+UNKEYED_FS = frozenset(("tmpfs", "ramfs", "devtmpfs"))
+
+
+_MOUNTINFO = "/proc/self/mountinfo"     # (a seam for tests)
+
+
+def fs_type(dev):
+    """The type of the filesystem mounted as device `dev` (an st_dev), from /proc/self/mountinfo (Linux), or None."""
+    want = b"%d:%d" % (os.major(dev), os.minor(dev))
+    try:
+        with open(_MOUNTINFO, "rb") as f:
+            for line in f:
+                # (split at ASCII spaces only, the kernel's separator: it escapes a space, tab, newline or backslash
+                # in a path as \ooo and no other byte, so a mount point such as "/m/a\u2003-\u2003b" is one field;
+                # every path field starts with "/", so the first bare "-" after the six fixed fields ends the
+                # optional ones)
+                parts = line.rstrip(b"\n").split(b" ")
+                if len(parts) > 2 and parts[2] == want and b"-" in parts[6:]:
+                    i = parts.index(b"-", 6)
+                    return parts[i + 1].decode("utf-8", "replace") if i + 1 < len(parts) else None
+    except OSError:
+        pass
+    return None
+
+
+def keys_kept(dev):
+    """Whether a stat key may be kept (recorded, or trusted) for a file on device `dev`: not on an UNKEYED_FS."""
+    return fs_type(dev) not in UNKEYED_FS
+
+
 def fs_now(dfd):
     """The time (ns) on the clock of the filesystem holding the folder `dfd`, as a lower bound: the earlier of the
     timestamps of a probe file created in it (named TMP_PREFIX..., so ignored, and swept if left) and removed at once.
-    None if it can't be made (a read-only folder, no space)."""
+    None if it can't be made (a read-only folder, no space), or if no key may be kept there (`keys_kept`): then every
+    key there is racy, never recorded."""
+    try:
+        if not keys_kept(os.fstat(dfd).st_dev):
+            return None
+    except OSError:
+        return None
     name = _probe_name()
     try:
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600,
@@ -168,9 +211,74 @@ class LocalFile:
 class ScanResult:
     files: dict = field(default_factory=dict)       # NFC relative path -> LocalFile
     skipped: list = field(default_factory=list)     # (path, why)
+    #: NFC relative path -> whether it is a folder, for every other entry met: folders, empty or skipped ones too, and
+    #: skipped or ignored files. Each holds its name on this disk (plan's `names`)
+    names: dict = field(default_factory=dict)
     case_insensitive: bool = False
     hashed: int = 0                                 # files whose contents were read (the rest kept a known hash)
     temps: list = field(default_factory=list)       # download temps met (on-disk spelling), for move.sweep_temps
+    #: NFC relative path -> the on-disk spelling, for every folder walked: a new file in one goes there, not into a second
+    #: folder that is the same name composed
+    folders: dict = field(default_factory=dict)
+
+    def raw(self, path):
+        """Where `path` is, or would be made, as spelled on disk: a file or folder here by its own spelling, else the deepest
+        of its folders that is here by its own, and the rest as `path` has it (NFC)."""
+        if path in self.files:
+            return self.files[path].raw or path
+        i = self._here(path)
+        return self.folders[path[:i]] + path[i:] if i > 0 else path
+
+    def _here(self, path):
+        """Where in `path` the deepest folder the scan walked ends: `path` itself or one above it; 0 or less if none is."""
+        i = len(path)
+        while i > 0 and path[:i] not in self.folders:
+            i = path.rfind("/", 0, i)
+        return i
+
+    def folders_here(self, path):
+        """How many of the folders above `path`, from the top, the scan walked: they were here, so one of them missing now
+        was moved, removed or respelled since, and isn't made again (that could be a second folder of the same name)."""
+        i = self._here(path.rpartition("/")[0])
+        return path.count("/", 0, i) + 1 if i > 0 else 0
+
+    def known(self, side, rows=False):
+        """`side` ({path: anything}: this computer's files, the workspace's, or with `rows` the base's) without what the scan
+        skipped and everything under it (design/fs-sync.md §2.2: skipped here means unknown, never deleted). Each of the
+        three goes through this before it is given to `plan`. On a case-insensitive filesystem a row is also left out if it
+        has a skipped name in another case: it may be from before a rename. (Such a name in the workspace is a clash, which
+        `plan` lists.)"""
+        skipped = {p.rstrip("/") for p, _ in self.skipped}
+        if not skipped:
+            return dict(side)
+        here = self._names_here() if rows and self.case_insensitive else lambda p: (p,)
+
+        def is_known(p):
+            while p not in skipped:
+                p = p.rpartition("/")[0]
+                if not p:
+                    return True
+            return False
+        return {p: v for p, v in side.items() if all(map(is_known, here(p)))}
+
+    def _names_here(self):
+        """A function from a path to those here that are the same name without case, folder by folder: only itself if it is
+        here so spelled (two such names are two files to this disk), else each of them, as the scan can't tell which one
+        the path was; a name that isn't here is as spelled, in each folder it may be in."""
+        ours, by_key, memo = set(self.files) | set(self.names), {}, {"": ("",)}
+        for p in ours:
+            folder, _, name = p.rpartition("/")
+            by_key.setdefault((folder, _name_key(name)), []).append(p)
+
+        def here(p):
+            if p not in memo:
+                folder, _, name = p.rpartition("/")
+                key, found = _name_key(name), [p] if p in ours else []
+                for up in () if found else here(folder):
+                    found += by_key.get((up, key)) or [up + "/" + name if up else name]
+                memo[p] = tuple(found)
+            return memo[p]
+        return here
 
 
 # ---------------------------------------------------------------------------- refusals before anything (§1)
@@ -273,10 +381,18 @@ class Ignore:
 
     @staticmethod
     def _class(body):
-        """`[body]` as a regex class, or None if it isn't a valid one."""
-        if body.startswith("!"):
-            body = "^" + body[1:]
-        rx = "[" + body.replace("\\", "\\\\") + "]"
+        """`[body]` as a regex class, or None if it isn't a valid one. Its single characters are taken in NFC, as the paths
+        are; the ends of a range are as written (another end would be another range)."""
+        neg, body = ("^", body[1:]) if body[:1] in ("!", "^") else ("", body)
+        out, run, i = [], [], 0
+        while i < len(body):
+            if body[i + 1:i + 2] == "-" and i + 2 < len(body):
+                out += [unicodedata.normalize("NFC", "".join(run)), body[i:i + 3]]
+                run, i = [], i + 3
+            else:
+                run.append(body[i])
+                i += 1
+        rx = "[" + neg + ("".join(out) + unicodedata.normalize("NFC", "".join(run))).replace("\\", "\\\\") + "]"
         try:
             re.compile(rx)
         except re.error:
@@ -285,40 +401,41 @@ class Ignore:
 
     @classmethod
     def _regex(cls, pat, anchored):
-        out, i = [], 0
+        """`pat` as a regex. Its literal characters are taken in NFC, as the paths it is matched against are: an accent
+        typed or copied decomposed matched nothing."""
+        out, lit, i, last = [], [], 0, pat.rfind("]")
+
+        def add(rx, n):
+            if lit:
+                out.append(re.escape(unicodedata.normalize("NFC", "".join(lit))))
+                lit.clear()
+            out.append(rx)
+            return i + n
         while i < len(pat):
             c = pat[i]
             if c == "\\" and i + 1 < len(pat):
-                out.append(re.escape(pat[i + 1]))
+                lit.append(pat[i + 1])
                 i += 2
             elif pat.startswith("**/", i):
-                out.append("(?:.*/)?")
-                i += 3
+                i = add("(?:.*/)?", 3)
             elif pat.startswith("/**", i) and i + 3 == len(pat):
-                out.append("/.*")
-                i += 3
+                i = add("/.*", 3)
             elif pat.startswith("**", i):
-                out.append(".*")
-                i += 2
+                i = add(".*", 2)
             elif c == "*":
-                out.append("[^/]*")
-                i += 1
+                i = add("[^/]*", 1)
             elif c == "?":
-                out.append("[^/]")
-                i += 1
-            elif c == "[":
-                j = pat.find("]", i + 2)
+                i = add("[^/]", 1)
+            else:
+                j = pat.find("]", i + 2) if c == "[" and i + 2 <= last else -1
                 rx = cls._class(pat[i + 1:j]) if j >= 0 else None
                 if rx is None:
-                    out.append(re.escape("["))
+                    lit.append(c)
                     i += 1
                 else:
-                    out.append(rx)
-                    i = j + 1
-            else:
-                out.append(re.escape(c))
-                i += 1
-        return ("^" if anchored else "^(?:.*/)?") + "".join(out) + "$"
+                    i = add(rx, j + 1 - i)
+        add("$", 0)
+        return ("^" if anchored else "^(?:.*/)?") + "".join(out)
 
     def ignored(self, path, is_dir):
         hit = False
@@ -426,24 +543,62 @@ def workspace_refuses(rel, workspace_path):
     return None
 
 
+def _ascii_swap(name):
+    return "".join(c.swapcase() if c.isascii() else c for c in name)
+
+
+#: the other letters NTFS, exFAT, HFS+ and APFS all pair (their tables compared): Latin, Greek, Cyrillic, Armenian. Not
+#: Georgian, Cherokee or the later Cyrillic and Latin ones: some of the four have no pairs for those
+_PAIRED = (("\u00c0", "\u017e"), ("\u0386", "\u03ce"), ("\u0400", "\u0481"), ("\u0531", "\u0586"))
+
+
+def _pair_swap(name):
+    """`name` with each _PAIRED letter that has a one-to-one partner in the other case swapped (not sharp s, dotless i)."""
+    return "".join(o if len(o) == 1 and o.swapcase() == c and any(a <= c <= b for a, b in _PAIRED) else c
+                   for c in name for o in (c.swapcase(),))
+
+
 def _case_insensitive(root_fd, names):
     """Whether this filesystem matches names without regard to case, found without writing anything (so `--dry-run`
     writes nothing): an existing name with letters, looked up with its case swapped, names the same file. With no such
     name, the platform's default (macOS: insensitive). So on Linux, a case-insensitive filesystem (exFAT on a USB
     drive, ext4 casefold) with no top-level name that has letters is taken as case-sensitive: two workspace names that
     differ only in case aren't then listed as a clash, and the second download's no-replace install refuses instead
-    (§4.1), so nothing is overwritten."""
-    for n in names:
-        s = n.swapcase()
-        if s == n:
-            continue
-        try:
-            a = os.stat(n, dir_fd=root_fd, follow_symlinks=False)
-            b = os.stat(s, dir_fd=root_fd, follow_symlinks=False)
-        except OSError:
-            return False                    # the swapped name isn't there: this filesystem tells case apart
-        return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
+    (§4.1), so nothing is overwritten.
+    Only letters every such filesystem pairs are swapped (#14514: `Straße` was looked up as `sTRASSE`, which NTFS doesn't
+    match, so it read as case-sensitive): the ASCII letters of any name first, then _PAIRED ones."""
+    for swap in (_ascii_swap, _pair_swap):
+        for n in names:
+            s = swap(n)
+            if s == n:
+                continue
+            try:
+                a = os.stat(n, dir_fd=root_fd, follow_symlinks=False)
+                b = os.stat(s, dir_fd=root_fd, follow_symlinks=False)
+            except OSError:
+                return False                # the swapped name isn't there: this filesystem tells case apart
+            return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
     return sys.platform == "darwin"
+
+
+def _drop_renamed(out, inodes):
+    """A file (or its folder) renamed only in case during the walk can be listed under both names: one file, though the
+    plan takes two names here as two files (plan._keys). Both are skipped as changed, and the next run reads the one. Of
+    what isn't synced (`names`; `inodes`: path -> its device and inode), the name met last is kept."""
+    last = {}
+    for p in list(out.names):
+        k = (inodes[p], _name_key(p))
+        if k in last:
+            del out.names[last[k]]
+        last[k] = p
+    seen = {}
+    for p, f in out.files.items():
+        seen.setdefault((f.dev, f.ino, _name_key(p)), []).append(p)
+    for g in seen.values():
+        if len(g) > 1:
+            for p in g:
+                del out.files[p]
+                out.skipped.append((p, CHANGED))
 
 
 def _hash(dir_fd, name, st):
@@ -483,12 +638,14 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     lim.update(limits or {})
     known = known or {}
     clocks = {}                     # st_dev -> its filesystem's time, probed before its first file is read (`racy`)
+    kept = {}                       # st_dev -> whether a key may be kept on its filesystem (`keys_kept`)
 
     def clock(dev, dfd):
         return _clock(clocks, dev, dfd, probe)
     out = ScanResult()
     visited = [0]
     top_names = []
+    inodes = {}                     # path -> (st_dev, st_ino) of what goes in out.names
     shown = _home_short(root.path)
 
     clashes = set()                 # NFC paths with two spellings here: neither is synced, nor anything under them
@@ -497,8 +654,10 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     def clash(rel):
         """A second spelling of `rel` (as NFC): drop what the first one brought, and list both."""
         clashes.add(rel)
-        for p in [p for p in out.files if p == rel or p.startswith(rel + "/")]:
-            del out.files[p]
+        for d in (out.files, out.folders):
+            for p in [p for p in d if p == rel or p.startswith(rel + "/")]:
+                del d[p]
+        out.names.setdefault(rel, False)                # (a file that was kept left it: the name is still in use)
         out.skipped.append((rel, NFC_CLASH))
         out.skipped.append((rel, NFC_CLASH))
 
@@ -552,8 +711,11 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
         except OSError:
             out.skipped.append((rel, UNREADABLE))
+            out.names[rel], inodes[rel] = False, rel        # (what it is isn't known, only that the name is in use)
             return
         is_dir = stat.S_ISDIR(st.st_mode)
+        # (taken out again if it is a file that is kept)
+        out.names[rel], inodes[rel] = is_dir, (st.st_dev, st.st_ino)
         if name.startswith(TMP_PREFIX) and stat.S_ISREG(st.st_mode):
             out.temps.append(raw)
         if _DEFAULTS.ignored(rel, is_dir) or ignore.ignored(rel, is_dir):
@@ -574,6 +736,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             except OSError:
                 out.skipped.append((rel + "/", UNREADABLE))
                 return
+            out.folders[rel] = raw
             try:
                 walk(sub, rel, raw, depth + 1, ignore)
             finally:
@@ -594,7 +757,10 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
         key = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
         t0 = clock(st.st_dev, dfd)
         k = known.get(rel)
-        if k is not None and tuple(k[0]) == key:
+        if st.st_dev not in kept:
+            kept[st.st_dev] = keys_kept(st.st_dev)
+        # (on an UNKEYED_FS even a key a base kept before #6649 isn't trusted)
+        if k is not None and tuple(k[0]) == key and kept[st.st_dev]:
             sha = k[1]
         else:
             try:
@@ -603,12 +769,16 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
                 out.skipped.append((rel, CHANGED if err.errno == errno.ESTALE else UNREADABLE))
                 return
             out.hashed += 1
-        out.files[rel] = LocalFile(sha, *key, raw=raw, racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0))
+        del out.names[rel]
+        out.files[rel] = LocalFile(sha, *key, raw=raw,
+                                   racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0) or not kept[st.st_dev])
 
     root_fd = open_root(root)
     try:
         walk(root_fd, "", "", 0, Ignore(read_ignore_file(root_fd)))
         out.case_insensitive = _case_insensitive(root_fd, top_names)
+        if out.case_insensitive:
+            _drop_renamed(out, inodes)
     finally:
         os.close(root_fd)
     return out

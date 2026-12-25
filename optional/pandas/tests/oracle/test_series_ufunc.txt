@@ -1,0 +1,64 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== exp
+('Series', [0, 1, 2, 3], [2.718281828459045, 7.38905609893065, 20.085536923187668, 54.598150033144236], 'float64', None)
+== sin
+('Series', [0, 1, 2, 3], [0.8414709848078965, 0.9092974268256817, 0.1411200080598672, -0.7568024953079282], 'float64', None)
+== add-array
+('Series', [0, 1, 2, 3], [6, 8, 10, 12], 'int64', None)
+== add-array-first
+('Series', [0, 1, 2, 3], [6, 8, 10, 12], 'int64', None)
+== subtract-array-first
+('Series', [0, 1, 2, 3], [4, 4, 4, 4], 'int64', None)
+== less-array-first
+('Series', [0, 1, 2, 3], [False, False, True, True], 'bool', None)
+== multiply-scalar
+('Series', [0, 1, 2, 3], [2, 4, 6, 8], 'int64', None)
+== power-scalar-first
+('Series', [0, 1, 2, 3], [2, 4, 8, 16], 'int64', None)
+== add-aligned
+('Series', ['a', 'b', 'c', 'd'], [nan, 12.0, 23.0, nan], 'float64', 'x')
+== add-aligned-names
+('Series', ['a', 'b', 'c', 'd'], [nan, 12.0, 23.0, nan], 'float64', None)
+== greater-equal-same
+('Series', ['a', 'b', 'c'], [True, True, True], 'bool', 'x')
+== sqrt-named
+('Series', ['a', 'b', 'c'], [1.0, 2.0, 3.0], 'float64', 'v')
+== negative
+('Series', [0, 1, 2, 3], [-1, -2, -3, -4], 'int64', None)
+== isnan
+('Series', [0, 1], [False, True], 'bool', None)
+== maximum-aligned
+('Series', ['a', 'b', 'c', 'd'], [nan, 10.0, 20.0, nan], 'float64', 'x')
+== arctan2-aligned
+('Series', ['a', 'b', 'c', 'd'], [nan, 0.19739555984988075, 0.14888994760949725, nan], 'float64', None)
+== hypot-array
+('Series', ['a', 'b', 'c'], [3.1622776601683795, 5.656854249492381, 10.295630140987], 'float64', 'v')
+== negative-dtype
+('Series', [0, 1, 2, 3], [-1.0, -2.0, -3.0, -4.0], 'float32', None)
+== add-reduce
+('int64', np.int64(10))
+== maximum-reduce
+('float64', np.float64(9.0))
+== exp-out-array
+(('Series', ['a', 'b', 'c'], [2.718281828459045, 54.598150033144236, 8103.083927575384], 'float64', 'v'), [2.718281828459045, 54.598150033144236, 8103.083927575384])
+== add-out-array
+(('Series', ['a', 'b', 'c'], [2.0, 5.0, 10.0], 'float64', 'v'), [2.0, 5.0, 10.0])
+== exp-out-tuple
+(('Series', ['a', 'b', 'c'], [2.718281828459045, 54.598150033144236, 8103.083927575384], 'float64', 'v'), [2.718281828459045, 54.598150033144236, 8103.083927575384])

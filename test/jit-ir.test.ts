@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Builder, arr, print, scalar, tuple, tyKey, union, verify } from "../src/jit/ir";
-import { MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
+import { MAX_ROUNDS, MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
 import { NP_BOOL, NP_FLOAT, NP_INT, PYTHON, PY_BOOL, PY_FLOAT, PY_INT } from "../src/jit/contract-python";
 
 // The JIT's IR, its verifier and the shared inference with the Python contract (design/jit.md §2-§3.1).
@@ -163,7 +163,7 @@ test("a block reached only through a refused path leaves values untyped: refused
   // (one index into a 2-d array: the contract refuses)
   const x = b.emit("load", [b.fn.params[0], i]);
   b.ret(x);
-  assert.throws(() => infer(b.fn, PYTHON), /1 indices into a 2-d array/);
+  assert.throws(() => infer(b.fn, PYTHON), /one index into a 2-D array/);
 });
 
 test("an overflow edge is a CFG edge: its block is verified and typed, values after the checked op are not available there, its return is joined (engine review of #6544)", () => {
@@ -336,8 +336,10 @@ test("Python contract: guards for what can raise or warn; NumPy's floor of an in
   assert.equal(ty("math", [NP_INT], { flavor: "np", imm: "trunc" }), "i64:np");
   assert.equal(ty("math", [NP_FLOAT], { flavor: "np", imm: "floor" }), "f64:np");
   assert.equal(ty("math", [PY_FLOAT], { flavor: "py", imm: "floor", deopt: "inf or nan" }), "int:py");
-  // (np.float32(3) + 1.0 is np.float32, np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
-  assert.throws(() => ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), Refusal);
+  assert.equal(ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), "f32:np");
+  assert.equal(ty("add", [scalar("f32", "np"), scalar("i32", "np")], { flavor: "py" }), "f64:np");
+  assert.equal(ty("mul", [scalar("i32", "np"), PY_INT], { flavor: "py" }), "i32:np");
+  // (np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
   assert.throws(() => ty("add", [NP_INT, scalar("u64", "np")], { flavor: "py" }), Refusal);
   // (np.add(1, 2) is np.int64)
   assert.equal(ty("add", [PY_INT, PY_INT], { flavor: "np" }), "i64:np");
@@ -382,4 +384,87 @@ test("pow: np.power of Python floats is np.float64, np.float64 ** np.int64 is np
   assert.equal(powOf(PY_INT, null, "py", 10n ** 20n), "int:py");
   // (np.power(2, -1) raises: Python ints under NumPy's flavour are np.int64, refused as np.int64 ** is)
   assert.throws(() => powOf(PY_INT, null, "np", 2), Refusal);
+});
+
+test("a loop rotating a type through more than MAX_ROUNDS slots settles; a contract that never settles is still refused (#6557)", () => {
+  // v = [np.float64(2)] + [1] * (n - 1); while c: v = v[1:] + v[:1]; return v[1]
+  const rotate = (n: number) => {
+    const b = new Builder("rot", "python", [{ name: "c", ty: PY_BOOL }]);
+    const [c] = b.fn.params;
+    const two = b.const(2, NP_FLOAT), one = b.const(1, PY_INT);
+    const head = b.newBlock(Array.from({ length: n }, (_, k) => `v${k}`)), body = b.newBlock(), exit = b.newBlock();
+    b.br(head, [two, ...Array(n - 1).fill(one)]);
+    b.at(head);
+    b.cbr(c, body, exit);
+    b.at(body);
+    b.br(head, [...head.params.slice(1), head.params[0]]);
+    b.at(exit);
+    b.ret(head.params[1]);
+    assert.deepEqual(verify(b.fn), []);
+    infer(b.fn, PYTHON);
+    return tyKey(b.fn.ret!);
+  };
+  assert.equal(rotate(10), "U<f64:np|int:py>");
+  assert.equal(rotate(MAX_ROUNDS + 2), "U<f64:np|int:py>");
+  // (a contract whose rules are not monotone: x flips between int and float forever)
+  const flip = { name: "flip", result: (_: unknown, [t]: any[]) => (tyKey(t) === tyKey(PY_INT) ? PY_FLOAT : PY_INT), join: (_: unknown, t: any) => t };
+  const b = new Builder("f", "python", [{ name: "c", ty: PY_BOOL }, { name: "x", ty: PY_INT }]);
+  const head = b.newBlock(["x"]), body = b.newBlock(), exit = b.newBlock();
+  b.br(head, [b.fn.params[1]]);
+  b.at(head);
+  b.cbr(b.fn.params[0], body, exit);
+  b.at(body);
+  b.br(head, [b.emit("neg", [head.params[0]])]);
+  b.at(exit);
+  b.ret(head.params[0]);
+  assert.throws(() => infer(b.fn, flip), /types of its variables keep changing/);
+
+test("inference: a type refined more than MAX_ROUNDS times in one round settles; a fault circulating through a loop is refused within MAX_ROUNDS plus its slots (Codex review of #7685)", () => {
+  // t = ((0,) * 10,) * 10,) * 10, and 1,000 variants, each with a different leaf a float; return one of them
+  const b = new Builder("f", "python", [{ name: "c", ty: PY_BOOL }]);
+  const [c] = b.fn.params;
+  const zero = b.const(0, PY_INT), half = b.const(0.5, PY_FLOAT);
+  const leaf = b.emit("tuple", Array(10).fill(zero)), mid = b.emit("tuple", Array(10).fill(leaf));
+  const top = b.emit("tuple", Array(10).fill(mid));
+  const join = b.newBlock(["t"]);
+  b.at(join);
+  b.ret(join.params[0]);
+  b.at(b.fn.entry);
+  for (let k = 0; k < 1000; k++) {
+    const [i, j, l] = [Math.floor(k / 100), Math.floor(k / 10) % 10, k % 10];
+    const take = b.newBlock(), next = b.newBlock();
+    b.cbr(c, take, next);
+    b.at(take);
+    const leaf2 = b.emit("tuple", Array.from({ length: 10 }, (_, m) => (m === l ? half : zero)));
+    const mid2 = b.emit("tuple", Array.from({ length: 10 }, (_, m) => (m === j ? leaf2 : leaf)));
+    b.br(join, [b.emit("tuple", Array.from({ length: 10 }, (_, m) => (m === i ? mid2 : mid)))]);
+    b.at(next);
+  }
+  b.br(join, [top]);
+  assert.deepEqual(verify(b.fn), []);
+  infer(b.fn, PYTHON);
+  const leafTy = "U<f64:py|int:py>", l10 = `(${Array(10).fill(leafTy).join(",")})`, m10 = `(${Array(10).fill(l10).join(",")})`;
+  assert.equal(tyKey(b.fn.ret!), `(${Array(10).fill(m10).join(",")})`);
+  // (a contract whose join overwrites: one float circulates among 32 int slots forever; refused within the cap)
+  let rounds = 0;
+  const overwrite = { name: "overwrite", result: () => (rounds++, PY_BOOL), join: (_: unknown, t: any) => t };
+  const r = new Builder("rot", "python", [{ name: "c", ty: PY_BOOL }]);
+  const f = r.const(0.5, PY_FLOAT), one = r.const(1, PY_INT);
+  const head = r.newBlock(Array.from({ length: 32 }, (_, k) => `v${k}`)), body = r.newBlock(), exit = r.newBlock();
+  r.br(head, [f, ...Array(31).fill(one)]);
+  r.at(head);
+  r.emit("not", [r.fn.params[0]]);
+  r.cbr(r.fn.params[0], body, exit);
+  r.at(body);
+  r.br(head, [...head.params.slice(1), head.params[0]]);
+  r.at(exit);
+  r.ret(head.params[0]);
+  // (an unreachable block's parameters do not raise the cap: Codex review of #7685, round 2)
+  const dead = r.newBlock(Array.from({ length: 4096 }, (_, k) => `d${k}`));
+  r.at(dead);
+  r.ret(dead.params[0]);
+  assert.deepEqual(verify(r.fn), []);
+  assert.throws(() => infer(r.fn, overwrite), /types of its variables keep changing/);
+  assert.ok(rounds > MAX_ROUNDS && rounds <= MAX_ROUNDS + 32, `refused after ${rounds} rounds`);
+});
 });

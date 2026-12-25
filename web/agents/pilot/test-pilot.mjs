@@ -12,9 +12,10 @@
 //   - the 70-agent scenario: the hosts page shows at most 15 agents, and every page draws.
 //   CHROME=chromium bun web/agents/pilot/test-pilot.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort, devtoolsTargets } from "../../test-port.mjs";
 import { buildSite, siteFile } from "./serve.ts";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -35,8 +36,9 @@ const base = `http://127.0.0.1:${server.port}`;
 let chrome, ws;
 try {
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore", detached: true });
-  let port; for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  // (the port once Chrome has written its whole line, then its targets once its listener answers: #13411)
+  const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
+  const targets = await devtoolsTargets(port);
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
   let n = 0; const pending = new Map(), errors = [];
@@ -55,9 +57,17 @@ try {
   check(await ev("document.querySelectorAll('[data-region=hosts] .card.host').length") >= 2, "the hosts page shows its hosts");
 
   // ---- team mode: agents work, turns stream; the agent pane and the needs-you mark
-  await ev("pilot.scenario('team'); pilot.speed = 20; true");
-  check(await until("pilot.agents.length >= 5 && pilot.messages.length > 10"), "team mode: agents start and message each other");
-  await ev("pilot.speed = 1; true");
+  // A slow first tick at 20x can cover both assignments before any wall-clock timer runs.
+  const assignments = await ev(`(() => {
+    pilot.scenario('team');
+    pilot.speed = 20;
+    pilot.fleet.clock.advance(3000);
+    return pilot.messages.filter(m => m.from !== 'you').map(m => [m.to, m.via, m.state, m.waitReason]);
+  })()`);
+  check(new Set(assignments.map(([to]) => to)).size === 2 && assignments.every(([, via, state]) => via === "local" && state === "acked"), "team mode: both workers acknowledge their first assignments locally", assignments);
+  check(await until("pilot.agents.length >= 5 && pilot.messages.length > 10"), "team mode: agents start and message each other", await ev("({ agents: pilot.agents.length, messages: pilot.messages.length })"));
+  // Keep this revision selected through Copy and Quote. A new version redraws the viewer, including the selection.
+  await ev("pilot.speed = 0; true");
   await go({ view: "chat", agent: "coordinator" });
   check(await until("!!document.querySelector('.pc-stream .turn .pc-turnhead')"), "a turn in the chat log has its subject heading");
   check(await until("document.querySelectorAll('.pc-stream .artifact-card').length > 0"), "the coordinator's turns made artifacts (plan.md)");
@@ -70,8 +80,21 @@ try {
   check(/^## Steps/.test(copied) && /\| Step \| Agent \| State \|\n\| --- \| --- \| --- \|/.test(copied) && /- \[[x ]\] /.test(copied), "copying rendered Markdown gives Markdown (heading, task list, table)", copied);
   await ev("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), true");
   check(await until("!document.querySelector('.selbar').hidden"), "a selection shows Reply, Quote and Copy");
+  // (a scroll of the chat log behind the viewer leaves the bar shown; a scroll of the viewer hides it)
+  check(await ev("(() => { const log = document.querySelector('.pc-stream'); log.dispatchEvent(new Event('scroll')); return !document.querySelector('.selbar').hidden; })()"), "another pane scrolling (the chat log behind the viewer) leaves the bar shown");
+  check(await ev("(() => { const v = document.querySelector('dialog.artv[open] .artv-body'); v.dispatchEvent(new Event('scroll')); const hidden = document.querySelector('.selbar').hidden; document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return hidden; })()"), "a scroll of the viewer holding the selection hides the bar");
+  check(await until("!document.querySelector('.selbar').hidden"), "and the next mouseup shows it again");
+  // (a scroller inside the viewer holding the selection, as a wide code block scrolled sideways: hides it too)
+  const sel0 = "(() => { const b = document.querySelector('.artv-body'), r = document.createRange(); r.setStartBefore(b.querySelector('h2')); r.setEndAfter(b.querySelector('table')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()";
+  await ev("(() => { const td = document.querySelector('.artv-body table td'), r = document.createRange(); r.selectNodeContents(td); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return true; })()");
+  await until("!document.querySelector('.selbar').hidden");
+  check(await ev("(() => { document.querySelector('.artv-body table').dispatchEvent(new Event('scroll')); return document.querySelector('.selbar').hidden; })()"), "a scroll of an element inside the viewer that holds the selection hides the bar");
+  await ev(sel0);
+  await ev("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), true");
+  await until("!document.querySelector('.selbar').hidden");
   await ev("document.querySelector('.selbar [data-sel=quote]').click(), true");
   check(await until("!document.querySelector('dialog.artv[open]') && /^> ## Steps/.test(document.querySelector('.pc-box .mb')?.innerText ?? '')"), "Quote puts the selection into the composer as a quote");
+  await ev("pilot.speed = 1; true");
 
   // ---- a paste: formatted text becomes Markdown, and nothing in it runs
   await ev(`(() => { window.__pwned = 0; const ed = document.querySelector('.pc-box .pe'); ed.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); const dt = new DataTransfer(); dt.setData('text/html', '<p><b>bold</b> and <img src=x onerror="window.__pwned=1"></p>'); dt.setData('text/plain', 'bold'); document.querySelector('.pc-box textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
@@ -141,6 +164,6 @@ try {
 
   check(errors.length === 0, "no page errors", errors);
 } catch (e) { check(false, "threw: " + String(e?.stack ?? e).slice(0, 500)); }
-finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true }); }
+finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

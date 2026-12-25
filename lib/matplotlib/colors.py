@@ -13,9 +13,40 @@ _LISTED_BUILTINS = frozenset(n + r for n in (
     "vanimo", "viridis") for r in ("", "_r"))
 
 
+_forward_seen = None
+
+
+class _watch_forward:
+    """while a colormap's own call runs on scatter's stand-in values: .hit, whether it reached Colormap's call"""
+
+    def __init__(self):
+        self.hit = False
+
+    def __enter__(self):
+        global _forward_seen
+        self.prev, _forward_seen = _forward_seen, self
+        return self
+
+    def __exit__(self, *exc):
+        global _forward_seen
+        _forward_seen = self.prev
+        return False
+
+
 class Colormap:
-    def __init__(self, name="custom", N=256):
+    # (the colors set for NaN ("bad"), below the range ("under") and above it ("over"); None: matplotlib's defaults,
+    # the first entry and the last; and the table with its extremes, made at the first use (None: not yet))
+    _rgba_bad = (0.0, 0.0, 0.0, 0.0)
+    _rgba_under = _rgba_over = _xlut = None
+
+    def __init__(self, name="custom", N=256, *, bad=None, under=None, over=None):
         self.name, self.N = name, N
+        # (as matplotlib's constructor: the colors stored as given, no setter called, and set anew when the map is
+        # made again, the ones set before dropped)
+        self._rgba_bad = (0.0, 0.0, 0.0, 0.0) if bad is None else to_rgba(bad)
+        self._rgba_under = None if under is None else to_rgba(under)
+        self._rgba_over = None if over is None else to_rgba(over)
+        self._xlut = None
         if type(self) is Colormap and isinstance(name, str):
             # (matplotlib's own colormap by name: its N, its table made only when used)
             from _graphics import cmap_size
@@ -33,11 +64,13 @@ class Colormap:
 
     def __call__(self, x, alpha=None, bytes=False):
         import numpy as np
+        if _forward_seen is not None:
+            _forward_seen.hit = True
         tab = self._exact()
         if tab is None:
             tab = self._table()
         if tab is not None:
-            return _lookup(tab, x, alpha, bytes, self._empty_under())
+            return _lookup(tab, x, alpha, bytes, lut=self._ext_lut(tab))
         scalar = isinstance(x, (int, float))
         xs = [float(x)] if scalar else [float(v) for v in np.asarray(x).ravel().tolist()]
         out = []
@@ -49,6 +82,81 @@ class Colormap:
 
     def _color(self, t):
         return _colormap(t, self.name)
+
+    def _ext_lut(self, tab=None):
+        """matplotlib's _lut: the table of N colors, then its under, over and bad entries, made at the first use and
+        kept (made again only when the table is), the extremes set since applied to it; a map without a table
+        (the base class) has none, matplotlib's NotImplementedError"""
+        if tab is None:
+            tab = self._exact()
+            if tab is None:
+                tab = self._table()
+            if tab is None:
+                raise NotImplementedError("Abstract class only")
+        if self._xlut is None or self._xlut[0] is not tab:
+            self._xlut = (tab, _ext_table(tab, self._empty_under()))
+            self._apply_extremes()
+        return self._xlut[1]
+
+    def _apply_extremes(self):
+        if self._xlut is not None:
+            _set_extremes(self._xlut[1], self._rgba_bad, self._rgba_under, self._rgba_over)
+
+    def _set_extremes(self, bad=None, under=None, over=None):
+        if bad is not None:
+            self.set_bad(bad)
+        if under is not None:
+            self.set_under(under)
+        if over is not None:
+            self.set_over(over)
+
+    # (matplotlib's extremes: a color (and alpha) as to_rgba takes it, applied to the table made already; get_* its
+    # entry of the table, as an array)
+    def set_bad(self, color="k", alpha=None):
+        self._rgba_bad = _extreme_rgba(color, alpha)
+        self._apply_extremes()
+
+    def set_under(self, color="k", alpha=None):
+        self._rgba_under = _extreme_rgba(color, alpha)
+        self._apply_extremes()
+
+    def set_over(self, color="k", alpha=None):
+        self._rgba_over = _extreme_rgba(color, alpha)
+        self._apply_extremes()
+
+    def get_bad(self):
+        import numpy as np
+        lut = self._ext_lut()
+        return np.array(lut[-1], dtype=float)
+
+    def get_under(self):
+        import numpy as np
+        lut = self._ext_lut()
+        return np.array(lut[-3], dtype=float)
+
+    def get_over(self):
+        import numpy as np
+        lut = self._ext_lut()
+        return np.array(lut[-2], dtype=float)
+
+    def with_extremes(self, *, bad=None, under=None, over=None):
+        # (a copy with the extremes given set, as matplotlib's)
+        new = self.copy()
+        new._set_extremes(bad, under, over)
+        return new
+
+    def __copy__(self):
+        # (as matplotlib's __copy__, which copy.copy and copy() both use: the attributes shared, the table with its
+        # extremes the copy's own, so one set on the copy leaves this one as it was)
+        cls = self.__class__
+        new = cls.__new__(cls)
+        new.__dict__.update(self.__dict__)
+        if self._xlut is not None:
+            new._xlut = (self._xlut[0], self._xlut[1].copy())
+        return new
+
+    def copy(self):
+        return self.__copy__()
 
     def _table(self):
         """a custom colormap's table of N colors, RGBA (None: none)"""
@@ -91,7 +199,37 @@ class Colormap:
         return "#%02x%02x%02x" % v
 
 
-def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
+def _extreme_rgba(color, alpha):
+    # (a color pair with an alpha given too is refused, as matplotlib's set_bad, set_under and set_over)
+    if alpha is not None and isinstance(color, tuple) and len(color) == 2 and isinstance(color[1], _Real):
+        raise ValueError("'alpha' cannot be given together with a (color, alpha) pair %r" % (color,))
+    return to_rgba(color, alpha)
+
+
+def _ext_table(tab, fill):
+    """the table of N colors (RGB, or RGBA with each color's own alpha) as matplotlib's lut, N + 3 rows: the
+    colors, then the under, over and bad entries, those still the table's starting fill"""
+    import numpy as np
+    n = len(tab)
+    lut = np.empty((n + 3, 4))
+    lut[:] = fill
+    if n:
+        t = np.array(tab, dtype=float)
+        lut[:n, :3] = t[:, :3]
+        lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
+    return lut
+
+
+def _set_extremes(lut, bad, under, over):
+    """matplotlib's extremes into its lut, in its order: under (None: the first entry), over (None: the last), then
+    bad; an empty table's first and last entries are its under entry and its bad one as they were"""
+    n = len(lut) - 3
+    lut[n] = lut[0] if under is None else under
+    lut[n + 1] = lut[n - 1] if over is None else over
+    lut[n + 2] = bad
+
+
+def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0), lut=None):
     """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha), as its
     _get_rgba_and_mask: an integer is an index, a float t the entry floor(N t), N t computed in t's own dtype (1
     itself the last entry); below the range the first, at or above N the last, both found before any cast to an
@@ -99,16 +237,13 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
     array of the input's shape) clipped to [0, 1], NaN kept, replaces every entry's but NaN's, else the table's;
     bytes: each value times 255, truncated, as uint8; the result of the input's shape (a scalar's a tuple).  An
     empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill
-    (under), copied before the "bad" color is set, so every value but NaN takes it"""
+    (under), copied before the "bad" color is set, so every value but NaN takes it.  lut: the table with its
+    extremes (_ext_table, _set_extremes) when a colormap keeps one"""
     import numpy as np
-    n = len(tab)
-    lut = np.zeros((max(n, 1) + 1, 4))
-    if n == 0:
-        lut[0] = under
-    else:
-        t = np.array(tab, dtype=float)
-        lut[:n, :3] = t[:, :3]
-        lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
+    if lut is None:
+        lut = _ext_table(tab, under)
+        _set_extremes(lut, (0.0, 0.0, 0.0, 0.0), None, None)
+    n = len(lut) - 3
     arr = np.asarray(x)
     if arr.dtype.kind == "f":
         xa = arr * arr.dtype.type(n)
@@ -131,10 +266,10 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
         low = xa < 0
     idx = np.where(low | top, 0, xa).astype(np.int64)
     # (an index at N that isn't above the table (a complex value at N with a negative imaginary part): matplotlib's
-    # "under" color, entry N of its table, the first color)
-    idx = np.where(idx >= n, 0, idx)
-    idx = np.where(top, max(n - 1, 0), idx)
-    idx = np.where(bad, len(lut) - 1, idx)
+    # "under" color, entry N of its table)
+    idx = np.where(low | (idx >= n), n, idx)
+    idx = np.where(top, n + 1, idx)
+    idx = np.where(bad, n + 2, idx)
     if bytes:
         lut = (lut * 255).astype(np.uint8)
     res = lut[idx]
@@ -145,18 +280,20 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
         if alpha.shape not in [(), idx.shape]:
             raise ValueError(f"alpha is array-like but its shape {alpha.shape} does not match that of X {idx.shape}")
         res[..., -1] = alpha
-        if arr.ndim == 0:
-            if bad:
-                res[:] = 0
-        else:
-            res[bad] = (0, 0, 0, 0)
+        # (a bad color of all zeros stays so, as matplotlib's; one set keeps the alpha given)
+        if (lut[-1] == 0).all():
+            if arr.ndim == 0:
+                if bad:
+                    res[:] = 0
+            else:
+                res[bad] = (0, 0, 0, 0)
     return tuple(res) if arr.ndim == 0 else res
 
 
 class ListedColormap(Colormap):
     """A colormap of a list of colors, each a band of equal width."""
 
-    def __init__(self, colors, name="unnamed", N=None):
+    def __init__(self, colors, name="unnamed", N=None, *, bad=None, under=None, over=None):
         if N is None:
             if isinstance(colors, str):
                 # (one color string: matplotlib's N is its length, every entry that color)
@@ -176,7 +313,7 @@ class ListedColormap(Colormap):
         self._cs, self._rgba = cs, None
         # (matplotlib keeps the colors as given, unless N cycled or cut them to a list)
         self.colors = colors if N is None else cs
-        super().__init__(name, len(cs))
+        super().__init__(name, len(cs), bad=bad, under=under, over=over)
 
     def _table(self):
         if self._rgba is None:
@@ -279,15 +416,15 @@ class LinearSegmentedColormap(Colormap):
     """A colormap of linear segments: segmentdata's 'red', 'green', 'blue' and optional 'alpha', each rows
     (x, y0, y1) or a callable, made into a table of N colors when first used (matplotlib's)."""
 
-    def __init__(self, name, segmentdata, N=256, gamma=1.0):
-        super().__init__(name, N)
+    def __init__(self, name, segmentdata, N=256, gamma=1.0, *, bad=None, under=None, over=None):
+        super().__init__(name, N, bad=bad, under=under, over=over)
         self.monochrome = False
         self._segmentdata = segmentdata
         self._gamma = gamma
         self._lut = None
 
     @staticmethod
-    def from_list(name, colors, N=256, gamma=1.0):
+    def from_list(name, colors, N=256, gamma=1.0, *, bad=None, under=None, over=None):
         import numpy as np
         if not _iterable(colors):
             raise ValueError("colors must be iterable")
@@ -309,7 +446,7 @@ class LinearSegmentedColormap(Colormap):
         r, g, b, a = (np.array([c[j] for c in rgba], dtype=float) for j in range(4))
         cdict = {"red": np.column_stack([vals, r, r]), "green": np.column_stack([vals, g, g]),
                  "blue": np.column_stack([vals, b, b]), "alpha": np.column_stack([vals, a, a])}
-        return LinearSegmentedColormap(name, cdict, N, gamma)
+        return LinearSegmentedColormap(name, cdict, N, gamma, bad=bad, under=under, over=over)
 
     def _table(self):
         # (matplotlib's _init: red, green and blue at gamma, alpha at gamma 1, or 1 without one)
@@ -336,8 +473,11 @@ class LinearSegmentedColormap(Colormap):
         return (1.0, 1.0, 1.0, 1.0)
 
     def set_gamma(self, gamma):
+        # (as matplotlib's set_gamma, which runs _init at once: the table and its extremes made again now, an empty
+        # one's over entry its bad entry as it is now, not as it is when the map is next used)
         self._gamma = gamma
         self._lut = None
+        self._ext_lut()
 
     def resampled(self, lutsize):
         # (matplotlib's: the same segments at lutsize entries, its gamma not carried)
@@ -371,6 +511,187 @@ def _iterable(v):
     return True
 
 
+class _Callbacks:
+    """matplotlib's CallbackRegistry of the one signal "changed": a method kept by a weak reference to its object, any
+    other function itself; a copy or a pickle has none"""
+
+    def __init__(self):
+        self._fns, self._n, self._off = {}, 0, 0
+
+    def __reduce__(self):
+        return (_Callbacks, ())
+
+    @staticmethod
+    def _check(signal):
+        if signal != "changed":
+            raise ValueError("%r is not a valid value for signal. Supported values are 'changed'" % (signal,))
+
+    def connect(self, signal, func):
+        self._check(signal)
+        owner = getattr(func, "__self__", None)
+        if owner is None or not hasattr(func, "__func__"):
+            entry = (None, func)
+        else:
+            import weakref
+            entry = (weakref.ref(owner), func.__func__)
+        # (one connected already keeps its number, and is called once, as matplotlib's)
+        for cid, kept in self._fns.items():
+            if kept == entry:
+                return cid
+        cid, self._n = self._n, self._n + 1
+        self._fns[cid] = entry
+        return cid
+
+    def disconnect(self, cid):
+        self._fns.pop(cid, None)
+
+    def process(self, signal, *args):
+        self._check(signal)
+        if self._off:
+            return
+        for cid, (ref, func) in list(self._fns.items()):
+            if ref is None:
+                func(*args)
+                continue
+            owner = ref()
+            if owner is None:
+                self._fns.pop(cid, None)
+            else:
+                func(owner, *args)
+
+    def blocked(self, *, signal=None):
+        if signal is not None:
+            self._check(signal)
+        return _Blocked(self)
+
+
+class _Blocked:
+    def __init__(self, callbacks):
+        self._cb = callbacks
+
+    def __enter__(self):
+        self._cb._off += 1
+
+    def __exit__(self, *exc):
+        self._cb._off -= 1
+
+
+class _Mappable:
+    """What a norm and a colormap color (matplotlib's ScalarMappable, and the images and scatters that are one): each
+    set later, or the norm's own bounds, is told to the mappable (changed) and by it to its colorbar"""
+
+    _the_norm = _the_cmap = _norm_cid = _A = colorbar = None
+
+    @property
+    def callbacks(self):
+        cb = self.__dict__.get("_cb")
+        if cb is None:
+            cb = self.__dict__["_cb"] = _Callbacks()
+        return cb
+
+    @property
+    def norm(self):
+        return self._the_norm
+
+    @norm.setter
+    def norm(self, norm):
+        if norm is None:
+            norm = Normalize()
+        elif isinstance(norm, str):
+            if norm not in ("linear", "log"):
+                raise NotImplementedError("norm=%r: only 'linear' and 'log' are supported by Sagebrush's matplotlib" % norm)
+            norm = Normalize() if norm == "linear" else LogNorm()
+        elif not hasattr(norm, "autoscale_None"):
+            raise TypeError("'norm' must be an instance of matplotlib.colors.Norm, str or None, not a %s"
+                            % type(norm).__name__)
+        old = self._the_norm
+        if norm is old:
+            return
+        if self._norm_cid is not None:
+            old.callbacks.disconnect(self._norm_cid)
+        self._the_norm = norm
+        cb = getattr(norm, "callbacks", None)  # (a norm of one's own that is no Normalize may have none)
+        self._norm_cid = None if cb is None else cb.connect("changed", self.changed)
+        if old is not None:
+            self.changed()
+
+    def set_norm(self, norm):
+        self.norm = norm
+
+    @property
+    def cmap(self):
+        return self._the_cmap
+
+    @cmap.setter
+    def cmap(self, cmap):
+        from matplotlib.cm import _cmap, _colormaps
+        cmap = _cmap(cmap)
+        old = self._the_cmap
+        self._the_cmap = cmap if isinstance(cmap, Colormap) else _colormaps.get_cmap(cmap)
+        if old is not None:
+            self.changed()
+
+    def set_cmap(self, cmap):
+        self.cmap = cmap
+
+    def get_cmap(self):
+        return self.cmap
+
+    def get_clim(self):
+        return (self.norm.vmin, self.norm.vmax)
+
+    def set_clim(self, vmin=None, vmax=None):
+        if vmax is None:
+            try:
+                vmin, vmax = vmin
+            except (TypeError, ValueError):
+                pass
+        norm = self.norm
+        cb, old = getattr(norm, "callbacks", None), (norm.vmin, norm.vmax)
+        with (_Callbacks() if cb is None else cb).blocked():
+            if vmin is not None:
+                norm.vmin = vmin
+            if vmax is not None:
+                norm.vmax = vmax
+        if old != (norm.vmin, norm.vmax):
+            if cb is None:
+                self.changed()
+            else:
+                cb.process("changed")
+
+    def get_array(self):
+        return self._A
+
+    def _scaling(self):
+        """the values the norm's limits are taken from"""
+        import numpy as np
+        if self.get_array() is None:
+            raise TypeError("You must first set_array for mappable")
+        full = np.asarray(self.get_array())
+        fin = np.isfinite(full) if full.dtype.kind == "f" else None
+        if fin is None or fin.all():
+            # (every value finite, or none at all: the array as it is, its shape kept for a custom norm)
+            return full
+        if fin.any():
+            # (the finite values; sagebrush has no masked arrays, so they come flattened)
+            return full[fin]
+        # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape and dtype
+        # (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a subclass's own))
+        return np.zeros(full.shape, dtype=full.dtype)
+
+    def autoscale(self):
+        """The norm's limits set to the array's smallest and largest value"""
+        self.norm.autoscale(self._scaling())
+
+    def autoscale_None(self):
+        """The norm's limits not set yet set from the array"""
+        self.norm.autoscale_None(self._scaling())
+
+    def changed(self):
+        """Tell the callbacks, a colorbar's among them, that the mappable has changed"""
+        self.callbacks.process("changed", self)
+
+
 class Normalize:
     """matplotlib's linear map of [vmin, vmax] onto [0, 1]: bounds autoscaled from the first data they are missing
     for, equal bounds mapping everything to 0, clip (the instance's or the call's) clipping to [vmin, vmax] first.
@@ -382,8 +703,25 @@ class Normalize:
         self.clip = clip
 
     def __setattr__(self, name, value):
-        # (a bound kept as matplotlib's setters keep it)
-        object.__setattr__(self, name, _sanitize_extrema(value) if name in ("vmin", "vmax") else value)
+        # (a bound kept as matplotlib's setters keep it; a new one told to the callbacks)
+        if name in ("vmin", "vmax"):
+            value = _sanitize_extrema(value)
+        told = "_cb" in self.__dict__ and name in ("vmin", "vmax", "clip", "_vcenter")
+        old = self.__dict__.get(name) if told else None
+        object.__setattr__(self, name, value)
+        if told and (value is not old if value is None or old is None else value != old):
+            self._changed()
+
+    @property
+    def callbacks(self):
+        """what is told of a change of the norm (signal 'changed'), as matplotlib's Norm.callbacks"""
+        cb = self.__dict__.get("_cb")
+        if cb is None:
+            cb = self.__dict__["_cb"] = _Callbacks()
+        return cb
+
+    def _changed(self):
+        self.callbacks.process("changed")
 
     @staticmethod
     def process_value(value):
@@ -432,8 +770,10 @@ class Normalize:
 
     def autoscale(self, A):
         """vmin and vmax set to A's minimum and maximum"""
-        self.vmin = self.vmax = None
-        self.autoscale_None(A)
+        with self.callbacks.blocked():
+            self.vmin = self.vmax = None
+            self.autoscale_None(A)
+        self._changed()
 
     def autoscale_None(self, A):
         """vmin and vmax, where not set, set to A's minimum and maximum (an empty A sets neither)"""
@@ -653,18 +993,51 @@ class BoundaryNorm(Normalize):
         raise ValueError("BoundaryNorm is not invertible")
 
 
-# the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS)
-CSS4_COLORS = dict(_CSS_COLORS)
+# the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS), their hex
+# digits in upper case as matplotlib's
+CSS4_COLORS = {n: h.upper() for n, h in _CSS_COLORS.items()}
 
 
-# matplotlib's Tableau colors (its color cycle), each also with "grey"
+# matplotlib's Tableau colors (its color cycle; "tab:grey" is only in the map of names, below)
 TABLEAU_COLORS = {"tab:" + n: h for n, h in zip(
     ["blue", "orange", "green", "red", "purple", "brown", "pink", "gray", "olive", "cyan"], _TAB10)}
-TABLEAU_COLORS["tab:grey"] = TABLEAU_COLORS["tab:gray"]
 
 # matplotlib's one-letter colors
 BASE_COLORS = {"b": (0, 0, 1), "g": (0, 0.5, 0), "r": (1, 0, 0), "c": (0, 0.75, 0.75), "m": (0.75, 0, 0.75),
                "y": (0.75, 0.75, 0), "k": (0, 0, 0), "w": (1, 1, 1)}
+
+# matplotlib's map of every color name to its color (get_named_colors_mapping, ColorConverter.colors), later ones over
+# earlier ones: the CSS ones, the Tableau ones, the one-letter ones (not the xkcd ones: not in sagebrush). to_rgba
+# looks names up in it, so a name added to it is a color.
+_colors_full_map = {}
+_colors_full_map.update(CSS4_COLORS)
+_colors_full_map.update(TABLEAU_COLORS)
+_colors_full_map["tab:grey"] = TABLEAU_COLORS["tab:gray"]
+_colors_full_map.update(BASE_COLORS)
+# (its own entries, to tell a name added or changed there from a built-in one)
+_BUILTIN_NAMED = dict(_colors_full_map)
+
+
+def get_named_colors_mapping():
+    """the map of every color name to its color, as matplotlib's (the same dict each time)"""
+    return _colors_full_map
+
+
+def _named(c):
+    """the name c's entry in the map of names, as to_rgba finds it (as it is, then in lower case unless it is one
+    letter), and its key; (None, None) for no name there"""
+    if c in _colors_full_map:
+        return _colors_full_map[c], c
+    if len(c) != 1 and c.lower() in _colors_full_map:
+        return _colors_full_map[c.lower()], c.lower()
+    return None, None
+
+
+def _named_changed(c):
+    """whether the string c is a name whose color in the map of names is not its built-in one (a name added there,
+    or one given another color): what the drawing must take from to_rgba's numbers, not as CSS"""
+    named, key = _named(c)
+    return named is not None and _BUILTIN_NAMED.get(key) is not named
 
 
 def _hex_rgba(h, c):
@@ -704,29 +1077,39 @@ def to_rgba(c, alpha=None):
         lc = c.lower()
         if lc == "none":
             return (0.0, 0.0, 0.0, 0.0)
-        if c in BASE_COLORS:
-            rgba = tuple(float(v) for v in BASE_COLORS[c]) + (1,)
-        elif _re.fullmatch(r"C[0-9]+", c):  # (the color cycle's, round and round)
+        # (a name, as it is, then in lower case unless it is one letter, in the map of names: its color)
+        named = _named(c)[0]
+        if _re.fullmatch(r"C[0-9]+", c):  # (the color cycle's, round and round)
             cyc = _cycle_colors()
             if cyc is None:
                 rgba = _hex_rgba(_TAB10[int(c[1:]) % 10], c)[:3] + (1,)
             else:
-                rgba = to_rgba(cyc[int(c[1:]) % len(cyc)])[:3] + (1,)
-        elif lc.startswith("xkcd:"):
+                # (the entry read as to_rgba reads it, its own alpha kept, as matplotlib's: 'red' (1.0, 0.0, 0.0, 1.0),
+                # (1, 0, 0) an int 1; only the default cycle's an int 1)
+                rgba = to_rgba(cyc[int(c[1:]) % len(cyc)])
+            return rgba if alpha is None else rgba[:3] + (alpha,)
+        elif named is None and lc.startswith("xkcd:"):
             raise NotImplementedError("the xkcd colors (%r) are not supported by sagebrush's matplotlib" % (c,))
-        elif lc in TABLEAU_COLORS or lc in CSS4_COLORS:  # (names in any case)
-            rgba = _hex_rgba(TABLEAU_COLORS.get(lc) or CSS4_COLORS[lc], c)
-        elif c.startswith("#"):
-            rgba = _hex_rgba(c, c)
+        elif named is not None and not isinstance(named, str):
+            # (an RGB(A) sequence, as the one-letter colors': its numbers, read below; never a (color, alpha) pair,
+            # as matplotlib's, nor another name)
+            c = named
         else:
-            try:  # (a gray level)
-                g = float(c)
-            except ValueError:
-                raise ValueError("Invalid RGBA argument: %r" % (c,)) from None
-            if not 0 <= g <= 1:
-                raise ValueError("Invalid string grayscale value %r. Value must be within 0-1 range" % (c,))
-            rgba = (g, g, g, 1.0)
-        return rgba if alpha is None else rgba[:3] + (alpha,)
+            s = c if named is None else named
+            if s.startswith("#"):
+                rgba = _hex_rgba(s, c)
+            else:
+                try:  # (a gray level)
+                    g = float(s)
+                except ValueError:
+                    raise ValueError("Invalid RGBA argument: %r" % (c,)) from None
+                if not 0 <= g <= 1:
+                    raise ValueError("Invalid string grayscale value %r. Value must be within 0-1 range" % (c,))
+                rgba = (g, g, g, 1.0)
+            return rgba if alpha is None else rgba[:3] + (alpha,)
+    if getattr(getattr(c, "dtype", None), "kind", None) == "b":
+        # (a boolean array: its values numpy booleans, which are not numbers to matplotlib)
+        raise ValueError("Invalid RGBA argument: %r" % (orig,))
     if hasattr(c, "tolist") and getattr(c, "ndim", 1) == 2 and c.shape[0] == 1:
         c = c.reshape(-1)  # (an array of one color)
     if hasattr(c, "tolist"):
@@ -754,6 +1137,87 @@ def to_rgb(c):
 def to_hex(c, keep_alpha=False):
     rgba = to_rgba(c)
     return "#" + "".join("%02x" % round(v * 255) for v in (rgba if keep_alpha else rgba[:3]))
+
+
+def to_rgba_array(c, alpha=None):
+    """c, one color or a sequence of them, as an (n, 4) array of RGBA, as matplotlib's; alpha, a number or one per
+    color, replaces each one's; 'none' is no colors. An (n, 3) or (n, 4) integer or float array keeps its dtype (an
+    alpha put in an integer one is truncated, as numpy's assignment), as does a list of RGBA rows (integers stay
+    integers); one color with a sequence of alphas is one row per alpha (none for an empty one: shape (0,))."""
+    import numpy as np
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real):  # (a color and its alpha)
+        if alpha is None:
+            c, alpha = c
+        else:
+            c = c[0]
+    if _iterable(alpha):
+        alpha = np.asarray(alpha).ravel()
+    if isinstance(c, np.ndarray) and c.dtype.kind in "if" and c.ndim == 2 and c.shape[1] in (3, 4):
+        if _iterable(alpha):
+            if c.shape[0] == 1 and alpha.shape[0] > 1:
+                c = np.tile(c, (alpha.shape[0], 1))
+            elif c.shape[0] != alpha.shape[0]:
+                raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                 "than one of each.")
+        if c.shape[1] == 3:
+            result = np.column_stack([c, np.zeros(len(c))])
+            result[:, -1] = alpha if alpha is not None else 1.0
+        else:
+            result = c.copy()
+            if alpha is not None:
+                result[:, -1] = alpha
+        if np.any((result < 0) | (result > 1)):
+            raise ValueError("RGBA values should be within 0-1 range")
+        return result
+    if isinstance(c, str) and c.lower() == "none":
+        return np.zeros((0, 4), float)
+    # (one color: any pair given an alpha is matplotlib's (color, alpha), its first entry that color, so two RGBA
+    # rows in a tuple with an alpha are the first row at that alpha)
+    one = c[0] if isinstance(c, tuple) and len(c) == 2 and alpha is not None else c
+    try:
+        if _iterable(alpha):
+            return np.array([to_rgba(one, a) for a in alpha], float)
+        return np.array([to_rgba(one, alpha)], float)
+    except TypeError:
+        pass
+    except ValueError as e:
+        if e.args == ("'alpha' must be between 0 and 1, inclusive",):
+            raise
+    if isinstance(c, str):
+        raise ValueError("%r is not a valid color value." % (c,))
+    if len(c) == 0:
+        return np.zeros((0, 4), float)
+    seq = isinstance(c, (list, tuple))
+    lens = {len(cc) if isinstance(cc, (list, tuple)) else -1 for cc in c} if seq else None
+    if lens == {3}:  # (rows of numbers, as they are)
+        rgba = np.column_stack([c, np.ones(len(c))])
+    elif lens == {4}:
+        rgba = np.array(c)
+    else:
+        rgba = np.array([to_rgba(cc) for cc in c])
+    if alpha is not None:
+        al = np.asarray(alpha, dtype=float)
+        if al.ndim == 1 and al.size not in (1, len(rgba)):
+            # (NumPy's own message for this assignment, as matplotlib's to_rgba_array raises it)
+            raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (al.size, len(rgba)))
+        rgba[:, 3] = alpha
+        if seq:  # (an explicit alpha does not make 'none' visible)
+            for i, cc in enumerate(c):
+                if isinstance(cc, str) and cc == "none":
+                    rgba[i, 3] = 0
+    return rgba
+
+
+class ColorConverter:
+    """matplotlib's, kept for old code: colors is the map of names (get_named_colors_mapping's), and its
+    conversions are the module's functions"""
+    colors = _colors_full_map
+    to_rgb = staticmethod(to_rgb)
+    to_rgba = staticmethod(to_rgba)
+    to_rgba_array = staticmethod(to_rgba_array)
+
+
+colorConverter = ColorConverter()
 
 
 try:

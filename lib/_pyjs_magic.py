@@ -212,8 +212,12 @@ class API:
 
 def _compile_either(code, name):
     """(code object, whether it is an expression)"""
+    # (a last line of only spaces, an unexpected indent in eval mode, is dropped; no newline is added, which would end a
+    # line continued by the last backslash)
+    head, sep, last = code.rpartition("\n")
+    expr = head + sep if sep and not last.strip(" \t\f") and head[-1:] != "\\" else code
     try:
-        return compile(code, name, "eval"), True
+        return compile(expr, name, "eval"), True
     except SyntaxError:
         return compile(code, name, "exec"), False
 
@@ -224,6 +228,9 @@ def _time(line, body=None):
     code = line if body is None else body
     if not code.strip():
         raise UsageError("%time needs a statement to time" if body is None else "%%time needs a cell body")
+    if body is not None or "\n" not in code:
+        # (a %time line of more than one line is wrong in itself, never incomplete: IPython's SyntaxError)
+        __pyjs_check_incomplete__(code, "<timed eval>" if body is None else "<cell>")
     obj, is_expr = _compile_either(code, "<timed eval>" if body is None else "<cell>")
     ns = _user_ns()
     with _Timer():
@@ -236,6 +243,12 @@ def _timeit(line, body=None):
     setup, stmt = ("pass", rest) if body is None else (rest or "pass", body)
     if not stmt.strip():
         raise UsageError("%timeit needs a statement to time" if body is None else "%%timeit needs a cell body")
+    if body is not None or "\n" not in stmt:
+        __pyjs_check_incomplete__(stmt, "<magic-timeit>")
+    # (each on its own first, as IPython compiles them: return, yield, break or continue there is a SyntaxError, not
+    # the timing function's)
+    compile(setup, "<magic-timeit>", "exec")
+    compile(stmt, "<magic-timeit>", "exec")
     lines = ["def _pyjs_timeit(_pyjs_it, _pyjs_clock):"]
     lines += ["    " + l for l in setup.split("\n")]
     lines += ["    _pyjs_t0 = _pyjs_clock()", "    for _pyjs_i in _pyjs_it:"]
@@ -335,8 +348,11 @@ def _reload(mod, path):
     bindings if execution fails, then keep its classes (updated) and rebind
     names bound to its old functions.  Returns notes on what could not be
     updated."""
-    with open(path) as fh:
-        src = fh.read()
+    # (read as an import reads it, in the codec its coding declaration names; a byte order mark, which a str source may
+    # not have, taken off)
+    from _pyjs_ast import source
+    with open(path, "rb") as fh:
+        src = source(fh.read(), path).removeprefix("\ufeff")
     code = compile(src, path, "exec")
     ns = mod.__dict__
     old = dict(ns)

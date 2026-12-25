@@ -1,0 +1,12 @@
+{
+ "src/frontend.ts :: rawTree :: intMaxStrDigits = 0, featureVersion?: number): any { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text that refuses nothing: an argument handed on, or zlib's own block size"
+ },
+ "src/frontend.ts :: rawTree :: return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion }); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text that refuses nothing: an argument handed on, or zlib's own block size"
+ }
+}

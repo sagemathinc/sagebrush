@@ -52,6 +52,40 @@ function newMode(kind: number): Mode {
   };
 }
 
+/** A SyntaxWarning of the parser (an invalid escape sequence in a literal), at its place: msg, the warning's text;
+ *  errorMsg, the SyntaxError's text when a warnings filter makes it an error; offset and end_offset 1-based, in
+ *  characters of `text`, line `lineno`. */
+export interface ParseWarning {
+  msg: string;
+  errorMsg: string;
+  lineno: number;
+  offset: number;
+  end_offset: number;
+  text: string;
+}
+
+/** A ParseWarning of message `texts` at line `lineno`, whose text and offsets (`place`) are found only when read: a
+ *  warning a filter ignores, or shows, never needs them, and finding them reads the whole line, which made a long
+ *  line of ignored warnings cost quadratic time. */
+export function parseWarning(texts: { msg: string; errorMsg: string }, lineno: number, place: () => { text: string; offset: number; end_offset: number }): ParseWarning {
+  let at: { text: string; offset: number; end_offset: number } | null = null;
+  const get = () => (at ??= place());
+  return {
+    ...texts,
+    lineno,
+    get text() { return get().text; },
+    get offset() { return get().offset; },
+    get end_offset() { return get().end_offset; },
+  };
+}
+
+/** CPython's SyntaxWarning texts for the invalid escape `esc` (with its backslash): the warning's, and the error's. */
+export function invalidEscapeTexts(esc: string, octal: boolean): { msg: string; errorMsg: string } {
+  const what = `"${esc}" is an invalid ${octal ? "octal " : ""}escape sequence.`;
+  const hint = `Did you mean "\\${esc}"? A raw string is also an option.`;
+  return { msg: `${what} Such sequences will not work in the future. ${hint}`, errorMsg: `${what} ${hint}` };
+}
+
 export interface RawToken {
   type: number;
   start: number; // byte offsets into the buffer, -1 for none
@@ -75,7 +109,8 @@ export interface TokenizerError {
 }
 
 const utf8 = new TextEncoder();
-const utf8d = new TextDecoder("utf-8", { fatal: false });
+// (ignoreBOM: a slice of the source starting with U+FEFF keeps it, an f-string's literal part, say, #17782)
+const utf8d = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
 
 export function decodeBytes(b: Uint8Array, start: number, end: number): string {
   return utf8d.decode(b.subarray(start, end));
@@ -119,16 +154,33 @@ export class TokState {
   source: string;
   /** Sage syntax: `^` is exponentiation and `^^` is xor. */
   sage: boolean;
+  /** told the tokenizer's SyntaxWarnings (a backslash before an f-string's brace) */
+  warn: ((w: ParseWarning) => void) | null;
+  /** whether the source had no line end of its own at its end (one is added) */
+  addedNewline = false;
 
-  constructor(source: string, opts: { sage?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; bareEnd?: boolean } = {}) {
     this.sage = !!opts.sage;
-    // translate_newlines: \r\n and \r -> \n, and end exec input with a newline.
+    this.warn = opts.warn ?? null;
+    // translate_newlines: \r\n and \r -> \n, and end exec input with a newline (opts.bareEnd: eval mode's, left as
+    // it is: an error at its end is at the end marker, which has no column).
     let s = source.replace(/\r\n?/g, "\n");
-    if (s.length > 0 && !s.endsWith("\n")) s += "\n";
+    if (!opts.bareEnd && s.length > 0 && !s.endsWith("\n")) {
+      s += "\n";
+      this.addedNewline = true;
+    }
     if (s.charCodeAt(0) === 0xfeff) s = s.slice(1); // BOM
     this.source = s;
     this.buf = utf8.encode(s);
     this.end = this.buf.length;
+  }
+
+  /** Undoes the newline the constructor added, before anything is read. */
+  dropAddedNewline(): void {
+    this.source = this.source.slice(0, -1);
+    this.buf = this.buf.subarray(0, -1);
+    this.end = this.buf.length;
+    this.addedNewline = false;
   }
 
   get mode(): Mode {
@@ -1032,6 +1084,17 @@ export class TokState {
         if (peek === C.cr) peek = this.nextc();
         if (peek === C.lbrace || peek === C.rbrace) {
           this.backup(peek);
+          // (CPython's tokenizer warns of a backslash before a brace, "\{" or "\}", at the brace, the line's text
+          // without its line end; the literal's own decoding then passes it over)
+          if (!cur_tok.raw && this.warn !== null) {
+            const lineStart = this.lineStart, cur = this.cur;
+            this.warn(parseWarning(invalidEscapeTexts("\\" + String.fromCharCode(peek), false), this.lineno, () => {
+              let e = this.buf.indexOf(C.nl, lineStart);
+              if (e < 0) e = this.end;
+              const col = [...decodeBytes(this.buf, lineStart, cur)].length + 1;
+              return { text: decodeBytes(this.buf, lineStart, e), offset: col, end_offset: col };
+            }));
+          }
           continue;
         }
         if (!cur_tok.raw && peek === ch("N")) {

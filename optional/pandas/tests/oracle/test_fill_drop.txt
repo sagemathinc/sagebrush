@@ -1,0 +1,558 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== fill.float.0
+('float64', [('float', 1.5), ('float', 0.0)])
+== fill.float.0.frame
+('float64', [('float', 1.5), ('float', 0.0)])
+== fill.float.0.in-place
+(True, ('float64', [('float', 1.5), ('float', 0.0)]))
+== fill.float.0.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', 0.0)]))
+== fill.float.0.1
+('float64', [('float', 1.5), ('float', 0.1)])
+== fill.float.0.1.frame
+('float64', [('float', 1.5), ('float', 0.1)])
+== fill.float.0.1.in-place
+(True, ('float64', [('float', 1.5), ('float', 0.1)]))
+== fill.float.0.1.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', 0.1)]))
+== fill.float.np0.1
+('float64', [('float', 1.5), ('float', 0.1)])
+== fill.float.np0.1.frame
+('float64', [('float', 1.5), ('float', 0.1)])
+== fill.float.np0.1.in-place
+(True, ('float64', [('float', 1.5), ('float', 0.1)]))
+== fill.float.np0.1.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', 0.1)]))
+== fill.float.np0.5
+('float64', [('float', 1.5), ('float', 0.5)])
+== fill.float.np0.5.frame
+('float64', [('float', 1.5), ('float', 0.5)])
+== fill.float.np0.5.in-place
+(True, ('float64', [('float', 1.5), ('float', 0.5)]))
+== fill.float.np0.5.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', 0.5)]))
+== fill.float.np1e39
+('float64', [('float', 1.5), ('float', 1e+39)])
+== fill.float.np1e39.frame
+('float64', [('float', 1.5), ('float', 1e+39)])
+== fill.float.np1e39.in-place
+(True, ('float64', [('float', 1.5), ('float', 1e+39)]))
+== fill.float.np1e39.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', 1e+39)]))
+== fill.float.np7
+('float64', [('float', 1.5), ('float', 7.0)])
+== fill.float.np7.frame
+('float64', [('float', 1.5), ('float', 7.0)])
+== fill.float.np7.in-place
+(True, ('float64', [('float', 1.5), ('float', 7.0)]))
+== fill.float.np7.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', 7.0)]))
+== fill.float.nan
+('float64', [('float', 1.5), ('float', nan)])
+== fill.float.nan.frame
+('float64', [('float', 1.5), ('float', nan)])
+== fill.float.nan.in-place
+(True, ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.nan.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.None
+('float64', [('float', 1.5), ('float', nan)])
+== fill.float.None.frame
+('float64', [('float', 1.5), ('float', nan)])
+== fill.float.None.in-place
+(True, ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.None.frame-in-place
+(True, ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.NaT
+('object', [('float', 1.5), ('NaTType', NaT)])
+== fill.float.NaT.frame
+('object', [('float', 1.5), ('NaTType', NaT)])
+== fill.float.NaT.in-place
+("Invalid value 'NaT' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.NaT.frame-in-place
+("Invalid value 'NaT' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.True
+('object', [('float', 1.5), ('bool', True)])
+== fill.float.True.frame
+('object', [('float', 1.5), ('bool', True)])
+== fill.float.True.in-place
+("Invalid value 'True' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.True.frame-in-place
+("Invalid value 'True' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.npTrue
+('object', [('float', 1.5), ('bool', True)])
+== fill.float.npTrue.frame
+('object', [('float', 1.5), ('bool', True)])
+== fill.float.npTrue.in-place
+("Invalid value 'True' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.npTrue.frame-in-place
+("Invalid value 'True' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.x
+('object', [('float', 1.5), ('str', 'x')])
+== fill.float.x.frame
+('object', [('float', 1.5), ('str', 'x')])
+== fill.float.x.in-place
+("Invalid value 'x' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float.x.frame-in-place
+("Invalid value 'x' for dtype 'float64'", ('float64', [('float', 1.5), ('float', nan)]))
+== fill.float32.0
+('float32', [('float', 1.5), ('float', 0.0)])
+== fill.float32.0.frame
+('float32', [('float', 1.5), ('float', 0.0)])
+== fill.float32.0.in-place
+(True, ('float32', [('float', 1.5), ('float', 0.0)]))
+== fill.float32.0.frame-in-place
+(True, ('float32', [('float', 1.5), ('float', 0.0)]))
+== fill.float32.0.1
+('float32', [('float', 1.5), ('float', 0.10000000149011612)])
+== fill.float32.0.1.frame
+('float32', [('float', 1.5), ('float', 0.10000000149011612)])
+== fill.float32.0.1.in-place
+(True, ('float32', [('float', 1.5), ('float', 0.10000000149011612)]))
+== fill.float32.0.1.frame-in-place
+(True, ('float32', [('float', 1.5), ('float', 0.10000000149011612)]))
+== fill.float32.np0.1
+('float64', [('float', 1.5), ('float', 0.1)])
+== fill.float32.np0.1.frame
+('float64', [('float', 1.5), ('float', 0.1)])
+== fill.float32.np0.1.in-place
+("Invalid value '0.1' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.np0.1.frame-in-place
+("Invalid value '0.1' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.np0.5
+('float32', [('float', 1.5), ('float', 0.5)])
+== fill.float32.np0.5.frame
+('float32', [('float', 1.5), ('float', 0.5)])
+== fill.float32.np0.5.in-place
+(True, ('float32', [('float', 1.5), ('float', 0.5)]))
+== fill.float32.np0.5.frame-in-place
+(True, ('float32', [('float', 1.5), ('float', 0.5)]))
+== fill.float32.np1e39
+('float64', [('float', 1.5), ('float', 1e+39)])
+== fill.float32.np1e39.frame
+('float64', [('float', 1.5), ('float', 1e+39)])
+== fill.float32.np1e39.in-place
+("Invalid value '1e+39' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.np1e39.frame-in-place
+("Invalid value '1e+39' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.np7
+('float32', [('float', 1.5), ('float', 7.0)])
+== fill.float32.np7.frame
+('float32', [('float', 1.5), ('float', 7.0)])
+== fill.float32.np7.in-place
+(True, ('float32', [('float', 1.5), ('float', 7.0)]))
+== fill.float32.np7.frame-in-place
+(True, ('float32', [('float', 1.5), ('float', 7.0)]))
+== fill.float32.nan
+('float32', [('float', 1.5), ('float', nan)])
+== fill.float32.nan.frame
+('float32', [('float', 1.5), ('float', nan)])
+== fill.float32.nan.in-place
+(True, ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.nan.frame-in-place
+(True, ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.None
+('float32', [('float', 1.5), ('float', nan)])
+== fill.float32.None.frame
+('float32', [('float', 1.5), ('float', nan)])
+== fill.float32.None.in-place
+(True, ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.None.frame-in-place
+(True, ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.NaT
+('object', [('float', 1.5), ('NaTType', NaT)])
+== fill.float32.NaT.frame
+('object', [('float', 1.5), ('NaTType', NaT)])
+== fill.float32.NaT.in-place
+("Invalid value 'NaT' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.NaT.frame-in-place
+("Invalid value 'NaT' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.True
+('object', [('float', 1.5), ('bool', True)])
+== fill.float32.True.frame
+('object', [('float', 1.5), ('bool', True)])
+== fill.float32.True.in-place
+("Invalid value 'True' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.True.frame-in-place
+("Invalid value 'True' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.npTrue
+('object', [('float', 1.5), ('bool', True)])
+== fill.float32.npTrue.frame
+('object', [('float', 1.5), ('bool', True)])
+== fill.float32.npTrue.in-place
+("Invalid value 'True' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.npTrue.frame-in-place
+("Invalid value 'True' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.x
+('object', [('float', 1.5), ('str', 'x')])
+== fill.float32.x.frame
+('object', [('float', 1.5), ('str', 'x')])
+== fill.float32.x.in-place
+("Invalid value 'x' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.float32.x.frame-in-place
+("Invalid value 'x' for dtype 'float32'", ('float32', [('float', 1.5), ('float', nan)]))
+== fill.str.0
+('object', [('str', 'a'), ('int', 0)])
+== fill.str.0.frame
+('object', [('str', 'a'), ('int', 0)])
+== fill.str.0.in-place
+("Invalid value '0' for dtype 'str'. Value should be a string or missing value, got 'int' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.0.frame-in-place
+("Invalid value '0' for dtype 'str'. Value should be a string or missing value, got 'int' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.0.1
+('object', [('str', 'a'), ('float', 0.1)])
+== fill.str.0.1.frame
+('object', [('str', 'a'), ('float', 0.1)])
+== fill.str.0.1.in-place
+("Invalid value '0.1' for dtype 'str'. Value should be a string or missing value, got 'float' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.0.1.frame-in-place
+("Invalid value '0.1' for dtype 'str'. Value should be a string or missing value, got 'float' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np0.1
+('object', [('str', 'a'), ('float', 0.1)])
+== fill.str.np0.1.frame
+('object', [('str', 'a'), ('float', 0.1)])
+== fill.str.np0.1.in-place
+("Invalid value '0.1' for dtype 'str'. Value should be a string or missing value, got 'float64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np0.1.frame-in-place
+("Invalid value '0.1' for dtype 'str'. Value should be a string or missing value, got 'float64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np0.5
+('object', [('str', 'a'), ('float', 0.5)])
+== fill.str.np0.5.frame
+('object', [('str', 'a'), ('float', 0.5)])
+== fill.str.np0.5.in-place
+("Invalid value '0.5' for dtype 'str'. Value should be a string or missing value, got 'float64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np0.5.frame-in-place
+("Invalid value '0.5' for dtype 'str'. Value should be a string or missing value, got 'float64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np1e39
+('object', [('str', 'a'), ('float', 1e+39)])
+== fill.str.np1e39.frame
+('object', [('str', 'a'), ('float', 1e+39)])
+== fill.str.np1e39.in-place
+("Invalid value '1e+39' for dtype 'str'. Value should be a string or missing value, got 'float64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np1e39.frame-in-place
+("Invalid value '1e+39' for dtype 'str'. Value should be a string or missing value, got 'float64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np7
+('object', [('str', 'a'), ('int', 7)])
+== fill.str.np7.frame
+('object', [('str', 'a'), ('int', 7)])
+== fill.str.np7.in-place
+("Invalid value '7' for dtype 'str'. Value should be a string or missing value, got 'int64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.np7.frame-in-place
+("Invalid value '7' for dtype 'str'. Value should be a string or missing value, got 'int64' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.nan
+('str', [('str', 'a'), ('float', nan)])
+== fill.str.nan.frame
+('str', [('str', 'a'), ('float', nan)])
+== fill.str.nan.in-place
+(True, ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.nan.frame-in-place
+(True, ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.None
+('str', [('str', 'a'), ('float', nan)])
+== fill.str.None.frame
+('str', [('str', 'a'), ('float', nan)])
+== fill.str.None.in-place
+(True, ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.None.frame-in-place
+(True, ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.NaT
+('str', [('str', 'a'), ('float', nan)])
+== fill.str.NaT.frame
+('str', [('str', 'a'), ('float', nan)])
+== fill.str.NaT.in-place
+(True, ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.NaT.frame-in-place
+(True, ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.True
+('object', [('str', 'a'), ('bool', True)])
+== fill.str.True.frame
+('object', [('str', 'a'), ('bool', True)])
+== fill.str.True.in-place
+("Invalid value 'True' for dtype 'str'. Value should be a string or missing value, got 'bool' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.True.frame-in-place
+("Invalid value 'True' for dtype 'str'. Value should be a string or missing value, got 'bool' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.npTrue
+('object', [('str', 'a'), ('bool', True)])
+== fill.str.npTrue.frame
+('object', [('str', 'a'), ('bool', True)])
+== fill.str.npTrue.in-place
+("Invalid value 'True' for dtype 'str'. Value should be a string or missing value, got 'bool' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.npTrue.frame-in-place
+("Invalid value 'True' for dtype 'str'. Value should be a string or missing value, got 'bool' instead.", ('str', [('str', 'a'), ('float', nan)]))
+== fill.str.x
+('str', [('str', 'a'), ('str', 'x')])
+== fill.str.x.frame
+('str', [('str', 'a'), ('str', 'x')])
+== fill.str.x.in-place
+(True, ('str', [('str', 'a'), ('str', 'x')]))
+== fill.str.x.frame-in-place
+(True, ('str', [('str', 'a'), ('str', 'x')]))
+== fill.object.0
+('object', [('str', 'a'), ('int', 0), ('int', 0)])
+== fill.object.0.frame
+('object', [('str', 'a'), ('int', 0), ('int', 0)])
+== fill.object.0.in-place
+(True, ('object', [('str', 'a'), ('int', 0), ('int', 0)]))
+== fill.object.0.frame-in-place
+(True, ('object', [('str', 'a'), ('int', 0), ('int', 0)]))
+== fill.object.0.1
+('object', [('str', 'a'), ('float', 0.1), ('float', 0.1)])
+== fill.object.0.1.frame
+('object', [('str', 'a'), ('float', 0.1), ('float', 0.1)])
+== fill.object.0.1.in-place
+(True, ('object', [('str', 'a'), ('float', 0.1), ('float', 0.1)]))
+== fill.object.0.1.frame-in-place
+(True, ('object', [('str', 'a'), ('float', 0.1), ('float', 0.1)]))
+== fill.object.np0.1
+('object', [('str', 'a'), ('float', 0.1), ('float', 0.1)])
+== fill.object.np0.1.frame
+('object', [('str', 'a'), ('float', 0.1), ('float', 0.1)])
+== fill.object.np0.5
+('object', [('str', 'a'), ('float', 0.5), ('float', 0.5)])
+== fill.object.np0.5.frame
+('object', [('str', 'a'), ('float', 0.5), ('float', 0.5)])
+== fill.object.np1e39
+('object', [('str', 'a'), ('float', 1e+39), ('float', 1e+39)])
+== fill.object.np1e39.frame
+('object', [('str', 'a'), ('float', 1e+39), ('float', 1e+39)])
+== fill.object.np7
+('object', [('str', 'a'), ('int', 7), ('int', 7)])
+== fill.object.np7.frame
+('object', [('str', 'a'), ('int', 7), ('int', 7)])
+== fill.object.nan
+('object', [('str', 'a'), ('float', nan), ('float', nan)])
+== fill.object.nan.frame
+('object', [('str', 'a'), ('float', nan), ('float', nan)])
+== fill.object.nan.in-place
+(True, ('object', [('str', 'a'), ('float', nan), ('float', nan)]))
+== fill.object.nan.frame-in-place
+(True, ('object', [('str', 'a'), ('float', nan), ('float', nan)]))
+== fill.object.None
+('object', [('str', 'a'), ('NoneType', None), ('NoneType', None)])
+== fill.object.None.frame
+('object', [('str', 'a'), ('NoneType', None), ('NoneType', None)])
+== fill.object.None.in-place
+(True, ('object', [('str', 'a'), ('NoneType', None), ('NoneType', None)]))
+== fill.object.None.frame-in-place
+(True, ('object', [('str', 'a'), ('NoneType', None), ('NoneType', None)]))
+== fill.object.NaT
+('object', [('str', 'a'), ('NaTType', NaT), ('NaTType', NaT)])
+== fill.object.NaT.frame
+('object', [('str', 'a'), ('NaTType', NaT), ('NaTType', NaT)])
+== fill.object.NaT.in-place
+(True, ('object', [('str', 'a'), ('NaTType', NaT), ('NaTType', NaT)]))
+== fill.object.NaT.frame-in-place
+(True, ('object', [('str', 'a'), ('NaTType', NaT), ('NaTType', NaT)]))
+== fill.object.True
+('object', [('str', 'a'), ('bool', True), ('bool', True)])
+== fill.object.True.frame
+('object', [('str', 'a'), ('bool', True), ('bool', True)])
+== fill.object.True.in-place
+(True, ('object', [('str', 'a'), ('bool', True), ('bool', True)]))
+== fill.object.True.frame-in-place
+(True, ('object', [('str', 'a'), ('bool', True), ('bool', True)]))
+== fill.object.npTrue
+('object', [('str', 'a'), ('bool', True), ('bool', True)])
+== fill.object.npTrue.frame
+('object', [('str', 'a'), ('bool', True), ('bool', True)])
+== fill.object.x
+('object', [('str', 'a'), ('str', 'x'), ('str', 'x')])
+== fill.object.x.frame
+('object', [('str', 'a'), ('str', 'x'), ('str', 'x')])
+== fill.object.x.in-place
+(True, ('object', [('str', 'a'), ('str', 'x'), ('str', 'x')]))
+== fill.object.x.frame-in-place
+(True, ('object', [('str', 'a'), ('str', 'x'), ('str', 'x')]))
+== fill.int.0
+('int64', [('int', 1), ('int', 2)])
+== fill.int.0.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.0.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.0.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.0.1
+('int64', [('int', 1), ('int', 2)])
+== fill.int.0.1.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.0.1.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.0.1.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np0.1
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np0.1.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np0.1.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np0.1.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np0.5
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np0.5.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np0.5.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np0.5.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np1e39
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np1e39.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np1e39.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np1e39.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np7
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np7.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.np7.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.np7.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.nan
+('int64', [('int', 1), ('int', 2)])
+== fill.int.nan.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.nan.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.nan.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.None
+('int64', [('int', 1), ('int', 2)])
+== fill.int.None.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.None.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.None.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.NaT
+('int64', [('int', 1), ('int', 2)])
+== fill.int.NaT.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.NaT.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.NaT.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.True
+('int64', [('int', 1), ('int', 2)])
+== fill.int.True.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.True.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.True.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.npTrue
+('int64', [('int', 1), ('int', 2)])
+== fill.int.npTrue.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.npTrue.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.npTrue.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.x
+('int64', [('int', 1), ('int', 2)])
+== fill.int.x.frame
+('int64', [('int', 1), ('int', 2)])
+== fill.int.x.in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.int.x.frame-in-place
+(True, ('int64', [('int', 1), ('int', 2)]))
+== fill.nested
+
+     c
+0  NaN
+1  7.0
+== fill.in-place.not-bool
+!! ValueError: For argument "inplace" expected type bool, received type int.
+== thresh.0
+
+     a    b  c
+0  1.0    x  1
+1  NaN    y  2
+2  NaN  NaN  3
+== thresh.1
+
+     a    b  c
+0  1.0    x  1
+1  NaN    y  2
+2  NaN  NaN  3
+== thresh.1.5
+
+     a  b  c
+0  1.0  x  1
+1  NaN  y  2
+== thresh.2
+
+     a  b  c
+0  1.0  x  1
+1  NaN  y  2
+== thresh.2.5
+
+     a  b  c
+0  1.0  x  1
+== thresh.3
+
+     a  b  c
+0  1.0  x  1
+== thresh.4
+
+Empty DataFrame
+Columns: [a, b, c]
+Index: []
+== thresh.None
+
+Empty DataFrame
+Columns: [a, b, c]
+Index: []
+== thresh.True
+
+     a    b  c
+0  1.0    x  1
+1  NaN    y  2
+2  NaN  NaN  3
+== thresh.nan
+
+Empty DataFrame
+Columns: [a, b, c]
+Index: []
+== how.'any'
+
+     a  b  c
+0  1.0  x  1
+== how.'any'.thresh
+!! TypeError: You cannot set both the how and thresh arguments at the same time.
+== how.'all'
+
+     a    b  c
+0  1.0    x  1
+1  NaN    y  2
+2  NaN  NaN  3
+== how.'all'.thresh
+!! TypeError: You cannot set both the how and thresh arguments at the same time.
+== how.None
+!! ValueError: invalid how option: None
+== how.None.thresh
+!! TypeError: You cannot set both the how and thresh arguments at the same time.
+== how.'x'
+!! ValueError: invalid how option: x
+== how.'x'.thresh
+!! TypeError: You cannot set both the how and thresh arguments at the same time.

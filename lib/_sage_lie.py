@@ -546,7 +546,7 @@ class CartanType_:
                 d[k] = v * L / G
         # propagation along a spanning tree: every edge must agree, else the
         # matrix is not symmetrizable ([[2,-1,-1],[-1,2,-1],[-2,-1,2]] got
-        # [2, 2, 1]: Astra's review; Sage refuses)
+        # [2, 2, 1]: the correctness review; Sage refuses)
         for i in I:
             for j in I:
                 if d[i] * A[i][j] != d[j] * A[j][i]:
@@ -3273,7 +3273,8 @@ class AffineWeight:
         return NotImplemented
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __lt__(self, other):
         return repr(self) < repr(other)
@@ -4332,7 +4333,8 @@ class WeightRingElement:
         return NotImplemented
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         return hash(tuple(sorted(self._d.items())))

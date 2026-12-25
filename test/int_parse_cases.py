@@ -18,7 +18,7 @@ def show(label, f):
         print(label, "->", type(e).__name__, repr(msg), len(op))
 
 
-# the grammar (astra2's probes, plan r4)
+# the grammar (the correctness review's probes, plan r4)
 for s, b in [
     ("0x_Ab", 0), ("0x__Ab", 0), ("0x_Ab", 16), ("0xAb", 16), ("0xAb", 10), ("0b10", 16), ("0o17", 8), ("0O17", 0),
     ("_1", 10), ("1_", 10), ("1__0", 10), ("1_0", 10), ("1_0_0", 0),
@@ -44,6 +44,9 @@ show("641 digits + x", lambda: int("1" * 641 + "x"))
 show("641 digits", lambda: int("1" * 641))
 show("640 digits % 7", lambda: int("1" * 640) % 7)
 show("641 hex digits % 7", lambda: int("1" * 641, 16) % 7)
+show("negative hex", lambda: int("-" + "0aF1" * 1024, 16) % 1000003)
+show("hex separator", lambda: int("-" + "A" * 1024 + "_f", 16) % 1000003)
+show("bad hex suffix", lambda: int("f" * 1024 + "g", 16))
 show("641 base-4 digits % 7", lambda: int("1" * 641, 4) % 7)
 show("641 base-32 digits % 7", lambda: int("1" * 641, 32) % 7)
 sys.set_int_max_str_digits(0)
@@ -96,7 +99,7 @@ show("int(bytes 60 \\xff + x)", lambda: int(b"\xff" * 60 + b"x"))
 
 # memoryviews: CPython's int() takes a C-contiguous one's bytes (a stride of
 # one item, or one item), and refuses any other, or a released one, as not
-# bytes-like (daybreak2 PR134-MEM-1, astra2 CORR-PR134-2)
+# bytes-like (the hardening review PR134-MEM-1, the correctness review CORR-PR134-2)
 def released(m):
     m.release()
     return m
