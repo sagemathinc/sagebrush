@@ -1415,7 +1415,7 @@ def _over_QQ(o):
 def _coerces_to_padic(o, name):
     """Whether o meets a p-adic polynomial in the variable name: a p-adic
     number, an integer, a rational number, a polynomial over ZZ or QQ in that
-    variable or a series in it.  The ring's conversion takes much more: a residue lifted, a
+    variable.  (A series in it does not: the sum is a series.)  The ring's conversion takes much more: a residue lifted, a
     rational algebraic number, a decimal, a list, a string, or a polynomial in
     another variable.
 
@@ -1439,7 +1439,7 @@ def _coerces_to_padic(o, name):
     if not callable(getattr(o, "parent", None)):
         return hasattr(type(o), "__index__")
     P = o.parent()
-    if type(P).__name__ == "PolynomialRing_" or type(o).__name__ == "Series":
+    if type(P).__name__ == "PolynomialRing_":
         return P.variable_name() == name
     sa = _sa()
     return P is sa.ZZ or P is sa.QQ
@@ -1467,6 +1467,17 @@ def PolynomialRing_padic(base, name="x"):
 
 
 class PolynomialRing_padic_:
+    def __getitem__(self, names):
+        """A ring over this one: Zp(5)['t'][['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: Zp(5)['t'][['w']]
+            Power Series Ring in w over Univariate Polynomial Ring in t over 5-adic Ring with capped relative precision 20
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def __init__(self, base, name):
         self._base, self._name = base, name
 
@@ -1823,7 +1834,14 @@ class Polynomial_padic:
 
     def _common(self, o):
         """(self, o) in the polynomial ring over the pushout of the bases
-        (as Sage: Zp(3)[x] with 1/3 or with Qp(3) gives Qp(3)[x]), or None."""
+        (as Sage: Zp(3)[x] with 1/3 or with Qp(3) gives Qp(3)[x]), or None.
+
+        A series in the same variable decides itself, and keeps its precision::
+
+            sage: x = Zp(5, 4)['x'].gen(); t = PowerSeriesRing(Zp(5, 4), 'x').gen()
+            sage: x + (1 + t + O(t^3)), x*(1 + O(t^3))
+            (1 + O(5^4) + (2 + O(5^4))*x + O(x^3), (1 + O(5^4))*x + O(x^4))
+        """
         R = self._R
         if isinstance(o, Polynomial_padic):
             S = o._R
@@ -1904,7 +1922,7 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            if type(o).__name__ in ("Series", "_TowerPolynomial"):
+            if type(o).__name__ == "_TowerPolynomial" or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
             return NotImplemented
@@ -1943,12 +1961,13 @@ class Polynomial_padic:
         except TypeError:
             return False
         if t is None:
-            return False
+            return NotImplemented if type(o).__name__ == "Series" else False
         d = t[0] - t[1]
         return all(c is None or c.is_zero() for c in d._c)
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # (that of the constant for degree <= 0, so R.zero(), x - x and 0
