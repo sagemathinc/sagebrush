@@ -20,11 +20,11 @@
 //   board.decide {post, keep, text?, seen?}      -> {thread, post, note?, warn?, stands?}  (keep: a decision of the person's in memory,
 //                                            in their words if text has any; false: dropped, and the note it was kept as is
 //                                            archived; stands: a newer one of theirs that replaced that note, left as it is)
-//   board.edit {post, text?, to?, until?}  -> {post}    (until null: no end date)
+//   board.edit {post, text?, to?, until?, seen?}  -> {post}    (until null: no end date)
 //   board.withdraw {post}, board.keep {post, again?, seen?}  -> {post}  (keep: one in doubt is theirs after all; one marked as
 //                                            ended stays ended, unless again: true, for a button of its own)
 //   board.done {thread, done}             -> {thread}   (done: its instructions end; false: open again, without them)
-// seen: the text the person read when they said yes to it: refused if it reads differently now.
+// seen: the text the person read when they said yes to it, or began to change it: refused if it reads differently now.
 // A post of the person's: {id, n, at, by: {person: true}, text, to, until?, version, holds, device, unpaired?, ended?, doubt?}, and
 // one in doubt, or by a device no longer paired, has reads too: its text whole with what doesn't show written out, which is what
 // the page shows, as plain text, over the button that keeps it;
@@ -155,8 +155,8 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   });
   t.register({
     name: "board.edit",
-    params: (raw) => { const o = only(raw, ["post", "text", "to", "until"]); return { post: postId(o), what: given({ text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }), to: to(o), until: o.until === null ? null : time(o) }) }; },
-    handler: (p, ctx) => ({ post: mine(taken(board.personChange(p.post, p.what, deviceOf(ctx))).post) }),
+    params: (raw) => { const o = only(raw, ["post", "text", "to", "until", "seen"]); return { post: postId(o), seen: seen(o), what: given({ text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }), to: to(o), until: o.until === null ? null : time(o) }) }; },
+    handler: (p, ctx) => { const by = deviceOf(ctx); same(p.seen, board.person?.get(p.post)?.text); return { post: mine(taken(board.personChange(p.post, p.what, by)).post) }; },
   });
   t.register({ name: "board.withdraw", params: (raw) => postId(only(raw, ["post"])), handler: (id, ctx) => ({ post: mine(taken(board.personWithdraw(id, deviceOf(ctx))).post) }) });
   t.register({ name: "board.keep", params: (raw) => { const o = only(raw, ["post", "again", "seen"]); if (o.again !== undefined && typeof o.again !== "boolean") refused("again: true or false"); return { id: postId(o), again: o.again === true, seen: seen(o) }; }, handler: (p, ctx) => { const by = deviceOf(ctx); { const x = board.person?.get(p.id)?.text; if (x === undefined || p.seen !== keepable(x)) same(p.seen, x); } return { post: mine(taken(board.personKeep(p.id, by, p.again)).post) }; } });
