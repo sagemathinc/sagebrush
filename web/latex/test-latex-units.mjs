@@ -3864,15 +3864,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         ["note-tie-after-a-font", "{natbib}", "\\bibpunct[, \\textit{p.}~]{(}{)}{;}{a}{,}{,}\\citep[5]{a}", "(Ann, 2000, p. 5)"],
         ["mode-in-braces", "[numbers]{natbib}", "\\setcitestyle{{authoryear},{round}}\\citep{c}", "(Doe, 2001a)"],
         ["mode-in-braces-in-the-preamble", "[numbers]{natbib}\\setcitestyle{{authoryear}}", "\\citep{c}", "[Doe, 2001a]"],
+        ["number-mode-in-braces", "{natbib}", "\\setcitestyle{{numbers}}\\citeyear{c}\\citep{c}", "2001(3)"],
         ["yearpar-note-once-super", "{natbib}", "\\setcitestyle{super}\\citestyle{aa}\\citeyearpar[see][p.~5]{a,b}", "2000; 2001, p. 5"],
         ["yearpar-note-under-super", "{natbib}", "\\setcitestyle{super}\\citeyearpar[p.~5]{a,b}", "2000; 2001"],
       ]) { const got = line(pre, body); check("natbib-more-" + name, got === want, got); }
+      // (past the last private character, a setting's text as it is)
+      { const R = {}; (await import("./engine/natbib.mjs")).install(R, {}); const at = (n) => R.natText.call({ natKeys: new Map(), natOwn: { length: n, push() {} }, labelHtml: (s) => s }, "$x$"); check("natbib-more-settings-past-the-last-character", at(0xFFFD) === "\u{FFFFD}" && at(0xFFFE) === "$x$", [at(0xFFFD), at(0xFFFE)]); }
       // (thousands of different settings, each typeset once: every citation is there, in its own)
       const many = (n, f) => new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n" + Array.from({ length: n }, (_, i) => f(i)).join("\n\n") + "\n\n" + LB + "\\end{document}\n", { cold: true }).chunks.join("");
-      for (const [name, n, f] of [["open", 2100, (i) => "\\setcitestyle{open={$" + i + "$}}\\citep{a}"], ["bibpunct", 400, (i) => "\\bibpunct[$n" + i + "$]{$a" + i + "$}{$b" + i + "$}{$c" + i + "$}{a}{$d" + i + "$}{$e" + i + "$}\\citep[5]{a}"]]) {
-        const h = many(n, f), cited = (h.match(/href="#[^"]*">Ann/g) || []).length;
-        check("natbib-more-many-settings-" + name, cited === n && !/[\u{F0000}-\u{FFFFD}]/u.test(h), cited);
+      for (const [name, n, f] of [["open", 2100, (i) => "\\setcitestyle{open={$x_{" + i + "}$}}\\citep{a}"], ["bibpunct", 400, (i) => "\\bibpunct[$n" + i + "$]{$a" + i + "$}{$b" + i + "$}{$c" + i + "$}{a}{$d" + i + "$}{$e" + i + "$}\\citep[5]{a}"]]) {
+        setKatex((src) => "<i>" + src + "</i>"); const h = many(n, f), cited = (h.match(/href="#[^"]*">Ann/g) || []).length;
+        check("natbib-more-many-settings-" + name, cited === n && (name !== "open" || (h.match(/<i>x_\{\d+\}<\/i><a/g) || []).length === n) && !/[\u{F0000}-\u{FFFFD}]/u.test(h), cited);
       }
+      setKatex((src) => src);
     }
     check("natbib-more-own-citenum", N("\\newcommand{\\citenum}[1]{own #1}\n\\begin{document}\nA \\citenum{k}.\n\\end{document}\n") === "A own k.", null);
     check("natbib-more-cited", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]).keys.join() === "a,b,c", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]));
