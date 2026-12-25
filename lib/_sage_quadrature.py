@@ -810,17 +810,24 @@ class _Wide:
     number and an infinity for some huge one; where that number matters, the result is NaN. The exponent e may be
     off by at most `off` (e^t for a huge t, itself rounded). err bounds the relative error that comes from gamma
     values: gamma(x + 1/3) at x = 10^10 has 4 digits, and gamma(x + 10^-9)/gamma(x) - 1 few. As a float, a value
-    known to less than 9 digits is NaN. exact: no operation so far has rounded (x + 1/2, not x + 1/3)."""
+    known to less than 9 digits is NaN, unless it is certainly tiny. lost is 2 when that number is below 2^(-2^500), or
+    above 2^(2^500), so that a root of it is 0 or infinite too. exact: no operation so far has rounded (x + 1/2, not x + 1/3)."""
 
     __slots__ = ("m", "e", "lost", "off", "err", "exact")
 
     def __init__(self, m, e=0, lost=False, off=0, err=0.0, exact=False):
         self.m, k = math.frexp(m)
         special = m == 0 or not math.isfinite(m)
-        self.e, self.lost, self.off = 0 if special else e + k, lost and special, 0 if special else off
+        self.e, self.lost, self.off = 0 if special else e + k, lost if special else False, 0 if special else off
         self.err, self.exact = 0.0 if special else err, exact
 
+    def _top(self):
+        """An integer t with |value| < 2^t, for a finite value."""
+        return self.e + self.off + (math.frexp(1 + self.err)[1] if self.err else 0)
+
     def __float__(self):
+        if math.isfinite(self.m) and self.m and self._top() < -1000:
+            return math.ldexp(self.m, max(self.e, -1100))
         if self.off and abs(self.e) < self.off + 1100 or self.err > 1e-9 and abs(self.e) < 1100:
             return math.nan
         if self.e > 1024:
@@ -863,6 +870,8 @@ class _Wide:
             return _Wide(self.m + o.m, 0, self.lost or o.lost)
         big, small = (self, o) if self.e >= o.e else (o, self)
         off = self.off + o.off
+        if big.e - big.off - small._top() > 200:
+            return _Wide(big.m, big.e, False, big.off, big.err)
         if off and big.e - small.e < off + 60:
             return _Wide(math.nan)
         low, err = math.ldexp(small.m, max(small.e - big.e, -200)), 0.0
@@ -900,8 +909,7 @@ class _Wide:
             return _Wide(math.nan)
         if spread and n and self.m > 0:
             # (an uncertain exponent)
-            r = self ** n
-            return _Wide(r.m, r.e, r.lost, r.off, r.err + abs(n * _wide_log(self)) * spread)
+            return _uncertain(self ** n, abs(n * _wide_log(self)) * spread)
         if n < 0:
             return (self ** -n)._inverse()
         if n == 0:
@@ -909,11 +917,11 @@ class _Wide:
         whole = n == int(n)
         if self.m < 0 and not whole:
             return _Wide(math.nan)
-        if self.lost and n < 1:
+        if self.lost and (n < 1 if self.lost != 2 else n < 2.0 ** -400):
             # (a root of a huge or tiny number can be of any size)
             return _Wide(math.nan)
         if self.m == 0 or not math.isfinite(self.m):
-            return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost)
+            return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost and (1 if n < 1 else self.lost))
         if whole and n <= 1024:
             r = self
             for bit in bin(int(n))[3:]:
@@ -921,10 +929,10 @@ class _Wide:
                 if bit == "1":
                     r = r * self
             return r
-        if self.off:
-            return _Wide(math.nan)
         p, q = n.as_integer_ratio()
         r = _wide_exp_fixed(p * (_log_fixed(abs(self.m)) + self.e * _LN2_100) // q, abs(n) * self.err)
+        if self.off:
+            r = _Wide(r.m, r.e, False, r.off + p * self.off // q + 2, r.err)
         return -r if self.m < 0 and n % 2 else r
 
     def __rpow__(self, a):
@@ -939,6 +947,14 @@ def _wide(v):
     return _Wide(v, exact=(1024 * v).is_integer())
 
 
+def _uncertain(v, spread):
+    """v, when its logarithm has the error spread."""
+    if spread < 0.5:
+        return _Wide(v.m, v.e, v.lost, v.off, v.err + spread)
+    # (not even the leading digit is known, but the size may be)
+    return _Wide(v.m, v.e, v.lost, v.off + int(1.5 * spread) + 1, 1.0) if spread < 2.0 ** 1000 else _Wide(math.nan)
+
+
 def _wide_log(v):
     return math.log(v.m) + v.e * math.log(2)
 
@@ -947,7 +963,7 @@ def _wide_exp(t):
     if t != t or -700 < t < 700:
         return _Wide(math.exp(t))
     if math.isinf(t):
-        return _Wide(math.inf if t > 0 else 0.0, 0, True)
+        return _Wide(math.inf if t > 0 else 0.0, 0, 2)
     p, q = t.as_integer_ratio()
     return _wide_exp_fixed((p << 100) // q)
 
@@ -995,7 +1011,7 @@ def _wide_erfc(t, err=0.0):
     for k in range(1, 9):
         term *= -(2 * k - 1) / (2 * t * t)
         total += term
-    return _wide_exp_fixed(-(p * p << 100) // (q * q), 2 * t * t * err + 4 * _EPS) * (total / (t * math.sqrt(math.pi)))
+    return _uncertain(_wide_exp_fixed(-(p * p << 100) // (q * q), 4 * _EPS), 2 * t * t * err) * (total / (t * math.sqrt(math.pi)))
 
 
 def _wide_Ei(t, err=0.0):
@@ -1005,7 +1021,7 @@ def _wide_Ei(t, err=0.0):
     for k in range(1, 31):
         term *= k / t
         total += term
-    return _wide_exp_fixed((p << 100) // q, abs(t) * err + 4 * _EPS) * (total / t)
+    return _uncertain(_wide_exp_fixed((p << 100) // q, 4 * _EPS), abs(t) * err) * (total / t)
 
 
 # the slopes at 0 of the functions that are 0 there, with no term in t^2
@@ -1030,7 +1046,8 @@ class _WideMath:
             v = float(t)
             if name in ("exp", "sinh", "cosh", "expm1") and abs(v) >= 700:
                 r = _wide_exp(v if name == "exp" else abs(v))
-                r = _Wide(r.m, r.e, r.lost, r.off, abs(v) * t.err)
+                if t.err and math.isfinite(v):
+                    r = _uncertain(r, abs(v) * t.err)
                 if name == "exp":
                     return r
                 if name == "expm1" and v < 0:
@@ -1039,10 +1056,14 @@ class _WideMath:
                 return -r if name == "sinh" and v < 0 else r
             if name == "gamma" and 170 < v < math.inf and not t.off:
                 return _wide_gamma(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
-            if name == "erfc" and 26 <= v < math.inf and not t.off:
+            if name == "erfc" and v >= 2.0 ** 499:
+                return _Wide(0.0, 0, 2)
+            if name == "erfc" and v >= 26 and not t.off:
                 return _wide_erfc(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if name == "Ei" and (-math.inf < v <= -50 or 700 <= v < math.inf) and not t.off:
                 return _wide_Ei(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
+            if name == "sqrt" and t.off and t.m > 0:
+                return t ** 0.5
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
             if name in _SMALL and t.m and t.e < -60 and len(args) == 1:
@@ -1052,7 +1073,7 @@ class _WideMath:
             if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
                 if name == "log" and len(args) == 1:
                     r = _wide_log(t)
-                    return _Wide(r, err=t.err / abs(r) + (_EPS if t.err else 0.0))
+                    return _Wide(r, err=(t.err + t.off) / abs(r) + (_EPS if t.err or t.off else 0.0))
                 if name == "sqrt":
                     return _Wide(math.sqrt(t.m * (1 + t.e % 2)), t.e // 2, err=0.5 * t.err)
             try:

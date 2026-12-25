@@ -10758,7 +10758,7 @@ def _wide_callable(f, names):
         # (the value, and whether its last digits are noise, which a quadrature would subdivide for)
         v = _wide(fast(_Wide(t, exact=True)))
         w = float(v) if v.err < 1e-11 else _m.nan
-        if w != w and _m.isfinite(v.m) and v.err <= 1 and v.e + v.off < -1000:
+        if w != w and _m.isfinite(v.m) and v._top() < -1000:
             # (few digits are known, but it is tiny: Ei(-740))
             return _m.ldexp(v.m, max(v.e, -1100)), False
         return w, v.err > 2e-14 and w != 0

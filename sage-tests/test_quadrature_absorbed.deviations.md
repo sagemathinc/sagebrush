@@ -9,3 +9,7 @@ The values in `test_quadrature_absorbed.sage` are mpmath's (30 digits, the inter
 - Lines 9, 10, 11: the same values as here.
 - Lines 12, 13: TypeError.
 - Lines 16, 17: NaN for 0.8333333 and 2.
+- Line 18: 0.30796824664 (10 digits).
+- Line 19: TypeError.
+- Line 20: "integral does not converge at infinity" for 3.1304010.
+- Line 21: 293.59 for 0.2054309.
