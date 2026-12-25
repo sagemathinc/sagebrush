@@ -43,11 +43,13 @@ export function notebookModule(): Promise<any> {
 }
 
 export type NotebookChrome = {
-  /** the toolbar, the line, the kernel's details, the warning and the panels: put above the notebook */
+  /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
   top: HTMLElement;
   /** the line's "Saved" / "Saving…" / "Not saved" */
   saved(text: string): void;
-  /** a warning under the line, with its buttons; unwarn hides it */
+  /** the warning: put below the notebook, and it stays on the pane's lower edge, so no cell moves as it comes or goes */
+  warning: HTMLElement;
+  /** a warning, with its buttons; unwarn hides it */
   warn(text: string, actions?: { label: string; run: () => void }[]): void;
   unwarn(): void;
   /** the language chooser says the notebook's language now (one changed from elsewhere) */
@@ -106,7 +108,7 @@ export function notebookChrome(o: {
   const warnEl = el("div", "hnb-warn");
   warnEl.hidden = true;
   const docDlg = makeDocDialog();
-  top.append(bar, line, kpop, warnEl);
+  top.append(bar, line, kpop);
   // (the menus, fixed, and the dialogs: over whatever holds the notebook (the pane), so in the page itself while it's
   //  shown, never among what the pane holds)
   document.body.append(T.fileMenu, T.moreMenu, docDlg.dlg);
@@ -133,6 +135,7 @@ export function notebookChrome(o: {
   const kernelStatus = (t: string) => {
     // ("loading…": a new interpreter (the first Run, Restart); "loading numpy…", a library, while it's ready)
     if (t === "loading…") setKernel("starting");
+    else if (t === "ended") { kready = ""; setKernel("off"); }
     else if (/^error: /.test(t)) setKernel("error", t.slice(7));
     else if (/^ready/.test(t)) { kready = t; setKernel("idle"); }
   };
@@ -356,7 +359,7 @@ export function notebookChrome(o: {
     upIn.value = "";
     drawPyFiles();
   };
-  if (o.pyFiles) top.insertBefore(pyPanel, warnEl);
+  if (o.pyFiles) top.append(pyPanel);
   function pyFileMessage(m: any): boolean {
     if (!m || typeof m.fsChanged !== "string") return false;
     if (m.data) pyFiles.set(m.fsChanged, new Uint8Array(m.data)); else pyFiles.delete(m.fsChanged);
@@ -480,6 +483,7 @@ export function notebookChrome(o: {
   const aboutDlg = reactiveAbout();
   return {
     top,
+    warning: warnEl,
     saved: (t) => { saved.textContent = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },

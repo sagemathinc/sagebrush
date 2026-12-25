@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-hosts.1 order=55 runner=bun chrome
 // A paired host's files in the Agents page's next UI (page/host-files.ts, P4's page side), in headless Chromium
 // against the assembled host (host/src/main.ts): with the hosts preview on, the page pairs over loopback from the
 // host's link, and the host's home folder is a node of the Files tree beside the chat. Its folders open in place; a
