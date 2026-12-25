@@ -36,7 +36,7 @@ export function tokensAdmission(path: string): Admit {
   load(); // (a bad file stops the relay at start, saying why)
   return ({ token }) => {
     if (typeof token !== "string" || token.length < 16) return null;
-    try { load(); } catch { /* (a bad edit: the last good list stays) */ }
+    load(); // (one that can't be read now says nothing of any token: thrown, and whoever comes is told to come again)
     const account = map.get(tokenHash(token));
     return account ? { account } : null;
   };

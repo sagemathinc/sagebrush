@@ -186,8 +186,8 @@ export function startHost(o: HostOptions) {
   };
 
   const tools = new ToolTable(log);
-  // (the agents' programs that a host killed outright left running: ended, before anything runs)
-  const running = runningPrograms(join(o.dir, "programs.json"), log);
+  // (what a host killed outright left running of its agents': ended, before anything runs)
+  const running = runningPrograms(join(o.dir, "programs"), log);
   running.endLeft();
   let chats: Chats | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
@@ -254,6 +254,7 @@ export function startHost(o: HostOptions) {
         cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
+        configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
         onRateLimit: (account, info) => accounts.report("claude", account, info),
         onCompact: compacted, onProcess: running.onProcess,
       },
@@ -275,7 +276,7 @@ export function startHost(o: HostOptions) {
         models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
-          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets };
+          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets, onProcess: running.onProcess };
           return { tools: openTools(chat, t), specs: toolSpecs(t) };
         },
       },
@@ -336,7 +337,7 @@ export function startHost(o: HostOptions) {
     watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
-    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, changed: () => transport?.notify("sensor.changed", {}) }));
+    const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
     registerSensorTools(tools, ss);
     registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
     registerSensorApprovalVerbs(verbs, ss);

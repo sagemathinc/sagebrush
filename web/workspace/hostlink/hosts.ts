@@ -174,7 +174,7 @@ export async function forgetHost(r: HostRecord, o: Omit<PairOptions, "name">): P
     const h = await openHost(r, { ...o, device });
     if ("client" in h) {
       const rr = await h.client.call("device.remove", { key: b64u(device.publicRaw) });
-      removedAtHost = (rr.result as { removed?: boolean } | undefined)?.removed === true || (rr.closed?.code === 4403 && /device was removed/.test(rr.closed.reason ?? ""));
+      removedAtHost = (rr.result as { removed?: boolean } | undefined)?.removed === true || (rr.closed?.code === 4403 && rr.closed.reason === "this device was removed");
       h.client.close();
     } else blocked = h.blocked === true;
   } catch {}

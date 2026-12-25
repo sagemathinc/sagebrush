@@ -12,7 +12,7 @@
 import { spawn, type Subprocess } from "bun";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { claudeModel } from "./claude-models.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
@@ -41,19 +41,19 @@ export function transcriptPath(cwd: string, session: string, configDir?: string)
   try { for (const d of readdirSync(projects)) if (d.startsWith(cut + "-") && d.length > cut.length + 1) return join(projects, d, `${session}.jsonl`); } catch {}
   return null;
 }
-/** The session's transcript wherever Claude Code put it (projects/<any>/<session>.jsonl, the newest), or null. */
-export function findTranscript(session: string, configDir?: string): string | null {
+/** The session's transcript wherever Claude Code put it (projects/<any>/<session>.jsonl, the newest), or null. `cwd`: the
+ *  working folder, whose own is found also where the folder of them all can't be listed. */
+export function findTranscript(session: string, configDir?: string, cwd?: string): string | null {
   if (!/^[0-9A-Za-z-]{1,64}$/.test(session)) return null;
   const projects = join(configBase(configDir), "projects");
   let best: string | null = null, at = -1;
-  try {
-    for (const d of readdirSync(projects)) {
-      const f = join(projects, d, `${session}.jsonl`);
-      try { const st = statSync(f); if (st.isFile() && st.mtimeMs > at) { best = f; at = st.mtimeMs; } } catch {}
-    }
-  } catch {}
+  const look = (f: string | null) => { try { const st = f ? statSync(f) : null; if (st?.isFile() && st.mtimeMs > at) { best = f; at = st.mtimeMs; } } catch {} };
+  if (cwd !== undefined) look(transcriptPath(cwd, session, configDir));
+  try { for (const d of readdirSync(projects)) look(join(projects, d, `${session}.jsonl`)); } catch {}
   return best;
 }
+/** Whether what a program's folder of transcripts holds can be told: not where there is none, or it can't be listed. */
+const canList = (configDir?: string) => { try { readdirSync(join(configBase(configDir), "projects")); return true; } catch { return false; } };
 /** Whether a transcript has anything the person said (its first lines may be Claude Code's own). */
 function hasBegun(file: string | null): boolean {
   try { return !!file && /"type":\s*"user"/.test(readFileSync(file, "utf8")); } catch { return false; }
@@ -63,15 +63,15 @@ function hasBegun(file: string | null): boolean {
  *  find any other way. */
 export const projectNote = (kept: string) => `${kept}.project`;
 const PROJECT_RE = /^[A-Za-z0-9-]{1,255}$/;
-/** The host's copy of a transcript, put back where Claude Code looks for it, when it's newer than what's there (a new
+/** A transcript (the host's copy, or another account's), put where Claude Code looks for it, when it's newer than what's there (a new
  *  account, or a new host restoring the conversation). False when there's nowhere it can go (never a throw). */
 export function placeTranscript(from: string, cwd: string, session: string, configDir?: string): boolean {
   try {
     let to = transcriptPath(cwd, session, configDir);
     // (a long folder new to this account: the project folder named as where the transcript came from, if that's this
     //  folder's cut name and a hash)
-    if (!to && existsSync(projectNote(from))) {
-      const name = readFileSync(projectNote(from), "utf8").trim(), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
+    if (!to) {
+      const name = existsSync(projectNote(from)) ? readFileSync(projectNote(from), "utf8").trim() : basename(dirname(from)), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
       if (PROJECT_RE.test(name) && name.startsWith(cut + "-")) to = join(configBase(configDir), "projects", name, `${session}.jsonl`);
     }
     if (!to || !existsSync(from)) return false;
@@ -123,6 +123,8 @@ export type ClaudeOptions = {
   /** the session's transcript after each result (the host keeps a copy), and the host's copy to put back */
   onTranscript?: (chat: string, file: string) => void;
   kept?: (chat: string) => string;
+  /** every account's folder: a conversation the host was killed in has its newest words there, not in the host's copy */
+  configDirs?: () => (string | undefined)[];
   /** what Claude Code says of the subscription's limits (its rate_limit_event's rate_limit_info) */
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
@@ -202,9 +204,13 @@ export class ClaudeDriver {
     if (have) this.drop(chat);
     const s = this.o.session(chat), cwd = this.o.cwd;
     if (s.started && this.o.kept) placeTranscript(this.o.kept(chat), cwd, s.id, account.configDir);
+    for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
+      const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
+      if (f && (s.started || hasBegun(f))) placeTranscript(f, cwd, s.id, account.configDir);
+    }
     // (the host may have been killed before it could note that Claude Code began the session: it goes on, for the same id
     //  can't begin another; or before Claude Code wrote anything of it: there's nothing to go on with, and it begins again)
-    const file = findTranscript(s.id, account.configDir), began = s.started ? !!file || !existsSync(join(configBase(account.configDir), "projects")) : hasBegun(file);
+    const file = findTranscript(s.id, account.configDir, cwd), began = s.started ? !!file || !canList(account.configDir) : hasBegun(file);
     if (s.started && !began) safely(() => this.o.onCompact?.(chat));
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--dangerously-skip-permissions",

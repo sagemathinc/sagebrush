@@ -83,6 +83,8 @@ export type OpenToolsOptions = {
   allow?: ReadonlySet<string>;
   /** every secret to keep out of run's environment and of what the model is shown */
   secrets: () => string[];
+  /** a command's process started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
@@ -255,6 +257,8 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
     let head = "", tail = "", total = 0, settled = false;
     let out = "";
     const p = spawn("bash", ["-c", command], { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    o.onProcess?.(p.pid, true);
+    p.on("exit", () => o.onProcess?.(p.pid, false));
     const add = (b: Buffer) => {
       const t = b.toString();
       total += t.length;

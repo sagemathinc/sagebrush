@@ -239,7 +239,7 @@ const rec = hostRecords(storage)[0];
   ok(full.join() === "2,true" && not.join() === "1,false", "an error that isn't a no: the host's other way in is tried; its no is a no", { full, not });
   // (let go at the host only when the host says so: a relay's own "not admitted" isn't that)
   const letGo = async (reason) => { let n = 0; return (await forgetHost(rec, { ...opts, storage: memStorage(), connect: async () => ({ client: { call: async () => (n++ ? { closed: { code: 4403, reason } } : { result: {} }), close() {} } }) })).removedAtHost; };
-  ok(await letGo("this device was removed") === true && await letGo("not admitted: sign in") === false, "forgetting a host: it let this browser go only if it's the host that says so");
+  ok(await letGo("this device was removed") === true && !(await Promise.all(["not admitted: sign in", "no device was removed", "another device was removed"].map(letGo))).some(Boolean), "forgetting a host: it let this browser go only if it's the host that says so");
   const code = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, st0 = memStorage();
   const late = await pairFromLink(code, { ...opts, storage: st0, connect: saying({ timeout: true }) });
   ok(!late.ok && /may have this browser now\. Open the same link again to finish/.test(late.message) && !/refused/.test(late.message), "a pairing that got no answer: not said to be refused", late.message);

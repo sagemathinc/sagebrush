@@ -5,6 +5,7 @@
 // ci: checks.1 order=57 runner=bun
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { openAdmission, tokenHash, tokensAdmission, TOKENS } from "../src/relay/admission.ts";
@@ -192,6 +193,18 @@ const B = relay({ origin: "ws://relay-b.example" });
   const revoked = await registerRaw(at(G), newSigner(), { token: "good-token-0123456789" });
   ok((await revoked.c.closed).code === 4403, "a token taken off the list: refused from then on, without a restart");
   yes.c.close();
+  // (the list itself can't be read, though it was before: nobody is let in on what it said, nobody is refused for good)
+  {
+    const bad = join(home, "tokens-bad.json"), old = "old-token-0123456789", gone = "new-token-0123456789";
+    writeState(bad, TOKENS, { tokens: [{ sha256: tokenHash(old), account: "acct-1" }] });
+    const B = relay({ admit: tokensAdmission(bad) }), sb = newSigner(), held = await registerRaw(at(B), sb, { token: old });
+    writeFileSync(bad, "{"); utimesSync(bad, 1, 1);
+    const codes = await Promise.all([old, gone].flatMap((tok) => [registerRaw(at(B), newSigner(), { token: tok }).then((r) => r.c.closed), connectRaw(at(B), idOf(sb.pub), tok).closed]).map(async (c) => (await c).code));
+    ok(held.ok?.t === "ok" && codes.every((c) => c === 4408), "a token list that can't be read now: hosts and clients, known before or not, are told to come again (4408)", codes);
+    writeState(bad, TOKENS, { tokens: [{ sha256: tokenHash(gone), account: "acct-1" }] });
+    ok((await registerRaw(at(B), newSigner(), { token: gone })).ok?.t === "ok", "…and once it's right, by what it says then");
+    held.c.close();
+  }
   // (a check that fails says nothing about who asked: come again, never "not admitted", and what's there stays)
   let away = false;
   const Q = relay({ admit: () => { if (away) throw new Error("the list can't be read"); return { account: "acct-1" }; } });
