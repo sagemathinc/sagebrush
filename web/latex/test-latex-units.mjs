@@ -3208,10 +3208,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("num-calc-expressions", c1 === "13,-6,9,-3,10,15,14,2,-3,6,5,6,110,33,9,28,2,3,-4,6,20", c1);
     const c2 = calc("", ["\\value{m}", "-\\value{m}", "3*4+1"]), c3 = calc("\\usepackage{calc}", ["(".repeat(5000) + "1", "7/0", "2)3", "(1"]);
     check("num-calc-only-when-loaded-and-bounded", c2 === "5,-5,*4+13" && /^0,7,2,1$/.test(c3), [c2, c3]);
-    // (\value of a counter the renderer steps isn't known where it is read: alone it is followed by its name; in an
-    //  expression or a test, said, never a made-up number)
-    const said = [["", "\\value{enumi}"], ["\\usepackage{calc}", "\\value{enumi}"], ["\\usepackage{calc}", "\\value{enumi}*2"], ["", "\\ifnum\\value{enumi}>5 1\\else 2\\fi"]].map(([p, x]) => new Engine().update("\\documentclass{article}" + p + "\\newcounter{n}\\begin{document}\\begin{enumerate}\\item A\\setcounter{n}{" + x + "}\\end{enumerate}\\end{document}", { cold: true }).problems.map((x) => x.name).filter((x) => x === "value").length);
-    check("num-value-of-an-item-is-said", said.join() === "0,0,1,1", said);
+    // (\value of a counter the renderer steps is followed: known in an expression and a test too; a page's isn't, and said)
+    const said = [["", "\\value{enumi}"], ["\\usepackage{calc}", "\\value{enumi}"], ["\\usepackage{calc}", "\\value{enumi}*2"], ["", "\\ifnum\\value{enumi}>5 1\\else 2\\fi"], ["", "\\ifnum\\value{page}>5 1\\else 2\\fi"]].map(([p, x]) => new Engine().update("\\documentclass{article}" + p + "\\newcounter{n}\\begin{document}\\begin{enumerate}\\item A\\setcounter{n}{" + x + "}\\end{enumerate}\\end{document}", { cold: true }).problems.map((x) => x.name).filter((x) => x === "value").length);
+    check("num-value-of-a-page-is-said", said.join() === "0,0,0,0,1", said);
     // (\addtocounter of a counter the renderer steps: from its value there; each as pdflatex)
     const add = [["\\begin{align}a\\\\b\\end{align}\\addtocounter{equation}{-1}" + eq("c"), "a(1)b(2)c(2)"], ["\\begin{figure}\\caption{F}\\end{figure}\\addtocounter{figure}{-1}\\begin{figure}\\caption{G}\\end{figure}", "Figure1:FFigure1:G"],
       ["\\begin{enumerate}\\item A\\addtocounter{enumi}{2}\\item B\\end{enumerate}", "1.A4.B"]].map(([b, w]) => [D("", b), w]);

@@ -114,6 +114,7 @@ export function install(proto, CMDS, deps) {
       const [o, j] = this.opt(lead, -1);
       if (!o || (o.length && this.isChar(o[0], 60))) return lead;
       L.mini = { o, f: o.map((n) => this.enumFmt(n)).findLast(Boolean) ?? null };
+      const f = L.mini.f; if (f) L.ref = () => (L.n < 1 && f !== "arabic" ? "" : labelFill("\\" + f + "*", L.n));   // (\theenumi and what \ref gives)
       return lead.slice(j + 1);
     },
     // (a [template]'s token, 1, a, A, i or I outside braces: its counter's format. Every one of them is the number, in the

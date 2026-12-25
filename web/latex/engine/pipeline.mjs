@@ -70,7 +70,7 @@ export const declaresGeometry = (text) => declaresPkg(text, "geometry");
 export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle|revtex4(?:-[12])?|acmart)\s*\}/);
 /** The same for the lists' code (engine/lists.mjs): enumitem, enumerate, calc, or mathtools, which loads calc. */
 export const declaresLists = (text) => ["enumitem", "enumerate", "calc", "mathtools"].some((n) => declaresPkg(text, n))
-  || /\\(?:(?:number|counter)within|(?:re)?newcommand\*?\s*\{?\s*\\(?:the|label)|numexpr|value|captionof|addcontentsline)|\{subequations\}/.test(text);
+  || /\\(?:(?:number|counter)within|(?:re)?newcommand\*?\s*\{?\s*\\(?:the|label)|numexpr|value|captionof|addcontentsline|def\\p@)|\{subequations\}/.test(text);
 /** The same for LaTeX's own programming commands (engine/internals.mjs): one of their names in the text. */
 export const declaresInternals = (text) => new RegExp("\\\\(?:" + INTERNALS.join("|") + ")").test(text);
 function declaresPkg(text, name, cls) {

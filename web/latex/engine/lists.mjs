@@ -68,7 +68,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   R.listOpts = function (X, s) {
     const at = this.listSt, set = at.set ?? {}, em = this.loaded("pkg", "enumitem"), mini = !em && (this.loaded("pkg", "enumerate") || this.cls === "beamer");
     let own = {}, read = false;
-    if (s !== null && mini && X.kind === "enum") { const { label, one } = short(s, true); own = { label }; read = true; X.ref = one ?? "\\arabic*"; X.within = this.cls !== "beamer"; }
+    if (s !== null && mini && X.kind === "enum") { const { label, one } = short(s, true); own = { label }; read = true; X.ref = one ?? "?"; X.within = this.cls !== "beamer"; }
     else if (s !== null) { const o = options(s, em && this.loads.has("opt:shortlabels")); if (o) { own = o; read = true; } }
     // (resume: on from the last such list ended in this group, or from the series named, at the same depth; resume* with
     //  its options too)
@@ -90,21 +90,21 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     X.end = { own, all, of, from };
     return read;
   };
-  // the list X ended: what a later resume reads (the options of a resume* are still those of the list it resumed)
+  // the list X ended: what a later resume reads (the options of a resume* are still those of the list it resumed, a resume*=series's its own)
   R.listEnd = function (X) {
     if (X.kind !== "enum" || !X.end) return;
     const { own, all, of, from } = X.end, { res, of: _, series, ...opts } = own, end = { n: X.n, depth: X.depth, fam: X.fam }, last = this.listSt.last;
-    this.listSt = { ...this.listSt, last: { ...last, [X.fam]: { ...end, opts: all ? last?.[X.fam]?.opts : opts } } };
+    this.listSt = { ...this.listSt, last: { ...last, [X.fam]: { ...end, opts: all && !of ? last?.[X.fam]?.opts : opts } } };
     if (of) this.series.set(of, { ...end, opts: from?.opts });
     if (series && !res) this.series.set(series, { ...end, opts });
   };
   // \setlist[names,levels]{options}, local to its group; each gives its lists' options anew
   const setlist = (names) => function (nodes, i) {
-    const [o, j] = this.opt(nodes, i), [a, j2] = this.arg(nodes, j), eo = options(this.str(a), this.loads.has("opt:shortlabels"));
+    const [star, j0] = this.star(nodes, i), [o, j] = this.opt(nodes, j0), [a, j2] = this.arg(nodes, j), eo = options(this.str(a), this.loads.has("opt:shortlabels"));
     if (!eo || !this.loaded("pkg", "enumitem")) return j2;
     const ks = [...names, ...(o ? this.str(o).split(",") : [])].map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
     const set = { ...this.listSt.set };
-    for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) set[k] = eo;
+    for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) set[k] = star ? over(set[k] ?? {}, eo) : eo;
     this.listSt = { ...this.listSt, set };
     return j2;
   };
@@ -112,9 +112,261 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   // \newlist{name}{type}{depth}: a list of that type, its counters its own
   CMDS.newlist = function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), [, j3] = this.arg(nodes, j2), t = this.str(b).trim().replace(/\*$/, "");
-    if (this.loaded("pkg", "enumitem") && ["enumerate", "itemize", "description"].includes(t)) (this.newLists ??= new Map()).set(this.str(a).trim(), t);
+    if (this.loaded("pkg", "enumitem") && ["enumerate", "itemize", "description"].includes(t)) {
+      const nm = this.str(a).trim(); (this.newLists ??= new Map()).set(nm, t);
+      if (t === "enumerate") for (const r of ["i", "ii", "iii", "iv"]) (this.savedCtr ??= Object.create(null))[nm + r] = 0;
+    }
     return j3;
   };
+  // ---- the counters' values, for the numbers TeX reads (\ifnum\value{equation}>3, \setcounter{n}{\numexpr2*\value{thm}}).
+  //  The renderer numbers equations, floats, items and theorems; here each step is followed as the machine passes it. A
+  //  counter with a register keeps its value there; one without, a theorem's or a \newlist's, in "kv:<name>", where "?"
+  //  stands for a value that isn't known (an environment that numbers in a way not followed): never read as a number, said
+  if (!M.ctrNow) {
+    const CORE = Object.getPrototypeOf(M), wrap = (k, f) => { const g = M[k]; M[k] = function (...a) { return f.call(this, g, ...a); }; };
+    const ROM = ["i", "ii", "iii", "iv"], OTHER = (s) => mkChar(CAT.OTHER, s.charCodeAt(0)), OPEN = OTHER("["), CLOSE = OTHER("]"), LB = mkChar(CAT.BGROUP, 123), RB = mkChar(CAT.EGROUP, 125);
+    const group = (l) => [LB, ...l, RB];
+    // (the forms of a counter, whose own names stay as they stand in a list's label)
+    const NAMED = /^the[A-Za-z]|^(arabic|roman|Roman|alph|Alph)$/;
+    // (environments that number equations by rules of their own, or a table as they please)
+    const EQ_UNKNOWN = /^(?:IEEEeqnarray|dmath|dgroup|dseries|darray|empheq|numcases|subnumcases|x?xalignat|resizealign)$/, TABLE_UNKNOWN = /^(?:xltabular|longtabu|(?:mp)?supertabular|(?:mp)?xtabular|longtblr|talltblr)\*?$/;
+    const ENUMS = /^(?:enumerate\*?|(?:inpara|aspara|compact)enum)$/, ITEMS = /^(?:itemize\*?|description\*?|(?:inpara|aspara|compact)(?:item|desc)|list|trivlist|thebibliography)$/;
+    const FLOAT = /^(?:wrap|sideways|margin|SC|floating)?(figure|table)\*?$/;
+    M.ctrNow = function (c) {
+      const k = this.getS("kv:" + c), r = this.counterReg(c);
+      return c === "page" || k === "?" || (c === "equation" && this.getS("sb:eqoff")) ? null : r >= 0 ? this.getS("r:" + r) ?? 0 : k ?? null;
+    };
+    M.ctrPut = function (c, v) {
+      const k = "kv:" + c, r = this.counterReg(c), had = this.getS(k);
+      if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(c);
+      if (r < 0) { if (had !== undefined) this.setS(k, v ?? "?", true); return; }
+      if (v !== null) this.setS("r:" + r, v | 0, true);
+      if (v === null ? had !== "?" : had !== undefined) this.setS(k, v === null ? "?" : undefined, true);
+    };
+    M.ctrStep = function (c) { const v = this.ctrNow(c); this.ctrPut(c, v === null ? null : v + 1); this.resetSubs(c, new Set([c])); };
+    // (the counters reset within c, and those within them; a book's equations and floats with its chapters. One that was
+    //  given another's value is its own number again)
+    M.resetSubs = function (c, seen) {
+      const own = this.getS("cl:" + c)?.data ?? [], book = c === "chapter" && own.includes("section") ? ["equation", "figure", "table"].filter((x) => !this.getS("sb:cut:" + x) && !(x === "equation" && this.getS("sb:cls") === "amsbook")) : [];
+      for (const x of [...own, ...book]) if (!seen.has(x)) { seen.add(x); this.ctrPut(x, 0); if (this.getS("thc:" + x) === "1") this.setS("thc:" + x, "", true); this.resetSubs(x, seen); }
+    };
+    wrap("resetWithin", function (g, c, p, off) { if (p === "chapter") this.setS("sb:cut:" + c, off ? 1 : undefined, true); g.call(this, c, p, off); });
+    // (\newtheorem{c}[shared]{..}[within])
+    M.thmMade = function (c, shared, within) {
+      this.setS("sb:tc:" + c, shared || c, true);
+      if (shared) return;
+      this.setS("kv:" + c, 0, true);
+      if (within) this.setS("cl:" + within, meaning("data", { data: [...(this.getS("cl:" + within)?.data ?? []), c] }), true);
+    };
+    M.said = function (name) { this.mark({ k: "own", kind: "command", name }); };
+    // a number read: the value, in the form f where one is asked for (else as a register, which ends the number)
+    M.noNumber = function (c, f) {
+      const v = this.ctrNow(c), s = v === null ? null : f ? f(v) : String(v);
+      if (s === null) this.said("value");
+      this.pushList([...this.str2toks(s ?? "0"), ...(f ? [] : [mkChar(CAT.SPACE, 32)])]);
+    };
+    // (\advance\value{c} by 3: local, as TeX has it, so the value before is put back where the group ends)
+    M.keep = function (c, v) { const g = this.top(); if (g && this.groups.length > (this.docLevel || 0)) { this.backs = true; const m = (g.ctrBack ??= new Map()); if (!m.has(c)) m.set(c, v); } };
+    M.putHere = function (c, v) { this.keep(c, this.ctrNow(c)); this.isLocal = true; this.ctrPut(c, v); this.isLocal = false; };
+    // (stepped, for good)
+    M.stepCounter = function (c) { const v = this.ctrNow(c); CORE.stepCounter.call(this, c); if (this.backs && v !== null) this.ctrPut(c, this.ctrNow(c)); };
+    M.advanceOwn = function (c, nm) {
+      this.scanKeyword("by");
+      const glob = this.prefix & 1, k = this.scanInt(), v = this.ctrNow(c);
+      const w = v === null ? null : nm === "advance" ? v + k : nm === "multiply" ? v * k : k ? Math.trunc(v / k) : v;
+      if (w === null) this.said(nm);
+      else {
+        this.isLocal = !glob; this.mark({ k: "ctr", name: c, v: w, add: false }); this.isLocal = false;
+        if (!glob) this.keep(c, v);
+      }
+      this.finishAssignment();
+    };
+    // (\edef\x{\theequation}, whose number the renderer keeps, read as one; \theenumi in it is enumitem's label, told by the
+    //  space before its name)
+    M.snapshot = function (t, c, arg) {
+      if (!this.inEdef || !this.owned(c)) return false;
+      const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrNow(c), item = /^enum/.test(c) && /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
+      this.mark({ k: "snap", id, text: (item ? "\u0003" + c + "\u0003" : "") + "\u0001" + this.intern.name(t) + ":@" + c + "\u0002" });
+      this.pushList([this.csTok("sb@snap"), ...group(this.str2toks(id))], "back", { noexpand: true });
+      if (v !== null && this.intern.name(t) === "arabic") this.setS("snv:" + id, v, true);
+      return true;
+    };
+    const SNAP = meaning("xprim", { name: "sb@snap", cond: false, fn: function () {
+      const v = this.getS("snv:" + this.toks2str(this.readArgRaw()).trim());
+      if (v === undefined) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
+    } });
+    M.numCs = function (t) { return isCs(t) && this.intern.name(t) === "sb@snap" ? SNAP : undefined; };
+    // ---- what steps a counter
+    const real = (m, env) => m.getS("m:" + env) === undefined, isEnum = (m, env) => (ENUMS.test(env) ? real(m, env) && "enum" : m.getS("sb:nl:" + env) === "enumerate" && env);
+    const fam = (m) => { let n = 0; return (env) => { const f = isEnum(m, env); if (!f) return null; for (const g of m.groups) if (g.kind === "env" && isEnum(m, g.env) === f) n++; return [f, n]; }; };
+    // (the counter of the innermost list of the family f)
+    const here = (m, f) => { let n = -1; for (const g of m.groups) if (g.kind === "env" && isEnum(m, g.env) === f) n++; return f + (ROM[n] ?? ""); };
+    const eqState = (m, s) => m.setS("sb:eqs", s, true);
+    // (the state of the display the machine is in: e, one number, given; r a row to be numbered at its end, n one that isn't;
+    //  q and Q the same for eqnarray, whose first number is taken where it begins; x: no number after all)
+    const ON = {
+      ctr(o) {
+        let v = o.from === undefined ? o.v : this.ctrNow(o.from);
+        if (o.add) { const w = this.ctrNow(o.name); v = v === null || w === null ? null : v + w; }
+        // (one the machine has just set, or passes on as it is in a group, as it is)
+        if (o.add || o.from !== undefined || v !== this.ctrNow(o.name)) this.ctrPut(o.name, v);
+        else if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(o.name);
+      },
+      ctrstep(o) { if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
+      rsc(o) { if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
+      be(o) {
+        const env = o.env, base = env.replace(/\*$/, ""), thm = this.getS("sb:tc:" + env);
+        if (thm) { this.ctrStep(thm); return; }
+        if (o.user) return;
+        // (amsmath sets every counter again, globally, once it has measured a display: a local \advance stays)
+        if (/^(?:align|gather|flalign|alignat|multline)$/.test(base)) for (const g of this.groups) { g.ctrBack?.clear(); for (const k of [...g.saved.keys()]) if (k.startsWith("r:") && this.getS("ccreg:" + k.slice(2))) this.setS(k, this.getS(k), true); }
+        if (env === "equation" || env === "multline") { this.ctrStep("equation"); eqState(this, "e"); return; }
+        if (/^(?:align|gather|flalign|alignat)$/.test(env)) { eqState(this, "r"); return; }
+        if (env === "eqnarray") { this.ctrStep("equation"); eqState(this, "q"); return; }
+        if (EQ_UNKNOWN.test(env)) { this.ctrPut("equation", null); return; }
+        if (env === "subequations") {
+          this.ctrStep("equation");
+          if (this.counterReg("parentequation") < 0) this.newCounter("parentequation", null);
+          this.ctrPut("parentequation", this.ctrNow("equation")); this.ctrPut("equation", 0); return;
+        }
+        if (base === "longtable") { this.ctrStep("table"); return; }
+        if (TABLE_UNKNOWN.test(env)) { this.ctrPut("table", null); return; }
+        const f = fam(this)(env); if (f) this.ctrPut(f[0] + (ROM[f[1]] ?? ""), this.getS("sb:setl") ? null : 0);
+      },
+      ee(o) {
+        const s = this.getS("sb:eqs");
+        if (o.env === "subequations") { if (this.counterReg("parentequation") >= 0 && real(this, o.env)) this.ctrPut("equation", this.ctrNow("parentequation")); return; }
+        if (!s || !/^(?:equation|multline|align|gather|flalign|alignat|eqnarray)$/.test(o.env)) return;
+        eqState(this, undefined);
+        const v = this.ctrNow("equation");
+        if (s === "r") this.ctrStep("equation"); else if (s === "Q" && v !== null) this.ctrPut("equation", v - 1);
+      },
+      // (a caption's number is its float's; the caption packages' \caption* has none)
+      sec(o) {
+        if (o.cmd !== "caption") return;
+        let kind = null, g = null;
+        for (let k = this.groups.length - 1; k >= 0 && !g; k--) { const e = this.groups[k].env ?? ""; if (e === "longtable" || /^sub(?:figure|table)$|^(?:algorithm|algorithm2e|listing)\*?$/.test(e)) return; g = FLOAT.exec(e); }
+        kind = g?.[1];
+        if (o.star && (/^(?:acmart|achemso|beamer)$/.test(this.getS("sb:cls")) || ["caption", "subcaption", "subfig"].some((p) => this.loaded("pkg", p)))) return;
+        if (!kind) { this.ctrPut("figure", null); this.ctrPut("table", null); return; }
+        const contd = this.getS("sb:contd"); if (contd) this.setS("sb:contd", undefined, true);
+        if (!contd || !this.ctrNow(kind)) this.ctrStep(kind);
+      },
+    };
+    wrap("mark", function (g, o) { g.call(this, o); if (Object.hasOwn(ON, o.k)) ON[o.k].call(this, o); });
+    // (tokens looked at after a command, then given back)
+    const peek = (m, f) => { const got = [], next = () => { const t = m.nextRaw(); if (t !== null) got.push(t); return t; }; f(next); m.pushList(got); };
+    const arg = (m) => { const a = m.readArgRaw(); return [m.toks2str(a).trim(), group(a)]; };
+    const CMD = {
+      // (an item without a label of its own steps its list's counter)
+      item() {
+        let c = null;
+        for (let k = this.groups.length - 1; k >= 0; k--) {
+          const env = this.groups[k].kind === "env" ? this.groups[k].env : null; if (env === null) continue;
+          const f = isEnum(this, env); if (f) { let n = -1; for (let q = 0; q <= k; q++) if (this.groups[q].kind === "env" && isEnum(this, this.groups[q].env) === f) n++; c = f + (ROM[n] ?? ""); break; }
+          if (ITEMS.test(env) || this.getS("sb:nl:" + env)) break;
+        }
+        if (!c) return;
+        let own = false;
+        peek(this, (next) => {
+          let t = next(); while (t === SPACE) t = next();
+          if (t === OTHER("<") && this.getS("sb:cls") === "beamer") { for (let k = 0; k < 60 && t !== null && t !== OTHER(">"); k++) t = next(); t = next(); while (t === SPACE) t = next(); }
+          own = t === OPEN;
+        });
+        if (!own) this.ctrStep(c);
+      },
+      "\\"() {
+        const s = this.getS("sb:eqs"); if (!s || s === "e" || s === "x") return;
+        if (s === "r" || s === "q") this.ctrStep("equation"); eqState(this, s === "n" ? "r" : s === "Q" ? "q" : s);
+      },
+      notag() {
+        const s = this.getS("sb:eqs"), v = this.ctrNow("equation");
+        if (s === "e") { if (v !== null) this.ctrPut("equation", v - 1); eqState(this, "x"); } else if (s === "r" || s === "q") eqState(this, s === "r" ? "n" : "Q");
+      },
+      mathtoolsset() { this.setS("sb:eqoff", 1, true); },
+      ContinuedFloat() { let star = false; peek(this, (next) => { star = next() === OTHER("*"); }); if (!star) this.setS("sb:contd", 1, true); },
+      captionof() {
+        const s = this.nextRaw(); if (s === OTHER("*")) { this.back(s); return; } if (s !== null) this.back(s);
+        const [kind, toks] = arg(this); if (/^(?:figure|table)$/.test(kind)) this.ctrStep(kind); this.pushList(toks);
+      },
+      // (\newlist{hyp}{enumerate}{2}: the counters hypi and hypii)
+      newlist() {
+        const a = arg(this), b = arg(this), c = arg(this), type = b[0].replace(/\*$/, "");
+        this.setS("sb:nl:" + a[0], type, true);
+        if (type === "enumerate") for (const r of ROM) { this.setS("kv:" + a[0] + r, 0, true); this.setS("own:" + a[0] + r, 1, true); }
+        this.pushList([...a[1], ...b[1], ...c[1]]);
+      },
+    };
+    CMD.tag = CMD.nonumber = CMD.notag; const SPACE = mkChar(CAT.SPACE, 32), ROWS = /^(?:align|gather|flalign|alignat|eqnarray)$/;
+    wrap("emit", function (g, t) {
+      const nm = isCs(t) ? this.nameOf(t) : null, f = nm !== null && Object.hasOwn(CMD, nm) ? CMD[nm] : null;
+      // (a row's end is the display's own, not one of a matrix or an argument in it)
+      const at = this.top(), row = nm !== "\\" || (ROWS.test(at?.env) && (at.kind === "cell" || at.kind === "env"));
+      g.call(this, t);
+      if (f && row) f.call(this);
+    });
+    wrap("endGroup", function (g, ...a) {
+      // (a macro a number's format was read through, given back its meaning)
+      const at = this.top(), fd = this.getS("sb:fd")?.data, was = fd && fd.map(([m]) => this.getS("m:" + m));
+      g.call(this, ...a);
+      if (fd) fd.forEach(([m], k) => { if (this.getS("m:" + m) !== was[k]) this.markFormat(m); });
+      if (at?.ctrBack?.size && !this.groups.includes(at)) { this.isLocal = true; for (const [c, v] of at.ctrBack) this.mark({ k: "ctr", name: c, v, add: false }); this.isLocal = false; }
+    });
+    // (a macro read through into a format, \newcommand\pre{A}\renewcommand\thesection{\pre\arabic{section}}, defined anew: the
+    //  formats that named it are given again)
+    wrap("markFormat", function (g, name, before) {
+      // (beamer's own enumerate gives \theenumi anew, whatever the document made it)
+      if (/^theenum/.test(name) && this.getS("sb:cls") === "beamer" && !this.loaded("pkg", "enumitem")) { this.setS("m:" + name, before ?? this.getS("fmtbase:" + name), false); return; }
+      if (this.isFormat(name)) { g.call(this, name, before); return; }
+      for (const [m, n] of this.getS("sb:fd")?.data ?? []) if (m === name && this.getS("m:" + n)) this.markFmt(n, this.getS("m:" + n));
+    });
+    // ---- a list's options: the counters its labels name stay as they stand, and are counted by the renderer; a start= that
+    //  isn't a number as written is worked out here
+    //  (they are marked after the options, which come right after the list's name)
+    const MIRROR = meaning("prim", { name: "sb@mirror", fn: function () { for (const c of this.toks2str(this.readArgRaw()).split(",")) this.mirror(c); } });
+    const mirrors = (m, toks) => {
+      const l = [...m.toks2str(toks).matchAll(/\\the([A-Za-z]+)|\{ *([^{}\\*]+?) *\}/g)].map((x) => x[1] ?? x[2]).filter((c) => m.counterReg(c) >= 0);
+      if (!l.length) return [];
+      m.setS("m:sb@mirror", MIRROR, true); return [m.csTok("sb@mirror"), ...group(m.str2toks(l.join(",")))];
+    };
+    const named = (m, toks) => toks.flatMap((t) => (isCs(t) && NAMED.test(m.intern.name(t)) ? [m.csTok("noexpand"), t] : [t]));
+    // (a value's own braces off)
+    const bare = (l) => { while (l[0] === SPACE) l = l.slice(1); let d = 0; const n = l.findIndex((t) => (t === LB ? ++d : t === RB ? --d : d) === 0); return l[0] === LB && n === l.length - 1 ? l.slice(1, -1) : l; };
+    M.setlArgs = function () {
+      let s = this.nextRaw(); if (s !== OTHER("*")) { if (s !== null) this.back(s); s = null; }
+      const o = this.readOptRaw(), a = this.readArgRaw();
+      if (/\b(?:start|resume)\b/.test(this.toks2str(a))) this.setS("sb:setl", 1, false);
+      this.pushList([...(s ? [s] : []), ...(o ? [OPEN, ...o, CLOSE] : []), ...group(named(this, a)), ...mirrors(this, a)]);
+    };
+    M.enumArgs = function (env) {
+      const f = isEnum(this, env); if (!f) return;
+      // (half typed, no ] before the paragraph's end: given back as it stands, so the items still show)
+      let o; try { o = this.readOptRaw(); } catch (e) { if (typeof e?.text !== "string") throw e; this.pushList(this.tokenizeString(e.text)); }
+      if (!o) return;
+      const c = here(this, f), out = []; let d = 0, part = [], res = false, start;
+      const end = () => {
+        const m = /^\s*(start|resume\*?)\s*(?:=\s*([^]*))?$/.exec(this.toks2str(part));
+        if (m?.[1] === "start" && m[2]) {
+          if (!/^[-+]?\d+\s*$/.test(m[2])) {
+            const q = bare(part.slice(part.indexOf(OTHER("=")) + 1)), calc = this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools"), stop = this.csTok("sb@calcend");
+            this.pushList(calc ? group(q) : [...q, this.csTok("relax"), stop]);
+            const v = calc ? this.calcInt() : this.scanInt();
+            if (!calc) for (let t = this.nextRaw(); t !== null && t !== stop;) t = this.nextRaw();
+            part = this.str2toks("start=" + v);
+          }
+          start = parseInt(this.toks2str(part).replace(/^[^=]*=/, ""), 10);
+        } else if (m) res = true;
+        out.push(...part); part = [];
+      };
+      for (const t of o) { if (t === LB) d++; else if (t === RB) d--; if (d === 0 && t === OTHER(",")) { end(); out.push(t); } else part.push(t); }
+      end();
+      if (res) this.ctrPut(c, null); else if (start !== undefined) {
+        // (enumitem's start=5: the counter 5, and less one in the list's own group, so 5 again after a list whose items all have their own labels)
+        this.ctrPut(c, start); this.putHere(c, start - 1);
+      }
+      this.pushList([OPEN, ...named(this, out), CLOSE, ...mirrors(this, out)]);
+    };
+  }
   // ---- the calc package's integer expressions, \setcounter{n}{(\value{m}+1)*2}, read from the next argument: + - * /,
   //  parentheses, \maxof and \minof, and * or / by \real{x} or \ratio{len}{len}, whose factor TeX keeps in 65536ths;
   //  each division and factor cut to a whole number, as pdflatex does; what is left over, a mistake, is dropped
@@ -194,6 +446,21 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     const left = tex ? s.replace(/\$[^$]*\$/g, "").replace(/\\text(?:bf|it|rm|up|md|normal)(?![A-Za-z])|[{}]/g, "") : s;
     return s.length > 2000 || /[\\{}]/.test(left) ? null : s.trim().replace(/~/g, "\u00a0");
   };
+  // (\p@section's text before a number a \ref gives; \edef\x{\theenumi} of an item with enumitem's label: that label)
+  if (!R.pRef) {
+    const set = R.setTarget, text = R.counterText, ct = R.counterTarget;
+    R.pRef = true;
+    // (one the machine gives with its number has it already)
+    R.counterTarget = function (n) { this.pHas = n.num !== undefined; try { ct.call(this, n); } finally { this.pHas = false; } };
+    R.setTarget = function (t, id, kind, ...a) {
+      const c = "p@" + this.thmKey(kind ?? ""), p = !this.pHas && !/^sub[ft]/.test(kind) && Object.hasOwn(this.fmt, c) && (kind !== "equation" || t === this.eqText()) ? this.evalFmt(c, {}, true) : null;
+      return set.call(this, (p ?? "") + t, id, kind, ...a);
+    };
+    R.counterText = function (t) {
+      const m = /^\u0003(\w+)\u0003/.exec(t), L = m && this.enumOf(m[1]);
+      return L?.ref ? this.theOf(L) : text.call(this, m ? t.slice(m[0].length) : t);
+    };
+  }
   // ---- lines added to the contents and the lists of figures and tables, and captions outside a float
   Object.assign(CMDS, {
     captionof: function (nodes, i, ctx, flow) {
@@ -227,9 +494,14 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     }
     this.resetWithin(c, p, off);
   };
-  // ---- (amsmath's \theparentequation: the \theequation around the subequations, of the parent's number)
+  // ---- (amsmath's \theparentequation: the \theequation around the subequations, of the parent's number.
+  //  Every other counter in it stands as it is there, LaTeX's \edef)
   M.parentFormat = function (m) {
-    return (m && this.noArgs(m) ? this.toks2str(m.body) : "\\arabic{equation}").replace(/\\@(\w+) *\\c@([a-zA-Z]+)/g, "\\$1{$2}").replace(/(\\(?:arabic|[rR]oman|[aA]lph|fnsymbol) *\{ *)equation\b/g, "$1parentequation");
+    let t = m && this.noArgs(m) ? this.toks2str(m.body) : "\\arabic{equation}";
+    const fixed = (c) => c !== "equation" && this.ctrNow(c) !== null && !(c in SEC_LEVEL);
+    for (let k = 0, was = ""; k < 9 && t !== was && t.length < 2000; k++) { was = t; t = t.replace(/\\the([A-Za-z]+) ?/g, (x, c) => { const d = fixed(c) && this.getS("m:the" + c); return d && this.noArgs(d) ? this.toks2str(d.body) : x; }); }
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph|fnsymbol) *\{ *([A-Za-z]+) *\}/g, (x, f, c) => (fixed(c) ? labelFill("\\" + f + "*", this.ctrNow(c)) : x));
+    return t.replace(/\\@(\w+) *\\c@([a-zA-Z]+)/g, "\\$1{$2}").replace(/(\\(?:arabic|[rR]oman|[aA]lph|fnsymbol) *\{ *)equation\b/g, "$1parentequation");
   };
   // ---- \setcounter's and \addtocounter's value where it isn't a number as written
   M.ctrValue = function (name, r, nm, raw, src) {
@@ -256,18 +528,21 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     if (!from && (this.loaded("pkg", "calc") || this.loaded("pkg", "mathtools"))) { this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]); raw = this.str2toks(String(this.calcInt())); src = ""; }
     // (a value only LaTeX's arithmetic on a theorem's counter gives isn't read: said, and the numbering goes on as if it
     //  weren't set; -\value{c} and -\arabic{c} of a counter the machine has are read)
-    const known = (s) => s.replace(/\\(?:value|arabic) *\{ *([^{}\\]+?) *\}/g, (m, c) => (this.counterReg(c) >= 0 && !this.owned(c) && !/^enum/.test(c) ? "" : m));
+    const known = (s) => s.replace(/(?:\\the *)?\\(?:value|arabic) *\{ *([^{}\\]+?) *\}/g, (m, c) => (this.ctrNow(c) !== null ? "" : m));
     if (!from && r < 0 && /\\(?:value|arabic|the)(?![A-Za-z])/.test(known(src))) { this.mark({ k: "own", kind: "command", name: nm }); return null; }
     return from ? this.str2toks(String(this.regGet(fr))) : raw;
   };
   // a format's text for the renderer, or null
   M.fmtText = function (d, name = "") {
     if (d?.type === "prim" && name.endsWith("footnote")) return "\\" + d.name + " ";   // (\let\thefootnote\relax: that command, the text)
+    // (nm: the macros read through, for markFormat)
+    const nm = new Set();
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
     // (a macro of the document's in it, one without arguments, read through: \newcommand{\prefix}{A})
     const own = (c) => { const m = this.isFormat(c) || this.counterReg(c.replace(/^the/, "")) >= 0 ? null : this.getS("m:" + c); return (m?.type === "macro" && !m.delims.length) || (m?.type === "lmacro" && m.n === 0) ? m.body : null; };
     let tpl = plain ? this.toks2str(d.body) : null;
-    for (let k = 0, was = ""; tpl && k < 9 && tpl !== was && tpl.length < 2000; k++) { was = tpl; tpl = tpl.replace(/\\([A-Za-z@]+) ?/g, (m, c) => { const b = own(c); return b ? this.toks2str(b) : m; }); }
+    for (let k = 0, was = ""; tpl && k < 9 && tpl !== was && tpl.length < 2000; k++) { was = tpl; tpl = tpl.replace(/\\([A-Za-z@]+) ?/g, (m, c) => { const b = own(c); if (b) nm.add(c); return b ? this.toks2str(b) : m; }); }
+    if (nm.size) { const l = this.getS("sb:fd")?.data ?? [], more = [...nm].filter((c) => !l.some(([a, b]) => a === c && b === name)); if (more.length) this.setS("sb:fd", meaning("data", { data: [...l, ...more.map((c) => [c, name])] }), true); }
     // (the document's own counters in it, \thelecture.\arabic{equation}: counted by the renderer from here on)
     if (tpl) for (const m of tpl.matchAll(/\\the([A-Za-z]+)|\\c@([A-Za-z]+)|\{ *([^{}\\]+?) *\}/g)) this.mirror(m[1] ?? m[2] ?? m[3]);
     return tpl;
