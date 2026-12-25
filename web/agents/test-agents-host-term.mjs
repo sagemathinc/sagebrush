@@ -2,7 +2,7 @@
 // A terminal on a paired host in the Agents page (page/host-term.ts), in headless Chromium against the assembled host
 // (host/src/main.ts) with real shells, over a link that can be cut and is slow: the shell from a host's page and a host
 // chat's header; hidden and shown, and across a reload, as it was left; typing while the link is down, in once and in
-// order; what a program asked of the terminal isn't answered again; a shell in a folder from Files; its end, and a new
+// order; what a program asked of the terminal isn't answered again, and text entered while that is drawn again goes; a shell in a folder from Files; its end, and a new
 // one; a host without a terminal says to update it; a forgotten host's screen goes from the page.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-term.mjs
 import { spawn } from "node:child_process";
@@ -416,6 +416,32 @@ try {
   await has(/^\$/m, 10000);
   await sleep(500);
   ok("HT-not-typed", !/important/.test(await ev(text)), "what was typed for it isn't typed into the new one", await ev(text));
+
+  // ---- typed while old output is drawn again (held there: the page's own terminal view, always drawing)
+  {
+    const kit = await ev(`performance.getEntriesByType("resource").map((e) => e.name).find((n) => /sagebrush-remote-terminal\\.js/.test(n)) ?? ""`);
+    await ev(`(async () => {
+      const k = await import(${JSON.stringify(kit)}), box = Object.assign(document.createElement("div"), { id: "ht-redraw" });
+      box.style.cssText = "position:fixed;left:0;top:0;width:600px;height:300px;z-index:1000"; document.body.append(box);
+      window.redraw = { on: true, got: [], box };
+      const v = k.attachXterm(box, { onTitle: () => {}, onResize: () => {}, replaying: () => redraw.on, input: (d) => redraw.got.push(typeof d === "string" ? d : [...d]) });
+      redraw.v = v; v.term.focus(); return true; })()`);
+    const got = async (f) => { await ev(`(redraw.got.length = 0, true)`); await f(); await sleep(150); return ev(`redraw.got.join("|")`); };
+    const paste = (t) => ev(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(t)}); redraw.v.term.textarea.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
+    const asked = "\\x1b[6n\\x1b[c\\x1b[>c\\x1b[5n\\x1b[?25$p\\x1bP$qm\\x1b\\\\";
+    const write = (t) => ev(`new Promise((done) => redraw.v.term.write("${t}", () => done(true)))`);
+    const words = await got(() => type("echo wo''rds")), pasted = await got(() => paste("echo pa''sted")), keys = await got(async () => { await key("a", "KeyA", 65); await key("Enter", "Enter", 13); });
+    const answers = await got(() => write(asked));
+    await write("\\x1b[?1000h\\x1b[?1006h");
+    const click = await got(async () => { for (const t of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type: t, x: 60, y: 40, button: "left", clickCount: 1 }); });
+    ok("HT-redraw-text", words === "echo wo''rds" && pasted === "echo pa''sted", "text entered at once, or pasted, while old output is drawn again: it goes, once", [kit, words, pasted]);
+    ok("HT-redraw-keys", keys === "a|\r", "…and so does a key, once", keys);
+    ok("HT-redraw-answers", answers === "" && click === "", "…what xterm answers to the old output, and the mouse, doesn't", [answers, click]);
+    await ev(`(redraw.on = false, true)`);
+    const live = await got(() => write(asked)), clicked = await got(async () => { for (const t of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type: t, x: 60, y: 40, button: "left", clickCount: 1 }); });
+    ok("HT-redraw-live", live.split("|").length === 6 && clicked.split("|").length === 2, "…and both do for output that's new", [live, clicked]);
+    await ev(`(redraw.v.observer.disconnect(), redraw.v.term.dispose(), redraw.box.remove(), true)`);
+  }
 
   // ---- End pressed before the page has joined the shell, or as the connection breaks
   {

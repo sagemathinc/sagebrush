@@ -74,6 +74,9 @@ export const RECONNECT = { waitsMs: [1000, 2000, 4000, 8000, 15000], probeMs: 50
 
 const SESSION_KEY = (remoteId: string) => "sagebrush-rterm:" + remoteId;
 
+/** Nothing but escape sequences: CSI (the mouse's three bytes after ESC [ M included), SS3, and OSC or DCS up to its end. */
+const SEQUENCES = /^(\x1b(\[M[^]{3}|\[[0-?]*[ -/]*[@-~]|O[^]|[\]P][^\x07\x1b]*(\x07|\x1b\\)))+$/;
+
 /**
  * xterm in `body`, as every terminal here draws one: the safe options (web/term/xterm-view.ts), copy and paste keys,
  * pastes as plain text, keys sent while a replay draws, and the fit to its box.  The caller disconnects the observer
@@ -100,13 +103,22 @@ export function attachXterm(body: HTMLElement, o: { onTitle: (t: string) => void
   // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/connected-terminal.ts (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
   // (onKey / onData, lines 527-548 @2265acac: while output is being drawn, keys still go through onKey, or typing
   // "123456789" across the number row drops a "4".  There, it is while any output renders, because CoCalc's
-  // terminals are collaborative; here, one tab holds a session, so it is only during the replay.)
+  // terminals are collaborative; here, one tab holds a session, so it is only during the replay.  What the person enters
+  // and isn't a key (a paste, an input method's text, most phone keyboards) comes only as data, and goes through too:
+  // only what is nothing but escape sequences is let go then, xterm's answers to the old output and the mouse)
+  let byKey = "";
   term.onKey(({ key }: { key: string }) => {
     if (!replaying()) return;
+    byKey = key;
     o.input(key);
   });
   term.onData((data: string) => {
-    if (replaying()) return;
+    if (replaying()) {
+      // (xterm gives a key as data too, right after onKey)
+      const key = byKey;
+      byKey = "";
+      if (data === key || SEQUENCES.test(data)) return;
+    }
     o.input(data);
   });
   term.onBinary((data: string) => {
