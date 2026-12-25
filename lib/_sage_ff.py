@@ -4863,6 +4863,8 @@ class PolynomialRing_ff_(_ParentMethods):
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if type(x).__name__ in ("Vector", "FFVector"):
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple)):
             from _sage_poly import _numbers
             return Polynomial_ff(self, [B(c) for c in _numbers(x, B)])
@@ -4986,7 +4988,8 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
-        return _sa().PolynomialRing(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):

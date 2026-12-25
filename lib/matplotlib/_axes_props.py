@@ -94,42 +94,6 @@ def set_axisbelow(self, b):
     self._style["grid_level"] = 1.5 if b == "line" else 0.5 if b else 2.5
 
 
-def _set_autoscale(self, a, on):
-    if on is None or bool(on) == self._autoscale_on(a):
-        return  # (None: as it is, as matplotlib's)
-    pending, o = self._pending(a), self._opts
-    if on and pending:
-        self.autoscale(True, axis=a)
-    elif on:
-        # (the flag alone: the view stays, and nothing is read)
-        lo, hi = self._view_now(a)
-        for k in ("%smin", "%smax", "_%sfixed", "_%soff", "_%sauto_kept", "_%sview_auto", "_%sview_rev"):
-            o.pop(k % a, None)
-        o[a + "invert"], o["_" + a + "view"] = bool(hi < lo), (min(lo, hi), max(lo, hi))
-    else:
-        lo, hi = self.__dict__.get("_viewat_" + a, (0.0, 1.0)) if pending else self._view_now(a)
-        for k in ("_%sview", "_%sview_auto", "_%sview_rev", "_%sauto_kept", "_%sstale", "%sinvert"):
-            o.pop(k % a, None)
-        o[a + "min"], o[a + "max"], o["_" + a + "fixed"], o["_" + a + "off"] = lo, hi, True, True
-
-
-def _set_margin(self, a, m):
-    if m <= -0.5:
-        raise ValueError("margin must be greater than -0.5")
-    self._keep_view(a)
-    self._request(a)
-    self._opts[a + "margin"] = m
-    if not self._autoscale_on(a):
-        return
-    if self._has_data(a) or self._opts.get("_" + a + "view_auto") or \
-            tuple(self.__dict__["_viewat_" + a]) == (0.0, 1.0):
-        self.autoscale(True, axis=a)
-    else:
-        # (no data: a view set, or a log axis' own, stays, as matplotlib's mutated viewLim)
-        lo, hi = self.__dict__["_viewat_" + a]
-        self._opts["_" + a + "view"], self._opts[a + "invert"] = (min(lo, hi), max(lo, hi)), bool(hi < lo)
-
-
 def _set_bound(self, a, lower, upper):
     if upper is None and hasattr(lower, "__iter__"):
         lower, upper = lower

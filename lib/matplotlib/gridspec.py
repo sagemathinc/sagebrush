@@ -221,7 +221,8 @@ def move_axes(fig, grid=None):
 def _put(ax, b):
     """an Axes made from a SubplotSpec in the box b, less the room its colorbars took"""
     new = (b.x0, 1 - b.y1, b.width, b.height)
-    ax._bounds, ax._grid_cell, ax._spec_box, ax._active_box = None, None, b, None
+    ax._bounds, ax._grid_cell, ax._spec_box = None, None, b
+    ax.__dict__.pop("_applied", None)  # (its aspect to be applied again)
     old = getattr(ax, "_cb_rect", None)
     if old is None:
         ax._rect = new
