@@ -104,7 +104,10 @@ export async function resetSyncHere(w: Workspace): Promise<void> {
  * the one after it); the lifecycle epoch, moved on (every owner's lifecycle before it fenced); and, for the lease's
  * namespace and those queued for their ledgers' deletion (at most OBSOLETE.max), the dseq allocator (a dseq is never
  * reused in its namespace, so a re-enable of the same namespace sends after what the server has from this device),
- * the rebuild's counter, the sender's intent revision and the ledger's revision.  A few gets, bounded. */
+ * the rebuild's counter, the sender's intent revision and the ledger's revision.  And one for all namespaces, those
+ * left long ago too: the highest generation a rebuild took (`sync:genTop`; the next is above it, so what an ended
+ * connection still does for a rebuild of before never meets another of the same number).  The namespaces above have it
+ * as their own last one too, for a tab of an earlier version, which doesn't read the shared one. */
 export const KEPT_COUNTERS = ["dseq", "rebuildN", "intentRev", "ledgerRev"] as const;
 async function fences(meta: IDBObjectStore): Promise<[string, unknown][]> {
   const out: [string, unknown][] = [];
@@ -121,6 +124,17 @@ async function fences(meta: IDBObjectStore): Promise<[string, unknown][]> {
   for (const ns of names) for (const c of KEPT_COUNTERS) {
     const v = await req(meta.get(`sync:${ns}:${c}`));
     if (Number.isSafeInteger(v)) out.push([`sync:${ns}:${c}`, v]);
+  }
+  let top = 0;
+  for (const k of (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))) as string[]) {
+    if (!/^sync:(genTop|.*:(genNext|indexGen))$/.test(k)) continue;
+    const v = (await req(meta.get(k))) as unknown;
+    if (Number.isSafeInteger(v)) top = Math.max(top, v as number);
+  }
+  if (top) {
+    out.push(["sync:genTop", top]);
+    // (and as each namespace's own last one, all that a tab still running an earlier version reads)
+    for (const ns of names) out.push([`sync:${ns}:genNext`, top]);
   }
   return out;
 }

@@ -10,6 +10,7 @@
 //   5. import lines only in a markdown cell: nothing (outcome "nothing");
 //   6. a Magma chapter whose code says `import numpy`: exactly its mode's groups' files (Magma's), not sci;
 //   7. a Run asked before the idle preload starts: it stops it (outcome "stopped", nothing fetched by it).
+//   8. a widgets chapter: only its two files at idle, and a working slider on Run.
 //   bun web/build.ts && node web/share/test-share-preload.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -75,7 +76,7 @@ const COPY = "/sagebrush-share-copy.js";
 const PY = { name: "python3", display_name: "Python 3", language: "python" }, MAGMA = { name: "magma", display_name: "Magma", language: "magma" };
 // (a chapter: its cells, code unless given as { md }, and its kernel)
 const nbJson = (cells, ks = PY) => J({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: ks }, cells: [].concat(cells).map((c, i) => (typeof c === "object" ? { cell_type: "markdown", id: "m" + i, metadata: {}, source: c.md } : { cell_type: "code", id: "c" + i, metadata: {}, source: c, outputs: [], execution_count: null })) });
-const FILES = { "np.ipynb": nbJson("import numpy as np\nprint(np.arange(3))"), "plain.ipynb": nbJson("print('plain')"), "md.ipynb": nbJson([{ md: "import numpy" }, "print('md')"]), "magma.ipynb": nbJson("import numpy", MAGMA), "data/points.csv": "x,y\n1,2\n" };
+const FILES = { "widgets.ipynb": nbJson("from ipywidgets import IntSlider\nprint(IntSlider(value=7).value)"), "np.ipynb": nbJson("import numpy as np\nprint(np.arange(3))"), "plain.ipynb": nbJson("print('plain')"), "md.ipynb": nbJson([{ md: "import numpy" }, "print('md')"]), "magma.ipynb": nbJson("import numpy", MAGMA), "data/points.csv": "x,y\n1,2\n" };
 const filesOf = (g) => [`/lib/${g}.src.${TABLE.groups[g][1]}.json`, ...(TABLE.groups[g][2] ? [`/lib/${g}.pre.${TABLE.groups[g][2]}.json`] : [])];
 const MAGMA_FILES = (TABLE.modes.magma ?? []).flatMap(filesOf);
 const lib = () => requests.filter((p) => p.startsWith("/lib/"));
@@ -188,6 +189,17 @@ try {
   await until("(() => { const c = document.querySelector('#nb .cell'); return /\\[\\d+\\]/.test(c.querySelector('.n').textContent) && !c.classList.contains('running') && !c.classList.contains('queued'); })()", 120000);
   ok((await ev("window.shared.preload.outcome")) === "stopped" && (await ev("window.shared.preload.fetched.length")) === 0 && (await ev("document.querySelector('#nb .cell .out').textContent")).includes("[0 1 2]"), "a Run before the idle preload: the preload stopped, nothing fetched by it; the Run's own output: " + J([await ev("JSON.stringify(window.shared.preload)"), lib()]));
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: later.identifier });
+
+  // ---- 8. from ipywidgets import ... preloads just the widgets group
+  await fresh();
+  await send("Page.navigate", { url: link + "?f=widgets.ipynb" });
+  await until("!!document.querySelector('#nb .cell')");
+  await settle();
+  const widgets = filesOf("mod-ipywidgets");
+  ok(widgets.length === 2 && J(lib().sort()) === J(widgets.sort()), "the widgets chapter: only its two files at idle: " + J(lib()));
+  await ev("document.querySelector('#runall').click()");
+  await until("document.querySelector('#nb .cell .out')?.textContent.trim() === '7'", 30000);
+  ok((await ev("document.querySelector('#nb .cell .out').textContent.trim()")) === "7" && !lib().some((p) => SCI.includes(p)), "its Run: 7 without sci: " + J(lib()));
 } catch (e) {
   failures++;
   console.log("FAIL", e.message);

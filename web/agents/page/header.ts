@@ -3,10 +3,12 @@ import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { RUNNER, connBar, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
+import { firstPlaceholder, headerWaits } from "./first-paint";
 import { hooks } from "./hooks";
+import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, connectingTo, linuxClaude, linuxOf, pairing, placeholderTo, waitingFor, workspace } from "./state";
+import { LINUX_PROTO, connectingTo, hostAgents, linuxClaude, linuxOf, pageAgent, pairing, placeholderTo, waitingFor, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
@@ -34,7 +36,15 @@ export function renderHeader() {
   // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the
   //  status's popover's, below, or the chooser's "on your computer")
   if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
-  if (live() && pairing?.link) {
+  // (a chat on one of the person's hosts: its agent there, and how the host is reached)
+  const on = hostAgents?.label(current().id);
+  // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
+  const waits = headerWaits(!!on || !!live() || connectingTo !== null || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  if (waits) {
+    // (as it is)
+  } else if (on) {
+    whoText(who, on.state, on.agent + (on.model ? ` · ${on.model}` : ""), on.state === "on" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
+  } else if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
@@ -53,10 +63,11 @@ export function renderHeader() {
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
-  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
-  placeholderTo?.(`Message ${agentName()}…`);
+  const words = waits ? firstPlaceholder() : `Message ${agentName()}…`;
+  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
+  placeholderTo?.(words);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
-  $("#attach-add").title = $("#attach-hint").textContent!;
+  $("#attach-add").title = uiNext() ? "Attach files, and what the agent may use" : $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
   // (the next UI: "Stop", the agent in its tooltip; the classic page: "Stop <agent>")
   if (uiNext()) { $("#stop").textContent = "Stop"; $("#stop").title = stopTitle(agentName()); }
@@ -70,13 +81,16 @@ export function renderHeader() {
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
+    : uiNext() && hostsOffered()
+    ? `This chat is a <b>scripted</b> demo. Add a host to use your own Claude Code or Codex. ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
   // (the next UI: the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
-  if (uiNext() && !live() && workspace) {
+  //  (a way to a host, where the page offers one, is hosts.ts's, put first)
+  if (uiNext() && !live()) {
     const p = Object.assign(document.createElement("p"), { className: "who-connect" });
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect Claude on your computer…" });
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on this device" });
     b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#connect").click(); };
-    p.append(b);
+    if (workspace) p.append(b);
     $("#who-info").append(p);
   }
   for (const f of hooks.headerRender) f(current());
@@ -100,6 +114,7 @@ export function mountWhoPopover() {
   // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4); where
   //  the chooser can't be had (its agents' code didn't load), this popover, so the status always opens something)
   who.addEventListener("click", () => {
+    if (hostAgents?.label(current().id)) { show(false); hostAgents.settings(current().id); return; }
     if (LINUX_PROTO) { const was = info.hidden; show(false); void chooseLinuxAgent().then((chose) => { if (!chose && was) show(true); }); return; }
     show(info.hidden);
   });

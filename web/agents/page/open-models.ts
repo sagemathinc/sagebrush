@@ -20,7 +20,8 @@ import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
-import { addressOf } from "../../workspace/address";
+import { addressOf, resolve } from "../../workspace/address";
+import { mayUse, pinPlaces, placesFor } from "./may-use";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -55,10 +56,12 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
     if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (address && !leftOut(t, address)) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
   }
   return out;
 }
+/** Those of them whose place is still open to the chat as its turn starts. */
+const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) => files.filter((f) => { try { const r = resolve(f.address); return mayUse(chat, r.loc, r.path) !== "off"; } catch { return false; } });
 /** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
@@ -69,7 +72,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, context: openFiles }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -79,6 +82,7 @@ function load() {
  *  before the chunk is here (Stop, a steer) is kept and given to it. `opened`: the files open beside the chat as the
  *  person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
 function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
+  pinPlaces(chat);
   let inner: LocalTurn | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
   const steers: string[] = [];
@@ -86,7 +90,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
-    inner = om.turn(prompt, emit, chat, opened);
+    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened));
     for (const s of steers.splice(0)) inner.steer?.(s);
     void inner.done.then(doneR);
   }, (e) => {

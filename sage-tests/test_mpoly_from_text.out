@@ -114,7 +114,7 @@ Ring of integers modulo 6 x^2 x^2
 Ring of integers modulo 6 7*x*y - 3 x*y + 3
 Ring of integers modulo 6 x/0 TypeError
 Ring of integers modulo 6 1/0 ZeroDivisionError
-[2, 2, 'ValueError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 2, 'TypeError', 'TypeError', 'TypeError']
+[2, 2, 'ZeroDivisionError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 2, 'TypeError', 'TypeError', 'TypeError']
 [2, 1, 5, 'TypeError', 'TypeError', 'TypeError', 'TypeError', 2, 'TypeError', 'TypeError', 'TypeError']
 ['TypeError', 'TypeError', -1, 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
 False False True False

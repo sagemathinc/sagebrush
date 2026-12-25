@@ -1,7 +1,8 @@
 // The agents chat's turn view (web/agents, and the chat panel to come): a person's message and an agent's turn as DOM
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
-import { ATTENTION_STATES, TOOL_STATUSES, count, errorLine, langOf, own, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { messageKey } from "./preface";
+import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
@@ -10,17 +11,21 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** What a turn's node does when it's used: answer a permission prompt, open an artifact; and its Markdown renderer. */
 export interface TurnHooks {
+  /** where the chat's agent runs ("on lite"), when that isn't this computer */
+  place?: string;
   /** a permission prompt's answer: its id, Allow (true), Deny (false) or a web card's "for this turn" ("turn"), the
    *  turn it was shown in, and the page's token for that very card */
   answer(attention: string, approve: boolean | "turn", turn: string, instance: string): void;
+  /** whether a turn runs in another tab, so that its permission prompts are answered there */
+  inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
    *  chip isn't drawn, and the turn's speeds and cost are said. Absent: the view exactly as before. */
   next?: boolean;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
-   *  model…" too) */
-  retryable?(turn: Turn): { other: boolean } | null;
+   *  model…" too; `words`: the button's own) */
+  retryable?(turn: Turn): { other: boolean; words?: string } | null;
   retry?(turn: Turn, other: boolean): void;
 }
 
@@ -36,6 +41,17 @@ export function steerTag(e: UserEntry): string {
   return "Steering: the agent reads it at its next step";
 }
 
+function disclosure(e: UserEntry) {
+  if (typeof e.context !== "string" || !e.context) return "";
+  const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
+    : e.mode === "steer" && e.receipt !== "delivered" && e.receipt !== "queued" ? "Task updates awaiting confirmation"
+    : "Sagebrush also told the agent: task updates (from the task agents' work)";
+  return `<details class="told" data-k="told:${esc(messageKey(e.id))}"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
+}
+
+/** Which question of the agent's a message answers. */
+const answersTag = (e: UserEntry) => (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
+
 const UNSENT = {
   unknown: "Not sent: the agent can't say whether it already has this message",
   full: "Not sent: too much was waiting to go to the agent",
@@ -50,6 +66,8 @@ export interface Unsent {
   to?: string;
   send?: () => void;
   remove?: () => void;
+  /** one to a chat on a computer that got no answer: which computer, and what the person can do */
+  doubt?: { host: string; back: () => void; again?: () => void };
 }
 export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent = {}): HTMLElement {
   const div = document.createElement("div");
@@ -62,13 +80,16 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
-    (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    answersTag(e) +
+    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
-    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
-  if (e.mode === "queued" && (un.send || un.remove)) {
+    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
+    disclosure(e);
+  const doubt = e.doubt && un.doubt;
+  if (doubt || (e.mode === "queued" && (un.send || un.remove))) {
     const row = document.createElement("div");
     row.className = "att-actions";
-    for (const [words, f] of [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of doubt ? ([["Take back", doubt.back], ["Send again", doubt.again]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
@@ -89,6 +110,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const div = document.createElement("div");
   div.className = "turn";
   const parts: string[] = [];
+  // (data-k: a disclosure's key for keepDetails, below; the next UI's only)
+  const k = (key: string) => (h.next ? ` data-k="${key}"` : "");
+  const rows = new Set<string>(); // (the next UI: the calls drawn: one started again, an agent's retry, has its one row)
   // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
   //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
   let thinkN = 0;
@@ -97,16 +121,18 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     const p = turn.parts[pi];
     if (p.kind === "thinking") {
       // (never an empty disclosure: one kept from before #1789 may have no text)
-      //  (data-k: its key for keepDetails, below; each disclosure in a turn has one)
       if (!p.text.trim()) continue;
       thinkN++;
-      parts.push(`<details class="thinking" data-k="think:${typeof p.at === "number" ? p.at : `n${thinkN}`}"><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
+      parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
-      if (h.next) parts.push(prepHtml(p));
+      // (a program that couldn't be installed, tried again since: no longer what's wrong)
+      if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p, !!turn.outcome || !!turn.away));
     } else if (p.kind === "message") {
       parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
+      if (h.next && rows.has(p.call)) continue;
+      rows.add(p.call);
       const t = own(turn.tools, p.call);
       if (t) parts.push(toolHtml(t, !!h.next, pi));
     } else if (p.kind === "attention") {
@@ -118,8 +144,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           (a.body ? `<div class="att-body">${esc(a.body)}</div>` : "") +
           (a.summary ? `<div class="att-summary">${esc(a.summary)}</div>` : "") +
           (a.reason ? `<div class="att-reason">${esc(a.reason)}</div>` : "") +
-          (a.detail ? `<details class="att-detail" data-k="att:${esc(a.id)}"${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
-          (open
+          (a.detail ? `<details class="att-detail"${k(`att:${esc(a.id)}`)}${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
+          (open && h.inOtherTab?.(turn)
+            ? `<div class="att-state">Answer it in the tab where this runs</div>`
+            : open
             ? `<div class="att-actions${a.buttons === "three" ? " three" : ""}">${attButtons(a)}</div>`
             : `<div class="att-state">${esc(a.state === "approved" ? a.allowed || "Allowed" : a.state === "denied" ? a.denied || "Denied" : "No answer")}</div>`) +
           `</div>`,
@@ -127,17 +155,23 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div></div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${h.md(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
-  if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
+  // (a program not on its host yet is no error: its card says it all)
+  const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
+  if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
+  else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
+  else if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   const status =
-    turn.outcome === "interrupted"
+    install && !turn.away && (h.next ? turn.outcome !== "error" : !turn.outcome)
+      ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
+      : turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
@@ -149,10 +183,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
-  const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">Retry</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
+  const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
-  const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
   const name = inTab ? turn.agent!.replace(/ in browser$/, "") : turn.agent ?? "Claude";
   // (W3: the model and thinking level this turn runs with, quietly under the name, only as the agent reported them)
   //  (checked again here, as a thread kept from before may hold anything)
@@ -205,8 +239,11 @@ export function keepDetails(root: HTMLElement, scope: string): void {
       //  0 as it's removed), nor this one's before its place is given back)
       let back = !top;
       pre.addEventListener("scroll", () => { if (back && pre.isConnected) remember(scrollAt, sk, pre.scrollTop); }, { passive: true });
-      // (set once it's in the page: the caller puts the node in place right after it's made)
-      if (top) requestAnimationFrame(() => { if (pre.isConnected) { pre.scrollTop = top; back = true; } });
+      // (set once it's in the page: the caller puts the node in place right after it's made, so by the end of this task,
+      //  before anything is painted; a frame later would be too late for a turn drawn again at every frame, its output
+      //  jumping to the top meanwhile)
+      const restore = () => { if (pre.isConnected) { pre.scrollTop = top!; back = true; } return back; };
+      if (top) queueMicrotask(() => { if (!restore()) requestAnimationFrame(restore); });
     });
   }
 }
@@ -227,16 +264,19 @@ function attButtons(a: Attention): string {
 export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
   const state = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
-  // (the next UI: no empty code chip, which drew as a dash: "Ran Python —")
-  const chip = next && !t.summary?.trim() ? "" : ` <code>${esc(t.summary ?? "")}</code>`;
+  // (the next UI: a Python call without a line of its own says its code's; no empty code chip, which drew as a dash:
+  //  "Ran Python —")
+  const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
+  const line = next && !t.summary?.trim() ? codeLine(ran) : t.summary ?? "";
+  const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
   const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(t.name ?? t.tool)}${chip}`;
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
-  const input = next && typeof t.input === "string" && t.input.trim() ? `<pre class="in">${esc(t.input.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
+  const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
   const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
-  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}" data-k="tool:${esc(String(t.call))}"${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
 
 export function artifactIcon(a: Artifact) {
@@ -301,15 +341,16 @@ function turnMeta(turn: Turn, next = false): string {
   const when = new Date(turn.started);
   const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
   const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
-  const time = secs > 0 ? `<details class="meta" data-k="meta:time"><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  const time = secs > 0 ? `<details class="meta"${next ? ` data-k="meta:time"` : ""}><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
   // (the next UI: how fast the model read and wrote, where it's known (a model on this browser's GPU most of all), and
   //  what the turn cost, as its provider reported)
   const usd = next && typeof raw.cost_usd === "number" && Number.isFinite(raw.cost_usd) && raw.cost_usd >= 0 ? raw.cost_usd : undefined;
   const cost = usd !== undefined ? ` · <span class="cost" title="What this turn cost, as its provider reported">$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}</span>` : "";
   const tps = (x: number) => (x >= 100 ? Math.round(x).toLocaleString() : x.toFixed(1));
   const pt = next ? num(raw.prefill_tps) : 0, dt = next ? num(raw.decode_tps) : 0;
-  const speed = pt || dt ? ` · <span class="speed" title="How fast the model read its input and wrote its output">${[pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).join(" · ")}</span>` : "";
-  return `<div class="status done">${time}<details class="meta" data-k="meta:tokens"><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details>${speed}${cost}</div>`;
+  // (each its own piece, so a narrow chat wraps between them rather than cutting the second off)
+  const speed = [pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).map((x) => ` · <span class="speed" title="How fast the model read its input and wrote its output">${x}</span>`).join("");
+  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details>${speed}${cost}</div>`;
 }
 
 /** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,
@@ -322,14 +363,31 @@ export function liveWords(turn: Turn): string {
   return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
 }
 
+/** What a host from before it waited for its agent's program says while it installs it. */
+const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed here \(or /;
+/** An agent's program being installed on its host: what it is, how far (its size first of all), and a bar. Its lines are
+ *  the same height from start to end, so nothing below it moves. */
+function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
+  if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
+  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
+  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
+}
 const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
 /** A model getting ready on this browser's GPU: its one line and a bar while it downloads and loads; then one quiet line
- *  (ready, how long, downloaded or loaded from this browser); or what went wrong. */
-export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>): string {
+ *  (ready, how long, downloaded or loaded from this browser); or what went wrong. `stopped`: its turn ended (or its agent
+ *  is gone) before it was ready: how far it got, and nothing that moves. */
+export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
-  const frac = p.state === "download" && p.total ? Math.min(1, (p.done ?? 0) / p.total) : p.frac;
-  const bytes = p.state === "download" && p.total ? ` · ${GB(p.done ?? 0)} of ${GB(p.total)}` : p.frac !== undefined ? ` · ${Math.round(p.frac * 100)}%` : "";
+  if (p.program) return installHtml(p, stopped);
+  // (how far: the bytes where they're said, else the fraction)
+  const total = p.state === "download" && p.total ? p.total : 0;
+  const byBytes = total > 0 && p.done !== undefined;
+  const frac = byBytes ? Math.min(1, p.done! / total) : p.frac;
+  const bytes = byBytes ? ` · ${GB(p.done!)} of ${GB(total)}` : p.frac !== undefined ? ` · ${Math.round(p.frac * 100)}%${total ? ` of ${GB(total)}` : ""}` : total ? ` · ${GB(total)}` : "";
+  if (stopped) return `<div class="model-prep stopped" data-prep="stopped">${esc(p.text)}${esc(bytes)} · stopped</div>`;
   const bar = typeof frac === "number" && Number.isFinite(frac) ? `<progress max="1" value="${frac.toFixed(4)}"></progress>` : `<progress></progress>`;
   const sub = p.state === "download" ? `<small>once; kept in this browser</small>` : "";
   return `<div class="model-prep" data-prep="${cls(p.state, ["download", "load", "shaders"])}"><div class="prep-line"><span class="spinner"></span><span class="prep-text">${esc(p.text)}${esc(bytes)} ${sub}</span></div>${bar}</div>`;

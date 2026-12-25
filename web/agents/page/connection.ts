@@ -1,21 +1,24 @@
 // The Agents page (web/agents/page.ts): the connection to the agent, and the pairing.
 import type { Thread } from "../../workspace/agent-chat/events";
-import type { Kept } from "../../workspace/agent-pair";
-import { mountAgentPairing, RELEASED, type RestoreState } from "../../workspace/agent-ui";
+import { parseReloadRecord, RELOAD_KEY, type Kept } from "../../workspace/agent-pair";
+import { mountAgentPairing, PAGE_LEFT, RELEASED, type RestoreState } from "../../workspace/agent-ui";
 import { runVerbsFor } from "../../workspace/run-holder";
 import * as gitBranches from "../../workspace/git-branch";
 import type { Workspace } from "../../workspace/api";
 import { WS_DB } from "../../workspace/db";
 import type { LegEnd } from "../../workspace/agent-relay";
 import { agentsTabLive, agentsTabRemembered, releaseAgentsTab } from "../../workspace/mode-switch";
-import { chooseDelegate, delegateWanted } from "../delegate";
+import { dropClaimedChoices } from "../delegate";
 import { grantField } from "../delegate-ui";
 import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
+import { pairPasted } from "./hosts";
 import { renderComposer } from "./render";
+import { over } from "./left";
 import { cards, current, live, session } from "./session";
-import { chatHereSection, connectedHere, delegateTasks, editor, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
+import { hooks } from "./hooks";
+import { chatHereSection, connectedHere, delegateTasks, editor, hostAgents, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -26,7 +29,7 @@ const marked = (t: Thread) => session.marked(t);
 // (another Agents tab of this browser has the agent, as it answers "live": this one isn't the demo meanwhile, #1688)
 export let otherTabLive = false;
 export const mayDemo = (t: Thread) => !marked(t) && !connectedHere && !otherTabLive;
-export const inert = (t: Thread) => !live() && !mayDemo(t);
+export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
 type ConnBar = { kind: keyof typeof CONN | "runner"; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };
 const connText = (b: ConnBar) => b.text ?? (b.kind === "runner" ? "" : CONN[b.kind]);
@@ -83,6 +86,7 @@ let rememberedGrant: Kept["grant"] | null = null;
 export let agentUi: ReturnType<typeof mountAgentPairing> | null = null;
 
 export function setConn(b: ConnBar | null) {
+  if (over) return; // (its page left: its connection ended with it, and nothing of that is a loss to say)
   connBar = b;
   connShown = !!b;
   renderConn();
@@ -205,8 +209,29 @@ $("#conn-x").onclick = () => {
 };
 }
 
+// (an earlier grant of this tab being tried again: whether it comes back isn't known yet)
+let restoring = false;
+type TabGrant = { id: string; expires: number | null };
+const tabGrant = (g: { id?: string; expires: number | null } | null | undefined): TabGrant | null => (g?.id ? { id: g.id, expires: g.expires } : null);
+// (this tab's last grant that isn't remembered: its reload record's, read before it is taken, then the one in force. The
+//  one being tried, or kept for the bar's [Reconnect], while there is one: its record is no longer in storage then)
+let lastGrant: TabGrant | null = null;
+const recorded = () => tabGrant(parseReloadRecord(sessionStorage.getItem(RELOAD_KEY))?.grant);
+/** The grants not remembered that a reload, a return or [Reconnect] may still restore in this tab, none past its own
+ * end; null if that can't be told. */
+function returning(): TabGrant[] | null {
+  // (a document that is over: what this tab restores is the next one's to say)
+  if (over) return null;
+  try {
+    const held = restoring || !!agentUi?.canReconnect;
+    if (held && !lastGrant) return null;
+    return [recorded(), held ? lastGrant : null].filter((g): g is TabGrant => !!g && (g.expires === null || Date.now() < g.expires));
+  } catch { return null; }
+}
 function onRestore(s: RestoreState) {
   setConnectedHere(true);
+  restoring = s.kind === "restoring";
+  if (!restoring) void delegateTasks.sweep();
   if (s.kind === "restoring") {
     // (the bar's own [Reconnect] keeps its button, and focus on it, while it runs: C3)
     if (!reconnecting) setConn({ kind: "restoring", alert: false, action: null });
@@ -227,12 +252,16 @@ function onRestore(s: RestoreState) {
 let offAgent: (() => void) | null = null;
 export function mountPairing(ws: Workspace) {
   // (Delegate's last task list, kept in this browser for this workspace: shown while the agent isn't connected, #1622)
-  let kept: Storage | null = null;
+  let kept: Storage | null = null, tab: Storage | null = null;
   try { kept = localStorage; } catch { kept = null; }
-  delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`);
+  try { tab = sessionStorage; } catch { tab = null; }
+  delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`, { tab, remembered: () => ws.agentGrants(), returning });
+  dropClaimedChoices(kept);
+  hooks.preface = () => delegateTasks.takeNews();
+  hooks.prefaceEnd = (key, ok) => delegateTasks.newsSettled(key, ok);
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
-    grantExtra: (p) => grantField(p, (agent) => delegateWanted(kept, agent), (agent, on) => chooseDelegate(kept, agent, on)),
+    grantExtra: grantField,
     // (the Connect dialog says so while another tab of this browser has the agent, #1550)
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),
@@ -253,6 +282,8 @@ export function mountPairing(ws: Workspace) {
     quietLoss: true,
     // (Chat here: an agent on one of your computers, over the relay's agent leg, this page's own)
     extra: (close) => chatHereSection(close),
+    // (the link a host shows, pasted here: paired with, as when it's opened)
+    hostLink: pairPasted,
     onPairing(p) {
       setPairing(p);
       delegateTasks.attach(p);
@@ -263,6 +294,8 @@ export function mountPairing(ws: Workspace) {
       offAgent = p.onNotification((m, params) => { if (pairing === p) session.onAgent(m, params, p); });
       let granted = false;
       p.onChange(() => {
+        // (this document went into the back/forward cache: no loss is said or kept; its return loads afresh)
+        if (p.closeReason === PAGE_LEFT) return renderHeader();
         cards.refresh(); // (a pairing that closed or changed child: Allows waiting for a digest for it go)
         if (p.link && p.state !== "connecting") setConnectingTo(null);
         if (p.link && p.state === "closed" && pairing === p && p.closeReason !== "not allowed") {
@@ -274,6 +307,8 @@ export function mountPairing(ws: Workspace) {
         if (p.state === "paired" || p.state === "granted") setConnectedHere(true);
         if (p.state === "granted" && !granted) {
           granted = true;
+          restoring = false; // (this grant is the page's now, whatever was being tried)
+          lastGrant = p.remembers ? null : tabGrant(p.grant);
           // (what this page missed while it was away, from the agent's log; an agent without one: away turns end)
           session.resume();
           if (connBar) setConn(null);
@@ -310,6 +345,9 @@ export function mountPairing(ws: Workspace) {
       renderHeader();
     },
   });
+  try { lastGrant = recorded(); } catch { /* (no storage: no record) */ }
+  // (task updates left by grants that are over; after the reload record, if any, is taken and said, in onRestore)
+  void delegateTasks.sweep();
 }
 // (and asks the same of the others: while another Agents tab has the agent and this one has none, the bar says so, and
 //  goes once that tab no longer does; asked at load, each time this tab is shown again, and every few seconds while

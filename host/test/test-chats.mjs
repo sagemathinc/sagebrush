@@ -72,6 +72,13 @@ ok(C.send(m.id, { id: "m2", text: "slow work" }) === "started");
 await sleep(300);
 ok(C.send(m.id, { id: "m3", text: "steer this", steer: true }) === "delivered", "a steer while the turn runs: delivered into it");
 ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m3" && e.params.state === "delivered"), "…with a receipt");
+{
+  // (one that says which turn it's for)
+  const now = L.after(0).findLast((e) => e.params.event?.type === "turn_started").params.turn_id, n = L.after(0).length;
+  let no; try { C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }); } catch (e) { no = e.message; }
+  ok(no === "the turn it was for has ended" && L.after(0).length === n, "a steer for a turn that isn't the one running: refused, nothing logged", [no, L.after(0).slice(n)]);
+  ok(C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: now }) === "delivered" && C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }) === "duplicate", "…for the one running: delivered; and again, whatever it's said to be for: a duplicate");
+}
 ok(C.send(m.id, { id: "m4", text: "after that" }) === "queued" && C.list().find((c) => c.id === m.id).queued === 1, "a plain message while it runs: queued, and the list says so");
 ok(await until(() => finishedTurns(L).length === 3), "the queued message ran as the next turn");
 const texts = L.after(0).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
@@ -784,7 +791,12 @@ C.stopAll();
     const r = await client.call("chat.set", { conversation: id, model: name });
     ok(r.result?.conversation?.model === want, `chat.set with Claude Code's alias "${name}": its line's exact ID, ${want}`, r);
   }
-  ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
+  // (its own turn: the one above lasts 1.5 s, and on a busy machine the calls since can take longer)
+  await client.call("chat.interrupt", { conversation: id });
+  const idle = async () => (await client.call("chat.list", {})).result.chats.find((c) => c.id === id)?.running === false;
+  for (let i = 0; i < 200 && !(await idle()); i++) await sleep(50);
+  const own = await client.call("chat.send", { conversation: id, id: "w3", text: "slow two" });
+  ok(own.result?.state === "started" && (await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt", own);
   ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
   client.close();
   C2.stopAll();

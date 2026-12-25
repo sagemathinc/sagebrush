@@ -149,8 +149,8 @@ fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="#f
   assert.equal(out, [
     ' fill="#1f77b4"',
     ' fill="#1f77b4"',
-    ' fill="#1f77b4" stroke="red" stroke-width="1"',
-    ' fill="#1f77b4" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"',
+    ' fill="#1f77b4" stroke="red" stroke-width="1.39"',
+    ' fill="#1f77b4" fill-opacity="0.25" stroke="#ff0000" stroke-width="1.39" stroke-opacity="0.25"',
   ].join("\n") + "\n");
 });
 
@@ -162,8 +162,8 @@ from matplotlib.patches import Rectangle
 for c in ("#f008", (1, 0, 0, .5)):
     fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=c, edgecolor=c, label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75)
     print(re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))`]);
-  assert.equal(out, ' fill="#f00" fill-opacity="0.25" stroke="#f00" stroke-width="1" stroke-opacity="0.25"\n' +
-    ' fill="#ff0000" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"\n');
+  assert.equal(out, ' fill="#f00" fill-opacity="0.25" stroke="#f00" stroke-width="1.39" stroke-opacity="0.25"\n' +
+    ' fill="#ff0000" fill-opacity="0.25" stroke="#ff0000" stroke-width="1.39" stroke-opacity="0.25"\n');
 });
 
 test("a ('C0', alpha) pair under the patch's alpha drawn from the current color cycle, as matplotlib's", () => {
@@ -186,7 +186,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="none", edgecolor=("#ff000080", .5), alpha=.5, label="R")); ax.legend(); s = fig._svg()
-print(re.findall(r'stroke="(#[0-9a-f]+)" stroke-width="1" stroke-opacity="([0-9.]+)"', s))
+print(re.findall(r'stroke="(#[0-9a-f]+)" stroke-width="1.39" stroke-opacity="([0-9.]+)"', s))
 fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, color=("C0", 1.0), alpha=.25, label="R"))
 with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
     p.set_linewidth(2)
@@ -195,11 +195,11 @@ for a in (None, .5):
     fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="none", edgecolor="red", alpha=.25)); p.set_alpha(a)
     print(re.findall(r'<path [^>]*stroke="red"[^>]*/>', fig._svg())[0].split("stroke-width")[1])`]);
   assert.equal(out, "[('#ff0000', '0.5'), ('#ff0000', '0.5')]\nFalse\n" +
-    '="1"/>\n="1" stroke-opacity="0.5"/>\n');
+    '="1.39"/>\n="1.39" stroke-opacity="0.5"/>\n');
 });
 
 test("a patch's default linewidth is rcParams['patch.linewidth'] when made or reset with set_linewidth(None), drawn at it (#3967)", () => {
-  // (matplotlib 3.11.1: 3.5, 3.5, the width kept after the rc_context, the edge drawn at 3.5; 1.0 by default)
+  // (matplotlib 3.11.1: 3.5, 3.5, the width kept after the rc_context, the edge drawn at 3.5 points, 4.86 pixels at 100 dpi; 1.0 by default)
   const out = run(["-c", `import re
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -209,11 +209,11 @@ with mpl.rc_context({"patch.linewidth": 3.5}):
     fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red"))
 print(r.get_linewidth(), q.get_linewidth(), Rectangle((0, 0), 1, 1).get_linewidth())
 print(re.findall(r'<path [^>]*stroke="red" stroke-width="([^"]+)"', fig._svg()))`]);
-  assert.equal(out, "3.5 3.5 1.0\n['3.5']\n");
+  assert.equal(out, "3.5 3.5 1.0\n['4.86']\n");
 });
 
 test("a patch's edge thinner than two decimals is drawn at its width, not as no edge (#3967 review)", () => {
-  // (matplotlib 3.11.1: get_linewidth() 0.004 and the SVG stroke width 0.004, made under the rc setting or reset there)
+  // (matplotlib 3.11.1: get_linewidth() 0.004 and the edge 0.004 points wide, 0.00556 pixels at 100 dpi, made under the rc setting or reset there)
   const out = run(["-c", `import re
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -224,7 +224,7 @@ with mpl.rc_context({"patch.linewidth": 0.004}):
 print(r.get_linewidth(), q.get_linewidth())
 for f in (fig, fig2):
     print(re.findall(r'<path [^>]*stroke="red" stroke-width="([^"]+)"', f._svg()))`]);
-  assert.equal(out, "0.004 0.004\n['0.004']\n['0.004']\n");
+  assert.equal(out, "0.004 0.004\n['0.00556']\n['0.00556']\n");
 });
 
 test("rcParams['patch.facecolor'] the face of a patch made under it, as matplotlib's (#3966)", () => {

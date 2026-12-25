@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=25 runner=bun chrome
+// ci: web-artifacts.1 order=25 runner=bun chrome solo
 // The Agents page's shell (the next UI) at its edges. The chats read as the page's HTML is parsed (chats-early.js): one
 // deleted in another tab before the page's bundle arrived stays deleted, and a database another page holds shut doesn't
 // keep the page from starting. The page's messages (page/dom.ts toast): inside a phone's window beside its open side
@@ -83,7 +83,7 @@ try {
     await seed(A, ["keep", "gone"]);
     await A.go(AGENTS, READY);
     const B = await newTab();
-    await B.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents.js*" }] });
+    await B.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
     await B.go(AGENTS);
     const read = await B.until(`window.__sbChatsEarlyValue?.some((r) => r.id === 'gone' && r.json)`, 10000);
     await A.ev(`(document.querySelector('#threads [data-thread="gone"]').closest('.trow').querySelector('.thread-more').click(), true)`);
@@ -186,6 +186,6 @@ try {
   chrome.kill();
   server.kill();
   await sleep(300);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 process.exit(code);

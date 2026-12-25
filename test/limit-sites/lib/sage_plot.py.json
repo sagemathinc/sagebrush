@@ -99,6 +99,11 @@
   "owner": "plotting (plot samples)",
   "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
  },
+ "lib/sage_plot.py :: animate :: Options (xmin, ymax, figsize, ...) apply to every frame. #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The coordinate options set the frame bounds."
+ },
  "lib/sage_plot.py :: line :: sage: line([(0, 1), (2, float('nan'))]).get_minmax_data() #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
@@ -148,5 +153,15 @@
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: polar_plot :: fill = (min if fill == \"min\" else max)(r for _, _, r in samples) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The min and max fill options select the smallest or largest sampled radius."
+ },
+ "lib/sage_plot.py :: polar_plot :: if isinstance(fill, str) and fill in (\"min\", \"max\"): #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The min and max fill options select the smallest or largest sampled radius."
  }
 }

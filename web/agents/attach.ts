@@ -58,6 +58,13 @@ export interface AttachHost {
   /** Whether any file (not only an image) may be attached to this chat: an open model's chat in the next UI, whose
    *  file tools read it by its address. Such a file keeps its own name, in the chat's folder. */
   anyFile?(conversation: string): boolean;
+  /** Around the composer: a file dropped anywhere on it is attached too. */
+  area?: HTMLElement;
+  /** A chat whose agent is on one of the person's hosts: any file, saved there, under its own name; resolves to its
+   *  path as that agent reads it. Null for this browser's own chats. */
+  elsewhere?(conversation: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** Files are being attached to that chat, from now until this is called with false. */
+  attaching?(conversation: string, on: boolean): void;
 }
 
 const EXT = (u: Uint8Array) => (u[0] === 0x89 ? "png" : u[0] === 0xff ? "jpg" : u[0] === 0x47 ? "gif" : "webp");
@@ -73,6 +80,17 @@ function filesOf(dt: DataTransfer | null): File[] {
 /** Save `files` for `conversation`, in order; each saved image's line added to its draft. */
 export async function attach(h: AttachHost, conversation: string, files: File[]) {
   if (files.length > ATTACH_MAX) return h.toast(ATTACH_COPY.tooMany);
+  const there = h.elsewhere?.(conversation);
+  if (there) {
+    h.attaching?.(conversation, true);
+    for (const f of files) {
+      if (f.size > FILE_BYTES_MAX) { h.toast(ATTACH_COPY.fileTooBig(f.size)); continue; }
+      try { h.append(conversation, `File: \`${await there(safeName(f.name), new Uint8Array(await f.arrayBuffer()))}\``); }
+      catch (e) { h.toast(ATTACH_COPY.fileFailed(String((e as Error)?.message ?? e).slice(0, 200))); }
+    }
+    h.attaching?.(conversation, false);
+    return;
+  }
   const folder = attachFolder(conversation);
   if (!h.create || !folder) return h.toast(ATTACH_COPY.noWorkspace);
   for (const f of files) {
@@ -158,6 +176,20 @@ export function mountAttach(h: AttachHost) {
   h.composer.addEventListener("paste", (e) => take(e, (e as ClipboardEvent).clipboardData), true);
   h.composer.addEventListener("dragover", (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
   h.composer.addEventListener("drop", (e) => take(e, (e as DragEvent).dataTransfer), true);
+  // (a drop beside it, anywhere on the chat, is one on the composer; what a box of its own there takes never gets here)
+  const area = h.area;
+  if (area) {
+    let over = 0;
+    const lit = (on: boolean) => { clearTimeout(over); area.classList.toggle("drop-files", on); };
+    const mine = (e: DragEvent) => (!e.defaultPrevented || h.composer.contains(e.target as Node)) && !!e.dataTransfer?.types.includes("Files") && h.composer.getClientRects().length > 0;
+    area.addEventListener("dragover", (e) => {
+      if (!mine(e)) return;
+      e.preventDefault(); lit(true);
+      // (dragover comes again and again while the file is over the chat: none for a moment, and it has left)
+      over = window.setTimeout(() => lit(false), 400);
+    });
+    area.addEventListener("drop", (e) => { lit(false); if (mine(e)) take(e, e.dataTransfer); });
+  }
   // (the composer's + button: the same as a drop of the files picked)
   return { add: (files: File[]) => attach(h, h.conversation(), files) };
 }

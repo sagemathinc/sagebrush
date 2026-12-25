@@ -1,0 +1,100 @@
+// A host's own window: how it is, its version, and what can be done with it. Nothing in it moves once it's drawn: each
+// line has its place and its height from the start, whatever comes to be in it, and is filled from what was last known
+// here (host-facts.ts), then corrected in place.
+//   - Its sign-ins (host-accounts.ts) and the version with its updates are shown in its place, as large as it is, with a
+//     way back; what's longer scrolls in there.
+//   - "Details" (its id, how it's reached, the browsers it's paired with, forgetting it) is closed: opened by the person,
+//     it makes the window longer below everything else.
+import type { ChatSummary } from "../../workspace/hostlink/host-chats";
+import { openLink, type HostLink, whyAway } from "./host-live";
+import { signIns } from "./host-accounts";
+import { factsOf, type Device } from "./host-facts";
+import { hooks, saysWaits } from "./hooks";
+import { updatesOf, versionLine } from "./host-update";
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+export type HostView = "main" | "signins" | "updates";
+type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
+
+/** The browsers and apps a host is paired with, a line each: this one first, the others by when they last used it. */
+function pairedWith(ds: Device[]): string[] {
+  const l = [...ds].sort((a, b) => Number(b.current) - Number(a.current) || b.lastUsed - a.lastUsed).map((x) => {
+    const name = x.name || "a browser or app without a name";
+    return x.current ? `${name} (this browser)` : x.lastUsed ? `${name}, last used ${new Date(x.lastUsed).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : name;
+  });
+  return l.length > 20 ? [...l.slice(0, 20), `and ${l.length - 20} more`] : l;
+}
+
+/** The hosts' windows open now: `draw` is told as their chats change (page/host-agents.ts). */
+export const panels = new Set<() => void>();
+export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "main") {
+  const { link } = h, r = link.record, facts = factsOf(link), updates = updatesOf(link), head = d.querySelector("h3")!;
+  const views = {} as Record<HostView, HTMLElement>, TITLES: Record<HostView, string> = { main: r.name, signins: `Sign-ins on ${r.name}`, updates: `Version on ${r.name}` };
+  let at: HostView = "main", came: HTMLElement | null = null;
+  const button = (textContent: string, onclick: () => void, className = "") => el("button", { type: "button", textContent, onclick, className });
+  const back = Object.assign(button("‹", () => show("main"), "hp-back"), { title: "Back" });
+  back.setAttribute("aria-label", "Back");
+  function show(v: HostView) {
+    if (v !== at && v !== "main") came = d.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    at = v;
+    head.textContent = TITLES[v];
+    back.hidden = v === "main";
+    for (const k of Object.keys(views) as HostView[]) { views[k].inert = k !== v; views[k].classList.toggle("on", k === v); }
+    if (!d.open) return;
+    signInsNow();
+    if (v === "main") { came?.focus(); came = null; } else back.focus();
+  }
+
+  const dot = el("span"), state = el("span", { className: "hp-v" }), again = button("Reconnect now", () => { void openLink(r, link); draw(); }, "hp-act");
+  state.setAttribute("role", "status");
+  let words = "";
+  const none = el("p", { className: "muted" });
+  const version = el("span", { className: "hp-v" }), up = button("Updates…", () => show("updates"), "hp-act"), whole = versionLine(link, d, (t) => { words = t; drawVersion(); });
+  function drawVersion() {
+    const t = words || facts.version || (link.client ? "…" : "not known");
+    version.textContent = t; version.title = words;
+    up.classList.toggle("new", !!updates.ready);
+    up.textContent = updates.ready ? "Update…" : "Updates…";
+    none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
+  }
+
+  // (its sign-ins are asked for when they're shown: the host asks each program, which may take it a while)
+  const si = signIns({ record: r, client: () => link.client }), signInsNow = () => { if (at === "signins") si.refresh(); }, told = (m: string, p?: unknown) => { if (at === "signins") si.told(m, p); };
+  const id = el("dd", { textContent: r.id }), reached = el("dd", { textContent: r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${r.port}` }), paired = el("dd", { className: "hp-paired" }), down = el("p", { className: "muted" });
+  const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
+    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired),
+    el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
+
+  views.main = el("section", { className: "hp-main" },
+    el("div", { className: "hp-row hp-state" }, dot, state, again),
+    el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
+    el("div", { className: "hp-row hp-in" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
+    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
+    details);
+  views.signins = el("section", { className: "hp-over" }, si.el);
+  views.updates = el("section", { className: "hp-over" }, whole, none);
+  const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
+  x.setAttribute("aria-label", "Close");
+  d.prepend(el("div", { className: "hp-head" }, back, head, x));
+  d.append(el("div", { className: "hp-views" }, views.main, views.signins, views.updates));
+
+  function draw() {
+    if (!d.isConnected) return;
+    const chats = h.chats(), n = chats.length, working = link.client ? chats.filter((c) => c.running).length : 0, why = h.state() === "off" && link.down ? whyAway(r.name, link.down) : "";
+    const t = `${h.words()} · ${n} ${n === 1 ? "chat" : "chats"}${working ? ` (${working} working now)` : ""}${why ? ` · ${why}` : ""}`;
+    if (state.textContent !== t) state.textContent = state.title = t;
+    dot.className = `conn ${h.state()}`;
+    // (its place is kept while there's nothing to press)
+    again.classList.toggle("off", !!link.client);
+    again.disabled = !!link.client || h.state() === "wait";
+    down.textContent = why ? `Not connected: ${why}` : "";
+    paired.textContent = facts.devices ? pairedWith(facts.devices).join("\n") : link.client ? "…" : `shown when ${r.name} is connected`;
+    drawVersion();
+  }
+  link.state.add(draw); link.state.add(signInsNow); link.notify.add(told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
+  d.addEventListener("close", () => { link.state.delete(draw); link.state.delete(signInsNow); link.notify.delete(told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  show(first); draw();
+  d.showModal();
+  signInsNow();
+  if (link.client) void facts.ask(); else { void openLink(r, link); draw(); }
+}

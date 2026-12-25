@@ -38,6 +38,58 @@ test("a literal after a comment inside an f-string field is preparsed (Sage 10.1
   assert.notEqual(preparse(src), sage);
 });
 
+function runSage(src: string): string {
+  const file = join(mkdtempSync(join(tmpdir(), "sb-dev-")), "t.sage");
+  writeFileSync(file, src);
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--sage", file], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+test("the parent of an empty sum is Integer Ring (Sage 10.10: Python's int, a type apart from Integer)", () => {
+  assert.equal(runSage("print(parent(sum([])), sum([]) == 0, sum([]) in ZZ, parent(sum([])/2))\n"),
+    "Integer Ring True True Rational Field\n"); // Sage 10.10: <class 'int'> True True Rational Field
+});
+
+test("membership in a ring depends on the value alone", () => {
+  const out = runSage(`K = QuadraticField(5, 'a'); t, u = var('t,u')
+print(1.23456789 in QQ, 1.23456789 in K, (1.23456789 + 0) in QQ)
+print(I*I in K['x'], SR(-1) in K['x'], u in K['t'])
+`);
+  assert.equal(out, "True True True\nTrue True False\n"); // Sage 10.10: False False True, False True NotImplementedError
+});
+
+test("equal terms of a polynomial over an inexact field are added", () => {
+  const out = runSage(`P = RR['x,y']; x = P.gen(0)
+print(P({(1, 0): 1, (1,): -1}).is_zero(), P({(1,): 1, (1, 0): 2}) == 3*x, P({(1,): 1, (1, 0): 2})(1, 1))
+`);
+  assert.equal(out, "True True 3.00000000000000\n"); // Sage 10.10: False False 3.00000000000000
+});
+
+test("algebraic numbers and exact constants: the values Sage 10.10 refuses or gives without the modulus", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["pow(t, -1, t^2 + 1)", "1/t", "-t"],
+    ["pow(t, -2, t^2 + 1)", "1/t^2", "-1"],
+    ["pow(t, -1, t)", "1/t", "ZeroDivisionError"],
+    ["pow(t - 1, -1, t^2 - 1)", "1/(t - 1)", "ZeroDivisionError"],
+    ["pow(t, -1, AA['t'](1))", "1/t", "0"],
+    ["(AA['t'](2^21 + 1) == RealField(20)(2^21 + 1), RealField(20)(2^21 + 1) == 2^21)", "(True, True)", "(False, True)"],
+    ["(AA['t'](1/2^1100) == RDF(1/2^1100), RDF(1/2^1100) == 0)", "(True, True)", "(False, True)"],
+    ["(AA['t'](10^400) == RDF(10^400), RDF(10^400))", "(True, +infinity)", "(False, +infinity)"],
+    ["Integer((sqrt(2) + 1)^2 - 2*sqrt(2))", "TypeError", "3"],
+    ["Integer(log(12)/log(2) - log(3)/log(2))", "TypeError", "2"],
+    ["Integer(Fraction(4, 2))", "TypeError", "2"],
+    ["SR('golden_ratio')", "golden_ratio", "1/2*sqrt(5) + 1/2"],
+    ...["catalan", "khinchin", "glaisher", "twinprime", "mertens"].map((n): [string, string, string] => [`SR('${n}')`, n, "NotImplementedError"]),
+  ];
+  const src = "from fractions import Fraction\nt = AA['t'].gen()\n" +
+    rows.map(([s]) => `try:\n    print(${s})\nexcept Exception as e:\n    print(type(e).__name__)\n`).join("");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(out.trimEnd().split("\n"), rows.map((r) => r[2]));
+  for (const [s, sage, ours] of rows) assert.notEqual(sage, ours, s);
+});
+
 test("factor of NaN and of an infinity: no factorization, as for 0 (Sage 10.10 has them as units)", () => {
   // [input, Sage 10.10's answer, Sagebrush's]
   const rows = [
@@ -153,6 +205,78 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
 });
 
+test("series whose coefficients are series keep O(s^n), and exp and log over Zmod(n) (Sage 10.10 drops it, or refuses)", () => {
+  const src = [
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([1, O(s^3)], 4)",
+    "Z.<m> = PowerSeriesRing(Zmod(8)); U.<v> = PowerSeriesRing(ZZ['u']); T = PowerSeriesRing(ZZ[['s']], 'y')",
+    "D = PowerSeriesRing(R, 'd'); L.<w> = LaurentSeriesRing(S); c = ZZ[['s']].0",
+    "show(lambda: f)",
+    "show(lambda: f - f)",
+    "show(lambda: R([O(s^3), 1], 4)^2)",
+    "show(lambda: R([s + O(s^3), 1]) == R([s, 1]))",
+    "show(lambda: 1/R([O(s^3), 1], 4))",
+    "show(lambda: D([y, 1], 4)(s))",
+    "show(lambda: (1/w + O(w^2))(s))",
+    "show(lambda: L([O(s^4), 1], 0, 1).sqrt())",
+    "show(lambda: (1 + 4*m).log(4))",
+    "show(lambda: (2*m).exp(3))",
+    "show(lambda: 1/R([s, 1], 2))",
+    "show(lambda: s/R([s, 1], 2))",
+    "show(lambda: (1/w)(R([s, 1], 2)))",
+    "show(lambda: (1/w)(R([0, s])))",
+    "show(lambda: R([s^2, 1], 2).sqrt())",
+    "show(lambda: T([0, 1]).integral())",
+    "show(lambda: T([0, c]).exp(3))",
+    "show(lambda: T([1, c]).log(3))",
+    "show(lambda: (1 + s + O(s^3))(T.0))",
+    "show(lambda: (v + O(v^3)).exp())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "1 + O(s^3)*y + O(y^4)",
+    "O(s^3)*y + O(y^4)",
+    "O(s^6) + O(s^3)*y + y^2 + O(y^4)",
+    "True",
+    "ZeroDivisionError",
+    "TypeError",
+    "s^-1 + O(s^2)",
+    "TypeError",
+    "4*m + O(m^4)",
+    "1 + 2*m + 2*m^2 + O(m^3)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "1 + (-s^-1)*y + O(y^2)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "(s^-1)*y^-1",
+    "s + (1/2*s^-1)*y + O(y^2)",
+    "1/2*y^2",
+    "1 + s*y + 1/2*s^2*y^2 + O(y^3)",
+    "s*y - 1/2*s^2*y^2 + O(y^3)",
+    "1 + y + O(y^3)",
+    "1 + v + 1/2*v^2 + O(v^3)",
+  ]);
+  // Sage 10.10: 1 + O(y^4); O(y^4); O(s^3)*y + y^2 + O(y^5); False; y^-1 + O(y^2); s + O(s^4) + y; s^-1 + O(w^3);
+  // O(w^1); ZeroDivisionError twice; ValueError three times; TypeError; ValueError; TypeError five times.
+});
+
+test("integrals at assumed values, bounds by keyword, and N past a singular end and a narrow peak", () => {
+  const src = [
+    "var('a b')",
+    "assume(a == 0); print(integral(exp(a*x), x), integral(cos(a*x), x)); forget()",
+    "assume(a == b); print(integral(1/((x - a)*(x - b)), x)); forget()",
+    "f(x) = x^2; print(f.integral(x, a=0, b=1))",
+    "print(integral(1/x, x, 0, 1, 'sympy', True))",
+    "print('%.12g' % N(integral(1/sqrt(sin(x)), x, 0, 1)))",
+    "print('%.8g' % N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo)))",
+    "print('%.12g' % N(integrate(exp(-x^2)*log(x), x, 4, oo)))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // Sage 10.10: e^(a*x)/a sin(a*x)/a; log(-a + x)/(a - b) - log(-b + x)/(a - b); TypeError; +Infinity; 2.03480529787; 2.2344166e-09; 1.93338823835e-08
+  assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "integrate(1/x, x, 0, 1)", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
+});
+
 test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and exits with 1)", () => {
   const dir = mkdtempSync(join(tmpdir(), "sage-exit-"));
   try {
@@ -166,6 +290,21 @@ test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and e
     }
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("strings are read as Python reads them: t-strings, a word that ends in f, a field two format specs deep, a carriage return", () => {
+  // [source, Sage 10.10's preparse(source), Sagebrush's] (Sage's integers are left to the runtime here)
+  for (const [src, sage, sagebrush] of [
+    [`t"{d["1.5"]}"`, `t"{d["1.gen(5)"]}"`, `t"{d["1.5"]}"`],
+    [`t"{1.5r} 2.5"`, `t"{1.5r} 2.5"`, `t"{1.5} 2.5"`],
+    [`0r if"{1.5}"else 1r`, `0 if"{RealNumber('1.5')}"else 1`, `0 if"{1.5}"else 1`],
+    [`f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5}}}"`],
+    [`f"{x:{1.5}{{1.5}}}"`, `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"`, `f"{x:{RealNumber('1.5')}{{1.5}}}"`],
+    ["f(t)=t\rprint(f(2))", `__tmp__=var("t"); f = symbolic_expression(t\rprint(f(Integer(2)))).function(t)`, `__tmp__=var("t"); f = symbolic_expression(t).function(t)\rprint(f(2))`],
+  ]) {
+    assert.equal(preparse(src), sagebrush);
+    assert.notEqual(preparse(src), sage);
   }
 });
 
@@ -202,5 +341,142 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   const sage = ["NaN", "a^2", "TypeError", "False", "TypeError", "False", "True", "Integer Ring", "(1, 6369051672525772, -52)", "2*b + 2"];
   const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
+  assert.ok(sagebrush.every((l, i) => l !== sage[i]));
+});
+
+test("partial fractions over ZZ add up to the fraction (Sage 10.10's don't beside a square of 2*z - 3)", () => {
+  const src = [
+    "Z.<z> = ZZ[]; R.<x> = QQ[]; A.<u> = AA[]",
+    "for f in (z^3/((z - 1)*(2*z - 3)^2), z^4/((z - 1)*(2*z - 3)^2)):",
+    "    q, p = f.partial_fraction_decomposition(); print(q, q + sum(p) == f)",
+    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(AA['x'](0)))",
+    "try: inverse_mod(x, [1, 0, 1])",
+    "except TypeError: print('TypeError')",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  // (Sage 10.10: 1 and z + 3 with the same fractions; an AttributeError, two times a NotImplementedError and a ValueError; 0)
+  assert.equal(out, "0 True\n0 True\n1 0 0 0\nTypeError\n");
+});
+
+test("a complex number with a NaN part is neither below nor above another (Sage 10.10: both)", () => {
+  const src = [
+    "n = CC(RR('NaN'))",
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "show(lambda: (n < 0, 0 < n))",
+    "show(lambda: (n > 0, n <= n))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // Sage 10.10's answers: (True, True), (False, True)
+  assert.deepEqual(out, ["(False, False)", "(False, False)"]);
+});
+
+test("a symbolic range whose length needs simplifying is counted (Sage 10.10: TypeError); one that depends on a variable is refused", () => {
+  const src = [
+    "print(len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x)))",
+    "try: srange(0, x)",
+    "except TypeError as e: print(e)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["3", "unable to simplify to float approximation"]);
+});
+
+test("radicals and logarithms by the principal branch under assumptions (Sage 10.10: by the one for x > 0)", () => {
+  const rows: [string, string, string, string][] = [
+    ["x < 0", "log(x^2)", "2*log(x)", "2*log(-x)"],
+    ["x < 0", "sqrt(x^2 - 2*x + 1)", "x - 1", "-x + 1"],
+    ["x < 0", "(x^2)^(1/4)", "sqrt(x)", "sqrt(-x)"],
+    ["x < 0", "sqrt(-x^2)", "I*x", "-I*x"],
+    ["x < 1", "sqrt(4 - 4*x)", "2*I*sqrt(x - 1)", "2*sqrt(-x + 1)"],
+  ];
+  const src = [
+    "def value(e): return CC(e.subs(x=-1))",
+    ...rows.map(([a, e]) => `assume(${a}); f = ${e}; g = f.canonicalize_radical(); forget(); print(g, abs(value(f) - value(g)) < 1e-9)`),
+    // (Sage's forms differ from the input at x = -1)
+    ...rows.map(([, e, s]) => `print(abs(value(${e}) - value(${s})) > 1/2)`),
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [...rows.map((r) => `${r[3]} True`), ...rows.map(() => "True")]);
+});
+
+test("arctanh and arccosh off the real domain, where Sage 10.10 gives NaN or drops a component", () => {
+  // [input, Sage 10.10's answer, Sagebrush's]
+  const rows = [
+    ["arctanh(pi).n()", "NaN", "0.329765314956699 + 1.57079632679490*I"],
+    ["arccosh(-pi).n()", "NaN", "-1.81152627246085 + 3.14159265358979*I"],
+    ["arccosh(sqrt(2)/2).n()", "NaN", "0.785398163397448*I"],
+    ["arccosh(RR(-2))", "NaN", "1.31695789692482 + 3.14159265358979*I"],
+    ["arctanh(SR(1e200))", "-1.57079632679490*I", "1.00000000000000e-200 - 1.57079632679490*I"],
+    ["arctanh(ComplexField(100)(2^-300, 3)).real()", "1.4693679385278593849609206715e-39", "4.9090934652977265530957719550e-92"],
+    ["arctanh(SR(ComplexField(100)(2^40)))", "9.0949470177292823791503906250e-13 - 1.5707963267948966192313216916*I", "9.0949470177292823791503931327e-13 - 1.5707963267948966192313216916*I"],
+  ];
+  const src = [
+    ...rows.map(r => `print(${r[0]})`),
+    // (the reasons: the inverse of each, and x/(1 + y^2))
+    "print(all(abs(t) < 1e-14 for t in (CC(arctanh(pi)).tanh() - CC(pi), CC(arccosh(-pi)).cosh() + CC(pi), CC(arccosh(sqrt(2)/2)).cosh() - CC(sqrt(2)/2))))",
+    "print(RealField(100)(2^-300/10))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [...rows.map(r => r[2]), "True", rows[5][2]]);
+  assert.ok(rows.every(r => r[1] !== r[2]));
+});
+
+test("function('sin') is not sin (Sage 10.10 hands it to Maxima by name)", () => {
+  const src = "sine = sin; f = function('sin'); sin = sine\nprint(bool(f(x) == sin(x)), integrate(f(x), x), f(pi/2).simplify_full(), f(0), sin(0), bool(function('H', nargs=1)(x) == function('H')(x)))";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "False integrate(sin(x), x) sin(1/2*pi) sin(0) 0 False\n"); // Sage 10.10: True -cos(x) 1 sin(0) 0 True
+});
+
+test("infinities in symbolic expressions: directions, and SignError is a RuntimeError", () => {
+  const src = [
+    "print(I*SR(oo), SR(oo)*(pi - 3), SR(oo)*cos(2))",
+    "for f in (lambda: SR(oo) - SR(oo), lambda: 0*SR(oo), lambda: x*oo, lambda: I*SR(oo) + oo):",
+    "    try: f()",
+    "    except RuntimeError as e: print(type(e).__name__, e)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  // (Sage 10.10: ((pi - 3)/abs(pi - 3))*Infinity, (cos(2)/abs(cos(2)))*Infinity, and RuntimeError in each)
+  assert.deepEqual(out.trim().split("\n"), [
+    "(I)*Infinity +Infinity -Infinity",
+    "SignError cannot add infinity to minus infinity",
+    "SignError cannot multiply infinity by zero",
+    "RuntimeError indeterminate expression: infinity * f(x) encountered.",
+    "RuntimeError indeterminate expression: infinity - infinity encountered.",
+  ]);
+});
+
+test("algebraic numbers: I as an exponent, exact quotients of polynomials, and an order beside pi + I", () => {
+  const src = [
+    "print(AA(2)^I, QQbar(2)^I)", // Sage 10.10: TypeErrors, though AA(2)^SR(I) is 2^I there
+    "print((RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1])", // False 10.
+    "print(bool(QQbar(2).sqrt() < pi + I), bool(pi + I > QQbar(2).sqrt()))", // False False
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "2^I 2^I\nTrue 11.\nTrue True\n");
+});
+
+test("real and imaginary parts of constants, written out or as good doubles", () => {
+  const src = [
+    "print(arctan(1+I).real_part())",
+    "print(arcsin(1/3).real_part())",
+    "print(sqrt(1-sqrt(2)).real_part())",
+    "print(zeta(3).real_part())",
+    "print(gamma(1+I).real_part())",
+    "print(float((10^16*arctanh(1/10^16)).real_part()))",
+    "print(float(log(1+1/10^20).real_part()))",
+    "print(float(sin(pi+1/10^20).real_part()))",
+    "print(arcsin(1/3).is_real())",
+    "print(arccosh(2).is_real())",
+    "print(bool(cos(1/10^50) < 1))",
+    // (not deviations: outside the domain, and equality near a double stays what it was)
+    "print(arcsin(2).is_real(), bool(cos(1/10^50) > 1), bool(1.5*pi == 1.5*pi), bool(sqrt(2) == float(sqrt(2))))",
+    // (comparing with the double beside it expanded the power: 49 seconds)
+    "import time; t = time.time(); p = (pi - 2)^1000; print(bool(p > float(p)*0.999999r), bool(p == float(p)), time.time() - t < 20)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  const sage = ["real_part(arctan(I + 1))", "real_part(arcsin(1/3))", "sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1))", "zeta(3)", "real_part(gamma(I + 1))", "1.1102230246251563", "0.0", "1.2246467991473532e-16", "False", "False", "False"]; // Sage 10.10's lines
+  const sagebrush = ["-1/2*arctan(2) + 1/2*pi", "arcsin(1/3)", "0", "1.20205690315959", "0.498015668118356", "1.0", "1e-20", "-1e-20", "True", "True", "True"];
+  assert.deepEqual(out, [...sagebrush, "False False True False", "True False True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });

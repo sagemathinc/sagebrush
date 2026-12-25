@@ -365,17 +365,17 @@ for (const { method, path, status, body } of answers)
 }
 // the config's own selection: the worker the config gives production's mode (none, or
 // "production") has src/prod.ts as its entry, the one bundled and run above, sync's and connected computers' bindings
-// on production's own objects and namespaces, no test, probe or dev binding, and exactly their four classes; dev's mode has src/dev.ts
+// on production's own objects and namespaces, no test, probe or dev binding, the host relay's, and exactly their five classes; dev's mode has src/dev.ts
 // (the control).  The two entries are loaded as markers: which one the config picks
 // is all this needs (evaluated last: the runtime plugin is this process's own, the bundles above are already built)
 Bun.plugin({ name: "entry-marker", setup(b) {
   b.onLoad({ filter: /[\\/]web[\\/]cloud[\\/]site[\\/]src[\\/](index|dev|prod)\.ts$/ }, (a) => ({ contents: `export const __entry = ${JSON.stringify(a.path.match(/(index|dev|prod)\.ts$/)[1])};`, loader: "ts" }));
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
-// (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1) and connected computers: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+// (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers and the host relay: exactly these bindings, and none of dev's, the probe's or the tests')
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
-const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"];
+const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109", "4110", "4111"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
 const val = (b) => JSON.stringify(b ?? null);
 // (the reviewed production allow-list's hash: see its row below)
@@ -384,8 +384,8 @@ const hashOf = (t) => new Bun.CryptoHasher("sha256").update(t).digest("hex");
 for (const mode of [undefined, "production"]) {
   const w = config.worker({ mode });
   const bound = Object.keys(w.env ?? {}).sort();
-  ok(w.entrypoint?.__entry === "prod" && w.name === "sagebrush-site" && !bound.some((k) => FORBIDDEN.test(k)) && JSON.stringify(Object.keys(w.exports ?? {}).sort()) === '["RemoteAccount","RemoteRelay","SyncAccount","SyncDoc"]', `the config's production worker (mode ${JSON.stringify(mode)}): entry src/prod.ts, no test, probe or dev binding, sync's and connected computers' four classes only [${Object.keys(w.exports ?? {})}]`);
-  ok(["SyncAccount", "SyncDoc", "RemoteRelay", "RemoteAccount"].every((c) => val(w.exports?.[c]).includes('"storage":"sqlite"')), `production's four classes are SQLite Durable Objects, declared by the exports (no migrations block: the CLI derives the classes from them, as DEV's) (${val(w.exports)})`);
+  ok(w.entrypoint?.__entry === "prod" && w.name === "sagebrush-site" && !bound.some((k) => FORBIDDEN.test(k)) && JSON.stringify(Object.keys(w.exports ?? {}).sort()) === '["HostRelay","RemoteAccount","RemoteRelay","SyncAccount","SyncDoc"]', `the config's production worker (mode ${JSON.stringify(mode)}): entry src/prod.ts, no test, probe or dev binding, sync's, connected computers' and the host relay's five classes only [${Object.keys(w.exports ?? {})}]`);
+  ok(["SyncAccount", "SyncDoc", "RemoteRelay", "RemoteAccount", "HostRelay"].every((c) => val(w.exports?.[c]).includes('"storage":"sqlite"')), `production's five classes are SQLite Durable Objects, declared by the exports (no migrations block: the CLI derives the classes from them, as DEV's) (${val(w.exports)})`);
   // (sync's objects are production's own Worker's, its limits in namespaces of its own, its secrets secrets)
   ok(val(w.env?.SYNC_ACCOUNT).includes('"sagebrush-site"') && val(w.env?.SYNC_DOC).includes('"sagebrush-site"') && !val(w.env?.SYNC_ACCOUNT).includes("-dev") && !val(w.env?.SYNC_DOC).includes("-dev"), `production's sync objects are sagebrush-site's (${val(w.env?.SYNC_ACCOUNT)}, ${val(w.env?.SYNC_DOC)})`);
   ok(["SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_ACCOUNT_INGRESS", "ACTIVE_LIMIT"].every((k) => !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's sync and active-users limits are in namespaces of its own, never DEV's (${val(w.env?.SYNC_INGRESS_IP)}, ${val(w.env?.SYNC_PREAUTH)}, ${val(w.env?.SYNC_ACCOUNT_INGRESS)}, ${val(w.env?.SYNC_ADMIN_LIMIT)}, ${val(w.env?.ACTIVE_LIMIT)})`);
@@ -408,6 +408,10 @@ for (const mode of [undefined, "production"]) {
   // comes with a reviewed edit of this constant.  Today: exactly one account, until connected computers are tested.)
   const prodIds = (val(w.env?.REMOTE_ACCOUNTS).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? []).sort();
   ok(prodIds.length === 1 && hashOf(prodIds.join(",")) === PROD_ACCOUNTS_SHA256, `production's allow-list is exactly the reviewed one (${prodIds.length} account(s), sha256 ${hashOf(prodIds.join(",")).slice(0, 12)}…)`);
+  // (the host relay: production's own objects and limit namespaces, and exactly connected computers' reviewed account)
+  ok(val(w.env?.HOST_RELAY).includes('"sagebrush-site"') && !val(w.env?.HOST_RELAY).includes("-dev"), `production's host relay objects are sagebrush-site's (${val(w.env?.HOST_RELAY)})`);
+  ok(["HOST_RELAY_PREAUTH", "HOST_RELAY_REG"].every((k) => /"42\d\d"/.test(val(w.env?.[k])) && !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's host relay limits are in namespaces of its own (${val(w.env?.HOST_RELAY_PREAUTH)}, ${val(w.env?.HOST_RELAY_REG)})`);
+  ok(val(w.env?.HOST_RELAY_ACCOUNTS) === val(w.env?.REMOTE_ACCOUNTS), `production's host relay is for exactly the account connected computers are (${val(w.env?.HOST_RELAY_ACCOUNTS)})`);
   ok(JSON.stringify(bound) === JSON.stringify(PROD_BINDINGS), `the config's production worker (mode ${JSON.stringify(mode)}): exactly the reviewed bindings [${bound}]`);
   ok(val(w.env?.FILES_ORIGIN).includes('"https://files.cocalcusercontent.com"') && val(w.env?.SHARE_DB).includes(PROD_D1) && val(w.env?.SHARE_DB).includes('"sagebrush-share"') && val(w.env?.SHARE_BUCKET).includes('"sagebrush-share"'), `production's sharing is production's: files at files.cocalcusercontent.com, D1 and R2 sagebrush-share (${val(w.env?.SHARE_DB)})`);
   ok(!val(w.env?.SHARE_DB).includes("-dev") && !val(w.env?.SHARE_BUCKET).includes("-dev") && !val(w.env?.FILES_ORIGIN).includes(".dev"), "production's storage and files origin are never DEV's");

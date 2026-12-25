@@ -20,8 +20,10 @@ import {
   setKatex,
   installBeamer,
   installExam,
+  installBoxes,
   installFigures,
   installTables,
+  installLengths,
   installFrontmatter,
   installGeometry,
   installJournals,
@@ -35,8 +37,10 @@ import {
 import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as examCode from "../web/latex/engine/exam.mjs";
+import * as boxesCode from "../web/latex/engine/boxes.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as tablesCode from "../web/latex/engine/tables.mjs";
+import * as lengthsCode from "../web/latex/engine/lengths.mjs";
 import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
 import * as journalsCode from "../web/latex/engine/journals.mjs";
@@ -64,8 +68,10 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 //  in the browser, here always)
 installBeamer(beamerCode);
 installExam(examCode);
+installBoxes(boxesCode);
 installFigures(figuresCode);
 installTables(tablesCode);
+installLengths(lengthsCode);
 installFrontmatter(frontmatterCode);
 installGeometry(geometryCode);
 installJournals(journalsCode);
@@ -548,7 +554,10 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
   const before = preHashes(dirname(resolve(file)));
   const t0 = Date.now();
   const done = await new Promise<{ code: number | null; timedOut: boolean; err: string }>((res) => {
-    const p = spawn(cmd[0], [...cmd.slice(1), join(tmp, "driver.sage"), join(tmp, "items.json"), outp, depp], { cwd: dirname(resolve(file)), stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(cmd[0], [...cmd.slice(1), join(tmp, "driver.sage"), join(tmp, "items.json"), outp, depp], {
+      cwd: dirname(resolve(file)), stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, PYTHONIOENCODING: undefined }, // (its messages are read here as UTF-8)
+    });
     let err = "", timedOut = false;
     p.stderr!.on("data", (d) => { if (err.length < 16384) err += d; });
     const t = setTimeout(() => { timedOut = true; p.kill("SIGKILL"); }, timeout * 1000);
