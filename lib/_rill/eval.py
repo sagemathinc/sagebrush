@@ -210,7 +210,8 @@ class NotSupported(Exception):
 
 
 class _LoopJump(Exception):
-    """A break or next crossing a builtin's nested evaluation of a lazy argument."""
+    """A break or next crossing a builtin's nested evaluation of a lazy argument.  at: its loop's place, if found."""
+    at = None
 
     def __init__(self, call, scope, state=None):
         self.call = call
@@ -271,6 +272,8 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the levels of `stacks` that adapt.py began)
+        self.asked = set()
         # (the evaluator depth, len(stacks), at which each closure-in-R builtin's body began, innermost last)
         self._bodies = []
         # (the SYNTAX_CALLS names ever bound outside base, in any frame, with() environment or the global one)
@@ -639,6 +642,11 @@ class Session:
                             stop, handler = i, k[1]
                             break
                     mode, expr, val = self._transfer(err, stop, handler, konts)
+                except _LoopJump as jump:
+                    level, i = jump.at or (0, 0)
+                    if level != len(self.stacks):
+                        raise
+                    mode, expr, val = self._transfer(jump, i, konts[i], konts)
         finally:
             self._discard(konts, 0)
             self.frame = frame0
@@ -729,7 +737,7 @@ class Session:
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
             try:
-                plan = match(matching_call, closure.signature, None, multiline=True)
+                plan = match(matching_call, closure.signature, None)
             except RError as err:
                 err.call = call
                 raise
@@ -1390,16 +1398,22 @@ class Session:
             konts.append(frame)
         return "eval", _control_arg(e, 0), None
 
-    def _loop_jump(self, call, konts, scope=UNFORCED, state=None):
+    def _loop_jump(self, call, konts, scope=UNFORCED, state=None, level=0, current=None):
         # Preserve the lexical loop owner while carrying the sequence/call barriers across lazy builtins.
+        # (level: an outer one of `stacks`, and the frame that ran there)
         closure, sequence, opaque, uncalled = state or (None, False, False, False)
-        current = self.frame
+        if not level:
+            level, current = len(self.stacks), self.frame
         if scope is UNFORCED:
             scope = current
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
             if frame[0] in LOOP_FRAMES and current is scope and not (sequence and opaque):
-                return self._transfer(_LoopJump(call, scope), i, frame, konts)
+                jump = _LoopJump(call, scope)
+                if level < len(self.stacks):
+                    jump.at = level, i
+                    raise jump
+                return self._transfer(jump, i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current = frame[2]
                 if frame[0] != "promise" and current is scope:
@@ -1414,6 +1428,8 @@ class Session:
                 continue
             if frame[0] == "for_sequence":
                 sequence = True
+            elif frame[0] == "callback" and frame[1].frame_call:
+                opaque, closure = True, closure or frame[1].frame_call
             elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
                 # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
                 # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
@@ -1426,8 +1442,11 @@ class Session:
                     closure = frame[1]
                 elif kind == "uncalled" and not sequence:
                     uncalled = True
-        if self._eval_level > 1:
-            raise _LoopJump(call, scope, (closure, sequence, opaque, uncalled))
+        if level > 1:
+            state = closure, sequence, opaque, uncalled
+            if level not in self.asked:
+                raise _LoopJump(call, scope, state)
+            return self._loop_jump(call, self.stacks[level - 2], scope, state, level - 1, current)
         error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
 
