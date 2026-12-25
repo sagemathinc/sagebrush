@@ -222,6 +222,9 @@ class _Ring:
                 raise TypeError("ZZ() got more than one base")
             if _takes_no_base(given):
                 raise NotImplementedError("ZZ(x, base) for an element x of %s" % type(given).__name__)
+        if isinstance(x, _sa()._Expr):
+            # (by proof only; Integer(x) also bounds the error of a double)
+            return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
         # prefix or in a base, None as 0; TypeError otherwise)
         return _sa().Integer(x, *base)
@@ -2802,6 +2805,19 @@ class Polynomial:
                 row.append((int(n, 16), d))
             rows.append(row)
         return tuple([Polynomial(S, [n * (L // d) for n, d in row]) for row in rows])
+
+    def inverse_mod(self, modulus):
+        """The inverse of this polynomial modulo modulus.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; (x + 1).inverse_mod(x^2 + 1)
+            -1/2*x + 1/2
+            sage: S.<z> = ZZ[]; z.inverse_mod(2*z + 1), (1 + 2*z).inverse_mod(4)
+            (-2, -2*z + 1)
+        """
+        from _sage_nt_more import _poly_inverse_mod
+        return _poly_inverse_mod(self, modulus)
 
     def reverse(self, degree=None):
         """The polynomial with its coefficients reversed: x^d * f(1/x), d the

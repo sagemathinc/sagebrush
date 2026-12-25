@@ -47,6 +47,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/files/agent-path.ts` | a path as an agent writes it, for the tools that keep one |
 | `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
+| `src/term/terms.ts`, `src/verbs/term.ts` | the person's terminals on this host, for their paired browsers only: `term.open`, `term.attach`, `term.input`, `term.ack`, `term.resize`, `term.close`, `term.end`, `term.list`; `term.data` and `term.exit` to the pages attached ([docs/terminal.md](docs/terminal.md)) |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
 
 ## P8a, open models

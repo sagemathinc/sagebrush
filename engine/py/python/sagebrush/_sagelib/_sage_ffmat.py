@@ -2121,7 +2121,8 @@ class FFVector:
     """
 
     __slots__ = ("_base", "_e", "_space", "_immutable")
-    _is_vector = True
+    _is_vector = True  # (marks the vector classes, subclasses too, for modules that don't import them)
+
 
     def __init__(self, base, entries):
         self._base = base
@@ -2304,6 +2305,8 @@ class FFVector:
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage; the integer 0 is every vector space's zero)
     def __add__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self.__copy__()
         if _vec_base(o) is None:
             return self.__copy__() if isinstance(o, int) and not o else NotImplemented
         return self._kept(_vector_op(self, o, "+"), o)
@@ -2428,7 +2431,8 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return _over(K, [a * c for a in v])
+            r = [a * c for a in v]
+            return v._kept(FFVector(v._base, r)) if isinstance(v, FFVector) else _over(K, r)
         if isinstance(o, FFMatrix):
             return o._vecmat(self)
         import _sage_matrix
@@ -2472,7 +2476,8 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return _over(K, [c * a for a in v])
+            r = [c * a for a in v]
+            return v._kept(FFVector(v._base, r)) if isinstance(v, FFVector) else _over(K, r)
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational" or _mod_ring(_scalar_parent(o)):
@@ -4786,6 +4791,14 @@ class FFMatrixSpace:
             [1 0 1]
             [1 1 0]
         """
+        if isinstance(entries, FFMatrix):
+            for axis, expected, actual in (("rows", self._nrows, entries.nrows()),
+                                           ("columns", self._ncols, entries.ncols())):
+                if actual != expected:
+                    raise ValueError("inconsistent number of %s: should be %d but got %d" % (axis, expected, actual))
+            if entries.base_ring() == self._base:
+                return entries
+            return matrix(self._base, entries)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_ring(self):
@@ -5080,6 +5093,13 @@ class FFVectorSpace:
             return "Ambient free module of rank %d over %r" % (self._n, self._base)
         return "Vector space of dimension %d over %r" % (self._n, self._base)
 
+    def _wrong_length(self):
+        # (Sage's message depends on how it stores the entries: integers modulo n < 2^31 - 1 or not)
+        c = self._base.characteristic()
+        if 0 < c < 2**31 - 1 and self._base.order() == c:
+            return TypeError("x must be a list of the right length")
+        return TypeError("entries must be a list of length %d" % self._n)
+
     def __call__(self, x=0):
         """A vector from entries.
 
@@ -5097,13 +5117,13 @@ class FFVectorSpace:
             # Sage's error for a wrong one first, for a vector over QQ, a
             # range or a list subclass too, the correctness review's CORR-4E2-1)
             if len(x) != self._n:
-                raise TypeError("entries must be a list of length %d" % self._n)
+                raise self._wrong_length()
             _admit_vector(self._base, self._n)
         else:
             _admit_vector(self._base, self._n, 2)
         v = FFVector(self._base, _bounded_list(x, self._n))
         if len(v) != self._n:
-            raise TypeError("entries must be a list of length %d" % self._n)
+            raise self._wrong_length()
         return v
 
     def _basis_rows(self):
@@ -5215,6 +5235,14 @@ class FFVectorSpace:
 
     base_field = base_ring
 
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        _admit_vector(self._base, self._n)
+        e = [self._base.zero()] * self._n
+        e[i] = self._base.one()
+        return _frozen(FFVector(self._base, e))
+
     @_immutable
     def basis(self):
         """The standard basis.
@@ -5234,7 +5262,7 @@ class FFVectorSpace:
         vs = [FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)]
         for v in vs:
             v.set_immutable()
-        return _Basis(vs)
+        return _Basis(vs, self)
 
     def gens(self):
         """The standard basis, as a tuple."""
@@ -5405,7 +5433,7 @@ class FFVectorSpace:
         return hash((repr(self._base), self._n))
 
 
-class _KernelBasis(list):
+def _Basis(vectors, universe=None):
     """A basis: a list, whose str (print) has one vector per line, as
     Sage's sequences of basis vectors, and immutable, as Sage's.
 
@@ -5418,39 +5446,7 @@ class _KernelBasis(list):
         sage: C = list(B); C[0] = C[1]; C
         [(0, 1, 0), (0, 1, 0), (0, 0, 1)]
     """
-    _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
-    _display_as_list = True  # (its repr is one vector per line, as Sage's Sequence; displayed as a list: sage_all._pretty_sequences)
-
-    def __repr__(self):
-        return "[\n" + ",\n".join(repr(v) for v in self) + "\n]"
-
-    __str__ = __repr__
-
-    def _immutable(self, *a, **k):
-        raise ValueError("object is immutable; please change a copy instead.")
-
-    # Sage 10.10 reports an immutable kernel basis but leaves clear,
-    # deletion and in-place list operators available on the sequence.
-    __setitem__ = append = extend = insert = pop = remove = sort = reverse = _immutable
-
-    def __copy__(self):
-        # (built from its items: the generic copy appends to an empty one, which it refuses)
-        return type(self)(list(self))
-
-    def __deepcopy__(self, memo):
-        import copy
-        return type(self)(copy.deepcopy(v, memo) for v in self)
-
-    def is_immutable(self):
-        return True
-
-    def is_mutable(self):
-        return False
-
-
-class _Basis(_KernelBasis):
-    # Retain the stronger protection of other basis lists.
-    __delitem__ = __iadd__ = __imul__ = clear = _KernelBasis._immutable
+    return _sa().Sequence(vectors, universe, check=False, immutable=True, cr=True)
 
 
 class FFSubspace(FFVectorSpace):
@@ -5528,7 +5524,14 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _KernelBasis(self.gens())
+        return _Basis(self.gens(), self)
+
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = FFVector(self._base, self._basis[i])
+        v._space = self
+        return _frozen(v)
 
     def gens(self):
         """The basis, as a tuple of immutable vectors of this subspace.

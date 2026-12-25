@@ -53,6 +53,27 @@ const list = async (c) => (await c.call("device.list", {})).result;
   await A.c.call("kernel.stop", { id: "a1" });
   A.c.close();
 }
+// ---- its terminals and its notebooks, whichever of the two fails; the shell everybody shares stays
+{
+  const A = await pair("Chrome on Linux");
+  const ran = async (name) => {
+    const L = await pair(name), key = (await list(A.c)).devices.find((d) => d.name === name).key;
+    for (const p of [{ id: "main", cols: 80, rows: 24 }, { id: name, cwd: "/work", cols: 80, rows: 24 }]) { const r = await L.c.call("term.open", p); if (r.error) throw new Error(JSON.stringify(r.error)); }
+    await L.c.call("kernel.start", { id: name, path: nb });
+    return { key, own: () => H.terms.list({ key }).filter((t) => t.mine && t.kind !== "shell").length, shared: () => H.terms.list({ key }).filter((t) => t.kind === "shell").length };
+  };
+  const one = await ran("one"), had = [one.own(), one.shared(), H.kernels.count()];
+  await A.c.call("device.remove", { key: one.key });
+  ok(had.join() === "1,1,1" && [one.own(), one.shared(), H.kernels.count()].join() === "0,1,0", "a browser removed: its own terminal and its notebook end, the shared shell stays", { had, now: [one.own(), one.shared(), H.kernels.count()] });
+  for (const which of ["terms", "kernels"]) {
+    const it = await ran(which), was = H[which].deviceRemoved;
+    H[which].deviceRemoved = () => { throw new Error("for the test"); };
+    let r; try { r = await A.c.call("device.remove", { key: it.key }); } finally { H[which].deviceRemoved = was; }
+    ok(r.result?.removed === true && (which === "terms" ? H.kernels.count() === 0 : it.own() === 0), `…also when ending its ${which === "terms" ? "terminals" : "notebooks"} fails: the others end`, { r, kernels: H.kernels.count(), own: it.own() });
+    H[which].deviceRemoved(it.key);
+  }
+  await A.c.call("device.remove", { key: (await list(A.c)).devices.find((d) => d.current).key });
+}
 // ---- a notebook another device has open too goes on (none can be yet: one function says who uses it)
 {
   const place = new Place({ home, dir }), K = openKernels({ dir: join(root, "k"), place, log: () => {}, command: () => stub }), pg = (id, device) => ({ id, device, notify: () => true });
