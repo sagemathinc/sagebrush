@@ -7,7 +7,7 @@
 //   bun web/cloud/site/test-relay-token.mjs
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { handleRelayToken, inDomain, TTL_S } from "./src/relay-token.ts";
+import { handleRelayAccounts, handleRelayToken, inDomain, TTL_S } from "./src/relay-token.ts";
 
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined && !c ? "  " + JSON.stringify(detail).slice(0, 200) : "")); if (!c) failures++; };
@@ -22,12 +22,12 @@ const as = (who, email = "someone@example.com") => ({ sessionOf: async () => (wh
 const req = (init = {}, path = "/api/relay/token") => new Request(SITE + path, { method: "POST", headers: { origin: SITE, "sec-fetch-site": "same-origin" }, ...init });
 
 // (the relay's own check: relay-node/server.mjs accountOf)
-function relayAccepts(token, key, nowMs) {
+function relayAccepts(token, key, nowMs, relay = "") {
   const m = /^([A-Za-z0-9_-]{1,64})\.(\d{10})\.([A-Za-z0-9_-]{43})$/.exec(token ?? "");
   if (!m) return null;
   const exp = Number(m[2]) * 1000;
   if (exp < nowMs || exp > nowMs + 15 * 60 * 1000 + 5000) return null;
-  const want = createHmac("sha256", key).update(`${m[1]}.${m[2]}`).digest(), got = Buffer.from(m[3], "base64url");
+  const want = createHmac("sha256", key).update(`${relay && relay + "\n"}${m[1]}.${m[2]}`).digest(), got = Buffer.from(m[3], "base64url");
   return got.length === want.length && timingSafeEqual(got, want) ? m[1] : null;
 }
 
@@ -159,16 +159,55 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok(session.status === 204 && cookie && cookie !== pass && !relayAccepts(cookie, KEY, Date.now()), "site pass exchanges for a Linux cookie that the relay refuses");
 }
 
-// ---- only DEV has it
+// ---- production's rule: a list of accounts, off until every setting is there
+{
+  const WSS = "wss://relay.example.com", calls = [];
+  const on = { RELAY_HMAC: KEY.toString("base64"), RELAY_URL: WSS, RELAY_ACCOUNTS: ` ${ALICE} , ${BOB}`, RELAY_LIMIT: { limit: async (o) => { calls.push(o.key); return { success: true }; } } };
+  const CAROL = "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c";
+  const watched = (who) => { const d = as(who); d.looked = 0; const f = d.sessionOf; d.sessionOf = async () => { d.looked++; return f(); }; return d; };
+  const p = (method, e = on, deps = as(ALICE), headers = {}) => handleRelayAccounts(req({ method, headers: { ...(method === "GET" ? {} : { origin: SITE }), "sec-fetch-site": "same-origin", ...headers } }), e, undefined, deps);
+  const json = async (x) => (x.status === 200 ? x.json() : x.status);
+  ok((await handleRelayAccounts(req({}, "/api/other"), on, undefined, as(ALICE))) === null, "production: another path isn't this route");
+  for (const [what, e] of Object.entries({
+    "nothing bound": {}, "no account listed (the off switch)": { ...on, RELAY_ACCOUNTS: "" }, "only commas listed": { ...on, RELAY_ACCOUNTS: " , ," }, "a star listed": { ...on, RELAY_ACCOUNTS: "*" },
+    "no key": { ...on, RELAY_HMAC: undefined }, "a short key": { ...on, RELAY_HMAC: Buffer.alloc(16).toString("base64") }, "a key that isn't base64": { ...on, RELAY_HMAC: "!" },
+    "no URL": { ...on, RELAY_URL: undefined }, "a ws: URL": { ...on, RELAY_URL: "ws://relay.example.com" }, "a URL with a path": { ...on, RELAY_URL: WSS + "/x" }, "no rate limit bound": { ...on, RELAY_LIMIT: undefined },
+    "DEV's setting alone": { RELAY_HMAC: on.RELAY_HMAC, RELAY_EMAIL_DOMAIN: "example.com" },
+  })) {
+    const d = watched(ALICE), g = await json(await p("GET", e, d)), t = await json(await p("POST", e, d));
+    ok(g.may === false && t.relay === null && !("token" in t) && d.looked === 0, `production, ${what}: no relay, and no session is looked at`, { g, t });
+  }
+  ok((await json(await p("GET"))).may === true && (await json(await p("GET", on, as(CAROL)))).may === false && (await json(await p("GET", on, as(null)))).may === false, "GET: true for a listed account, false for another and signed out");
+  ok(calls.length === 0 && !("token" in (await json(await p("GET")))), "  ...and it makes no token");
+  let t = await json(await p("POST"));
+  ok(t.relay === WSS + "/" && t.expires === NOW + TTL_S && relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && relayAccepts(t.token, KEY, NOW * 1000, "other.example.com") === null && relayAccepts(t.token, KEY, NOW * 1000) === null && calls.join() === "relay:" + ALICE, "POST, a listed account: a token that this relay accepts and no other, its address, and one count against the limit", t);
+  ok((await p("POST", on, as(CAROL))).status === 403 && (await p("POST", on, as(null))).status === 401, "POST: 403 for an account not listed, 401 signed out");
+  ok((await p("POST", { ...on, RELAY_LIMIT: { limit: async () => ({ success: false }) } })).status === 429, "POST past the rate limit: 429");
+  ok((await p("POST", { ...on, RELAY_ACCOUNTS: "proto" }, as("proto"))).status === 200 && (await json(await p("POST", { ...on, RELAY_ACCOUNTS: "proto" }, as("proto")))).relay === null, "the prototype's account can't be listed");
+  for (const [h, what] of [[{ origin: "https://evil.example" }, "another Origin"], [{ "sec-fetch-site": "cross-site" }, "a cross-site fetch"], [{ "sec-fetch-site": "same-site" }, "a same-site fetch"]])
+    for (const method of ["GET", "POST"]) ok((await p(method, on, as(ALICE), h)).status === 403, `${method}, ${what}: 403`);
+  ok((await handleRelayAccounts(req({ headers: {} }), on, undefined, as(ALICE))).status === 403, "POST with no Origin: 403");
+  ok((await p("DELETE")).status === 405, "another method: 405");
+  const lin = { ...on, LINUX_ORIGIN: "https://linux.example.com", LINUX_ASSET_HMAC: ASSET_KEY.toString("base64") }, from = { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" };
+  for (const method of ["GET", "POST"]) { r = await p(method, lin, as(ALICE), from); ok(r.status === 200 && r.headers.get("access-control-allow-origin") === lin.LINUX_ORIGIN && r.headers.get("vary") === "Origin", `the Linux origin, ${method}: answered, with CORS for exactly it`); }
+  ok(relayAccepts((await r.json()).pass, KEY, NOW * 1000) === null, "  ...with a pass that the relay refuses");
+  ok((await p("POST", { ...lin, LINUX_ASSET_HMAC: undefined }, as(ALICE), from)).status === 503, "the Linux origin without the asset key: 503");
+  ok((await p("GET", {}, as(ALICE), { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" })).status === 403, "an unconfigured Linux origin: 403");
+
+  ok((await handleRelayAccounts(req({}, "/api/relay/stay"), on, undefined, as(ALICE))) === null, "no other relay route");
+}
+
+// ---- DEV's route is DEV's; production has its own, and nothing bound yet
 const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 ok(/handleRelayToken/.test(src("./src/dev.ts")), "the DEV entry (src/dev.ts) answers the route");
-for (const p of ["./src/index.ts", "./src/prod.ts"]) ok(!/relay-token/.test(src(p)), `${p.slice(6)} never imports it (production has no route)`);
+ok(!/relay-token/.test(src("./src/index.ts")), "index.ts never imports it");
+ok(!/handleRelayToken/.test(src("./src/prod.ts")) && /handleRelayAccounts/.test(src("./src/prod.ts")), "prod.ts has the list's rule, never DEV's email rule");
 const config = src("./cloudflare.config.ts");
 // (production's bindings: the other arm of the config's `dev ? {...} : {...}`, the line that starts with ": {")
 const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);
 ok(prodAt > config.indexOf("RELAY_EMAIL_DOMAIN"), "the production arm is found after the DEV one");
 ok(/RELAY_HMAC: bindings\.secret\(\)/.test(config) && /RELAY_EMAIL_DOMAIN: bindings\.text\(/.test(config), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
-ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN)\b/.test(prodPart), "the production config binds neither");
+ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN|ACCOUNTS|URL|LIMIT)\b/.test(prodPart), "the production config binds none of the relay\'s settings: it is off");
 
 ok(config.slice(0, prodAt).includes(`LINUX_ORIGIN: bindings.text("${LINUX}")`) && config.slice(0, prodAt).includes("LINUX_ASSET_HMAC: bindings.secret()"), "DEV binds the exact Linux origin and the asset secret");
 ok(!/LINUX_/.test(prodPart), "production binds no Linux settings");
