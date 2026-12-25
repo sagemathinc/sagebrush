@@ -17,6 +17,7 @@
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
+import { isHostChat } from "../workspace/hostlink/sign-out";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
@@ -544,6 +545,8 @@ renderHeader();
     save();
     renderAll();
   }
+  // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it)
+  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && state.current === startedOn) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)
