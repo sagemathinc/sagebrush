@@ -867,9 +867,10 @@ class _Wide:
             return _Wide(math.nan)
         low, err = math.ldexp(small.m, max(small.e - big.e, -200)), 0.0
         m = big.m + low
+        if m == 0 and not (big.exact and small.exact):
+            # (what is left of cosh(x) - sinh(x) at x = 750 is past these digits)
+            return _Wide(math.nan)
         if big.err or small.err:
-            if m == 0:
-                return _Wide(math.nan)
             err = (abs(big.m) * big.err + abs(low) * small.err) / abs(m)
         return _Wide(m, big.e, False, big.off, err, big.exact and small.exact and big.e - small.e < 200 and low - (m - big.m) == 0)
 
@@ -907,6 +908,9 @@ class _Wide:
             return _Wide(1.0)
         whole = n == int(n)
         if self.m < 0 and not whole:
+            return _Wide(math.nan)
+        if self.lost and n < 1:
+            # (a root of a huge or tiny number can be of any size)
             return _Wide(math.nan)
         if self.m == 0 or not math.isfinite(self.m):
             return _Wide(self.m if whole and n % 2 else abs(self.m), 0, self.lost)
@@ -984,6 +988,16 @@ def _wide_gamma(t, err=0.0):
     return _Wide(math.exp(r / 2 ** 100), k, False, 0 if err < 0.01 else int(min(2 * err, 2.0 ** 1000)) + 1, err)
 
 
+def _wide_erfc(t, err=0.0):
+    """erfc(t) for a double t >= 26 with the relative error err, by its asymptotic series."""
+    p, q = t.as_integer_ratio()
+    total, term = 1.0, 1.0
+    for k in range(1, 9):
+        term *= -(2 * k - 1) / (2 * t * t)
+        total += term
+    return _wide_exp_fixed(-(p * p << 100) // (q * q), 2 * t * t * err + 4 * _EPS) * (total / (t * math.sqrt(math.pi)))
+
+
 # the slopes at 0 of the functions that are 0 there, with no term in t^2
 _SMALL = dict.fromkeys(("sin", "tan", "asin", "atan", "sinh", "tanh", "asinh", "atanh"), 1.0) | {"erf": 2 / math.sqrt(math.pi)}
 
@@ -1015,11 +1029,14 @@ class _WideMath:
                 return -r if name == "sinh" and v < 0 else r
             if name == "gamma" and 170 < v < math.inf and not t.off:
                 return _wide_gamma(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
+            if name == "erfc" and 26 <= v < math.inf and not t.off:
+                return _wide_erfc(v, t.err + (0.0 if t.exact else 0.5 * _EPS))
             if t.lost and name in ("log", "sqrt") or t.off and (name != "log" or abs(t.e) < 2 ** 20 * t.off):
                 return _Wide(math.nan)
             if name in _SMALL and t.m and t.e < -60 and len(args) == 1:
-                # (f(t) = c*t for a tiny t, which may be 0 as a double)
-                return t * _SMALL[name]
+                # (f(t) = c*t for a tiny t, which may be 0 as a double; the next term, in t^3, is an error)
+                r = t * _SMALL[name]
+                return _Wide(r.m, r.e, r.lost, r.off, r.err + _EPS)
             if t.m > 0 and math.isfinite(t.m) and abs(t.e) > 1000:
                 if name == "log" and len(args) == 1:
                     r = _wide_log(t)

@@ -5,3 +5,7 @@ The values in `test_quadrature_absorbed.sage` are mpmath's (30 digits, the inter
 - Line 3: 0.0011332 for 0.0077154.
 - Line 5: no answer within 60 s.
 - Line 7 was not compared. The integral is below the smallest double.
+- Lines 8, 14, 15: 1.0, 0.0, 0.0 for 0.3678794, 0.4859393, 0.1.
+- Lines 9, 10, 11: the same values as here.
+- Lines 12, 13: TypeError.
+- Lines 16, 17: NaN for 0.8333333 and 2.

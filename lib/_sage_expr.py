@@ -10627,7 +10627,10 @@ def _held_sample(f, names, fast, notes):
             wide = _wide_callable(f, names)
         w, rough = wide(t)
         if w != w or rough:
-            w = _exact_sample(f, names, t)
+            exact = _exact_sample(f, names, t)
+            w = exact if exact == exact else w
+        if w != w:
+            return w  # (no evaluation decides: v may be anything)
         return w if _m.isfinite(w) and abs(w - v) > 1e-9 * abs(w) else v
 
     def sample(t):
@@ -10667,9 +10670,9 @@ _GROWING = {"exp", "sinh", "cosh", "gamma", "factorial", "erfc", "Ei", "beta", "
 
 
 def _watch(f, names):
-    """A function of t: whether a part of f is infinite at t, or one is tiny and another huge, so that doubles can
-    give a wrong finite value: gamma(x)*exp(x)*x^(-x) is 0 at x = 150, where x^(-x) is. None for an f whose parts
-    stay among the doubles."""
+    """A function of t: whether a part of f is infinite at t or below the normal doubles, or one is tiny and another
+    huge, so that doubles can give a wrong finite value: gamma(x)*exp(x)*x^(-x) is 0 at x = 150, where x^(-x) is, and
+    so is exp(-x)^(1/x) at x = 750. None for an f whose parts stay among the doubles."""
     parts, seen, todo, grows = [], set(), [f], False
     while todo:
         t = todo.pop()
@@ -10688,7 +10691,8 @@ def _watch(f, names):
         elif op[0] != "mul":
             continue
         parts.append(_call("pysrc", t._s)[0])
-    if not grows:
+    # (or a constant past the doubles: gamma(200))
+    if not grows and not _re.search(r"\binf\b", _call("pysrc", f._s)[0]):
         return None
     values = eval("lambda _v_%s: (%s,)" % (names[0], ", ".join(parts)), dict(_FAST_GLOBALS))
 
@@ -10699,7 +10703,8 @@ def _watch(f, names):
             return True
         except (ArithmeticError, ValueError, TypeError, NotImplementedError):
             return False
-        return max(sizes) == _INF or min(sizes) < 1e-100 and max(sizes) > 1e100
+        low, high = min(sizes), max(sizes)
+        return high == _INF or low < 2.0 ** -1022 or low < 1e-100 and high > 1e100
     return watch
 
 
@@ -10744,8 +10749,8 @@ def _infinite_divisor(f, names, principal):
 def _wide_callable(f, names):
     from _sage_quadrature import _wide, _Wide, _WideMath
     m = _WideMath(_M)
-    env = dict(_FAST_GLOBALS, inf=_Wide(_INF, 0, True), _m=m, _gamma=m.of(_gamma, "gamma"),
-               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf") and len(v) == 1 else None)(*v),
+    env = dict(_FAST_GLOBALS, inf=_Wide(_m.nan), _m=m, _gamma=m.of(_gamma, "gamma"),
+               _sp=lambda name, *v: m.of(lambda *w: _sp(name, *w), name if name in ("gamma", "erf", "erfc") and len(v) == 1 else None)(*v),
                _sgn=m.of(_sgn), __builtins__={"abs": abs, "float": float, "complex": m.number})
     fast = eval("lambda _v_%s: %s" % (names[0], _call("pysrc", f._s)[0]), env)
 
