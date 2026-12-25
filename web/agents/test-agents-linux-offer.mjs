@@ -569,6 +569,17 @@ try {
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
   for (let i = 0; i < 60 && !site.asked.includes("https://linux-dev.sagebrush.space/linux/frame"); i++) await sleep(50);
   ok("LO-dev", site.asked.includes("https://linux-dev.sagebrush.space/linux/frame") && !site.asked.some((a) => a.includes("//linux.sagebrush.space")), "DEV: its own Linux origin, never production's", site.asked);
+  // ---- looked at again, or a sign-out over in another tab, while the page's modules still load: nothing is called that isn't there yet
+  {
+    const before = exceptions.length, early = `(() => { let n = 0; const go = () => {
+      if (document.querySelector("#editor .mb")) { window.__early = n; return; }
+      n++; document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("online")); window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-leaving", newValue: null }));
+      setTimeout(go); }; setTimeout(go); })()`;
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: early });
+    await open(PROD); await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    const told = exceptions.splice(before);
+    ok("LO-early", (await ev(`window.__early > 0`)) && !told.length && (await until(BUTTON, 5000)), "events while the page's modules still load: no error, and offered as ever", { n: await ev(`window.__early`), errors: told.length, first: told[0] });
+  }
   // ---- the classic page
   await open(PROD); await until(BUTTON, 5000);
   await open(PROD, { ui: "classic" });

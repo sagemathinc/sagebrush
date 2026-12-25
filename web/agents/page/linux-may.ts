@@ -119,8 +119,11 @@ export function followLinuxMay(anew = false, again = false): Promise<void> {
 /** A sign-out under way whose tab doesn't say how it ended: asked once it counts for none any more. */
 let timer: ReturnType<typeof setTimeout> | undefined;
 function later() { clearTimeout(timer); timer = setTimeout(() => void followLinuxMay(true), LEAVING_MS + 1000); }
+/** The page is there and has asked. (An event may come while its modules still load: the chats aren't read yet, and it asks
+ *  as it is there.) */
+const begun = () => !!asking || asked > 0;
 /** …asked again by itself, twice a minute at most. */
-function again() { if (!document.hidden && Date.now() - asked > 30_000 && goneHere(current())) void followLinuxMay(true); }
+function again() { if (begun() && !document.hidden && Date.now() - asked > 30_000 && goneHere(current())) void followLinuxMay(true); }
 if (typeof window !== "undefined" && uiNext()) {
   document.addEventListener("visibilitychange", again);
   window.addEventListener("online", again);
@@ -133,5 +136,5 @@ if (typeof window !== "undefined" && uiNext()) {
     if (signingOut()) later(); else void followLinuxMay(true);
   });
   // (another tab's sign-out is over: it failed, or that tab has forgotten everything)
-  window.addEventListener("storage", (e) => { if (e.key === LEAVING_KEY && e.newValue === null && !linuxGiven() && (linuxHeld || goneHere(current()))) void followLinuxMay(true); });
+  window.addEventListener("storage", (e) => { if (begun() && e.key === LEAVING_KEY && e.newValue === null && !linuxGiven() && (linuxHeld || goneHere(current()))) void followLinuxMay(true); });
 }
