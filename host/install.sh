@@ -92,8 +92,15 @@ host() {
   until=$(printf '%s' "$m" | sed -n 's/.*"valid_until":"\([0-9TZ:.-]*\)".*/\1/p')
   [ -n "$until" ] || die "the manifest has no valid_until"
   [ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \< "$until" ] || die "the manifest expired ($until): an old release, or a frozen one; refusing it"
-  # (its channel, which the host then follows; a folder named after a channel serves that one only)
-  channel=$(printf '%s' "$m" | sed -n 's/.*"channel":"\([a-z]*\)".*/\1/p')
+  # (its channel, which the host then follows; a folder named after a channel serves that one only. As the host reads
+  #  it: the manifest's own field, named once, outside any other object, and its value as written, spaces in it too)
+  channel= before=${m%%\"channel\":*} rest=${m#*\"channel\":}
+  case $m in *\\*) die "the manifest has escaped characters" ;; esac
+  case ${before#?} in *[\{\[]*) ;; *)
+    case $rest in *'"channel":'*) ;; *)
+      channel=$(tr '\n\r\t' '   ' <manifest.json | sed -n 's/.*"channel" *: *"\([a-z]*\)" *[,}].*/\1/p') ;;
+    esac ;;
+  esac
   case $channel in dev|stable) ;; *) die "the manifest names no channel (dev or stable)" ;; esac
   case ${B##*/} in dev|stable) [ "${B##*/}" = "$channel" ] || die "the manifest is for the $channel channel, not this folder's (${B##*/}): refusing it" ;; esac
   # 3. this platform's own entry in files (entries hold no braces: the complete ones before it, then ours, inside files)
@@ -118,12 +125,15 @@ host() {
 
 main() {
   B=${1:-}; [ -n "$B" ] || die "usage: curl -fsSL \$B/install.sh | sh -s \$B [options]"
-  shift; B=${B%/}
+  shift
+  while [ "$B" != "${B%/}" ]; do B=${B%/}; done
   case $B in
     https://*) PROTO='=https' ;;
     http://127.0.0.1[:/]*|http://localhost[:/]*) PROTO='=http,https' ;;
     *) die "the release URL must be https: $B" ;;
   esac
+  # (one way to write a folder, so that its last name is the folder's: no empty or dot parts, no query, no letter encoded)
+  case ${B#*://}/ in *//*|*/./*|*/../*|*[?\#]*|*%[4-7]*|*%2[EeFf]*) die "write the release URL plainly, without //, /./, /../, ?, # or encoded letters: $B" ;; esac
   command -v curl >/dev/null 2>&1 || die "curl isn't installed here"
   here=$(pwd)
   # (the download goes when this ends, however it ends: some shells run the EXIT trap only on a plain exit)

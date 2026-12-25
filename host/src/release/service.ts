@@ -513,6 +513,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     if (newUnit) staged.push(stage(f, text));
     if (!linux) mkdirSync(join(dir, "logs"), { recursive: true, mode: 0o700 });
     for (const x of staged) x.commit();
+    // (config.json names this version from here on, so the running host's checks leave it; one just before may not have)
+    if (!existsSync(exeOf(dir, VERSION))) placeSelf(dir);
     // (under a host that restarts itself, bin/current is switched by it, once its turns ended: admin.ts. Otherwise here,
     //  the version before recorded, as an upgrade records it, so one that doesn't come up is rolled back)
     if (!canAsk) {

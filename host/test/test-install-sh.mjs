@@ -59,6 +59,29 @@ for (const [channel, at] of [["dev", "/stable"], ["stable", "/dev"]]) {
   r = await run([B + at]);
   ok(r.code !== 0 && r.out.includes(`the ${channel} channel, not this folder's`) && r.args === null, `a ${channel} release served in ${at}: refused, nothing run`, r);
 }
+// (one folder has one way to be written: none that hides its last name)
+for (const at of ["/stable//", "/stable///"]) {
+  publish({ channel: "dev" });
+  r = await run([B + at]);
+  ok(r.code !== 0 && r.out.includes("the dev channel, not this folder's") && r.args === null, `a dev release served in ${at}: refused, nothing run`, r);
+}
+for (const at of ["/stable/.", "/./stable", "/x/../stable", "//stable", "/st%61ble", "/stable%2F", "/stable?x", "/stable#x"]) {
+  publish({ channel: "dev" });
+  r = await run([B + at]);
+  ok(r.code !== 0 && /write the release URL plainly/.test(r.out) && r.args === null, `the folder written ${at}: refused, nothing run`, r);
+}
+// (the manifest's channel as the host reads it: signed, and still not one of the two)
+{
+  const raw = async (text) => { publish(); release["manifest.json"] = Buffer.from(text(release["manifest.json"].toString("utf8"))); release["manifest.sig"] = signManifest(release["manifest.json"], K.privateKey) + "\n"; return run([`${B}/stable`]); };
+  const line = '"channel": "dev"';
+  for (const [what, to] of [["a space in its channel", '"channel": "sta ble"'], ["a line end in its channel", '"channel": "sta\nble"'], ["another channel in a later object", `${line},\n "meta": {"channel": "stable"}`], ["another channel in an object before", `"meta": {"channel": "stable"},\n ${line}`],
+    ["a channel only in another object", '"meta": {"channel": "stable"}'], ["its channel twice", `${line},\n "channel": "stable"`], ["its channel written with escapes, too", `"channel": "stable",\n "\\u0063hannel": "dev"`]]) {
+    r = await raw((m) => { if (!m.includes(line)) throw new Error("the manifest isn't as this test has it"); return m.replace(line, () => to); });
+    ok(r.code !== 0 && r.args === null && /(names no channel|escaped characters)/.test(r.out), `a signed manifest with ${what}: refused, nothing run`, r);
+  }
+  r = await raw((m) => m.replace(line, '"channel"  :\n\t"stable"'));
+  ok(r.code === 0 && r.args === `install --update-url ${B}/stable --channel stable`, "(space around it is fine)", r);
+}
 for (const channel of [undefined, "beta"]) {
   publish({ channel: channel ?? null });
   r = await run([B]);

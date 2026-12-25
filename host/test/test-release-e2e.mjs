@@ -428,6 +428,20 @@ esac`);
     r = await inst(v1, ["install", "--update-url", `${W}/stable`]);
     s = await look();
     ok(conf() === ",/stable" && /stable channel, not this host's dev/.test(s.status), "…and refuses stable's releases, whatever folder it looks in", s);
+    {
+      // (as an install of 0.1.2 for stable leaves it while it waits to restart the host, dev's 0.1.2 downloaded before: a check then)
+      const f = join(D, "config.json"), text = readFileSync(f, "utf8"), c = JSON.parse(text);
+      Object.assign(c.data, { channel: "stable", update_url: `${W}/nowhere` });
+      c.data.service.version = "0.1.2";
+      writeFileSync(f, JSON.stringify(c));
+      s = await look();
+      ok(!s.ready && kept() === "dev" && existsSync(exeOf(D, "0.1.2")), "a check while an install for the other channel is under way: the version it's installing stays", s);
+      writeFileSync(f, text.slice(0, 20));
+      r = await inst(H, ["upgrade", "--check"]);
+      s = await st();
+      ok(r.code !== 0 && /config\.json can't be read/.test(r.out) && !s.ready && existsSync(exeOf(D, "0.1.2")), "config.json cut short: the check says so and fails, nothing is offered, nothing removed", { r, s });
+      writeFileSync(f, text);
+    }
     r = await inst(v1, ["install", "--update-url", `${W}/stable`, "--channel", "stable"]);
     ok(r.code === 0 && /Already running/.test(r.out) && /follows the stable channel from now on \(it was dev\)/.test(r.out) && conf() === "stable,/stable" && (await st()).pid === pidU, "installed again for stable: it follows stable, with no restart", r.out);
     asked.length = 0;

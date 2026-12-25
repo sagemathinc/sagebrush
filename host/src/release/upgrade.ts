@@ -411,6 +411,8 @@ export type UpdaterOpts = {
   platform?: string; maxBytes?: number;
   /** The versions rolled back here (readFailed): never offered again; a newer one is. */
   failed?: () => string | ReadonlyArray<string> | undefined;
+  /** The version the last install put here (config.json): never removed, as that install may still be waiting to start it. */
+  installed?: () => string | undefined;
   timeoutMs?: number; idleMs?: number;
   log?: (s: string) => void; onStatus?: (s: UpdateStatus) => void;
 };
@@ -460,7 +462,7 @@ export class Updater {
     for (const v of installedVersions(this.o.dir)) {
       if (!(compareVersions(v, this.o.version) > 0) || v === current) continue;
       if (!this.isFailed(v) && this.releasable(v)) { this.ready ??= v; continue; }
-      if (!known || this.isFailed(v) || this.held.has(v) || v === previous) continue;
+      if (!known || this.isFailed(v) || this.held.has(v) || v === previous || v === this.o.installed?.()) continue;
       try { rmSync(join(layout(this.o.dir).versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] ${v} no longer checks out (its signing key, channel or validity): removed`); } catch {}
     }
     if (this.ready) this.status = `ready ${this.ready}`;
@@ -477,13 +479,20 @@ export class Updater {
   }
   stop() { for (const t of this.timers) { clearTimeout(t); clearInterval(t); } this.timers = []; }
   /** Check now (one check at a time: a second call while one runs gets that one). */
-  check(): Promise<UpdateStatus> { return (this.busy ??= this.run().finally(() => { this.busy = null; })); }
+  check(): Promise<UpdateStatus> { return (this.busy ??= this.settled().finally(() => { this.busy = null; })); }
+  /** A check, and another when the channel changed under it: what it found was for the channel before. */
+  private async settled(): Promise<UpdateStatus> {
+    let s = await this.run();
+    for (let i = 0; i < 4 && this.channel() !== this.followed; i++) s = await this.run();
+    return s;
+  }
   private async run(): Promise<UpdateStatus> {
-    const base = this.o.url()?.replace(/\/+$/, "");
-    if (!base) { if (this.status !== NO_URL) this.set(NO_URL); return this.snapshot(); }
-    const channel = this.channel();
+    // (the channel before the address: a config that can't be read has neither, and an install can change the one and
+    //  drop the other)
+    const channel = this.channel(), base = this.o.url()?.replace(/\/+$/, "");
     // (one downloaded before an install changed the channel is dropped)
     if (channel !== this.followed) { this.followed = channel; this.recheck(); }
+    if (channel && !base) { if (this.status !== NO_URL) this.set(NO_URL); return this.snapshot(); }
     if (!channel) { this.set("error config.json can't be read, so which releases this host follows isn't known"); return this.snapshot(); }
     this.set("checking");
     try {
@@ -527,6 +536,8 @@ export class Updater {
         writeFileSync(tmp, data, { mode: 0o600 });
         renameSync(tmp, f);
       }
+      // (another channel now, or none known: not offered, and nothing pruned for it; settled looks again)
+      if (this.channel() !== channel) return this.snapshot();
       this.ready = m.version;
       this.set(`ready ${m.version}`);
       this.prune();
@@ -535,11 +546,11 @@ export class Updater {
     }
     return this.snapshot();
   }
-  /** Versions no longer needed: all but this one, current, previous, the one ready, a pending upgrade's and the one an
-   *  upgrade under way is going to. */
+  /** Versions no longer needed: all but this one, current, previous, the one ready, a pending upgrade's, the last
+   *  install's and the one an upgrade under way is going to. */
   prune() {
     const L = layout(this.o.dir), p = readPending(this.o.dir);
-    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, ...this.held].filter(Boolean) as string[]);
+    const keep = new Set([this.o.version, linkVersion(L.current), linkVersion(L.previous), this.ready, p?.from, p?.to, this.o.installed?.(), ...this.held].filter(Boolean) as string[]);
     let names: string[] = [];
     try { names = readdirSync(L.versions); } catch {}
     for (const v of names) if (VERSION_RE.test(v) && !keep.has(v)) { try { rmSync(join(L.versions, v), { recursive: true, force: true }); this.o.log?.(`[upgrade] removed version ${v}`); } catch {} }

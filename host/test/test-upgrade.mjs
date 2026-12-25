@@ -163,10 +163,11 @@ ok(await drain.wait() === "cancelled", "a drain can be cancelled");
 
 // ---- downloads and the updater, from a local release folder
 const release = {};
-let served = 0, slow = false;
+let served = 0, slow = false, gate = null;
 const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const name = new URL(req.url).pathname.slice(1);
   served++;
+  if (gate && name.startsWith("sagebrush-host")) { gate.asked(); await gate.go; }
   if (slow && name.startsWith("sagebrush-host")) return new Response(new ReadableStream({ async start(c) { c.enqueue(new Uint8Array(4)); await Bun.sleep(400); c.close(); } }));
   return name in release ? new Response(release[name]) : new Response("no", { status: 404 });
 } });
@@ -235,6 +236,50 @@ ok(ur.ready === undefined && !existsSync(join(CV, "versions", "0.1.3")), "a vers
   ok(!u.releasable("0.1.3"), "the host switched to stable: the dev release can't be installed any more");
   st = await u.check();
   ok(/dev channel, not this host's stable/.test(st.status) && !st.ready && !there(), "…and is gone at the next check, which refuses the dev folder's manifest", st);
+}
+{
+  // (as a host has it: the address and the channel both from config.json)
+  let conf = { url: base, channel: "dev" };
+  const mk = (d, o = {}) => new Updater({ dir: d, version: "0.1.2", url: () => conf?.url, keys: { active: K.raw, recovery: R.raw }, channel: () => conf?.channel ?? null, ...o });
+  const d = join(tempHome("sbconf-"), "h"), there = (v = "0.1.3") => existsSync(exeOf(d, v)), u = mk(d);
+  await u.check();
+  conf = null;
+  st = await u.check();
+  ok(/^error .*can't be read/.test(st.status) && !st.ready && there(), "a config that can't be read, the address in it too: said, nothing offered, the download kept", st);
+  conf = { url: base, channel: "dev" };
+  ok((await u.check()).ready === "0.1.3", "…offered again once it can be");
+  conf = { channel: "stable" };
+  st = await u.check();
+  ok(st.status === "no update URL" && !st.ready && !there(), "another channel and no address any more: the other channel's download is dropped", st);
+
+  // (the config changed while a download is under way)
+  const during = async (u, then) => { let asked; const on = new Promise((r) => { asked = r; }); let go; gate = { asked, go: new Promise((r) => { go = r; }) }; const p = u.check(); await on; then(); const q = u.check(); gate = null; go(); return [await p, await q]; };
+  conf = { url: base, channel: "dev" };
+  let [a, b] = await during(u, () => { conf = { url: base, channel: "stable" }; });
+  ok([a, b].every((x) => !x.ready && /dev channel, not this host's stable/.test(x.status)) && !there(), "the channel changed during a download: it isn't offered, and the check goes on for the new channel", { a, b });
+  // (0.1.3 ready, and then 0.1.4 on its way as the config breaks)
+  conf = { url: base, channel: "dev" };
+  await u.check();
+  const exe4 = Buffer.from("#!/bin/sh\necho 0.1.4\n"), n = `sagebrush-host-${platformKey()}`, m4 = manifest("0.1.4", { [platformKey()]: entry(n, exe4) });
+  Object.assign(release, { "manifest.json": m4, "manifest.sig": signed(m4), [n]: exe4 });
+  [a, b] = await during(u, () => { conf = null; });
+  ok([a, b].every((x) => !x.ready && /^error .*can't be read/.test(x.status)) && there() && there("0.1.4"), "the config unreadable during a download: nothing is offered, and nothing downloaded before is removed", { a, b });
+  conf = { url: base, channel: "dev" };
+  ok((await u.check()).ready === "0.1.4" && !there("0.1.3"), "…and once it can be read, the newest is offered");
+  Object.assign(release, { "manifest.json": m3, "manifest.sig": signed(m3), [n]: exe3 });
+
+  // (the version an install has just put there, and is waiting to start: with the other channel's manifest, or none)
+  for (const kept of [true, false]) {
+    const d = join(tempHome("sbinst-"), "h"), u = mk(d, { installed: () => "0.1.3" });
+    await u.check();
+    if (!kept) for (const x of ["manifest.json", "manifest.sig"]) rmSync(join(d, "versions", "0.1.3", x));
+    conf = { url: base, channel: "stable" };
+    st = await u.check();
+    ok(!st.ready && existsSync(exeOf(d, "0.1.3")), `the version being installed, ${kept ? "downloaded from the channel before" : "with no manifest of its own"}: not offered, and not removed`, st);
+    u.prune();
+    ok(existsSync(exeOf(d, "0.1.3")), "…nor pruned");
+    conf = { url: base, channel: "dev" };
+  }
 }
 const NV = join(tempHome("sbnos-"), "h");
 mkdirSync(join(NV, "versions", "0.1.3"), { recursive: true }); writeFileSync(exeOf(NV, "0.1.3"), exe3, { mode: 0o755 });
