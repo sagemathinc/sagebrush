@@ -5,14 +5,17 @@
 // board frame, a picture, a PDF or anything binary as it is (page/place-views.ts), Markdown drawn and code in colour,
 // each with ✎ Edit where the place is writable.
 // Its text and the person's edits are the LocationDoc's (web/workspace/location-doc.ts): written on the version they
-// started from; a change made elsewhere meanwhile shown, never written over (the pane's bar: Reload theirs, Keep mine,
+// started from; a change made elsewhere meanwhile shown around the caret, which stays at the same words, and merged with
+// what isn't saved yet; the same lines changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
-import type { Artifact } from "../../workspace/agent-chat/events";
+import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
+import { mergeText, resolveText } from "../../workspace/review/merge3";
+import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { BlockEditor } from "../../board/blocks";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
@@ -21,15 +24,18 @@ import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
-import { type Host, saveDownload, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
+import { closeTab, type Host, hostKey, kernelChanged, ranOrStopped, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
-import { save, state } from "./session";
+import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
-import { hosts, setHeadKey, workspace } from "./state";
+import { hosts, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
-import { mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead } from "./place-views";
+import { over } from "./left";
+import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
+import { saveBlob } from "../../workspace/place-download";
+import { UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
 import { CLOUD_KIND } from "../../cloud-volume/location";
 import type { Workspace } from "../../workspace/api";
@@ -51,25 +57,43 @@ const SHOWN = /^(png|jpe?g|gif|webp|svg|pdf)$/;
 /** An artifact's id for a location's file: one tab per file, whichever chat opened it. */
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
 
-/** The tab of a file at `path` of the place `place` (a location's id). */
-export function placeArtifact(place: string, path: string): Artifact {
-  const kind = place === "browser" ? kindOf(path) : "file";
-  const title = path.split("/").pop()!;
-  if (kind !== "file") return kind === "notebook" ? { id: path, kind: "notebook", title, path: path, body: "notebook", turn_id: "" } : { id: path, kind: "board", title, path: path, body: "board", turn_id: "" };
-  const ext = extOf(path);
-  // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
-  const id = locationArtifactId(place, path);
-  return TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: path, location: place, body: "", turn_id: "" } : ext === "ipynb" ? { id, kind: "notebook", title, path: path, location: place, body: "", turn_id: "" } : /\.board\.json$/i.test(path) ? { id, kind: "board", title, path: path, location: place, body: "", turn_id: "" } : { id, kind: "code", title, path: path, location: place, body: "", turn_id: "", lang: ext };
+/** This browser's files that open in an editor of their own (LaTeX, the 3D view), as the sidebar opens them: by path. */
+export const ownEditor = (path: string) => (!!__SB_LATEX__ && /\.tex$/i.test(path)) || /\.space\.json$/i.test(path);
+
+/** This browser's files whose tab is known by their path, however they were opened (the sidebar, an address, an agent, in
+ *  whichever browser tab): notebooks, boards, and what the page's own editors show. Any other is a location's. */
+const byPath = (path: string) => kindOf(path) !== "file" || ownEditor(path) || TEXT_KINDS.has(extOf(path)) || !!langOf(path);
+const pathArtifact = (path: string): Artifact => {
+  const title = path.split("/").pop()!, kind = kindOf(path), ext = extOf(path);
+  // (no copy of the file in the chat's record: the pane reads it from the workspace by its path)
+  if (kind === "notebook" || kind === "board") return { id: path, kind, title, path, body: kind, turn_id: "" };
+  return TEXT_KINDS.has(ext) ? { id: path, kind: "markdown", title, path, body: "", turn_id: "" } : { id: path, kind: "code", title, path, body: "", turn_id: "", lang: ext };
+};
+/** Whether `a` is a tab of this browser's file as a location's, of a kind known by its path (made before that was so). */
+export const oldForm = (a: Artifact) => !!a.location && !!a.path && a.id === locationArtifactId(a.location, a.path) && byPath(a.path) && locations().some((l) => l.kind === "browser" && l.id === a.location);
+/** The id of the one tab `t` is to have of this browser's file at `path`: its path, any tab of the other form closed
+ *  first; that one while it can't be closed, or has the person's unsaved text. */
+export function oneTab(t: Thread, path: string): string | Promise<string> {
+  const isOpen = (a: Artifact) => t.artifacts.includes(a) && !(t.closed ?? []).includes(a.id);
+  const old = t.artifacts.filter((a) => a.path === path && oldForm(a) && isOpen(a));
+  if (!old.length) return path;
+  return (async () => {
+    for (const a of old) {
+      if (!hosts.has(hostKey(t.id, a.id)) && readKept(keptKey(a.location!, path)) !== null) return a.id;
+      if (t === paneOf()) await closeTab(t.id, a.id);
+      else t.closed = [...(t.closed ?? []), a.id];
+      if (isOpen(a)) return a.id;
+    }
+    return path;
+  })();
 }
 
-/** The tab of a file moved to `path` of `place` (or renamed there): as the Files tree opens it there (This browser's
- *  Markdown, code and .tex in its own editors: side.ts openFromSide). */
-export function movedArtifact(place: string, path: string): Artifact {
-  const ext = extOf(path), a = placeArtifact(place, path);
-  if (place !== "browser" || !uiNext() || !a.location) return a;
-  const { location: _l, ...own } = a;
-  if (TEXT_KINDS.has(ext)) return { ...own, id: path };
-  return (ext === "tex" ? __SB_LATEX__ : langOf(path)) ? { ...own, id: path, kind: "code", lang: ext } : a;
+/** The tab of a file at `path` of the place `place` (a location's id), however it's opened, or moved there. */
+export function placeArtifact(place: string, path: string): Artifact {
+  if (place === "browser" && byPath(path)) return pathArtifact(path);
+  const title = path.split("/").pop()!, ext = extOf(path), tab = { id: locationArtifactId(place, path), title, path, location: place, body: "", turn_id: "" };
+  // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
+  return TEXT_KINDS.has(ext) ? { ...tab, kind: "markdown" } : ext === "ipynb" ? { ...tab, kind: "notebook" } : /\.board\.json$/i.test(path) ? { ...tab, kind: "board" } : { ...tab, kind: "code", lang: ext };
 }
 
 /** A place that isn't connected in this page now, as a FileLocation: everything asked of it says so. */
@@ -95,35 +119,46 @@ function following(l: FileLocation): FileLocation {
 
 /** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
  *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
- *  tab is there when that chat is shown again). This browser's notebook or board opens as the Files section opens it
- *  (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double click.
- *  `into`: the chat the person opened it from, where another may be shown by now. */
+ *  tab is there, and shown, when that chat is shown again). This browser's notebook or board opens as the Files section
+ *  opens it (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double
+ *  click. `into`: the chat the person opened it from, where another may be shown by now. */
 export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}, into?: OpenInto) {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
   const art = placeArtifact(loc.id, e.path);
+  // (one tab of it, whichever way it was opened: `art`'s, or one of the other form that can't be closed now)
+  const its = async (t: Thread) => { const id = art.location ? art.id : await oneTab(t, e.path); return t.artifacts.find((a) => a.id === id) ?? art; };
   // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
-  if (threadId === undefined) return void placeFor(into).then((t) => t && addTab(t, art, how));
-  const thread = state.threads.find((t) => t.id === threadId);
+  if (threadId === undefined) return void placeFor(into).then(async (t) => { if (t) await addTab(t, await its(t), how); });
+  const thread = session.chat(threadId);
   if (!thread) return;
-  const shown = thread === paneOf();
-  if (!shown) {
-    if (!thread.artifacts.some((a) => a.id === art.id)) { thread.artifacts.push(art); thread === FILES ? saveHome() : save(); }
-    return;
-  }
-  // (an agent's open isn't the person's)
-  void addTab(thread, art, { ...how, agent: true });
+  void its(thread).then((a) => {
+    // (an agent's open isn't the person's)
+    if (thread === paneOf()) return addTab(thread, a, { ...how, agent: true });
+    // (its tab open again if it was closed, and the last one: the one shown once the chat is)
+    const closed = !!thread.closed?.includes(a.id);
+    if (!closed && thread.artifacts.at(-1) === a) return;
+    if (closed) thread.closed = thread.closed!.filter((x) => x !== a.id);
+    thread.artifacts = [...thread.artifacts.filter((x) => x !== a), a];
+    save();
+  });
 }
 
 const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", away: "Can't reach it", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };
 
 // (the person's unsaved text, kept in this tab across a reload of the page (sessionStorage), with the version it was
 //  based on: put back when the file opens again, written if the file is still that version, else asked)
-const KEPT = "sb-location-unsaved:";
+const KEPT = UNSAVED_PREFIX;
 type Kept = { text: string; base: string | null; sent?: Sent | null; as?: "text" | "notebook" };
 /** What a tab carries over when its place is connected again (another FileLocation under the same id) or goes: its
  *  unsaved text (not only in sessionStorage, which may be full), and where the person was. */
 type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean };
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
+// (what this document kept, as written, by key, and what was there as it began: once it's over, a later page of this tab
+//  may have kept its own text of the same file there, which isn't this one's to replace, remove or take)
+const keptHere = new Map<string, string>();
+try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (k.startsWith(KEPT)) keptHere.set(k, sessionStorage.getItem(k)!); } } catch {}
+/** Whether what is kept at `k` now is this document's: always, until it's over. */
+const keptIsOurs = (k: string) => { if (!over) return true; try { return sessionStorage.getItem(k) === (keptHere.get(k) ?? null); } catch { return false; } };
 // (…and what a renamed or moved file's view handed to the one opened for it now, whatever room sessionStorage has; till
 //  that one is shown (its chat isn't, say), leaving the page asks first)
 const handed = new Map<string, Kept>();
@@ -133,7 +168,7 @@ function handTo(k: string, v: Kept) {
   writeKept(k, v);
   const f = () => handed.has(k);
   leftBehind.set(k, f);
-  unsavedDocs.add(f);
+  unsavedDocs.set(f, k);
   guardLeave(); // (its old view's warning may be off already)
 }
 /** What waits at `k`, taken from there. */
@@ -157,7 +192,7 @@ const viewOf = (a: Artifact): "text" | "notebook" | null => {
  *  beside the file, said. `out`: the text as the file would have it. */
 async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", out = v.text): Promise<void> {
   v = { ...v, as: view };
-  if (viewOf(movedArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
+  if (viewOf(placeArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
   // (with this page, which asks before it's left, till the copy is made)
   const k = keptKey(place, path);
   handTo(k, v);
@@ -189,8 +224,16 @@ export function movedKept(from: { place: string; path: string }, to: { place: st
 /** Unsaved text waits for this tab's view. */
 export const textWaits = (a: Artifact) => !!a.location && !!a.path && handed.has(keptKey(a.location, a.path));
 function readKept(k: string): Kept | null {
+  if (!keptIsOurs(k)) return null;
   try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
+/** Whether this tab has unsaved text of a file elsewhere: kept, or only in the file's tab (sessionStorage may be full). */
+export const hasUnsaved = (locId: string, path: string) => { const k = keptKey(locId, path); return readKept(k) !== null || [...unsavedDocs].some(([f, of]) => of === k && f()); };
 function writeKept(k: string, v: Kept | null) {
+  if (!keptIsOurs(k)) return;
+  writeKeptNow(k, v);
+  try { const now = sessionStorage.getItem(k); if (now === null) keptHere.delete(k); else keptHere.set(k, now); } catch {}
+}
+function writeKeptNow(k: string, v: Kept | null) {
   if (!v) { try { sessionStorage.removeItem(k); } catch {} return; }
   // (no room for the write on its way beside the text: the text alone)
   for (const x of [v, { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}) }]) try { sessionStorage.setItem(k, JSON.stringify(x)); return; } catch {}
@@ -199,18 +242,20 @@ function writeKept(k: string, v: Kept | null) {
 //  listener is there only while such text is: a page with a beforeunload listener at all is treated differently by the
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
 //  nothing unwritten has none, exactly as before)
-const unsavedDocs = new Set<() => boolean>();
+const unsavedDocs = new Map<() => boolean, string>(); // (each with its file's key)
 const onLeave = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
 // (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
 const leftBehind = new Map<string, () => boolean>();
 function guardLeave() {
-  const any = [...unsavedDocs].some((f) => f());
+  const any = [...unsavedDocs.keys()].some((f) => f());
   if (any && !guarding) addEventListener("beforeunload", onLeave);
   else if (!any && guarding) removeEventListener("beforeunload", onLeave);
   guarding = any;
 }
 
+/** Whether text of the person's in a location's file isn't written there, in a tab here or left waiting with its chat. */
+export const locationsUnsaved = () => [...unsavedDocs.keys()].some((f) => f());
 /** The bar's clicks, per tab: one not settled yet, and from when the question shown takes answers. */
 type Clicks = { clicked: boolean; from: number };
 const clicks = (): Clicks => ({ clicked: false, from: 0 });
@@ -239,6 +284,7 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
   const path = a.path!;
+  h.el.toggleAttribute("data-at-host", !!a.location?.startsWith("machine:"));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
   if (!uiNext()) {
     h.el.innerHTML = `<div class="file-path">${esc(path)}</div><div class="file-body"><p class="muted" style="padding:12px">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`;
@@ -269,20 +315,23 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const say = `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
     const off = onLocations(() => { if (locations().some((l) => l.id === a.location) && hosts.get(h.key) === h) { letGo(); again(carry); } });
     const letGo = () => { off(); unsavedDocs.delete(waiting); guardLeave(); };
-    unsavedDocs.add(waiting);
+    unsavedDocs.set(waiting, key);
     guardLeave();
     setBar(before ? { kind: "refused", text: say, actions: [] } : null);
     h.copy = () => before?.text ?? "";
     h.flush = undefined;
+    h.unsaved = waiting;
+    h.leave = async () => !waiting();
     // (leaving the chat isn't closing the tab: it's there when the chat is shown again, its text kept in this browser tab
     //  till then; the chat is never held up for a place that may be away for days)
     const waits = () => {
-      if (leavingThread !== threadId) return false;
+      // (by its key: a tab may have been moved to Home, pane.ts moveHost)
+      if (leavingThread === null || !h.key.startsWith(`${leavingThread}\u0000`)) return false;
       writeKept(key, before);
       if (readKept(key)?.text !== before!.text) return false; // (sessionStorage is full: it isn't let go)
       const f = () => readKept(key) !== null;
       leftBehind.set(key, f);
-      unsavedDocs.add(f);
+      unsavedDocs.set(f, key);
       return true;
     };
     h.release = async () => { if (before && !waits()) return { ok: false, why: say }; letGo(); return { ok: true }; };
@@ -292,8 +341,9 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   }
   const ext = extOf(path), other = loc.kind !== "browser";
   const address = placeAddress(loc, path) ?? `${loc.label}: ${path}`;
-  const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: () => Promise<void>; download: Host["download"] }) => {
+  const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: () => Promise<void>; download: Host["download"]; leave?: Host["leave"]; unsaved?: Host["unsaved"] }) => {
     h.copy = f.text; h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
+    h.leave = f.leave; h.unsaved = f.unsaved;
   };
   // (a notebook: the notebook component with its toolbar, run in this browser, its file the doc's)
   if (ext === "ipynb" && other) {
@@ -302,13 +352,13 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered() } : null);
     const nb = mountPlaceNotebook({
       box, loc, path, address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
-      state: () => { if (letGo) return; docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
+      state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
       edited: (changed) => { if (letGo) return; guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
-      running: (on) => { h.running = on; setHeadKey(""); if (paneOf().id === threadId) renderArtifacts(); },
+      running: (on) => ranOrStopped(h, on), kernelChanged,
     });
     writeKept(key, null);
     const unsaved = () => nb.unsaved();
-    unsavedDocs.add(unsaved);
+    unsavedDocs.set(unsaved, key);
     guardLeave(); // (text put back: leaving while its file is still being read asks too)
     // (the place registered again under its id: its file read and written through that one, the old one never again, its
     //  kernel and cells as they are; gone: said, what's typed kept here till it's back)
@@ -322,12 +372,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const gone = () => { letGo = true; off(); unsavedDocs.delete(unsaved); guardLeave(); };
     // (a notebook's host: the pane asks it whether a cell runs before it closes, and interrupts it if the person says)
     h.nb = {
-      el: box, ready: nb.ready, isRunning: nb.isRunning, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
+      el: box, ready: nb.ready, isRunning: nb.isRunning, kernel: nb.kernel, stopKernel: nb.stopKernel, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
       hidden: (on: boolean) => { h.el.hidden = on; if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true; },
       edit: async () => ({ ok: false, code: "busy", why: "a notebook of another place isn't edited by cell here" }),
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },
     } as unknown as NotebookHost;
-    use({ text: nb.text, flush: nb.flush, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
+    use({ text: nb.text, flush: nb.flush, leave: nb.leave, unsaved, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
     h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook"); await nb.dispose(); await kept; };
     return;
   }
@@ -364,6 +414,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   let gone = false; // (this doc let go: it draws and keeps nothing more)
   let notKept = false; // (a close could neither save nor copy it: its text as it is now downloadable)
   const g = clicks();
+  let large = false; // (it's too large to be shown)
   let shownAsIs: { dispose: () => Promise<void> } | null = null;
   // (code: in colour by its language, as the code page's (web/code/tokens.ts), up to this many characters; plain above)
   const COLOR_MAX = 256 * 1024;
@@ -382,14 +433,13 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const ro = new ResizeObserver(fit);
   ro.observe(ta);
   // (Markdown: the block editor, as the prototype's; its leading and trailing blank lines kept)
-  let ed: BlockEditor | null = null, edInitial = "", edFrom = "";
+  let ed: BlockEditor | null = null, edInitial = "", edFrom = "", edHead = "", edTail = "";
+  // (a line's end typed at the end is the text's last one, until something follows it)
+  const whole = (v: string) => edHead + v + (tailOf(v) ? "" : edTail);
   const mdValue = () => {
-    const t = edFrom; // (the text this editor began with: what an undo back to its start is)
     if (!ed) return doc.text();
     const v = ed.value;
-    if (v === edInitial) return t;
-    const lead = /^(?:[ \t]*\n)*/.exec(t)![0], trail = /\s*$/.exec(t)![0];
-    return lead + v + (/\s$/.test(v) ? "" : trail);
+    return v === edInitial ? edFrom : whole(v); // (edFrom: the text this editor began with, what an undo back to its start is)
   };
   const drawView = (t: string) => {
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t); typeset(view); }
@@ -410,17 +460,46 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     timer = window.setTimeout(() => void doc.save(), 700);
   };
   const doc = new LocationDoc(loc, path, {
-    // (the file's text, shown: only ever when nothing of the person's is unsaved, so it never replaces their typing)
+    // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
+    //  being written stay, so the next key goes where the last one did)
     text: (t) => {
-      if (mode === "edit" && !isMd) { if (ta.value !== t) { ta.value = t; paint(hl, t + "\n"); fit(); } }
-      else if (mode === "edit" && isMd) show();
+      if (mode === "edit" && !isMd) {
+        if (ta.value === t) return;
+        const sel = placesIn(ta.value, t).range(ta.selectionStart, ta.selectionEnd), way = ta.selectionDirection, y = ta.scrollTop, x = ta.scrollLeft;
+        ta.value = t;
+        ta.setSelectionRange(...sel, way);
+        paint(hl, t + "\n");
+        ta.scrollTop = y; ta.scrollLeft = x;
+        fit();
+      } else if (mode === "edit" && ed) {
+        if (mdValue() === t) return;
+        const was = whole(ed.value), p = placesIn(was, t), k = edHead.length;
+        ed.follow(t, { at: (x) => p.at(x + k), near: (x) => p.near(x + k), range: (s, e) => p.range(s + k, e + k) });
+        // (the blank lines around it, as they are there now; theirs unchanged: as they were before what's being typed)
+        if (headOf(t) !== headOf(was)) edHead = headOf(t);
+        if (tailOf(t) !== tailOf(was)) edTail = tailOf(t);
+        edFrom = t;
+        edInitial = ed.value;
+      } else if (mode === "edit") show();
       else drawView(t);
     },
+    // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
+    merge: (base, mine, theirs) => { const m = mergeText(base, mine, theirs); return m.conflicts ? null : resolveText(m, {}); },
+    composing: () => composing && box.contains(document.activeElement),
     state: () => { if (gone) return; paintState(); keep(); },
   });
+  // (what an input method is still composing, "ni" on its way to 你, is the browser's: a text put in the box then would keep
+  //  both. A change made elsewhere is shown, and merged, once it's done; after the input event that ends it)
+  let composing = false;
+  box.addEventListener("compositionstart", () => { composing = true; });
+  const composed = () => { if (composing) { composing = false; setTimeout(() => { if (!gone) doc.lookAgain(); }); } };
+  box.addEventListener("compositionend", composed);
+  // (the field gone from under it, with no end told: over at the next thing typed, or once the focus leaves)
+  box.addEventListener("input", (e) => { if (!(e as InputEvent).isComposing) composed(); });
+  box.addEventListener("focusout", composed);
   // (while it closes too: until the close has written or copied it, the text is only here)
   const isUnsaved = () => doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
-  unsavedDocs.add(isUnsaved);
+  unsavedDocs.set(isUnsaved, key);
   // (the place registered again under its id (a machine back, Cloud loaded again), or gone: the doc on the old one is let
   //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
   const moved = () => {
@@ -434,11 +513,16 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const off = onLocations(moved);
   const letGo = () => { gone = true; off(); ro.disconnect(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
   function show(focus = true) {
+    // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
+    if (large || shownAsIs) return;
+    if (mode === "edit" && !doc.holds()) mode = "view";
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
     toggle.title = mode === "edit" ? "Back to reading it" : `Edit it here (saved to ${loc.label} as you type)`;
     if (mode === "edit" && isMd) {
       edInitial = "";
       edFrom = doc.text();
+      edHead = headOf(edFrom);
+      edTail = tailOf(edFrom);
       ed = new BlockEditor(edFrom, { render: md, typeset: (e) => typeset(e), onChange: () => edited(mdValue()) });
       edInitial = ed.value;
       ed.el.classList.add("doc");
@@ -450,6 +534,9 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   // (Reload: read again from where it is; the person's unsaved text dropped only if they say so)
   head.reloadB.hidden = false;
   head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; void doc.reload().then(() => { if (mode === "edit") show(); }); };
+  // (Download: the text as it's shown here, what was typed with it, saved there or not)
+  const dl = loc.readInParts ? Object.assign(document.createElement("button"), { type: "button", className: "host-dl", textContent: "Download", hidden: true }) : null;
+  if (dl) { dl.onclick = () => saveBlob({ name, data: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   function paintState() {
     const st = doc.state();
@@ -462,8 +549,14 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       return;
     }
     if (shownAsIs) return;
-    toggle.hidden = !doc.writable() || st.kind === "loading";
-    if (!doc.writable() && mode === "edit") { mode = "view"; show(); }
+    if (dl) dl.hidden = !doc.holds();
+    // (too large to be shown, now and at every try: said, with Download)
+    if (st.kind === "gone" && st.large) { large = toggle.hidden = true; saved.textContent = ""; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
+    if (large && st.kind !== "loading") { large = false; show(false); }
+    // (a place that's away for now takes nobody out of what they're writing)
+    const writing = mode === "edit" && doc.waits();
+    toggle.hidden = (!doc.writable() && !writing) || st.kind === "loading";
+    if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
     saved.textContent = st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? "Read only" : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
     docBar(doc, name, setBar, g);
   }
@@ -473,7 +566,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const back = (focus: boolean) => {
     if (gone || shownAsIs) return;
     const was = mode;
-    if (doc.writable() && (!carry || carry.edit)) mode = "edit";
+    if ((doc.writable() || doc.waits()) && (!carry || carry.edit)) mode = "edit";
     // (already in the editor: it goes on from the same text)
     if (was !== mode || mode === "view") show(focus);
     if (carry?.sel && mode === "edit" && !isMd) ta.setSelectionRange(...carry.sel);
@@ -487,6 +580,23 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   paintState();
   h.copy = () => doc.text();
   h.flush = () => { clearTimeout(timer); return doc.save(); };
+  // (its text kept in this browser tab isn't enough to load the page afresh over: another tab of the pane may be the one
+  //  shown then, and nothing would say it's waiting)
+  h.unsaved = () => !shownAsIs && isUnsaved();
+  h.leave = async () => {
+    if (shownAsIs) return true; // (read only)
+    clearTimeout(timer);
+    await doc.ready();
+    // (and again for what is typed meanwhile. A conflict or a failure ends it, unsaved; and so does a save that changed
+    //  nothing: the place takes no writes now, and asking it again at once would hold up the page for ever)
+    for (;;) {
+      const text = doc.text(), base = doc.baseSha();
+      await doc.save();
+      const st = doc.state().kind;
+      if (gone || !doc.unsaved() || !loc.writable() || (st !== "clean" && st !== "saving") || (doc.text() === text && doc.baseSha() === base)) break;
+    }
+    return !isUnsaved();
+  };
   h.release = async () => {
     if (shownAsIs) { await shownAsIs.dispose(); doc.dispose(); letGo(); return { ok: true }; }
     // (no edits while it closes; the newest text written, or kept as a copy beside it; if neither, it stays, its text

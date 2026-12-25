@@ -1,0 +1,51 @@
+Rational Field Number Field in r with defining polynomial x^2 - 3
+Number Field in b with defining polynomial x^2 - 3 over its base field Number Field in a with defining polynomial x^2 - 2 ('b', 'a') False True
+2 4 x^2 - 3 x^2 - 3
+True
+Number Field in b with defining polynomial x^2 - 3 over its base field a True True False False
+2*b + 1 2 -b + a 20*a*b + 49 3 2
+ValueError
+ValueError
+IndexError
+NotImplementedError
+NotImplementedError
+NotImplementedError
+ValueError
+ValueError
+[2*a + 1, 1] x + 2*a + 1 t + 2*a + 1 -3/2*x^3 + 29/2*x + 1 (a - 3/2)*b + 2*a - 5/2
+4 4 4*a + 6 4*a + 6 b + 2*a + 1
+4 4*a + 2 b + 2*a + 1 4
+t^2 + (-4*a - 2)*t + 4*a + 6 x^4 - 4*x^3 - 16*x^2 + 40*x + 4 x^2 + (-4*a - 2)*x + 4*a + 6 s^4 - 4*s^3 - 16*s^2 + 40*s + 4
+t - a x^2 - 2 x^2 - 2*a*x + 2 s^4 - 4*s^2 + 4
+t^2 - 3 x^2 - 3 x^2 - 3 s^4 - 6*s^2 + 9
+t x x^2 s^4
+t - 3 x - 3 x^2 - 6*x + 9 s^4 - 12*s^3 + 54*s^2 - 108*s + 81
+2304 Fractional ideal (6) 36
+x^4 - 10*x^2 + 1 (Identity endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field, Identity endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field)
+Number Field in z with defining polynomial x^4 - 10*x^2 + 1 Isomorphism map:
+  From: Number Field in z with defining polynomial x^4 - 10*x^2 + 1
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field Isomorphism map:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in z with defining polynomial x^4 - 10*x^2 + 1 b - a -1/2*z^3 + 9/2*z -1/2*z^3 + 11/2*z b + 2*a + 1 z
+True True False
+Number Field in d0 with defining polynomial x^3 - 2 over its base field (d0, d1) 3 6 x^6 - 15*x^4 - 4*x^3 + 75*x^2 - 60*x - 121
+(1/3*d1 + 2/3)*d0 - 1/3*d1 + 1/3 26/27*d1 + 92/27 5084/729 -d1 + 1 2 x^6 - 2*x^5 - 112/27*x^3 + 164/9*x^2 - 1624/81*x + 5084/729
+d0 - d1 -23/4054*t^5 + 91/12162*t^4 + 575/6081*t^3 - 432/2027*t^2 - 233/4054*t + 19339/12162 (1/3*d1 + 2/3)*d0 - 1/3*d1 + 1/3 t
+Number Field in d0 with defining polynomial x^2 - 2 over its base field (d0, d1) 2 6 x^6 - 6*x^4 + 6*x^3 + 12*x^2 + 36*x + 1
+(1/3*d1 + 2/3)*d0 - 1/3*d1 + 1/3 -1/9*d1^2 - 10/9*d1 - 7/9 -2722/729 -2/3*d1 + 2/3 2 x^6 - 2*x^5 - x^4 + 118/27*x^3 - 47/9*x^2 + 520/81*x - 2722/729
+d0 - d1 5/151*t^5 + 1/453*t^4 - 100/453*t^3 + 11/151*t^2 + 454/453*t + 227/151 (1/3*d1 + 2/3)*d0 - 1/3*d1 + 1/3 t
+Number Field in d0 with defining polynomial x^2 + 1 over its base field (d0, d1) 2 4 x^4 - 2*x^3 + 5*x^2 - 4*x + 1
+(1/3*d1 + 2/3)*d0 - 1/3*d1 + 1/3 1/3 1/9 -2/3*d1 + 2/3 2 x^4 - 2*x^3 + 2*x^2 - 2/3*x + 1/9
+d0 - d1 1/3*t^3 - 2/3*t^2 + 2*t - 2/3 (1/3*d1 + 2/3)*d0 - 1/3*d1 + 1/3 t
+Number Field in d0 with defining polynomial 2*x^2 - 3 over its base field 3/2 2 -3/2 1/4 x^2 - 3/2
+Number Field in d0 with defining polynomial x^2 - 1/3 over its base field 1/3 -1 -1/3 16/9 x^2 - 1/3
+Number Field in d0 with defining polynomial x^2 - 3 over its base field 3 1/2 -3 25/4 x^2 - 3
+(v0, 1) x^2 - 2 v0 Fractional ideal (8)
+True True
+x^4 - 26*x^2 + 9 b - 2*a 1/12*z^3 - 29/12*z a
+True False
+x^4 - 4*x^2 + 64 b + 3*a 1/48*z^3 + 1/12*z a
+True False
+x^4 - 14*x^2 + 9 b - 2*a -1/12*z^3 + 11/12*z a
+True False
+Fractional ideal (4) 64

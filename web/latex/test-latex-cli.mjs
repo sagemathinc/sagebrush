@@ -6,6 +6,7 @@
 // an overflowing frame reported.
 //   node scripts/build-cli.mjs && node web/latex/test-latex-cli.mjs
 //   (CHROME=/path/to/chrome for the PNGs; LATEX_CLI_PNG=1 makes a missing browser a failure, not a skip)
+import { inflateSync } from "node:zlib";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync, symlinkSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -437,6 +438,28 @@ srv.listen(0, "127.0.0.1", () => fs.writeFileSync(path.join(prof, "DevToolsActiv
     writeFileSync(join(dir, "breaks.tex"), "\\documentclass{article}\n\\begin{document}\n\\newpage\nOne.\n\\newpage\nTwo.\\pagebreak[2] Still two.\\clearpage\\newpage Three.\\pagebreak Four.\n\\newpage\n\\end{document}\n");
     const bk = await runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "breaks.tex", "--pdf", "breaks.pdf", "--json");
     check("pdf: an article's \\newpage, \\clearpage and \\pagebreak are its pages, as TeX's (3, none blank)", bk.code === 0 && bk.json?.pdf?.pages === 3, { code: bk.code, pdf: bk.json?.pdf, err: bk.json?.pdf_error ?? bk.err.slice(-300) });
+    // (the PDF's paper is the document's: every one came out as US Letter. pdflatex's: a4paper 210 x 297 mm, geometry's
+    //  size, landscape; without an option Letter, as LaTeX's own default; a paper no browser prints on, Letter)
+    const papers = { a4: ["[a4paper]", "", 210, 297], land: ["[a4paper,landscape]", "", 297, 210], geo: ["", "\\usepackage[paperwidth=100mm,paperheight=150mm,margin=1cm]{geometry}\n", 100, 150], plain: ["", "", 215.9, 279.4], tiny: ["", "\\usepackage[paperwidth=5mm,paperheight=5mm]{geometry}\n", 215.9, 279.4],
+      // (just outside the browser's 1 and 100 inches; a length that isn't read; small ones, with all their text on one page)
+      under: ["", "\\usepackage[paperwidth=0.9999in,paperheight=2in]{geometry}\n", 215.9, 279.4], over: ["", "\\usepackage[paperwidth=100.0001in,paperheight=9in]{geometry}\n", 215.9, 279.4], unread: ["", "\\newlength{\\pw}\\usepackage[paperwidth=\\pw,paperheight=5in]{geometry}\n", 215.9, 279.4],
+      narrow: ["", "\\usepackage[paperwidth=1in,paperheight=2in,margin=0.1in]{geometry}\n", 25.4, 50.8], low: ["", "\\usepackage[paperwidth=2in,paperheight=1in,margin=0.1in]{geometry}\n", 50.8, 25.4], card: ["", "\\usepackage[paperwidth=3in,paperheight=1.5in,margin=0.1in]{geometry}\n", 76.2, 38.1] };
+    const got = Object.fromEntries(await Promise.all(Object.entries(papers).map(async ([n, [o, pre]]) => {
+      writeFileSync(join(dir, "paper-" + n + ".tex"), "\\documentclass" + o + "{article}\n" + pre + "\\begin{document}\nHello.\n\\end{document}\n");
+      const r = await runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "paper-" + n + ".tex", "--pdf", "paper-" + n + ".pdf", "--json");
+      const m = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(r.code === 0 ? readFileSync(join(dir, "paper-" + n + ".pdf")).toString("latin1") : "");
+      // (its pages, and how much text is drawn on them, in hex digits of glyphs)
+      const pdfRaw = r.code === 0 ? readFileSync(join(dir, "paper-" + n + ".pdf")) : Buffer.alloc(0); let glyphs = 0;
+      for (let k = pdfRaw.indexOf("stream\n"); k >= 0; k = pdfRaw.indexOf("stream\n", k + 7)) try { for (const g of inflateSync(pdfRaw.subarray(k + 7), { finishFlush: 2 }).toString("latin1").matchAll(/<([0-9A-Fa-f]+)>(?= ?Tj)|\[((?:<[0-9A-Fa-f]+>|[-\d.\s])+)\]\s*TJ/g)) glyphs += (g[1] ?? [...g[2].matchAll(/<([^>]+)>/g)].map((x) => x[1]).join("")).length; } catch { /* not a deflated stream */ }
+      return [n, m ? [...[m[1], m[2]].map((x) => Math.round((+x / 72) * 254) / 10), r.json?.pdf?.pages, glyphs] : r.json?.pdf_error ?? r.err.slice(-200)];
+    })));
+    check("pdf: the paper is the document's own (a4paper, landscape, geometry's), Letter by default", Object.entries(papers).every(([n, [, , w, h]]) => Math.abs(got[n][0] - w) < 0.6 && Math.abs(got[n][1] - h) < 0.6), got);
+    check("pdf: Hello. whole on one page, on small paper too", got.plain[3] >= 6 && Object.values(got).every((g) => g[2] === 1 && g[3] === got.plain[3]), got);
+    // (the PNGs of a small paper are the same with --pdf as without: the PDF's smaller padding left the second one blank)
+    writeFileSync(join(dir, "cards.tex"), "\\documentclass{article}\\usepackage[a6paper]{geometry}\\begin{document}Front\\newpage Back\\end{document}\n");
+    const [c1, c2] = await Promise.all([["--png", "cards1"], ["--png", "cards2", "--pdf", "cards.pdf"]].map((o, k) => runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "cards.tex", "-o", `cards${k}.html`, ...o, "--json")));
+    const shots = (d) => (existsSync(join(dir, d)) ? readdirSync(join(dir, d)).sort().map((f) => readFileSync(join(dir, d, f)).toString("base64")) : []);
+    check("png: a6paper's pages the same with a PDF as without", c1.code === 0 && c2.code === 0 && c2.json?.pdf?.pages === 2 && shots("cards1").length === 2 && shots("cards2").join() === shots("cards1").join(), { c1: c1.json?.png ?? c1.err, c2: c2.json?.png ?? c2.err, same: shots("cards2").map((x, k) => x === shots("cards1")[k]) });
     // (a display wider than the text (as in a long real-world paper): TeX lets it run on into the margin with an
     //  "Overfull \hbox" warning, nothing lost; the PDF had it cut off at its box's edge, the check saying nothing. Now
     //  printed it runs on (the print rules), and render reports it: one warning, on its line, the exit 0 and ok as

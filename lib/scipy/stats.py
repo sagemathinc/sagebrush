@@ -32,8 +32,9 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
-           "DegenerateDataWarning", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
-           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr"]
+           "DegenerateDataWarning", "ortho_group", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
+           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
+           "gaussian_kde"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -239,12 +240,28 @@ class _Dist:
         return _done(out, shape)
 
     def entropy(self, *args, **kwds):
+        """the entropy in nats: a continuous distribution's is the standard one's plus log(scale)"""
         from _scipy_rv import map_scalar
-        shape, ok, loc, scale, shp = self._parameters(args, kwds)
+        args, loc, scale = self._parse(args, kwds, not self.discrete)
+        # (what cannot be ordered or is not real is refused here: made a float64 below, it would lose its imaginary part
+        # or be read as text.  loc only has to equal itself)
+        for v in args:
+            v = np.asarray(v)
+            if v.dtype.kind == "c":
+                raise TypeError("'>=' not supported between instances of 'complex' and 'int'")
+            v > 0
+        scale = np.asarray(scale)
+        if scale.dtype.kind == "c":
+            raise TypeError("Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'")
+        scale > 0
+        loc = np.asarray(loc)
+        shape, (same, scale, *shp) = _flat(loc == loc, scale, *args)
+        ok = (same != 0) & (scale > 0) & self._argcheck(*shp)
         out = np.full(ok.shape, self.badvalue, dtype=float)
         if np.any(ok):
+            shp = [v[ok] for v in shp]
             h = map_scalar(self._entropy, *shp) if shp else self._entropy()
-            out[ok] = h + np.log(scale)
+            out[ok] = h + np.log(scale[ok])
         return _done(out, shape)
 
     def nnlf(self, theta, x):
@@ -324,7 +341,9 @@ class _Dist:
         if self.discrete:
             raw = [np.asarray(x) for x in args]
             ra, rb = self._support_raw(*raw)
-            lo, hi = np.asarray(ra) + np.asarray(loc), np.asarray(rb) + np.asarray(loc)
+            # (times SciPy's scale, the int64 1: a narrow integer n and loc add without wrapping)
+            one = np.asarray(1)
+            lo, hi = np.asarray(ra) * one + np.asarray(loc), np.asarray(rb) * one + np.asarray(loc)
         elif not self._specialized:
             ra, rb = self._support(*[np.asarray(x) for x in args])
             lo = np.asarray(loc) + np.asarray(scale) * ra
@@ -575,20 +594,20 @@ class rv_continuous(_Dist):
         shape, arrs = _flat(loc, scale, *args)
         loc, scale = arrs[:2]
         shp = arrs[2:]
-        ok = (scale > 0) & self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
+        ok = (scale > 0) & self._argcheck(*shp) & (loc == loc) & np.ones(loc.shape, dtype=bool)
         m, v, s, k = self._stats(*shp)
         res = []
-        for c in moments:
+        # (in this order, each once, whatever order moments has them in; with no valid parameters a nan for each
+        # letter: SciPy's)
+        for c in [c for c in "mvsk" if c in moments] if np.any(ok) else moments:
             if c == "m":
                 r = np.asarray(m, dtype=float) * scale + loc
             elif c == "v":
                 r = np.asarray(v, dtype=float) * scale * scale
             elif c == "s":
                 r = np.broadcast_to(np.asarray(s, dtype=float), loc.shape).copy()
-            elif c == "k":
-                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
             else:
-                continue
+                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
             r = np.where(ok, r, _NAN)
             res.append(_done(r, shape))
         return res[0] if len(res) == 1 else tuple(res)
@@ -703,7 +722,7 @@ class norm_gen(rv_continuous):
     name = "norm"
 
     def _entropy(self):
-        return .5 * (np.log(2*np.pi) + 1)
+        return _LOG_SQRT_2PI + 0.5
 
     def _pdf(self, z):
         return np.exp(-0.5 * z * z - _LOG_SQRT_2PI)
@@ -741,6 +760,22 @@ norm = norm_gen()
 
 # ------------------------------------------------------------------ Student's t
 
+# (t's entropy less the normal's: the coefficients of df^-16, ..., df^-1)
+_T_ENTROPY = (-929569 / 32, -929569 / 30, 5461 / 4, 38227 / 26, -691 / 8, -2073 / 22, 31 / 4, 155 / 18, -17 / 16,
+              -17 / 14, 1 / 4, 3 / 10, -1 / 8, -1 / 6, 1 / 4, 1.0)
+
+
+def _psi_half_step(x):
+    """psi(x + 1/2) - psi(x) for x > 0, without that difference's cancellation: DLMF 5.5.2's steps up to x >= 10, each a
+    positive term, then the derivative of DLMF 5.11.8's series for log Gamma(x + 1/2) - log Gamma(x)"""
+    s = 0.0
+    while x < 10:
+        s += 0.5 / (x * (x + 0.5))
+        x += 1
+    y = 1 / (x * x)
+    return s + 0.5 / x + y * (1 / 8 + y * (-1 / 64 + y * (1 / 128 + y * (-17 / 2048 + y * (31 / 2048 + y * (-691 / 16384 + y * (5461 / 32768 + y * (-929569 / 1048576))))))))
+
+
 class t_gen(rv_continuous):
     """Student's t with df degrees of freedom: its cdf by the incomplete beta
     function, I_(df/(df+x^2))(df/2, 1/2)/2 in the tails, and
@@ -753,11 +788,19 @@ class t_gen(rv_continuous):
     shapes = ("df",)
 
     def _entropy(self, df):
-        if df >= 100:
-            return (norm._entropy() + 1/df + df**-2./4 - df**-3./6
-                    - df**-4./8 + 3/10*df**-5. + df**-6./4)
-        a, b = df/2, (df+1)/2
-        return b*(_sc.digamma(b) - _sc.digamma(a)) + np.log(np.sqrt(df)*_sc.beta(a, .5))
+        # ((df+1)/2 (psi((df+1)/2) - psi(df/2)) + log(df)/2 + log B(df/2, 1/2); from df = 20 up its asymptotic series
+        # in 1/df (from DLMF 5.11.8's for log Gamma), whose next term is below 1e-16: the normal's entropy, exactly,
+        # at df = inf; 1/df alone below 1e-17)
+        n = float(df)
+        if n >= 20:
+            s = 0.0
+            for c in _T_ENTROPY:
+                s = (s + c) / n
+            return _LOG_SQRT_2PI + (0.5 + s)
+        if n > 1e-17:
+            x = n / 2
+            return (x + 0.5) * _psi_half_step(x) + 0.5 * np.log(n) + _sc.betaln(x, 0.5)
+        return 1 / n
 
     def _by_df(self, finite, normal, z, df):
         # (df = inf is the standard normal, its limit, as SciPy's; the other elements by the finite formulas)
@@ -1259,7 +1302,9 @@ class f_gen(rv_continuous):
         small = w <= 0.5
         cdf = np.where(small, _sc.betainc(dfn / 2, dfd / 2, np.where(small, w, 0.25)), _sc.betaincc(dfd / 2, dfn / 2, np.where(small, 0.25, c)))
         sf = np.where(small, _sc.betaincc(dfn / 2, dfd / 2, np.where(small, w, 0.25)), _sc.betainc(dfd / 2, dfn / 2, np.where(small, 0.25, c)))
-        return cdf, sf
+        # (nan at an infinite dfn or dfd, as SciPy's: w is no longer the finite distribution's)
+        bad = np.isinf(dfn) | np.isinf(dfd)
+        return (np.where(bad, _NAN, cdf), np.where(bad, _NAN, sf)) if np.any(bad) else (cdf, sf)
 
     def _cdf(self, z, dfn, dfd):
         return self._tails(z, dfn, dfd)[0]
@@ -1328,7 +1373,16 @@ class chi2_gen(rv_continuous):
         return 0.0, _INF
 
     def _logpdf(self, z, df):
-        return _sc.xlogy(df / 2 - 1, z) - z / 2 - _sc.gammaln(df / 2) - (_math.log(2) * df / 2)
+        out = _sc.xlogy(df / 2 - 1, z) - z / 2 - _sc.gammaln(df / 2) - (_math.log(2) * df / 2)
+        # (z not so small, itself or beside df, that halving it or their ratio loses digits: nothing cancels there)
+        big = (df >= 1e4) & np.isfinite(df) & (z > np.maximum(1e-290, 1e-290 * df)) & np.isfinite(z)
+        if np.any(big):
+            # (those terms, of size df log df, cancel to a few units near the mean; the density of P(df/2, z/2) in
+            # Temme's form, DLMF 8.12, doesn't form them)
+            from _special_ibeta import _gammainc_logdx
+            out = np.asarray(out, dtype=float)
+            out[big] = [_gammainc_logdx(a / 2, x / 2) - _math.log(2) for a, x in zip(df[big].tolist(), z[big].tolist())]
+        return out
 
     def _pdf(self, z, df):
         return np.exp(self._logpdf(z, df))
@@ -1657,14 +1711,18 @@ class rv_discrete(_Dist):
         shape, arrs = _flat(loc, *args)
         loc = arrs[0]
         shp = arrs[1:]
-        ok = self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
+        ok = self._argcheck(*shp) & (loc == loc) & np.ones(loc.shape, dtype=bool)
         m, v, s, k = self._stats(*shp)
         res = []
-        for c in moments:
-            r = {"m": np.asarray(m, dtype=float) + loc, "v": np.asarray(v, dtype=float) + 0 * loc,
-                 "s": np.asarray(s, dtype=float) + 0 * loc, "k": np.asarray(k, dtype=float) + 0 * loc}.get(c)
-            if r is None:
+        if not np.any(ok):
+            res = [_done(np.full(loc.shape, _NAN), shape) for _ in moments]  # (one for each letter: SciPy's)
+            moments = ""
+        # (in this order, each once, as SciPy's; only the mean moves with loc, an infinite one too, and a -0.0 of the
+        # others is 0.0)
+        for c, r in (("m", np.asarray(m, dtype=float) + loc), *[(c, np.asarray(r, dtype=float) + 0.0) for c, r in (("v", v), ("s", s), ("k", k))]):
+            if c not in moments:
                 continue
+            r = np.broadcast_to(np.asarray(r, dtype=float), loc.shape)
             res.append(_done(np.where(ok, r, _NAN), shape))
         return res[0] if len(res) == 1 else tuple(res)
 
@@ -1812,6 +1870,28 @@ def _cmp2(m, x, u, y):
     z = min(x, y)
     l, r = m << (x - z), u << (y - z)
     return (l > r) - (l < r)
+
+
+def _binom_logpmf(k, n, p):
+    """log C(n, k) p^k (1 - p)^(n - k) for 0 < k < n and 0 < p < 1 without the cancellation of terms of size
+    n log n (C. Loader, "Fast and accurate computation of binomial probabilities", 2000): with d = k - n p, formed
+    exactly and rounded once, it is k log(n p / k) + d plus (n - k) log(n (1 - p) / (n - k)) - d, each near the
+    mean as x (log(1 + u) - u), plus log(n / (2 pi k (n - k))) / 2 and Stirling's corrections"""
+    from _special import _log1pmx, _stirling_mu, _two_prod
+    m = n - k
+    c = 2.0 ** -60 if n > 1e290 else 1.0  # (the splitting of a huge n would overflow)
+    np_, err = (v / c for v in _two_prod(n * c, p))
+    d = (k - np_) - err
+
+    def mu(x):
+        if x >= 15:
+            return _stirling_mu(x)
+        return _math.lgamma(x) - ((x - 0.5) * _math.log(x) - x + _LOG_SQRT_2PI)
+
+    def dev(x, mean, d):
+        return x * _log1pmx(-d / x) if abs(d) < 0.25 * x else x * _math.log(mean / x) + d
+    return (dev(k, np_, d) + dev(m, n * (1 - p), -d) + mu(n) - mu(k) - mu(m)
+            + 0.5 * (_math.log(n / m) - _math.log(k)) - _LOG_SQRT_2PI)
 
 
 def _lanczos53(x):
@@ -2004,7 +2084,12 @@ class binom_gen(rv_discrete):
     def _logpmf(self, k, n, p):
         # (log C(n, k) exactly 0 at k = 0 and k = n, so a pmf of 1 there, p = 0 or 1, is exactly 1)
         logc = np.where((k == 0) | (k == n), 0.0, -np.log1p(n) - _sc.betaln(n - k + 1, k + 1))
-        return logc + _sc.xlogy(k, p) + _sc.xlog1py(n - k, -p)
+        out = logc + _sc.xlogy(k, p) + _sc.xlog1py(n - k, -p)
+        # (p so small that k log p is all there is: nothing cancels, and n p would lose digits)
+        big = (n >= 1000) & np.isfinite(n) & (k > 0) & (k < n) & (p > 1e-280) & (p < 1)
+        if np.any(big):
+            out[big] = [_binom_logpmf(*v) for v in zip(k[big].tolist(), n[big].tolist(), p[big].tolist())]
+        return out
 
     def _pmf(self, k, n, p):
         return np.exp(self._logpmf(k, n, p))
@@ -2137,7 +2222,7 @@ class binom_gen(rv_discrete):
         return random_state.binomial(n, p, size)
 
     def _support_raw(self, n, p):
-        return np.zeros_like(n), n
+        return np.zeros(np.shape(n), dtype=np.int64), n
 
 
 binom = binom_gen()
@@ -2237,6 +2322,9 @@ class _gamma_gen(rv_continuous):
     def _isf(self, q, a):
         return _sc.gammainccinv(a, q)
 
+    def _munp(self, n, a):
+        return _sc.poch(a, n)
+
     def _stats(self, a):
         return a, a, 2 / np.sqrt(a), 6 / a
 
@@ -2255,6 +2343,13 @@ def _normal_logmass(a, b):
                         x + np.log(-np.expm1(y - x)))
 
 
+def _in_blocks(f, *arrs):
+    """f's results on 1-D arrays, 2,000 elements at a time: it holds 1,000 points for each"""
+    arrs = np.broadcast_arrays(*[np.atleast_1d(np.asarray(v, dtype=float)) for v in arrs])
+    parts = [f(*[v[i:i + 2000] for v in arrs]) for i in range(0, max(arrs[0].size, 1), 2000)]
+    return tuple([np.concatenate(p) for p in zip(*parts)])
+
+
 class _truncnorm_gen(rv_continuous):
     def _fitstart(self, data):
         from _scipy_rv import fit_start
@@ -2265,13 +2360,62 @@ class _truncnorm_gen(rv_continuous):
         return (np.log(np.sqrt(2*np.pi*np.e) * z)
                 + (a*norm._pdf(a) - b*norm._pdf(b)) / (2*z))
 
-    def _stats(self, a, b):
+    def _stats(self, a, b, moments="mvsk"):
         # Boundary terms in the first two moments, including infinite limits.
         pa, pb = self._pdf(a, a, b), self._pdf(b, a, b)
         mu = pa - pb
         with np.errstate(invalid="ignore"):
             var = 1 + (np.where(pa == 0, 0., (a-mu)*pa) - np.where(pb == 0, 0., (b-mu)*pb))
-        return mu, var, None, None
+        if "s" not in moments and "k" not in moments:
+            return mu, var, None, None
+
+        # (these terms would cancel in the central moments on a narrow interval: they are the density's own, in units of
+        # the interval's width)
+        def shape(a, b):
+            near, width, u, p = self._points(a, b)
+            p = p / np.sum(p, axis=-1, keepdims=True)
+            d = u - np.sum(u*p, axis=-1, keepdims=True)
+            m2, m3, m4 = (np.sum(d**k*p, axis=-1) for k in (2, 3, 4))
+            return np.where(a == -b, 0., m3 / m2**1.5), m4 / m2**2 - 3
+
+        return mu, var, *_in_blocks(shape, a, b)
+
+    def _points(self, a, b):
+        """near, width, u, p: near is the interval's point of largest density, near + width*u points of it (on a last axis) and
+        width*p their masses, for a density of 1 at near. Gauss's rule of 20 points on 50 parts of the interval, cut where the
+        density is below the doubles."""
+        near = np.where(a > 0, a, np.where(b < 0, b, 0.))
+        far = 1490. / (np.hypot(near, 1490.**.5) + np.abs(near))  # (x**2/2 is larger by 745 there)
+        lo, hi = np.maximum(a - near, -far), np.minimum(b - near, far)
+        from numpy.polynomial.legendre import leggauss
+        nodes, weights = leggauss(20)
+        near, width, lo = near[:, None], (hi - lo)[:, None], lo[:, None]
+        u = lo/width + ((np.arange(50)[:, None] + (nodes + 1) / 2) / 50).ravel()
+        d = width*u
+        return near, width, u, np.exp(-d*(near + d/2)) * np.tile(weights / 100, 50)
+
+    def _shifted_moment(self, n, a, b, loc, scale):
+        """the mean of (loc + scale*x)**n, summed as it is: the powers of loc, or the moments' own terms, would cancel"""
+        def moment(a, b, loc, scale):
+            near, width, u, p = self._points(a, b)
+            p = p / np.sum(p, axis=-1, keepdims=True)
+            # (an odd power: what is left of the interval without its part symmetric about 0)
+            odd = (n % 2 == 1) & (loc == 0) & (a < 0) & (b > 0)
+            fold = odd & (a != -b)
+            half = np.ones((a.size, 1))
+            if np.any(fold):
+                c, e = np.minimum(-a, b)[fold], np.maximum(-a, b)[fold]
+                near2, width2, u2, p2 = self._points(c, e)
+                whole = width[fold] * np.sum(self._points(a[fold], b[fold])[3], axis=-1, keepdims=True)
+                near[fold], width[fold], u[fold], p[fold] = near2, width2, u2, p2 * (width2/whole)
+                half[fold] = np.exp(-c*c/4)[:, None]  # (twice: the density at c, for one of 1 at 0)
+            y = (loc[:, None] + scale[:, None]*near) + scale[:, None]*width*u
+            # (half the power on each side of the mass: x**n alone may be past the doubles)
+            with np.errstate(over="ignore", invalid="ignore"):
+                r = np.sum(np.where(p == 0, 0., half * y**(n//2) * p * (half * y**(n - n//2))), axis=-1)
+            return np.where(fold & (-a > b), -r, np.where(odd & ~fold, 0., r)),
+
+        return _in_blocks(moment, a, b, loc, scale)[0]
 
     def _ppf(self, q, a, b):
         from _scipy_rv import map_scalar
@@ -2496,6 +2640,314 @@ genextreme = _NotYet("genextreme")
 genpareto = _NotYet("genpareto")
 
 
+# ------------------------------------------------------------------ Gaussian kernel density estimation
+# Adapted from SciPy 1.18.1, scipy/stats/_kde.py and _stats.pyx (see NOTICE.md).
+
+def _kde_cov(dataset, weights):
+    # np.cov(rowvar=True, bias=False, aweights=weights). Even uniform weights
+    # take this path, including its rounding before bandwidth scaling.
+    if np.any(weights < 0):
+        raise ValueError("aweights cannot be negative")
+    x = np.asarray(dataset, dtype=complex if np.iscomplexobj(dataset) else float)
+    w = np.sum(weights)
+    # np.cov copies the observations in memory order. When observations
+    # occupy contiguous columns, average reduces the slow axis in order.
+    if len(dataset) > 1 and abs(dataset.strides[0]) < abs(dataset.strides[1]):
+        avg = np.sum(np.ascontiguousarray(x.T * weights[:, None]), axis=0) / w
+    else:
+        avg = np.sum(x * weights, axis=1) / w
+    x = x - avg[:, None]
+    fact = w - np.sum(weights * weights) / w
+    if fact <= 0:
+        fact = np.float64(0)
+    from _nplinalg import mvn_dot
+    y = x * weights
+    if np.iscomplexobj(x):
+        # x @ y.conj().T, with separate real and imaginary products.
+        real = mvn_dot(x.real, y.real) + mvn_dot(x.imag, y.imag)
+        imag = mvn_dot(x.imag, y.real) - mvn_dot(x.real, y.imag)
+        return (real + 1j * imag) * (1.0 / fact)
+    return mvn_dot(x, y) * (1.0 / fact)
+
+
+def _kde_cholesky(cov):
+    if not np.all(np.isfinite(cov)):
+        raise ValueError("array must not contain infs or NaNs")
+    if not np.iscomplexobj(cov):
+        import _nplinalg
+        return _nplinalg.mvn_cholesky(cov)
+    # Hermitian factorization precedes the real cast of the scaled factor.
+    cho = np.zeros_like(cov)
+    for j in range(len(cov)):
+        prev = cho[j, :j].conj()
+        pivot = (cov[j, j] - np.dot(cho[j, :j], prev)).real
+        if pivot <= 0:
+            raise np.linalg.LinAlgError("Matrix is not positive definite")
+        cho[j, j] = np.sqrt(pivot)
+        if j + 1 < len(cov):
+            column = cov[j+1:, j]
+            if j:
+                column = column - cho[j+1:, :j] @ prev
+            cho[j+1:, j] = column * (1.0 / cho[j, j].real)
+    return cho
+
+
+def _kde_solve(cho, x):
+    # Forward substitution on all columns together.
+    if not np.all(np.isfinite(x)) or not np.all(np.isfinite(cho)):
+        raise ValueError("array must not contain infs or NaNs")
+    import _nplinalg
+    y = np.array(x, dtype=float)
+    n = len(cho)
+    for i in range(n):
+        if cho[i, i] == 0:
+            raise np.linalg.LinAlgError("singular matrix: resolution failed at diagonal %d" % i)
+    # TRTRS uses a vector solve for one RHS. For multiple RHS the
+    # Haswell TRSM kernel solves blocks of four rows, then two and one,
+    # multiplying by reciprocals. The distinction matters before centring
+    # the whitened observations and points at large offsets.
+    if y.shape[1] == 1:
+        for i in range(n):
+            if i:
+                y[i] -= _nplinalg.mvn_dot(cho[i:i+1, :i], y[:i].T)[0]
+            y[i] /= cho[i, i]
+    else:
+        start = 0
+        while start < n:
+            end = start + (4 if n - start >= 4 else 2 if n - start >= 2 else 1)
+            if start:
+                y[start:end] -= _nplinalg.mvn_dot(y[:start].T, cho[start:end, :start]).T
+            for i in range(start, end):
+                for j in range(start, i):
+                    y[i] -= cho[i, j] * y[j]
+                y[i] *= 1.0 / cho[i, i]
+            start = end
+    return y
+
+
+class gaussian_kde:
+    """Gaussian kernel density estimate. Each column of dataset is one observation."""
+
+    def __init__(self, dataset, bw_method=None, weights=None):
+        self.dataset = np.atleast_2d(np.asarray(dataset))
+        if self.dataset.size <= 1:
+            raise ValueError("`dataset` input should have multiple elements.")
+        self.d, self.n = self.dataset.shape
+        if weights is None:
+            self._weights = np.ones(self.n) / self.n
+        else:
+            self._weights = np.atleast_1d(weights).astype(float)
+            self._weights /= np.sum(self._weights)
+            if self.weights.ndim != 1:
+                raise ValueError("`weights` input should be one-dimensional.")
+            if len(self.weights) != self.n:
+                raise ValueError("`weights` input should be of length n")
+        import _nplinalg
+        w = self.weights[None, :]
+        self._neff = 1 / _nplinalg.mvn_dot(w, w)[0, 0]
+        if self.d > self.n:
+            raise ValueError("Number of dimensions is greater than number of samples. "
+                             "This results in a singular data covariance matrix, which "
+                             "cannot be treated using the algorithms implemented in "
+                             "`gaussian_kde`. Note that `gaussian_kde` interprets each "
+                             "*column* of `dataset` to be a point; consider transposing "
+                             "the input to `dataset`.")
+        try:
+            self.set_bandwidth(bw_method)
+        except np.linalg.LinAlgError as e:
+            raise np.linalg.LinAlgError(
+                "The data appears to lie in a lower-dimensional subspace of the space in which "
+                "it is expressed. This has resulted in a singular data covariance matrix, "
+                "which cannot be treated using the algorithms implemented in `gaussian_kde`. "
+                "Consider performing principal component analysis / dimensionality reduction "
+                "and using `gaussian_kde` with the transformed data.") from e
+
+    @property
+    def weights(self):
+        return self._weights
+
+    @property
+    def neff(self):
+        return self._neff
+
+    def scotts_factor(self):
+        return np.power(self.neff, -1.0 / (self.d + 4))
+
+    covariance_factor = scotts_factor
+
+    def silverman_factor(self):
+        return np.power(self.neff * (self.d + 2.0) / 4.0, -1.0 / (self.d + 4))
+
+    def set_bandwidth(self, bw_method=None):
+        """Recompute the kernel covariance, retaining the current rule for None."""
+        if bw_method is None:
+            pass
+        elif bw_method == "scott":
+            self.covariance_factor = self.scotts_factor
+        elif bw_method == "silverman":
+            self.covariance_factor = self.silverman_factor
+        elif np.isscalar(bw_method) and not isinstance(bw_method, str):
+            self._bw_method = "use constant"
+            self.covariance_factor = lambda: bw_method
+        elif callable(bw_method):
+            self._bw_method = bw_method
+            self.covariance_factor = lambda: self._bw_method(self)
+        else:
+            raise ValueError("`bw_method` should be 'scott', 'silverman', a scalar or a callable.")
+        self._compute_covariance()
+
+    def _compute_covariance(self):
+        self.factor = self.covariance_factor()
+        if not hasattr(self, "_data_cho_cov"):
+            self._data_covariance = _kde_cov(self.dataset, self.weights)
+            self._data_cho_cov = _kde_cholesky(self._data_covariance)
+        self.covariance = self._data_covariance * self.factor**2
+        self.cho_cov = (self._data_cho_cov * self.factor).astype(np.float64)
+        self.log_det = 2 * np.log(np.diag(self.cho_cov * np.sqrt(2 * np.pi))).sum()
+
+    @property
+    def inv_cov(self):
+        # SciPy recomputes this property even after an in-place dataset edit.
+        from scipy import linalg
+        self.factor = self.covariance_factor()
+        self._data_covariance = _kde_cov(self.dataset, self.weights)
+        return linalg.inv(self._data_covariance) / self.factor**2
+
+    def _estimate(self, points, log):
+        points = np.atleast_2d(np.asarray(points))
+        d, m = points.shape
+        if d != self.d:
+            if d != 1 or m != self.d:
+                raise ValueError(f"points have dimension {d}, dataset has dimension {self.d}")
+            points = points.reshape(self.d, 1)
+            m = 1
+        dtype = np.common_type(self.covariance, points)
+        if np.issubdtype(dtype, np.complexfloating):
+            raise ValueError("Buffer dtype mismatch, expected 'long double' but got 'complex double'")
+        data = _kde_solve(self.cho_cov, self.dataset)
+        x = _kde_solve(self.cho_cov, points)
+        # Accumulate one kernel at a time as in _stats.pyx. The workspace is
+        # linear in the number of points even for a dense evaluation grid.
+        if log:
+            norm = -self.d / 2 * _math.log(2 * np.pi) - np.log(np.diag(self.cho_cov)).sum()
+            with np.errstate(divide="ignore"):
+                log_weights = np.log(self.weights)
+        else:
+            norm = (2 * np.pi)**(-self.d / 2)
+            for v in np.diag(self.cho_cov):
+                norm /= v
+            result = np.zeros(m)
+        for i in range(self.n):
+            dist = (data[0, i] - x[0])**2
+            for j in range(1, self.d):
+                dist += (data[j, i] - x[j])**2
+            if log:
+                term = -0.5 * dist + norm + log_weights[i]
+                if i == 0:
+                    # _stats.pyx starts at -inf and its two-term logsumexp
+                    # gives NaN when both arguments are -inf.
+                    result = np.where(term == -np.inf, np.nan, term)
+                else:
+                    peak = np.maximum(result, term)
+                    result = peak + np.log(np.exp(result - peak) + np.exp(term - peak))
+            else:
+                result += self.weights[i] * (np.exp(-0.5 * dist) * norm)
+        return result
+
+    def evaluate(self, points):
+        return self._estimate(points, False)
+
+    __call__ = evaluate
+
+    def pdf(self, x):
+        return self.evaluate(x)
+
+    def logpdf(self, x):
+        return self._estimate(x, True)
+
+    def resample(self, size=None, seed=None):
+        """Sample Gaussian displacements, then choose their centers by weight."""
+        if size is None:
+            size = int(self.neff)
+        rng = _random_state(seed)
+        if isinstance(size, bool):
+            raise TypeError("an integer is required")
+        if isinstance(size, (int, np.integer)):
+            shape = (size,)
+        elif hasattr(type(size), "__getitem__"):
+            shape = tuple(size[:])
+        else:
+            raise TypeError(f"'{type(size).__name__}' object is unsliceable")
+        # NumPy's multivariate_normal uses the right singular vectors
+        # for RandomState and the left ones for Generator.
+        import _nplinalg
+        ut, s, vt = _nplinalg.mvn_svd(self.covariance)
+        if isinstance(rng, np.random.RandomState):
+            transform = np.sqrt(s)[:, None] * vt
+        else:
+            transform = np.ascontiguousarray(ut.T * np.sqrt(s)).T
+        z = rng.standard_normal(shape + (self.d,)).reshape(-1, self.d)
+        noise = z @ transform if len(z) == 1 else _nplinalg.mvn_dot(z, transform.T)
+        indices = rng.choice(self.n, size=size, p=self.weights)
+        return self.dataset[:, indices] + noise.reshape(shape + (self.d,)).T
+
+    def _overlap(self, means, cov, weights):
+        # The integral of a pair of kernels is their convolution evaluated
+        # at the difference of their means. Factor the covariance sum once.
+        from scipy import linalg
+        cho = linalg.cholesky(self.covariance + cov).T
+        norm = (2 * np.pi)**(self.d / 2) * np.prod(np.diag(cho))
+        result = 0.0
+        for i in range(means.shape[1]):
+            y = _kde_solve(cho, self.dataset - means[:, i:i+1])
+            result += weights[i] * np.dot(np.exp(-0.5 * np.sum(y*y, axis=0)), self.weights)
+        return result / norm
+
+    def integrate_gaussian(self, mean, cov):
+        mean = np.atleast_1d(np.squeeze(mean))
+        cov = np.atleast_2d(cov)
+        if mean.shape != (self.d,):
+            raise ValueError(f"mean does not have dimension {self.d}")
+        if cov.shape != (self.d, self.d):
+            raise ValueError(f"covariance does not have dimension {self.d}")
+        return self._overlap(mean[:, None], cov, [1.0])
+
+    def integrate_kde(self, other):
+        if self.d != other.d:
+            raise ValueError("KDEs are not the same dimensionality")
+        small, large = (self, other) if self.n <= other.n else (other, self)
+        return large._overlap(small.dataset, small.covariance, small.weights)
+
+    def integrate_box_1d(self, low, high):
+        if self.d != 1:
+            raise ValueError("integrate_box_1d() only handles 1D pdfs")
+        sd = np.sqrt(self.covariance[0, 0])
+        a = _sc.ndtr(((low - self.dataset) / sd).ravel())
+        b = _sc.ndtr(((high - self.dataset) / sd).ravel())
+        return np.dot(self.weights, b - a)
+
+    def integrate_box(self, low_bounds, high_bounds, maxpts=None, *, rng=None):
+        from scipy._kde_box import _box
+        low, high = low_bounds - self.dataset.T, high_bounds - self.dataset.T
+        values = _box(self.covariance, low, high, maxpts, _random_state(rng))
+        return np.sum(values * self.weights, axis=-1)
+
+    def marginal(self, dimensions):
+        dims = np.atleast_1d(dimensions)
+        if not np.issubdtype(dims.dtype, np.integer):
+            raise ValueError("Elements of `dimensions` must be integers - the indices "
+                             "of the marginal variables being retained.")
+        original = dims.copy()
+        dims[dims < 0] += self.d
+        if len(np.unique(dims)) != len(dims):
+            raise ValueError("All elements of `dimensions` must be unique.")
+        invalid = (dims < 0) | (dims >= self.d)
+        if np.any(invalid):
+            raise ValueError(f"Dimensions {original[invalid]} are invalid "
+                             f"for a distribution in {self.d} dimensions.")
+        return gaussian_kde(self.dataset[dims], bw_method=self.covariance_factor(), weights=self.weights)
+
+
 # ------------------------------------------------------------------ the statistics functions
 
 def _py(name):
@@ -2536,6 +2988,21 @@ ks_1samp = _py("ks_1samp")
 ks_2samp = _py("ks_2samp")
 kstest = _py("kstest")
 multiscale_graphcorr = _py("multiscale_graphcorr")
+
+
+class _OrthoGroup:
+    """Haar orthogonal samples by QR with a positive diagonal in R."""
+
+    def rvs(self, dim, size=1, random_state=None):
+        rng = np.random if random_state is None else random_state
+        if isinstance(rng, (int, np.integer)):
+            rng = np.random.RandomState(rng)
+        shape = ((size,) if size > 1 else ()) + (dim, dim)
+        q, r = np.linalg.qr(rng.standard_normal(shape))
+        return q * np.sign(np.diagonal(r, axis1=-2, axis2=-1))[..., None, :]
+
+
+ortho_group = _OrthoGroup()
 
 
 def __getattr__(name):

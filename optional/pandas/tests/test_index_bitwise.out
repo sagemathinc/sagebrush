@@ -1,0 +1,111 @@
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [False, False] n bool
+and_ Index [False, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] None bool
+and_ Index [True, False] None bool
+and_ Index [False, False] n bool
+and_ Index [False, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [True, False] n bool
+and_ Index [1, 2, 3] None int64
+and_ Index [1, 2, 3] None int64
+and_ Index [1, 0, 1] None int64
+and_ Index [1, 0, 1] None int64
+and_ Index [1, 0, 1] None int64
+and_ Index [1, 0, 1] None int64
+and_ Index [True, False, True] None bool
+and_ Index [True, False, True] None bool
+and_ Index [1, 2, 3] None int64
+and_ Index [1, 2, 3] None int64
+and_ Index [0, 0, 2] None int64
+and_ Index [0, 0, 2] None int64
+and_ Index [1, 2, 3] None int64
+and_ Index [1, 2, 3] None int64
+and_ Index [0, 1, 0] None int64
+and_ Index [0, 1, 0] None int64
+and_ Index [] None bool
+and_ Index [] None bool
+ValueError operands could not be broadcast together with shapes (2,) (3,)
+ValueError operands could not be broadcast together with shapes (3,) (2,)
+ValueError operands could not be broadcast together with shapes (2,) (3,)
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, False] n bool
+or_ Index [True, False] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] None bool
+or_ Index [True, True] None bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [True, True] n bool
+or_ Index [3, 3, 3] None int64
+or_ Index [3, 3, 3] None int64
+or_ Index [5, 7, 7] None int64
+or_ Index [5, 7, 7] None int64
+or_ Index [1, 3, 3] None int64
+or_ Index [1, 3, 3] None int64
+or_ Index [True, True, True] None bool
+or_ Index [True, True, True] None bool
+or_ Index [3, 3, 3] None int64
+or_ Index [3, 3, 3] None int64
+or_ Index [1, 3, 3] None int64
+or_ Index [1, 3, 3] None int64
+or_ Index [3, 3, 3] None int64
+or_ Index [3, 3, 3] None int64
+or_ Index [1, 1, 3] None int64
+or_ Index [1, 1, 3] None int64
+or_ Index [] None bool
+or_ Index [] None bool
+ValueError operands could not be broadcast together with shapes (2,) (3,)
+ValueError operands could not be broadcast together with shapes (3,) (2,)
+ValueError operands could not be broadcast together with shapes (2,) (3,)
+xor Index [False, True] n bool
+xor Index [False, True] n bool
+xor Index [True, False] n bool
+xor Index [True, False] n bool
+xor Index [False, True] n bool
+xor Index [False, True] n bool
+xor Index [False, True] None bool
+xor Index [False, True] None bool
+xor Index [True, True] n bool
+xor Index [True, True] n bool
+xor Index [True, True] n bool
+xor Index [True, True] n bool
+xor Index [False, True] n bool
+xor Index [False, True] n bool
+xor Index [False, True] n bool
+xor Index [False, True] n bool
+xor Index [2, 1, 0] None int64
+xor Index [2, 1, 0] None int64
+xor Index [4, 7, 6] None int64
+xor Index [4, 7, 6] None int64
+xor Index [0, 3, 2] None int64
+xor Index [0, 3, 2] None int64
+xor Index [False, True, True] None bool
+xor Index [False, True, True] None bool
+xor Index [2, 1, 0] None int64
+xor Index [2, 1, 0] None int64
+xor Index [1, 3, 1] None int64
+xor Index [1, 3, 1] None int64
+xor Index [2, 1, 0] None int64
+xor Index [2, 1, 0] None int64
+xor Index [1, 0, 3] None int64
+xor Index [1, 0, 3] None int64
+xor Index [] None bool
+xor Index [] None bool
+ValueError operands could not be broadcast together with shapes (2,) (3,)
+ValueError operands could not be broadcast together with shapes (3,) (2,)
+ValueError operands could not be broadcast together with shapes (2,) (3,)

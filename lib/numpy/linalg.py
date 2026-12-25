@@ -30,7 +30,8 @@ def _float(a):
 def _single(*xs):
     """True when every input, as an array (a list of float32 values too), is float32: NumPy's result type is then
     single precision; it computes in double and casts the results back, and so does Sagebrush"""
-    return all(_np.asarray(x).dtype == _np.float32 for x in xs)
+    # (by name: a byte-swapped float32 too)
+    return all(_np.asarray(x).dtype.name == "float32" for x in xs)
 
 
 def _to_single(r):
@@ -335,7 +336,11 @@ def _eig(a, balance=True):
 
 
 def _eigvals(a, balance=True):
-    return _eig(a, balance)[0]
+    """_eig's eigenvalues, the same bits, without the eigenvectors' work"""
+    a = _float(a)
+    _square(a)
+    nobalance = not balance
+    return _stacked(lambda m: _L.eigvals(m, nobalance), a, empty=lambda m, n, dt: ((n,), dt))
 
 
 def eig(a):
@@ -347,7 +352,7 @@ def eig(a):
         from numpy._linalg_complex import ceig
         return EigResult(*ceig(a))
     # (complex64 for float32, as NumPy's)
-    t = _np.complex64 if a.dtype == _np.float32 else _np.complex128
+    t = _np.complex64 if _single(a) else _np.complex128
     w, v = _eig(a)
     return EigResult(_np.asarray(w).astype(t), _np.asarray(v).astype(t))
 
@@ -358,7 +363,9 @@ def eigvals(a):
         # (complex matrices' own module, loaded on the first complex call)
         from numpy._linalg_complex import ceigvals
         return ceigvals(a)
-    return eig(a)[0]
+    # (complex64 for float32, as NumPy's)
+    t = _np.complex64 if _single(a) else _np.complex128
+    return _np.asarray(_eigvals(a)).astype(t)
 
 
 def eigh(a, UPLO="L"):
@@ -379,11 +386,12 @@ def eigvalsh(a, UPLO="L"):
     return eigh(a, UPLO)[0]
 
 
-def _svd1(m, full, uv):
-    m, k = _scaled(m)
+def _svd1(m, full, uv, hermitian=False):
+    # (bool: for the runtime a np.bool_ is an object, so true)
+    m, k, full, hermitian = *_scaled(m), bool(full), bool(hermitian)
     if not uv:
-        return _ldexp(_L.svd(m, False, False), -k)
-    u, s, vh = _L.svd(m, full, True)
+        return _ldexp(_L.svd(m, False, False, hermitian), -k)
+    u, s, vh = _L.svd(m, full, True, hermitian)
     return u, _ldexp(s, -k), vh
 
 
@@ -392,13 +400,18 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    if hermitian:
+        # (the matrix of the lower triangle, as NumPy's: the entries above the diagonal are not read)
+        a = _np.asarray(a)
+        _square(a)
+        a = _np.tril(a) + _np.swapaxes(_np.tril(a, -1), -1, -2)
     a = _float(a)
     if not compute_uv:
-        return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
+        return _stacked(lambda m: _svd1(m, False, False, hermitian), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
     def svd_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
-    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True), a, empty=svd_empty)
+    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True, hermitian), a, empty=svd_empty)
     return SVDResult(u, s, vh)
 
 
@@ -426,14 +439,11 @@ def qr(a, mode="reduced"):
 def _qr(a, mode="reduced"):
     a = _float(a)
 
-    def qr1(m):
-        m, k = _scaled(m)
-        q, r = _L.qr(m, mode == "complete")
-        return q, _ldexp(r, -k)
     def qr_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if mode == "complete" else (m, k), dt), ((m, n) if mode == "complete" else (k, n), dt)]
-    q, r = _stacked(qr1, a, empty=qr_empty)
+    # (scaled in the runtime, near the ends of the range only)
+    q, r = _stacked(lambda m: tuple(_L.qr(m, mode == "complete")), a, empty=qr_empty)
     return QRResult(q, r)
 
 
@@ -442,9 +452,9 @@ def _qr_raw(a, mode):
     triangle of h's first min(M, N) rows); "economic" (deprecated), h itself."""
     rt = _real_t(a)
     a = _float(a)
-    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "r":
-        return _to(_np.triu(h[..., :min(a.shape[-2:]), :]), rt)
+        return _to(_stacked(lambda m: _L.qr_raw(m, True), a, empty=lambda m, n, dt: ((min(m, n), n), dt)), rt)
+    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "raw":
         return _to(_np.swapaxes(h, -1, -2), rt), _to(tau, rt)
     return _to(h, rt)
@@ -523,7 +533,7 @@ def _complex_svals(A, hermitian=False):
     hermitian: the Hermitian matrix of A's lower triangle (its diagonal's real part), as NumPy's eigvalsh reads it.
     Not finite (not hermitian), as LAPACK leaves it: a NaN entry with no infinite part is "SVD did not converge", else
     every value NaN (rank 0); hermitian ones go to the real eigvalsh as they are"""
-    t = _np.float32 if A.dtype == _np.complex64 else _np.float64
+    t = _np.float32 if A.dtype.name == "complex64" else _np.float64
     if hermitian:
         if A.shape[-1] != A.shape[-2]:
             raise LinAlgError("Last 2 dimensions of the array must be square")
@@ -659,7 +669,7 @@ def _reshape(r, shape):
 
 def _multi_svd_norm(x, row_axis, col_axis, op, initial=None):
     y = _np.moveaxis(x, (row_axis, col_axis), (-2, -1))
-    s = _to(_svd(y, False, False), _real_t(x))
+    s = _complex_svals(y) if y.dtype.kind == "c" else _to(_svd(y, False, False), _real_t(x))
     return op(s, axis=-1) if initial is None else op(s, axis=-1, initial=initial)
 
 
@@ -822,7 +832,7 @@ def norm(x, ord=None, axis=None, keepdims=False):
 
 def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
     """As NumPy 2.5's: any number of axes, flattened together into one."""
-    x = _np.asanyarray(x)
+    x = _np.asarray(x)
     shape = list(x.shape)
     if axis is None:
         x = x.ravel()
@@ -845,7 +855,15 @@ def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
 
 
 def matrix_norm(x, /, *, keepdims=False, ord="fro"):
-    return norm(_np.asanyarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
+    return norm(_np.asarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
+
+
+def _inv_or_nan(m):
+    """The inverse of one matrix, all NaN when it is singular (NumPy's cond reads the inverse with errors ignored)."""
+    try:
+        return _L.inv(m)
+    except LinAlgError:
+        return _np.full(m.shape, _np.nan)
 
 
 def cond(x, p=None):
@@ -855,7 +873,7 @@ def cond(x, p=None):
 def _cond(x, p=None):
     x0 = _np.asarray(x)
     x = _float(x)
-    if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
+    if x.size == 0 and 0 in x.shape[-2:]:
         raise LinAlgError("cond is not defined on empty arrays")
     # (NumPy's cast points: the singular values in the result's precision, then divided; else the input's norm in
     # its own precision times the inverse's, the inverse computed in double)
@@ -864,7 +882,13 @@ def _cond(x, p=None):
         s = svd(xr, compute_uv=False)
         r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
-        r = norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
+        _square(x)
+        inv = _stacked(_inv_or_nan, x, empty=lambda m, n, dt: ((n, n), dt))
+        if p == "nuc" and _np.isnan(inv).any():
+            # (the singular values of a NaN matrix, a 1 by 1 one too)
+            raise LinAlgError("SVD did not converge")
+        with _np.errstate(all="ignore"):
+            r = norm(xr, p, axis=(-2, -1)) * norm(inv, p, axis=(-2, -1))
     # (a NaN is inf unless the matrix itself has a NaN, as NumPy's: float32 singular values past its range are inf,
     # and inf / inf is such a NaN)
     nan = _np.asarray(_np.isnan(r)) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))
@@ -958,6 +982,9 @@ def trace(x, /, *, offset=0, dtype=None):
 
 
 def outer(x1, x2, /):
+    x1, x2 = _np.asarray(x1), _np.asarray(x2)
+    if x1.ndim != 1 or x2.ndim != 1:
+        raise ValueError("Input arrays must be one-dimensional, but they are x1.ndim=%d and x2.ndim=%d." % (x1.ndim, x2.ndim))
     return _np.outer(x1, x2)
 
 
@@ -975,18 +1002,50 @@ def diagonal(x, /, *, offset=0):
 
 def tensorsolve(a, b, axes=None):
     a, b = _np.asarray(a), _np.asarray(b)
-    n = b.size
-    return solve(a.reshape(n, -1), b.ravel()).reshape(a.shape[b.ndim:])
+    if axes is not None:
+        # (these axes of a go to its end, in the order given; NumPy 2.5.1 refuses negative ones, numpy#33488)
+        order = list(range(a.ndim))
+        for k in axes:
+            k += a.ndim if k < 0 else 0
+            order.remove(k)
+            order.append(k)
+        a = a.transpose(order)
+    shape = a.shape[-(a.ndim - b.ndim):]
+    n = _math.prod(shape)
+    if a.size != n ** 2:
+        raise LinAlgError("Input arrays must satisfy the requirement prod(a.shape[b.ndim:]) == prod(a.shape[:b.ndim])")
+    return solve(a.reshape(n, n), b.ravel()).reshape(shape)
 
 
 def tensorinv(a, ind=2):
     a = _np.asarray(a)
-    oshape = a.shape[:ind]
-    ishape = a.shape[ind:]
-    n = 1
-    for s in oshape:
-        n *= s
-    return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+    if ind <= 0:
+        raise ValueError("Invalid ind argument.")
+    n = _math.prod(a.shape[ind:])
+    return inv(a.reshape(n, -1)).reshape(a.shape[ind:] + a.shape[:ind])
+
+
+# (matrix operands give matrix factors and solutions, and plain vectors of values, as NumPy's)
+def _factors(r, args, kw):
+    if isinstance(r, tuple):
+        items = [_factors(x, args, kw) for x in r]
+        return type(r)(*items) if hasattr(r, "_fields") else tuple(items)
+    return _np._as_matrix(r) if isinstance(r, _np.ndarray) and r.ndim == 2 else r
+
+
+def _like_b(r, args, kw):
+    if not isinstance(kw.get("b", args[1] if len(args) > 1 else None), _np.matrix):
+        return r
+    return (_np._as_matrix(r[0]), _np._as_matrix(r[1])) + r[2:] if isinstance(r, tuple) else _np._as_matrix(r)
+
+
+for _n in ("cholesky", "eig", "eigh", "inv", "matrix_power", "pinv", "qr", "svd"):
+    globals()[_n] = _np._keeps_matrix(globals()[_n], _factors)
+matmul, tensorsolve = _np._keeps_matrix(matmul), _np._keeps_matrix(tensorsolve)
+multi_dot = _np._keeps_matrix(multi_dot, nested="rows")  # (a scalar where both ends are vectors, as NumPy's)
+for _n in ("lstsq", "solve"):
+    globals()[_n] = _np._keeps_matrix(globals()[_n], _like_b)
+del _n
 
 
 try:

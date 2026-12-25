@@ -10,6 +10,7 @@ import type { FileLocation } from "../workspace/locations";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
+import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
 
 const SITE = new URL("../", import.meta.url);
@@ -27,17 +28,22 @@ export type PlaceNotebook = {
   /** Its place connected again (or gone: a stand-in that says so): its file read and written through that one. */
   connect(loc: FileLocation): void;
   flush(): Promise<void>;
+  /** What the person changed saved now if need be: true only once the file has the notebook as it is shown. */
+  leave(): Promise<boolean>;
   /** The notebook as .ipynb text (Copy, Download a copy). */
   text(): string;
   isRunning(): boolean;
   interrupt(): void;
+  /** Its interpreter now (notebook-artifact.ts NotebookHost). */
+  kernel(): { running: boolean } | null;
+  stopKernel(): void;
   /** Some of the person's edits aren't in the file (typed, refused, or asked about): leaving the page asks first. */
   unsaved(): boolean;
   /** the version of the file its edits came from; null: not known, or the file as it is now can't be shown */
   baseSha(): string | null;
   keepMine(): Promise<void>;
   reloadTheirs(): Promise<void>;
-  download(): { name: string; text: string; type: string } | null;
+  download(): DownloadFile | null;
 };
 
 /** The notebook at `path` of `loc`, mounted into `box`. `state()`: the LocationDoc's state changed (the page paints its
@@ -45,7 +51,7 @@ export type PlaceNotebook = {
 export function mountPlaceNotebook(o: {
   box: HTMLElement; loc: FileLocation; path: string; address: string | null;
   workspace?: () => Promise<unknown>; toast: (text: string, ms?: number) => void;
-  state(): void; running?(on: boolean): void;
+  state(): void; running?(on: boolean): void; /** its interpreter started, is ready, or has ended */ kernelChanged?(): void;
   /** the person changed it (a cell typed, added, run), or what they changed is saved now: whether some of it isn't in the
    *  file may have changed */
   edited?(changed: boolean): void;
@@ -99,10 +105,12 @@ export function mountPlaceNotebook(o: {
   // (Reload theirs asked: the next text read is shown as it is, the person's edits dropped by their choice)
   let reloading = false;
   let keptText: string | null = null;
+  // (as it is shown now; its pictures are all in it: a place's notebook keeps none as files of its own)
+  const whole = () => wholeNotebook({ doc: comp.snapshot(), folder: null, read: async () => null, comp });
   const chrome = notebookChrome({
     art, nbRoot, path: o.path, where: "Runs in this browser", savedIn: loc.label,
     whereTitle: `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`,
-    comp: () => comp, mod: () => mod, kernel: () => kernel, text: () => me.text(), flush: () => me.flush(),
+    comp: () => comp, mod: () => mod, kernel: () => kernel, whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
     address: o.address, history: `place:${loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
       const dir = o.path.replace(/\/[^/]*$/, "");
@@ -114,11 +122,12 @@ export function mountPlaceNotebook(o: {
       throw new Error("no free name for a copy");
     } : undefined,
   });
-  o.box.replaceChildren(chrome.top, art);
+  o.box.replaceChildren(chrome.top, art, chrome.warning);
   const watch = new MutationObserver(() => {
     const n = nbRoot.querySelectorAll(".cell.running, .cell.queued").length;
-    if ((n > 0) !== (running > 0)) o.running?.(n > 0);
+    const was = running;
     running = n;
+    if ((n > 0) !== (was > 0)) o.running?.(n > 0);
   });
   watch.observe(nbRoot, { subtree: true, attributes: true, attributeFilter: ["class"] });
 
@@ -165,7 +174,7 @@ export function mountPlaceNotebook(o: {
         if (m) { c.id = m.id; taken.add(m.id); }
       });
     }
-    for (const c of d.cells) if (!c.type) c.metadata = { ...(c.metadata ?? {}), sagebrush: { ...(c.metadata?.sagebrush ?? {}), hostOutputs: true } };
+    for (const c of d.cells) if (!c.type) c.metadata = mod.withMark(c.metadata, "hostOutputs", true);
     return d;
   }
   /** The file changed where it is, and nothing of the person's was unsaved in the doc: shown in place (an agent's edit
@@ -224,7 +233,7 @@ export function mountPlaceNotebook(o: {
       onMessage: (m: any) => chrome.pyFileMessage(m),
     }));
     k.hostOutputs = true;
-    k.on("status", (t: string) => chrome.kernelStatus(String(t)));
+    k.on("status", (t: string) => { chrome.kernelStatus(String(t)); o.kernelChanged?.(); });
     const execute = k.execute.bind(k);
     k.execute = (code: string, opts: unknown, sink: any) => {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
@@ -258,7 +267,16 @@ export function mountPlaceNotebook(o: {
       },
       subscribe: (f: (d: unknown) => void) => { remote = f; return () => { if (remote === f) remote = null; }; },
     };
-    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    // (a language the interpreter doesn't run (GNU Octave, GNU R, CPython): a Run is refused before it clears a cell, said
+    //  on the pane's warning line, and nothing done here replaces a saved output)
+    const cantRun = (m: unknown): string | null => mod.WorkerKernel.cantRun(m);
+    let refused = false;
+    const refuseRun = () => {
+      const why = cantRun(comp?.mode);
+      if (why) { chrome.warn(why); refused = true; } else if (refused) { refused = false; if (!warned) chrome.unwarn(); }
+      return !!why;
+    };
+    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { comp.destroy?.(); return; }
     await comp.attach(store);
     if (!alive) return;
@@ -285,8 +303,8 @@ export function mountPlaceNotebook(o: {
     chrome.dispose();
     doc.dispose();
     try { comp?.detach?.(); } catch {}
-    try { kernel?.stop?.("\nThis notebook was closed.\n"); } catch {}
-    try { kernel?.worker?.terminate?.(); } catch {}
+    // (closed whole: a Stop on its way to a cell would else start another interpreter, for nobody)
+    try { kernel?.close("\nThis notebook was closed.\n"); } catch {}
     try { comp?.destroy?.(); } catch {}
     for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
   };
@@ -321,9 +339,18 @@ export function mountPlaceNotebook(o: {
       loc = l;
       void doc.connect(l).then(() => { if (alive) lock(); });
     },
+    async leave() {
+      if (!alive) return true;
+      // (its cells still being put in place: they are the file's; none yet: nothing typed, unless put back from before)
+      if (comp && !shownText) await ready.catch(() => {});
+      if (alive && comp && shownText) { comp.flush(); await comp.saved(); }
+      return !alive || (!me.unsaved() && (!comp || !shownText || now() === shownText));
+    },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
     isRunning: () => running > 0,
+    kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
+    stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); o.kernelChanged?.(); } },
     interrupt: () => comp?.interrupt(),
     baseSha: () => doc.baseSha(),
     // (while it closes too: until the close has written or copied it, the edit is only here)
@@ -341,7 +368,11 @@ export function mountPlaceNotebook(o: {
       if (doc.state().kind !== "clean") reloading = false;
       if (doc.state().kind === "gone" && comp && mod) drop();
     },
-    download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", text: me.text(), type: "application/x-ipynb+json" }),
+    download: () => (keptText === null ? null : { name: name.replace(/\.ipynb$/i, "") + " (copy).ipynb", type: "application/x-ipynb+json", text: async () => {
+      if (!comp || !shownText) return { text: keptText!, but: "" };
+      const w = await whole();
+      return { text: mod.toIpynb(w.doc), but: w.but };
+    } }),
   };
   return me;
 }

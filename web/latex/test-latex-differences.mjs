@@ -33,7 +33,7 @@ const S = {
   "\\part": "\\part{P}", "\\subparagraph": "\\subparagraph{S}", "\\maketitle": "\\title{T}\\author{A}\\maketitle", "\\tableofcontents": "\\tableofcontents",
   abstract: "\\begin{abstract}x\\end{abstract}", "\\appendix": "\\appendix",
   "\\textbf": "\\textbf{x}", "\\textit": "\\textit{x}", "\\emph": "\\emph{x}", "\\texttt": "\\texttt{x}", "\\textsc": "\\textsc{x}", "\\underline": "\\underline{x}",
-  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
+  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\footnotemark": "x\\footnotemark{} y\\footnotemark[7]", "\\footnotetext": "\\footnotetext{x}\\footnotetext[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
   itemize: "\\begin{itemize}\\item x\\end{itemize}", enumerate: "\\begin{enumerate}\\item x\\end{enumerate}", description: "\\begin{description}\\item[a] x\\end{description}",
   equation: "\\begin{equation}x\\end{equation}", align: "\\begin{align}x&=1\\tag{A}\\\\\\intertext{and}y&=\\text{t}\\boxed{z}\\cancel{w}\\end{align}", gather: "\\begin{gather}x\\end{gather}",
   multline: "\\begin{multline}x\\\\y\\end{multline}", split: "\\[\\begin{split}x\\end{split}\\]", aligned: "\\[\\begin{aligned}x\\end{aligned}\\]", cases: "\\[\\begin{cases}x\\end{cases}\\]",
@@ -77,7 +77,7 @@ for (const cls of CLASSES) {
 
 // ---- Not supported: a snippet for every name, each reported (by its name), or, for BibTeX, its line shown
 const U = {
-  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}", "\\footnotetext": "\\footnotetext{x}",
+  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}",
   "\\rotatebox": "\\rotatebox{90}{x}", "\\mintinline": "\\mintinline{python}|x|", "\\resizebox": "\\resizebox{1cm}{!}{x}", "\\scalebox": "\\scalebox{2}{x}", "\\reflectbox": "\\reflectbox{x}",
   "\\SI": "\\SI{3}{m}", "\\si": "\\si{m}", "\\num": "\\num{3}", "\\qty": "\\qty{3}{m}", "\\unit": "\\unit{m}", "\\ang": "\\ang{30}",
   "\\autocite": "\\autocite{k}", "\\textcite": "\\textcite{k}", "\\parencite": "\\parencite{k}", "\\footcite": "\\footcite{k}", "\\citeauthor": "\\citeauthor{k}", "\\citeyear": "\\citeyear{k}",

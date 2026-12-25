@@ -64,9 +64,9 @@ const tok = (n: number) => (n < 1000 ? `${n}` : n < 10_000 ? `${(n / 1000).toFix
 export function replyOrState(it: ReaderItem): string {
   const reply = replyLine(it), state = itemState(it), error = it.turns.at(-1)?.error;
   if (reply) return reply;
-  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : error ? errorLine(error.code, error.message) : state === "interrupted" ? "Interrupted" : "";
+  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : state === "unsent" ? "Not sent: open it to send it" : error ? errorLine(error.code, error.message) : state === "interrupted" ? "Interrupted" : "";
 }
-const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting" };
+const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting", unsent: "not sent" };
 
 const CSS = `
   .rd-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }

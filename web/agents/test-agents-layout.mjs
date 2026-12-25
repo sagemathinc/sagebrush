@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort, startServe } from "../test-port.mjs";
+import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
@@ -54,7 +54,7 @@ try {
     }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
@@ -139,6 +139,59 @@ try {
     ok(`S-heads-${width}-height`, all.every((g) => g.aH >= 20 && near(g.aH, all[0].aH) && near(g.fH, all[0].fH)), `at ${width} px the two headings keep their height whichever sections are open`, seen);
     ok(`S-heads-${width}-overlap`, all.every((g) => !g.overlap && g.gap >= 0), `at ${width} px the headings never overlap`, seen);
     ok(`S-heads-${width}-same-gap`, near(seen.af.gap, seen.aF.gap), `at ${width} px with Agents folded, the gap between Agents and Files is the same with Files open or folded`, { open: seen.aF.gap, folded: seen.af.gap });
+  }
+
+  // ---- the chat list over a narrow window: closed, nothing in it takes the keyboard or is read out (a touch screen's
+  //  always shown ⋯ neither); opened, all of it does; closed with the keyboard in it, that's on the button that opens it
+  for (const [ui, width] of [["next&chat", 390], ["next&chat", 640], ["classic", 390]]) {
+    await fresh(width, { query: `&ui=${ui}` });
+    // (each button and field in the list that takes the focus)
+    const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
+    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    await ev(`(document.activeElement?.blur(), true)`);
+    const shut = await takes(), shutRead = await read();
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
+    await sleep(400);
+    const open = await takes(), openRead = await read(), x = await ev(`document.querySelector("nav.side").getBoundingClientRect().x`);
+    await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`);
+    await sleep(400);
+    const on = await ev(`document.activeElement.id`), again = await takes();
+    ok(`S-shut-${ui.slice(0, 7)}-${width}`, shut.length === 0 && shutRead === 0 && again.length === 0, `at ${width} px the closed chat list takes no keyboard and isn't read out`, { shut, shutRead, again });
+    ok(`S-open-${ui.slice(0, 7)}-${width}`, open.length > 4 && openRead >= 2 && x === 0 && on === "menu", "…opened, all of it is there; closed again from in it, the focus is on the button that opens it", { open, openRead, x, on });
+  }
+
+  // ---- closed by Ctrl+B, by a narrower window, while it slides, or by a file that covers the page: the keyboard is never
+  //  left in it, nor on what can't be seen
+  {
+    const key = async (k, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: vk === 66 ? "KeyB" : k, windowsVirtualKeyCode: vk, modifiers }); };
+    const on = () => ev(`(() => { const e = document.activeElement; return e.closest("nav.side") ? "in the list: " + (e.id || e.className) : e.id || e.tagName; })()`), openNow = () => ev(`document.body.classList.contains("nav-open")`);
+    // (the page has the person's focus, as a window in front does)
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await fresh(390, { query: "&ui=next&chat" });
+    await ev(`(document.querySelector("#menu").focus(), true)`);
+    await key("b", 66, 2); await sleep(250);
+    const o1 = [await openNow(), await on()];
+    await ev(`(document.querySelector("#new").focus(), true)`); await key("b", 66, 2); await sleep(250);
+    ok("S-key-ctrl-b", o1[0] && /^in the list/.test(o1[1]) && !(await openNow()) && (await on()) === "menu", "Ctrl+B opens the narrow window's list, the keyboard in it, and closes it, the keyboard back where it was", { o1, on: await on() });
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`); await sleep(250);
+    await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`); await sleep(60);
+    await key("Tab", 9, 8);
+    const mid = await on(); await sleep(400);
+    ok("S-key-sliding", !/^in the list/.test(mid) && !/^in the list/.test(await on()), "Shift+Tab as it slides out: not into it", { mid, after: await on() });
+    await fresh(901, { query: "&ui=next&chat" });
+    await ev(`(document.querySelector("#new").focus(), true)`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+    ok("S-key-resize", (await on()) === "menu", "a window made narrower, the list gone: the keyboard on the button that opens it", await on());
+    // (a file that covers the page, opened from the list: the pane of one opened before, put away and shown again)
+    await fresh(1400, { query: "&ui=next&chat" });
+    await openPane();
+    await ev(`(document.body.classList.remove("has-artifact"), true)`);
+    await size(390); await sleep(300);
+    await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), document.querySelector("#new").focus(), true)`); await sleep(250);
+    await ev(`(document.body.classList.remove("nav-open"), document.body.classList.add("has-artifact"), true)`); await sleep(400);
+    const under = await ev(`(() => { const e = document.activeElement, b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return [e.id || e.className || e.tagName, !!e.closest("#artifacts"), !!t && (e.contains(t) || t.contains(e))]; })()`);
+    ok("S-key-under-file", under[1] && under[2], "a file over the whole window: the keyboard in it, not on what it covers", under);
+    await send("Emulation.setFocusEmulationEnabled", { enabled: false });
   }
 
   // ---- the chat's scrollbar beside an open pane is the chat's, not the divider's (William, Dec 20: "if you click to drag
@@ -241,12 +294,16 @@ try {
       })()`);
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      await until(`!!document.querySelector('#artifacts .mode-toggle:not([hidden])')`);
+      const edit = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit'))`;
+      // (Edit comes once the file is read; Copy address and Reload, buttons of the same class, are there before it)
+      await until(`!!${edit}`);
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
       fetchAnswer = { responseCode: 200, body: "{}" };
       fetchAsked = 0;
+      // (looked for and pressed in one step, till the editor is open: the pane may be drawn again in between)
+      const field = `document.querySelector('#artifacts .code-edit')`;
+      await until(`(() => { if (!${field}) ${edit}?.click(); return !!${field}; })()`);
       const saving = await ev(`(() => {
-        [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit')).click();
         const field = document.querySelector('#artifacts .code-edit');
         field.value = 'edited';
         field.dispatchEvent(new Event('input'));
@@ -343,7 +400,7 @@ try {
       const con = document.querySelector('#connect'); con.hidden = false; con.textContent = 'Connected';
       let sw = document.querySelector('#delegate-switch');
       if (!sw) { sw = Object.assign(document.createElement('button'), { id: 'delegate-switch', className: 'link', type: 'button' }); con.before(sw); }
-      sw.hidden = false; sw.textContent = 'Delegate: on';
+      sw.hidden = false; sw.textContent = 'Tasks: on';
       const r = (e) => e.getBoundingClientRect(), main = r(document.querySelector('main')), pane = r(document.querySelector('#artifacts'));
       const btns = ['#howto', '#review', '#delegate-switch', '#connect'].map((s) => { const b = r(document.querySelector(s)); return { s, left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; });
       return { mainRight: main.right, paneLeft: pane.left, btns };
@@ -885,6 +942,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

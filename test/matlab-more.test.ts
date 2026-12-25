@@ -136,14 +136,14 @@ test("dimension, size and count arguments must be real, finite, integer scalars:
   ]);
 });
 
-test("var and std: w is 0 or 1; a weight vector, or any other w, is refused with its own message (astra's note)", () => {
+test("var and std: w is 0, 1 or a vector of weights; any other w is refused with its own message", () => {
   assert.deepEqual(values(["var([1 2 3])", "var([1 2 3], 1)", "std([1 2 3], 0)", "var([1 2; 3 5], 0, 2)", "var([1 2 3], [])",
                            "var([1 2 3], [1 1 1])", "var([1 2 3], 2)", "var([1 2 3], 0.5)", "std([1 2 3], [1 2 1])"]), [
     "1", "0.6667", "1", "0.5000|2.0000", "1",
-    "ERROR var: Sagebrush computes w = 0 or w = 1 only; weighted variances (a vector of weights) are not supported yet.",
-    "ERROR var: Sagebrush computes w = 0 or w = 1 only; weighted variances (a vector of weights) are not supported yet.",
-    "ERROR var: Sagebrush computes w = 0 or w = 1 only; weighted variances (a vector of weights) are not supported yet.",
-    "ERROR std: Sagebrush computes w = 0 or w = 1 only; weighted standard deviations (a vector of weights) are not supported yet.",
+    "0.6667",
+    "ERROR var: the weight w must be 0, 1 or a vector of nonnegative weights.",
+    "ERROR var: the weight w must be 0, 1 or a vector of nonnegative weights.",
+    "0.7071",
   ]);
 });
 

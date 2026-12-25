@@ -208,7 +208,7 @@ export class BoardCode {
     root.setAttribute("aria-hidden", "true");
     root.style.cssText = "position:absolute;left:-100000px;top:0;width:640px;";
     document.body.append(root);
-    this.nb = mod.createNotebook(root, { kernel: this.kernel, reactive: true, keepFallbackOutput: true, analyzer, ...this.parts.assets() });
+    this.nb = mod.createNotebook(root, { kernel: this.kernel, reactive: true, keepFallbackOutput: true, errorInOutput: true, analyzer, ...this.parts.assets() });
     this.nb.load({ mode: "python", cells: [], autorun: "always" });
     if (this.pictures) this.nb.usePictures?.(this.pictures);
     this.highlight = (src) => (this.mode === "gnur" ? mod.highlightR(src) : this.mode === "matlab" ? mod.highlightMatlab(src) : this.mode === "magma" ? mod.highlightMagma(src) : mod.highlight(src, this.mode === "sage"));

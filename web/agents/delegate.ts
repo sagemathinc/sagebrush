@@ -16,7 +16,7 @@
 //   `delegate`, always, whatever happened to those.
 // - A proposal's files (ProposalSource): only the proposal commit named and its base, each file's bytes checked against
 //   the blob id tasks.diff gave for that path at that commit (its git blob id, recomputed here).
-import { AgentError, type AgentPairing } from "../workspace/agent-pair";
+import { AgentError, type AgentPairing, type Hello } from "../workspace/agent-pair";
 import { BRIEF_FEATURE, DELEGATE_FEATURE, RUN_FEATURE, TaskClient } from "../workspace/tasks-client";
 import { TASK_LIMITS, TASK_RESULTS, blobId, briefResult, contentBytes, taskEntry, taskLog, taskNotice, type DiffFile, type TaskEntry, type TaskEvent, type TaskLogEntry, type TaskResult } from "../workspace/tasks-schema";
 import type { MergedParams } from "./delegate-merge";
@@ -47,9 +47,9 @@ export const DELEGATE_LIMITS = Object.freeze({ briefMs: 70_000, pages: 1000, clo
 export const DELEGATE_TEXT = {
   chip: { working: "Working", question: "Question", proposal: "Proposal ready", merged: "Merged", closed: "Closed", failed: "Failed", interrupted: "Interrupted" } as Record<string, string>,
   // (an interrupted task's chip by why it stopped, where the agent says (#1621): never "Interrupted" unless it was)
-  stopped: { no_proposal: "Ended without a proposal", unproposable: "Couldn't propose", stopped: "Stopped", switched_off: "Stopped: Delegate turned off", limit: "Stopped at a limit", failed: "Ended with an error", restarted: "Stopped: the agent restarted" } as Record<string, string>,
-  turningOff: "Delegate is turning off",
-  off: "Delegate tasks aren't turned on for this agent",
+  stopped: { no_proposal: "Ended without a proposal", unproposable: "Couldn't propose", stopped: "Stopped", switched_off: "Stopped: tasks turned off", limit: "Stopped at a limit", failed: "Ended with an error", restarted: "Stopped: the agent restarted" } as Record<string, string>,
+  turningOff: "Tasks are turning off",
+  off: "Tasks aren't turned on for this agent",
   changed: "The proposal changed while you were reading it",
   binary: "This file isn't text",
   notThis: "That file isn't part of this proposal",
@@ -77,6 +77,29 @@ export async function currentOf(files: readonly { path: string; change: string }
 /** A task's chip: its status, or Question while it works waiting for an answer; an interrupted one by why it stopped,
  * where the agent says (`code`, else its entry's reason_code; an unknown code or none: Interrupted). */
 export const chipOf = (e: TaskEntry, code = e.reason_code) => (e.status === "interrupted" && code && Object.hasOwn(DELEGATE_TEXT.stopped, code) ? DELEGATE_TEXT.stopped[code] : DELEGATE_TEXT.chip[e.status === "working" && e.question ? "question" : e.status]);
+
+/** Why Delegate isn't offered to an agent this page is connected to and granted, said instead of the switch: over a
+ * relay (Chat here, a runner, the desktop app), where Delegate isn't offered yet; or an agent that doesn't offer it
+ * (Codex, opencode, an older sagebrush-agent). Null when it is offered, or nothing is connected. */
+export type DelegateMissing = "relay" | "agent" | "update" | null;
+export const DELEGATE_MISSING_TEXT = {
+  label: "Tasks: unavailable",
+  title: "Why aren't tasks available?",
+  relay: "Tasks need the agent running on this computer, connected directly: start sagebrush-agent in a terminal here and open the link it prints. Over Chat here, a remote computer or the desktop app, tasks aren't available yet.",
+  update: "This version of sagebrush-agent doesn't offer tasks: start the latest sagebrush-agent and connect again.",
+  agent: (name: string) => `Tasks work with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take tasks yet.`,
+} as const;
+
+/** This browser's last choice of Delegate tasks for an agent (its name and client), kept so the Allow dialog of the next
+ * pairing with it starts ticked as chosen. A choice only, never a grant: nothing is turned on without the Allow dialog
+ * or the switch. Storage that can't be read or written: no choice. */
+const wantedKey = (a: Hello["agent"]) => `sb-delegate-wanted-v1:${a.client.slice(0, 40)}:${a.name.trim().slice(0, 40)}`;
+export function delegateWanted(storage: Pick<Storage, "getItem"> | null, agent: Hello["agent"]): boolean {
+  try { return storage?.getItem(wantedKey(agent)) === "1"; } catch { return false; }
+}
+export function chooseDelegate(storage: Pick<Storage, "setItem" | "removeItem"> | null, agent: Hello["agent"], on: boolean) {
+  try { on ? storage?.setItem(wantedKey(agent), "1") : storage?.removeItem(wantedKey(agent)); } catch { /* (no storage: nothing kept) */ }
+}
 
 export class DelegateTasks {
   /** the tasks, newest first */
@@ -134,6 +157,14 @@ export class DelegateTasks {
     if (!p || p.state !== "granted" || p.link || !p.hello?.features?.includes(DELEGATE_FEATURE)) return "unoffered";
     if (this.off) return "turning-off";
     return p.grant?.delegate === true ? "on" : "off";
+  }
+
+  /** Why Delegate isn't offered to the agent connected and granted here (DelegateMissing). */
+  missing(): DelegateMissing {
+    const p = this.p;
+    if (!p || p.state !== "granted" || this.state() !== "unoffered") return null;
+    if (p.link) return "relay";
+    return /^claude\b/i.test(p.hello?.agent.client ?? "") ? "update" : "agent";
   }
 
   task(id: string) { return this.tasks.find((t) => t.entry.task === id); }
@@ -346,7 +377,12 @@ export class DelegateTasks {
   }
 
   /** The switch turned on (AgentPairing.setDelegate). */
-  turnOn(): boolean { return !!this.p && this.state() === "off" && this.p.setDelegate(true); }
+  turnOn(): boolean {
+    const p = this.p;
+    if (!p || this.state() !== "off" || !p.setDelegate(true)) return false;
+    if (p.hello && this.keepAt) chooseDelegate(this.keepAt.storage, p.hello.agent, true);
+    return true;
+  }
 
   /** The switch turned off: the tasks in `close` revoked first (closed for good), a few at a time, each failure or
    * timeout only reported (the ids returned); then the capability revoked, always. */
@@ -354,6 +390,7 @@ export class DelegateTasks {
     const p = this.p;
     if (!p || this.off) return [];
     this.off = true;
+    if (p.hello && this.keepAt) chooseDelegate(this.keepAt.storage, p.hello.agent, false);
     this.changed();
     const failed: string[] = [];
     try {

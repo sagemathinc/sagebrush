@@ -18,8 +18,8 @@ import { decodeHTMLAttribute } from "entities/decode";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
 import type { Shown } from "./workspace/image-urls";
-import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, SAFE_LINK, safeLink, attributeValue, INTEGER_ATTRS, TAG, ATTR } from "./safe-markup";
-export { decodeEntities, safeLink } from "./safe-markup";
+import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, safeLink, attributeValue, INTEGER_ATTRS, TAG, ATTR } from "./safe-markup";
+export { decodeEntities, markdownLink, safeLink } from "./safe-markup";
 
 
 
@@ -125,7 +125,33 @@ export function loadRemotePicture(e: Event): void {
   if (!b || !(e.currentTarget as Node | null)?.contains?.(b) || !/^https?:\/\/[^\s"'<>\\]+$/i.test(src)) return;
   e.preventDefault();
   e.stopPropagation();
-  b.replaceWith(Object.assign(document.createElement("img"), { src, alt: b.dataset.alt ?? "" }));
+  // (asked for with CORS first: on a cross-origin isolated page that is how a picture whose site lets every other one
+  //  read it is shown; then without, which shows one whose site only says Cross-Origin-Resource-Policy)
+  const img = Object.assign(document.createElement("img"), { alt: b.dataset.alt ?? "" });
+  img.dataset.loadSrc = src;
+  if (new URL(src).origin !== location.origin) {
+    img.crossOrigin = "anonymous";
+    img.addEventListener("error", () => { img.removeAttribute("crossorigin"); img.src = src; }, { once: true });
+  }
+  img.src = src;
+  b.replaceWith(img);
+}
+/** The remote pictures of `root`, buttons and loaded ones, each by its address and which of that address's it is. */
+const remotePictures = (root: ParentNode): Map<string, HTMLElement> => {
+  const n = new Map<string, number>(), all = new Map<string, HTMLElement>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-load-src]")) {
+    const src = el.dataset.loadSrc!, i = n.get(src) ?? 0;
+    n.set(src, i + 1);
+    all.set(`${i} ${src}`, el);
+  }
+  return all;
+};
+/** `from` drawn again as `to`: the pictures loaded in it stay, instead of their buttons. */
+export function keepRemotePictures(from: ParentNode, to: ParentNode): void {
+  const loaded = [...remotePictures(from)].filter(([, el]) => el instanceof HTMLImageElement);
+  if (!loaded.length) return;
+  const now = remotePictures(to);
+  for (const [k, img] of loaded) now.get(k)?.replaceWith(img);
 }
 
 export function safeImage(src: string, o: SafeOptions = {}): string | null {
@@ -168,7 +194,7 @@ function frameLink(attrs: string): string {
   for (const a of attrs.matchAll(ATTR)) {
     if (a[1].toLowerCase() !== "src") continue;
     const raw = a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2];
-    src = safeLink(decodeEntities(raw));
+    src = safeLink(decodeHTMLAttribute(raw));
     break;
   }
   if (src === null || !/^https:\/\//i.test(src)) return "";
@@ -217,7 +243,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       if (an === "src") rawSrc = cocalcBlobSrc(raw);
       // (a CoCalc pasted picture: written below, from its own checked form)
       if (an === "src" && name === "img" && isCocalcBlob(rawSrc)) continue;
-      const v = attribute(name, an, INTEGER_ATTRS.has(an) ? decodeHTMLAttribute(raw) : decodeEntities(raw), o);
+      const v = attribute(name, an, INTEGER_ATTRS.has(an) || an === "href" ? decodeHTMLAttribute(raw) : decodeEntities(raw), o);
       if (v === null) continue;
       if (an === "src") src = v;
       if (an === "alt") alt = v;
