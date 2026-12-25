@@ -7242,6 +7242,45 @@ async function sealedStale() {
   await stop(c);
 }
 
+// A change sealed in the first signed form and kept (the page closed before the server decided it): after the update it is
+// sealed again in the second form, accepted once, and another device reads it.
+async function sealedFirstForm() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const other = await f.device();
+  const w = await fresh();
+  // (the kit as it was: no `after`, and the signature of the first form)
+  const was = { ...f.kit, sealOps: async (keys, gen, dev, ops, prev) => {
+    const out = [];
+    for (const { after, ...s } of await f.kit.sealOps(keys, gen, dev, ops, prev)) {
+      const ctx = { account: keys.account, syncGeneration: gen, chainGeneration: s.chainGen, head: s.head, device: dev, dseq: s.dseq, adds: s.adds, releases: s.releases, signer: s.signer };
+      out.push({ ...s, sig: await f.kit.signIndexOp(keys.device, ctx, Uint8Array.from(atob(s.env), (c) => c.charCodeAt(0))) });
+    }
+    return out;
+  } };
+  const c0 = client(w, { e2e: { keys: f.provider, kit: was } });
+  check(await until(() => settled(w, c0)), "sealed first form: synced");
+  await ctl("log", { reset: true });
+  await ctl("set", { set: { fakeOps: [{ code: "busy", detail: { retry_after: 5_000 } }] } });
+  await w.mkdir("/kept");
+  check(await until(async () => sealedSends(await ctl("log")).length === 1), "sealed first form: sent, not decided");
+  await stop(c0);
+  const kept = itemsOf(sealedSends(await ctl("log")));
+  await ctl("set", { set: { fakeOps: [] } });
+  await ctl("log", { reset: true });
+  const c = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(w, c), 25_000), "sealed first form: settled after the update: " + J(c.status));
+  const sent = itemsOf(sealedSends(await ctl("log")));
+  check(kept.length === 1 && !("after" in kept[0]) && sent.length === 2 && J(sent[0]) === J(kept[0]) && sent[1].after === "" && sent[1].dseq === kept[0].dseq,
+    "sealed first form: the kept bytes went first, then the same change in the second form, once: " + J(sent.map((o) => ({ dseq: o.dseq, after: o.after }))));
+  check((await outbox(w)) === 0 && c.debug().halted === undefined, "sealed first form: decided once, nothing left");
+  const w2 = await fresh();
+  const c2 = viewClient(w2, { e2e: { keys: other, kit: f.kit } });
+  check(await until(async () => !!(await w2.stat("/kept")) && settled(w2, c2), 15_000), "sealed first form: another device reads it: " + J(c2.status));
+  await stop(c);
+  await stop(c2);
+}
+
 async function sealedBusy() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -8699,6 +8738,76 @@ async function rebuildLatePage() {
     if (c) await stop(c);
   }
 }
+async function rebuildOldDriver() {
+  // (the rebuild's driver of a connection that ended, held before a page of the view, comes after the next connection's has
+  // gone on to the phase after it, in a workspace of more than a page: it leaves the pass as it is)
+  const tag = "a rebuild and an ended connection's driver", { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before, ns = nsOf(cb), key = `sync:${ns}:rebuild`, passAt = `sync:${ns}:pass`;
+  const dirs = Array.from({ length: W.REBUILD.page + 30 }, (_, i) => `/d${String(i).padStart(3, "0")}`), n = { view: 0, retire: 0 };
+  let c = null, open = null, held = false, after = null, stored = null;
+  const gate = new Promise((ok) => { open = ok; });
+  try {
+    for (const d of dirs) await a.mkdir(d);
+    check(await until(() => settled(a, ca), 60_000), `${tag}: (made)`);
+    await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq });
+    check(await until(async () => !!(await b.stat(dirs.at(-1))) && (await settled(b, cb)), 60_000), `${tag}: (on both devices)`);
+    await stop(cb);
+    const why = { why: "refused", n: 1, at: Date.now() };
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put(why, key); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+    W.REBUILD.before = async (phase) => {
+      if (phase === "view-page" && !n.view++) { held = true; await gate; return; }
+      if (phase !== "retire" || n.retire++) return;
+      const was = await metaGet(b.ws, passAt);
+      open();
+      await sleep(1000);
+      after = await metaGet(b.ws, passAt);
+      // (what a build before this one could leave there: retire goes on from its start, where it went round forever)
+      stored = { ...was, at: { key: "0" } };
+      if (J(after) === J(was)) await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(stored, passAt));
+      else await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(was, passAt));
+      after = J(after) === J(was) ? "same" : J([was, after]);
+    };
+    c = viewClient(b);
+    check(await until(() => held, 20_000), `${tag}: (held in the view)`);
+    c.conn.end("closed");
+    check(await until(async () => !!after && !(await metaGet(b.ws, key)) && c.status.state === "synced" && (await settled(b, c)), 30_000), `${tag}: done: ` + J([n, c.status, c.debug()]));
+    check(after === "same", `${tag}: the pass is as the next connection's left it: ` + after);
+    check(n.view > 2, `${tag}: (a view of more than a page: ${n.view})`);
+    check((await Promise.all(dirs.map((d) => b.stat(d)))).every(Boolean), `${tag}: every folder is still here`);
+    const gen = W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)), clean = (await metaGet(b.ws, `sync:${ns}:clean`)) ?? [];
+    check(!clean.includes("i:" + gen), `${tag}: the index in use isn't on the list to clean: ` + J(clean));
+    await a.rename(dirs[0], "/moved");
+    await until(() => settled(a, ca));
+    check(!!(await seen(b, c, "/moved")) && !(await b.stat(dirs[0])), `${tag}: a rename on the other device is made here`);
+    // each step by hand, for a phase that is over or another pass: nothing written, nothing done
+    await stop(c);
+    for (const [phase, g] of [["announce", 7], ["capture", 8], ["done", 8], ["view", 8], ["retire", 8]]) {
+      const p = { phase, gen: g, n0: 1, serverNext: 1, pages: {} };
+      await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(p, passAt));
+      const said = [await W.captureStep(b, ns, 7), await W.rebuildDone(b, ns, 7), (await W.viewStep(b, ns, 7)).done, await W.retireStep(b, ns, 7)];
+      check(J(said) === J([true, "passed", true, true]) && J(await metaGet(b.ws, passAt)) === J(p) && W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)) === gen, `${tag}: pass 7's steps leave pass ${g} in ${phase} alone: ` + J(said));
+    }
+    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
+    await put({ phase: "announce" });
+    const acked = await W.rebuiltAcked(b, ns, 7, 0);
+    check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
+    await put({ phase: "log" });
+    // (as the connection of now, its driver said to be running, so that none starts)
+    const old = { ns, logMode: 7, rebuildRunning: true }, was = c.conn;
+    c.conn = old;
+    try { await c.logPage(old, [], false); } finally { c.conn = was; }
+    check((await metaGet(b.ws, passAt)).phase === "log" && !old.logMode, `${tag}: pass 7's last page of the log doesn't end pass 8's: ` + J([await metaGet(b.ws, passAt), old.logMode]));
+    await put({ phase: "capture", at: { key: "0" } });
+    let steps = 0;
+    while (steps < 20 && !(await W.captureStep(b, ns, 8))) steps++;
+    check(steps < 20 && (await metaGet(b.ws, passAt)).phase === "done", `${tag}: a capture without a step goes on from its start: ` + steps);
+    await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(passAt); tx.objectStore("meta").delete(key); });
+  } finally {
+    W.REBUILD.before = before;
+    open();
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
 async function syncedWhenRead() {
   const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
   let c = null, said = [];
@@ -8947,6 +9056,7 @@ const CASES = {
   rebuildWhilePulling,
   rebuildBehindLive,
   rebuildLatePage,
+  rebuildOldDriver,
   syncedWhenRead,
   syncedAfterRebuild,
   oldSender,
@@ -9075,6 +9185,7 @@ const CASES = {
   sealedLostAck,
   sealedRefusal,
   sealedStale,
+  sealedFirstForm,
   sealedBusy,
   sealedLogFull,
   sealedForeign,

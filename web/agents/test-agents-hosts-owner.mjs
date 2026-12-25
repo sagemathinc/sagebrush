@@ -74,6 +74,18 @@ try {
     ok((await P.ev(`${DLG}?.querySelector(".sb-yes")?.textContent`)) === "Pairing…", `${ui}: …Pair waits until the site has said who is signed in`);
     answer();
     ok(await seen(P, `${DLG}?.querySelector(".sb-yes")?.textContent === "Try again" && localStorage.getItem("sb-hosts-owner") === "acct-2"`, 20_000) && (await kept()).hosts === 0, `${ui}: …then goes on (no host answers here), the first person's host forgotten`, await kept());
+    // (a new link of that same host, opened by the second person: its name is what the first one's browser knew)
+    await P.ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);
+    held = new Promise((r) => { answer = r; });
+    await go(`#host=${HOST.id}&key=${HOST.key}&pair=${"C".repeat(26)}&port=9`);
+    await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
+    await new Promise((r) => setTimeout(r, 300));
+    const early = await P.ev(`${DLG}.textContent`);
+    answer();
+    const theirs = await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`);
+    await new Promise((r) => setTimeout(r, 200));
+    const late = await P.ev(`${DLG}?.textContent ?? ""`);
+    ok(theirs && /with a host\?/.test(early) && /with a host\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
     ok(P.errors.length === 0, `${ui}: no exceptions on the page`, P.errors);
     await P.ev(`(localStorage.clear(), true)`);
     // (this tab knows who it is: left open, it would show and dial the hosts seeded for the next cases)
@@ -93,7 +105,7 @@ try {
   };
   // (its chat list, pin, draft, a copy of the chat, a tab of one of its files in Home, a new chat not made there yet)
   // (from an address of this site with no page: the Agents page left behind would write its own as it goes)
-  const seed = async () => { await P.send("Page.navigate", { url: `${origin}/none-${Math.random()}` }); await P.until(`!document.querySelector("#editor") && location.pathname.startsWith("/none-")`); return P.ev(`(async () => {
+  const seed = async (open = true) => { await P.send("Page.navigate", { url: `${origin}/none-${Math.random()}` }); await P.until(`!document.querySelector("#editor") && location.pathname.startsWith("/none-")`); return P.ev(`(async () => {
     const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     set("sb-hosts-v1", ${JSON.stringify([H])}); localStorage.setItem("sb-hosts-owner", "acct-1");
     set("sb-host-chat-lists-v1", { ${H.id}: [{ id: "${CHAT}", title: "Quiet moduli", agent: "claude", created: 1, updated: 2, last: 1, questions: [{ id: "q1", text: "Which vault first?", at: 3 }] }] });
@@ -101,23 +113,25 @@ try {
     set("sb-host-chat-pins-v1", { ${CHAT}: true });
     set("sagebrush-agents-drafts-v1", { ...JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}"), ${CHAT}: "words for the lab box" });
     const id = "machine:${H.id}:/secret-plan.txt";
-    set("sb-home-tabs-v1", { tabs: [{ id, kind: "code", title: "secret-plan.txt", path: "/secret-plan.txt", location: "machine:${H.id}" }], open: id });
+    set("sb-home-tabs-v1", { tabs: [{ id, kind: "code", title: "secret-plan.txt", path: "/secret-plan.txt", location: "machine:${H.id}" }], open: ${open ? "id" : "null"} });
     set("sb-files-v1", { lists: { ["machine:${H.id}\\u0000/"]: { at: 1, entries: [{ name: "secret-plan.txt", kind: "file", size: 1 }] } } });
     set("sb-files-open-v1", ["machine:${H.id}\\u0000/", "browser\\u0000/"]); set("sb-files-recent-v1", ["lab-box:/secret-plan.txt", "browser:/mine.txt"]); set("sb-files-seen-v1", ["machine:${H.id}", "browser"]);
     sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ id: "${NEW}", host: "${H.id}", key: "k1", choice: { agent: "claude" }, artifacts: [], title: "A new one" }]));
     sessionStorage.setItem("sb-host-board-drafts-v1", JSON.stringify({ "${H.id}/t0123456789": "a secret reply", "new/host": "${H.id}", "new/text": "a secret order" }));
+    sessionStorage.setItem("sb-host-note-drafts-v1", JSON.stringify({ "${H.id}/abcdef-01234567": { body: "a secret change", v: 1 }, "new ${H.id}": { description: "a secret wish", body: "" } }));
     await new Promise((ok) => { const r = indexedDB.open("sagebrush-host-chats-v1", 1); r.onupgradeneeded = () => { for (const s of ["chats", "seen"]) r.result.createObjectStore(s, { keyPath: ["host", "chat"] }); }; r.onsuccess = () => { r.result.close(); ok(); }; });
     return true;
   })()`); };
-  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: sessionStorage.getItem("sb-host-draft-v1") ?? "", board: sessionStorage.getItem("sb-host-board-drafts-v1") ?? "", dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
+  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: sessionStorage.getItem("sb-host-draft-v1") ?? "", board: (sessionStorage.getItem("sb-host-board-drafts-v1") ?? "") + (sessionStorage.getItem("sb-host-note-drafts-v1") ?? ""), dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
   // (what a person can see: words in elements that are shown)
   const words = () => P.ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let s = ""; for (let n; (n = w.nextNode()); ) if (n.parentElement.checkVisibility({ visibilityProperty: true })) s += n.data + "\\n"; return s + (document.querySelector("#editor")?.innerText ?? ""); })()`);
+  const hold0 = () => { let answer; held = new Promise((r) => { answer = r; }); return () => { held = null; answer(); }; };
   const HERS = /lab box|vault|Waiting for you|Quiet moduli|secret-plan|A new one/;
   who = "acct-1"; held = null;
   await go();
-  for (const [q, what] of [["", "the page"], [`&chat=${CHAT}`, "the address of a chat there"], ["&home", "Home"]]) {
+  for (const [q, what, open] of [["", "the page"], [`&chat=${CHAT}`, "the address of a chat there"], ["&home", "Home"], ["&home", "Home's start, which names the files open there", false]]) {
     who = "acct-1"; held = null;
-    await seed();
+    await seed(open);
     let answer; held = new Promise((r) => { answer = r; });
     who = "acct-2"; dials = 0;
     await go(q);
@@ -130,6 +144,87 @@ try {
     const l = await left(), x = await words();
     ok(!HERS.test(x) && dials === 0, `…${what}: nor after it`, { dials, w: HERS.exec(x)?.[0] });
     ok(!l.answers.includes(CHAT) && !l.lists.includes(CHAT) && !l.pins.includes(CHAT) && !l.drafts.includes("lab box") && !l.tabs.includes("secret-plan") && !/secret|abcdefghijklmnopqrstuvwxyz/.test(l.tree) && l.tree.includes("browser:/mine.txt") && !l.fresh.includes(NEW) && !/secret/.test(l.board) && !l.dbs.includes("sagebrush-host-chats-v1"), `…${what}: and what this browser kept of its chats and files is gone`, l);
+  }
+  // (one of the host's files beside a chat of this browser's own, with text that isn't saved: the list of the chat's files,
+  //  open as the answer comes, and the line about that text)
+  {
+    const id = "machine:" + H.id + ":/secret-plan.txt", title = `[...document.querySelectorAll(".arts-dlg .arts-item .t")].map((t) => t.textContent)`;
+    const beside = async () => {
+      await P.send("Page.navigate", { url: `${origin}/none-${Math.random()}` });
+      await P.until(`!document.querySelector("#editor") && location.pathname.startsWith("/none-")`);
+      await P.send("Storage.clearDataForOrigin", { origin, storageTypes: "indexeddb,local_storage" });
+      await seed();
+      await P.ev(`(() => {
+        localStorage.setItem("sb-hosts-preview", "1");
+        sessionStorage.removeItem("sb-host-draft-v1"); sessionStorage.removeItem("sagebrush-agents-current-v1");
+        const file = { id: ${JSON.stringify(id)}, kind: "code", title: "secret-plan.txt", path: "/secret-plan.txt", location: "machine:${H.id}", body: "", turn_id: "" };
+        localStorage.setItem("sagebrush-agents-preview-v1", JSON.stringify({ threads: [{ id: "t-mine", title: "Mine", entries: [{ kind: "user", id: "u1", text: "look at this", time: 1 }], artifacts: [{ id: "a1", kind: "markdown", title: "My notes", body: "mine", turn_id: "" }, file], applied_seq: 0 }], current: "t-mine" }));
+        sessionStorage.setItem("sb-location-unsaved:" + JSON.stringify(["machine:${H.id}", "/secret-plan.txt"]), JSON.stringify({ text: "the vault's plan", base: null }));
+        return true;
+      })()`);
+    };
+    // (the same person: all of it there once the site has said so)
+    who = "acct-1"; held = null;
+    await beside();
+    let answer = hold0();
+    await go("&chat=t-mine");
+    await P.ev(`(document.querySelector("#arts-top").click(), true)`);
+    await new Promise((r) => setTimeout(r, 500));
+    const w0 = await words(), t0 = await P.ev(title);
+    answer();
+    const back = await seen(P, `!document.body.classList.contains("hosts-ask")`) && await words();
+    ok(t0.length === 2 && /My notes/.test(w0) && !HERS.test(w0) && /secret-plan/.test(back), "a host's file beside a chat of this browser's own, the answer on its way: named neither in the chat's list of files nor in the line about its text; then it is", { t0, w: HERS.exec(w0)?.[0], back: /secret-plan/.test(back) });
+    ok(/My notes[^]*secret-plan/.test(await P.ev(`document.querySelector(".arts-dlg")?.innerText ?? ""`)) && /secret-plan/.test(await P.ev(`document.querySelector("#artifacts .pane-bar")?.innerText ?? ""`)), "…both of them");
+    // (somebody else)
+    await beside();
+    answer = hold0(); who = "acct-2";
+    await go("&chat=t-mine");
+    await P.ev(`(document.querySelector("#arts-top").click(), true)`);
+    await new Promise((r) => setTimeout(r, 500));
+    const w1 = await words();
+    answer();
+    await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2" && !document.body.classList.contains("hosts-ask")`);
+    await new Promise((r) => setTimeout(r, 300));
+    const w2 = await words();
+    ok(/My notes/.test(w1) && /My notes/.test(w2) && !HERS.test(w1 + w2), "…and never to somebody else, also not in a list left open", { w1: HERS.exec(w1)?.[0], w2: HERS.exec(w2)?.[0] });
+    // (as it was for what follows)
+    await P.send("Storage.clearDataForOrigin", { origin, storageTypes: "indexeddb,local_storage" });
+    await P.ev(`(sessionStorage.clear(), true)`);
+    who = "acct-1"; held = null;
+    await go();
+  }
+  // (the same person, at Home's start: the file open there is named once the site has said so)
+  {
+    await seed(false);
+    const answer = hold0();
+    await go("&home");
+    await new Promise((r) => setTimeout(r, 500));
+    const w = await words();
+    answer();
+    ok(!HERS.test(w) && !/Open now/.test(w) && await seen(P, `/^Open now:\\s*secret-plan.txt$/.test(document.querySelector("#home-open").innerText.trim()) && document.querySelector("#home-open button").checkVisibility({ visibilityProperty: true })`), "Home's start names a host's file still open there once it's known whose the hosts are, and nothing before", await P.ev(`document.querySelector("#home-open").innerText`));
+    held = null;
+  }
+  // (somebody else, the answer coming while a press in the chat list is held: the redraw waits for its end, the names don't.
+  //  At Home's start with the host's file alone, with one of this browser's beside it, and with the host's file open)
+  for (const [what, open, own] of [["the host's file alone", false, false], ["a file of this browser's beside it", false, true], ["the host's file open", true, true]]) {
+    who = "acct-1"; held = null;
+    await seed(open);
+    if (own) await P.ev(`(() => { const t = JSON.parse(localStorage.getItem("sb-home-tabs-v1")); t.tabs.push({ id: "/mine.txt", kind: "code", title: "mine.txt", path: "/mine.txt" }); localStorage.setItem("sb-home-tabs-v1", JSON.stringify(t)); return true; })()`);
+    const answer = hold0(); who = "acct-2";
+    await go("&home");
+    await new Promise((r) => setTimeout(r, 500));
+    const named = () => P.ev(`[...document.querySelectorAll("#home-open button, #artifacts .tab-wrap")].map((b) => b.textContent.trim()).join(" | ")`);
+    const n0 = await named(), w0 = await words();
+    await P.ev(`(document.querySelector("#threads").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 })), true)`);
+    answer();
+    await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2" && !document.body.classList.contains("hosts-ask")`);
+    const w1 = await words(), n1 = await named();
+    await new Promise((r) => setTimeout(r, 400));
+    const w2 = await words();
+    await P.ev(`(window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1 })), true)`);
+    await new Promise((r) => setTimeout(r, 200));
+    const w3 = await words(), n3 = await named();
+    ok(/secret-plan/.test(n0) && !/secret-plan/.test(n1 + n3) && !HERS.test(w0 + w1 + w2 + w3) && (!own || (/mine/.test(n1) && /mine/.test(n3))), `somebody else, a press held in the chat list as the answer comes, ${what}: never named`, { n0, n1, n3, w: [w0, w1, w2, w3].map((w) => HERS.exec(w)?.[0]) });
   }
   // (the same person: their hosts as they were, once the site has said so, at the chat the address names)
   who = "acct-1"; held = null;

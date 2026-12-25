@@ -611,7 +611,8 @@ export class ReferenceServer {
    * - then each op in dseq order: a resend answered as it was decided (an accepted one with its envelope's hash);
    *   adds must be held and gain a reference; a release must name a live add of its address ({ address, add }) and
    *   ends it once, giving no shared reference back (as the server); a refusal kept with its code,
-   *   and it ends the message: each new op after it is undecided (nothing spent, kept or counted).
+   *   and it ends the message: each new op after it is undecided (nothing spent, kept or counted); so is one that names
+   *   another envelope as the one it follows than this device's newest accepted one, and what comes after it.
    */
   private async sealedOps(a: Account, device: string, list: unknown): Promise<SealedAck[]> {
     const chain = a.chain;
@@ -642,8 +643,9 @@ export class ReferenceServer {
       } catch {
         continue;
       }
+      if (op.after === undefined) throw new SyncError("conflict", "sealed in a form no longer taken: seal again", { reason: "stale_head", head: now });
       const key = chain.signers.get(op.signer);
-      const msg = await sealedOpMessage({ account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
+      const msg = await sealedOpMessage({ after: op.after, account: chain.account, syncGeneration: gen, chainGeneration: op.chainGen, head: op.head, device, dseq: op.dseq, env: op.env, adds: op.adds, releases: op.releases, signer: op.signer });
       if (!key || !(await core.verifyStrict(key, msg, core.unb64(op.sig, 64)))) {
         throw new SyncError("forbidden", "a sealed op not signed by a current device of this account's key chain", { dseq: op.dseq, signer: op.signer });
       }
@@ -661,6 +663,8 @@ export class ReferenceServer {
     let next = next0, refused = dev.refused, seq = a.ops.length ? a.ops[a.ops.length - 1].seq : 0, ended = false;
     const out: SealedAck[] = [], rows: IndexOp[] = [], answers = new Map<number, { seq: number; env_sha256?: string } | { code: string }>();
     const refs = new Map(a.refs), indexRefs = new Map(a.indexRefs);
+    const newest = [...dev.answers].reduce<{ d: number; h: string }>((m, [d, v]) => ("seq" in v && d > m.d ? { d, h: v.env_sha256 ?? "" } : m), { d: 0, h: "" });
+    let last = newest.h;
     for (const [at, raw] of list.entries()) {
       const dseq = (raw as { dseq?: unknown })?.dseq;
       if (!isNat(dseq) || dseq < 1) throw new SyncError("invalid", "op: dseq");
@@ -676,6 +680,11 @@ export class ReferenceServer {
       if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
       try {
         const op = checkSealedOp(raw);
+        if (op.after !== last) {
+          out.push({ dseq, undecided: true });
+          ended = true;
+          continue;
+        }
         if (this.refuseSealedAt?.dseq === dseq) {
           const code = this.refuseSealedAt.code;
           this.refuseSealedAt = null;
@@ -685,8 +694,9 @@ export class ReferenceServer {
         for (const r of op.releases) if (indexRefs.get(`${r.address}:${r.add}`) !== null) throw new SyncError("invalid", "a release of an index reference that isn't live", { address: r.address, add: r.add });
         const h = envHash.get(at);
         if (h === undefined) throw new SyncError("invalid", "op: not checked before its decision");
-        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig };
+        const row: IndexOp = { seq: ++seq, device, dseq, size: op.env.length, env: toB64(op.env), head: op.head, chain_gen: op.chainGen, adds: op.adds, releases: op.releases, signer: op.signer, sig: op.sig, after: op.after };
         rows.push(row);
+        last = h;
         for (const x of op.adds) {
           refs.set(x, (refs.get(x) ?? 0) + 1);
           indexRefs.set(`${x}:${row.seq}`, null);

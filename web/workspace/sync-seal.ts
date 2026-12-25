@@ -11,7 +11,8 @@
 // The per-device envelope chain: each envelope seals the SHA-256 of this device's previous ACCEPTED envelope (null for
 // its first in this sync generation). Within one message, an op's prev is the envelope just before it in that
 // message. The server ends a message at its first refusal and answers the rest `undecided`, so a refused envelope
-// never has a successor in the log; the undecided ones are sealed again after the accepted one.
+// never has a successor in the log; the undecided ones are sealed again after the accepted one. The same hash goes up
+// beside the envelope, signed (`after`): the server can't open one, and takes an op only after the envelope it names.
 import { OP_REFS_MAX, opEpoch, opHash, openIndexOp, sealIndexOp, signIndexOp, verifyIndexOp, type OpRelease } from "./e2e/index-op.ts";
 import type { EpochKeys } from "./e2e/keys.ts";
 import { addressOf } from "./e2e/blob-wire.ts";
@@ -65,6 +66,8 @@ export type Sealed = {
   releases: OpRelease[];
   signer: string;
   sig: string;
+  /** the envelope it follows, as it was signed ("": this device's first); absent in one kept from before it was signed */
+  after?: string;
   /** (e2e PR 3b-2) the epoch it was sealed under: a file op's address (its adds) is that epoch's, and its blob is
    * sealed under it, never under a newer one */
   epoch?: number;
@@ -123,19 +126,19 @@ export async function sealOps(keys: OpKeys, syncGeneration: number, syncDevice: 
     const env = await sealIndexOp(epoch, { device: syncDevice, dseq: op.dseq }, op, { prev: before === null ? null : fromB64url(before), adds, releases });
     const ctx = {
       account: keys.account, syncGeneration, chainGeneration: chain.generation, head: chain.head, device: syncDevice, dseq: op.dseq,
-      adds, releases, signer: keys.device.id,
+      adds, releases, signer: keys.device.id, after: before ?? "",
     };
     const sig = await signIndexOp({ sign: (b) => keys.device.sign(b) }, ctx, env);
     const envHash = b64url(await opHash(env));
-    out.push({ dseq: op.dseq, env: b64(env), envHash, head: chain.head, chainGen: chain.generation, adds, releases, signer: keys.device.id, sig, epoch: chain.currentEpoch });
+    out.push({ dseq: op.dseq, env: b64(env), envHash, head: chain.head, chainGen: chain.generation, adds, releases, signer: keys.device.id, sig, after: ctx.after, epoch: chain.currentEpoch });
     before = envHash;
   }
   return out;
 }
 
-/** A sealed record as the `sops` message carries it. */
+/** A sealed record as the `sops` message carries it (one of the first form as it was signed: the server asks for it again). */
 export const sopsItem = (s: Sealed) =>
-  ({ dseq: s.dseq, head: s.head, chain_gen: s.chainGen, env: s.env, adds: s.adds, releases: s.releases, signer: s.signer, sig: s.sig });
+  ({ dseq: s.dseq, head: s.head, chain_gen: s.chainGen, env: s.env, adds: s.adds, releases: s.releases, signer: s.signer, sig: s.sig, ...(s.after === undefined ? {} : { after: s.after }) });
 
 /** An envelope's hash from its wire form (base64), as the ack and the echo name it. */
 export async function envHashOf(envB64: string): Promise<string> {
@@ -173,7 +176,8 @@ const sameReleases = (a: readonly OpRelease[], b: readonly OpRelease[]) => a.len
  * 2. that head is at or after the floor (no op authorized at a head the log has already passed);
  * 3. its signer was a current device at that head, and signed exactly this op (sealedOpMessage);
  * 4. its envelope's epoch is the one current at that head;
- * 5. its dseq is past its device's last verified one;
+ * 5. its dseq is past its device's last verified one, and the envelope it names in the clear (the second signed form) is
+ *    that one's: the one it also seals (6);
  * 6. it opens under that epoch's index key at its place, naming its device's previous verified envelope (none for the
  *    device's first in this sync generation) and exactly its visible references, which are the op's own (refsOf).
  * A document key declaration (sync-dockeys.ts) is exactly its form, and its keyEpoch no newer than its head's epoch;
@@ -186,6 +190,9 @@ export async function verifyRow(keys: OpKeys, syncGeneration: number, row: Recor
   const halt = (why: string): never => { throw new SealedHalt(seq, why); };
   const str = (k: string) => (typeof row[k] === "string" ? (row[k] as string) : halt(`no ${k}`));
   const env64 = str("env"), head = str("head"), chainGen = str("chain_gen"), device = str("device"), signer = str("signer"), sig = str("sig");
+  // (absent: the first signed form. Anything else that isn't an envelope's hash, or "", has no signed form)
+  const after = row.after === undefined || row.after === null ? undefined : (row.after as string);
+  if (after !== undefined && (typeof after !== "string" || !/^(?:[A-Za-z0-9_-]{43})?$/.test(after))) halt("an envelope to follow that isn't one");
   const dseq = row.dseq;
   if (!Number.isSafeInteger(dseq) || (dseq as number) < 1) halt("a dseq that isn't one");
   // (the reference lists as the server takes them: blob references, at most REFS_MAX, none twice; anything else halts here,
@@ -237,7 +244,7 @@ export async function verifyRow(keys: OpKeys, syncGeneration: number, row: Recor
   // (3) the signer, current at that head, and the signature over exactly this op
   const key = chain.signerAt(head, signer);
   if (!key) halt(chain.device(signer) ? "its signer wasn't a current device at that head" : "its signer was never a device of this chain");
-  const ctx = { account: keys.account, syncGeneration, chainGeneration: chainGen, head, device, dseq: dseq as number, adds, releases, signer };
+  const ctx = { account: keys.account, syncGeneration, chainGeneration: chainGen, head, device, dseq: dseq as number, adds, releases, signer, ...(after === undefined ? {} : { after }) };
   // (verifyIndexOp refuses, as an error, what has no signed form: one that escaped here would end the connection, not
   // halt it, so every refusal of the row's form is this op's halt)
   let signedOk = false;
@@ -258,6 +265,7 @@ export async function verifyRow(keys: OpKeys, syncGeneration: number, row: Recor
   // (5) the device's order
   const before = st.devices[device];
   if (before && (dseq as number) <= before.dseq) halt("a dseq not past its device's last");
+  if (after !== undefined && after !== (before?.hash ?? "")) halt("named after another envelope than its device's previous one");
   // (6) opened, chained, and its references its own
   let epoch = await keys.epochKeys(n);
   if (!epoch) {
