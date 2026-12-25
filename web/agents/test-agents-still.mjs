@@ -58,7 +58,8 @@ await hostPage("still", { ms: 5 }, async (K) => {
 
   // ---- a chat
   await say("slow hello");
-  await still("ST-send", "a chat's first message sent and answered: the box and its buttons, and the chat's place in the list, stay", async () => { await enter(); await sleep(500); await quiet(); }, [LOG, /^button#send-mode/, /^(div\.composer|div#editor|div#log) /, /^div#empty|^button "|^h1/]);
+  // (its host's folder gets its first file as the agent writes one: the Files rows under it are the content's own)
+  await still("ST-send", "a chat's first message sent and answered: the box and its buttons, and the chat's place in the list, stay", async () => { await enter(); await sleep(500); await quiet(); }, [LOG, /^button#send-mode/, /^(div\.composer|div#editor|div#log) /, /^div#empty|^button "|^h1/, /^div\.ft-row/]);
   await still("ST-turn", "a turn begins and ends: nothing but its own words", async () => { await say("slow again"); await enter(); await sleep(500); await quiet(); }, [LOG, /^button#send-mode/]);
   await still("ST-box", "words typed, then a press elsewhere: the box is as high as while it was typed in", async () => { await say("left here"); await ev(`(document.activeElement.blur(), document.querySelector("#log").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })), true)`); }, [LOG]);
   await still("ST-log-bar", "a chat grows past the window: its scrollbar moves no message sideways", async () => { await say("\n" + "line\n\n".repeat(30)); await enter(); await quiet(); }, [[LOG], /^div\.(composer|composer-wrap)|^div#editor|^button#(send|attach-add|mic|md-format)|^div#log /]);

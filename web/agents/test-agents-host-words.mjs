@@ -61,7 +61,7 @@ try {
   await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
   ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
   const ask = await P.ev(text(DLG));
-  ok(/never use one that someone sent you/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
+  ok(/one that someone sent you would give them your browser/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
   ok(!/\brelay\b|wss?:/.test(ask) && /on this device, port \d+/.test(ask), "…and says where it is without a relay's address", ask);
   if (!(await P.ev(`!!${DLG}?.querySelector(".sb-yes")`))) await P.navigate(link());
   await P.until(`!!${DLG}?.querySelector(".sb-yes")`);

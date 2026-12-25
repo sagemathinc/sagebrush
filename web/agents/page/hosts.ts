@@ -89,10 +89,20 @@ export async function forget(h: HostRecord): Promise<boolean> {
   return true;
 }
 
+/** A hosts window's way to say anew how a host is added. */
+const addingTo = new WeakMap<HTMLDialogElement, () => void>();
 function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
-  const list = hostRecords();
+  const list = hostRecords(), first = String(!list.length);
+  // (what it's for, and the way to add one: said anew once there turn out to be none, or the last one is forgotten)
+  if (d.dataset.first !== first) {
+    d.dataset.first = first;
+    (d.querySelector("h3") as HTMLElement).textContent = list.length ? "Your hosts" : "Add a host";
+    const what = d.querySelector(".sb-hosts-what") as HTMLElement;
+    what.textContent = list.length ? "" : "A host runs Claude Code or Codex for you, on your own Linux machine or Mac."; what.hidden = !!list.length;
+    addingTo.get(d)?.();
+  }
   // (whose they are comes first: the last person here may have been somebody else)
   if (list.length) {
     const known = knowOwner();
@@ -172,6 +182,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   box.replaceChildren(p("sb-hosts-wait muted", "…"), room);
 
   const relay = await relayHere();
+  if (stop.aborted) return;
   // (a relay token of the person's, for this site's own relay: made here, where an account may use it)
   const got = !relay || relay !== own ? null : left ? "out" : await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null);
   if (got && typeof got === "object") { if (stop.aborted) got.close(); else stop.addEventListener("abort", got.close, { once: true }); }
@@ -187,17 +198,18 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
 
 /** How to add a host, and the hosts this browser is paired with, each with Chats and Forget. */
 export function openHostsDialog() {
-  const d = dialog(), none = !hostRecords().length;
-  d.innerHTML = `<h3>${none ? "Add a host" : "Your hosts"}</h3>${none ? `<p class="sb-hosts-what">A host runs Claude Code or Codex for you, on your own Linux machine or Mac.</p>` : ""}<div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
+  const d = dialog();
+  d.innerHTML = `<h3></h3><p class="sb-hosts-what"></p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)
   let stop = new AbortController();
-  const how = (left?: boolean) => { stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, none, stop.signal, left); };
+  let out = false;
+  const how = (left = out) => { out = left; stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, !hostRecords().length, stop.signal, left); };
+  addingTo.set(d, how);
   // (closed already: in a tab in the background the close event may come late, and nothing is asked for it)
   const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail !== "other"); else stop.abort(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); stop.abort(); }, { once: true });
-  how();
   hostsList(d);
   d.showModal();
   (d.querySelector(".sb-close") as HTMLButtonElement).focus({ preventScroll: true });
