@@ -136,13 +136,16 @@ def _linear_order(m):
 
 
 def _row_order(group, orders, spectra, rows):
-    from sage_permgroup import DihedralGroup, _Generated
+    from sage_permgroup import DihedralGroup, PermutationGroupElement, _Generated
     # Sort first by degree. For linear characters order by the dual
     # coordinates on the generators, keeping the trivial row first.
     axes = []
     gens = group.gens()
     if type(group) is _Generated or (isinstance(group, DihedralGroup) and group.is_abelian()):
         gens = sorted(gens, key=lambda g: g._im)
+    elif isinstance(group, DihedralGroup):
+        # (the rotation and the reflection that fixes 1, by which Sage orders the rows; gens() has 1, ..., n reversed)
+        gens = [gens[0], PermutationGroupElement._make((0,) + tuple(range(group._n - 1, 0, -1)))]
     if sum(len(row[0]) == 1 for row in spectra) == 1:
         gens = []
     for g in gens:

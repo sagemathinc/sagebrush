@@ -12847,6 +12847,45 @@ def Truncate(x):
     return int(f)
 
 
+def _has_unordered(x):
+    """Whether x is an element of a finite field that is not a prime field, a
+    vector over one, or a sequence or tuple holding one."""
+    if isinstance(x, (_sff.FiniteFieldElement,) + _FFLINALL):
+        return True
+    return isinstance(x, (list, tuple)) and any(_has_unordered(y) for y in x)
+
+
+def _unordered_meet(items):
+    """Whether to order the items, two of them or more, two elements without
+    an order have to be compared: rows are at the first place where they
+    differ, so not for [] and [x]."""
+    if not all(isinstance(x, (list, tuple)) for x in items):
+        return any(_has_unordered(x) for x in items)
+
+    def key(x):
+        return tuple(map(key, x)) if isinstance(x, (list, tuple)) else x
+    groups, k = [[list(x) for x in items]], 0
+    while groups:
+        longer = []
+        for g in groups:
+            parts = {}  # (the rows with each of the entries at place k)
+            for r in g:
+                if len(r) > k:
+                    parts.setdefault(key(r[k]), []).append(r)
+            if len(parts) > 1 and _unordered_meet([p[0][k] for p in parts.values()]):
+                return True
+            longer += [p for p in parts.values() if len(p) > 1]
+        groups, k = longer, k + 1
+    return False
+
+
+def _require_order(items, name):
+    """Refuse to sort elements of extension fields, as lt does: Python's
+    order of them is the one of Sage's fields."""
+    if len(items) > 1 and any(_has_unordered(x) for x in items) and _unordered_meet(items):
+        raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % name)
+
+
 def _matrix_sort_key(items):
     """The key that sorts items by Magma's order where they are, or hold,
     matrices, which Python doesn't order; None for others."""
@@ -12874,6 +12913,7 @@ def _extreme(s, f, name):
     items = list(_iter(s))
     if not items:
         raise _arg_error(name, "Argument 1 is not non-empty")
+    _require_order(items, name)
     m = f(items, key=_matrix_sort_key(items))
     return _multi([m, items.index(m) + 1]) if isinstance(s, (MSeq, MRange)) else m
 
@@ -12895,6 +12935,7 @@ def _in_one_field(args):
 def Max(*args):
     if len(args) == 1:
         return _extreme(args[0], max, "Max")
+    _require_order(args, "Max")
     _no_matrices("Max", args)
     return max(_in_one_field(args))
 
@@ -12902,18 +12943,21 @@ def Max(*args):
 def Min(*args):
     if len(args) == 1:
         return _extreme(args[0], min, "Min")
+    _require_order(args, "Min")
     _no_matrices("Min", args)
     return min(_in_one_field(args))
 
 
 def Maximum(s, *rest):
     if rest:
+        _require_order((s,) + rest, "Maximum")
         return max(_in_one_field((s,) + rest))
     return _extreme(s, max, "Maximum")
 
 
 def Minimum(s, *rest):
     if rest:
+        _require_order((s,) + rest, "Minimum")
         return min(_in_one_field((s,) + rest))
     return _extreme(s, min, "Minimum")
 
@@ -13913,6 +13957,7 @@ def Sort(s, f=None):
     _complete(s, "Sort", more=() if f is None else (f,))
     items = list(s)
     if f is None:
+        _require_order(items, "Sort")
         return _carry(MSeq(sorted(items, key=_matrix_sort_key(items)), _declared(s)), s)
     import functools
     order = sorted(range(len(items)), key=functools.cmp_to_key(lambda i, j: f(items[i], items[j])))

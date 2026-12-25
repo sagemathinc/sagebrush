@@ -6,6 +6,7 @@ import { NOT_SENT, goneHere, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
+import { renderSidebar } from "./sidebar";
 import { hooks } from "./hooks";
 import { linuxOpen, STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
@@ -134,6 +135,8 @@ export const session = new ChatSession({
       }
     }
     if (thread.id === state.current) schedule();
+    // (another chat's agent asks, or was answered: its row in the list says so)
+    else if (d.type === "attention") renderSidebar();
   },
   changed(all) {
     // (the demo is done where it was still at work: the chat is as any other)
