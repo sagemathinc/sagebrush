@@ -2,7 +2,7 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 
@@ -33,6 +33,8 @@ export interface TurnHooks {
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
+  /** its agent's sign-in on its host: opened there (offered beside Retry) */
+  signIn?(turn: Turn): void;
 }
 
 const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
@@ -176,10 +178,14 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
+  // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
+  const failed = turn.outcome === "error" || turn.outcome === "interrupted";
+  const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
   // (a program not on its host yet is no error: its card says it all)
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
+  else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt ? " Your message waits until it is." : ""}</div>`);
   else if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
@@ -187,7 +193,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     install && !turn.away && (h.next ? turn.outcome !== "error" : !turn.outcome)
       ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
       : turn.outcome && cutWords(turn)
-      ? `<div class="status">${esc(cutWords(turn))}</div>`
+      ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
       : turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
       : !turn.outcome && turn.away
@@ -197,12 +203,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
         : turn.usage
           ? turnMeta(turn, !!h.next)
           : "";
-  // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
-  const failed = turn.outcome === "error" || turn.outcome === "interrupted";
-  const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
-  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
+  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -229,7 +232,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
-  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (e.isTrusted) h.retry?.(turn, b.dataset.retry === "other"); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
 }
 

@@ -51,8 +51,9 @@
 //                                                             goes on; one that was cut off isn't gone on with. An error: it's stopped, but the host can't
 //                                                             write that down, so a restart may run it)
 //   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
-//                                                             program couldn't be installed: its messages, in a new
-//                                                             turn; false: nothing to try again, or it was already)
+//                                                             program couldn't be installed, or isn't signed in: its
+//                                                             messages, in a new turn; false: nothing to try again,
+//                                                             or it was already)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
 //   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}   (from: the mode

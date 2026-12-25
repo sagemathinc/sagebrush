@@ -381,12 +381,20 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (argv) ready(s);
       return argv && { argv, env: envOf(s) };
     },
-    /** A sign-in terminal ended: ask again now, and tell the clients. */
-    async refresh(agent: AgentKind, id: string): Promise<void> {
+    /** Its turn ended with its program saying that it isn't signed in: asked now, so the next turn takes another sign-in
+     *  if there's one, and the clients see it. */
+    signedOut(meta: ChatMeta) {
+      const id = current.get(key(meta)), s = id && AGENT_KINDS.includes(meta.agent as AgentKind) ? spec(meta.agent as AgentKind, id) : undefined;
+      if (s && o.programs) void ask(s).then(() => o.changed?.());
+    },
+    /** A sign-in terminal ended: ask again now, and tell the clients. True: it's signed in. */
+    async refresh(agent: AgentKind, id: string): Promise<boolean> {
       const s = spec(agent, id);
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
-      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); } await ask(s); }
+      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); } }
+      const now = s ? await ask(s) : null;
       o.changed?.();
+      return now?.signedIn === true;
     },
   };
 }

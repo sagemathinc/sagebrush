@@ -956,4 +956,54 @@ C.stopAll();
   ok(c?.cost_usd > 0 && c.est_usd === undefined, "…Claude Code's own cost: kept as it said it", c);
   D.stopAll();
 }
+// ================= an agent that isn't signed in on this host
+for (const agent of ["claude", "codex"]) {
+  const sign = join(home, "signed-out"), out = () => writeFileSync(sign, ""), heard = [];
+  process.env.STUB_OUT = sign;
+  const d3 = join(home, `out-${agent}`), open = () => new Chats({
+    dir: d3,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "work", configDir: join(home, `out-home-${agent}`) }), onSignedOut: (m) => heard.push(m.id),
+  });
+  out();
+  let C3 = open(); const a = C3.create(agent), b = C3.create(agent), n = agent === "claude" ? "Claude Code" : "Codex";
+  const evs = (id) => C3.get(id).after(0, 1e9).filter((e) => e.method === "turn.event").map((e) => ({ turn: e.params.turn_id, ...e.params.event }));
+  const ends = (id, k) => until(() => evs(id).filter((e) => e.type === "turn_finished").length >= k && !C3.isRunning(id));
+  const replies = (id) => evs(id).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
+  const say = `${agent} first words`;
+  C3.send(a.id, { id: "a1", text: say }); C3.send(b.id, { id: "b1", text: "taken back" });
+  await ends(a.id, 1); await ends(b.id, 1);
+  const errs = evs(a.id).filter((e) => e.type === "turn_error");
+  ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in on this host.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
+  ok(!/login|401/i.test(JSON.stringify(evs(a.id))) && replies(a.id) === "", "…and nothing of the program's own words for it", evs(a.id));
+  ok(heard.includes(a.id), "…the host asks that sign-in again");
+  C3.withdraw(b.id, "b1");
+  C3.signedIn(agent === "claude" ? "codex" : "claude");
+  ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
+  // (signed in after the host started again: what waited is in the log)
+  C3.stopAll(); await sleep(100); C3 = open();
+  ok(!C3.isRunning(a.id), "the host started again: it goes on waiting");
+  execFileSync("rm", [sign]);
+  C3.signedIn(agent); C3.signedIn(agent);
+  ok(await ends(a.id, 2) && replies(a.id).includes(`reply to: ${say}`) && evs(a.id).filter((e) => e.type === "turn_started").length === 2, "signed in: its message runs by itself, once", evs(a.id));
+  ok(!C3.isRunning(b.id) && evs(b.id).filter((e) => e.type === "turn_started").length === 1, "…and one taken back meanwhile doesn't");
+  C3.signedIn(agent); await sleep(200);
+  ok(!C3.isRunning(a.id) && evs(a.id).filter((e) => e.type === "turn_started").length === 2, "signed in again later: nothing is left to run");
+  // (signed out while the chat's process lives on, and the person's own Try again)
+  out(); C3.send(a.id, { id: "a2", text: `${agent} later words` }); await ends(a.id, 3);
+  const last = evs(a.id).at(-1).turn;
+  ok(evs(a.id).filter((e) => e.type === "turn_error").length === 2, "its sign-in gone since: said again");
+  execFileSync("rm", [sign]);
+  ok(C3.retry(a.id, last) && await ends(a.id, 4) && replies(a.id).includes(`${agent} later words`), "Try again gives it the message");
+  // (what isn't a sign-in on this host is said as the program says it, and nothing waits)
+  out(); C3.send(a.id, { id: "a3", text: agent === "claude" ? "apikey is wrong" : "elsewhere it fails" }); await ends(a.id, 5);
+  ok(evs(a.id).findLast((e) => e.type === "turn_error").code === agent && !C3.retry(a.id, evs(a.id).at(-1).turn), "a key or a service of the person's own refused: its own words, and nothing waits", evs(a.id).slice(-3));
+  if (agent === "claude") {
+    C3.send(a.id, { id: "a4", text: "begun words" }); await ends(a.id, 6);
+    const e = evs(a.id).findLast((x) => x.type === "turn_error");
+    ok(e.code === "host_not_signed_in" && !e.waits && !C3.retry(a.id, evs(a.id).at(-1).turn), "a turn that had begun its work: said, but never run again by itself", e);
+  }
+  C3.stopAll(); delete process.env.STUB_OUT; execFileSync("rm", ["-f", sign]);
+}
 done();

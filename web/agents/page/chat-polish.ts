@@ -48,14 +48,17 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
   }
   return one;
 }
+/** Whether its host has this turn's message still, its agent having had nothing of it. */
+const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits;
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
  *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
  *  where that agent is an open model in this page. */
 export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: string } | null {
   if (!uiNext()) return null;
   const onHost = !!hostAgents?.has(t.id);
-  // (an agent's program that couldn't be installed on its host: the host has the message, and runs it once it is)
-  if (onHost && installOf(turn) === "failed") return !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
+  // (an agent's program that couldn't be installed on its host, or isn't signed in there: the host has the message, and
+  //  runs it once it is)
+  if (onHost && kept(turn)) return !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
   const e = messageOf(t, turn);
   // (an answer to a question isn't said again without it: the question is open again if its agent never had it)
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
@@ -66,7 +69,7 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
  *  chats' logs: there it's a message like any other, below. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
-  if (hostAgents?.has(t.id) && installOf(turn) === "failed") return hostAgents.retry(t.id, turn.turn_id);
+  if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
   const e = messageOf(t, turn);
   if (!e || !retryableOf(t, turn)) return;
   if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text);

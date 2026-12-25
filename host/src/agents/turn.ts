@@ -5,6 +5,8 @@
 
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
+import { agentName } from "./programs.ts";
+
 export type Emit = (event: Record<string, unknown>) => void;
 
 /** An agent's own record of a conversation, copied whole (never half of it under its name) and as old as it is: of two,
@@ -33,6 +35,12 @@ export const endOf = (p: { exitCode: number | null; signalCode?: string | null }
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */
 export type Account = { id: string; configDir?: string };
+
+/** A turn that ended because its program isn't signed in on this host (or its sign-in is no longer good): the error's code,
+ *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way
+ *  that isn't here. */
+export const NOT_SIGNED_IN = "host_not_signed_in";
+export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account });
 
 /** A tool call's body as the page shows it opened: its input, then its output, each capped. */
 export const TOOL_INPUT_CAP = 4096, TOOL_OUTPUT_CAP = 16384;

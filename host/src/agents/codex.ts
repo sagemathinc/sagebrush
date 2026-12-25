@@ -15,7 +15,7 @@ import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts"
 import { heldFolder } from "./folder.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 
@@ -40,10 +40,19 @@ export function isLimitError(err: any): boolean {
 const word = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/.test(x);
 /** What a process's thread runs on now. */
 const runs = (me: Proc) => { const model = me.moved ?? me.model ?? undefined; return { model, effort: me.effort ?? (model ? me.levels.get(model) : undefined) }; };
+/** Whether an error Codex reports is its service refusing its sign-in, or the lack of one. (Another service it was set up
+ *  with has a key of its own: what that says is shown.) */
+export function isSignedOut(err: any): boolean {
+  if (!err) return false;
+  const info = err.codexErrorInfo ?? err.data?.codexErrorInfo, says = `${err.message ?? ""} ${err.additionalDetails ?? ""}`;
+  if (info === "unauthorized") return true;
+  const status = info && typeof info === "object" ? (Object.values(info)[0] as any)?.httpStatusCode : undefined;
+  return (status === 401 || /\b401 Unauthorized\b/.test(says)) && /\burl: (?:https|wss):\/\/(?:[a-z0-9-]+\.)*(?:openai|chatgpt)\.com\//.test(says);
+}
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type ModeOpts = ReturnType<typeof codexModeOpts>;
 type Msg = { method?: string; params?: any; id?: unknown; result?: any; error?: any };
-type Hooks = { onNote(m: Msg): void; /** what it runs on is known, or changed */ runsOn(): void; end(outcome: string, message?: string): void };
+type Hooks = { onNote(m: Msg): void; /** what it runs on is known, or changed */ runsOn(): void; end(outcome: string, message?: string, ended?: Ended): void };
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
   turn: Hooks | null; thread: string | null; /** the thread it was asked to go on with: Codex speaks of it as soon as it has it */ resumes: string | null; errTail: string; ready?: Promise<void>;
@@ -355,7 +364,7 @@ export class CodexDriver {
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
-    const st = { ended: false, limited: false, began: false };
+    const st = { ended: false, limited: false, began: false, out: false };
     let freeSlot!: () => void;
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
@@ -391,7 +400,8 @@ export class CodexDriver {
         const bad = safely(() => { const home = codexHome(me.account), f = findRollout(home, me.thread!); if (f) this.o.onRollout!(chat, f, relative(home, f)); });
         if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
       }
-      if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
+      if (outcome === "error" && st.out) emit(notSignedIn("codex", account.id));
+      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
       emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
       finishP(outcome);
     };
@@ -424,6 +434,8 @@ export class CodexDriver {
     };
     const finish = (status: string, err?: string, limit = false, by?: Ended) => {
       if (st.ended) return;
+      // (its process ends with it: the next one reads the sign-in anew)
+      if (st.out && status === "failed" && mine && this.procs.get(chat) === mine) this.drop(chat);
       letGo();
       if (status === "completed") end("completed");
       else if (status === "interrupted") end("interrupted");
@@ -435,7 +447,7 @@ export class CodexDriver {
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
     const hooks: Hooks = {
-      end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
+      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
       runsOn: () => {
         if (st.ended || !mine) return;
         const { model, effort } = runs(mine), e = { type: "turn_info", ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, s = JSON.stringify(e);
@@ -481,7 +493,9 @@ export class CodexDriver {
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message);
           if (isLimitError(pr.error)) st.limited = true;
+          st.out = isSignedOut(pr.error);
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
+          if (pr.turn.error) st.out = isSignedOut(pr.turn.error);
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
           settle();
         }
@@ -499,7 +513,7 @@ export class CodexDriver {
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
-      codexTurn = null; early = []; asked = t; prompted = false;
+      codexTurn = null; early = []; prompted = false;
       const o = { ...this.o.opts?.(chat) };
       // (Codex keeps what a turn chose for the thread's next ones, a thinking level for another model too: with nothing
       //  chosen now, the thread goes back to what it runs on by default, as the page says it does)
@@ -512,7 +526,7 @@ export class CodexDriver {
         if (!o.model && model && model !== now.model) o.model = model;
         if (!o.effort && effort && effort !== (me.effort ?? me.levels.get(o.model ?? now.model ?? ""))) o.effort = effort;
       }
-      try { handing?.(); } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
+      try { asked = t = handing?.(t) ?? t; } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
       if (o.model) me.model = o.model;
       if (o.effort) me.effort = o.effort;
       hooks.runsOn();
