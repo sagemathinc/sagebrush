@@ -251,7 +251,7 @@ try {
   await type(P, "\n# Title\n\n"); await sleep(500);
   await P.reload(); await sleep(1300);
   await P.ev(`(document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea")))?.focus(), true`);
-  await P.ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+  await P.ev(`(() => { const t = document.querySelector("#editor textarea"), k = t.value.trimEnd().length; t.setSelectionRange(k, k); return true; })()`);
   const before = await shown(P);
   await press(P, "x", 0, "KeyX", 88);
   ok(!before && await until(P, `document.querySelector("#editor .me textarea")?.value === "\\n# Titlex\\n\\n"`) && (await draft(P, id)) === "\n# Titlex\n\n", "a saved draft gone on with by typing at once: its blank lines are still there", [await P.ev(`document.querySelector("#editor textarea")?.value`), await draft(P, id)]);

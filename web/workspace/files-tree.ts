@@ -9,6 +9,7 @@
 // A place that's offline is greyed, with what was last seen of it (kept small, in this browser).
 // Ported from the Agents prototype's files-tree.ts (its hosts' fs.* verbs and Cloud's store are the locations' verbs
 // here; its Cloud History, host terminals and "Move to Cloud" parts are left for their own slices).
+import { type Download, leftWords, type Moved, saveBlob } from "./place-download";
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
 import { FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
@@ -118,6 +119,8 @@ export interface PlaceIO {
   read(path: string): Promise<{ bytes: Uint8Array; etag?: string; mime?: string; fresh?: Promise<boolean> }>;
   /** the file as another place keeps it (this browser's notebook as its .ipynb; absent: what `read` gives) */
   readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
+  /** a file of any size, or a folder as a .zip, to be saved to this device (absent: the place can't) */
+  download?(path: string, folder: boolean, o: { signal: AbortSignal; moved: (m: Moved) => void }): Promise<Download>;
   /** written: `etag` the version it replaces (a conflict if the file isn't that one now); `create` only if it isn't there;
    *  `person`: made here by the person (New), not brought in (an upload, a copy);
    *  `queued`: told as soon as a read would find it (My files: queued for its next version, before that's saved) */
@@ -449,35 +452,49 @@ export function createFiles(hooks: TreeHooks) {
   // ---- transfers running (William, Dec 19: the progress toast sat "right in the middle of the document I'm looking
   //      at"): shown in the Files panel, a strip at its foot (a thin bar, what and how far, Cancel, and ✕ to hide it
   //      while it goes on), the target folder's row, and Files' Activity; one short toast near the panel at the end
-  type Transfer = { id: number; what: string; done: number; total: number; bytes: number; started: number; hidden: boolean; cancelled: boolean };
+  type Transfer = { id: number; what: string; done: number; total: number; bytes: number; /** the bytes there are in all, where that's known */ size?: number; /** stops it at once (absent: it ends after the file it's on) */ stop?: () => void; started: number; hidden: boolean; cancelled: boolean };
   const transfers = new Map<number, Transfer>();
   let transferSeq = 0;
   const transferWatchers = new Set<() => void>();
   const stripSlot = el("div", "ft-transfers");
+  const howFar = (t: Transfer) => (t.size !== undefined && t.total === 1 ? "" : `${t.total ? `${t.done.toLocaleString("en")} of ${t.total.toLocaleString("en")} files` : `${t.done.toLocaleString("en")} files`}${t.bytes ? ", " : ""}`) + (t.size ? `${sizeText(t.bytes)} of ${sizeText(t.size)}` : t.bytes ? sizeText(t.bytes) : "");
+  // (each one's row stays the same as it moves, many times a second: a press on Cancel is never lost with it)
+  type Strip = { row: HTMLElement; bar: HTMLElement; fill: HTMLElement; text: HTMLElement; cancel: HTMLButtonElement };
+  const strips = new Map<number, Strip>();
+  function stripOf(t: Transfer): Strip {
+    const had = strips.get(t.id);
+    if (had) return had;
+    const row = el("div", "ft-transfer");
+    row.dataset.transfer = String(t.id);
+    const bar = el("div", "ft-transfer-bar"), fill = el("div", "ft-transfer-fill"), text = el("span", "ft-transfer-text");
+    bar.append(fill);
+    const cancel = el("button", "ft-transfer-cancel", "Cancel"); cancel.type = "button"; cancel.title = t.stop ? "Stop it" : "Stop it after the file it's on (what's copied stays)";
+    cancel.onclick = () => cancelTransfer(t.id);
+    const hide = el("button", "ft-transfer-hide", "✕"); hide.type = "button"; hide.title = "Hide this (it goes on; Files' Activity shows it)"; hide.setAttribute("aria-label", hide.title);
+    hide.onclick = () => { t.hidden = true; drawStrip(); };
+    row.append(bar, text, cancel, hide);
+    const s: Strip = { row, bar, fill, text, cancel };
+    strips.set(t.id, s);
+    return s;
+  }
   function drawStrip() {
     const shown = [...transfers.values()].filter((t) => !t.hidden && Date.now() - t.started >= 400);
-    stripSlot.replaceChildren(...shown.map((t) => {
-      const row = el("div", "ft-transfer");
-      row.dataset.transfer = String(t.id);
-      const bar = el("div", "ft-transfer-bar"), fill = el("div", "ft-transfer-fill");
-      fill.style.width = t.total ? `${Math.min(100, Math.round((100 * t.done) / t.total))}%` : "0%";
-      bar.append(fill);
-      if (!t.total) bar.classList.add("busy");
-      const text = el("span", "ft-transfer-text", t.cancelled ? `${t.what}: cancelling…` : `${t.what}: ${t.total ? `${t.done.toLocaleString("en")} of ${t.total.toLocaleString("en")} files` : `${t.done.toLocaleString("en")} files`}${t.bytes ? `, ${sizeText(t.bytes)}` : ""}…`);
-      const cancel = el("button", "ft-transfer-cancel", "Cancel"); cancel.type = "button"; cancel.title = "Stop it after the file it's on (what's copied stays)"; cancel.disabled = t.cancelled;
-      cancel.onclick = () => cancelTransfer(t.id);
-      const hide = el("button", "ft-transfer-hide", "✕"); hide.type = "button"; hide.title = "Hide this (it goes on; Files' Activity shows it)"; hide.setAttribute("aria-label", hide.title);
-      hide.onclick = () => { t.hidden = true; drawStrip(); };
-      row.append(bar, text, cancel, hide);
-      return row;
-    }));
+    for (const id of [...strips.keys()]) if (!shown.some((t) => t.id === id)) { strips.get(id)!.row.remove(); strips.delete(id); }
+    for (const t of shown) {
+      const { row, bar, fill, text, cancel } = stripOf(t);
+      fill.style.width = t.size || t.total ? `${Math.min(100, Math.round((100 * (t.size ? t.bytes / t.size : t.done / t.total))))}%` : "0%";
+      bar.classList.toggle("busy", !t.total);
+      text.textContent = t.cancelled ? `${t.what}: cancelling…` : `${t.what}: ${howFar(t)}…`;
+      cancel.disabled = t.cancelled;
+      if (!row.isConnected) stripSlot.append(row);
+    }
     for (const f of transferWatchers) try { f(); } catch {}
   }
   const beginTransfer = (what: string): Transfer => { const t: Transfer = { id: ++transferSeq, what, done: 0, total: 0, bytes: 0, started: Date.now(), hidden: false, cancelled: false }; transfers.set(t.id, t); setTimeout(drawStrip, 450); return t; };
   let stripFrame = 0;
   const transferMoved = () => { if (!stripFrame) stripFrame = requestAnimationFrame(() => { stripFrame = 0; drawStrip(); }); };
   const endTransfer = (t: Transfer) => { transfers.delete(t.id); drawStrip(); };
-  function cancelTransfer(id: number) { const t = transfers.get(id); if (t) { t.cancelled = true; drawStrip(); } }
+  function cancelTransfer(id: number) { const t = transfers.get(id); if (t) { t.cancelled = true; t.stop?.(); drawStrip(); } }
   /** folders a copy is filling now (their keys): never "(empty)" while it does */
   const filling = new Set<string>();
   const inFilling = (place: string, path: string) => { for (const f of filling) { const [pl, pa] = f.split("\u0000"); if (pl === place && (path === pa || path.startsWith(pa + "/"))) return true; } return false; };
@@ -822,6 +839,8 @@ export function createFiles(hooks: TreeHooks) {
     let at = root.firstElementChild;
     for (const x of want) { if (at === x) { at = at.nextElementSibling; continue; } root.insertBefore(x, at); changed = true; }
     padTop.style.height = `${tops[s]}px`; padEnd.style.height = `${tops[n] - tops[e]}px`;
+    // (a name's field just made: the caret in it at once, before its row's height, once measured, has all drawn again)
+    if (changed && editing) root.querySelector<HTMLInputElement>(TYPING)?.focus();
     // (each drawn row's selection and focus, as they are now)
     const fk = focusKey && keep.has(focusKey) ? focusKey : null;
     let first: HTMLElement | null = null;
@@ -1474,6 +1493,7 @@ export function createFiles(hooks: TreeHooks) {
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
       null,
       ...(isItem && p?.io.pin && !r.off ? [[r.entry?.pinned ? "Stop keeping on this device" : "Keep on this device", () => void pin(r)] as Item] : []),
+      ...(isItem && p?.io.download ? [["Download", () => void downloadRows(sel), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
       ...(isItem ? [["Rename", () => ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: r.entry?.id }), "F2", ro] as Item, ["Delete", () => void trashRows(sel), "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
@@ -1483,6 +1503,29 @@ export function createFiles(hooks: TreeHooks) {
         [showHidden ? "Hide hidden files" : "Show hidden files", () => { showHidden = !showHidden; try { localStorage.setItem(HIDDEN, showHidden ? "1" : ""); } catch {} draw(); for (const key of [...lists.keys()]) { const [pl, pa] = key.split("\u0000"); if (pagedOf(key)) void load(pl, pa); } }] as Item,
       ] : []),
     ], "", () => focusRow(r.key));
+  }
+  // (the downloads running, by what they're of: asked for again, the same one goes on)
+  const downloading = new Set<string>();
+  /** Files, and folders as .zips, saved to this device, one after another. */
+  async function downloadRows(rs: Row[]) { for (const r of rs) if (!(await download(addrOf(r), r.kind === "dir"))) return; }
+  /** One file or folder saved to this device; `moved`: told how far it is, 0 to 1. False when the person stopped it. */
+  async function download(a: TreeAddr, folder: boolean, moved?: (share: number) => void): Promise<boolean> {
+    const io = placeOf(a.place)?.io, key = k(a.place, a.path), name = baseOf(a.path);
+    if (!io?.download || downloading.has(key)) return true;
+    const stop = new AbortController(), tr = beginTransfer(`Downloading ${name}`);
+    tr.stop = () => stop.abort();
+    downloading.add(key);
+    try {
+      const d = await io.download(a.path, folder, { signal: stop.signal, moved: (m) => { Object.assign(tr, m); transferMoved(); moved?.(m.size ? Math.min(1, m.bytes / m.size) : 0); } });
+      if (tr.cancelled) return false;
+      saveBlob(d);
+      // (what isn't in it, by name: longer to read where it's more than links)
+      const without = leftWords(d.left);
+      if (without) hooks.toast(`${d.name} was saved without ${without}`, { ms: d.left.others ? 20_000 : 6000, near: true });
+    } catch (e) {
+      if (!tr.cancelled) hooks.toast(`${name} wasn't downloaded: ${errText(e)}`, { ms: 8000 });
+    } finally { downloading.delete(key); endTransfer(tr); }
+    return !tr.cancelled;
   }
   /** A folder listed again. */
   async function refreshFolder(r: Row) {
@@ -1828,7 +1871,7 @@ export function createFiles(hooks: TreeHooks) {
   }
 
   return {
-    mount, refresh, placeOf, placeNames, search,
+    mount, refresh, placeOf, placeNames, search, download,
     /** A notice at the top of Files (null: none) */
     notice(n: HTMLElement | null) { noticeSlot.replaceChildren(...(n ? [n] : [])); },
     /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */

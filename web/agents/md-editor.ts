@@ -110,13 +110,14 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
   ed.load(o.value);
   mark();
   if (o.source) ed.setRaw(true);
-  if (o.caret) { const { a, f } = o.caret, n = ed.m.T.length; ed.m.set(Math.min(a, n), Math.min(f, n)); ed.focus(); }
+  const focusAt = (a: number, f = a) => { const n = ed.m.T.length; ed.m.set(Math.max(0, Math.min(a, n)), Math.max(0, Math.min(f, n))); ed.focus(); };
+  if (o.caret) focusAt(o.caret.a, o.caret.f);
   return {
     get value() { return value(); },
     set value(v: string) { set(v); },
     add: (v: string) => set(v, true),
     get field() { return ed.ta ?? (ed.focused ? ed.c : null); },
-    focus: () => ed.focus("end"),
+    focus: () => ed.focus("end"), focusAt,
     setPlaceholder(t: string) { ed.o.placeholder = t; ed.c.dataset.ph = t; if (ed.ta) ed.ta.placeholder = t; },
     addFiles(files: File[]) { void ed.pasted({ files, getData: () => "" }); ed.focus(); },
     source(on?: boolean) { if (on !== undefined) { ed.setRaw(on); ed.focus(); } return !!ed.ta; },

@@ -433,6 +433,44 @@ fn log_term(t: &Expr) -> Option<(BigInt, Expr)> {
 
 // ------------------------------------------------------------------ radicals
 
+/// What is known of a base when a power or a log of its power is taken apart.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Known {
+    Positive,
+    Negative,
+    /// real, of either sign
+    Real,
+    /// nothing
+    Nothing,
+}
+
+/// The signs a caller knows (from its assumptions), and the bases that were met without one.
+#[derive(Default)]
+pub struct Signs {
+    pub told: Vec<(Expr, Known)>,
+    pub asked: std::cell::RefCell<Vec<Expr>>,
+}
+
+impl Signs {
+    fn known(&self, b: &Expr) -> Known {
+        if free_symbols(b).is_empty() {
+            return match crate::domain::const_sign(b) {
+                Some(1) => Known::Positive,
+                Some(-1) => Known::Negative,
+                _ => Known::Nothing,
+            };
+        }
+        if let Some((_, k)) = self.told.iter().find(|(e, _)| e == b) {
+            return *k;
+        }
+        let mut asked = self.asked.borrow_mut();
+        if !asked.contains(b) {
+            asked.push(b.clone());
+        }
+        Known::Nothing
+    }
+}
+
 /// Sage's canonicalize_radical: radicals and logs in one canonical form,
 /// choosing branches (sqrt(x^2) = x, as Sage documents): a power of a
 /// product is the product of the powers, (b^p)^q is b^(p*q), a polynomial
@@ -461,6 +499,133 @@ fn distribute_power(b: &Expr, q: &Expr) -> Expr {
         Kind::Pow(g, p) if !g.is_const(Const::E) => distribute_power(g, &mul2(p, q)),
         _ => pow(b, q),
     }
+}
+
+/// canonicalize_radical by the signs that are known: the principal branch, sqrt(x^2) = -x for x < 0 and |x| for a
+/// real x.  It is that only where every step of the whole expression is exact by those signs; anywhere else the
+/// answer is canonicalize_radical's, which takes what nothing is known of as positive.
+pub fn canonicalize_radical_with(e: &Expr, signs: &Signs) -> Expr {
+    exact_radicals(e, signs).unwrap_or_else(|| canonicalize_radical(e))
+}
+
+fn exact_radicals(e: &Expr, signs: &Signs) -> Option<Expr> {
+    let mut exact = true;
+    let e = map(e, &mut |c| {
+        exact_radicals(c, signs).unwrap_or_else(|| {
+            exact = false;
+            c.clone()
+        })
+    });
+    let r = match &e.kind {
+        Kind::Pow(b, q) if b.is_const(Const::E) => exp_logs(q),
+        // (x^y stays as it is; any other base to a power that isn't a rational number is left to the base rule)
+        Kind::Pow(b, q) if q.as_rat().is_none() => matches!(b.kind, Kind::Sym(_)).then(|| e.clone())?,
+        Kind::Pow(b, q) if q.as_int().is_none() => {
+            let fs = exact_factors(b, signs, false)?;
+            mul(fs.iter()
+                .map(|(g, p)| {
+                    let k = mul2(p, q);
+                    match &g.kind {
+                        // (|g|^2 is g^2 for a real g)
+                        Kind::Fun(Fun::Abs, a) if k.as_i64().map_or(false, |k| k % 2 == 0) => pow(&a[0], &k),
+                        _ => pow(g, &k),
+                    }
+                })
+                .collect())
+        }
+        Kind::Fun(Fun::Log, a) if a.len() == 1 && matches!(&a[0].kind, Kind::Pow(b, _) if b.is_const(Const::E)) => split_log(&a[0], true),
+        Kind::Fun(Fun::Log, a) if a.len() == 1 => {
+            let fs = exact_factors(&a[0], signs, true)?;
+            add(fs.iter()
+                .map(|(g, p)| {
+                    mul2(p, &log(g))
+                })
+                .collect())
+        }
+        Kind::Mul(fs) => combine_numeric_radicals(fs),
+        _ => e.clone(),
+    };
+    exact.then_some(r)
+}
+
+/// b as powers g^p with b^q the product of g^(p*q) and log(b) the sum of p*log(g) for every q, whatever the values
+/// of the variables under the known signs; None where that isn't certain.  Each factor of a known sign gives a
+/// positive g.  What is left, with the sign, may be one factor of unknown value, not a power, taken whole.  A
+/// constant b that doesn't come apart so stays whole.  For a log nothing is split off beside such a factor, and no
+/// number from a sum: log(x + y) + log(2) can't be evaluated where it is 0.
+fn exact_factors(b: &Expr, signs: &Signs, of_log: bool) -> Option<Vec<(Expr, Expr)>> {
+    let constant_base = free_symbols(b).is_empty();
+    // a polynomial base factored (sqrt(x^2*y - y) is of (x - 1)*(x + 1)*y)
+    let f = if matches!(b.kind, Kind::Add(_)) && !constant_base { crate::simplify::factor(b) } else { b.clone() };
+    let factors = match &f.kind {
+        Kind::Mul(v) if of_log && matches!(b.kind, Kind::Add(_)) && v.iter().any(|c| c.as_rat().map_or(false, |c| c.abs() != crate::num::Q::one())) => vec![b.clone()],
+        Kind::Mul(v) => v.clone(),
+        _ => vec![f.clone()],
+    };
+    let (mut out, mut unknown, mut negative) = (vec![], vec![], false);
+    let mut flipped = vec![]; // the places in out of negative factors that aren't powers
+    for f in factors {
+        if let Some(c) = f.as_rat() {
+            negative ^= c.is_negative();
+            let a = if c.is_negative() { neg(&f) } else { f.clone() };
+            if !a.is_one() {
+                out.push((a, one()));
+            }
+            continue;
+        }
+        match &f.kind {
+            // g^p with a rational p: (g^p)^q = g^(p*q) for g > 0; an integer p also for g < 0, and an even one for
+            // any real g, as |g|^p
+            Kind::Pow(g, p) if !g.is_const(Const::E) && p.as_rat().is_some() => {
+                let r = p.as_rat()?;
+                let even = r.is_integer() && (r.numer() % BigInt::from(2)).is_zero();
+                match signs.known(g) {
+                    Known::Positive => out.push((g.clone(), p.clone())),
+                    Known::Negative if r.is_integer() => {
+                        negative ^= !even;
+                        out.push((neg(g), p.clone()));
+                    }
+                    Known::Real if even => out.push((fun1(Fun::Abs, &if looks_negative(g) { neg(g) } else { g.clone() }), p.clone())),
+                    _ => unknown.push(f.clone()),
+                }
+            }
+            _ => match signs.known(&f) {
+                Known::Positive => out.push((f.clone(), one())),
+                Known::Negative => {
+                    negative = !negative;
+                    flipped.push(out.len());
+                    out.push((neg(&f), one()));
+                }
+                _ => unknown.push(f.clone()),
+            },
+        }
+    }
+    let power = |f: &Expr| matches!(&f.kind, Kind::Pow(g, _) if !g.is_const(Const::E));
+    match flipped.as_slice() {
+        [] => {}
+        // one negative factor keeps the sign: sqrt(x) stays for x < 0
+        [k] if negative && unknown.is_empty() => {
+            out[*k].0 = neg(&out[*k].0);
+            negative = false;
+        }
+        _ if unknown.is_empty() => {}
+        _ => return constant_base.then(|| vec![(b.clone(), one())]),
+    }
+    // (no log takes out a sign: the I*pi can leave a sum whose value can't be certified where it is real)
+    if negative && of_log {
+        return None;
+    }
+    match unknown.as_slice() {
+        [] => {
+            if negative {
+                out.push((int(-1), one()));
+            }
+        }
+        [u] if !power(u) && !(of_log && !out.is_empty()) => out.push((if negative { neg(u) } else { u.clone() }, one())),
+        _ if constant_base => return Some(vec![(b.clone(), one())]),
+        _ => return None,
+    }
+    Some(out)
 }
 
 /// e^(c1*log(u1) + ... + rest) = u1^c1 * ... * e^rest.

@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, moved, rawWords, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -721,6 +721,11 @@ newBuiltinModule("_nprandom", (m) => {
       const rng = high - (endpoint ? 0 : 1) - low;
       if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
     }
+    if (name === "int64" && !only && Array.isArray(size) && Number.isSafeInteger(low) && Number.isSafeInteger(high)) {
+      // (an int64 array of draws in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return fill(size, "int64", () => low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng)), g, lemire ? 4 : 3, low, rng);
+    }
     const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
     const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
     const adjust = endpoint ? 0n : 1n;
@@ -847,17 +852,26 @@ newBuiltinModule("_nprandom", (m) => {
     else if (fl && raw instanceof Float64Array) {
       d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
       w *= 2;
+    } else if (x instanceof NDArray && raw.raw) {
+      const [words, each] = rawWords(x.dt, raw);
+      d = words;
+      w *= each;
     }
-    for (let i = n - 1; i >= 1; i--) {
-      const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
-      const p = w * (o + i * st), q = w * (o + j * st);
-      for (let c = 0; c < w; c++) {
-        const t = d[p + c];
-        d[p + c] = d[q + c];
-        d[q + c] = t;
+    const swaps = () => {
+      for (let i = n - 1; i >= 1; i--) {
+        const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
+        const p = w * (o + i * st), q = w * (o + j * st);
+        for (let c = 0; c < w; c++) {
+          const t = d[p + c];
+          d[p + c] = d[q + c];
+          d[q + c] = t;
+        }
+        if ((i & 1023) === 0) O.pollInterrupt();
       }
-      if ((i & 1023) === 0) O.pollInterrupt();
-    }
+    };
+    // (64-bit integers in a buffer's bytes: exactly, whatever they are)
+    if (x instanceof NDArray && raw.raw) moved(swaps);
+    else swaps();
     return true;
   });
   fn("shuffle_index", (g: PCG64, i: number) => randomInterval(g, i));

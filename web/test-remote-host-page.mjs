@@ -84,9 +84,12 @@ try {
   const open = async (failInfo) => {
     if (onNew) { await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: onNew }); onNew = null; }
     if (failInfo) onNew = (await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.__hostInfoFails = true;" })).identifier;
+    // (until this page, not the one before it, has taken the machine chosen in its address: it draws the notebook first,
+    // and takes the machine when the interpreter starts, a moment later; a check in between met "loading…" and This
+    // browser, not yet a choice: CI, Dec 24 2026.  A page that never takes it fails here, by time)
+    await ev("window.__pageBefore = true");
     await send("Page.navigate", { url: `${base}?reactive&host=${HOST}` });
-    await sleep(300);
-    await until("!!(window.sagebrush && window.sagebrush.notebook)", 60000);
+    await until(`!window.__pageBefore && !!(window.sagebrush && window.sagebrush.notebook && window.sagebrush.kernel) && document.querySelector('#kernelpick').value === 'host:${HOST}'`, 60000);
   };
 
   // ---- 1. opened on the machine; its channel never connects

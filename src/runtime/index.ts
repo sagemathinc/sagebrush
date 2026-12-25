@@ -721,10 +721,24 @@ function sourceOf(src: any, fn: string, filename = "<string>"): [string, string]
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
-  const buf = typeof src === "string" ? undefined : O.bufferOf(src);
+  // (a buffer that is not contiguous, a memoryview with steps, is no source, as in CPython)
+  const buf = src instanceof Obj.PyBytes ? src.a.subarray(0, src.n) : O.bufferViewOf(src);
   if (buf !== undefined) return [readSource(buf, filename, "string"), filename];
-  if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
+  if (src instanceof Obj.StrLayout) src = src.$v; // (a str subclass: its own characters)
+  if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or ${fn === "compile" ? "AST" : "code"} object`);
+  // (its UTF-8, as CPython's tokenizer reads it: a lone surrogate's UnicodeEncodeError, before a NUL's refusal)
+  if (/\p{Surrogate}/u.test(src)) Ty.encode(src, "utf-8");
+  if (src.includes("\0")) raise(T.SyntaxError, "source code string cannot contain null bytes");
   return [src, filename];
+}
+// (U+FEFF at the start: a byte order mark in bytes, one taken off; in a str, or after that one, a character no source
+// may have, as in CPython, whose tokenizer looks for a mark in bytes and files only)
+function withoutMark(text: string, src: any, filename: string): string {
+  if (text.charCodeAt(0) !== 0xfeff || src instanceof CodeObject) return text;
+  if (typeof src !== "string" && !(src instanceof Obj.StrLayout)) text = text.slice(1);
+  if (text.charCodeAt(0) !== 0xfeff) return text;
+  const line = /^[^\r\n]*/.exec(text)![0];
+  throw Obj.raiseExc(T.SyntaxError("invalid non-printable character U+FEFF", Obj.tuple([filename, 1, 1, line, 1, 1])));
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
@@ -734,20 +748,20 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
   // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
+  M.loader.exec(withoutMark(text, src, filename), ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
-// compiled to exec runs as exec would, None its value)
+// compiled to exec or single runs as exec would, None its value)
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = false): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
+  if (src instanceof CodeObject && src.mode !== "eval") {
     M.loader.exec(text, ns, src.mode, filename, { sage, ...compiledAs(src, future) });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, ...compiledAs(src, future) });
+  return M.loader.exec(withoutMark(text.replace(/^[ \t]+/, ""), src, filename), ns, "eval", filename, { sage, ...compiledAs(src, future) });
 }
 // (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str or str subclass kept as the object itself
 // (co_filename is it), bytes decoded as os.fsdecode does, or an os.PathLike's __fspath__ result; a NUL anywhere is
@@ -801,7 +815,7 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  const [text] = sourceOf(src, "compile", filename);
+  const text = withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
@@ -888,10 +902,10 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
-// (an open(F, "w").write(S) site's truncation, counted by _pyjs_open once that module is loaded: before, no writer exists)
-FO.setTruncated((f: string): void => {
+// (an open(F, M).write(S) site, told to _pyjs_open once that module is loaded: before, no writer exists)
+FO.setStatement((f: string, append: boolean): void => {
   const m = Obj.dictGet(M.sysModules, "_pyjs_open");
-  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_truncated"), [f]);
+  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_statement"), [f, append]);
 });
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
@@ -1872,6 +1886,7 @@ M.sysExtras._getframemodulename = getframemodulename;
 // In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
 // its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
 // code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+// A wrapper's frame (M.wrapperFunctions) is dropped alone.
 const ownModule = (f: Frame): any => {
   const ns = f.info.module ? f.info.globals?.deref() : undefined;
   return ns === undefined ? undefined : M.ownNamespace(ns);
@@ -1886,7 +1901,7 @@ M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
     if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
       if (M.cHelperModules.has(ns)) inside.add(ns);
       keep[i] = false;
-    } else if (ns !== undefined && inside.has(ns)) {
+    } else if (ns !== undefined && (inside.has(ns) || (f.first !== undefined && M.wrapperFunctions.get(ns)?.has(f.first) === true))) {
       keep[i] = false;
     } else {
       keep[i] = true;

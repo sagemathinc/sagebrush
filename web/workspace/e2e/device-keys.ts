@@ -19,6 +19,7 @@ import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { checkFloor } from "./floor.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
+import { cloudTokenMessage } from "./cloud-token.mjs";
 import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
 
@@ -46,6 +47,9 @@ export const sameOrigin: Transport = async (method, path, body) => {
 export class DeviceKeysError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
 }
+/** The chain shown has something this version doesn't know (core/chain.mjs): with a pin here, a newer client of the account
+ * wrote it; with none, the server may have made the chain up. `pending`: this browser's own setup waits on it. */
+const tooOld = (pending = false) => Object.assign(new DeviceKeysError("unsupported_op", "this account's key chain has something this version of Sagebrush doesn't know"), { pending });
 
 type Signer = Awaited<ReturnType<typeof asKey>>;
 type Kem = { publicRaw: Uint8Array; privateKey: CryptoKey };
@@ -216,6 +220,9 @@ export class DeviceKeys implements OpKeys {
    * naming another is refused (wrong_account), so a device is only ever read and stored where the page's own checks look. */
   static async load(expect: string, t: Transport = sameOrigin): Promise<DeviceKeys | null> {
     const E = e2eCore();
+    // (the stored pin first, then the chain, as chain() does: a pin another tab moves on meanwhile, read after an older
+    // answer, would look like a rollback and mark this account forked for good)
+    const pin = await get<PinRecord>("pins", expect);
     const c = await fetchChain(t, expect);
     const rec = await get<DeviceRecord>("devices", c.account);
     if (!rec) {
@@ -225,7 +232,6 @@ export class DeviceKeys implements OpKeys {
       if (r.state === "pending") throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device, or choose Start over");
       return null;
     }
-    const pin = await get<PinRecord>("pins", c.account);
     if (pin?.forked) throw new DeviceKeysError("forked", "this device saw a forked key chain");
     // (with a pin, an empty chain is a rollback to nothing and a compacted one can't be checked against it: each marks the
     // account forked here, as a rollback does; with no pin yet, each is only refused)
@@ -266,6 +272,7 @@ export class DeviceKeys implements OpKeys {
     } catch (e) {
       const code = (e as { code?: string })?.code ?? "bad_form";
       if (code === "chain_fork" || code === "chain_reset") await markForked(account, code);
+      if (code === "unsupported_op") throw tooOld();
       throw new DeviceKeysError(code, "the account's key chain doesn't verify on this device");
     }
   }
@@ -357,6 +364,12 @@ export class DeviceKeys implements OpKeys {
       seed.fill(0);
       if (!kept) S?.fill(0);
     }
+  }
+
+  /** This device's answer to a cloud token's challenge (cloud-token.mjs): its id and its signature. */
+  async cloudProof(challenge: string): Promise<{ device: string; sig: string }> {
+    const { id } = this.device;
+    return { device: id, sig: b64(await this.device.sign(cloudTokenMessage({ ...this.ctx, challenge, signer: id }))) };
   }
 
   /** The verified chain as a ChainView; `refresh` reads the server's newer entries first, verified under this device's
@@ -770,14 +783,16 @@ export class NewDeviceEnrollment {
     if (this.#phase !== 1) throw new EnrollError("stale", "the code was already shown");
     const E = e2eCore();
     const p2 = await mailWait(this.t, this.session, 2, o);
+    const pin = await get<PinRecord>("pins", this.account); // (before the chain, as in load)
     const c = await fetchChain(this.t, this.account);
-    const pin = await get<PinRecord>("pins", this.account);
     if (pin?.forked) throw new DeviceKeysError("forked", "this device saw a forked key chain");
     if (!e2eFirstIsGenesis(c.entries[0] ?? "")) throw new DeviceKeysError("chain_unanchored", "a compacted key chain needs its anchor (recovery)");
     let view: State;
     try {
       view = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), this.ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
-    } catch {
+    } catch (e) {
+      // (probably a newer client's, but with no pin that can't be told from a chain the server made: its own words)
+      if ((e as { code?: string })?.code === "unsupported_op") throw tooOld();
       throw new EnrollError("mismatch", "the account's key chain doesn't verify; start again");
     }
     const d = E.currentDevice(view, p2.device.id);
@@ -880,6 +895,7 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
     return { state: "none" };
   }
   const E = e2eCore();
+  const pin = await get<PinRecord>("pins", account); // (before the chain, as in load)
   const c = await fetchChain(t, account);
   const { seq, addHash, rec } = p.commit;
   const ctx = { aud: c.aud, account };
@@ -887,11 +903,12 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   //  erases the record. A compacted chain (one that starts at a reset) can't be verified until recovery (M1b): it
   //  stays pending, and the person's Start over is the way out)
   if (c.entries.length === 0 || !e2eFirstIsGenesis(c.entries[0])) return { state: "pending" };
-  const pin = await get<PinRecord>("pins", account);
   let state: State;
   try {
     state = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
-  } catch {
+  } catch (e) {
+    // (it can't finish here before an update; the pending record stays, so it goes on after one)
+    if ((e as { code?: string })?.code === "unsupported_op") throw tooOld(true);
     return { state: "pending" };
   }
   // (position h+1 by the verified state's own positions, never by array index alone)
