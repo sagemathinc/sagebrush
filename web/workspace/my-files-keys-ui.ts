@@ -335,6 +335,14 @@ export class KeysUI {
   }
 
   private async recover(b: Box) {
+    // (before anything goes up from here, or is opened: who else could still open it)
+    const go = await this.mf.pause();
+    try { if (!(await this.recovered(b))) return; } finally { go(); }
+    b.say([p("Opening My files…")]);
+    await this.mf.unlock();
+  }
+  /** Whether this browser is one of the account's now, and the others are as the person wants them. */
+  private async recovered(b: Box): Promise<boolean> {
     const m = await this.keys.chunk(), id = await this.keys.id();
     b.name("Use my recovery code");
     let made: Awaited<ReturnType<typeof m.DeviceKeys.recover>> | null = null;
@@ -342,11 +350,11 @@ export class KeysUI {
       const input = h("input", { type: "text", autocomplete: "off", spellcheck: false }) as HTMLInputElement;
       input.setAttribute("aria-label", "Recovery code");
       if ((await b.ask([p("For when you can't use any of your browsers. You get a new code: this one stops working."), input, ...(bad ? [p("That code doesn't open your files.", "mfk-bad")] : [])],
-        [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return;
+        [{ label: "Cancel" }, { label: "Go on", primary: true }], { focus: input, enter: "Go on" })) === "Cancel") return false;
       const typed = input.value;
       try { made = await b.signedIn("Opening your files…", () => m.DeviceKeys.recover(typed, browserName(), id, (r) => m.openAll(r))); } catch (e) {
         // (another tab got there: this browser is one of the account's)
-        if (codeOf(e) === "exists") { b.say([p("Opening My files…")]); return void (await this.mf.unlock()); }
+        if (codeOf(e) === "exists") return true;
         if (codeOf(e) !== "recovery_failed") throw e;
       }
     }
@@ -356,7 +364,6 @@ export class KeysUI {
     // (null: an earlier try had been stored after all, and nobody saw its code)
     if (recoveryCode === null) await this.replaceCode(b, keys);
     else if (await this.showCode(b, recoveryCode)) await this.saved(keys, confirm);
-    // (before anything new goes up from here: who else could still open it)
     const others = (await keys.devices()).filter((d) => !d.current);
     if (others.length) {
       b.name("Your other browsers");
@@ -367,8 +374,7 @@ export class KeysUI {
       for (const d of gone) await b.signedIn(`Removing ${d.name}…`, () => this.drop(keys, d.id));
       if (gone.length) await this.keys.finish();
     }
-    b.say([p("Opening My files…")]);
-    await this.mf.unlock();
+    return true;
   }
   private async drop(keys: Device, id: string) {
     try { await keys.removeDevice(id); } catch (e) { if (codeOf(e) !== "device_unknown") throw e; }

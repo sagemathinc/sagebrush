@@ -9,7 +9,8 @@
 //     it was removed: its copies of what is in Cloud are gone, what never got there is kept; approved again, all is back;
 //   - signed out: the copies go, what isn't in Cloud stays; signed in again it opens by itself, and after Forget this
 //     browser it has to be approved;
-//   - every browser lost: a third one with the recovery code; the others ticked, and removed, before it opens; the old code
+//   - every browser lost: a third one with the recovery code; the others ticked, and removed, before it opens or sends
+//     anything, in any of its tabs; the old code
 //     opens nothing any more; a new code from the list of browsers;
 //   - a recovery that got no answer, stored later: in with it, and a new code asked for;
 //   - signed in long ago: asked to sign in again first; the code put off with Later is said until there is a saved one.
@@ -23,7 +24,7 @@ import { device, deviceOrigin, offline } from "../../workspace/cloud-devices.mjs
 
 const here = dirname(fileURLToPath(import.meta.url)), DIST = join(here, "../..", "dist");
 const A = "a9f2a9f2-0001-4a9f-8a9f-a9f2a9f2a901", OLD = "a9f2a9f2-0002-4a9f-8a9f-a9f2a9f2a902";
-const J = JSON.stringify;
+const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 900) : "")); if (!c) failures++; };
 if (!existsSync(join(DIST, "agents", "agents.js")) || !existsSync(join(DIST, "sagebrush-cloud.js"))) {
@@ -242,14 +243,29 @@ try {
   await press(c, "Go on");
   await title(c, "Your recovery sheet", 40000);
   const code2 = await c.ev(`${DLG}.querySelector("pre").textContent`);
+  // (nothing is opened or sent under the sheet or the list, however often My files looks again (it does when the browser is
+  //  back online), nor by another tab: a browser that isn't removed yet could still open it)
+  const inCloud = async () => (await (await h.mf.getR2Bucket("CLOUD_BUCKET", "sync")).list({ prefix: "v/" })).objects.map((o) => o.key).sort().join();
+  const before = await inCloud(), waits = async (P) => {
+    for (let i = 0; i < 4; i++) { await P.ev(`(dispatchEvent(new Event("online")), true)`); await sleep(1500); }
+    return { cloud: (await inCloud()) === before, first: await get(P, "/first.txt"), place: await P.ev(PLACE) };
+  };
+  await put(c, "/while.txt", "written under the sheet");
+  const c1 = await tab(2), under = [await waits(c), await waits(c1)];
   await press(c, "I saved it");
   await title(c, "Your other browsers");
+  under.push(await waits(c), await waits(c1));
+  ok(under.every((x) => x.cloud && x.first === null && x.place?.label !== "My files"), "c: until the other browsers were decided about, nothing of My files is opened or sent, in either of its tabs", under);
   const ticks = await c.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
   ok(code2 !== code && ticks.length >= 2 && ticks.every(Boolean) && (await get(c, "/first.txt")) === null, "c: with the code, a new one; then the other browsers, all ticked, before anything opens", { ticks });
   await press(c, "Remove the ticked ones");
   await saved(c, 60000);
   await gone(c);
   ok((await get(c, "/first.txt")) === "from the first browser", "c: its files are there");
+  await saved(c1, 60000);
+  for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);
+  ok((await inCloud()) !== before && /saved/.test(await line(c)), "c: …and what was written meanwhile goes up, its other tab open too", { c: await line(c), c1: await line(c1) });
+  await c1.send("Page.close");
   await title(a, "This browser was removed", 60000);
   ok((await get(a, "/first.txt")) === null, "a: removed with the rest, its copies gone");
   await press(a, "Approve it again");
