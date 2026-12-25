@@ -108,6 +108,8 @@ try {
   const top = await names();
   ok("HF-top", top.includes("proj") && top.includes("work") && !top.some((x) => /sagebrush-host/.test(x)), "its entries: the home folder's, never the host's own folder", top);
   ok("HF-label", await ev(`[...document.querySelectorAll('#side-files-body *')].some((el) => el.children.length === 0 && el.textContent === "lab box")`), "the node is named for the host");
+  const places = await ev(`[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].map((r) => r.dataset.place)`);
+  ok("HF-order", places[0] === LOC && places.length > 1 && !places.slice(1).some((p) => p.startsWith("machine:")), "…above this browser's own files, just paired as after a reload", places);
   await press(row("proj/"));
   ok("HF-deep", await seen(`!!${row("notes.txt")} && !!${row("sub/")}`), "a host folder opens in place", await names());
 

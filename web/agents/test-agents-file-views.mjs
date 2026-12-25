@@ -338,6 +338,12 @@ try {
     await sleep(2500);
     const there = await cellsNow(), file = await ev(`JSON.parse(__testLoc.text("/There.ipynb")).cells.map((c) => (c.outputs ?? []).map((o) => [].concat(o.text ?? o.evalue ?? "?").join("")).join("")).join("")`);
     ok("FV-octave-elsewhere", word && ran === "SAVED-o1\nSAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && there.map((c) => c.out).join("") === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n" && file === "SAVED-o2\nSAVED-o3\nSAVED-o4\nSAVED-o5\n", "a machine's GNU Octave notebook: Run and Run all refused, said, a cell deleted; every other saved output kept, in the page and in the file", { word, ran, there, file });
+    // (more tabs than a narrow window holds)
+    await size(300);
+    const inSight = async (name) => { await press(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => t.textContent.includes(${JSON.stringify(name)}))`); await until(onTab(name), 10000); return ev(`(() => { const b = document.querySelector('#artifacts .tabs'), r = b.getBoundingClientRect(), t = b.querySelector('.tab-wrap.on').getBoundingClientRect(), x = b.querySelector('.tab-wrap.on .tab-x').getBoundingClientRect(); return { more: b.scrollWidth > b.clientWidth, whole: t.left >= r.left - 1 && x.right <= r.right + 1, bar: [r.left, r.right], tab: [t.left, x.right] }; })()`); };
+    const first = await inSight("Mine.ipynb"), last = await inSight("There.ipynb");
+    ok("FV-tab-in-sight", last.more && last.whole && first.whole, "more tabs than fit: the one shown is all in sight, its ✕ too", { first, last });
+    await size(1400);
     await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
     await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
   }

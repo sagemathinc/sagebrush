@@ -503,8 +503,9 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  // (this browser's last, as they are once the page is loaded again, whenever a host is added)
-  const places = (): TreePlace[] => locations().sort((a, b) => Number(a.id === "browser") - Number(b.id === "browser")).map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" }));
+  // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
+  const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
+  const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => ({ place: loc.id, label: loc.label, io: ioOf(loc), state: loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: placeLine(loc), icon: placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" }));
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   // (a moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code
   //  view keeps what a refused save left as a copy, as its close does)
