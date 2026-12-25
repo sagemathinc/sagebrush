@@ -114,6 +114,8 @@ interface Live { method: string; params: unknown; seq: number }
 interface Held {
   /** the messages of this page's chat its log has */
   has?: Set<UserEntry>;
+  /** how far its log was read */
+  read?: number;
   instance: string;
   ask: "line" | "asked" | "refused";
   items: Live[];
@@ -540,7 +542,9 @@ export class ChatSession {
       }
       // (from before anything applied without the log; of a run the chat hasn't followed, the agent says so itself)
       const own = this.cursor(t, h.instance), from: RunPlace = own ?? t, run = own ? h.instance : t.agent_instance;
-      if (pairing.notifyWhy("chat.resume", { conversation: t.id, after: from.agent_gap?.after ?? from.agent_seq ?? 0, ...(run ? { instance: run } : {}) }) !== "ok") {
+      // (and from before a message that nothing says came: what the agent wrote since came live, its place with it)
+      const on = own ? this.unheard(t, h).flatMap((e) => { const w = this.went.get(e); return w?.run === h.instance ? [w.seq] : []; }) : [], since = on.length ? [h.read ?? Math.min(...on)] : [];
+      if (pairing.notifyWhy("chat.resume", { conversation: t.id, after: Math.min(from.agent_gap?.after ?? from.agent_seq ?? 0, ...since), ...(run ? { instance: run } : {}) }) !== "ok") {
         for (const x of line) if (x.h.ask === "line") this.open(x.t, x.h);
         return this.askLater();
       }
@@ -977,6 +981,12 @@ export class ChatSession {
   private pending = new WeakMap<UserEntry, (ok: boolean) => void>();
   /** Those the agent said it has, by the run that said so: a log asked for from after that has them no more. */
   private arrived = new WeakMap<UserEntry, string>();
+  /** Where the chat was in which run's log as each went: the log is asked for from there, so that it says whether it came. */
+  private went = new WeakMap<UserEntry, { run: string; seq: number }>();
+  /** Those of this run that neither its log nor a receipt has spoken of. */
+  private unheard(t: Thread, h: Held): UserEntry[] {
+    return t.entries.filter((e): e is UserEntry => e.kind === "user" && this.pending.has(e) && !h.has?.has(e) && this.arrived.get(e) !== h.instance);
+  }
   private noted(entry: UserEntry, ok: boolean) {
     const done = this.pending.get(entry);
     this.pending.delete(entry);
@@ -1001,6 +1011,8 @@ export class ChatSession {
         entry.context = note.text;
         note.sent?.(plain);
         this.pending.set(entry, note.done);
+        const run = this.resumable();
+        if (run) this.went.set(entry, { run, seq: this.cursor(thread, run)?.agent_seq ?? 0 });
         return sent;
       }
     }
@@ -1508,16 +1520,17 @@ export class ChatSession {
       if (gap) this.place(thread, gap, e.seq, before);
     }
     const last = p.last as number, at = c.agent_seq ?? 0;
+    if (p.events.length) h.read = (p.events as Entry[])[p.events.length - 1].seq;
     if (gap) { gap.after = at; gap.top = c.agent_seq = Math.max(top, at); }
     if (at >= top) delete c.agent_gap;
-    if (p.done === true || at >= last) {
+    if (p.done === true || (at >= last && ((h.read ?? last) >= last || !this.unheard(thread, h).length))) {
       liveBefore(Infinity);
       delete c.agent_gap;
       // (what waits for this run and isn't in its log hasn't gone, unless the log no longer reaches back)
       if (!h.reset) for (const e of this.waiting(thread)) if (this.run && e.to?.agent === this.run.name && e.to.run === p.instance && this.sure.get(e.id) !== CHOSEN) this.sure.set(e.id, this.run);
       this.logged.add(thread.id);
       // (a message this page sent that isn't in it, and that the agent hadn't said it has, never got there: the note it went with waits for the next)
-      for (const e of thread.entries) if (e.kind === "user" && this.pending.has(e) && !h.has?.has(e) && this.arrived.get(e) !== p.instance && !this.blind.has(thread.id)) this.noted(e, false);
+      if (!this.blind.has(thread.id)) for (const e of this.unheard(thread, h)) this.noted(e, false);
       // (the log has nothing more. An away turn the agent says it is still running goes back to running here (only
       //  that exact turn, already in this thread: `running` never makes or binds another, D8); any other away turn,
       //  and any with a later one after it, can't go on, and ends interrupted, the safety net for an agent that ended it

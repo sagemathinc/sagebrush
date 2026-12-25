@@ -952,6 +952,30 @@ const clock = () => {
     if (said) s.onAgent("chat.receipt", { conversation, id: e.id, state, seq: 5 }, h.pairing);
     check(e.mode === "steer" && between === (said ? "" : "false") && sentOk.join() === want, said ? `a steer the agent had, reconnected, then ${state}: its note is settled by that, once` : "…one the agent never said it has, and that isn't in the log: its note waits for the next", { mode: e.mode, between, sentOk });
   }
+  // (…one it has said nothing of yet, though the turn wrote on after it: the log is asked for from before it, and says)
+  for (const [came, parts] of [[true, 1], [true, 2], [false, 1]]) {
+    const { h, s, pending, sentOk } = mk("ok"), run = "aaaaaaaaaaaaaaaa", conversation = s.current().id;
+    pending.length = 0;
+    const live = () => { h.pairing = { ...resumable(run, []), hello: { ...resumable(run, []).hello, features: ["chat.resume", "chat.steer"] } }; };
+    const wrote = (seq) => ({ conversation, turn_id: "t1", seq, event: { type: "message_revised", message: "m1", revision: seq } });
+    live();
+    s.submit("go", "sent");
+    s.onAgent("turn.event", { conversation, turn_id: "t1", seq: 2, event: { type: "turn_started" } }, h.pairing);
+    pending.push(NOTE); sentOk.length = 0;
+    s.submit("check", "steer");
+    const e = s.current().entries.findLast((x) => x.kind === "user"), text = h.pairing.sent.findLast(([m]) => m === "chat.message")[1].text;
+    for (const seq of [3, 5]) s.onAgent("turn.event", wrote(seq), h.pairing);
+    s.endLive(true); h.pairing = null; live(); s.resume();
+    const log = [{ seq: 3, method: "turn.event", params: wrote(3) }, ...(came ? [{ seq: 4, method: "chat.message", params: { conversation, author: "person", id: e.id, text, steer: true } }] : []), { seq: 5, method: "turn.event", params: wrote(5) }], after = [];
+    for (let n = 0; n < parts; n++) {
+      after.push(h.pairing.sent.findLast(([m]) => m === "chat.resume")?.[1].after);
+      const rest = log.filter((x) => x.seq > after[n]), done = n === parts - 1;
+      s.onAgent("chat.replay", { conversation, instance: run, last: 5, done, running: ["t1"], events: done ? rest : rest.slice(0, 1) }, h.pairing);
+    }
+    const between = sentOk.join();
+    if (came) s.onAgent("chat.receipt", { conversation, id: e.id, state: "delivered", seq: 6 }, h.pairing);
+    check(after.join() === (parts > 1 ? "2,3" : "2") && between === (came ? "" : "false") && sentOk.join() === (came ? "true" : "false"), came ? `a steer with no receipt yet, the turn gone on after it, reconnected${parts > 1 ? ", its log in two parts" : ""}: its note is settled as it's delivered` : "…and one that never came: its note waits for the next", { after, between, sentOk });
+  }
   {
     // (…and with a log: what a page after it hears, by the message's own key)
     for (const [what, last, want] of [["delivered", { method: "chat.receipt", params: { state: "delivered" } }, true], ["rejected", { method: "chat.rejected", params: { reason: { code: "ended" } } }, false]]) {
