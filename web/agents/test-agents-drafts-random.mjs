@@ -28,7 +28,7 @@ const code = await out.outputs[0].text(), tick = async () => { for (let i = 0; i
 const make = new Function("globalThis", "window", "localStorage", "sessionStorage", "navigator", "document", "BroadcastChannel", "setTimeout", "clearTimeout", "Date", "Math", "crypto", `const module = { exports: {} }, exports = module.exports;\n${code}\nreturn module.exports;`);
 
 // (sequences that once failed: run each time)
-const PINNED = process.argv[3] ? [] : [9665, 10341, 10629, 14469, 6905, 11161, 11221, 16361, 10189, 15349, 60053, 87329];
+const PINNED = process.argv[3] ? [] : [9665, 10341, 10629, 14469, 6905, 11161, 11221, 16361, 10189, 15349, 60053, 87329, 360529];
 const CHATS = ["a", "b", "c"], tokens = (t) => t.match(/v\d+/g) ?? [], key = (t) => tokens(t).join();
 async function run(seed) {
   const random = (s) => () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -65,7 +65,7 @@ async function run(seed) {
   // changes it; who typed the last in each tab
   const alive = Object.fromEntries(CHATS.map((c) => [c, new Set()])), last = new Map();
   // (a text there was no room for, which the box says: the last copy that had stays stored, and is back after a reload)
-  const before = new Map(), isStored = (c, k) => [JSON.parse(store.get("drafts") ?? "{}")[c] ?? "", ...JSON.parse(store.get("early") ?? "[]").filter((e) => e.chat === c).map((e) => e.text)].some((t) => k.split(",").every((x) => tokens(t).includes(x)));
+  const before = new Map(), madeFrom = new Map(), isStored = (c, k) => [JSON.parse(store.get("drafts") ?? "{}")[c] ?? "", ...JSON.parse(store.get("early") ?? "[]").filter((e) => e.chat === c).map((e) => e.text)].some((t) => k.split(",").every((x) => tokens(t).includes(x)));
   const at = (T) => T.state.current, box = (T) => T.editor.value;
   const fail = (why, T) => { throw new Error(`seed ${seed}: ${why}\n  ${log.join("\n  ")}\n  box of ${T.name} in ${at(T)}: ${key(box(T)) || "empty"} (${box(T).length}); stored: ${Object.entries(JSON.parse(store.get("drafts") ?? "{}")).map(([k, t]) => `${k || "marks"}=${typeof t === "string" ? key(t) + ":" + t.length : JSON.stringify(t)}`).join(" ")}; beside: ${JSON.parse(store.get("early") ?? "[]").map((e) => e.chat + "=" + key(e.text)).join(" ")}`); };
   const seen = (T, must) => {
@@ -84,12 +84,12 @@ async function run(seed) {
     // (two tabs' words joined in this box: each of them was had here)
     const gone = [...alive[c]].filter((x) => x.split(",").every((y) => had.split(",").includes(y)));
     for (const x of gone) alive[c].delete(x);
-    // (nor is what it was before, in this tab or another)
-    const older = (k, l = new Set()) => { for (const y of before.get(k) ?? []) if (!l.has(y)) { l.add(y); older(y, l); } return l; };
-    for (const x of older(had)) alive[c].delete(x);
+    // (nor is what it was before, in this tab or another: also where another's change of that wasn't kept)
+    const older = (k, l = new Set()) => { for (const y of [...(before.get(k) ?? []), ...(madeFrom.get(k) ?? [])]) if (!l.has(y)) { l.add(y); older(y, l); } return l; }, olders = older(had);
+    for (const x of olders) alive[c].delete(x);
     // (it, changed or sent by one who had it, is nobody's older version any more)
     for (const l of before.values()) for (let i = l.length; i--; ) if ((gone.includes(l[i]) || (!text && l[i].split(",").every((y) => had.split(",").includes(y)))) && isStored(c, l[i])) l.splice(i, 1);
-    if (text) { alive[c].add(key(text)); before.set(key(text), [...gone, ...(isStored(c, had) ? [] : before.get(had) ?? [])]); }
+    if (text) { alive[c].add(key(text)); madeFrom.set(key(text), had ? [had] : []); before.set(key(text), [...gone, ...(isStored(c, had) ? [] : [...(before.get(had) ?? []), ...[...olders].filter((x) => isStored(c, x))])]); }
     last.set(T.name + c, key(text));
   };
   const step = {
