@@ -97,6 +97,8 @@ ok(o.up2 === true, "a host given the link's relay field itself as its relay URL 
   });
   const smoke = (env) => script("bun", ["smoke.mjs"], env);
   await db.prepare("DELETE FROM relay_usage").run();
+  // (earlier counts, today's and an older day's, which must not pass for this run's)
+  for (const [d, n] of [[new Date().toISOString().slice(0, 10), 3], ["2026-01-01", 40]]) for (const id of [A, SYNTHETIC]) await db.prepare("INSERT INTO relay_usage (account_id, day, pipes, bytes_up, bytes_down) VALUES (?1, ?2, ?3, 100, 100)").bind(id, d, n).run();
   // (DEV's session, as the workflow has it: opened by dev-session.mjs, the test given only its file)
   const file = join(mkdtempSync(join(tmpdir(), "hr-smoke-")), "session"), session = (op, env = {}) => script("node", ["dev-session.mjs", op, file], env);
   const elsewhere = await session("open", { DEV_AUTH_TOKEN: "dev-token", SMOKE_SITE: "https://sagebrush.space" }), wrong = await session("open", { DEV_AUTH_TOKEN: "not-it" });
@@ -113,8 +115,12 @@ ok(o.up2 === true, "a host given the link's relay field itself as its relay URL 
   ok(s.code === 0 && /hostrelay-smoke: all \d+ passed/.test(s.out) && /not checked: revoking the token/.test(s.out), "smoke.mjs, with a person's own token: the same, and the token is theirs still", s);
   ok(bad.code === 1 && /FAIL a host registers/.test(bad.out), "smoke.mjs with a token that admits nothing: it fails", bad);
   ok(/a silent host socket is closed at its deadline/.test(s.out) && /a silent connect socket is closed at its deadline/.test(s.out), "…the silent sockets among them", s.out);
-  const q = /^ {2}(SELECT .*)$/m.exec(s.out)?.[1], row = q ? await until(async () => { const r = await db.prepare(q).first(); return r?.pipes >= 2 ? r : null; }) : null;
-  ok(row?.pipes >= 2 && row.bytes_up > 0 && row.bytes_down > 0, "…and the query it prints finds the day's metering", { q, row });
+  const mine = (await db.prepare("SELECT id FROM relay_tokens WHERE account_id = ?1 AND label = 'site host'").bind(A).first()).id;
+  for (const [what, o, id] of [["in the session", d, SYNTHETIC], ["with a token", s, mine]]) {
+    const q = /^ {2}(SELECT .*)$/m.exec(o.out)?.[1]?.replace("<the token's id>", id), grown = Number(/grown by (\d+) at least/.exec(o.out)?.[1]);
+    const row = q ? await until(async () => { const r = await db.prepare(q).first(); return r?.pipes >= 43 + grown ? r : null; }) : null;
+    ok(grown === 2 && row?.pipes === 43 + grown && row.bytes_up > 200 && row.bytes_down > 200, `…${what}: the query it prints has grown by what it says, whatever was counted before`, { q, grown, row });
+  }
   ok(!/sbr_|dev-token|__Host-/.test([d, s, bad, opened, closed, elsewhere, wrong].map((x) => x.out).join()), "…and it prints no token");
   const none = await smoke({});
   ok(none.code === 2, "…and it does nothing with neither a session nor a token", none);

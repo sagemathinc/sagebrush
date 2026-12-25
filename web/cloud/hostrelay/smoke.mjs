@@ -8,11 +8,13 @@
 //                                                 it pairs from the page in headless Chrome)
 //   SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link      (any site: a
 //                                                 token made on the site by a person who is signed in there; they open
-//                                                 the pairing link it prints in the same browser, and press Pair)
+//                                                 the pairing link it prints in a private window, signed in, press
+//                                                 Pair, and close the window: the host it pairs with is gone after)
 //
 // The secrets come from FILE or the environment, and are never printed; DEV's sign-in token never comes here.  The pairing link of --link is shown as a host
 // shows its own: it works once, for a few minutes, and only for the token's own account.
-// What it can't read itself is the relay's metering, in the site's database: it prints the one query to run there.
+// What it can't read itself is the relay's metering, in the site's database: README.md has the query to run there before
+// the check, and it prints the same one to run after, with how much more there must be.
 // Exit 0 only when every check passed; what was left out is said ("not checked").
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +53,7 @@ const ended = (path, first, most) => new Promise((r) => {
 const nobody = () => [...crypto.getRandomValues(new Uint8Array(26))].map((b) => "abcdefghijklmnopqrstuvwxyz234567"[b & 31]).join("");
 
 const cookie = session?.cookie ?? null;
-let H = null, made = null, B = null, pipes = 0;
+let H = null, made = null, B = null, pipes = 0, account = null;
 try {
   // ---- the routes are there, and closed to who isn't signed in
   const out = await ask("/api/relay/v1/tokens");
@@ -66,6 +68,8 @@ try {
   // ---- a relay token
   let token = given;
   if (cookie) {
+    account = (await (await ask("/api/share/me", { headers: { cookie } })).json().catch(() => ({}))).account_id ?? null;
+    if (!ok(/^[0-9a-f-]{36}$/.test(account ?? ""), "the session is an account's")) throw new Error("no session");
     const t = await post("/api/relay/v1/tokens", { label: "smoke test" }, cookie), b = await t.json().catch(() => ({}));
     if (t.status === 503) throw new Error(`the site has no relay tables: is migration 0023 applied? (503 ${b.error})`);
     made = b.id ?? null; token = b.token;
@@ -112,7 +116,7 @@ try {
       pipes++;
     }
   } else if (asks) {
-    console.log(`\nOpen this link in a browser signed in on ${site} with the token's account, and press Pair:\n\n  ${link()}\n`);
+    console.log(`\nOpen this link in a private window, signed in on ${site} with the token's account, and press Pair:\n\n  ${link()}\n\nClose that window afterwards. (Paired in your usual browser instead, it keeps a host that is gone after this check:\nunder Hosts on that page, press Forget beside "relay smoke test".)\n`);
     ok(await paired(4 * 60_000), "a browser paired from the page");
     pipes++;
   } else left("pairing from the page (needs CHROME with SMOKE_SESSION, or --link and a person)");
@@ -131,7 +135,10 @@ try {
     ok(again?.code === 4403, "…and the token admits no client (4403)", again);
   } else left("revoking the token (yours is as you made it: revoke it on the site when you're done)");
 
-  console.log(`\nthe metering, to read in the site's database: today's row with at least ${pipes} pipes, and bytes both ways\n  SELECT day, pipes, bytes_up, bytes_down FROM relay_usage WHERE day = '${new Date().toISOString().slice(0, 10)}' AND account_id IN (SELECT account_id FROM relay_tokens WHERE last_host = '${H.keys.id}')\n`);
+  // (all the account's days together, so neither an earlier run's count nor midnight UTC matters: what counts is how much
+  // the same query's answer has grown since before the run)
+  const who = account ? `'${account}'` : "(SELECT account_id FROM relay_tokens WHERE id = '<the token\'s id>')";
+  console.log(`\nthe metering, in the site's database: since before this run, pipes has grown by ${pipes} at least, and both byte counts have grown\n  SELECT COALESCE(SUM(pipes), 0) AS pipes, COALESCE(SUM(bytes_up), 0) AS bytes_up, COALESCE(SUM(bytes_down), 0) AS bytes_down FROM relay_usage WHERE account_id = ${who}\n`);
 } catch (e) {
   // (a browser's error can name the page's address, which has the pairing link's code)
   ok(false, "the check ran to its end", String(e?.message ?? e).replace(/#\S*/g, "#…"));
