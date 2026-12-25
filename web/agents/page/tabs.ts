@@ -6,7 +6,7 @@ import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
 import { FILES, fileMode, goHome, paneOf, saveHome } from "./home";
-import { hostKey, renderArtifacts } from "./pane";
+import { goesOn, hostKey, renderArtifacts } from "./pane";
 import { save, session } from "./session";
 import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -86,6 +86,8 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
  *  closed tab). False if it couldn't be saved: then it's kept, a normal tab. */
 async function dropPreview(thread: Thread, old: TabArt): Promise<boolean> {
   const k = hostKey(thread.id, old.id), h = hosts.get(k);
+  // (a notebook with an interpreter started isn't ended by a click on another file)
+  if (h && goesOn(h)) { delete old.preview; return false; }
   if (h) {
     const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
     if (!r.ok) { delete old.preview; return false; }
