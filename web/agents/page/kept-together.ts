@@ -52,12 +52,15 @@ const note = (k: Kept, w: Write) => { const i = k.writes.findIndex((x) => x.from
 
 /** The marks of what is stored: of nothing, those of the empty list this tab took out, if it was the last. */
 const marksNow = (k: Kept, text: string | null) => (text === null && k.own === null && k.gone ? k.gone : marks(text));
-/** Writes a record, made from what is stored now. An empty list (`[]`) is taken out. */
-export function writeKept(key: string, json: string, lost?: string[]) {
-  const k = of(key), base = localStorage.getItem(key), had = marksNow(k, base), from = [...(lost ?? []), ...(had.length ? had : [markOf(base)])].slice(0, MARKS - 1);
+/** Every read of such a record: its marks are noted (saw). None where the storage can't be read. */
+export function readKept(key: string): string | null { try { const text = localStorage.getItem(key); saw(marks(text)); return text; } catch { return null; } }
+/** Writes a record, made from `base`: the very text (readKept) its words were taken from, for the marks written with them
+ *  say which writes they have in them. An empty list (`[]`) is taken out. */
+export function writeKept(key: string, json: string, base: string | null, lost?: string[]) {
+  const k = of(key), had = marksNow(k, base), from = [...(lost ?? []), ...(had.length ? had : [markOf(base)])].slice(0, MARKS - 1);
   if (!had.length && (k.own !== undefined || k.heard !== undefined)) k.writes = [];
-  const mark = newMark(!!lost, [...from, ...seen]), text = json + mark + from.join("");
-  saw([mark, ...from]);
+  const mark = newMark(!!lost, [...from, ...had, ...seen]), text = json + mark + from.join("");
+  saw([mark, ...from, ...had]);
   k.wrote = Date.now();
   k.gone = undefined;
   try {
@@ -76,7 +79,7 @@ export function mend(key: string) {
   if (!k || over || !k.writes.length) return;
   recent(k);
   try {
-    const text = localStorage.getItem(key), has = marksNow(k, text);
+    const text = readKept(key), has = marksNow(k, text);
     if (!has.length) { k.writes = []; return; }
     // (more was written than this tab was told of yet: once it is)
     if (text !== k.own && text !== k.heard) return;
@@ -85,7 +88,7 @@ export function mend(key: string) {
     const now = itemsOf(text);
     let n = 0;
     for (const w of lost) for (const [id, was, is] of w.changes) if (!alike(now.get(id), is) && alike(now.get(id), was)) { n++; if (is === undefined) now.delete(id); else now.set(id, is); }
-    if (n) writeKept(key, JSON.stringify(text === null || /^\s*\[/.test(text) ? [...now.values()] : Object.fromEntries(now)), lost.map((w) => w.mark));
+    if (n) writeKept(key, JSON.stringify(text === null || /^\s*\[/.test(text) ? [...now.values()] : Object.fromEntries(now)), text, lost.map((w) => w.mark));
   } catch {}
 }
 /** Follows what other tabs write of these records; `after`: then, and once what was lost is back. */
@@ -105,5 +108,5 @@ export function follow(keys: string[], after: () => void) {
     if (m[0][0] !== "\r" && was !== undefined && !k.writes.some((w) => w.mark === m[0])) note(k, { mark: m[0], from: m.slice(1), changes: changes(was, e.newValue), at: Date.now() });
     recent(k);
   });
-  for (const k of keys) try { saw(marks(localStorage.getItem(k))); } catch {}
+  for (const k of keys) readKept(k);
 }
