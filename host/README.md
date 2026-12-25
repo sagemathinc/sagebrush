@@ -155,7 +155,7 @@ other through it is Noise ciphertext: it can't read it, change it, or stand in f
 It logs host ids, accounts and refusals, and once an hour each account's pipes and bytes: never a payload, a token
 or an address. Its limits: WebSocket connections per IP and in all, registrations per IP per minute, pipes per host
 id open at once and opened per minute (a token bucket), frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
-accepts and bytes buffered for a reader that stopped reading.
+accepts, bytes buffered for a slow reader and for all of a host's pipes, and how long a reader may take nothing.
 
 The token list (`--tokens FILE`) is a versioned state file. It holds each token's SHA-256, never the token:
 

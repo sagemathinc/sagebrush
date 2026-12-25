@@ -89,6 +89,9 @@ export type NsState = {
    * bytes' hash, and `base`, the version the server knows that those bytes were made from.  A write made from these
    * bytes goes up on `base` (baseOf) */
   unsent?: { sha256?: string; base?: string };
+  /** its newest version here (`unsent`) can't go up: too large, its bytes were gone when they were to be sent, or refused.  It
+   * stays here as it is, whatever the server's version, until the next write of the file */
+  stays?: { sha256: string; why: "large" | "gone" | "refused" };
 };
 /** The version local write `o` was made from, as the server knows it (#22836): the bytes it replaced (`o.base`), or,
  * where those never went up, the version they were made from.  Never the newest version this device has read: a write
@@ -175,7 +178,7 @@ export const stateOf = (p: Pending, ns: string): NsState => p.byNs?.[ns] ?? {};
 /** `p` with namespace `ns`'s state `s` (none when nothing is pending for it there), written, or deleted when
  * nothing is pending at all (no namespace's state, and its latest op scanned: `scanned`). */
 export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsState, scanned: number | undefined) {
-  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.goes && !s.unsent;
+  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.goes && !s.unsent && !s.stays;
   const keep: NsState = settled ? { ...(s.collapsed !== undefined ? { collapsed: s.collapsed } : {}), ...(s.cutoff !== undefined ? { cutoff: s.cutoff } : {}), ...(s.allocated ? { allocated: s.allocated } : {}) } : s;
   const byNs = { ...(p.byNs ?? {}) };
   const latestDone = !p.latest || (scanned !== undefined && p.latest.seq <= scanned);

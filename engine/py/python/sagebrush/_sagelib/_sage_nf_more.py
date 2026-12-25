@@ -990,6 +990,20 @@ class RationalValueMethods:
         return self._order(other, ">=")
 
 
+def _abs_at(K, a, i, bits):
+    """The absolute value of a at complex embedding i of K, with an error below 2^(14 - bits) of it."""
+    cs, q = a.list(), bits
+    while True:
+        C = _sa().ComplexField(q)
+        image = K.embeddings(C)[i]
+        v, z = abs(image(a)), abs(image(K.gen()))
+        # the terms c*g^k, together at most size, have an error below 8*(k + 1)*2^-q of that: they may cancel
+        size = sum(abs(C(c)) * z ** k for k, c in enumerate(cs))
+        if not a or v * _sa().QQ(2) ** (q - bits + 14) > 8 * (len(cs) + 1) * size:
+            return v
+        q *= 2
+
+
 class ElementMethods:
     """The methods of NumberFieldElement."""
 
@@ -998,35 +1012,47 @@ class ElementMethods:
     # irrational one has them where its field's embedding is modelled
     # exactly: a quadratic field's order, absolute value and symbolic form.
     def abs(self, prec=None, i=None):
-        """The absolute value at the i-th embedding into CC, to prec bits; by
-        default at the specified embedding (exact if it is real), or the first.
-        An element of an order has the same absolute value as in the field: Sage
-        reads a flag of the field from the order there, so its answer varies.
+        """Return the absolute value at the chosen embedding, or at complex
+        embedding i. With neither argument, preserve the element's parent
+        at a chosen real embedding. Otherwise return a real number with
+        prec bits of precision (default 53).
 
         EXAMPLES::
 
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: (a + 1).abs(), (a + 1).abs(prec=80)
-            (2.44948974278318, 2.4494897427831780981973)
-            sage: K.<r> = QuadraticField(2); w = K.maximal_order()(1 - r)
-            sage: w.abs(), w.abs()^2 == (1 - r)^2, w.abs(prec=80)  # sagebrush only
-            (r - 1, True, 0.41421356237309504880169)
-            sage: C.<c> = NumberField(x^3 - 3, embedding=1.44); v = C.maximal_order()(-c)
-            sage: abs(v), abs(v)^3 == 3, v.abs()^3 == 3  # sagebrush only
-            (c, True, True)
-            sage: K.<a> = NumberField(x^2 - 2); K.maximal_order()(1 - a).abs()  # sagebrush only
-            2.41421356237309
+            sage: K.<r> = QuadraticField(2); (1 - r).abs(), r.abs(prec=100)
+            (r - 1, 1.4142135623730950488016887242)
+            sage: (1 - r).abs(i=0), (1 - r).abs(80, 1)
+            (2.41421356237309, 0.41421356237309504880169)
+
+        The number is rounded once, so the last digit can differ from Sage's (1.41421356237309, 1.0)::
+
+            sage: r.abs(prec=53), CyclotomicField(5)([1, 1]).abs(prec=1)  # sagebrush only
+            (1.41421356237310, 2.0)
         """
         K = self._K
-        p = 53 if prec is None else prec
-        if i is None:
-            if prec is None and K._emb is not None and K._real_embedding():
-                return abs(self)
-            if K._emb is not None:
-                return abs(self.n(p))
-            i = 0
-        return abs(self.complex_embeddings(p)[i])
+        if i is None and prec is None and K._real_embedding():
+            return abs(self)
+        if isinstance(prec, bytearray):
+            raise TypeError("an integer is required")
+        R = _sa().RealField(53 if prec is None else prec)
+        p = R.precision()
+        if i is None and _nf_embedded(K):
+            from _sage_nf_embed import _interval_approx
+            z = _algebraic(K(self))
+            value = lambda bits: abs(_interval_approx(z, bits))
+        else:
+            value = lambda bits: _abs_at(K, K(self), 0 if i is None else i, bits)
+        # rounded once, from at least 50 more bits: within 1/2 + 2^-49 units of the last place. Halfway between two
+        # numbers of R (7 at 2 bits), the more even one: this counts as halfway where 300 more bits agree
+        v = value(p + 64)
+        for bits in (40, 300):
+            S = v.parent()
+            c = S(_sa().RealField(p + 1)(v))
+            if abs(v - c) > c * S(2) ** -(p + bits):
+                return R(v)
+            if bits == 40:
+                v = value(p + 320)
+        return R(c)
 
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).
