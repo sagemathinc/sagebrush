@@ -5949,7 +5949,7 @@ def isqrt(n):
     return _math.isqrt(int(n))
 
 
-def sqrt(x):
+def sqrt(x, prec=None, extend=None, all=False):
     """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
     exact numbers and expressions, numerical for reals.
 
@@ -5969,6 +5969,35 @@ def sqrt(x):
         sage: all((F(h) - F(math.ulp(h)) / 2) ** 2 <= F(x) ** 2 + F(y) ** 2 <= (F(h) + F(math.ulp(h)) / 2) ** 2 for x, y in xs for h in [_hypot_rn(x, y)])  # sagebrush only
         True
     """
+    if prec is not None:
+        from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
+        if isinstance(x, IntegerMod):
+            x = x.lift()
+        elif isinstance(x, FiniteFieldElement):
+            if not x.is_in_prime_field():
+                raise TypeError("unable to convert %r to a real number" % (x,))
+            x = _prime_field_constant(x)
+        if isinstance(x, (int, _Fraction)):
+            return Rational(x).sqrt(prec=prec, all=all)
+        x = RealField(prec)(x)
+        if isinstance(x, float):
+            r = sqrt(x)
+            return ([r, -r] if r else [r]) if all else r
+        return x.sqrt(all=all)
+    elif isinstance(x, int) and extend is False and not is_square(x):
+        if all:
+            return []
+        raise ArithmeticError("square root of %s is not an integer" % x)
+    if all or extend is not None:
+        if isinstance(x, Rational):
+            return x.sqrt(extend=True if extend is None else extend, all=all)
+        if hasattr(x, "sqrt") and not isinstance(x, (int, float, complex, _Fraction, _Expr)):
+            opts = {"all": all}
+            if extend is not None:
+                opts["extend"] = extend
+            return x.sqrt(**opts)
+        r = sqrt(x)
+        return ([r, -r] if r else [r]) if all else r
     if isinstance(x, float):
         if isinstance(x, _RealBig):
             # an element of RR past the doubles: its root in the MP field
