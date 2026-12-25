@@ -51,7 +51,9 @@ class Table(dict):
         return value
 
     def get(self, name, default=None):
-        return self[name] if name in self else default
+        # (every call of a function asks for its signature: base's own are found at once)
+        value = dict.get(self, name, self)
+        return value if value is not self else self[name] if name in self.theirs else default
 
     def __iter__(self):
         return iter({**dict.fromkeys(self.keys()), **self.theirs})

@@ -21,6 +21,13 @@ def method_for(sess, generic, value):
     return s3_method(sess, generic, cls.data)
 
 
+def generics(methods):
+    """The functions these methods ("generic.class") can be for: what stands before any of a name's dots, and for one
+    of the group Ops each operator.  No other function has to look for a method (eval.Session._apply)."""
+    out = {key[:i] for key in methods for i, c in enumerate(key) if c == "."}
+    return out | OPS if "Ops" in out else out
+
+
 def _applied(f, sess, e, args):
     """A method's value for this call, or the evaluator's Callback for a part's generator."""
     if getattr(f, "joined", False):

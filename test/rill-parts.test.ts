@@ -284,6 +284,29 @@ for src in ("breaks()", "tells(1)", "gen(money(1), function() stop('no'))", "mea
   });
 });
 
+test("no method is looked for where there can be none: another function's, or of values without a class", { timeout: 240000 }, () => {
+  beside((run) => {
+    assert.equal(run(`from _rill import dispatch
+from _rill.eval import Session
+looked = [0]
+def counted(name):
+    plain = getattr(dispatch, name)
+    def look(*args):
+        looked[0] += 1
+        return plain(*args)
+    setattr(dispatch, name, look)
+counted("apply_method")
+counted("replacing")
+quiet = lambda text: None
+for src in ("x <- c(1, 2); for (i in 1:9) { x[2] <- i; y <- x[1] + length(x) }; mean(x)", "x <- table(1:3); y <- nchar('a') + 1; rev(x); names(x)[2] <- 'b'",
+            "x <- money(1); y <- length(x)", "x <- money(1); x[1] <- 2", "library(dplyr); x <- 1; for (i in 1:9) x[2] <- i; x[1] + 1"):
+    looked[0] = 0
+    _rill.run(src, quiet, quiet)
+    print(looked[0])
+`), "0\n0\n1\n1\n0\n");
+  });
+});
+
 // (by name and by value, in what calls it, and behind the program's own variables of its name)
 const TAKEN: [string, string][] = [
   ["sapply(1:3, \"clamp\", lo = 2); lapply(1:2, clamp, hi = 1); vapply(1:3, \"clamp\", 1, hi = 2)", "[1] 2 2 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1\n\n[1] 1 2 2\n"],

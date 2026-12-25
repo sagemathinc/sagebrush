@@ -253,6 +253,7 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = dict(parts.METHODS)
+        self.s3_generics = _generics(self.s3_methods)       # (the functions one of them may be for)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -1168,7 +1169,8 @@ class Session:
     def _replacing(self, f, target, e, args):
         """One step of a replacement: f, the function that reads or sets target, applied to the arguments as they are
         written."""
-        if getattr(f, "joined", False) or self.s3_methods:
+        if getattr(f, "joined", False) or self.s3_generics and "class" in (getattr(args[0][1], "attrs", None) or ()) and \
+                target.fn.name + "<-" * (len(args) > len(target.args)) in self.s3_generics:
             from .dispatch import replacing
             return replacing(self, f, target, e, args)
         return self._apply(f, e, args)
@@ -1503,7 +1505,7 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if self.s3_methods:
+        if name in self.s3_generics and _any_class(args):
             # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
             from .dispatch import apply_method
             v = apply_method(self, name, e, args)
@@ -1565,6 +1567,21 @@ class Session:
         if which == "x":
             raise RError("invalid 'x' type in 'x %s y'" % op, call)
         raise NotSupported("this type as the second operand of %s" % op)
+
+
+def _any_class(args):
+    for _, v in args:
+        attrs = getattr(v, "attrs", None)
+        if attrs and "class" in attrs:
+            return True
+    return False
+
+
+def _generics(methods):
+    if not methods:
+        return frozenset()
+    from .dispatch import generics
+    return generics(methods)
 
 
 def _control_arg(call, index):
