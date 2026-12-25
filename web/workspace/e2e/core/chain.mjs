@@ -48,6 +48,9 @@
 // service's labels and the person's decision, for retirement and display; none of them is proof of where the key is.
 // Any other kind's add carries no `provisioned`.
 //
+// A command-line device (`kind: "cli"`) joins only by an add too: one is always let in by a device the account has, and
+// is never the only one, which nobody could look at. Unlike a provisioned one it signs like any other device.
+//
 // Not here, by design: the inbox key and its rotation (shares, after launch), rotating a device's own keys (§11.1's
 // cross-certification), grant revocation (the agent channel), and dropping old epochs' keyrings (§11.2's signed
 // coverage): each comes with its own entry type.
@@ -97,11 +100,13 @@ const KNOWN = new Set([...COMMON, ...Object.values(FIELDS).flat(), "provisioned"
 const MAX_SUITE = Math.max(...Object.keys(SUITES).map(Number));
 const newer = (what) => fail("unsupported_op", `${what} this version doesn't know: update Sagebrush`);
 
-/** A device record's form; only an add (`viaAdd`) may enroll a provisioned one. */
+/** The kinds that join only by an add. */
+const ADD_ONLY = new Set([PROVISIONED, "cli"]);
+/** A device record's form; only an add (`viaAdd`) may enroll one of ADD_ONLY. */
 function checkDevice(d, viaAdd = false) {
   if (!exactKeys(d, ["id", "name", "kind", "sign", "kem"]) || !isId(d.id) || typeof d.name !== "string" || !NAME.test(d.name) || typeof d.kind !== "string" || !WORD.test(d.kind))
     fail("bad_form", "a bad device");
-  if (d.kind === PROVISIONED && !viaAdd) fail("bad_form", "a provisioned device joins only by an add");
+  if (ADD_ONLY.has(d.kind) && !viaAdd) fail("bad_form", `a ${d.kind} device joins only by an add`);
   return { sign: checkPublicKey(unb64(d.sign, 32)), kem: checkKemPublic(unb64(d.kem, 32)) };
 }
 /** A provisioned add's labels and approval, exactly. */

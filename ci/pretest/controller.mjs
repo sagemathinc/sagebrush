@@ -63,6 +63,18 @@ export const SPLITS = {
   "engine-modes": { since: "2026-12-24", timeout_minutes: 35, whole: 2221, parts: { sage: 1561, "magma, matlab": 700 } },
   modes: { since: "2026-12-24", timeout_minutes: 40, whole: 2469, parts: { sage: 1569, "magma, matlab, numeric, aux": 945 } },
 };
+// (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
+//  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
+//  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
+//  timeout, as any without a median, and the row can go)
+export const ESTIMATES = {
+  "web-hosts": { since: "2026-12-25", timeout_minutes: 20, runs: 1, minutes: 3.5, from: "its five suites, 192 s on 4 CPUs, two at a time, and 1.6 minutes of setup, in web-runner-sync's run of Dec 24" },
+};
+export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
+  const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
+  if (!x || Number.isFinite(Number(durations?.minutes?.[j.name]))) return null;
+  return typeof last === "string" && last < x.since && j.runs === x.runs && j.timeout_minutes <= x.timeout_minutes ? x.minutes : null;
+}
 // (worker-run's ENGINE_USERS, the jobs that test the engine engine-wasm builds: with engineBuild, a shard holding any of
 //  them builds M's modules itself first (--engine-build), and engine-wasm's own job runs in a shard with none)
 export { ENGINE_USERS };
@@ -179,8 +191,8 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // each shard holding an ENGINE_USERS unit builds M's modules first (its `engine`, and the build's weight, engine-wasm's),
 // and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run
 // (a job whose timeout grew since its median was recorded: at least its timeout, capped; a part of a job split since:
-// its share, SPLITS).
-export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS, splits = SPLITS } = {}) {
+// its share, SPLITS; a job newer than the medians: its estimate, ESTIMATES).
+export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS, splits = SPLITS, estimates = ESTIMATES } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
   const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
@@ -198,7 +210,7 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name);
   const perRun = (j) => {
     const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
-    if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return cap;
+    if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return Math.min(estimated(j, { durations, estimates }) ?? cap, cap);
     return raised(j) ? Math.max(med(j.name), cap) : med(j.name);
   };
   // (each combination's weight, in the matrix's order)

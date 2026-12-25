@@ -221,7 +221,7 @@ export function check(all, workflows) {
 // pwa's long lists of independent suites, each with its own Miniflare or
 // reference server, port 0 and temporary profiles) run three at a time: one
 // at a time they took 9.4 and 6.8 minutes, the longest of their shards.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;
