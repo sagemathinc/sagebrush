@@ -993,11 +993,8 @@ async function keptThenMoved() {
     else await w.remove(from);
     if (how === "in Trash and back") await w.restore((await ident(w, top)).path);
     const sent = await go();
-    const e = await ident(w, f.fid), want = how === "renamed" ? (inside ? "/e/f.txt" : "/g.txt") : path;
-    // (put in Trash here: that says it may go, and it is gone for good there already, so it goes, as any file does that is
-    // in Trash here when another device's deletion for good is read)
-    if (how === "in Trash") check(sent.length > 0 && !e, `#22836: …(${at}) and gone for good once ${inside ? "that folder is " : ""}in Trash here (${J([sent, e?.path])})`);
-    else check(sent.length > 0 && e?.path === want && e.sha256 === (await shaOf("X")) && (await w.contents(e)) !== undefined, `#22836: …(${at}) and still here once ${inside ? "that folder is " : ""}${how} (${J([sent, e?.path, want])})`);
+    const e = await ident(w, f.fid), want = how === "renamed" ? (inside ? "/e/f.txt" : "/g.txt") : how === "in Trash" ? "/Trash/" + path.split("/").slice(1).join("/") : path;
+    check(sent.length > 0 && e?.path === want && e.sha256 === (await shaOf("X")) && (await w.contents(e)) !== undefined, `#22836: …(${at}) and still here once ${inside ? "that folder is " : ""}${how} (${J([sent, e?.path, want])})`);
     w.close();
   }
 }

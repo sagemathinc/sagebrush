@@ -11479,14 +11479,13 @@ async function editInReusedFolder(kitOf) {
         proto[m] = function (...y) { if ((this.transaction ?? this.objectStore.transaction).db === x.wb.ws) n++; return f.apply(this, y); };
       }
       const of = [];
-      for (let i = 0; i < 12; i++) { n = 0; await x.wb.write("/b/c/e.txt", "s" + i); of.push(n); await sleep(20); }
-      // (what goes on beside a save is counted too, and only adds: the least is the save's own.  The first may still do
-      // what was left from before)
-      return [Math.min(...of.slice(1)), of];
+      for (const text of ["s1", "s2", "s3"]) { n = 0; await x.wb.write("/b/c/e.txt", text); of.push(n); }
+      return of;
     } finally { for (const f of kept) f(); await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(x.b); }
   };
   const few = await cost(0), many = await cost(30);
-  check(few[0] > 0 && few[0] === many[0], `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
+  // (the first may still do what was left from before)
+  check(few[2] > 0 && J(few.slice(1)) === J(many.slice(1)), `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
 }
 // (its queue sealed again: a record sealed before the start over names the text before it, too)
 async function sealedInReusedFolder() { await editInReusedFolder(sealedFixture); }

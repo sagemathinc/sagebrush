@@ -1831,12 +1831,11 @@ export class SyncClient {
     this.showWaiting(c, (await c.ob.status()).count);
   }
 
-  /** What the view couldn't put at its place here yet (sync-view.ts). */
+  /** Whether the log is still to be read up to the head the welcome named, or a page of it is being kept just now: what
+   * other devices did isn't all here, and a page may not fit (#22928). */
   private placesLeft(ns: string) {
     return inTx(this.w.ws, META, "readwrite", (tx) => unplaced(tx.objectStore(META), ns));
   }
-  /** Whether the log is still to be read up to the head the welcome named, or a page of it is being kept just now: what
-   * other devices did isn't all here, and a page may not fit (#22928). */
   private unread(c: Conn) {
     return !!this.opts.onIndex && (!!c.reading || this.cursor < (c.unread ?? 0));
   }
