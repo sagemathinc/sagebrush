@@ -44,7 +44,7 @@ import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
 import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
-import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
+import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
 import type { SyncOp } from "./sync-reduce";
 import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
@@ -176,7 +176,8 @@ export type IndexOp = WireOp & { seq: number; device: string };
 /** A declare waiting (sync-dockeys.ts): its declaration, and its record's dseq once admitted. */
 type DkWait = { k: string; ns: string; decl: KeyDeclaration; dseq?: number; p: Promise<KeyDeclaration>; ok: (d: KeyDeclaration) => void; no: (e: Error) => void };
 /** (`docKeys`: each sealed declaration's verdict, as verifying its row found it (sync-dockeys.ts), never stored) */
-export type IndexPage = { ns: string; ops: IndexOp[]; more: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> };
+/** (`after`: the place in the log this page goes on from) */
+export type IndexPage = { ns: string; ops: IndexOp[]; after: number; more: boolean; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> };
 /** A refusal kept for the Sync panel; `n` counts them, 1, 2, 3, … in the order they came (the panel's "seen" mark is
  * an n: neither a clock nor a dseq, which a rebuild may start again).  Older entries have none. */
 export type Refusal = { dseq: number; code: string; path: string; at: number; n?: number };
@@ -248,7 +249,7 @@ const SEALED_ENV_B64_MAX = Math.ceil((64 << 10) / 3) * 4;
 const SAME = ["dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent"] as const;
 const sameOp = (a: WireOp, b: Record<string, unknown>) => SAME.every((k) => (a as Record<string, unknown>)[k] === b[k]);
 
-type Pending = { kind: "ops"; recs: OutboxRecord[] } | { kind: "index"; n?: number } | { kind: "rebuilt"; through: number } | { kind: "doc"; answer: (m: Record<string, unknown>) => void };
+type Pending = { kind: "ops"; recs: OutboxRecord[] } | { kind: "index"; n: number; after: number } | { kind: "rebuilt"; through: number } | { kind: "doc"; answer: (m: Record<string, unknown>) => void };
 type Conn = {
   ns: string;
   /** when anything was last heard on the socket (the liveness check's proof), and whether a check is waiting */
@@ -409,6 +410,8 @@ export class SyncClient {
     // (closed by another page's upgrade: that status is the last; work still in flight then (a retry's write, a
     // namespace request) ends without saying anything over it)
     if (this.closedHere) return;
+    // (stopped for good: what was still under way says nothing over "off")
+    if (this.stopped && s.state !== "off") return;
     // (the answers always this client's own, never a `ready` carried in from an earlier status)
     const { ready: _was, ...base } = s;
     this.status = this.answered.length ? { ...base, ready: this.answered.slice() } : base;
@@ -1000,7 +1003,7 @@ export class SyncClient {
       c.pulling = true;
       this.stats.pulls++;
       this.armIdle(c);
-      this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked });
+      this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked, after: this.cursor });
     }
     if (!c.pending.size) return;
     c.probing = true;
@@ -1037,6 +1040,13 @@ export class SyncClient {
     c.chain = c.chain.then(() => { if (this.conn === c && !this.stopped) f(); }).catch((e) => console.warn("sync:", e));
   }
 
+  /** `f` there too, and what it returns or throws, here (undefined if the connection has ended meanwhile). */
+  private inChain<T>(c: Conn, f: () => Promise<T>): Promise<T | undefined> {
+    const run = c.chain.then(() => (this.conn === c && !this.stopped ? f() : undefined));
+    c.chain = run.then(() => {}, () => {});
+    return run;
+  }
+
   private async index(c: Conn, m: Record<string, unknown>) {
     const asked = isNat(m.req) ? c.pending.get(m.req) : undefined;
     if (isNat(m.req)) {
@@ -1049,9 +1059,13 @@ export class SyncClient {
     if (m.more && m.ops.length === 0) return c.end("closed");
     // (a rebuild under way: only the pages its log asked for are read; the live index waits for its `done`)
     if (c.rebuilding) {
-      if (c.logMode && isNat(m.req)) return this.logPage(c, m.ops as Record<string, unknown>[], m.more);
-      return;
+      if (!c.logMode || asked?.kind !== "index") return;
+      // (and only from its own place: a live page asked for before it began has nothing of what comes before it)
+      if (asked.after === this.cursor) return this.logPage(c, m.ops as Record<string, unknown>[], m.more);
+      return this.pull(c);
     }
+    // (asked for further on than the index is now, a rebuild having put it back: what comes between is asked for first)
+    if (asked?.kind === "index" && asked.after > this.cursor) return this.pull(c);
     // (halted: nothing of a page applied, one asked for before the halt included; the index stays where it stopped.
     // Every halt notebooks go on under (a sealed op, the sealed log full) is set on this chain, so none is set while
     // a page is being applied)
@@ -1059,7 +1073,8 @@ export class SyncClient {
     c.pages++;
     this.stats.pages++;
     const ops: IndexOp[] = [];
-    let last = this.cursor;
+    const after = this.cursor;
+    let last = after;
     for (const o of m.ops as Record<string, unknown>[]) {
       // (what comes down is untrusted until checked: in order, past the cursor, with its seq, device and dseq)
       if (!o || typeof o !== "object" || !isNat(o.seq) || o.seq <= last || typeof o.device !== "string" || !isNat(o.dseq)) return c.end("closed");
@@ -1201,7 +1216,7 @@ export class SyncClient {
       try {
         // (with the sealing module, every page carries its map, empty or not: the index's references (e2e PR 5d) are kept
         // from every page alike, however the log was cut into pages)
-        await this.opts.onIndex({ ns: c.ns, ops, more: m.more, ...(this.opts.e2e || pageStates.size ? { sealed: pageStates, docKeys } : {}) });
+        await this.opts.onIndex({ ns: c.ns, ops, after, more: m.more, ...(this.opts.e2e || pageStates.size ? { sealed: pageStates, docKeys } : {}) });
       } catch (e) {
         // (a release op this device can't accept (e2e PR 5d): stopped at it, as at a sealed op that doesn't verify)
         if (e instanceof ReleaseHalt) {
@@ -1226,6 +1241,8 @@ export class SyncClient {
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
     if (this.opts.onIndex && ops.length) this.textsKick(c);
+    // (kept, but its connection is over: the place is the next one's)
+    if (this.conn !== c) return;
     this.cursor = last;
     c.reading = m.more;
     this.pullState = pullAfter;
@@ -1323,7 +1340,7 @@ export class SyncClient {
     c.pulling = true;
     this.stats.pulls++;
     this.armIdle(c);
-    this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked });
+    this.ask(c, { t: "pull_index", after: this.cursor }, { kind: "index", n: ++this.pullsAsked, after: this.cursor });
   }
 
   /** The seqs of the records accepted and awaiting their echo, lowest and highest (read in pages: the outbox is
@@ -1537,15 +1554,16 @@ export class SyncClient {
         do {
           this.again = false;
           const c = this.conn;
-          if (c) await this.drain(c);
+          try {
+            if (c) await this.drain(c);
+          } catch (e) {
+            // (only its own connection ends with it: one that ended already takes nothing along, and the connection after
+            // it, whose kick waited for this run, is served next)
+            if (this.conn !== c) continue;
+            if (!(e instanceof Fenced)) console.warn("sync: sending", e);
+            c?.end(e instanceof Fenced ? "fenced" : "closed");
+          }
         } while (this.again && !this.stopped);
-      } catch (e) {
-        const c = this.conn;
-        if (e instanceof Fenced) c?.end("fenced");
-        else {
-          console.warn("sync: sending", e);
-          c?.end("closed");
-        }
       } finally {
         this.running = false;
       }
@@ -1620,6 +1638,7 @@ export class SyncClient {
         const st = await c.ob.status();
         // (synced only once every op logged here is scanned: one logged since this run's scan is the next run's)
         const caughtUp = (st.scanned ?? 0) >= (await this.w.lastSeq());
+        if (this.conn !== c) return;
         if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
         else this.showWaiting(c, st.count);
         return;
@@ -1684,15 +1703,17 @@ export class SyncClient {
     this.showWaiting(c, (await c.ob.status()).count);
   }
 
-  /** Whether the log is still to be read up to the head the welcome named: what other devices did isn't all here, and a
-   * page may not fit (#22928). */
+  /** Whether the log is still to be read up to the head the welcome named, or a page of it is being kept just now: what
+   * other devices did isn't all here, and a page may not fit (#22928). */
   private unread(c: Conn) {
-    return !!this.opts.onIndex && this.cursor < (c.unread ?? 0);
+    return !!this.opts.onIndex && (!!c.reading || this.cursor < (c.unread ?? 0));
   }
 
   private showWaiting(c: Conn, count: number, resumesAt?: number) {
     // (a halt: the key declarations' waits rejected, never left waiting on a client that has stopped)
     if (c.halted) this.dkFail((ns) => ns === c.ns, "halted", `sync stopped here (${c.halted})`);
+    // (the connection over meanwhile: "offline", "off" or the next one's status stands)
+    if (this.conn !== c) return;
     if (!c.writable) return this.say({ ...this.status, ns: c.ns, waiting: count });
     if (c.halted === "reset-unsupported") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
     if (c.halted === "sealed-unverified") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device can't verify another device's encrypted changes yet" });
@@ -2269,6 +2290,10 @@ export class SyncClient {
 
   private async rebuildPhases(c: Conn) {
     const yieldNow = () => new Promise<void>((ok) => setTimeout(ok, 0));
+    // (a live page being applied as it begins ends first: it moves the cursor and what is kept of the live index)
+    await this.inChain(c, async () => {});
+    // (its announce answered meanwhile: done)
+    if (!c.rebuilding) return;
     for (;;) {
       if (this.conn !== c || this.stopped) return;
       let p = await passOf(this.w, c.ns);
@@ -2306,11 +2331,21 @@ export class SyncClient {
       if (this.conn !== c || this.stopped) return;
       if (p.phase === "log") {
         // (the server's log from the pass's own cursor, through the usual pacing, every page to its end (discover))
-        this.cursor = await passCursor(this.w, c.ns);
-        c.logMode = true;
-        c.discover = true;
-        this.pull(c);
-        return;
+        // (between two messages, as its pages move the cursor too; asked to run again meanwhile (each kick asks), it only
+        // goes on; its last page read meanwhile, on to the next phase)
+        if (await this.inChain(c, async () => {
+          if ((await passOf(this.w, c.ns))?.phase !== "log") return false;
+          if (!c.logMode) {
+            const at = await passCursor(this.w, c.ns);
+            if (this.conn !== c) return false;
+            this.cursor = at;
+            c.logMode = true;
+            c.discover = true;
+          }
+          this.pull(c);
+          return true;
+        })) return;
+        continue;
       }
       if (p.phase === "capture") {
         while (!(await captureStep(this.w, c.ns))) await yieldNow();
@@ -2356,7 +2391,11 @@ export class SyncClient {
    * the pass's cursor; the log's end moves the pass on to `capture`. */
   private async logPage(c: Conn, raw: Record<string, unknown>[], more: boolean) {
     const p = await passOf(this.w, c.ns);
-    if (!p || p.phase !== "log") return;
+    if (p?.phase !== "log") {
+      // (its last page was still being read on a connection before this one: on to the next phase)
+      c.logMode = c.discover = false;
+      return this.rebuildRun(c);
+    }
     const ops: IndexOp[] = [];
     let last = this.cursor;
     for (const o of raw) {
@@ -2380,13 +2419,14 @@ export class SyncClient {
       }
       await stageEchoes(this.w, c.ns, p, staged);
     }
-    if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], { prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor` });
+    if (ops.length) await applyOps(this.w, c.ns, ops as unknown as SyncOp[], { after: this.cursor, still: readsLog(c.ns, p.gen), prefix: genPrefix(c.ns, p.gen), cursorAt: `sync:${c.ns}:pass:cursor` });
+    if (this.conn !== c) return;
     this.cursor = last;
     if (!more) {
       c.logMode = false;
       c.discover = false;
       c.unread = undefined;
-      await logDone(this.w, c.ns);
+      await logDone(this.w, c.ns, p.gen);
       this.rebuildRun(c);
       return;
     }
@@ -2413,8 +2453,17 @@ export class SyncClient {
       c.resync = true;
       c.next = undefined;
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
-      // of it here, and the pages that came meanwhile were left)
-      this.cursor = Math.max(this.cursor, await cursorOf(this.w, c.ns));
+      // of it here, the pages that came meanwhile were left, and the live index it replaced may have read further)
+      const at = await cursorOf(this.w, c.ns), was = this.cursor;
+      if (this.conn !== c) return;
+      this.cursor = at;
+      // (then it isn't all read until it is there again)
+      if (was > at) {
+        c.target = Math.max(c.target, was);
+        c.unread = Math.max(c.unread ?? 0, was);
+      }
+      // (and a live page with more to come, before the rebuild: the rebuild read that too; what came since is the pull's)
+      c.reading = false;
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
@@ -2428,7 +2477,9 @@ export class SyncClient {
     c.rebuilding = false;
     c.halted = "reset-unsupported";
     this.stats.resetUnsupported++;
-    this.say({ state: "paused", ns: c.ns, waiting: (await c.ob.status()).count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
+    const { count } = await c.ob.status();
+    if (this.conn !== c) return;
+    this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
   }
 
   // ---- large moves (D11): driven in the connection's message chain, as the pages that wait for them are

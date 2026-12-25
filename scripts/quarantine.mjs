@@ -167,7 +167,10 @@ export function shardFiles(files, [k, n], weights = null, slots = 1) {
   if (!weights) return files.filter((_, i) => i % n === k - 1);
   const known = Object.values(weights).filter((v) => Number.isFinite(v) && v >= 0).sort((a, b) => a - b);
   const median = known.length ? known[known.length >> 1] : 1;
-  const w = (f) => (Number.isFinite(weights[posix(f)]) && weights[posix(f)] >= 0 ? weights[posix(f)] : median);
+  // (each file's path and weight worked out once: the sorts below ask for them millions of times)
+  const paths = new Map(files.map((f) => [f, posix(f)]));
+  const weight = new Map(files.map((f) => { const v = weights[paths.get(f)]; return [f, Number.isFinite(v) && v >= 0 ? v : median]; }));
+  const w = (f) => weight.get(f);
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   // (more slots than files change nothing, and a huge --test-concurrency mustn't size an array)
   const m = Math.max(1, Math.min(Number.isFinite(slots) ? Math.floor(slots) : files.length, files.length));
@@ -184,7 +187,7 @@ export function shardFiles(files, [k, n], weights = null, slots = 1) {
   let last = 0;
   for (const f of [...files].sort((a, b) => w(b) - w(a) || cmp(a, b))) {
     // (one slot: by load itself, so the sums' rounding can't differ from the least-loaded packing)
-    const ends = m === 1 ? load : shards.map((fs) => finish([...fs, f].sort((a, b) => cmp(posix(a), posix(b)))));
+    const ends = m === 1 ? load : shards.map((fs) => finish([...fs, f].sort((a, b) => cmp(paths.get(a), paths.get(b)))));
     let i = 0;
     const late = (j) => Math.max(ends[j], last);
     for (let j = 1; j < n; j++) if (late(j) < late(i) || (late(j) === late(i) && load[j] < load[i])) i = j;

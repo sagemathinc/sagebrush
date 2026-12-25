@@ -7,10 +7,10 @@
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
 //   memory.edit {id, version?, description?, body?, triggers?, checks?, pr?, private?}
 //                                               -> {note, entry, warn?}  (in place, recorded in the change log)
-//   memory.change {id, version?, pinned?, confirm?, archived?, approve?}  -> {note}
+//   memory.change {id, version?, pinned?, confirm?, archived?, approve?}  -> {note, warn?}
 //                                                                     (version: the note as the person read it; one that
 //                                                                      changed since is refused, not changed)
-//   memory.undo {entry}                         -> {entry}
+//   memory.undo {entry}                         -> {entry, warn?}
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // Notification to every paired client: memory.note {note} (a note written or changed).
 import { ERR } from "../protocol.ts";
@@ -92,12 +92,12 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
       only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version"]);
       return { id: idOf(o), version: versionOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
     },
-    handler: (p) => { asRead(p.id, p.version); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.undo",
     params: (raw) => { const e = str(obj(raw), "entry", { max: 40 }); if (!/^c-[0-9a-f]{12}$/.test(e)) refused("entry: a change log entry's id"); return { entry: e }; },
-    handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry } : refused(r.why); },
+    handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.changes",
