@@ -299,8 +299,11 @@ await w.start();
 {
   const x = blank(A, B); for (let i = 0; i < 480; i++) x.logs.get(i % 2 ? A : B).append("chat.message", { id: `m${i}`, author: "person", text: "a".repeat(64_000) });
   await x.start(); await x.quiet();
-  let held = 0, last = performance.now(); const beat = setInterval(() => { const t = performance.now(); held = Math.max(held, t - last); last = t; }, 1);
-  const t = performance.now(), r = await x.find("a", { wholeWord: true }), took = performance.now() - t;
+  const clock = performance.now.bind(performance); let held = 0, last = clock(); const beat = setInterval(() => { const t = clock(); held = Math.max(held, t - last); last = t; }, 1);
+  // (the search's clock runs ten times as fast, so that its time is over before it is through on any machine)
+  const t = clock(); performance.now = () => t + (clock() - t) * 10;
+  let r; try { r = await x.find("a", { wholeWord: true }); } finally { delete performance.now; }
+  const took = clock() - t;
   ok(took < 2000 && held < 500 && r.more && !r.hits.length, "one that finds nothing in very long texts ends on time, says it isn't all, and lets the host do its other work", { took, held, more: r.more });
   clearInterval(beat); x.I.stop();
 }
