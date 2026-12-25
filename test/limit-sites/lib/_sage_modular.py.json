@@ -211,6 +211,10 @@
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
  },
+ "lib/_sage_modular.py :: ModularSymbols.hecke_polynomial :: raise NotImplementedError(\"hecke_polynomial with a character or for Gamma1 is available for primes n\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)"
+ },
  "lib/_sage_modular.py :: _Dokchitser.__init__ :: raise NotImplementedError(\"dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet\" % self._prec) #0": {
   "class": "coverage",
   "owner": "elliptic curves",
@@ -248,7 +252,12 @@
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
  },
- "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space of modular symbols not defined or implemented\") #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "a level that is no integer, group or character: refused in the words Sage uses"
+ },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"modular forms for Gamma1\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },

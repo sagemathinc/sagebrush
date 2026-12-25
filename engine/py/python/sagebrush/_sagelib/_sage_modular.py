@@ -344,10 +344,11 @@ def _space_base_ring(m):
 def _check_base_ring(base_ring, chi):
     """Only the default coefficient field is supported: refuse any other
     base ring rather than compute over QQ and ignore it."""
-    if base_ring is None:
+    if base_ring is None or base_ring == _character_ring(chi):
         return
-    if repr(base_ring) != "Rational Field" and base_ring != _character_ring(chi):
-        raise NotImplementedError("base_ring %r is not supported (the spaces are over %s)" % (base_ring, _character_ring(chi)))
+    if repr(base_ring) == "Rational Field":
+        raise TypeError("the values of the character are not rational")
+    raise NotImplementedError("base_ring %r is not supported (the spaces are over %s)" % (base_ring, _character_ring(chi)))
 
 
 class Polynomial:
@@ -881,14 +882,18 @@ def _positive_level(N):
     return N
 
 
-def _group_and_char(group):
-    if isinstance(group, _Gamma1):
-        raise NotImplementedError("Gamma1 modular forms outside modular symbols")
-    m = _sys.modules.get("_sage_dirichlet")
-    if m is not None and isinstance(group, m.DirichletCharacter):
-        return group.modulus(), group
+def _group_and_char(group, kind="forms"):
+    """The level and the character (None if it is trivial) that a level,
+    Gamma0(N) or a Dirichlet character stands for."""
     if isinstance(group, Gamma0):
         return group.level(), None
+    dirichlet = _sys.modules.get("_sage_dirichlet")  # (not loaded: there is no character yet)
+    if dirichlet is not None and isinstance(group, dirichlet.DirichletCharacter):
+        return group.modulus(), group if group.order() > 1 else None
+    if isinstance(group, _Gamma1):
+        raise NotImplementedError("modular forms for Gamma1")
+    if kind == "symbols" and not isinstance(group, int):
+        raise NotImplementedError("computation of requested space of modular symbols not defined or implemented")
     return _level(group), None
 
 
@@ -923,17 +928,22 @@ class ModularSymbols:
 
     def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
         from sage_all import ZZ
-        self._gamma1 = group if isinstance(group, _Gamma1) else None
-        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
-        self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
+        # The sign, the weight, the group, the base ring: the first wrong one is reported, as Sage does.
+        # ZZ takes 2.0 and refuses 5/2.
+        self._sign = int(ZZ(sign))
+        if self._sign not in (0, 1, -1):
+            raise ValueError("sign must be -1, 0, or 1")
+        self._k = int(ZZ(weight))
         if self._k < 2:
             raise ValueError("the weight must be at least 2")
-        self._sign = int(ZZ(sign))  # (1/2 is refused, not truncated)
-        if self._sign not in (-1, 0, 1):
-            raise ValueError("sign must be -1, 0, or 1")
-        if self._chi is not None and self._chi.order() == 1:
-            self._chi = None
-        _check_base_ring(base_ring, self._chi)
+        self._gamma1 = group if isinstance(group, _Gamma1) else None
+        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group, "symbols")
+        if base_ring is not None:
+            if not hasattr(base_ring, "is_field"):
+                raise TypeError("base_ring (=%s) must be a commutative ring" % (base_ring,))
+            if not base_ring.is_field():
+                raise TypeError("(currently) base_ring (=%s) must be a field" % (base_ring,))
+            _check_base_ring(base_ring, self._chi)
         self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
@@ -1073,82 +1083,73 @@ class ModularSymbols:
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
-        """The characteristic polynomial of T_n (U_n if n | N), n prime:
-        exact and proven.
+        """The characteristic polynomial of the Hecke operator T_n, for any
+        n >= 1 (U_p for a prime p that divides the level).  For prime n it
+        comes from the engine with a proof; for composite n, from the
+        matrices of the T_p.
 
         EXAMPLES::
 
-            sage: ModularSymbols(11).hecke_polynomial(2)
+            sage: M = ModularSymbols(11)
+            sage: M.hecke_polynomial(2)
             x^3 + x^2 - 8*x - 12
-            sage: ModularSymbols(23, sign=1).hecke_polynomial(2)
-            x^3 - 2*x^2 - 4*x + 3
+            sage: M.hecke_polynomial(4), M.hecke_polynomial(12, 't')
+            (x^3 - 11*x^2 + 32*x - 28, t^3 - 24*t^2 - 108*t - 112)
+            sage: M.hecke_polynomial(1).factor()
+            (x - 1)^3
+            sage: ModularSymbols(DirichletGroup(13).gen()^2, 2).hecke_polynomial(2)
+            x^4 + (-zeta6 - 1)*x^3 - 8*zeta6*x^2 + (10*zeta6 - 5)*x + 21*zeta6 - 21
+            sage: M.hecke_polynomial(0)
+            Traceback (most recent call last):
+            ...
+            IndexError: n must be positive.
         """
-        n = self.hecke_operator(n)._n  # (Sage's: through T_n, so an index that isn't an integer is refused)
-        from sage_all import is_prime
-        if not is_prime(n):
-            raise NotImplementedError("hecke_polynomial is available for primes n")
-        m = self._m()
-        c = self._hecke(n)
-        if m <= 2:
-            # (over the space's base ring, QQ, as Sage's)
-            from _sage_poly import PolynomialRing, QQ
-            return PolynomialRing(QQ, var)([row[0] for row in c])
-        from sage_all import PolynomialRing
+        from sage_all import PolynomialRing, ZZ
+        n = _positive_index(self.hecke_operator(n)._n)
         K = self.base_ring()
+        if n == 1:
+            return (PolynomialRing(K, var).gen() - 1) ** self.dimension()
+        if not ZZ(n).is_prime():
+            if self._gamma1 or self._chi is not None:
+                raise NotImplementedError("hecke_polynomial with a character or for Gamma1 is available for primes n")
+            return _compose_hecke(n, self._k, self._N, lambda p: (self.hecke_matrix(p), 1))[0].charpoly(var)
+        coeffs = self._hecke(n)  # (each a row over the powers of a root of unity)
+        if self._m() <= 2:
+            return PolynomialRing(K, var)([row[0] for row in coeffs])
         z = self._chi._space_root()
-        # Transport the engine's power basis to the character field.
         if z == K.gen():
-            return PolynomialRing(K, var)([K(row) for row in c])
-        return PolynomialRing(K, var)([sum(a * z**j for j, a in enumerate(row) if a) for row in c])
-
+            return PolynomialRing(K, var)([K(row) for row in coeffs])
+        powers = [z ** j for j in range(max(map(len, coeffs)))]
+        return PolynomialRing(K, var)([sum((a * w for a, w in zip(row, powers) if a), K(0)) for row in coeffs])
 
     def hecke_operator(self, n):
-        """The Hecke operator T_n on the space.
+        """The Hecke operator T_n on the space.  The index is an integer;
+        anything else is refused, never truncated.
 
         EXAMPLES::
 
-            sage: T = ModularSymbols(11).hecke_operator(2); T
-            Hecke operator T_2 on Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
-            sage: T.charpoly()
-            x^3 + x^2 - 8*x - 12
-
-        The index must be an int or an Integer, as Sage's HeckeOperator
-        requires: a fractional (or any other non-integer) index is refused,
-        not truncated to another operator.  (Sage keeps T_n by int(n) and
-        checks only when it makes one, so there 3.0 gives T_3 once T_3
-        exists; Sagebrush refuses it every time.)::
-
-            sage: M = ModularSymbols(11, 2, sign=1)
-            sage: M.hecke_operator(QQ(5)/2)
-            Traceback (most recent call last):
-            ...
-            TypeError: n must be an int
-            sage: M.hecke_polynomial(QQ(7)/3)
-            Traceback (most recent call last):
-            ...
-            TypeError: n must be an int
-            sage: M.T(2.0)
-            Traceback (most recent call last):
-            ...
-            TypeError: n must be an int
-            sage: M.T(3) is M.hecke_operator(int(3)), M.T(3).charpoly()
-            (True, x^2 - 3*x - 4)
-
-        Even with T_3 made, a non-integer index is refused (Sage returns
-        its cached T_3 here)::
-
-            sage: M.T(3.0)  # sagebrush only
+            sage: M = ModularSymbols(37, sign=1)
+            sage: T = M.hecke_operator(3); T
+            Hecke operator T_3 on Modular Symbols space of dimension 3 for Gamma_0(37) of weight 2 with sign 1 over Rational Field
+            sage: T.charpoly().factor()
+            (x - 4) * (x - 1) * (x + 3)
+            sage: M.T(3) is T, ModularSymbols(37, sign=1).T(3) == T
+            (True, True)
+            sage: CuspForms(37).hecke_operator(2).matrix()
+            [ 0  0]
+            [ 1 -2]
+            sage: M.T(7/2)
             Traceback (most recent call last):
             ...
             TypeError: n must be an int
         """
-        if not isinstance(n, int):  # (Sage's HeckeOperator: an int or an Integer)
+        if not isinstance(n, int):
             raise TypeError("n must be an int")
-        ops = self.__dict__.setdefault("_hecke_ops", {})
-        k = int(n)
-        if k not in ops:
-            ops[k] = HeckeOperator(self, k)
-        return ops[k]
+        n = int(n)
+        made = self.__dict__.setdefault("_hecke_ops", {})
+        if n not in made:
+            made[n] = HeckeOperator(self, n)
+        return made[n]
 
     T = hecke_operator
 
@@ -1214,53 +1215,111 @@ class _HeckeAlgebra:
 
 
 class HeckeOperator:
-    """A Hecke operator T_n on a space of modular symbols.
+    """The Hecke operator T_n on a space of modular symbols or of modular forms.
 
     EXAMPLES::
 
-        sage: ModularSymbols(37).T(2)
-        Hecke operator T_2 on Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field
+        sage: ModularSymbols(23).T(5)
+        Hecke operator T_5 on Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field
+        sage: CuspForms(23).T(5)
+        Hecke operator T_5 on Cuspidal subspace of dimension 2 of Modular Forms space of dimension 3 for Congruence Subgroup Gamma0(23) of weight 2 over Rational Field
     """
-    def __init__(self, M, n):
-        self._M = M
-        self._n = n
+
+    def __init__(self, space, n):
+        self._M, self._n = space, n
+
+    def index(self):
+        """The index n of T_n.
+
+        EXAMPLES::
+
+            sage: CuspForms(23).T(5).index()
+            5
+        """
+        return self._n
+
+    def parent(self):
+        """The Hecke algebra of the space.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(23).T(5).parent()
+            Full Hecke algebra acting on Modular Symbols space of dimension 5 for Gamma_0(23) of weight 2 with sign 0 over Rational Field
+        """
+        return _HeckeAlgebra(self._M)
+
+    def matrix(self):
+        """The matrix of T_n on the space's basis; its rows are the images of
+        the basis elements.
+
+        EXAMPLES::
+
+            sage: CuspForms(23).T(5).matrix()
+            [ 0  2]
+            [ 2 -2]
+        """
+        return self._M.hecke_matrix(self._n)
 
     def charpoly(self, var="x"):
         """The characteristic polynomial of T_n.
 
         EXAMPLES::
 
-            sage: ModularSymbols(37, sign=1).T(2).charpoly()
-            x^3 - x^2 - 6*x
+            sage: CuspForms(23).T(5).charpoly()
+            x^2 + 2*x - 4
+            sage: ModularSymbols(23, sign=1).T(5).charpoly('t').factor()
+            (t - 6) * (t^2 + 2*t - 4)
         """
         return self._M.hecke_polynomial(self._n, var)
 
     characteristic_polynomial = charpoly
 
-    def parent(self):
-        """The Hecke algebra of the space the operator acts on.
+    def __eq__(self, other):
+        return isinstance(other, HeckeOperator) and (self._n, self._M) == (other._n, other._M)
 
-        EXAMPLES::
-
-            sage: ModularSymbols(37).T(2).parent()
-            Full Hecke algebra acting on Modular Symbols space of dimension 5 for Gamma_0(37) of weight 2 with sign 0 over Rational Field
-        """
-        return _HeckeAlgebra(self._M)
-
-    def matrix(self):
-        """The matrix of T_n on the module's chosen basis.
-
-        EXAMPLES::
-
-            sage: ModularSymbols(11, sagemath_basis=True).T(2).matrix()  # sagebrush only
-            [ 3  0 -1]
-            [ 0 -2  0]
-            [ 0  0 -2]
-        """
-        return self._M.hecke_matrix(self._n)
+    __hash__ = None  # (as in Sage)
 
     def __repr__(self):
-        return "Hecke operator T_%d on %r" % (self._n, self._M)
+        return "Hecke operator T_%d on %s" % (self._n, self._M)
+
+
+def _positive_index(n):
+    if n < 1:
+        raise IndexError("n must be positive.")
+    return n
+
+
+# Two facts about T_n on level N, weight k and trivial character
+# (W. Stein, Modular Forms, a Computational Approach, AMS 2007, called [S] below;
+# F. Diamond and J. Shurman, A First Course in Modular Forms, chapter 5).
+
+def _compose_hecke(n, k, N, matrix_at_prime):
+    """T_n for n > 1 from the matrices of T_p, p | n, each given as (A, a)
+    for A / a, as is the result (integer products are the fast ones):
+    T_(ab) = T_a T_b for coprime a and b, and
+    T_(p^r) = T_p T_(p^(r-1)) - p^(k-1) T_(p^(r-2)), without the last term
+    where p | N ([S] Proposition 2.29 and Remark 9.11)."""
+    from sage_all import ZZ
+    result, den = None, 1
+    for p, r in ZZ(n).factor():
+        p, r = int(p), int(r)
+        T, a = matrix_at_prime(p)
+        prev, cur = T ** 0, T  # (T_(p^i) is the i-th of these over a^i)
+        for _ in range(r - 1):
+            prev, cur = cur, T * cur if N % p == 0 else T * cur - p ** (k - 1) * a ** 2 * prev
+        result = cur if result is None else result * cur
+        den *= a ** r
+    return result, den
+
+
+def _hecke_on_qexp(a, n, k, N, prec):
+    """The coefficients b_0, ..., b_(prec-1) of T_n f, f = sum a_j q^j:
+    b_m is the sum of d^(k-1) a_(mn/d^2) over the d that divide m and n and
+    are prime to N ([S] (3.6.1)).  Needs a_j for j <= (prec - 1) n."""
+    if len(a) <= (prec - 1) * n:
+        raise ValueError("precision too small: T_%d to q^%d needs a_0, ..., a_%d" % (n, prec - 1, (prec - 1) * n))
+    terms = [(d, d ** (k - 1)) for d in _divisors(n) if _gcd(d, N) == 1]
+    return [_Fr(sum(c * a[m * n // (d * d)] for d, c in terms if m % d == 0)) for m in range(prec)]
 
 
 # ------------------------------------------------------------------ q-expansion bases (trivial character)
@@ -1325,23 +1384,6 @@ def _subs_qd(v, d, prec):
     return out
 
 
-def _hecke_qexp(v, n, N, k, prec):
-    """T_n f to precision prec on M_k(Gamma0(N)), from f's coefficients v
-    (len(v) > (prec - 1) n): a_m(T_n f) = sum over d | (m, n), (d, N) = 1, of
-    d^(k-1) a_(mn/d^2)(f); a_0(T_n f) = sum over d | n, (d, N) = 1, of d^(k-1) a_0(f)."""
-    ds = [d for d in _divisors(n) if _gcd(d, N) == 1]
-    pw = {d: d ** (k - 1) for d in ds}
-    out = [_Fr(0)] * prec
-    out[0] = sum(pw[d] for d in ds) * v[0]
-    for m in range(1, prec):
-        s = 0
-        for d in ds:
-            if m % d == 0:
-                s += pw[d] * v[m * n // (d * d)]
-        out[m] = _Fr(s)
-    return out
-
-
 _WORD_PRIME = (1 << 62) - 57
 
 
@@ -1382,43 +1424,6 @@ def _rref_exact(rows):
 # The primes the engine's cusp_hecke_matrix takes (its domain: below 2^30);
 # for a larger prime factor of n, hecke_matrix takes the q-expansion route.
 _CUSP_HECKE_PRIME_BELOW = 2 ** 30
-
-
-def _cusp_hecke(N, k, n, s, new_only):
-    """T_n on S_k(Gamma0(N)) (or its new subspace) in its reduced echelon
-    basis, as an integer matrix B over a denominator: the engine's T_p for
-    each prime p | n (twisted traces, sagebrush.mf.cusp_hecke_matrix, at
-    precision s), then T_(p^r) by T_(p^(r+1)) = T_p T_(p^r) - p^(k-1)
-    T_(p^(r-1)) (U_p^r for p | N) and the product over the primes, the
-    products of integer matrices in the engine (zmat, metered)."""
-    from _sagebrush_lib.linalg import matmul
-    from sage_all import ZZ
-    d = None
-    out, out_den = None, 1
-    for p, r in ZZ(n).factor():
-        p, r = int(p), int(r)
-        h = _mf.cusp_hecke_matrix(N, k, p, s, new_only=new_only)
-        a, den = h["matrix"], h["den"]
-        d = h["dim"]
-        if d == 0:
-            return [], 1
-        # B_j / den^j = T_(p^j)
-        prev, cur = [[int(i == j) for j in range(d)] for i in range(d)], a
-        for _ in range(r - 1):
-            nxt = matmul(a, cur)
-            if N % p != 0:
-                c = p ** (k - 1) * den * den
-                nxt = [[x - c * y for x, y in zip(rx, ry)] for rx, ry in zip(nxt, prev)]
-            prev, cur = cur, nxt
-        if out is None:
-            out, out_den = cur, den ** r
-        else:
-            out, out_den = matmul(out, cur), out_den * den ** r
-    if out is None:
-        # (n = 1: the identity)
-        d = _part_dim(N, k, "cusp_new" if new_only else "cusp")
-        return [[int(i == j) for j in range(d)] for i in range(d)], 1
-    return out, out_den
 
 
 def _solve_rows(B, V):
@@ -1543,7 +1548,7 @@ def _new_cusp_rows(M, k, prec):
                 if m > 64 * r + 64:
                     raise RuntimeError("internal error: the Hecke translates of orbit %s of level %d weight %d stopped at rank %d of %d"
                                        % (o.get("letter"), M, k, got, r))
-                v = _hecke_qexp(t, m, M, k, prec)
+                v = _hecke_on_qexp(t, m, k, M, prec)
                 if ech.add([int(x) for x in v]):
                     rows.append(v)
                     got += 1
@@ -1955,44 +1960,6 @@ class ModularFormElement:
         return repr(self.q_expansion(6))
 
 
-class _SpaceHeckeOperator:
-    """T_n on a space of modular forms.
-
-    EXAMPLES::
-
-        sage: T = CuspForms(37, 2).hecke_operator(2); T
-        Hecke operator T_2 on Cuspidal subspace of dimension 2 of Modular Forms space of dimension 3 for Congruence Subgroup Gamma0(37) of weight 2 over Rational Field
-        sage: T.charpoly()
-        x^2 + 2*x
-    """
-
-    def __init__(self, space, n):
-        self._S, self._n = space, n
-
-    def matrix(self):
-        """The matrix of T_n on the space's basis (its rows the images).
-
-        EXAMPLES::
-
-            sage: CuspForms(11, 2).hecke_operator(3).matrix()
-            [-1]
-        """
-        return self._S.hecke_matrix(self._n)
-
-    def charpoly(self, var="x"):
-        """The characteristic polynomial of T_n.
-
-        EXAMPLES::
-
-            sage: CuspForms(23, 2).hecke_operator(2).charpoly()
-            x^2 + x - 1
-        """
-        return self.matrix().charpoly(var)
-
-    def __repr__(self):
-        return "Hecke operator T_%d on %s" % (self._n, self._S)
-
-
 class _QSpace:
     """What every space of modular forms (the ambient space and its
     subspaces) has: its basis as q-expansions, Hecke matrices, the Sturm
@@ -2156,83 +2123,68 @@ class _QSpace:
         return b if M is None else max(b, M.sturm_bound())
 
     def hecke_matrix(self, n):
-        """The matrix of T_n on the basis: its rows are the images of the basis elements.
-        As in Sage, it is immutable.
+        """The matrix of T_n on the basis: its rows are the images of the
+        basis elements.  It is immutable, as in Sage.
 
         EXAMPLES::
 
-            sage: CuspForms(37, 2).hecke_matrix(2)
-            [ 0  0]
-            [ 1 -2]
-            sage: ModularForms(37, 2).hecke_matrix(2)
-            [ 0  0  0]
-            [ 1 -2  0]
-            [ 0  0  3]
-            sage: H = ModularForms(11, 2).hecke_matrix(2); H.is_immutable(), CuspForms(37).T(3).matrix().is_immutable()
+            sage: CuspForms(43).hecke_matrix(2)
+            [   0    2   -2]
+            [   1 -1/2 -3/2]
+            [   0 -1/2 -3/2]
+            sage: H = ModularForms(43).hecke_matrix(6); H.charpoly().factor()
+            (x - 12) * (x - 4) * (x + 2)^2
+            sage: H == ModularForms(43).hecke_matrix(2) * ModularForms(43).hecke_matrix(3), H.is_immutable()
             (True, True)
-            sage: H[0, 0] = 5
+            sage: CuspForms(43).hecke_matrix(0)
             Traceback (most recent call last):
             ...
-            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+            IndexError: n must be positive.
         """
-        M = self._hecke_matrix(n)
+        from sage_all import QQ, ZZ, identity_matrix, matrix
+        if n is None:  # (ZZ(None) is 0)
+            raise TypeError("n must be an integer")
+        n = _positive_index(int(ZZ(n)))
+        self._check_trivial()
+        A, parts = self._amb(), self._parts()
+        if n == 1:
+            M = identity_matrix(QQ, self.dimension())
+        elif parts in (["cusp"], ["cusp_new"]) and all(int(p) < _CUSP_HECKE_PRIME_BELOW for p, _ in ZZ(n).factor()):
+            def at_prime(p):
+                h = _mf.cusp_hecke_matrix(A._N, A._k, p, self.sturm_bound() + 1, new_only=parts == ["cusp_new"])
+                return matrix(ZZ, h["dim"], h["dim"], [x for row in h["matrix"] for x in row]), int(h["den"])
+            M, den = _compose_hecke(n, A._k, A._N, at_prime)
+            M = M.change_ring(QQ) / den
+        else:
+            M = self._hecke_matrix_qexp(n)
         M.set_immutable()
         return M
 
-    def _hecke_matrix(self, n):
-        from sage_all import ZZ, QQ, matrix
-        n = int(ZZ(n))
-        if n < 1:
-            raise ValueError("n must be positive")
-        A = self._amb()
-        s = self.sturm_bound() + 2
-        parts = self._parts()
-        if parts in (["cusp"], ["cusp_new"]) and all(int(p) < _CUSP_HECKE_PRIME_BELOW for p, _ in ZZ(n).factor()):
-            # (the cusp forms, or the new ones: T_n from the engine's twisted
-            # traces, to precision s whatever n; a prime of n past the
-            # engine's domain takes the q-expansion route below instead, a
-            # route choice, so no T_n is refused)
-            self._check_trivial()
-            B, den = _cusp_hecke(A._N, A._k, n, s, parts == ["cusp_new"])
-            d = len(B)
-            return matrix(QQ, d, d, [QQ(x) / den for r in B for x in r])
-        return self._hecke_matrix_qexp(n)
-
     def _hecke_matrix_qexp(self, n):
-        # T_n from the basis's q-expansions to (s - 1) n + 1 (the Eisenstein
-        # parts, and the cusp forms' check in the tests)
+        """T_n's matrix from the basis's q-expansions.  Two forms of weight k
+        on Gamma0(N) that agree to the Sturm bound are equal ([S] Corollary
+        9.20), so coordinates found and checked to that precision are proven."""
         from sage_all import QQ, matrix
-        A = self._amb()
-        s = self.sturm_bound() + 2
-        rows = self._qrows((s - 1) * n + 1)
+        A, prec = self._amb(), self.sturm_bound() + 1
+        forms = self._qrows((prec - 1) * n + 1)
+        images = [_hecke_on_qexp(f, n, A._k, A._N, prec) for f in forms]
         try:
-            out = _solve_rows([r[:s] for r in rows], [_hecke_qexp(r, n, A._N, A._k, s) for r in rows])
+            rows = _solve_rows([f[:prec] for f in forms], images)
         except ValueError:
-            raise RuntimeError("internal error: T_%d left the space %s" % (n, self))
-        d = len(rows)
-        return matrix(QQ, d, d, [QQ(x) for r in out for x in r])
+            raise RuntimeError("internal error: T_%d does not preserve %s" % (n, self))
+        return matrix(QQ, len(rows), len(rows), [QQ(x) for row in rows for x in row])
 
-    def hecke_operator(self, n):
-        """The Hecke operator T_n on the space.
-
-        EXAMPLES::
-
-            sage: CuspForms(11, 2).hecke_operator(2)
-            Hecke operator T_2 on Cuspidal subspace of dimension 1 of Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Rational Field
-        """
-        return _SpaceHeckeOperator(self, int(n))
-
-    T = hecke_operator
+    hecke_operator = T = ModularSymbols.hecke_operator
 
     def hecke_polynomial(self, n, var="x"):
-        """The characteristic polynomial of T_n on the space.
+        """The characteristic polynomial of T_n.
 
         EXAMPLES::
 
-            sage: CuspForms(23, 2).hecke_polynomial(2), ModularForms(37, 2).hecke_polynomial(2)
-            (x^2 + x - 1, x^3 - x^2 - 6*x)
+            sage: CuspForms(43).hecke_polynomial(2), ModularForms(43).hecke_polynomial(4, 't').factor()
+            (x^3 + 2*x^2 - 2*x - 4, (t - 7) * (t - 2) * t^2)
         """
-        return self.hecke_matrix(n).charpoly(var)
+        return self.hecke_operator(n).matrix().charpoly(var)
 
     def group(self):
         """The congruence subgroup of the forms.
@@ -2360,8 +2312,6 @@ class ModularForms(_QSpace):
         self._k = int(ZZ(weight))  # (as Sage: 4.0 and '4' are 4, 4.5 is refused)
         if self._k < 1:
             raise NotImplementedError("weight must be at least 1")
-        if self._chi is not None and self._chi.order() == 1:
-            self._chi = None
         _check_base_ring(base_ring, self._chi)
         self._d = None
 
@@ -5811,8 +5761,6 @@ def newform_orbits(group=1, weight=2, prec=100):
     from sage_all import ZZ
     N, chi = _group_and_char(group)
     weight = int(ZZ(weight))  # (2.5 was taken as 2)
-    if chi is not None and chi.order() == 1:
-        chi = None
     d = _mf.newforms(N, weight, chi=chi, bound=int(prec))
     return [NewformOrbit(N, weight, chi, o, d["T"]) for o in d["newforms"]]
 
