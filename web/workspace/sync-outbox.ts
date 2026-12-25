@@ -76,9 +76,11 @@ const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
 const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "again" | "sealedPrev" | "releaseOut" | "releaseRefused" | "confirmedTop") => `sync:${ns}:${what}`;
 /** A release record's refusal (e2e PR 5d), kept until the next read of the log to its end decides what it was: the
  * pairs it named, whether it was a resend after a race, and whether the person asked for it ("delete old versions":
- * a file's history may be released only so). */
+ * a file's history may be released only so).  `checked`: no refusal to explain any more: its pairs are made into records
+ * again, those the ledger still has to release when they are. */
 export type ReleaseRefused = { pairs: RefPair[]; retried: boolean; person: boolean; at: number; checked?: true };
-/** A checked refusal's outcome, for releaseChecked: the pairs to send again (none: done), with what they were. */
+/** A checked refusal's outcome, for releaseChecked: the pairs to send again (none: done), with what they were; `retried`: the
+ * one resend a race allows, never sent a third time. */
 export type ReleaseResend = { pairs: RefPair[]; retried: boolean; person: boolean; at: number };
 export const isRelease = (r: OutboxRecord) => r.op.op === RELEASE_OP;
 /** A document key declaration (sync-dockeys.ts): like a release, an index-only record no logged op made. */
@@ -96,8 +98,8 @@ export function rechain(meta: IDBObjectStore, ns: string, last: SealedPrev | und
   if (last) meta.put({ dseq: last.dseq, hash: last.hash } satisfies SealedPrev, `sync:${ns}:sealedPrev`);
   else meta.delete(`sync:${ns}:sealedPrev`);
 }
-/** Release records' pairs, to be made into records again as if their refusal had been checked (the client's `releases`,
- * at the log's end): what a rebuild took from the outbox, or passed over in the scan's place, of the person's requests. */
+/** Release records' pairs, to be made into records again (the client's `releases`, at the log's end), those that are still
+ * to release then: what a rebuild took from the outbox, or passed over in the scan's place, of the person's requests. */
 export async function releaseAgain(meta: IDBObjectStore, ns: string, list: ReleaseRefused[]) {
   if (!list.length) return;
   const k = key(ns, "releaseRefused");
@@ -429,6 +431,12 @@ export class Outbox {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: o.seq!, id, op };
           // (the same bytes again: nothing for the server to do, unless they never went up)
+          // (sealed: a move, a removal and what brings one back say nothing of the file's contents, which the log has already,
+          // under the epoch they went up in, or can't have (NsState.stays): the op would name a blob the server hasn't)
+          if (this.sealing && !(o.op === "create" || o.op === "write" || o.op === "adopt")) {
+            delete op.sha256;
+            delete op.size;
+          }
           if (sameAgain(o) && !again(stateOf(await pendingOf(tx, id), this.ns), o)) {
             await lg.scanned(o.seq!, "none", { reason: "not-synced" });
             at = o.seq!;
@@ -451,13 +459,16 @@ export class Outbox {
               if (covered) {
                 await lg.scanned(o.seq!, "superseded", { reason: "local" });
                 // (one already in a successor's snapshot did go up, with it)
-                if (o.seq! > (st.cutoff ?? -1)) putPending(tx, p, this.ns, { ...st, ...(unsent ? { unsent } : {}) }, o.seq!);
+                if (o.seq! > (st.cutoff ?? -1)) putPending(tx, p, this.ns, { ...st, ...(stays ? { stays } : {}), ...(unsent ? { unsent } : {}) }, o.seq!);
               } else {
                 // (held: the identity's newest held write, whose row the successor will own; an earlier held one is
                 // superseded by it, its content going with the same successor)
                 if (st.heldSeq !== undefined) await lg.supersede(st.heldSeq, "local", o.seq!);
                 await lg.scanned(o.seq!, "local");
-                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq!, ...(unsent ? { unsent } : {}) }, o.seq!);
+                // (what stays here is still said until its successor goes up; the same bytes saved again are looked for again)
+                const same = stays?.sha256 === o.sha256;
+                if (same) await unnoteRefused(meta, this.ns, id);
+                putPending(tx, p, this.ns, { ...st, ...(stays && !same ? { stays } : {}), ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq!, ...(unsent ? { unsent } : {}) }, o.seq!);
               }
               at = o.seq!;
               continue;
@@ -484,14 +495,9 @@ export class Outbox {
             at = o.seq!;
             continue;
           }
-          // (a file whose version here can't go, moved or deleted: the server is told that alone, for it never has the bytes
-          // the op would name)
+          // (a file whose version here can't go, moved or deleted: it still stays, under its name now)
           const held = this.sealing && o.kind === "file" ? await pendingOf(tx, id) : undefined, hst = held && stateOf(held, this.ns);
           const cant = hst && (o.sha256 ? this.cantGo(hst, o.sha256, o.size) : undefined);
-          if (cant) {
-            delete op.sha256;
-            delete op.size;
-          }
           if (!fits(r)) { full = true; break; }
           admit(r);
           if (hst?.stays && op.op === "forget") {
@@ -556,6 +562,7 @@ export class Outbox {
         // the held write's row superseded by the op that took it)
         if (!e || e.kind !== "file" || !e.migrated || !e.sha256 || p.latest?.after === null) {
           if (st.heldSeq !== undefined) await lg.supersede(st.heldSeq, "local", p.latest?.seq);
+          if (st.stays) await unnoteRefused(meta, this.ns, id);
           putPending(tx, p, this.ns, next, at);
           continue;
         }
@@ -1051,9 +1058,10 @@ export class Outbox {
    * (`code`), the record removed at once and its pin released.  Either decides a held identity's record: its
    * successor (its current state, based on that answer) is then scheduled for the scan.  A dseq with no record
    * (decided before) is passed over.  `unsent`: the refused records whose file's bytes couldn't be sent, and why;
-   * returns those of them whose version is still the file's newest here, and so stays (NsState.stays). */
-  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, "large" | "gone"> = new Map()): Promise<Set<number>> {
-    const stay = new Set<number>();
+   * returns what becomes of them: the version is still the file's newest here, and so "stays" (NsState.stays), or a "newer"
+   * one is to go up. */
+  async acked(results: ({ dseq: number; seq: number; env_sha256?: string } | { dseq: number; code: string } | { dseq: number; undecided: true })[], unsent: ReadonlyMap<number, "large" | "gone"> = new Map()): Promise<Map<number, "stays" | "newer">> {
+    const stay = new Map<number, "stays" | "newer">();
     await inTx(this.w.ws, ["outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const out = tx.objectStore("outbox"), meta = tx.objectStore("meta");
       await fence(meta, this.lease);
@@ -1115,7 +1123,8 @@ export class Outbox {
           }
           // (a declaration refused: its declare told (sync-client.ts), nothing to rebuild; the provider mints again)
           if (isDocKey(r)) continue;
-          if (await this.decided(tx, r, "refused", scanned, unsent.get(r.dseq))) stay.add(r.dseq);
+          const left = await this.decided(tx, r, "refused", scanned, unsent.get(r.dseq));
+          if (left) stay.set(r.dseq, left);
           const own = ownedSeq(r);
           if (own !== undefined) await lg.decide(own, r.dseq, "refused", { code: d.code.slice(0, 64) });
           refused = true;
@@ -1240,7 +1249,7 @@ export class Outbox {
   }
   /**
    * The first `n` refusals checked (`resends`, in their order): in one transaction under the lease, each one's pairs to
-   * send again made into release records (marked as resends: a resend refused is never sent a third time) as far as the
+   * send again made into release records (marked as resends if they are: a resend refused is never sent a third time) as far as the
    * outbox has room, by its record and byte bounds; the pairs left over kept in their place, checked, with what they
    * were, for when there is room (none lost, none made twice: a crash leaves all of it or none). Refusals that came in
    * meanwhile (after the first `n`) stay as they are. Whether everything was made.
@@ -1259,7 +1268,7 @@ export class Outbox {
         let i = 0;
         for (; !full && i < x.pairs.length; i += REFS.page) {
           const releases = x.pairs.slice(i, i + REFS.page).map((p) => ({ address: p.address, add: p.add }));
-          const r: OutboxRecord = { ns: this.ns, dseq, lseq: 0, id: `release:${dseq}`, op: { dseq, t: Date.now(), by: "person", op: RELEASE_OP, path: "/", kind: "folder", releases }, at, retry: true, ...(x.person ? { person: true } : {}) };
+          const r: OutboxRecord = { ns: this.ns, dseq, lseq: 0, id: `release:${dseq}`, op: { dseq, t: Date.now(), by: "person", op: RELEASE_OP, path: "/", kind: "folder", releases }, at, ...(x.retried ? { retry: true } : {}), ...(x.person ? { person: true } : {}) };
           if (t.count + 1 > OUTBOX.maxRecords || t.charged + chargeOf(r) > OUTBOX.maxBytes) { full = true; break; }
           out.add(r);
           t.count++;
@@ -1357,9 +1366,9 @@ export class Outbox {
     for (const r of recs) if (r.accepted === undefined) meta.delete(sealedKey(this.ns, r.dseq));
   }
 
-  // (a record's decision, for its identity's pending state and its pin, in the deciding transaction: C2.  Whether its
-  // version stays here (`unsent`: refused, for its bytes couldn't be sent))
-  private async decided(tx: IDBTransaction, r: OutboxRecord, how: "accepted" | "refused" | "confirmed", scanned: number | undefined, unsent?: "large" | "gone") {
+  // (a record's decision, for its identity's pending state and its pin, in the deciding transaction: C2.  Of one refused for
+  // its bytes couldn't be sent (`unsent`): whether its version stays here, or a newer one of the file is to go up)
+  private async decided(tx: IDBTransaction, r: OutboxRecord, how: "accepted" | "refused" | "confirmed", scanned: number | undefined, unsent?: "large" | "gone"): Promise<"stays" | "newer" | undefined> {
     const p = await pendingOf(tx, r.id), st: NsState = { ...stateOf(p, this.ns) };
     const mine = st.allocated?.dseq === r.dseq;
     const sha = r.op.sha256;
@@ -1403,7 +1412,8 @@ export class Outbox {
       if (!list.includes(r.id)) meta.put([...list, r.id], k);
     }
     putPending(tx, p, this.ns, st, scanned);
-    return unsent !== undefined && !!st.stays;
+    if (unsent === undefined) return undefined;
+    return st.stays ? "stays" : st.held || st.successor || (st.allocated && st.allocated.dseq > r.dseq) ? "newer" : undefined;
   }
 }
 

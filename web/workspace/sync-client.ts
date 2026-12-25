@@ -44,7 +44,7 @@ import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
 import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
-import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey } from "./sync-rebuild";
+import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey, logBroken, type Verified } from "./sync-rebuild";
 import type { Outcome, SyncOp } from "./sync-reduce";
 import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
@@ -301,8 +301,12 @@ type Conn = {
   /** the server's newest seq, as its welcome had it, until the log is read to its end on this connection: short of it,
    * never "synced", and a journal with something in Trash waits */
   unread?: number;
+  /** (sealed) the same, kept: a log read back by a rebuild reaches it */
+  head?: number;
   /** welcome's next_dseq: the server's decided prefix (D6's server_next) */
   serverNext?: number;
+  /** halted (sealed-halt) for the server's log isn't the one read before, not for an op of it: it may only have answered wrong */
+  less?: boolean;
   /** a rebuild is under way (D6): sending halted, pages read only for it */
   rebuilding?: boolean;
   /** the rebuild's `log` phase, by its pass's generation: pages go to its staging index, from its own cursor */
@@ -733,6 +737,8 @@ export class SyncClient {
   }
 
   /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
+  /** the addresses a blob was put at again after the server, which had said it holds it, refused an op for its lack */
+  private putAgain = new Set<string>();
   private aheadNs: string | null = null;
   /** Ahead of the server (the server went back to older data, as after a restore from a backup): said, and no connection
    * made, so nothing is sent, read, rebuilt or downloaded in this namespace again.  Returns after CLIENT.aheadMs, for the
@@ -933,7 +939,7 @@ export class SyncClient {
     c.serverNext = m.next_dseq;
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
-    if (isNat(m.index_head)) c.unread = m.index_head;
+    if (isNat(m.index_head)) c.unread = c.head = m.index_head;
     // (a refresh asked for before this connection: read to the log's end on it)
     if (this.barriers.size) c.discover = true;
     // (declares made while there was no connection: their records made now)
@@ -1068,7 +1074,8 @@ export class SyncClient {
       if (!sealedRow(o) || o.seq <= state.seq) continue;
       try {
         const r = await kit.verifyRow(keys, c.generation, o as unknown as Record<string, unknown>, state);
-        state = r.state;
+        // (whose it is, beside it: with the devices' newest envelopes, that says which op is at this place)
+        state = Object.freeze({ ...r.state, by: o.device } satisfies Verified);
         states.set(o.seq, state);
         opened.set(o.seq, r.op);
         // (a declaration's verdict, as this verification found it: carried to the page's ledger, never stored)
@@ -1083,8 +1090,9 @@ export class SyncClient {
   }
   /** Stopped at an op of the log this device can't accept, in the pull or in a rebuild's reading back: the index stays as
    * it is, and a rebuild under way stays where it is (its index never put in place); the next connection reads it again. */
-  private async sealedHalt(c: Conn, why: string) {
+  private async sealedHalt(c: Conn, why: string, less = false) {
     c.halted = "sealed-halt";
+    c.less = less;
     c.logMode = undefined;
     c.rebuilding = false;
     this.stats.sealedHalt = why.slice(0, 300);
@@ -1417,12 +1425,17 @@ export class SyncClient {
     // (a sealed file op refused for its blob, which couldn't be sent (sealedBlobsFor): its version stays here, not sent
     // again as it is.  Its bytes, if they were gone, looked for again when the file is next saved)
     const unsent = new Map<number, "large" | "gone">(), lost = this.opts.e2e ? results.flatMap((d) => ("code" in d && d.code === "missing" ? [d.dseq] : [])) : [];
+    // (one the server had said it holds: put there again by the rebuild its refusal begins, once a page)
+    const again = new Set<number>();
     if (lost.length) for (const [dseq, s] of await c.ob.sealed(lost)) if (s.adds.length === 1) {
-      unsent.set(dseq, c.final.has(s.adds[0]) ? "large" : "gone");
-      c.gone.delete(s.adds[0]);
-      c.have.delete(s.adds[0]);
+      const at = s.adds[0], op = p.recs.find((r) => r.dseq === dseq)?.op.op;
+      if (c.have.delete(at) && !this.putAgain.has(at)) {
+        this.putAgain.add(at);
+        again.add(dseq);
+      } else if (op === "create" || op === "write" || op === "adopt") unsent.set(dseq, c.final.has(at) ? "large" : "gone");
+      c.gone.delete(at);
     }
-    let stay: Set<number>;
+    let stay: Map<number, "stays" | "newer">;
     try {
       stay = await c.ob.acked(results, unsent);
     } catch (e) {
@@ -1438,10 +1451,10 @@ export class SyncClient {
     if (refused.length) {
       // (a refusal is final: the record is gone; the index is rebuilt from the server's log and what is queued, step 4)
       const at = this.clock.now();
-      // (an earlier version's bytes gone, a newer one going up: nothing for the person to do)
-      const add = refused.filter((d) => !unsent.has(d.dseq) || stay.has(d.dseq)).map((d) => {
+      // (an earlier version's bytes gone, a newer one going up, or its own once more: nothing for the person to do)
+      const add = refused.filter((d) => stay.get(d.dseq) !== "newer" && !again.has(d.dseq)).map((d) => {
         const r = byDseq.get(d.dseq), why = unsent.get(d.dseq), limit = c.ob.over(r?.op.size ?? 0);
-        return { dseq: d.dseq, path: r?.op.path ?? "", at, ...(why && r ? { id: r.id, ...(why === "large" ? { code: "too_large", ...(limit !== undefined ? { limit } : {}) } : { code: "not_sent" }) } : { code: String(d.code).slice(0, 64) }) };
+        return { dseq: d.dseq, path: r?.op.path ?? "", at, ...(why && r ? { ...(stay.has(d.dseq) ? { id: r.id } : {}), ...(why === "large" ? { code: "too_large", ...(limit !== undefined ? { limit } : {}) } : { code: "not_sent" }) } : { code: String(d.code).slice(0, 64) }) };
       });
       await inTx(this.w.ws, "meta", "readwrite", (tx) => noteRefused(tx.objectStore("meta"), c.ns, add));
       // (the rebuild's obligation was recorded with the refusal itself, in Outbox.acked's transaction: D7)
@@ -1752,7 +1765,9 @@ export class SyncClient {
     if (!c.writable) return this.say({ ...this.status, ns: c.ns, waiting: count });
     if (c.halted === "reset-unsupported") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
     if (c.halted === "sealed-unverified") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device can't verify another device's encrypted changes yet" });
-    if (c.halted === "sealed-halt") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "the server's log doesn't verify: sync stopped at the first change that doesn't" });
+    if (c.halted === "sealed-halt") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.less
+      ? "the server answers with less of this account's change log than it had before. Your files here are safe. Reload the page to try again"
+      : "this account's change log doesn't verify. Your files here are safe. To go on, choose Delete my synced data on one device, then turn sync on again" });
     if (c.halted === "sealed-account") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's sync is end-to-end encrypted, and this browser can't sync it in the clear" });
     if (c.halted === "sealed-log-full") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's encrypted change log is full" });
     if (c.halted === "not-a-device") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device isn't one of this account's encryption devices any more" });
@@ -2149,7 +2164,9 @@ export class SyncClient {
     // fetched by its plaintext SHA-256)
     let sealed: { address: string; epoch: number } | null = null;
     if (this.opts.e2e) {
-      const at = await this.metaGet<{ address?: unknown; epoch?: unknown }>(addrKey(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0), it.sha256));
+      // (a build before this one kept them under the namespace alone)
+      const kept = (at: string) => this.metaGet<{ address?: unknown; epoch?: unknown }>(addrKey(at, it.sha256));
+      const at = (await kept(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0))) ?? (await kept(c.ns));
       if (!at || typeof at.address !== "string" || !A1.test(at.address) || !Number.isSafeInteger(at.epoch)) {
         await finalize(this.w, c.ns, it, "no encrypted copy of this file is known here");
         return "done";
@@ -2461,8 +2478,19 @@ export class SyncClient {
       this.showWaiting(c, (await c.ob.status()).count);
       return;
     }
-    const v = sealed ? await this.verified(c, ops, await this.metaGet(passSealedKey(c.ns))) : undefined;
+    const before = this.opts.e2e ? await this.metaGet<SealMod.PullState>(passSealedKey(c.ns)) : undefined;
+    const v = sealed ? await this.verified(c, ops, before) : undefined;
     if (v === null) return;
+    // (and the log must still be the one this device knows: one that lost some of it, or has something else in its place, each
+    // op verifying after the one before it, would put older contents over newer ones.  Halted at its page, nothing of it
+    // kept, so it is asked again on the next connection, and after a reload)
+    if (this.opts.e2e) {
+      const broken = logBroken({
+        had: await this.metaGet<Verified>(sealedPullKey(c.ns)), prev: await c.ob.sealedLast(), device: this.w.device,
+        before, after: v ? v.state : before, states: v?.states ?? new Map(), last, head: c.head ?? 0, ended: !more,
+      });
+      if (broken) return this.sealedHalt(c, broken, true);
+    }
     const mine = ops.filter((o) => o.device === this.w.device);
     if (mine.length) {
       const lo = mine[0].dseq, hi = mine[mine.length - 1].dseq;
@@ -2666,15 +2694,15 @@ export class SyncClient {
     if (refused.length) {
       // (each refusal not yet checked: each pair ended by a release after the cursor it was sent at (another device's, a
       // race), or how it is held now, or "gone": not live, and not ended since; then refusalVerdict decides)
+      // (those to be made again, a rebuild's or left over for want of room: how each is held now)
       const held = await inTx(this.w.ws, [META, "syncIndex"], "readonly", async (tx) => {
         const meta = tx.objectStore(META), store = idbStore(tx, gen);
-        const out: (string[] | null)[] = [];
+        const out: string[][] = [];
         for (const r of refused) {
-          if (r.checked) { out.push(null); continue; }
           const h: string[] = [];
           for (const p of r.pairs) {
             const row = await addRow(meta, gen, p);
-            h.push(row?.rel !== undefined && row.rel > r.at ? "ended" : ((await heldAs(meta, store, gen, p)) ?? "gone"));
+            h.push(!r.checked && row?.rel !== undefined && row.rel > r.at ? "ended" : ((await heldAs(meta, store, gen, p)) ?? "gone"));
           }
           out.push(h);
         }
@@ -2683,12 +2711,17 @@ export class SyncClient {
       const resends: ReleaseResend[] = [];
       for (let i = 0; i < refused.length; i++) {
         const r = refused[i], h = held[i];
-        // (checked already, and left over for want of room: only made now)
-        if (!h) { resends.push({ pairs: r.pairs, retried: r.retried, person: r.person, at: r.at }); continue; }
+        // (made again as the log is now: one another device has released since is done, never a halt)
+        if (r.checked) {
+          const still = r.pairs.filter((_, k) => h[k] === "orphan" || h[k] === "forgotten" || (r.person && h[k] === "history"));
+          this.stats.releasesDropped += r.pairs.length - still.length;
+          resends.push({ pairs: still, retried: r.retried, person: r.person, at: r.at });
+          continue;
+        }
         const v = refusalVerdict(h, r.pairs, r.person, r.retried);
         if ("halt" in v) return this.sealedHalt(c, v.halt);
         this.stats.releasesDropped += v.dropped;
-        resends.push({ pairs: v.resend, retried: r.retried, person: r.person, at: r.at });
+        resends.push({ pairs: v.resend, retried: true, person: r.person, at: r.at });
       }
       // (its transaction failing (storage, a crash's abort) leaves every refusal as it was, for the next read of the log
       // to its end: never an error out of the pull)

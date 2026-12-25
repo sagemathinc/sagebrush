@@ -34,6 +34,7 @@ import { historyUnder } from "./sync-refs";
 import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 import { keptOut } from "./sync-kept";
+import type { PullState } from "./sync-seal";
 
 /** A rebuild page's transaction: each writes its own position with its effect, so a page an OS crash loses (relaxed
  * durability: committed to the browser, not yet flushed) is simply done again; a tab's crash loses nothing committed. */
@@ -207,6 +208,39 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
 }
 
 // ---- log
+
+/** What a pull has verified, and whose op it ended at (`by`: none in one kept by a build before this). */
+export type Verified = PullState & { by?: string };
+/** Whether `now`, the state after a log's op `had.seq`, is the one `had` that this device had verified there: the same op, after
+ * the same envelopes of each device (each names the one before it, so the newest say all). */
+function samePlace(now: Verified | undefined, had: Verified): boolean {
+  if (!now || now.seq !== had.seq || now.floor !== had.floor || now.chainGen !== had.chainGen || (had.by !== undefined && now.by !== had.by)) return false;
+  const a = Object.keys(now.devices), b = Object.keys(had.devices);
+  return a.length === b.length && b.every((d) => Object.hasOwn(now.devices, d) && now.devices[d].dseq === had.devices[d].dseq && now.devices[d].hash === had.devices[d].hash);
+}
+/**
+ * Whether the log a pass reads back still is the one this device knows, asked of each page before it is kept: the op at the
+ * place its live index had verified up to is the same one, after the same; `prev`, the newest envelope of its own the server
+ * accepted, is in it; and at its end (`ended`) it reaches both, and the head the server itself named.  What is wrong, or
+ * undefined.  `before`, `after`: the pass's state around the page; `states`: after each of its ops.  (A log with no sealed op
+ * may end short of the head: the plain ones before an account's first sealed one aren't served, and are no loss: none of them
+ * was verified.)
+ */
+export function logBroken(x: { had?: Verified; prev?: SealedPrev; device: string; before?: PullState; after?: PullState; states: ReadonlyMap<number, unknown>; last: number; head: number; ended: boolean }): string | undefined {
+  const { had, prev, device, before, after } = x, own = (s?: PullState) => s?.devices[device]?.dseq ?? 0;
+  if (had && had.seq > 0 && (before?.seq ?? 0) < had.seq) {
+    if ((after?.seq ?? 0) >= had.seq) {
+      if (!samePlace(x.states.get(had.seq) as Verified | undefined, had)) return `the server's log has other changes than those this device had verified, up to ${had.seq}`;
+    } else if (x.ended) return `the server's log ends at ${after?.seq ?? 0}, before ${had.seq}, which this device had verified`;
+  }
+  if (prev && own(before) < prev.dseq) {
+    if (own(after) >= prev.dseq) {
+      if (![...x.states.values()].some((s) => { const d = (s as PullState).devices[device]; return d?.dseq === prev.dseq && d.hash === prev.hash; })) return `the server's log has another change of this device's than the one it accepted, ${prev.dseq}`;
+    } else if (x.ended) return `the server's log lacks this device's change ${prev.dseq}, which it had accepted`;
+  }
+  if (x.ended && after && after.seq > 0 && x.last < x.head) return `the server's log ends at ${x.last}, before its own newest change, ${x.head}`;
+  return undefined;
+}
 
 /** Echoes matched by the client in a log page, staged in the pass's journal (D6 r5): `{dseq, seq}`, never applied to
  * the live outbox before `done`.  A failed pass discards them with its generation. */

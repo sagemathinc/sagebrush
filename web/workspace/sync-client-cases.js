@@ -8467,6 +8467,10 @@ const pagedSocket = (n, stop = Infinity) => {
     }
   };
 };
+/** A socket whose log pages come only once a rebuild has begun (`begun`), so that what was accepted isn't read back before it. */
+const pagesAfter = (begun) => class extends WebSocket {
+  set onmessage(g) { super.onmessage = async (e) => { if (typeof e.data === "string" && JSON.parse(e.data).t === "index") await until(begun); g(e); }; }
+};
 const obligeRebuild = (w, ns, why = "refused") => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); W.obligate(tx.objectStore("meta"), ns, why).then(() => {}, no); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
 /** A device's index references, key declarations and blob addresses, without the namespace and generation they are under. */
 const besideOf = async (w, ns) => {
@@ -8872,6 +8876,10 @@ async function sealedRebuildBehind() {
   const w1 = await fresh(), wb = await fresh();
   const c1 = viewClient(w1, sealedWith(f));
   check(await until(() => settled(w1, c1)), "sealed rebuild, behind: the first copy synced");
+  // (its chain's first link, which the older copy goes on from)
+  await w1.mkdir("/a0");
+  check(await until(() => settled(w1, c1)), "sealed rebuild, behind: (its first change up)");
+  const first = await metaGet(w1.ws, `sync:${nsOf(c1)}:sealedPrev`);
   const adds = await threeAdds(id, w1, c1, "/v.txt"), more = await threeAdds(id, w1, c1, "/u.txt");
   await w1.mkdir("/a1");
   await w1.mkdir("/a2");
@@ -8891,7 +8899,7 @@ async function sealedRebuildBehind() {
   await ob.scan();
   await ob.addReleases(adds.slice(0, 2), { person: true });
   await ob.addDocKey((dseq) => ({ dseq, t: Date.now(), by: "person", op: "doc-key", path: "/", kind: "folder", document: crypto.randomUUID(), cekId: "0".repeat(32), keyEpoch: 1, wrappedCek: "A".repeat(80) }));
-  await metaPutRaw(w2.ws, `sync:${ns}:sealedPrev`, { dseq: 1, hash: last.hash });
+  await metaPutRaw(w2.ws, `sync:${ns}:sealedPrev`, first);
   // (and a "delete old versions" its scan hasn't come to: the capture goes past it, and the page dies just after)
   await rawTx(w2.ws, ["ops"], (tx) => { tx.objectStore("ops").add({ t: Date.now(), device: w2.device, by: "person", op: "dropVersions", path: "/u.txt", kind: "file", view, viewNs: ns }); });
   let died = 0;
@@ -9135,19 +9143,463 @@ async function sealedRebuildVersions() {
   check(await until(() => settled(wa, a)), "sealed rebuild, old versions: synced");
   const adds = await threeAdds(id, wa, a, "/h.txt"), ns = nsOf(a);
   await stop(a);
+  // (one accepted before the refusal: with none, the rebuild leaves what was logged since to the scan)
+  await wa.mkdir("/accepted");
   await wa.mkdir("/refused");
   await wa.dropVersions("/h.txt");
   const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
-  await ctl("refuseSealed", { dseq: next, code: "missing" });
-  a = viewClient(wa, sealedWith(f));
+  await ctl("refuseSealed", { dseq: next + 1, code: "missing" });
+  let kept;
+  W.REBUILD.before = async (phase) => { if (phase === "done") kept ??= (await metaGet(wa.ws, `sync:${ns}:pass:releases`))?.length ?? 0; };
+  a = viewClient(wa, { ...sealedWith(f), WebSocket: pagesAfter(() => a.conn?.rebuilding || a.stats.rebuildPasses > 0) });
   const released = async () => (await refRows(id)).filter(([, , rel]) => rel !== null).map(([, add]) => add).sort((x, y) => x - y).join();
   check(await until(async () => a.stats.rebuildPasses >= 1 && (await settled(wa, a)) && (await released()) !== "", 20_000) && (await released()) === adds.slice(0, 2).map((p) => p.add).join(), "sealed rebuild, old versions: the two older versions released after it, the present one not: " + J([a.stats.rebuildPasses, adds, await refRows(id), a.status]));
+  W.REBUILD.before = null;
+  check(kept === 1, "sealed rebuild, old versions: (found by the rebuild, in the scan's place): " + kept);
   const b = viewClient(wb, sealedWith(f, pb));
   check(await until(async () => (await contentOf(wb, "/h.txt")) === "three", 15_000), "sealed rebuild, old versions: the other device has the file as it is");
   await until(() => settled(wa, a));
   await sameLog("sealed rebuild, old versions", wa, a, wb, b);
   await stop(a);
   await stop(b);
+}
+
+async function sealedRebuildLess() {
+  // (a log read back that lost some of what this device had verified, or has it in another order, each op verifying after the
+  // one before: halted before it is put in place, nothing older over the newer, the same after a reload; served whole, it ends)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh();
+  let edit = null, a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb));
+  class Edited extends WebSocket {
+    set onmessage(g) {
+      super.onmessage = (e) => {
+        const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+        g(edit && m.t === "index" ? { data: JSON.stringify({ ...m, ops: edit(m.ops) }) } : e);
+      };
+    }
+  }
+  const tag = "sealed rebuild, less than before";
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${tag}: both synced`);
+    await wa.create("/s.txt", { content: "old" });
+    check(await until(async () => (await contentOf(wb, "/s.txt")) === "old", 15_000), `${tag}: (its first contents there)`);
+    await wa.write("/s.txt", "new");
+    check(await until(async () => (await settled(wa, a)) && (await contentOf(wb, "/s.txt")) === "new", 15_000), `${tag}: (its newer ones)`);
+    const ns = nsOf(a), pull = `sync:${ns}:sealedPull`, prev = `sync:${ns}:sealedPrev`;
+    const gen = async () => (await metaGet(wa.ws, `sync:${ns}:indexGen`)) ?? 0;
+    const both = async () => (await settled(wa, a)) && (await settled(wb, b)) && a.debug().cursor === b.debug().cursor;
+    for (const [what, why, prep] of [
+      ["the newest gone", /ends at \d+, before \d+, which this device had verified/, async (n) => (ops) => ops.filter((o) => o.seq < n)],
+      // (one of each device's, their places exchanged: neither is signed for its place in the log)
+      ["two exchanged", /has other changes than those this device had verified/, async () => {
+        await wa.mkdir("/x1");
+        check(await until(async () => !!(await wb.stat("/x1")) && (await both()), 15_000), `${tag}: (one more of its own)`);
+        await wb.mkdir("/x2");
+        check(await until(async () => !!(await wa.stat("/x2")) && (await both()), 15_000), `${tag}: (one of the other's)`);
+        const n = a.debug().cursor;
+        return (ops) => {
+          const i = ops.findIndex((o) => o.seq === n - 1), k = ops.findIndex((o) => o.seq === n);
+          if (i < 0 || k < 0) return ops;
+          const out = [...ops];
+          out[i] = { ...ops[k], seq: n - 1 };
+          out[k] = { ...ops[i], seq: n };
+          return out;
+        };
+      }],
+      ["its own accepted one missing", /lacks this device's change \d+, which it had accepted/, async () => {
+        const p = await metaGet(wa.ws, prev);
+        await metaPutRaw(wa.ws, prev, { dseq: p.dseq + 1, hash: p.hash });
+        return (ops) => ops;
+      }, prev],
+      ["its own accepted one another", /another change of this device's than the one it accepted/, async () => {
+        const p = await metaGet(wa.ws, prev);
+        await metaPutRaw(wa.ws, prev, { dseq: p.dseq, hash: "A".repeat(43) });
+        return (ops) => ops;
+      }, prev],
+      ["another device's newest held back", /before its own newest change/, async (n) => {
+        await wb.mkdir("/later");
+        check(await until(async () => (await outbox(wb)) === 0 && (await settled(wb, b)) && b.debug().cursor > n, 15_000), `${tag}: (one more of the other's)`);
+        return (ops) => ops.filter((o) => o.seq <= n);
+      }],
+    ]) {
+      if (/exchanged/.test(what)) edit = await prep(), await stop(a);
+      else {
+        const n = a.debug().cursor;
+        await stop(a);
+        edit = await prep(n);
+      }
+      const forged = /accepted/.test(what), was = J([await gen(), await metaGet(wa.ws, pull), await metaGet(wa.ws, `sync:${ns}:cursor`)]);
+      await obligeRebuild(wa, ns);
+      for (const again of ["", ", after a reload"]) {
+        a = viewClient(wa, { ...sealedWith(f), WebSocket: Edited });
+        check(await until(() => a.debug().halted === "sealed-halt", 15_000) && why.test(a.stats.sealedHalt), `${tag}, ${what}${again}: halted, saying so: ` + J([a.status, a.stats.sealedHalt, a.stats.rebuildPhase]));
+        await senderTurn(a);
+        check((await contentOf(wa, "/s.txt")) === "new" && J([await gen(), await metaGet(wa.ws, pull), await metaGet(wa.ws, `sync:${ns}:cursor`)]) === was && a.status.state === "paused", `${tag}, ${what}${again}: the index and the file as they were, never "synced": ` + J([a.status, await contentOf(wa, "/s.txt")]));
+        await stop(a);
+      }
+      edit = null;
+      if (forged) await metaPutRaw(wa.ws, prev, { dseq: JSON.parse(was)[1].devices[wa.device].dseq, hash: JSON.parse(was)[1].devices[wa.device].hash });
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => (await settled(wa, a)) && !(await metaGet(wa.ws, `sync:${ns}:rebuild`)) && (await both()), 20_000) && (await contentOf(wa, "/s.txt")) === "new", `${tag}, ${what}: served whole, rebuilt: ` + J([a.status, a.debug().halted, a.stats.sealedHalt]));
+    }
+    await sameLog(tag, wa, a, wb, b);
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedRebuildReleased() {
+  // (the person's "delete old versions" taken from the outbox by a rebuild, or passed over in the scan's place, and another
+  // device releases the same ones before this device goes on: what is done is done, what is left is released; never a halt)
+  for (const [from, n] of [["passed over", 2], ["passed over", 1], ["from its outbox", 2], ["from its outbox", 1]]) {
+    const tag = `sealed rebuild, old versions ${from}, ${n} of 2 released meanwhile`;
+    const id = await account(), f = await sealedFixture(id), pb = await f.device(), wa = await fresh(), wb = await fresh();
+    let a = viewClient(wa, sealedWith(f)), kept = 0, sent = 0;
+    const b = viewClient(wb, sealedWith(f, pb));
+    await ctl("set", { set: { serverNotices: true } });
+    const rels = async () => (await refRows(id)).filter(([, , rel]) => rel !== null).map(([, add]) => add).sort((x, y) => x - y).join();
+    try {
+      check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${tag}: both synced`);
+      const adds = await threeAdds(id, wa, a, "/h.txt"), ns = nsOf(a);
+      check(await until(async () => (await contentOf(wb, "/h.txt")) === "three" && (await settled(wb, b)) && (await settled(wa, a)), 15_000), `${tag}: (three versions on both)`);
+      await stop(a);
+      if (from === "passed over") {
+        // (one accepted before the refusal: the rebuild then goes past what was logged since)
+        const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
+        await wa.mkdir("/accepted");
+        await wa.mkdir("/refused");
+        await wa.dropVersions("/h.txt");
+        await ctl("refuseSealed", { dseq: next + 1, code: "missing" });
+      } else {
+        const ob = new W.Outbox(wa, await W.switchTo(wa, ns));
+        // (an older copy of the workspace: at a dseq the server decided for another change)
+        await metaPutRaw(wa.ws, `sync:${ns}:dseq`, 1);
+        check((await ob.addReleases(adds.slice(0, 2), { person: true })) === 1, `${tag}: (its record)`);
+      }
+      W.REBUILD.before = async (phase) => {
+        if (phase !== "announce" || sent) return;
+        sent = 1;
+        kept = (await metaGet(wa.ws, `sync:${ns}:releaseRefused`))?.length ?? 0;
+        await b.testRelease(adds.slice(0, n));
+        check(await until(async () => (await rels()) === adds.slice(0, n).map((p) => p.add).join(), 15_000), `${tag}: (the other device's release): ` + J(await rels()));
+      };
+      a = viewClient(wa, { ...sealedWith(f), WebSocket: pagesAfter(() => a.conn?.rebuilding || a.stats.rebuildPasses > 0) });
+      check(await until(async () => a.debug().halted === "sealed-halt" || (sent && (await settled(wa, a)) && (await rels()) === adds.slice(0, 2).map((p) => p.add).join() && !(await metaGet(wa.ws, `sync:${ns}:releaseRefused`))), 25_000) && !a.debug().halted, `${tag}: both released once, sync goes on: ` + J([await rels(), a.status, a.stats.sealedHalt]));
+      check(kept === 1, `${tag}: (the rebuild had kept them): ` + kept);
+      W.REBUILD.before = null;
+      await stop(a);
+      a = viewClient(wa, sealedWith(f));
+      await wa.mkdir("/on");
+      check(await until(async () => !!(await wb.stat("/on")) && (await settled(wa, a)), 15_000) && !a.debug().halted, `${tag}: and after a reload: ` + J([a.status, a.stats.sealedHalt]));
+      await sameLog(tag, wa, a, wb, b);
+    } finally {
+      W.REBUILD.before = null;
+      await ctl("set", { set: { serverNotices: false } });
+      await stop(a);
+      await stop(b);
+    }
+  }
+}
+
+async function sealedMoveUnread() {
+  // (files whose bytes this device hasn't got yet, moved, put in Trash and brought back after the account's epoch changed:
+  // the op names no blob, the server being without one under the new epoch; done on both, the file read where it was sealed)
+  const id = await account(), f = await sealedFixture(id), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed moves of what isn't here";
+  const a = viewClient(wa, sealedWith(f)), one = bytes(3000, 21), two = bytes(3000, 22), three = bytes(3000, 23);
+  let b = viewClient(wb, sealedWith(f, pb));
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 503, body: { error: "unavailable" }, times: 1000 }] } });
+    await wa.create("/m.bin", { content: one });
+    await wa.create("/t.bin", { content: two });
+    await wa.create("/r.bin", { content: three });
+    check(await until(async () => !!(await wb.stat("/m.bin")) && !!(await wb.stat("/t.bin")) && !!(await wb.stat("/r.bin")), 15_000) && !(await isBytes(wb, "/m.bin", one)), `${t}: (three files there, their bytes not)`);
+    const refs = (await refRows(id)).length;
+    await f.epoch();
+    await wb.rename("/m.bin", "/m2.bin");
+    await wb.remove("/t.bin");
+    await wb.remove("/r.bin");
+    check(await until(async () => !!(await wa.stat("/m2.bin")) && !(await wa.stat("/m.bin")) && !(await wa.stat("/t.bin")) && !(await wa.stat("/r.bin")), 15_000), `${t}: moved and in Trash on the other device: ` + J([(await wa.list("/")).map((e) => e.path), b.status, b.stats.rebuildPasses]));
+    const inTrash = (await wb.list("/Trash")).map((e) => e.path).find((p) => /r\.bin/.test(p));
+    await wb.restore(inTrash);
+    check(await until(() => isBytes(wa, "/r.bin", three), 15_000), `${t}: brought back there`);
+    const names = (await wb.list("/")).map((e) => e.path).filter((p) => /bin$/.test(p)).sort().join();
+    check(names === "/m2.bin,/r.bin" && b.stats.rebuildPasses === 0 && !(await metaGet(wb.ws, `sync:${nsOf(b)}:refused`))?.length, `${t}: nothing undone here, no refusal, no rebuild: ` + J([names, b.stats.rebuildPasses, await metaGet(wb.ws, `sync:${nsOf(b)}:refused`)]));
+    check((await refRows(id)).length === refs, `${t}: no reference made for them: ` + J([(await refRows(id)).length, refs]));
+    await ctl("set", { set: { fakeHttp: [] } });
+    // (its downloads, tried again)
+    await stop(b);
+    await rawDelRetries(wb, nsOf(a).replace(wa.device, wb.device));
+    b = viewClient(wb, sealedWith(f, pb));
+    check(await until(async () => (await isBytes(wb, "/m2.bin", one)) && (await isBytes(wb, "/r.bin", three)), 30_000), `${t}: their bytes come, from where they were sealed: ` + J([b.status, b.stats.fetches]));
+    await sameLog(t, wa, a, wb, b);
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await ctl("set", { set: { fakeHttp: [] } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedRefusedMoved() {
+  // (a version saved, then moved or put in Trash, before the server says it is too large, or its bytes are found gone: the
+  // version stays here, the move and the Trash go up; one rebuild)
+  const id = await account(), f = await sealedFixture(id), pb = await f.device(), wa = await fresh(), wb = await fresh(), cap = W.PINS.capBytes, t = "sealed, refused after it moved";
+  let a = viewClient(wa, sealedWith(f)), k = 30;
+  const b = viewClient(wb, sealedWith(f, pb));
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    for (const why of ["too large", "gone"]) for (const act of ["moved", "in Trash"]) {
+      const tag = `${t}, ${why}, ${act}`, p = `/f${k}.bin`, q = act === "moved" ? `/g${k}.bin` : `/Trash/f${k}.bin`, v1 = bytes(3000, k++), v2 = bytes(3000, k++);
+      await wa.create(p, { content: v1 });
+      check(await until(async () => (await isBytes(wb, p, v1)) && (await settled(wa, a)), 15_000), `${tag}: (its first version on both)`);
+      await stop(a);
+      if (why === "gone") W.PINS.capBytes = 0;
+      await wa.write(p, v2);
+      if (act === "moved") await wa.rename(p, q);
+      else await wa.remove(p);
+      if (why === "gone") await rawPut(wa.ws, "fileBytes", bytes(3000, 99), (await wa.stat(q)).fid);
+      else await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "limit" }, times: 1 }] } });
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => (await settled(wa, a)) && (await settled(wb, b)) && !(await wb.stat(p)) && a.debug().cursor === b.debug().cursor, 25_000), `${tag}: done on the other device: ` + J([a.status, a.stats.rebuildPasses, (await wb.list("/")).map((e) => e.path)]));
+      await senderTurn(a);
+      check(a.stats.rebuildPasses === 1, `${tag}: one rebuild: ` + a.stats.rebuildPasses);
+      const here = await wa.stat(q), there = await wb.stat(q);
+      check(here?.sha256 === (await shaOf(v2)) && !(await wa.stat(p)), `${tag}: here it is where it was put, the version as it was: ` + J([here?.path, (await wa.list("/")).map((e) => e.path), (await wa.list("/Trash")).map((e) => e.path)]));
+      check(there?.sha256 === (await shaOf(v1)), `${tag}: there with the version that had synced: ` + J(there?.path));
+      const said = ((await metaGet(wa.ws, `sync:${nsOf(a)}:refused`)) ?? []).filter((r) => r.id === here.ident);
+      check(said.length === 1 && said[0].code === (why === "gone" ? "not_sent" : "too_large"), `${tag}: said once: ` + J(said));
+      W.PINS.capBytes = cap;
+      await ctl("set", { set: { fakeHttp: [] } });
+    }
+    await sameLog(t, wa, a, wb, b);
+  } finally {
+    W.PINS.capBytes = cap;
+    await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedOldAddresses() {
+  // (blob addresses kept by the build before, under the namespace alone: a download that waited for the update finds its own)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), one = bytes(3000, 41), t = "sealed, addresses of the build before";
+  const a = viewClient(wa, sealedWith(f));
+  let b = viewClient(wb, sealedWith(f, pb));
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 503, body: { error: "unavailable" }, times: 1000 }] } });
+    await wa.create("/o.bin", { content: one });
+    check(await until(async () => !!(await wb.stat("/o.bin")), 15_000), `${t}: (its file there, its bytes not)`);
+    const ns = nsOf(b), at = `sync:${W.genPrefix(ns, (await metaGet(wb.ws, `sync:${ns}:indexGen`)) ?? 0)}:addr:`;
+    await stop(b);
+    let n = 0;
+    for (const k of await keys(wb.ws, "meta")) if (typeof k === "string" && k.startsWith(at)) {
+      await metaPutRaw(wb.ws, `sync:${ns}:addr:${k.slice(at.length)}`, await metaGet(wb.ws, k));
+      await rawTx(wb.ws, ["meta"], (tx) => { tx.objectStore("meta").delete(k); });
+      n++;
+    }
+    await ctl("set", { set: { fakeHttp: [] } });
+    await rawDelRetries(wb, ns);
+    b = viewClient(wb, sealedWith(f, pb));
+    check(n === 1 && (await until(() => isBytes(wb, "/o.bin", one), 30_000)), `${t}: found: ` + J([n, b.status, b.stats.fetches]));
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    await ctl("set", { set: { fakeHttp: [] } });
+    await stop(a);
+    await stop(b);
+  }
+}
+
+async function sealedLargeSaved() {
+  // (a file too large, saved small several times while no more versions are kept: the newest goes up, and it is no longer said)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), cap = W.PINS.capBytes, keep = { ...W.CLIENT }, t = "sealed, too large then saved";
+  let a = viewClient(wa, sealedWith(f));
+  const b = viewClient(wb, sealedWith(f, pb));
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    W.CLIENT.maxPut = 6000;
+    const ns = nsOf(a), said = async () => ((await metaGet(wa.ws, `sync:${ns}:refused`)) ?? []).map((r) => r.path).join();
+    await wa.create("/s.bin", { content: bytes(9000, 50) });
+    check(await until(async () => (await said()) === "/s.bin", 10_000), `${t}: (said)`);
+    await stop(a);
+    W.PINS.capBytes = 1;
+    const v = [51, 52, 53].map((n) => bytes(3000, n));
+    for (const x of v) await wa.write("/s.bin", x);
+    a = viewClient(wa, sealedWith(f));
+    check(await until(async () => (await isBytes(wb, "/s.bin", v[2])) && (await settled(wa, a)), 20_000), `${t}: the newest goes up: ` + J([a.status, a.stats.rebuildPasses]));
+    const mark = await W.rowIcons(wa, [(await wa.stat("/s.bin")).ident], []);
+    check((await said()) === "" && !mark.tooLarge.size, `${t}: no longer said: ` + J([await said(), mark.tooLarge.size]));
+  } finally {
+    await ctl("set", { set: { serverNotices: false } });
+    W.PINS.capBytes = cap;
+    Object.assign(W.CLIENT, keep);
+    await stop(a);
+    await stop(b);
+  }
+}
+/** The waits a device's failed requests left, gone: they are tried at once. */
+const rawDelRetries = async (w, ns) => {
+  const ks = (await keys(w.ws, "meta")).filter((k) => typeof k === "string" && k.startsWith(`sync:${ns}:retry:`));
+  await rawTx(w.ws, ["meta"], (tx) => { for (const k of ks) tx.objectStore("meta").delete(k); });
+};
+
+async function sealedNothingAfterRefused() {
+  // (a refused change is never followed by one sealed after it: neither one made while its answer is on its way, nor one
+  // sealed with it that waited for a file's bytes; a new device reads the whole log)
+  const id = await account(), f = await sealedFixture(id), wa = await fresh(), wr = await fresh(), pr = await f.device(), t = "sealed, after a refused change";
+  await f.provider.chain(true);
+  const read = async (tag) => {
+    const w = await fresh(), c = viewClient(w, sealedWith(f, await f.device()));
+    await f.provider.chain(true); // (the head this moved read before anything is sealed again)
+    const ok = await until(() => settled(w, c), 15_000);
+    check(ok && c.debug().halted === undefined, `${tag}: a new device reads the whole log: ` + J([ok, c.debug().halted, c.stats.sealedHalt, c.status]));
+    const names = (await w.list("/")).map((e) => e.path);
+    await stop(c);
+    return names;
+  };
+  let late = 0;
+  class Late extends WebSocket {
+    set onmessage(g) {
+      super.onmessage = (e) => {
+        const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+        if (m.t === "ack" && m.ops?.some((o) => "code" in o)) { late++; setTimeout(() => g(e), 1500); } else g(e);
+      };
+    }
+  }
+  const dseqs = async () => sealedSends(await ctl("log")).map((m) => itemsOf([m]).map((o) => o.dseq));
+  let a = viewClient(wa, sealedWith(f));
+  try {
+    check(await until(() => settled(wa, a)), `${t}: synced`);
+    const ns = nsOf(a), next = () => metaGet(wa.ws, `sync:${ns}:dseq`);
+    await stop(a);
+    // (its answer on its way)
+    const n1 = await next();
+    for (const p of ["/r1", "/r2"]) await wa.mkdir(p);
+    await ctl("log", { reset: true });
+    await ctl("refuseSealed", { dseq: n1 + 1, code: "missing" });
+    a = viewClient(wa, { ...sealedWith(f), WebSocket: Late });
+    check(await until(async () => (await dseqs()).length >= 1, 10_000), `${t}, its answer late: (sent)`);
+    await sleep(200);
+    await wa.mkdir("/r3");
+    await sleep(700);
+    check(J(await dseqs()) === J([[n1, n1 + 1]]) && late === 1, `${t}, its answer late: nothing else sent before it: ` + J([await dseqs(), late]));
+    check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 20_000) && !a.debug().halted, `${t}, its answer late: sync goes on: ` + J([a.status, a.debug().halted]));
+    const names = await read(`${t}, its answer late`);
+    check(["/r1", "/r3"].every((p) => names.includes(p)), `${t}, its answer late: …with what was made after it: ` + J(names));
+    // (one sealed with it, waiting for its file's bytes)
+    const r = viewClient(wr, sealedWith(f, pr));
+    check(await until(() => settled(wr, r)), `${t}: (another device)`);
+    for (const kind of ["a folder", "a release", "a key declaration"]) {
+      const tag = `${t}, ${kind}, one waiting for its bytes`, k = kind.at(-1) + kind.length;
+      const adds = kind === "a release" ? await threeAdds(id, wa, a, "/v.txt") : [];
+      check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 15_000), `${tag}: (all sent)`);
+      await stop(a);
+      const n = await next(), ob = new W.Outbox(wa, await W.switchTo(wa, ns));
+      if (kind === "a folder") await wa.mkdir(`/refused-${k}`);
+      // (another device's came first: refused by the server itself, and explained by its log)
+      if (kind === "a release") {
+        check((await ob.addReleases(adds.slice(0, 1), { person: true })) === n, `${tag}: (its record)`);
+        await r.testRelease(adds.slice(0, 1));
+        check(await until(async () => (await refRows(id)).some(([, add, rel]) => add === adds[0].add && rel !== null), 15_000), `${tag}: (released by the other)`);
+      } else await ctl("refuseSealed", { dseq: n, code: "missing" });
+      if (kind === "a key declaration") check((await ob.addDocKey((dseq) => ({ dseq, t: Date.now(), by: "person", op: "doc-key", path: "/", kind: "folder", document: crypto.randomUUID(), cekId: "0".repeat(32), keyEpoch: 1, wrappedCek: "A".repeat(80) }))) === n, `${tag}: (its record)`);
+      const body = bytes(3000, 60 + kind.length);
+      await wa.create(`/w-${k}.bin`, { content: body });
+      await wa.mkdir(`/z-${k}`);
+      await ctl("log", { reset: true });
+      await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 503, body: { error: "unavailable" }, times: 1 }] } });
+      a = viewClient(wa, sealedWith(f));
+      check(await until(async () => (await dseqs()).length >= 1, 10_000) && J((await dseqs())[0]) === J([n]), `${tag}: only it is sent at first: ` + J(await dseqs()));
+      check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 25_000) && !a.debug().halted, `${tag}: refused, sync goes on: ` + J([a.status, a.debug().halted, a.stats.sealedHalt, await dseqs()]));
+      const there = await read(tag);
+      check(there.includes(`/w-${k}.bin`) && there.includes(`/z-${k}`), `${tag}: …with what came after it: ` + J(there));
+    }
+    await stop(r);
+  } finally {
+    await ctl("set", { set: { fakeHttp: [] } });
+    await stop(a);
+  }
+}
+
+async function sealedHaltedGoOn() {
+  // (stopped at a change that doesn't verify: the panel says so and what to do, Delete my synced data is there and works,
+  // and sync turned on again after it goes on in this browser and in another, every file still here; a log that only answers
+  // with less than was read says something else, and to reload)
+  const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), t = "sealed halt, going on";
+  let a = viewClient(wa, sealedWith(f)), b = viewClient(wb, sealedWith(f, pb));
+  await f.provider.chain(true);
+  const owner = W.SyncOwner.of(wa), view = owner.view, el = document.body.appendChild(document.createElement("div"));
+  owner.view = () => ({ from: "own", s: a.status });
+  let s = null;
+  // (the server's own answers; its status with the plan's storage, as the account's server gives it)
+  const asked = async (url, init) => {
+    const r = await fetch(url, init);
+    return r.ok && /\/api\/sync\/v1\/status$/.test(String(url)) ? Response.json({ limit_bytes: 2 ** 30, used_bytes: 0, ...(await r.json()) }) : r;
+  };
+  const panel = async (want) => {
+    s?.dispose();
+    el.textContent = "";
+    s = W.syncSection(wa, el, hostOf(wa), { fetch: asked });
+    await until(() => want.test(text(el)) && /Delete my synced data…/.test(buttons(el).join()), 8000);
+    return text(el);
+  };
+  await ctl("set", { set: { serverNotices: true } });
+  try {
+    check(await until(async () => (await settled(wa, a)) && (await settled(wb, b))), `${t}: both synced`);
+    await wa.create("/keep.txt", { content: "kept" });
+    await wb.create("/bad.txt", { content: "from B" });
+    check(await until(async () => (await contentOf(wb, "/keep.txt")) === "kept" && (await contentOf(wa, "/bad.txt")) === "from B" && (await settled(wa, a)) && (await settled(wb, b)), 15_000), `${t}: (a file of each, on both)`);
+    const ns = nsOf(a);
+    await stop(b);
+    // (a shorter answer first: nothing to delete for)
+    await until(async () => (await outbox(wa)) === 0 && (await settled(wa, a)));
+    const n = (await metaGet(wa.ws, `sync:${ns}:sealedPull`)).seq;
+    await stop(a);
+    class Short extends WebSocket {
+      set onmessage(g) { super.onmessage = (e) => { const m = typeof e.data === "string" ? JSON.parse(e.data) : {}; g(m.t === "index" ? { data: JSON.stringify({ ...m, ops: m.ops.filter((o) => o.seq < n) }) } : e); }; }
+    }
+    await obligeRebuild(wa, ns);
+    a = viewClient(wa, { ...sealedWith(f), WebSocket: Short });
+    check(await until(() => a.debug().halted === "sealed-halt", 15_000), `${t}: (the log answered short): ` + J(a.status));
+    const less = await panel(/Paused/);
+    check(/less of this account's change log than it had before\. Your files here are safe\. Reload the page to try again/.test(less) && !/choose Delete my synced data/.test(less), `${t}: a shorter log: said so, and to reload: ` + J(less.slice(0, 400)));
+    await stop(a);
+    await ctl("set", { set: { tamperIndexField: { field: "sig", value: "A".repeat(86), sticky: true }, tamperFor: wa.device } });
+    a = viewClient(wa, sealedWith(f));
+    check(await until(() => a.debug().halted === "sealed-halt", 15_000), `${t}: stopped at a change that doesn't verify: ` + J(a.status));
+    const said = await panel(/doesn't verify/);
+    check(/this account's change log doesn't verify\. Your files here are safe\. To go on, choose Delete my synced data on one device, then turn sync on again/.test(said), `${t}: the panel says what to do: ` + J(said.slice(0, 400)));
+    const del = [...el.querySelectorAll("button")].find((x) => /^Delete my synced data…$/.test(x.textContent));
+    check(!!del && !del.disabled, `${t}: with its button there: ` + J(buttons(el)));
+    del.click();
+    check(await until(async () => (await metaGet(wa.ws, "sync:current"))?.off === true, 10_000), `${t}: deleted, sync off here: ` + J(text(el).slice(0, 300)));
+    await stop(a);
+    await ctl("set", { set: { tamperIndexField: null, tamperFor: null } });
+    owner.view = () => ({ from: "own", s: { state: "off" } });
+    check(await until(async () => { if (/\bTurn on sync…/.test(buttons(el).join()) && !/\[x\] Turn on/.test(buttons(el).join())) return true; s.refresh(); await sleep(300); return false; }, 15_000), `${t}: it can be turned on again: ` + J(buttons(el)));
+    [...el.querySelectorAll("button")].find((x) => /^Turn on sync…$/.test(x.textContent)).click();
+    check(await until(async () => { const l = await metaGet(wa.ws, "sync:current"); return !!l && !l.off && l.ns !== ns; }, 10_000), `${t}: turned on, in a new generation: ` + J([await metaGet(wa.ws, "sync:current"), text(el).slice(0, 300)]));
+    a = viewClient(wa, sealedWith(f));
+    b = viewClient(wb, sealedWith(f, pb));
+    check(await until(async () => (await settled(wa, a)) && nsOf(a) !== ns && (await settled(wb, b)), 25_000) && !a.debug().halted && !b.debug().halted, `${t}: it syncs again in both browsers: ` + J([a.status, b.status]));
+    await wa.create("/after.txt", { content: "after" });
+    check(await until(async () => (await contentOf(wb, "/after.txt")) === "after" && (await contentOf(wb, "/keep.txt")) === "kept" && (await contentOf(wa, "/keep.txt")) === "kept" && (await contentOf(wa, "/bad.txt")) === "from B", 20_000), `${t}: every file on both: ` + J([(await wa.list("/")).map((e) => e.path), (await wb.list("/")).map((e) => e.path)]));
+  } finally {
+    await ctl("set", { set: { serverNotices: false, tamperIndexField: null, tamperFor: null } });
+    s?.dispose();
+    el.remove();
+    owner.view = view;
+    await stop(a);
+    await stop(b);
+  }
 }
 
 /** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
@@ -9887,6 +10339,14 @@ const CASES = {
   sealedRebuildPlainBefore,
   sealedTooLarge,
   sealedBytesGone,
+  sealedNothingAfterRefused,
+  sealedRebuildLess,
+  sealedHaltedGoOn,
+  sealedRebuildReleased,
+  sealedMoveUnread,
+  sealedRefusedMoved,
+  sealedOldAddresses,
+  sealedLargeSaved,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
