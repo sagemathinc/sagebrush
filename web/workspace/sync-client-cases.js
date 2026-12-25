@@ -8632,9 +8632,11 @@ async function rebuildOldDriver() {
     const acked = await W.rebuiltAcked(b, ns, 7, 0);
     check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
     await put({ phase: "log" });
-    const old = { ns, logMode: 7 };
-    await c.logPage(old, [], false);
-    check((await metaGet(b.ws, passAt)).phase === "log" && !old.logMode, `${tag}: pass 7's last page of the log doesn't end pass 8's: ` + J([await metaGet(b.ws, passAt), old]));
+    // (as the connection of now, its driver said to be running, so that none starts)
+    const old = { ns, logMode: 7, rebuildRunning: true }, was = c.conn;
+    c.conn = old;
+    try { await c.logPage(old, [], false); } finally { c.conn = was; }
+    check((await metaGet(b.ws, passAt)).phase === "log" && !old.logMode, `${tag}: pass 7's last page of the log doesn't end pass 8's: ` + J([await metaGet(b.ws, passAt), old.logMode]));
     await put({ phase: "capture", at: { key: "0" } });
     let steps = 0;
     while (steps < 20 && !(await W.captureStep(b, ns, 8))) steps++;
