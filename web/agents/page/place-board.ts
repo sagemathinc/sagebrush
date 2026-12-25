@@ -197,15 +197,27 @@ export interface BoardFrame {
   dispose(): void;
 }
 
+const ENGINE_AT_ONCE = 16, ENGINE_WAITING = 400;
 /** A part of Sagebrush's engine for a whiteboard's code, from this site's public files and through this page's cache: the
  *  frame's own origin has none, and would download 12 MB and more at each opening. The library's parts are the notebook's
- *  own files (named by their hash). Null: it isn't there, and the frame asks the site itself. */
-async function enginePart(engine: unknown, name: unknown): Promise<ArrayBuffer | null> {
-  if (typeof engine !== "string" || !/^[0-9a-f]{20}$/.test(engine) || typeof name !== "string" || !/^(sagebrush-[a-z0-9-]+\.(js|wasm)|lib\/[\w.-]{1,120}\.[0-9a-f]{16}\.json)$/.test(name)) return null;
-  for (const at of [...(name.startsWith("lib/") ? [`/${name}`] : []), `/engine/${engine}/${name}`]) {
-    try { const r = await fetch(at, { credentials: "omit" }); if (r.ok && !/^text\/html/.test(r.headers.get("content-type") ?? "")) return await r.arrayBuffer(); } catch { /* (the next, or the frame's own way) */ }
-  }
-  return null;
+ *  own files (named by their hash). Null: it isn't there, and the frame asks the site itself. A few are had at once, the
+ *  others wait their turn, more than an engine has are given none; and none once it isn't `wanted` (the frame is gone). */
+export function engineParts(): (engine: unknown, name: unknown, wanted: () => boolean) => Promise<ArrayBuffer | null> {
+  let going = 0;
+  const waiting: (() => void)[] = [];
+  return async (engine, name, wanted) => {
+    if (typeof engine !== "string" || !/^[0-9a-f]{20}$/.test(engine) || typeof name !== "string" || !/^(sagebrush-[a-z0-9-]+\.(js|wasm)|lib\/[\w.-]{1,120}\.[0-9a-f]{16}\.json)$/.test(name)) return null;
+    if (going < ENGINE_AT_ONCE) going++;
+    else if (waiting.length >= ENGINE_WAITING) return null;
+    else await new Promise<void>((r) => waiting.push(r));
+    try {
+      for (const at of [...(name.startsWith("lib/") ? [`/${name}`] : []), `/engine/${engine}/${name}`]) {
+        if (!wanted()) return null;
+        try { const r = await fetch(at, { credentials: "omit", signal: AbortSignal.timeout(60_000) }); if (r.ok && !/^text\/html/.test(r.headers.get("content-type") ?? "")) return await r.arrayBuffer(); } catch { /* (the next, or the frame's own way) */ }
+      }
+      return null;
+    } finally { const next = waiting.shift(); if (next) next(); else going--; }
+  };
 }
 
 /** "Opening…" over a whiteboard's frame until its page says the board is drawn; seen only when that takes a moment. Drawn by
@@ -229,7 +241,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
   let text: string | null = null, can = false, why = "", alive = true, writing = false, shownOnly = "";
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
-  const settling = new Map<string, (ok: boolean) => void>();
+  const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
   const drop = () => {
     clearTimeout(timer); timer = 0;
@@ -295,8 +307,8 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     const id = typeof m.id === "string" ? m.id.slice(0, 100) : "";
     // (also for a board that can't be edited now: its code still runs)
     if (m.sagebrush === "engineGet") {
-      const bytes = await enginePart(m.engine, m.name);
-      return post({ sagebrush: "enginePart", id, ...(bytes ? { bytes } : {}) }, bytes ? [bytes] : []);
+      const to = port, bytes = await enginePart(m.engine, m.name, () => port === to);
+      return void (port === to && post({ sagebrush: "enginePart", id, ...(bytes ? { bytes } : {}) }, bytes ? [bytes] : []));
     }
     if (!board) return;
     switch (m.sagebrush) {

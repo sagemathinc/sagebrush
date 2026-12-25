@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { BoardFile, mergeBoards, PICTURE_MAX, PICTURES_MAX, readBoard } from "./page/place-board.ts";
+import { BoardFile, engineParts, mergeBoards, PICTURE_MAX, PICTURES_MAX, readBoard } from "./page/place-board.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -76,6 +76,22 @@ const PIC = "i" + createHash("sha256").update(Buffer.from(PNG, "base64")).digest
   r = m(at((x) => { x.images = { [PIC]: { w: 8, h: 6, src: SRC } }; }), at((x) => { x.images = { other: { w: 1, h: 1, src: SRC } }; }));
   ok("PB-merge-pictures", r && Object.keys(r.images).length === 2, "a picture put in by each: both are in it", r?.images && Object.keys(r.images));
   ok("PB-merge-not", mergeBoards(B, B, "{") === null, "what isn't a board: never joined with one");
+  // (the engine's parts, had for the frame's code: what it asks for all at once is had a few at a time, and only this site's own)
+  const f0 = globalThis.fetch, id = "ab".repeat(10), all = 1000, went = [];
+  let now = 0, most = 0, wanted = true;
+  globalThis.fetch = async (at) => { went.push(at); most = Math.max(most, ++now); await sleep(2); now--; return new Response(new Uint8Array(10), { headers: { "Content-Type": "application/wasm" } }); };
+  const part = engineParts(), ask = (name, engine = id) => part(engine, name, () => wanted);
+  const got = (await Promise.all(Array.from({ length: all }, () => ask("sagebrush-engine.wasm")))).filter(Boolean).length;
+  ok("PB-parts-bound", most <= 16 && got >= 300 && got < all, "a thousand parts asked for at once: a few had at a time, those past an engine's own given none", { most, got });
+  ok("PB-parts-after", (await ask("sagebrush-engine.wasm"))?.byteLength === 10 && now === 0, "…and one asked for after them is given");
+  went.length = 0;
+  const none = await Promise.all([ask("../api/me"), ask("lib/../../x.0123456789abcdef.json"), ask("lib/a/b.0123456789abcdef.json"), ask("sagebrush-engine.wasm?x"), ask("sagebrush-engine.wasm", "../../../../../x/yy"), ask("sagebrush-engine.wasm", null), ask(["sagebrush-engine.wasm"])]);
+  ok("PB-parts-names", none.every((x) => x === null) && !went.length, "no other address is asked", went);
+  const late = Array.from({ length: 100 }, () => ask("sagebrush-engine.wasm"));
+  wanted = false;
+  await Promise.all(late);
+  ok("PB-parts-gone", went.length <= 16, "the frame gone: what it still waited for isn't asked", went.length);
+  globalThis.fetch = f0;
 }
 
 // ---- in the page
