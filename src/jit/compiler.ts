@@ -174,7 +174,7 @@ function quickKey(args: any[]): number {
     const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
       x === null ? 4 : x instanceof Obj.FloatBox ? 2 :
       x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && !warnsOnWrite(x) && (x.ndim === 1 || x.ndim === 2) ?
-        (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : -x.ndim) + x.ndim : 0;
+        (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : x.dt === D.float32 ? 10 : x.dt === D.int32 ? 12 : -x.ndim) + x.ndim : 0;
     if (!k) return 0;
     key = key * 16 + k;
   }
@@ -225,7 +225,7 @@ function describe(t: Ty): string {
   if (t.k === "arr") return `array(${describe(t.el).slice(3)}, ${t.rank}d)`;
   if (t.k === "tuple") return "tuple(" + t.els.map(describe).join(", ") + ")";
   if (t.k === "union") return t.members.map(describe).join(" | ");
-  return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64",
+  return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64", "f32:np": "np.float32", "i32:np": "np.int32",
     "int:qq": "Rational", "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
 const WIDE = "Most of its integers are past 2**53, where compiled code is not faster";

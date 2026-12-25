@@ -56,8 +56,8 @@ export const withNatbib = async (r, load, again) => (r.needNatbib ? withChunk(r,
 //  one; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
 const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
 export const declaresGeometry = (text) => declaresPkg(text, "geometry");
-// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle)
-export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle)\s*\}/);
+// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle, REVTeX, acmart)
+export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle|revtex4(?:-[12])?|acmart)\s*\}/);
 function declaresPkg(text, name, cls) {
   const head = text.slice(0, 4096).replace(/\\verb(?![a-zA-Z])\*?[ \t]*(\S)[^\n]*?\1|(\\[^])|%[^\n]*(?:\n[ \t]*)?/g, "$2");
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
@@ -110,10 +110,11 @@ function has(text, begin) {
 }
 /** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every chunk that can make a formula. */
 export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
-// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+// (a document whose text uses a command or column specification the fix-ups are for, or has a tabular (it may be in a
+//  formula; the chunk is small): their chunk fetched before its
 //  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
 //  one render. A cheap look, not a parse: a match in a comment only fetches it early)
-const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]|\\begin\s*\{tabular/;
 export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
 export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);

@@ -1,4 +1,4 @@
-// ci: web-artifacts.2 order=31 runner=bun chrome
+// ci: web-hosts.1 order=59 runner=bun chrome
 // Cloning an agent on a host, the page's side (page/host-clone.ts), in headless Chromium against the assembled host: an
 // agent's request as a card over its chat's message box (what's ticked and what isn't, what the approval names, a press
 // that isn't the person's), what's said when the host refuses, the person's own Clone…; a host with cloning off, and one

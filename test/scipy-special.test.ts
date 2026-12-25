@@ -14,7 +14,7 @@ test("scipy.special: what Sagebrush doesn't compute raises NotImplementedError",
 import numpy as np
 import scipy.special as sc
 cases = [
-    lambda: sc.jv(0, 1 + 1j),
+    lambda: sc.jv(1, 1 + 1j),
     lambda: sc.yv(1, np.array([1j])),
     lambda: sc.eval_legendre(2.5, 0.3),
     lambda: sc.lpmv(1, 2.5, 0.3),
