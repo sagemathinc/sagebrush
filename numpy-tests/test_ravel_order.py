@@ -58,3 +58,124 @@ for t in range(600):
     sl = tuple(slice(None, None, -1) if rng.random() < 0.25 else slice(None, None, 2) if rng.random() < 0.2 else slice(None) for _ in range(nd))
     y = y[sl]
     print(t, np.ravel(y, "K").tolist(), y.flatten("K").tolist() == y.ravel("K").tolist())
+
+# Copies have their own K order. Check the actual storage and the values
+# read in both logical and memory order, including tied broadcast strides.
+def layout(x):
+    return x.strides, x.ravel().tolist(), x.ravel(order="K").tolist()
+
+
+for dt in (np.float32, float, np.complex64, complex):
+    a = np.arange(12.).astype(dt).reshape(3, 4)
+    if np.iscomplexobj(a):
+        a.imag[:] = a.real + 1
+    for x in (a.T, a.T[::-1], a[::-1, ::-2], a[0, ::-1], a[:1].T,
+              np.broadcast_to(a[0], (3, 4)), np.broadcast_to(a[0], (2, 3, 4))):
+        print("default", x.dtype, x.shape, layout(x.astype(dt)), layout(np.copy(x)))
+        for order in ("C", "F", "A", "K"):
+            print(order, layout(x.astype(dt, order=order)), layout(np.copy(x, order=order)),
+                  layout(x.copy(order=order)))
+
+# A method copy defaults to C (also for None), the other three to K.
+a = np.arange(6).reshape(2, 3)
+b = a.copy(order="F")
+print(b.flags.f_contiguous, b.strides, b.ravel(order="K").tolist())
+print(np.arange(6.).reshape(2, 3).T.copy(order=None).strides)
+
+
+def copies(x, order):
+    return (x.copy(order=order), x.astype(x.dtype, order=order),
+            np.copy(x, order=order), np.array(x, copy=True, order=order))
+
+
+def storage(x):
+    f = x.flags
+    return (x.dtype.str, f.c_contiguous, f.f_contiguous, f.owndata, f.writeable, layout(x))
+
+
+def views(a):
+    x = a.reshape(3, 4)
+    return (x, np.asfortranarray(x), x.T, np.broadcast_to(x[0], (3, 4)),
+            x.T[::-1], a.reshape(2, 2, 3).transpose(2, 0, 1), x[:1].T, x[:0])
+
+
+orders = ("C", "F", "A", "K", None)
+for dt in ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64",
+           "bool", "<U3", "object", "float32", "float64", "complex64", "complex128"):
+    a = np.arange(12)
+    if dt == "bool":
+        a = a % 3 == 1
+    for x in views(a.astype(dt)):
+        print(dt, x.shape, x.strides, [layout(y) for y in (x.copy(), x.astype(dt), np.copy(x), np.array(x))])
+        for order in orders:
+            print(dt, order, [storage(y) for y in copies(x, order)])
+            z = x.astype(dt, order=order, copy=False)
+            print(z is x, z.strides)
+
+# Changing representation must keep the source axis ordering and use the
+# destination item size, including casts between the different array types.
+for src, dst in (("int16", "uint32"), ("int8", "<U2"), ("<U2", "int32"),
+                 ("<U2", object), (object, "float32"), (object, "<U1"), ("int64", object)):
+    for x in views(np.arange(12).astype(src)):
+        for order in orders:
+            print(storage(x.astype(dst, order=order)), storage(np.array(x, dtype=dst, copy=True, order=order)))
+
+a = np.arange(6).reshape(2, 3)
+for o in ("Q", "cf", 1, b"f", "k"):
+    for call in (lambda: a.copy(order=o), lambda: a.astype(float, order=o),
+                 lambda: np.copy(a, order=o), lambda: np.array(a, order=o)):
+        try:
+            print(layout(call()))
+        except Exception as e:
+            print(type(e).__name__, e)
+
+# ndmin prepends axes without losing a non-C layout. A list can also
+# request F order on creation, before there are any source strides.
+for order in orders:
+    for x in (a.T, a[:0], np.arange(12).reshape(2, 2, 3).transpose(2, 0, 1), a.tolist()):
+        print(order, storage(np.array(x, copy=True, order=order, ndmin=4)), storage(np.copy(x, order=order)))
+
+# A copy owns its slots but keeps the same Python objects.
+a = np.empty((2, 3), dtype=object)
+item = []
+a[0, 0] = item
+for b in copies(a, "F"):
+    print(b[0, 0] is item)
+    b[0, 0] = None
+    print(a[0, 0] is item)
+
+# These storage types are refused by the runtime at construction. Where
+# available, check the same layouts in element units and the actual values.
+for dt in ("|S3", "datetime64[D]", "timedelta64[h]", "float16"):
+    try:
+        a = np.arange(12).astype(dt)
+    except NotImplementedError as e:
+        assert dt in str(e)
+        continue
+    for x, ints in zip(views(a), views(np.arange(12))):
+        for order in orders:
+            for y, ref in zip(copies(x, order), copies(ints, order)):
+                assert y.dtype == np.dtype(dt)
+                assert tuple(s // y.itemsize for s in y.strides) == tuple(s // ref.itemsize for s in ref.strides)
+                assert y.ravel("K").astype("int64").tolist() == ref.ravel("K").tolist()
+
+# Copies with Fortran strides still support independent logical flat writes.
+for dt in ("int16", "complex64", "<U2", object):
+    a = np.arange(6).astype(dt).reshape(2, 3)
+    for b in copies(a, "F"):
+        f = b.flat
+        f[1], f[-1] = 9, 8
+        print(f[1], f[::2].tolist(), b.tolist(), a.tolist(), np.array(f).tolist())
+
+# Resolve an unsized Unicode dtype before deciding if this is a conversion.
+x = np.arange(12).astype("<U2").reshape(3, 4).T[::-1]
+for dt in (str, "<U", "<U0", "<U1", "<U2", "<U3"):
+    print(storage(np.array(x, dtype=dt, copy=True, order="A")), x.astype(dt, copy=False) is x)
+
+# A cast via array/asarray keeps the stride permutation under A, while
+# astype chooses a contiguous layout. Parse bytes before choosing either.
+x = np.arange(12).reshape(2, 2, 3).transpose(2, 0, 1)[::-1]
+for order in (b"a", b"c", b"f", None):
+    print("cast order", order, np.array(x, float, order=order).strides,
+          np.asarray(x, float, order=order).strides, np.asarray(x, float, order=order, copy=True).strides,
+          x.astype(float, order=order).strides)

@@ -1,0 +1,820 @@
+C5 vQQ/g | (-zeta5^3 - zeta5^2 - zeta5 - 1, -2*zeta5^3 - 2*zeta5^2 - 2*zeta5 - 2) | Cyclotomic Field of order 5 and degree 4
+C5 vQQ*g | (zeta5, 2*zeta5) | Cyclotomic Field of order 5 and degree 4
+C5 g*vQQ | (zeta5, 2*zeta5) | Cyclotomic Field of order 5 and degree 4
+C5 vZZ/g | (-zeta5^3 - zeta5^2 - zeta5 - 1, -2*zeta5^3 - 2*zeta5^2 - 2*zeta5 - 2) | Cyclotomic Field of order 5 and degree 4
+C5 vQQ/K(2) | (1/2, 1) | Cyclotomic Field of order 5 and degree 4
+C5 vQQ/0 | ERR ZeroDivisionError
+C5 vQQ*0 | (0, 0) | Cyclotomic Field of order 5 and degree 4
+C5 empty*g | () | Cyclotomic Field of order 5 and degree 4
+C5 M*w | (2*zeta5, 11*zeta5) | Cyclotomic Field of order 5 and degree 4
+C5 w*M | (9*zeta5, 1/2*zeta5, 5*zeta5) | Cyclotomic Field of order 5 and degree 4
+C5 w+vQQ | (zeta5 + 1, 2*zeta5 + 2) | Cyclotomic Field of order 5 and degree 4
+C5 {0: zeta5, 1: 2*zeta5} \left(\zeta_{5},\,2 \zeta_{5}\right) True True
+C3 vQQ/g | (-zeta3 - 1, -2*zeta3 - 2) | Cyclotomic Field of order 3 and degree 2
+C3 vQQ*g | (zeta3, 2*zeta3) | Cyclotomic Field of order 3 and degree 2
+C3 g*vQQ | (zeta3, 2*zeta3) | Cyclotomic Field of order 3 and degree 2
+C3 vZZ/g | (-zeta3 - 1, -2*zeta3 - 2) | Cyclotomic Field of order 3 and degree 2
+C3 vQQ/K(2) | (1/2, 1) | Cyclotomic Field of order 3 and degree 2
+C3 vQQ/0 | ERR ZeroDivisionError
+C3 vQQ*0 | (0, 0) | Cyclotomic Field of order 3 and degree 2
+C3 empty*g | () | Cyclotomic Field of order 3 and degree 2
+C3 M*w | (2*zeta3, 11*zeta3) | Cyclotomic Field of order 3 and degree 2
+C3 w*M | (9*zeta3, 1/2*zeta3, 5*zeta3) | Cyclotomic Field of order 3 and degree 2
+C3 w+vQQ | (zeta3 + 1, 2*zeta3 + 2) | Cyclotomic Field of order 3 and degree 2
+C3 {0: zeta3, 1: 2*zeta3} \left(\zeta_{3},\,2 \zeta_{3}\right) True True
+C4 vQQ/g | (-zeta4, -2*zeta4) | Cyclotomic Field of order 4 and degree 2
+C4 vQQ*g | (zeta4, 2*zeta4) | Cyclotomic Field of order 4 and degree 2
+C4 g*vQQ | (zeta4, 2*zeta4) | Cyclotomic Field of order 4 and degree 2
+C4 vZZ/g | (-zeta4, -2*zeta4) | Cyclotomic Field of order 4 and degree 2
+C4 vQQ/K(2) | (1/2, 1) | Cyclotomic Field of order 4 and degree 2
+C4 vQQ/0 | ERR ZeroDivisionError
+C4 vQQ*0 | (0, 0) | Cyclotomic Field of order 4 and degree 2
+C4 empty*g | () | Cyclotomic Field of order 4 and degree 2
+C4 M*w | (2*zeta4, 11*zeta4) | Cyclotomic Field of order 4 and degree 2
+C4 w*M | (9*zeta4, 1/2*zeta4, 5*zeta4) | Cyclotomic Field of order 4 and degree 2
+C4 w+vQQ | (zeta4 + 1, 2*zeta4 + 2) | Cyclotomic Field of order 4 and degree 2
+C4 {0: zeta4, 1: 2*zeta4} \left(\zeta_{4},\,2 \zeta_{4}\right) True True
+C2 vQQ/g | (-1, -2) | Cyclotomic Field of order 2 and degree 1
+C2 vQQ*g | (-1, -2) | Cyclotomic Field of order 2 and degree 1
+C2 g*vQQ | (-1, -2) | Cyclotomic Field of order 2 and degree 1
+C2 vZZ/g | (-1, -2) | Cyclotomic Field of order 2 and degree 1
+C2 vQQ/K(2) | (1/2, 1) | Cyclotomic Field of order 2 and degree 1
+C2 vQQ/0 | ERR ZeroDivisionError
+C2 vQQ*0 | (0, 0) | Cyclotomic Field of order 2 and degree 1
+C2 empty*g | () | Cyclotomic Field of order 2 and degree 1
+C2 M*w | (-2, -11) | Cyclotomic Field of order 2 and degree 1
+C2 w*M | (-9, -1/2, -5) | Cyclotomic Field of order 2 and degree 1
+C2 w+vQQ | (0, 0) | Cyclotomic Field of order 2 and degree 1
+C2 {0: -1, 1: -2} \left(-1,\,-2\right) True True
+Q-1 vQQ/g | (-i, -2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vQQ*g | (i, 2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 g*vQQ | (i, 2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vZZ/g | (-i, -2*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vQQ/K(2) | (1/2, 1) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 vQQ/0 | ERR ZeroDivisionError
+Q-1 vQQ*0 | (0, 0) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 empty*g | () | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 M*w | (2*i, 11*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 w*M | (9*i, 1/2*i, 5*i) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 w+vQQ | (i + 1, 2*i + 2) | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q-1 {0: i, 1: 2*i} \left(\sqrt{-1},\,2 \sqrt{-1}\right) True True
+Q2 vQQ/g | (1/2*a, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vQQ*g | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 g*vQQ | (a, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vZZ/g | (1/2*a, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vQQ/K(2) | (1/2, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 vQQ/0 | ERR ZeroDivisionError
+Q2 vQQ*0 | (0, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 empty*g | () | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 M*w | (2*a, 11*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 w*M | (9*a, 1/2*a, 5*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 w+vQQ | (a + 1, 2*a + 2) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Q2 {0: a, 1: 2*a} \left(\sqrt{2},\,2 \sqrt{2}\right) True True
+NF2 noemb vQQ/g | (1/2*b, b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vQQ*g | (b, 2*b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb g*vQQ | (b, 2*b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vZZ/g | (1/2*b, b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vQQ/K(2) | (1/2, 1) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb vQQ/0 | ERR ZeroDivisionError
+NF2 noemb vQQ*0 | (0, 0) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb empty*g | () | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb M*w | (2*b, 11*b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb w*M | (9*b, 1/2*b, 5*b) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb w+vQQ | (b + 1, 2*b + 2) | Number Field in b with defining polynomial x^2 - 2
+NF2 noemb {0: b, 1: 2*b} \left(b,\,2 b\right) True True
+NF3 vQQ/g | (1/3*c^2, 2/3*c^2) | Number Field in c with defining polynomial x^3 - 3
+NF3 vQQ*g | (c, 2*c) | Number Field in c with defining polynomial x^3 - 3
+NF3 g*vQQ | (c, 2*c) | Number Field in c with defining polynomial x^3 - 3
+NF3 vZZ/g | (1/3*c^2, 2/3*c^2) | Number Field in c with defining polynomial x^3 - 3
+NF3 vQQ/K(2) | (1/2, 1) | Number Field in c with defining polynomial x^3 - 3
+NF3 vQQ/0 | ERR ZeroDivisionError
+NF3 vQQ*0 | (0, 0) | Number Field in c with defining polynomial x^3 - 3
+NF3 empty*g | () | Number Field in c with defining polynomial x^3 - 3
+NF3 M*w | (2*c, 11*c) | Number Field in c with defining polynomial x^3 - 3
+NF3 w*M | (9*c, 1/2*c, 5*c) | Number Field in c with defining polynomial x^3 - 3
+NF3 w+vQQ | (c + 1, 2*c + 2) | Number Field in c with defining polynomial x^3 - 3
+NF3 {0: c, 1: 2*c} \left(c,\,2 c\right) True True
+list + | ERR TypeError
+list - | ERR TypeError
+list / | ERR TypeError
+list == | (False, False)
+list * | ERR TypeError
+list r* | ERR TypeError
+tuple + | ERR TypeError
+tuple - | ERR TypeError
+tuple / | ERR TypeError
+tuple == | (False, False)
+tuple * | ERR TypeError
+tuple r* | ERR TypeError
+string + | ERR TypeError
+string - | ERR TypeError
+string / | ERR TypeError
+string == | (False, False)
+string * | ERR TypeError
+string r* | ERR TypeError
+vector + | ERR TypeError
+vector - | ERR TypeError
+vector / | ERR TypeError
+vector == | (False, False)
+K(list) | (2*a + 1, 2)
+relative v*r | (r, 2*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+relative r*v | (r, 2*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+relative v/r | (1/3*r, 2/3*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+Real Double Field M*v | (2.0, 11.0) | Real Double Field
+Real Double Field v*M | (7.0, 8.5) | Real Double Field
+Real Field with 53 bits of precision M*v | (2.00000000000000, 11.0000000000000) | Real Field with 53 bits of precision
+Real Field with 53 bits of precision v*M | (7.00000000000000, 8.50000000000000) | Real Field with 53 bits of precision
+Algebraic Real Field M*v | (2, 11) | Algebraic Real Field
+Algebraic Real Field v*M | (7, 17/2) | Algebraic Real Field
+Complex Double Field M*v | (2.0, 11.0) | Complex Double Field
+Complex Double Field v*M | (7.0, 8.5) | Complex Double Field
+Finite Field of size 5 M*v | ERR TypeError
+Finite Field of size 5 v*M | ERR TypeError
+inferred a | (a, 1) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+inferred a, 1/2 | (1/2, a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+inferred b | (b, b^2) | Number Field in b with defining polynomial x^3 - 2
+inferred cyclotomic | (z^2 - 1, z) | Cyclotomic Field of order 12 and degree 4
+vQQ*a + [a, a] | (2*a, 3*a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+[a, a] - vZZ*a | (0, -a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+[a, 1]*[1, a] | 2*a
+M*[a, 1] | (a + 2, 4*a) | Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+hash K | ERR TypeError
+dict K | ERR TypeError
+K 1 5 True True False True True True
+set frozen K | (1, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+frozen ValueError
+frozen slice ValueError
+hash N | ERR TypeError
+dict N | ERR TypeError
+N 1 5 True True False True True True
+set frozen N | (1, 1) | Number Field in n0 with defining polynomial x^2 - 2
+frozen ValueError
+frozen slice ValueError
+hash Q(z5) | ERR TypeError
+dict Q(z5) | ERR TypeError
+Q(z5) 1 5 True True False True True True
+set frozen Q(z5) | (1, 1, 0) | Cyclotomic Field of order 5 and degree 4
+frozen ValueError
+frozen slice ValueError
+hash L | ERR TypeError
+dict L | ERR TypeError
+L 1 5 True True False True True True
+set frozen L | (1, 2*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+frozen ValueError
+frozen slice ValueError
+hash GF(7) | ERR TypeError
+dict GF(7) | ERR TypeError
+GF(7) 1 5 True True False True True True
+set frozen GF(7) | (1, 2) | Finite Field of size 7
+frozen ValueError
+frozen slice ValueError
+hash Zmod(6) | ERR TypeError
+dict Zmod(6) | ERR TypeError
+Zmod(6) 1 5 True True False True True True
+set frozen Zmod(6) | (1, 2) | Ring of integers modulo 6
+frozen ValueError
+frozen slice ValueError
+hash RDF | ERR TypeError
+dict RDF | ERR TypeError
+RDF 1 5 True True False True True True
+set frozen RDF | (1.0, 2.0) | Real Double Field
+frozen ValueError
+frozen slice ValueError
+hash QQbar | ERR TypeError
+dict QQbar | ERR TypeError
+QQbar 1 5 True True False True True True
+set frozen QQbar | (1, 2) | Algebraic Field
+frozen ValueError
+frozen slice ValueError
+GF(7) 2 2 {(1, 2): 1} 1 1
+row hash | ERR TypeError
+column hash | ERR TypeError
+K 2 2 {(1, a): 1} 1 1
+row hash | ERR TypeError
+column hash | ERR TypeError
+{(1, 0): 1, (0, 1): 1} {(1, 3): 1} {(0, 0): 0}
+set of a space | ERR TypeError
+K slice(None, None, None) [4, 3, 2, 1] | (4, 3, 2, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(0, 2, None) [5, 6] | (5, 6, 2, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(None, None, 2) (5, 6) | (5, 1, 6, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(None, None, -1) [5, 6, 7, 8] | (8, 7, 6, 5) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(1, 3, None) (8, 9) | (a, 8, 9, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(2, 1, None) [] | (a, 1, 2, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(9, 12, None) [] | (a, 1, 2, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K slice(0, 2, None) [5] | ERR IndexError
+K slice(0, 2, None) [5, 6, 7] | ERR IndexError
+K slice(1, 3, None) 5 | ERR TypeError
+K slice(0, 2, None) [1, {}] | ERR TypeError
+N slice(None, None, None) [4, 3, 2, 1] | (4, 3, 2, 1) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(0, 2, None) [5, 6] | (5, 6, 2, 3) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(None, None, 2) (5, 6) | (5, 1, 6, 3) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(None, None, -1) [5, 6, 7, 8] | (8, 7, 6, 5) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(1, 3, None) (8, 9) | (n0, 8, 9, 3) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(2, 1, None) [] | (n0, 1, 2, 3) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(9, 12, None) [] | (n0, 1, 2, 3) | Number Field in n0 with defining polynomial x^2 - 2
+N slice(0, 2, None) [5] | ERR IndexError
+N slice(0, 2, None) [5, 6, 7] | ERR IndexError
+N slice(1, 3, None) 5 | ERR TypeError
+N slice(0, 2, None) [1, {}] | ERR TypeError
+GF(7) slice(None, None, None) [4, 3, 2, 1] | (4, 3, 2, 1) | Finite Field of size 7
+GF(7) slice(0, 2, None) [5, 6] | (5, 6, 3, 4) | Finite Field of size 7
+GF(7) slice(None, None, 2) (5, 6) | (5, 2, 6, 4) | Finite Field of size 7
+GF(7) slice(None, None, -1) [5, 6, 7, 8] | (1, 0, 6, 5) | Finite Field of size 7
+GF(7) slice(1, 3, None) (8, 9) | (1, 1, 2, 4) | Finite Field of size 7
+GF(7) slice(2, 1, None) [] | (1, 2, 3, 4) | Finite Field of size 7
+GF(7) slice(9, 12, None) [] | (1, 2, 3, 4) | Finite Field of size 7
+GF(7) slice(0, 2, None) [5] | ERR IndexError
+GF(7) slice(0, 2, None) [5, 6, 7] | ERR IndexError
+GF(7) slice(1, 3, None) 5 | ERR TypeError
+GF(7) slice(0, 2, None) [1, {}] | ERR TypeError
+Zmod(6) slice(None, None, None) [4, 3, 2, 1] | (4, 3, 2, 1) | Ring of integers modulo 6
+Zmod(6) slice(0, 2, None) [5, 6] | (5, 0, 3, 4) | Ring of integers modulo 6
+Zmod(6) slice(None, None, 2) (5, 6) | (5, 2, 0, 4) | Ring of integers modulo 6
+Zmod(6) slice(None, None, -1) [5, 6, 7, 8] | (2, 1, 0, 5) | Ring of integers modulo 6
+Zmod(6) slice(1, 3, None) (8, 9) | (1, 2, 3, 4) | Ring of integers modulo 6
+Zmod(6) slice(2, 1, None) [] | (1, 2, 3, 4) | Ring of integers modulo 6
+Zmod(6) slice(9, 12, None) [] | (1, 2, 3, 4) | Ring of integers modulo 6
+Zmod(6) slice(0, 2, None) [5] | ERR IndexError
+Zmod(6) slice(0, 2, None) [5, 6, 7] | ERR IndexError
+Zmod(6) slice(1, 3, None) 5 | ERR TypeError
+Zmod(6) slice(0, 2, None) [1, {}] | ERR TypeError
+QQbar slice(None, None, None) [4, 3, 2, 1] | (4, 3, 2, 1) | Algebraic Field
+QQbar slice(0, 2, None) [5, 6] | (5, 6, 3, 4) | Algebraic Field
+QQbar slice(None, None, 2) (5, 6) | (5, 2, 6, 4) | Algebraic Field
+QQbar slice(None, None, -1) [5, 6, 7, 8] | (8, 7, 6, 5) | Algebraic Field
+QQbar slice(1, 3, None) (8, 9) | (1, 8, 9, 4) | Algebraic Field
+QQbar slice(2, 1, None) [] | (1, 2, 3, 4) | Algebraic Field
+QQbar slice(9, 12, None) [] | (1, 2, 3, 4) | Algebraic Field
+QQbar slice(0, 2, None) [5] | ERR IndexError
+QQbar slice(0, 2, None) [5, 6, 7] | ERR IndexError
+QQbar slice(1, 3, None) 5 | ERR TypeError
+QQbar slice(0, 2, None) [1, {}] | ERR TypeError
+RDF slice(None, None, None) [4, 3, 2, 1] | (4.0, 3.0, 2.0, 1.0) | Real Double Field
+RDF slice(0, 2, None) [5, 6] | (5.0, 6.0, 3.0, 4.0) | Real Double Field
+RDF slice(None, None, 2) (5, 6) | (5.0, 2.0, 6.0, 4.0) | Real Double Field
+RDF slice(None, None, -1) [5, 6, 7, 8] | (8.0, 7.0, 6.0, 5.0) | Real Double Field
+RDF slice(1, 3, None) (8, 9) | (1.0, 8.0, 9.0, 4.0) | Real Double Field
+RDF slice(2, 1, None) [] | (1.0, 2.0, 3.0, 4.0) | Real Double Field
+RDF slice(9, 12, None) [] | (1.0, 2.0, 3.0, 4.0) | Real Double Field
+RDF slice(0, 2, None) [5] | ERR IndexError
+RDF slice(0, 2, None) [5, 6, 7] | ERR IndexError
+RDF slice(1, 3, None) 5 | ERR TypeError
+RDF slice(0, 2, None) [1, {}] | ERR TypeError
+RR slice(None, None, None) [4, 3, 2, 1] | (4.00000000000000, 3.00000000000000, 2.00000000000000, 1.00000000000000) | Real Field with 53 bits of precision
+RR slice(0, 2, None) [5, 6] | (5.00000000000000, 6.00000000000000, 3.00000000000000, 4.00000000000000) | Real Field with 53 bits of precision
+RR slice(None, None, 2) (5, 6) | (5.00000000000000, 2.00000000000000, 6.00000000000000, 4.00000000000000) | Real Field with 53 bits of precision
+RR slice(None, None, -1) [5, 6, 7, 8] | (8.00000000000000, 7.00000000000000, 6.00000000000000, 5.00000000000000) | Real Field with 53 bits of precision
+RR slice(1, 3, None) (8, 9) | (1.00000000000000, 8.00000000000000, 9.00000000000000, 4.00000000000000) | Real Field with 53 bits of precision
+RR slice(2, 1, None) [] | (1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000) | Real Field with 53 bits of precision
+RR slice(9, 12, None) [] | (1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000) | Real Field with 53 bits of precision
+RR slice(0, 2, None) [5] | ERR IndexError
+RR slice(0, 2, None) [5, 6, 7] | ERR IndexError
+RR slice(1, 3, None) 5 | ERR TypeError
+RR slice(0, 2, None) [1, {}] | ERR TypeError
+generator | (5, 6, 2, 3) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+reversed | (3, 2, 1, a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v[0]=sqrt(2) | (a + 1, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v[0]=sqrt(3) | ERR TypeError
+v[-1] | (a, 1/2) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+v[5] | ERR IndexError
+None | (0, 1) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1, 2) (3, 2, 1, a) 3 Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K False False True False
+K S0*u | (0, 1) | Symbolic Ring
+K u*S0 | (0, 1) | Symbolic Ring
+K Ss*u | (sqrt(2)*s + 2, 3*sqrt(2) + 4) | Symbolic Ring
+K u*Ss | (sqrt(2)*s + 3, 2*sqrt(2) + 4) | Symbolic Ring
+K + | (s + sqrt(2), 2) | Symbolic Ring
+K - | (s - sqrt(2), 0) | Symbolic Ring
+K * | sqrt(2)*s + 1 | Symbolic Ring
+K dot | sqrt(2)*s + 1 | Symbolic Ring
+K wrong size | ERR TypeError
+Q(i) False False True False
+Q(i) S0*u | (0, 2) | Symbolic Ring
+Q(i) u*S0 | (0, 2) | Symbolic Ring
+Q(i) Ss*u | (I*s + 4, 3*I + 8) | Symbolic Ring
+Q(i) u*Ss | (I*s + 6, 2*I + 8) | Symbolic Ring
+Q(i) + | (s + I, 3) | Symbolic Ring
+Q(i) - | (s - I, -1) | Symbolic Ring
+Q(i) * | I*s + 2 | Symbolic Ring
+Q(i) dot | I*s + 2 | Symbolic Ring
+Q(i) wrong size | ERR TypeError
+N False False True False
+N S0*u | ERR TypeError
+N u*S0 | ERR TypeError
+N Ss*u | ERR TypeError
+N u*Ss | ERR TypeError
+N + | ERR TypeError
+N - | ERR TypeError
+N * | ERR TypeError
+N dot | ERR TypeError
+N wrong size | ERR TypeError
+L False False True False
+L S0*u | ERR TypeError
+L u*S0 | ERR TypeError
+L Ss*u | ERR TypeError
+L u*Ss | ERR TypeError
+L + | ERR TypeError
+L - | ERR TypeError
+L * | ERR TypeError
+L dot | ERR TypeError
+L wrong size | ERR TypeError
+K *s | (sqrt(2)*s, s) | Symbolic Ring
+K s* | (sqrt(2)*s, s) | Symbolic Ring
+K /s | (sqrt(2)/s, 1/s) | Symbolic Ring
+K *sqrt3 | (sqrt(3)*sqrt(2), sqrt(3)) | Symbolic Ring
+K pi* | (sqrt(2)*pi, pi) | Symbolic Ring
+Q(i) *s | (I*s, 2*s) | Symbolic Ring
+Q(i) s* | (I*s, 2*s) | Symbolic Ring
+Q(i) /s | (I/s, 2/s) | Symbolic Ring
+Q(i) *sqrt3 | (I*sqrt(3), 2*sqrt(3)) | Symbolic Ring
+Q(i) pi* | (I*pi, 2*pi) | Symbolic Ring
+True True True True True True True True True False
+True True True True True True True True True False
+True True True False (sqrt(2), 1) (sqrt(2), s) [sqrt(2)       1]
+True True False
+cross SR | (2, -2*sqrt(2), -s + sqrt(2)) | Symbolic Ring
+solve SR | (-2*sqrt(2) + 1, 3/2*sqrt(2) - 1/2) | Symbolic Ring
+v/SR | (-2*sqrt(2) + 3/2, sqrt(2) - 1/2) | Symbolic Ring
+K matrix SR | (sqrt(2)*s + 2, 3*s + 4) | Symbolic Ring
+SR K matrix | (sqrt(2)*s + 3, 2*s + 4) | Symbolic Ring
+SR*a | (2, sqrt(2)) | Symbolic Ring
+Algebraic Real Field + | (2.414213562373095?, 3) | Algebraic Real Field
+Algebraic Real Field * | (2.828427124746190?, 2) | Algebraic Real Field
+Algebraic Real Field r* | (4.242640687119285?, 3) | Algebraic Real Field
+Algebraic Real Field vi | ERR TypeError
+Algebraic Real Field M | (3.414213562373095?, 8.24264068711929?) | Algebraic Real Field
+Algebraic Real Field vn | ERR TypeError
+Algebraic Field + | (2.414213562373095?, 3) | Algebraic Field
+Algebraic Field * | (2.828427124746190?, 2) | Algebraic Field
+Algebraic Field r* | (4.242640687119285?, 3) | Algebraic Field
+Algebraic Field vi | (I + 1, 4) | Algebraic Field
+Algebraic Field M | (3.414213562373095?, 8.24264068711929?) | Algebraic Field
+Algebraic Field vn | ERR TypeError
+True True False True
+q*r + q | (r + 1, 2*r + 2) | Number Field in r with defining polynomial y^2 - 3 over its base field
+q + q*r | (r + 1, 2*r + 2) | Number Field in r with defining polynomial y^2 - 3 over its base field
+(q*r)*q | 5*r | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr + v | (r + a, 2*r + 1) | Number Field in r with defining polynomial y^2 - 3 over its base field
+v - vr | (-r + a, -2*r + 1) | Number Field in r with defining polynomial y^2 - 3 over its base field
+v*vr | (a + 2)*r | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr*v | (a + 2)*r | Number Field in r with defining polynomial y^2 - 3 over its base field
+v*r | (a*r, r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+r*v | (a*r, r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+v/r | (1/3*a*r, 1/3*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr*a | (a*r, 2*a*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+a*vr | (a*r, 2*a*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr/a | (1/2*a*r, a*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr/r | (1, 2) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr/0 | ERR ZeroDivisionError
+[r, 1] | (r, 1) | Number Field in r with defining polynomial y^2 - 3 over its base field
+[a, r] | (a, r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr + [r, 1] | (2*r, 2*r + 1) | Number Field in r with defining polynomial y^2 - 3 over its base field
+[r, 1] + v | (r + a, 2) | Number Field in r with defining polynomial y^2 - 3 over its base field
+K M*vr | ((a + 4)*r, 11*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr*K M | ((a + 6)*r, 10*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+ZZ M*vr | (5*r, 11*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+vr*QQ M | (13/2*r, 10*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+False False False False True True False False False
+False True False False False False False False False
+True False True False True
+K + Q(sqrt3) | ERR TypeError
+K + cubic | ERR TypeError
+K + N | ERR TypeError
+v*t3 | ERR TypeError
+v*b | ERR TypeError
+v + GF(7) | ERR TypeError
+cyclotomic [zeta3, zeta4, zeta12] | (zeta12^2 - 1, zeta12^3, zeta12) | Cyclotomic Field of order 12 and degree 4
+cyclotomic [zeta12, zeta4, zeta3] | (zeta12, zeta12^3, zeta12^2 - 1) | Cyclotomic Field of order 12 and degree 4
+cyclotomic [zeta4, zeta12, zeta3] | (zeta12^3, zeta12, zeta12^2 - 1) | Cyclotomic Field of order 12 and degree 4
+cyclotomic [zeta3, zeta4] | (zeta12^2 - 1, zeta12^3) | Cyclotomic Field of order 12 and degree 4
+cyclotomic [zeta4, zeta3] | (zeta12^3, zeta12^2 - 1) | Cyclotomic Field of order 12 and degree 4
+cyclotomic [zeta3, zeta5] | (zeta15^5, zeta15^3) | Cyclotomic Field of order 15 and degree 8
+cyclotomic [zeta5, zeta4, zeta3, 1/2] | (zeta60^12, zeta60^15, zeta60^10 - 1, 1/2) | Cyclotomic Field of order 60 and degree 16
+cyclotomic [zeta3, zeta6] | (zeta3, zeta3 + 1) | Cyclotomic Field of order 3 and degree 2
+cyclotomic [zeta6, zeta3] | (zeta6, zeta6 - 1) | Cyclotomic Field of order 6 and degree 2
+cyclotomic [zeta6, zeta4] | (zeta12^2, zeta12^3) | Cyclotomic Field of order 12 and degree 4
+K M*u | (3, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K u*M | (3, 2*a) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K solve | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K u/M | (1, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+True True True True
+K row + u | (2*a, 2) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K u*row | 2*a | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+N M*u | (3, 2*n0) | Number Field in n0 with defining polynomial x^2 - 2
+N u*M | (3, 2*n0) | Number Field in n0 with defining polynomial x^2 - 2
+N solve | (1, 0) | Number Field in n0 with defining polynomial x^2 - 2
+N u/M | (1, 0) | Number Field in n0 with defining polynomial x^2 - 2
+True True True True
+N row + u | (2*n0, 2) | Number Field in n0 with defining polynomial x^2 - 2
+N u*row | 2*n0 | Number Field in n0 with defining polynomial x^2 - 2
+cubic M*u | (b^2 + 1, 2*b) | Number Field in b with defining polynomial x^3 - 2
+cubic u*M | (b^2 + 1, 2*b) | Number Field in b with defining polynomial x^3 - 2
+cubic solve | (1, 0) | Number Field in b with defining polynomial x^3 - 2
+cubic u/M | (1, 0) | Number Field in b with defining polynomial x^3 - 2
+True True True True
+cubic row + u | (2*b, 2) | Number Field in b with defining polynomial x^3 - 2
+cubic u*row | 2*b | Number Field in b with defining polynomial x^3 - 2
+Q(z5) M*u | (zeta5^2 + 1, 2*zeta5) | Cyclotomic Field of order 5 and degree 4
+Q(z5) u*M | (zeta5^2 + 1, 2*zeta5) | Cyclotomic Field of order 5 and degree 4
+Q(z5) solve | (1, 0) | Cyclotomic Field of order 5 and degree 4
+Q(z5) u/M | (1, 0) | Cyclotomic Field of order 5 and degree 4
+True True True True
+Q(z5) row + u | (2*zeta5, 2) | Cyclotomic Field of order 5 and degree 4
+Q(z5) u*row | 2*zeta5 | Cyclotomic Field of order 5 and degree 4
+L M*u | (4, 2*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+L u*M | (4, 2*r) | Number Field in r with defining polynomial y^2 - 3 over its base field
+L solve | (1, 0) | Number Field in r with defining polynomial y^2 - 3 over its base field
+L u/M | (1, 0) | Number Field in r with defining polynomial y^2 - 3 over its base field
+True True True True
+L row + u | (2*r, 2) | Number Field in r with defining polynomial y^2 - 3 over its base field
+L u*row | 2*r | Number Field in r with defining polynomial y^2 - 3 over its base field
+matrix([v, q])*v | (3, a + 2) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ solve | (-2*n0 + 1, 3/2*n0 - 1/2) | Number Field in n0 with defining polynomial x^2 - 2
+v*x | (a*x, x)
+x*v | (a*x, x)
+v*y | (a*y, y)
+y*v | (a*y, y)
+v/y | (a/y, 1/y)
+v + [y, 1] | (y + a, 2)
+v*[y, 1] | a*y + 1
+[[y, 1], [1, y]]*v | (a*y + 1, y + a)
+a*x | a*x
+x - a | x - a
+a - x | -x + a
+x/a | 1/2*a*x
+(x - 1)(1) | 0
+[(1, a), (a, 0), (a, 1), (a, 2)] True False True False False True
+K sqrt(3) + 1 s s + 1 s True True True 1.0 1 (1+0j) 1.00000000000000 1.00000000000000 1 1 1 1.00000000000000 1.0000 1 True True False 1 1 1 1 sin(1) True 1 1 1 1.00
+True 1 == s True 24 6 2*t + 1 (1, 2) [1 2] x x + 1 1/x
+Q(i) sqrt(3) + 1 s s + 1 s True True True 1.0 1 (1+0j) 1.00000000000000 1.00000000000000 1 1 1 1.00000000000000 1.0000 1 True True False 1 1 1 1 sin(1) True 1 1 1 1.00
+True 1 == s True 24 6 2*t + 1 (1, 2) [1 2] x x + 1 1/x
+N 1.0 1 1.00000000000000 1 1 1.00000000000000 True False 1 1 True
+cubic 1.0 1 1.00000000000000 1 1 1.00000000000000 True False 1 1 True
+L 1.0 1 1.00000000000000 1 1 1.00000000000000 True False 1 1 True
+2.50000000000000 2.50000000000000 2.0 3 I True
+sqrt(2) sqrt(3)*sqrt(2) s + sqrt(2) True True True True a - 1 [-a, 1, a] a 1 4 1 a sqrt(3) 2*a 1.414213562373095? 0.3090169943749474? + 0.9510565162951536?*I i
+rounding | ([2, -2, 4, 0, -1, 0], [2, -3, 3, 0], [3, -2, 3, 0])
+quotients | (7/2, 7/2, True, False, True, False, True, (True, 3/2), 0, 1/3, 1/3, 3)
+gcd | (1, 1, 1, 0, 12, 1, (2, -1, 1), (1, 2, 0), (2, 1, -1))
+Integer(1/2) | ERR TypeError
+ZZ(1/2) | ERR TypeError
+//0 | ERR ZeroDivisionError
+rounding | ([2, -2, 4, 0, -1, 0], [2, -3, 3, 0], [3, -2, 3, 0])
+quotients | (7/2, 7/2, True, False, True, False, True, (True, 3/2), 0, 1/3, 1/3, 3)
+gcd | (1, 1, 1, 0, 12, 1, (2, -1, 1), (1, 2, 0), (2, 1, -1))
+Integer(1/2) | ERR TypeError
+ZZ(1/2) | ERR TypeError
+//0 | ERR ZeroDivisionError
+rounding | ([2, -2, 4, 0, -1, 0], [2, -3, 3, 0], [3, -2, 3, 0])
+quotients | (7/2, 7/2, True, False, True, False, True, (True, 3/2), 0, 1/3, 1/3, 3)
+gcd | (1, 1, 1, 0, 12, 1, (2, -1, 1), (1, 2, 0), (2, 1, -1))
+Integer(1/2) | ERR TypeError
+ZZ(1/2) | ERR TypeError
+//0 | ERR ZeroDivisionError
+rounding | ([2, -2, 4, 0, -1, 0], [2, -3, 3, 0], [3, -2, 3, 0])
+quotients | (7/2, 7/2, True, False, True, False, True, (True, 3/2), 0, 1/3, 1/3, 3)
+gcd | (1, 1, 1, 0, 12, 1, (2, -1, 1), (1, 2, 0), (2, 1, -1))
+Integer(1/2) | ERR TypeError
+ZZ(1/2) | ERR TypeError
+//0 | ERR ZeroDivisionError
+rounding | ([2, -2, 4, 0, -1, 0], [2, -3, 3, 0], [3, -2, 3, 0])
+quotients | (7/2, 7/2, True, False, True, False, True, (True, 3/2), 0, 1/3, 1/3, 3)
+gcd | (1, 1, 1, 0, 12, 1, (2, -1, 1), (1, 2, 0), (2, 1, -1))
+Integer(1/2) | ERR TypeError
+ZZ(1/2) | ERR TypeError
+//0 | ERR ZeroDivisionError
+4 -4 4 -2 -1 5 -a + 2 -a + 2 3.00000000000000 -1
+a -a -zeta5^3 - zeta5^2 - zeta5 n0 1/2*a 1 1/2*n3 n3^2 1 1 0 (1, 1/2*a, 0) 1
+(True, a) (True, a + 1) [False, False, False, False, True, False] True True False
+3 3^-1 1 True False (1, 1, -1) 1 3 4 [3, 4] 3 5 True
+3/x (3*x + 1)/x 1/3/x 3/X1 3*X1/Y1
+r xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+r 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+r I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+L1 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+L1 I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+b 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+b I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+b^2 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+b^2 I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+N1 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+N1 I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+vr Xq | ((r/Xq, 1/Xq), (r*Xq, Xq), (r*Xq, Xq))
+vr Xq^2 + 1 | ((r/(Xq^2 + 1), 1/(Xq^2 + 1)), (r*Xq^2 + r, Xq^2 + 1), (r*Xq^2 + r, Xq^2 + 1))
+vr 1/(Xq + 1) | ((r*Xq + r, Xq + 1), (r/(Xq + 1), 1/(Xq + 1)), (r/(Xq + 1), 1/(Xq + 1)))
+va Xq | ((a/Xq, 1/Xq), (a*Xq, Xq), (a*Xq, Xq))
+va Xq^2 + 1 | ((a/(Xq^2 + 1), 1/(Xq^2 + 1)), (a*Xq^2 + a, Xq^2 + 1), (a*Xq^2 + a, Xq^2 + 1))
+va 1/(Xq + 1) | ((a*Xq + a, Xq + 1), (a/(Xq + 1), 1/(Xq + 1)), (a/(Xq + 1), 1/(Xq + 1)))
+vb Xq | ((b/Xq, 1/Xq), (b*Xq, Xq), (b*Xq, Xq))
+vb Xq^2 + 1 | ((b/(Xq^2 + 1), 1/(Xq^2 + 1)), (b*Xq^2 + b, Xq^2 + 1), (b*Xq^2 + b, Xq^2 + 1))
+vb 1/(Xq + 1) | ((b*Xq + b, Xq + 1), (b/(Xq + 1), 1/(Xq + 1)), (b/(Xq + 1), 1/(Xq + 1)))
+vwr Xq | ((r/Xq, 2*r/Xq), (r*Xq, 2*r*Xq), (r*Xq, 2*r*Xq))
+vwr Xq^2 + 1 | ((r/(Xq^2 + 1), 2*r/(Xq^2 + 1)), (r*Xq^2 + r, 2*r*Xq^2 + 2*r), (r*Xq^2 + r, 2*r*Xq^2 + 2*r))
+vwr 1/(Xq + 1) | ((r*Xq + r, 2*r*Xq + 2*r), (r/(Xq + 1), 2*r/(Xq + 1)), (r/(Xq + 1), 2*r/(Xq + 1)))
+over | ((b + 1)/Xq, (r/Xk, 1/Xk), False, False, True)
+round v0 | [1, 1.4, 1.41, 1.414, 0.0, 0.0, 1, Real Double Field]
+round 3a | [4, 4.2, 4.24, 4.243, 0.0, 0.0, 4, Real Double Field]
+round 12a | [17, 17.0, 16.97, 16.971, 20.0, 0.0, 17, Real Double Field]
+round -a | [-1, -1.4, -1.41, -1.414, -0.0, -0.0, -1, Real Double Field]
+round K5/2 | [2, 2.5, 2.5, 2.5, 0.0, 0.0, 2, Real Double Field]
+round K-25 | [-25, -25.0, -25.0, -25.0, -20.0, -0.0, -25, Real Double Field]
+round N7/3 | [2, 2.3, 2.33, 2.333, 0.0, 0.0, 2, Real Double Field]
+round L7/3 | [2, 2.3, 2.33, 2.333, 0.0, 0.0, 2, Real Double Field]
+gcd, lcm a2 | (1, 2, True)
+gcd, lcm va23 | (1, 6, True)
+gcd, lcm 2a | (1, 1, True)
+gcd, lcm 23a | (1, 1, True)
+gcd, lcm K4 | (1, 4, True)
+gcd, lcm K-4 | (1, 4, True)
+gcd, lcm a | (1, 1, True)
+gcd, lcm K0 | (0, 0, True)
+gcd, lcm a0 | (1, 0, True)
+gcd, lcm 46K8 | (1, 24, True)
+gcd, lcm 1/2 a | (1, 1, True)
+gcd, lcm b2 | (1, 2, True)
+gcd, lcm r2 | (1, 2, True)
+gcd, lcm L46 | (1, 12, True)
+two | (1, 1, 12, 1, 1, 0, 12)
+lists | (False, False, False, False, 1, False, False)
+rational first | (6, 10, 1, 1, 30, 1, 1)
+in 100 bits K | (0.33333333333333333333333333333, 0.33333333333333333333333333333, 1.0000000000000000000000000000 + 0.33333333333333333333333333333*I, 1.0000000000000000000100000000e20, (0.33333333333333333333333333333, 1.0000000000000000000000000000), [0.33333333333333333333333333333  1.0000000000000000000000000000], t + 0.33333333333333333333333333333, 0.33333333)
+equal K | [(True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True)]
+in 100 bits C5 | (0.33333333333333333333333333333, 0.33333333333333333333333333333, 1.0000000000000000000000000000 + 0.33333333333333333333333333333*I, 1.0000000000000000000100000000e20, (0.33333333333333333333333333333, 1.0000000000000000000000000000), [0.33333333333333333333333333333  1.0000000000000000000000000000], t + 0.33333333333333333333333333333, 0.33333333)
+equal C5 | [(True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True), (True, True, False, False, True, True)]
+in 100 bits L | (0.33333333333333333333333333333, 0.33333333333333333333333333333, 1.0000000000000000000000000000 + 0.33333333333333333333333333333*I, 1.0000000000000000000100000000e20, (0.33333333333333333333333333333, 1.0000000000000000000000000000), [0.33333333333333333333333333333  1.0000000000000000000000000000], t + 0.33333333333333333333333333333, 0.33333333)
+equal L | [(False, False, True, False, False, False), (False, False, True, False, False, False), (False, False, True, False, False, False), (False, False, True, False, False, False), (False, False, True, False, False, False), (False, False, True, False, False, False)]
+arithmetic | ((0.33333333333333333333333333333, 0.66666666666666666666666666667), (0.33333333333333333333333333333, 0.66666666666666666666666666667), [0.33333333333333333333333333333 0.66666666666666666666666666667], -0.19047619047619047619047619048, 0.047619047619047619047619047619, 1.2599210498948731647672106073, True)
+p-adic | ERR
+p-adic, complex | ERR
+p-adic, a part | ERR
+p-adic, equal | (False, True)

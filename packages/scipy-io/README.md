@@ -5,9 +5,13 @@ use the same filesystem as NumPy. Binary streams work in memory too.
 
 * `loadmat`, `savemat` and `whosmat` handle Level 4 and 5 files. Level 5
   adds zlib compression, object arrays as cells, and dictionaries as
-  structs. Default struct loading preserves dictionary field access (a
-  list of dictionaries for multiple records). Use `struct_as_record=False` for attribute access
-  or `simplify_cells=True` for dictionaries. Record dtypes, sparse data and
+  structs. Default loading preserves dictionary field access for scalar
+  structs. Arrays of records, including empty arrays with fields, require
+  structured dtypes and raise `NotImplementedError`. Use
+  `struct_as_record=False` for attribute access
+  or `simplify_cells=True` for dictionaries. With `mat_dtype=True` or
+  `matlab_compatible=True` complex arrays stay complex, where SciPy 1.18.1
+  drops the imaginary parts of a Level 5 array (scipy#17641). Record dtypes, sparse data and
   HDF5 files are unavailable.
 * `wavfile.read` and `wavfile.write` handle PCM and IEEE floating point.
   As in SciPy, 24-bit PCM reads as left-justified int32. Writing int32

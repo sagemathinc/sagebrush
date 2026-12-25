@@ -1,0 +1,1860 @@
+{
+ "note": "The models this browser may run (WebLLM, web/agents/om/webllm): each model's files at an exact Hugging Face revision and its model library at an exact commit of mlc-ai/binary-mlc-llm-libs, with every file's size and sha256 ([bytes, sha256] per file). The page downloads these URLs only, checks each file's sha256 before it is cached, and gives WebLLM the SRI of the config, the library and the tokenizer as well. Only models whose weights are under a permissive licence (Apache-2.0 or MIT, from the base model's card) are listed: licence and base say which.",
+ "webllm": {
+  "version": "0.2.89",
+  "package": "@mlc-ai/web-llm",
+  "tarball": "https://registry.npmjs.org/@mlc-ai/web-llm/-/web-llm-0.2.89.tgz",
+  "integrity": "sha512-DfWwDED9Lrdh3IspBvDiJypGqQ4KVrjz1FYNQc9fqNOyetpk8QvWj75mld8aEaGGWfU1/83yNZw5vFI6599Fxg==",
+  "modelVersion": "v0_2_87/base"
+ },
+ "models": [
+  {
+   "id": "Qwen3.5-4B-q4f16_1-MLC",
+   "label": "Qwen3.5 4B",
+   "repo": "mlc-ai/Qwen3.5-4B-q4f16_1-MLC",
+   "revision": "44b42469f9e192814bfd90440e3b377d89ba7a13",
+   "model": "https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC/resolve/44b42469f9e192814bfd90440e3b377d89ba7a13/",
+   "lib": {
+    "url": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/146ed9cd4b4062e967b017fd2291f7106b50599f/web-llm-models/v0_2_87/base/Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm",
+    "bytes": 7671593,
+    "sha256": "678b0de0a58403011036d32eae82c8b81a10a87f6abb9622ee97db45df96464b"
+   },
+   "vram_required_MB": 3867.82,
+   "context": 8192,
+   "extra_body": {
+    "enable_thinking": false
+   },
+   "bytes": 2380165548,
+   "files": {
+    "mlc-chat-config.json": [
+     2359,
+     "b94d53bfde5b496d8d96239bf4684e24b5394209e5aef9127866efa454395651"
+    ],
+    "tensor-cache.json": [
+     237895,
+     "7fa8dbe512eb4725827f7e8ccd0e6cf89425fbbb420f62edb7fcb2d6acbe8a98"
+    ],
+    "tokenizer.json": [
+     12807982,
+     "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    ],
+    "params_shard_0.bin": [
+     317849600,
+     "45c2fb4d102486f2cef527705e507c8be3c96cfe3636c25763075b9dec66c971"
+    ],
+    "params_shard_1.bin": [
+     39731200,
+     "ca2ee8c218699635cb5bb47ead733f2ab3aad7a171759aaf6c193b8a8dac413b"
+    ],
+    "params_shard_2.bin": [
+     23592960,
+     "b5dd32e2880422c7f83a7c9664efa15e4c1557376f28b62a3c078a1acb25dcb3"
+    ],
+    "params_shard_3.bin": [
+     23592960,
+     "17763ee8bcc403a66af1a9b661786c2e53ee629587397be35d759e1b4426391a"
+    ],
+    "params_shard_4.bin": [
+     32440320,
+     "81005612d20fc43087c517de104a50bc9ddede79c096b8ccc16ebc9a04621be3"
+    ],
+    "params_shard_5.bin": [
+     23592960,
+     "dddfd7162089f94987f98a0dd55e61304eb7af3507f87dd1e24034c0d22a9ae2"
+    ],
+    "params_shard_6.bin": [
+     23592960,
+     "30fdc6af9085da33b03a344ab63d5a3f7b6c108883ca042072b1dccbab9049b7"
+    ],
+    "params_shard_7.bin": [
+     32440320,
+     "cff6aedeced6edbae79f0e4bebd4ebc35b97cd9755914b425c9a1830aa6916ef"
+    ],
+    "params_shard_8.bin": [
+     23592960,
+     "d0bd1cdf1eda13540f37bb4cb708a5930bd400a19752a8253072fcb427ae5e18"
+    ],
+    "params_shard_9.bin": [
+     23592960,
+     "a0f50e042a37e3a27cf9be2b66bff4111340103e67fcc4e3a0ae0b63e9f03e83"
+    ],
+    "params_shard_10.bin": [
+     32440320,
+     "9a6468a052d49929e0e3bb103e18f2429993e331ca96107b93c44224ef4ff8e5"
+    ],
+    "params_shard_11.bin": [
+     23592960,
+     "e9702d4e3c94ef8564aedb6a64142309a7c029509b042bbc10c28f853d28c928"
+    ],
+    "params_shard_12.bin": [
+     29491200,
+     "783e7982f05f6f946545edb4add7699074b61eb15d9c0489866d5f0b2f57ec93"
+    ],
+    "params_shard_13.bin": [
+     23592960,
+     "268d39a35ce3901f0ec52cd6c64dd545215eca4c044961e8777c51d327305fa4"
+    ],
+    "params_shard_14.bin": [
+     23592960,
+     "ae7e46c3a5d103f4bef30d0c32036c60077ead10cff01239f4777b61c4305146"
+    ],
+    "params_shard_15.bin": [
+     32440320,
+     "2f8a543ad1c9f4b51e17b533e02c238ffa157e05c901ced8940ffc8ade33d41e"
+    ],
+    "params_shard_16.bin": [
+     23592960,
+     "895faf52d65e6255e0248cc003ca9ee51ab525be8ed555ad530de66b602db33b"
+    ],
+    "params_shard_17.bin": [
+     23592960,
+     "1cc8b9983f21fdef5f43fbc7af3ca8de3230398c5e6944a4e87e5f06b268c2be"
+    ],
+    "params_shard_18.bin": [
+     32440320,
+     "64e3d28a0f7124879d95e5531cc99ba933558969cb6209b22c3cdc0220d90b96"
+    ],
+    "params_shard_19.bin": [
+     23592960,
+     "98130151d0c24b650325a07f5b305e983397c92951b4cca237eb84ca33dc6354"
+    ],
+    "params_shard_20.bin": [
+     23592960,
+     "c875a7fd4cb468094c499517f687c7bb8dc1128ab802ca9679a80533218f7292"
+    ],
+    "params_shard_21.bin": [
+     32440320,
+     "6c0f0ae936cc4bb9bbddc93802abf8615d6ba3c9dec7fb8cd87d7a169355d158"
+    ],
+    "params_shard_22.bin": [
+     23592960,
+     "5773892f3dd91c101f2c33f15bc91c5f5abb6421cf3882bfe62ad1a5f41ad3ee"
+    ],
+    "params_shard_23.bin": [
+     23592960,
+     "a8882ca1548e45cb8bae9cc9bc09a8ce3f84476cc6a6f1a4ffdda7c76366c8b6"
+    ],
+    "params_shard_24.bin": [
+     32440320,
+     "d39df994c6d8def6493bc7c888931d6f42e8f346e0c9d315c820cee53d1a13a2"
+    ],
+    "params_shard_25.bin": [
+     23592960,
+     "e6c4439081b52bf2eb93154df881c13d6f019dce3b36188a0e04f90289ada2ea"
+    ],
+    "params_shard_26.bin": [
+     29491200,
+     "101d9322faca8efcb0e9ee3cc06383be9ce6e191c343c26b7daccb19504ef5da"
+    ],
+    "params_shard_27.bin": [
+     23592960,
+     "2e4a1158e71401239ff6324c9e22c5a4d82d09f8e0560438b29c2a36840a93f9"
+    ],
+    "params_shard_28.bin": [
+     23592960,
+     "a2c311b612e11820e129f22b25aa0da41a4237ec7df29b321df30201b92df818"
+    ],
+    "params_shard_29.bin": [
+     32440320,
+     "0052fd1de0dae3f948a9f1324a5ec27510a1af382f356cf9359d080e9e87dba6"
+    ],
+    "params_shard_30.bin": [
+     23592960,
+     "573f7f4961ce69cfdc997bd2fda69db765d33b191976bb23551005dd95f5649d"
+    ],
+    "params_shard_31.bin": [
+     23592960,
+     "9a0909c1577a45a28e7dd30c6ae8967679bda0e8ae60ca84c75d2c77d79f6a7d"
+    ],
+    "params_shard_32.bin": [
+     32440320,
+     "ef48c6335f511e10efe2a0a091eeb11aa80c322904866f189b838c372e7cfd9c"
+    ],
+    "params_shard_33.bin": [
+     23592960,
+     "76177c7a7cddd964a7170c489832917dd553e194530553238d9a5984c8075509"
+    ],
+    "params_shard_34.bin": [
+     23592960,
+     "3a0653cc7383dd5d4483997904909147748a81077bdb017dee645f63cc154b83"
+    ],
+    "params_shard_35.bin": [
+     32440320,
+     "401e83b1634a22f01369aeaea28cb77413c03a3d0b0208da9d4447e36100fcc4"
+    ],
+    "params_shard_36.bin": [
+     23592960,
+     "696af147a8e02273f57c21b50ab3fa277feb77bbb64051a5da65d3bb3aaa8305"
+    ],
+    "params_shard_37.bin": [
+     23592960,
+     "73b698aeb0070668a180f06f099ed08ca5f8e3d98a70e6519102ff482389e1bb"
+    ],
+    "params_shard_38.bin": [
+     23592960,
+     "09ddc77b045d345587bb896c84a5796c301d29bee2a9be25d936c4a262c6fb7e"
+    ],
+    "params_shard_39.bin": [
+     32440320,
+     "c148a065439e356c02cca947bb0cb5a58014c8f3dbb8e26df2852db6e5cb7ae0"
+    ],
+    "params_shard_40.bin": [
+     23592960,
+     "38a188816154295066533d1a330bb279c3cecb5db9f30b6355c71e6e9adebb2c"
+    ],
+    "params_shard_41.bin": [
+     23592960,
+     "58bd59224b24ead63b4fdd686e739469356715f7f07a56ccbdd0124acbf9daff"
+    ],
+    "params_shard_42.bin": [
+     32440320,
+     "e5391670a4b4443cb0b2acfcb06093ff7d16a9f14cec80c41ad9fb9b323e7e79"
+    ],
+    "params_shard_43.bin": [
+     23592960,
+     "6da53e9cace767ac5f1656edaa77449eeda77050f0f44fb1c19c9b91c3caab79"
+    ],
+    "params_shard_44.bin": [
+     23592960,
+     "67cf5911eb1a8c68e4c74ae4e685c522108bb5bbfcd014b921625f233ff650b5"
+    ],
+    "params_shard_45.bin": [
+     32440320,
+     "574e981b4664d4e346aa28b7720ca136dbc81f3a0a75a3da9b18ac5879582ba8"
+    ],
+    "params_shard_46.bin": [
+     23592960,
+     "80d360fa4d008fb21a04b08ec61c5a7f626b28137537819688ad143149eda1f8"
+    ],
+    "params_shard_47.bin": [
+     23592960,
+     "e5b03437eed86b7067a87b057a3a5b2b59bd6bee1e2d2bb1159a57972244772e"
+    ],
+    "params_shard_48.bin": [
+     22118400,
+     "307ff6c9332993ae218ef3a51a4dd7acef1a2b9a44a83fab3d442ee6ee5e2a16"
+    ],
+    "params_shard_49.bin": [
+     23592960,
+     "b1362aad8fd7bb5fb5c16236374293179b9a02f8b93dcd112072498f2c0bfbf0"
+    ],
+    "params_shard_50.bin": [
+     28016640,
+     "51dcd3c3d9c1b1f72c9533d7bf9fd51309d52e789a6a59e64164e724382cfd54"
+    ],
+    "params_shard_51.bin": [
+     26542080,
+     "6aa3c51f23f5315ab93703077ed4416c6037537317eb36b9f8713ee44e2834e1"
+    ],
+    "params_shard_52.bin": [
+     26542080,
+     "be3e38f82436127e6d1577ea522a5d2f8740f9da811eaf0691a57bc0beae1968"
+    ],
+    "params_shard_53.bin": [
+     23592960,
+     "71e56db260c0b409c8cce27e5a25c5f54b84aee62df7ae5ef68153c40dedb069"
+    ],
+    "params_shard_54.bin": [
+     26542080,
+     "4675a8e602e1edd95355e1685242184d19315632cce3d31d3585cdac990f8d3a"
+    ],
+    "params_shard_55.bin": [
+     26542080,
+     "5eb404a640d20e081717cd588af9f550cb34b3b0bdd5e2bdaf09dda84c103b85"
+    ],
+    "params_shard_56.bin": [
+     26542080,
+     "462aa2f20578c2eb8d9a36b7e76d92e2028204fea733567ae304aa2c14dd8c92"
+    ],
+    "params_shard_57.bin": [
+     26542080,
+     "82d5c6acb9f8a043d20c2fe0151508ad3b154ff6f72d836344b4018b1e29e537"
+    ],
+    "params_shard_58.bin": [
+     26542080,
+     "acc3db015c147e5c8826ccdc634539e678dcc979872a4c30e6f06e17bc5d6273"
+    ],
+    "params_shard_59.bin": [
+     23592960,
+     "a16d8f2ab3ae171b8318934d153df45866bdb10e2395d3989d48c614019bb586"
+    ],
+    "params_shard_60.bin": [
+     23592960,
+     "9705a87210dfdac477e76898307e476fd7a9eaa6047efb6c09c46e1557ebe8f0"
+    ],
+    "params_shard_61.bin": [
+     23592960,
+     "0aa10eaa575485ef771af44ecc0edc7467c4efb073aabd3e893bf76e56685f51"
+    ],
+    "params_shard_62.bin": [
+     23592960,
+     "5b82295a59b5a941e39abe4446d76b44380eb5d0c3c5db7fd8684050b42fb023"
+    ],
+    "params_shard_63.bin": [
+     23592960,
+     "2456c672937bfa97f45d227447d25f0b378c19834b8df6377aaf75d9dff4110a"
+    ],
+    "params_shard_64.bin": [
+     26542080,
+     "f5eaa0ff685d6e67872f46e871f797d1abe9abcbbd3b6dfa5908d1ab09b5500e"
+    ],
+    "params_shard_65.bin": [
+     23592960,
+     "7a003972f60f1bdd92896a86fbc91deff99b98101f07ffce9a612b4ee3cc0bd9"
+    ],
+    "params_shard_66.bin": [
+     29491200,
+     "4394e704d985616e2ca556c5f1b6c7ec2630cfdc772d89d7890450cf4253add0"
+    ],
+    "params_shard_67.bin": [
+     29491200,
+     "0b00dac2ac2d30fb2f0f3b49bea4834e13efd086a4d972189238813c913b753b"
+    ],
+    "params_shard_68.bin": [
+     29491200,
+     "65ab45f192e778da464bed37554b36ecb89b6a631ac2d6f1dd453e21841733bb"
+    ],
+    "params_shard_69.bin": [
+     29491200,
+     "a84c6cb966ba17da3c8c1d29f6abe71a308af6e61d5fc14e4923f9a84ea9b3fa"
+    ],
+    "params_shard_70.bin": [
+     29491200,
+     "cc4aeff1419b5f8f62c1ea1c721b499b1397512909fe947477bf7e0d4ec89f8e"
+    ],
+    "params_shard_71.bin": [
+     29491200,
+     "249ae361f7fed7b311824949114e11877e0c3fd4fa4216a56fd10b16df7f96f8"
+    ],
+    "params_shard_72.bin": [
+     29491200,
+     "065f64f2eebd90ea9d4c6351265754ea0df92cc26bfd320c98c2b232641cb9d9"
+    ],
+    "params_shard_73.bin": [
+     29491200,
+     "dd6405fd2a32657ab6a594b5b0775fe76d040460429a370bfa5a7d41044380ec"
+    ],
+    "params_shard_74.bin": [
+     29491200,
+     "423ee824e03a82ae31f18a41691a9f3f67f68902cebeeafc402e7272f6b7bba9"
+    ],
+    "params_shard_75.bin": [
+     29491200,
+     "69a4f472a8731c18077564cef71f58bc5f8a7f708c8155d9682dd01d33a2672c"
+    ],
+    "params_shard_76.bin": [
+     29491200,
+     "82f85a3d34a818ce93505116723d01e81a21c487398f69ea8ab6f12b80acc370"
+    ],
+    "params_shard_77.bin": [
+     21829632,
+     "f58c400eca0e075da9e96cf243b11ae942fc266fb2173c4c17d84f360c3e1541"
+    ]
+   },
+   "licence": "apache-2.0",
+   "base": "Qwen/Qwen3.5-4B"
+  },
+  {
+   "id": "Qwen3.5-2B-q4f16_1-MLC",
+   "label": "Qwen3.5 2B",
+   "repo": "mlc-ai/Qwen3.5-2B-q4f16_1-MLC",
+   "revision": "dd74e9c8a20c4546df85c844103bff87b6dcacad",
+   "model": "https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC/resolve/dd74e9c8a20c4546df85c844103bff87b6dcacad/",
+   "lib": {
+    "url": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/146ed9cd4b4062e967b017fd2291f7106b50599f/web-llm-models/v0_2_87/base/Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm",
+    "bytes": 7376211,
+    "sha256": "f3b3c89c5040e600982320307bf15431d6db3f2b719f1d42240df808a1803fd3"
+   },
+   "vram_required_MB": 2245.44,
+   "context": 8192,
+   "extra_body": {
+    "enable_thinking": false
+   },
+   "bytes": 1072298012,
+   "files": {
+    "mlc-chat-config.json": [
+     2358,
+     "43577b6de9a4c62cf0fe9c5ee57bc52ebb2fc487c64a21bf78d62431186b4b01"
+    ],
+    "tensor-cache.json": [
+     172344,
+     "b05572b784de47b9d0ad2b7ed3a829c99cd7120b67cac2ec22ffc9cbd1175ee8"
+    ],
+    "tokenizer.json": [
+     12807982,
+     "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    ],
+    "params_shard_0.bin": [
+     254279680,
+     "6d49d1f6adb3bf08d0a2fa6d18c8d1202938a5004bd4738e6466e886f29ddd0e"
+    ],
+    "params_shard_1.bin": [
+     31784960,
+     "4868da5e2aec2300ac1701681762b6cc3ce24a4e92137bbdba2792ca35121246"
+    ],
+    "params_shard_2.bin": [
+     28311552,
+     "58aab7f433f1443ee0558c6d397e1ab3edbaa8566e313330e8ac953ea6f963ea"
+    ],
+    "params_shard_3.bin": [
+     21233664,
+     "8f1284556a6661a3cbd9a749fc7b4b8803807c6a74581b87b1c97474f8c51b89"
+    ],
+    "params_shard_4.bin": [
+     21233664,
+     "a8e0d3a2fb61673e2f018f4b47e8250d29865308d8b9b9e214eef1b206415a6d"
+    ],
+    "params_shard_5.bin": [
+     21233664,
+     "f6a014e0998759e63e941a77f8cb2592bf603339693a00330177bc77caae361f"
+    ],
+    "params_shard_6.bin": [
+     21233664,
+     "a5c2c9450694db61fb017fded9d7b37eb0a944c68bb3698eb4584a00fee05086"
+    ],
+    "params_shard_7.bin": [
+     28311552,
+     "1f21438805cd752e4e20b78bb29ae80beb95314a0325e97ca85916488aa8125f"
+    ],
+    "params_shard_8.bin": [
+     28311552,
+     "7112c5c0c829a7f7412fbd71014836d396ca07f449f26cd14de3f2d0c3235375"
+    ],
+    "params_shard_9.bin": [
+     28311552,
+     "dd3ec7f32f0d1c78d937e5a52493eeca4d5ca2eaf23f98701cffcc73be8bfdcf"
+    ],
+    "params_shard_10.bin": [
+     28311552,
+     "728a26009496ecbe1a669866dca82efb8e006ea1ec26a50871ceed18669f9b21"
+    ],
+    "params_shard_11.bin": [
+     21233664,
+     "b00c6cc47d8ad4f2404ce0c74aa369736a164d5b39cefd94cfc5b07bd8b1722e"
+    ],
+    "params_shard_12.bin": [
+     28311552,
+     "600bcb7cf9b69e616ff1e4af5742e1d4562bfbebbb9923db6a5eaabffd3f0a6e"
+    ],
+    "params_shard_13.bin": [
+     21233664,
+     "dc4b69d9cac6ec17a44688ceb4879a0ccc130e9c679710fd49a55c6b648950f4"
+    ],
+    "params_shard_14.bin": [
+     28311552,
+     "f91237128c5eb9c3a412c299f500ce3c921f3c65242898f4416ced1dc582a049"
+    ],
+    "params_shard_15.bin": [
+     21233664,
+     "4bf68d5cdbe2c1b8d90b52990dbe20ba49e1dda1cf58f5385e6d92af789685b9"
+    ],
+    "params_shard_16.bin": [
+     28311552,
+     "32470b2c2a2ae7610da7644881b22aa90a46cc339e98d146815c79cd4e94010e"
+    ],
+    "params_shard_17.bin": [
+     21233664,
+     "b538e7ba5db4e0bc73a05ba713c866bb048bc7e2f9d0c83bf105af656dd348c4"
+    ],
+    "params_shard_18.bin": [
+     28311552,
+     "fea968b71ae57591a46de4e3a785ae1082b5c865c567855f180ad2516264360b"
+    ],
+    "params_shard_19.bin": [
+     28311552,
+     "6eefa978c6995ee167dfb600e90a5a392d22845c205d1a70d072283da6a9980d"
+    ],
+    "params_shard_20.bin": [
+     28311552,
+     "60a66630595add3cc69681b0343d60df655055c2d2fbcdbe4d7062e1cf55e63a"
+    ],
+    "params_shard_21.bin": [
+     28311552,
+     "2baf1449f8c621b2b8bd18162d9dafe8bd232987d99b044a423db78d9455bd84"
+    ],
+    "params_shard_22.bin": [
+     28311552,
+     "f3392be081c6948472d6a91b754fc03c709f0719c21ee7efdabd2e1cefc462fe"
+    ],
+    "params_shard_23.bin": [
+     28311552,
+     "c8832b7e68ebd11531124ee5db7541ed77b5e86c3ee15e10ccc6b5c9de1e8e3d"
+    ],
+    "params_shard_24.bin": [
+     21233664,
+     "a36831cc33672fbe26a552ed0503893daec1fa6b8888a3e0b44ca7315a407189"
+    ],
+    "params_shard_25.bin": [
+     28311552,
+     "d5001542b6a1bdd49f58a98d7354c03ceebdf8f9f3e7cbabbd8223951669104e"
+    ],
+    "params_shard_26.bin": [
+     33030144,
+     "98960e96099edb4e7d4efbef5331c92ab353f76d012dc1f4335866b8c0ab67af"
+    ],
+    "params_shard_27.bin": [
+     33030144,
+     "6d2d3153c07a921cf86f747a7ec5f6b72664a396cd9ae6585658a9d1918d9b5f"
+    ],
+    "params_shard_28.bin": [
+     33030144,
+     "bd46612d0ac8827c11382a1a413d50d154d182a916e21b3727bd9841776c28a0"
+    ],
+    "params_shard_29.bin": [
+     33030144,
+     "e85886054986031ca200efbf7a19d7cd8bae968a0ab244441e5f4aa0228cf93a"
+    ],
+    "params_shard_30.bin": [
+     25353856,
+     "6e810ed242b2d2bc580e7d1c3045cd937a71fcf79d2a0e86fa9b3a120ae4b4c6"
+    ]
+   },
+   "licence": "apache-2.0",
+   "base": "Qwen/Qwen3.5-2B"
+  },
+  {
+   "id": "Phi-4-mini-instruct-q4f16_1-MLC",
+   "label": "Phi-4 mini instruct",
+   "repo": "mlc-ai/Phi-4-mini-instruct-q4f16_1-MLC",
+   "revision": "c2ecf2bf3a81d201ccdbfb9019d67fb8f0dede52",
+   "model": "https://huggingface.co/mlc-ai/Phi-4-mini-instruct-q4f16_1-MLC/resolve/c2ecf2bf3a81d201ccdbfb9019d67fb8f0dede52/",
+   "lib": {
+    "url": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/146ed9cd4b4062e967b017fd2291f7106b50599f/web-llm-models/v0_2_87/base/Phi-4-mini-instruct-q4f16_1_cs1k-webgpu.wasm",
+    "bytes": 6417249,
+    "sha256": "65982f861fe4323b6ab1448db2e35476643752403ce50e751f3a60aec32747b6"
+   },
+   "vram_required_MB": 3437.58,
+   "context": 4096,
+   "bytes": 2173714975,
+   "files": {
+    "mlc-chat-config.json": [
+     3976,
+     "f99764504eda475edc425d6c8769005eedd35c7ae26e402c79edf722c9a239fc"
+    ],
+    "tensor-cache.json": [
+     137624,
+     "78da9cdf911e5ec34cc6733834bdcb9532bbaf2e89bb3ce79e3a4e944b8bae30"
+    ],
+    "tokenizer.json": [
+     15524095,
+     "382cc235b56c725945e149cc25f191da667c836655efd0857b004320e90e91ea"
+    ],
+    "params_shard_0.bin": [
+     307298304,
+     "218c42e0c0fda6c05c5e674fb6324c5332d41b2698727048975e823605a62230"
+    ],
+    "params_shard_1.bin": [
+     38412288,
+     "f4d4ff7341fd0ff47be6a277347695345528d875694b705bb56962788c3b4ae7"
+    ],
+    "params_shard_2.bin": [
+     25165824,
+     "9bc606c6cc94b26766608fbd928c3d9d4ca39f89eb5e3ffa291a7b24c3345616"
+    ],
+    "params_shard_3.bin": [
+     31475712,
+     "ff079ce6e0ae9240887615d0b2f7c68a898655a32a364b848888c07fde29f525"
+    ],
+    "params_shard_4.bin": [
+     25165824,
+     "cbc69712238c1b0a8fcfc6b90b5f6866beb4a340b228db9ba8827debc9e04725"
+    ],
+    "params_shard_5.bin": [
+     31469568,
+     "55e984cc97c6e67915efdc3552c1c7eec14dc2d77fd254607a36d356662c72f5"
+    ],
+    "params_shard_6.bin": [
+     25165824,
+     "9fcd04b44542f5e5831d53252912f7ad5e1e27bb35071dc54adc65d15464a937"
+    ],
+    "params_shard_7.bin": [
+     31469568,
+     "b2c825dccdd4598bcfefc281d302b06627970ece7771cb1392fc5db310eb2809"
+    ],
+    "params_shard_8.bin": [
+     25165824,
+     "4a4e7d88c3ae40ca8a32e27ca59337c4d658f28697c9771576e46286fdfb0c72"
+    ],
+    "params_shard_9.bin": [
+     31469568,
+     "0c67c664cbe866a85a68b33123cac547050ad5291af27a3c05deb6141f25c3b7"
+    ],
+    "params_shard_10.bin": [
+     25165824,
+     "800c9a302f7d103907117905d64994d86f7dd152a25f02bacff7a6867d32d4d4"
+    ],
+    "params_shard_11.bin": [
+     31469568,
+     "913cf0dd8196a40a69e21ea887c5cd23d33964b6b5a26daea76bd48c694db026"
+    ],
+    "params_shard_12.bin": [
+     25165824,
+     "bfb58db9465829f911b28b478824fa24eb9881e1abaaa9a49fe8159f1eaf73cb"
+    ],
+    "params_shard_13.bin": [
+     31469568,
+     "ea93a8160dacb353baf496c4df130d15ae9dbbe48a23f0101178764abe261d6f"
+    ],
+    "params_shard_14.bin": [
+     25165824,
+     "ef52b0de2efe1415aa711b380f5f4ae172470d2a0e9ced2df90a00c08e28793c"
+    ],
+    "params_shard_15.bin": [
+     31469568,
+     "dcf605e71ea88dcb8f8089d8bba0c17daf20096eb67fbc9ab6cd831e42341348"
+    ],
+    "params_shard_16.bin": [
+     25165824,
+     "c3f7d62d2dbf79f4137c9717ddc5c53882b45e9cf3d046b07f0e3a52f77f245e"
+    ],
+    "params_shard_17.bin": [
+     31469568,
+     "1262ed8c8746cd9ea8ded024641640fe948281fe59baf9d2ae85ec04a4b9ab96"
+    ],
+    "params_shard_18.bin": [
+     25165824,
+     "27b8bb4fbce2fe3d5ecb48fd0356e4be36ea737ecccdf73acf41f25cee5675f5"
+    ],
+    "params_shard_19.bin": [
+     31469568,
+     "a5e1d8752da8892752506f2e4147ae9572ec67e1b1f01622b23fb38ad610bf4d"
+    ],
+    "params_shard_20.bin": [
+     25165824,
+     "d44efdacd1534558bba8f0d56ce7cbee428d56d1188af5397bdfef10ad8b1ed4"
+    ],
+    "params_shard_21.bin": [
+     31463424,
+     "123e6286bb842559f8fecc0e09b440182cf3761c621c9caebd590161aef03f21"
+    ],
+    "params_shard_22.bin": [
+     25165824,
+     "9fe067a9e8a994e6efde185cadf55914e37f98c0d7cf4d21e69ce826bdf3fc37"
+    ],
+    "params_shard_23.bin": [
+     31469568,
+     "f091c9d5f6c69bc807215f80c32831cfe0cc22e44272258bee48b3bbe7c4488d"
+    ],
+    "params_shard_24.bin": [
+     25165824,
+     "2067d162090b26b06af5f84302b2cb945c12d40a71a590e3578288d68f71c955"
+    ],
+    "params_shard_25.bin": [
+     31469568,
+     "c43ec36f0b2cab902ddcb35146eafdf1a89e655de853a3e14f89a0103dbe99d3"
+    ],
+    "params_shard_26.bin": [
+     25165824,
+     "8fd06406693dda1f34ef58510cb6562bf50a8d966cde341429893c42afcf6d38"
+    ],
+    "params_shard_27.bin": [
+     31469568,
+     "d1b71f8e1bb9e06dd3d024f860969b9b3844cae0ceeb3777f05aabdec7b1936b"
+    ],
+    "params_shard_28.bin": [
+     25165824,
+     "5e19d2e20a0ba579239869a7dcd69a3fdd8bd23606fdbc3288e7476a5934da8d"
+    ],
+    "params_shard_29.bin": [
+     31469568,
+     "ac184a4ef1562b3c00159838f806527fd8dbbd9b71c0592aee1f74e3ca8c1499"
+    ],
+    "params_shard_30.bin": [
+     25165824,
+     "d76c648b4fca51e1cfc865e3343a64417c35d6055db61a3cf8a8d93593724818"
+    ],
+    "params_shard_31.bin": [
+     31469568,
+     "a50340169e310dc66a4953f4f78ac5f16f0ff6b628908af2acbace2c3ce74993"
+    ],
+    "params_shard_32.bin": [
+     25165824,
+     "c8673cd8260d56c6c0f528bc60385532d32ae45e836c8fd9b48916d40b0447ba"
+    ],
+    "params_shard_33.bin": [
+     31469568,
+     "af0ecb69b6d9d7110f945f145380d5b8348cc87df55763fea70a4d2d4a0c3dfe"
+    ],
+    "params_shard_34.bin": [
+     25165824,
+     "24b152b28e8f790541f4acbab207f68b33f231712bd6c0207c2483a73b5aa96c"
+    ],
+    "params_shard_35.bin": [
+     31469568,
+     "9626d486ca383696c283e4b8d8fec4b331a5111b98ebf410ab0f6915f7b48ab2"
+    ],
+    "params_shard_36.bin": [
+     25165824,
+     "ae864e35290a11e1709948de370e518a8ac8546bcb9b2e64cde566e4bdf10d28"
+    ],
+    "params_shard_37.bin": [
+     31469568,
+     "26b883e9070fcc82c87e3ccbb762f880015b7e00c85840fd36325ff67703b3a6"
+    ],
+    "params_shard_38.bin": [
+     25165824,
+     "33e132593a8019df5e5dfa192d10dd15af73b1322ff1af1eddb8b3d610c31be0"
+    ],
+    "params_shard_39.bin": [
+     31475712,
+     "c83019e1c5c0b5593a2066f3d2ede8b48390c79d81dc2465ebecc3da2edecf86"
+    ],
+    "params_shard_40.bin": [
+     25165824,
+     "0a33411600fc0ad41a838a61573571b401d16c780d8228ddfc1dda114e049f38"
+    ],
+    "params_shard_41.bin": [
+     31469568,
+     "9581fbb70cfc65a3a399948b2dba430efee61028d7c48a2dd62e5727a0460aa3"
+    ],
+    "params_shard_42.bin": [
+     25165824,
+     "1f5ccb3c1a8298ccca9130c443ac86e7a758699db6cd54f51a95645a29efc341"
+    ],
+    "params_shard_43.bin": [
+     31469568,
+     "864086433c9e3f260b3134f481eca71a240f562690e9dd5fbcba0fdeffbe7930"
+    ],
+    "params_shard_44.bin": [
+     25165824,
+     "79a0c1544551c162f709877647716a792ba1fbc3dc35d486a29f71369ff58ba1"
+    ],
+    "params_shard_45.bin": [
+     31469568,
+     "97c65b8ebebef385a2bb7d9ad62c7c071eae8c8840e7df6169a26ae5109f62a0"
+    ],
+    "params_shard_46.bin": [
+     25165824,
+     "4187c6b69587a3b60b2a994c0cf81a825c294585988193f6293e1e5bc455ea5b"
+    ],
+    "params_shard_47.bin": [
+     31469568,
+     "e67e1141cbe11e51733909dadd88d59873d3da3da4809a1cdc0641e4259600d6"
+    ],
+    "params_shard_48.bin": [
+     25165824,
+     "6ca48ef270c84a978e6d62e042ac4e62c0341d9f9442ed5e82eb675b096f6091"
+    ],
+    "params_shard_49.bin": [
+     31469568,
+     "37e62703f856e41b6f6f3a78391b67517ff57bdec3f24d38456b25cbfd313315"
+    ],
+    "params_shard_50.bin": [
+     25165824,
+     "af806a360c94bb859abac38522874b66dd498bdcea59611190c87aa46cf82211"
+    ],
+    "params_shard_51.bin": [
+     31469568,
+     "d96f9135b975c3ec450a64af3ae65376851b741333c41954a987ed59c0504022"
+    ],
+    "params_shard_52.bin": [
+     25165824,
+     "0ef95ff0aef22521a32edabed1704b5d4594cdd9ae543c4bd777ccfd85739d21"
+    ],
+    "params_shard_53.bin": [
+     31469568,
+     "c3b4e7eaab093a4bc39875dddc0e67c758d0f7a2a32cd865ee004bc0033b1a2c"
+    ],
+    "params_shard_54.bin": [
+     25165824,
+     "d98a21d6984602c3fcaf2b5307bb4325f9eed5cf8215253cc60057c0859b112c"
+    ],
+    "params_shard_55.bin": [
+     31469568,
+     "8f86e8a03fbeac90ec5a3a718c9edbf3f60aa27efb7df97655703a477db6a683"
+    ],
+    "params_shard_56.bin": [
+     25165824,
+     "5bb64effa250578669584a59f836a944b34bdea5f3affb202a4252fbb5b0311c"
+    ],
+    "params_shard_57.bin": [
+     31469568,
+     "ecdc7587b1a6b68e94b094462ee41ed513de3b0e5adf04f1d08e82d6cebcc3a8"
+    ],
+    "params_shard_58.bin": [
+     25165824,
+     "b950e772a6ded8685e876c8eae460d522e148de5c7438e3f86caddf92064c926"
+    ],
+    "params_shard_59.bin": [
+     31469568,
+     "67acc625b37c70ac9984c4c7c96523c920a193da8f05a1144f2eb363bb412ee5"
+    ],
+    "params_shard_60.bin": [
+     25165824,
+     "12a5264f7cb2bd9d1dceeb7bd29586fe298de0227ee07c2b89a5399eb0c57ff0"
+    ],
+    "params_shard_61.bin": [
+     31469568,
+     "0b7669cd5b86679ac420b7c49656cade2e24f05a1151947c4186a42be8545624"
+    ],
+    "params_shard_62.bin": [
+     25165824,
+     "ffe5e7a7b9788b1f4d715e7e22b398fbaa6f27f399b8aaf05139caadffbe4d61"
+    ],
+    "params_shard_63.bin": [
+     31469568,
+     "d3881bb905e52f9751827bf78d3bcebcd2a98e3493a372569548fe3afdb9e39c"
+    ],
+    "params_shard_64.bin": [
+     25165824,
+     "2031fb77a49cef9697f73c88b6f37570e4034b383c8a92bb1a29f31afced5315"
+    ],
+    "params_shard_65.bin": [
+     31469568,
+     "f659dd9f2a4be7cf710fe8a3720c238f86403efac46a4bbf3de3f26067b87cff"
+    ]
+   },
+   "licence": "mit",
+   "base": "microsoft/Phi-4-mini-instruct"
+  },
+  {
+   "id": "Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC",
+   "label": "Ministral 3 3B Instruct (2512)",
+   "repo": "mlc-ai/Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC",
+   "revision": "eebad8da4ac64947d8dc9507007fc0279bf52454",
+   "model": "https://huggingface.co/mlc-ai/Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC/resolve/eebad8da4ac64947d8dc9507007fc0279bf52454/",
+   "lib": {
+    "url": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/146ed9cd4b4062e967b017fd2291f7106b50599f/web-llm-models/v0_2_87/base/Ministral-3-3B-Instruct-2512-BF16-q4f16_1_cs1k-webgpu.wasm",
+    "bytes": 6255623,
+    "sha256": "ed55eaecbda031353b73b67497546aaf3a395a58efd41aea2398634c4501b975"
+   },
+   "vram_required_MB": 2863.69,
+   "context": 4096,
+   "bytes": 1946247597,
+   "files": {
+    "mlc-chat-config.json": [
+     4845,
+     "d7cdda2381efc5246f1ac8889c32df4a68e6fc4567df0eb4e75f5f99fc0231a4"
+    ],
+    "tensor-cache.json": [
+     114530,
+     "7b2064c6de329d74ebb0f18b8792e130f9e67b4a3eda19a8ed72a9d97b7ba2c5"
+    ],
+    "tokenizer.json": [
+     17078110,
+     "577575622324b2e099e2648be26bdeb5e5815ffe66d7004e9e3ddbf421db6bf1"
+    ],
+    "params_shard_0.bin": [
+     201326592,
+     "5195a3f9f6e49b91f8f9d10b45532c5515b3d0957feef3b9623db75b2ad65006"
+    ],
+    "params_shard_1.bin": [
+     25171968,
+     "1d5256c9fe0bf89f5cb731384fdd4bc1a074c16d655f4334ef0a904d1e980a3e"
+    ],
+    "params_shard_2.bin": [
+     28311552,
+     "acc62e0333b486e550e7859d874c9ca70f8281de29cc10974b1af5525b11bacf"
+    ],
+    "params_shard_3.bin": [
+     30087168,
+     "1df39223d03790700d90e4036c710585007abf9e96638ead0d1225f2293bd1fa"
+    ],
+    "params_shard_4.bin": [
+     28311552,
+     "4736ce3785156c9a0b51c72910f38c31c810a06ab4d5f42450bf697105ff208a"
+    ],
+    "params_shard_5.bin": [
+     26554368,
+     "2387ebdd4201cf3b4cdd4226507b22c68230f4bdda03906932dc451ec98200ac"
+    ],
+    "params_shard_6.bin": [
+     31856640,
+     "95e5842d3f359140d278aa78eb7d09c2253693146cf1f1eeb5274501f39fd011"
+    ],
+    "params_shard_7.bin": [
+     30081024,
+     "6804c5f4256c992bb3705aa13cf696f3417a48bd22b077727272e9381492a3dd"
+    ],
+    "params_shard_8.bin": [
+     21245952,
+     "2c3c7c5d7017a294025c8e2afd8711b257bb5a57b839a0cc8561980964f5ba06"
+    ],
+    "params_shard_9.bin": [
+     28311552,
+     "18c542f61ed01e08cc642708fec8323bed025ee272b3cd08c6363596564933b3"
+    ],
+    "params_shard_10.bin": [
+     30087168,
+     "3a54cc3b7952d26a46d7227c0055eda5bbc253126a3394038a89babc295c2848"
+    ],
+    "params_shard_11.bin": [
+     28311552,
+     "f752fed43d6be907e5a34d23e397b7c38bf2af45c1024487bfb114e47b900c90"
+    ],
+    "params_shard_12.bin": [
+     26554368,
+     "ae48bed2f316773ba59f52fa448f8468758c755f7777f0288467aae3f5e1bc2c"
+    ],
+    "params_shard_13.bin": [
+     31856640,
+     "5feba860aa92741d4df8915d186672b41c2789e9fa1735142b604f6b50161e7e"
+    ],
+    "params_shard_14.bin": [
+     30081024,
+     "0cbeb5413d2476851d843b62738f843b994e909eef9eb8d2b93371f90f3e7559"
+    ],
+    "params_shard_15.bin": [
+     31856640,
+     "2a14de593d94ebe7f1c06efcac2526a01089b9e43f5b87c8ae36b3a341841b7d"
+    ],
+    "params_shard_16.bin": [
+     28311552,
+     "c91499d4e88089a7b010d5071a234377eca6c9a952c04dec093c3907dd3c8c5d"
+    ],
+    "params_shard_17.bin": [
+     26554368,
+     "33cae1fbef233c05252158b2429bd82d1302557d1e50be2418a8471b7a44ded9"
+    ],
+    "params_shard_18.bin": [
+     31856640,
+     "781a025de7c7b4deab34a831416ddb7f4336dfa16f397a4562abd01d231a6030"
+    ],
+    "params_shard_19.bin": [
+     30081024,
+     "848dc6bd0898ca7c06deed26fbc613d484972f8f7632ab1ac207ce984890a5b7"
+    ],
+    "params_shard_20.bin": [
+     21245952,
+     "2fc471ab0d774c901d172882aee5dfdea5e56acfa18f535a3667a8f38193b4b8"
+    ],
+    "params_shard_21.bin": [
+     28311552,
+     "d200da0d29a804d95fdca188895aa00c58b3eb72278e5ccc411b3bb24a9c51d7"
+    ],
+    "params_shard_22.bin": [
+     30087168,
+     "c49f3afa1bc59404f43fc4c0304da4dd129462eb563fb516eced1e5a68fd0231"
+    ],
+    "params_shard_23.bin": [
+     28311552,
+     "5cfc7c0dab2976e2b59a9ea5a43f63f54d6c8dcd81705368d853f0b0031b99df"
+    ],
+    "params_shard_24.bin": [
+     26554368,
+     "4458a479398cf31ee62cef0711e18f5d127620f84fdb39f61d78d559bb08013b"
+    ],
+    "params_shard_25.bin": [
+     31856640,
+     "334e0bcb9f2c776399175f9419c375198ca636c02c554a972e1b4b3afbcb5b6f"
+    ],
+    "params_shard_26.bin": [
+     30081024,
+     "fbf4afc93e8d618218859c9d333cbdd3732f14acde5c6d01e0dd6e5de7e51470"
+    ],
+    "params_shard_27.bin": [
+     21245952,
+     "6ff7cb1cea980d8aacf4b70c28404d262f2530e8c717e1a8e7c776ed8639afa2"
+    ],
+    "params_shard_28.bin": [
+     28311552,
+     "0220c0dd0426f4cfc86a1b4fbb88b506ec4557312c3ea157582c7eb0e2834a06"
+    ],
+    "params_shard_29.bin": [
+     30087168,
+     "2d35b24d53335838bd80365c8aabe32bfe41537af88ff748e6b6267ed0e2c860"
+    ],
+    "params_shard_30.bin": [
+     28311552,
+     "431dedd7f29dee35f63b7ec7d3db4d4fe83496388a1aa53f8ef4767d05ceb221"
+    ],
+    "params_shard_31.bin": [
+     26554368,
+     "f3bcc905d0ab2f172604b85a3f1ca09620e882d8ddd8d7fcf1dc0e5d84f9d080"
+    ],
+    "params_shard_32.bin": [
+     31856640,
+     "7daf9b6986aeb48e85385b041569b405d39079f6114af06db3dfe4a5893a980c"
+    ],
+    "params_shard_33.bin": [
+     30081024,
+     "623479f810249ab85101fafa5e7647d3c70f8eae7d99be219bf58618f6609759"
+    ],
+    "params_shard_34.bin": [
+     21245952,
+     "43b7b9a0e0c179861b95c95ffcb63abbe41b5e711a42c9f537ec7d69e181ba67"
+    ],
+    "params_shard_35.bin": [
+     28311552,
+     "e4a0f81b561e1ded6248ceda5f426e461042d603d25ab03b5ae3d139a249f33f"
+    ],
+    "params_shard_36.bin": [
+     19476480,
+     "b8bbd337d692cb1a67120104b51028be42ee0fb9e6ed45fd33ea33435ea1c636"
+    ],
+    "params_shard_37.bin": [
+     28311552,
+     "d8f9239f1edaa50d124de2e6d575381602345d98661559dd96eaf7ecfa1ab5b6"
+    ],
+    "params_shard_38.bin": [
+     30087168,
+     "4e8aa1b84b0c305aedb03c6bb66e84fe7dcc9bd8e6ef7101b4779c7174fda196"
+    ],
+    "params_shard_39.bin": [
+     28311552,
+     "34ef29f525db82a3e5168fd9e705d7ae12c96f1ae62cf6fa57c8f87b34048d67"
+    ],
+    "params_shard_40.bin": [
+     26554368,
+     "463505c8bf47e8658afddb7c3e6ddf4fcdebb030870f1a3e929c7510937956c7"
+    ],
+    "params_shard_41.bin": [
+     31856640,
+     "ca0fc93905946a42dee2cc4cf78ba5bb12ddf3bfeb671946da27b6398ac40563"
+    ],
+    "params_shard_42.bin": [
+     30081024,
+     "ff85e543945fbafdb84c4e493b5de3ef3d2075657568b30f54e2278e3c7b23c0"
+    ],
+    "params_shard_43.bin": [
+     21245952,
+     "272d8c201411d5a1799569f0bb7191262bc944df3c66d5cad8b380b82812b65a"
+    ],
+    "params_shard_44.bin": [
+     28311552,
+     "13abcf1a6c365f794292985e9a1f51e628701d5d60bbaf67d0df6354a747757a"
+    ],
+    "params_shard_45.bin": [
+     30087168,
+     "d1b428138dc40315595927fc6a1a5be1fd6cbe098a46e3eae0e650927faf4ff0"
+    ],
+    "params_shard_46.bin": [
+     28311552,
+     "f3927657fabacf53402c98633160d6a04a09d46589bef7a08468688a331d636d"
+    ],
+    "params_shard_47.bin": [
+     26554368,
+     "86da16f6c7a2ccf4291e41eb9265ab9d5d4f76b03008c2fae7a4049e3e8cfc6c"
+    ],
+    "params_shard_48.bin": [
+     31856640,
+     "d05a338d8388b7a2706db126533342b4b051313b20c9cc0ad9aea2b1a41da6ab"
+    ],
+    "params_shard_49.bin": [
+     30081024,
+     "cab2717ec817a4d67f751fda46741874d5453188eecaff8f956e6ba543ad7f83"
+    ],
+    "params_shard_50.bin": [
+     21245952,
+     "5670b4854fa457a75bf2cd87815b0ac151f1d100c2e8a95ae6a97050148851ca"
+    ],
+    "params_shard_51.bin": [
+     28311552,
+     "c81db461efa9dd6f14fd8fb04e0de59b95daf3fdabaf402c5db8da19623dea11"
+    ],
+    "params_shard_52.bin": [
+     30087168,
+     "85930b47c40f7c5cc5bf14abf65b3e7fdc96c4b25209bed18db6e89bb6c04eb5"
+    ],
+    "params_shard_53.bin": [
+     28311552,
+     "142d703ee75f84ff6a3baf7d6508b78466f9bac1873ff9f454b6eec9b60ffec8"
+    ],
+    "params_shard_54.bin": [
+     26554368,
+     "af194f20e73080e70298abcaf06e211a7f63608de1738c8b8bb925c0c0307e50"
+    ],
+    "params_shard_55.bin": [
+     31856640,
+     "eeac3d8d88ea814d39336b6f4e9b2a5a71c7b17d5001d6d78e2d777976adeb78"
+    ],
+    "params_shard_56.bin": [
+     30081024,
+     "790d1195f06d3062f042a1e92adbc8d79e3b36c181fd1584cc9fc61c015168ab"
+    ],
+    "params_shard_57.bin": [
+     21245952,
+     "d02f7d4c6264913503b67470cae7297f945188119e7e09e052d2cd753115a95f"
+    ],
+    "params_shard_58.bin": [
+     28311552,
+     "8ef2286e5d1670f3b3f08f1229082427833dd87b4c0ed668599b6303a62c9995"
+    ],
+    "params_shard_59.bin": [
+     30087168,
+     "721d8d3226acae7073a64dbee2b5e08e737144d3fa21a716d8bf45fae801b436"
+    ],
+    "params_shard_60.bin": [
+     28311552,
+     "2037865259447199c350934da366452d866f16fa918d480426bf466264aa15a7"
+    ],
+    "params_shard_61.bin": [
+     26554368,
+     "90905557664feb5f4badf6eace0bdec91798c38daf97ef5a55e0cefd23953e9d"
+    ],
+    "params_shard_62.bin": [
+     17700864,
+     "560bc85dc6087140c5b80a3772da7a476b9c692cccf153adcf82312b720549e5"
+    ]
+   },
+   "licence": "apache-2.0",
+   "base": "mistralai/Ministral-3-3B-Instruct-2512-BF16"
+  },
+  {
+   "id": "Qwen2.5-7B-Instruct-q4f16_1-MLC",
+   "label": "Qwen2.5 7B Instruct",
+   "repo": "mlc-ai/Qwen2.5-7B-Instruct-q4f16_1-MLC",
+   "revision": "691c5f2512745eeae9607266e7df43e67339f403",
+   "model": "https://huggingface.co/mlc-ai/Qwen2.5-7B-Instruct-q4f16_1-MLC/resolve/691c5f2512745eeae9607266e7df43e67339f403/",
+   "lib": {
+    "url": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/146ed9cd4b4062e967b017fd2291f7106b50599f/web-llm-models/v0_2_87/base/Qwen2-7B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+    "bytes": 6358681,
+    "sha256": "ef1e03de04aa7bd0486ee9b5391d9021b0f230d7a6c4ef96a6cd822eebecdd28"
+   },
+   "vram_required_MB": 5106.67,
+   "context": 4096,
+   "bytes": 4291435429,
+   "files": {
+    "mlc-chat-config.json": [
+     2046,
+     "5970017bb74d1edb6b5c014813f0c172033c999b628751c4c22e8f17f8cc84c0"
+    ],
+    "tensor-cache.json": [
+     138314,
+     "7a4327e5cd6b204ba6737a686435d0aff1b3c59a020f22e4a6084990c03ed664"
+    ],
+    "tokenizer.json": [
+     7031645,
+     "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+    ],
+    "params_shard_0.bin": [
+     272498688,
+     "dea535e9e18b6a9d77bf0f75f7d0854c1ca1203001693057734e0debff3303d3"
+    ],
+    "params_shard_1.bin": [
+     34062336,
+     "ce2a2bcd2a30ae09055c8f5291a22484038fb2adef4820d22d3cf5dab5f4a1d8"
+    ],
+    "params_shard_2.bin": [
+     33947648,
+     "8f1100196cd77620016f69bbd1167e5fc28fd5b2748c619bc329baa222824301"
+    ],
+    "params_shard_3.bin": [
+     33947648,
+     "430fc2477a8053d6397ae3a56eca4432c3df5ca0193c1f0babca3bbb28ec1027"
+    ],
+    "params_shard_4.bin": [
+     67895296,
+     "af378100ab3078dddb61216ff0a27ff6941c4e85238c2a3eab494c58c939d3b9"
+    ],
+    "params_shard_5.bin": [
+     33947648,
+     "2135689fb8316b8dd02bb1666a295772cd9a0d43271ac2159c8ad0e943bced3a"
+    ],
+    "params_shard_6.bin": [
+     33519616,
+     "e7e1db7707e111a899acca7a7ae6e527f247d78c6cdea8f8c0cae323b44a4975"
+    ],
+    "params_shard_7.bin": [
+     67895296,
+     "a91c1a8e5de9266b7bdbb086d25399b14237e57b4c5a7004f7069cd629322976"
+    ],
+    "params_shard_8.bin": [
+     33947648,
+     "d1de7597a66a86b12638c18445b45f1a37114470dfb5e78de25424d6deb68203"
+    ],
+    "params_shard_9.bin": [
+     67895296,
+     "4348166dcb356af2b450228d7c34260a5e6116131f32511fa3a4700f3078787f"
+    ],
+    "params_shard_10.bin": [
+     33512448,
+     "5c7f03f04d17ca807a4cfd515dc0f3e758518ef0422977afcc07b34a80f9982e"
+    ],
+    "params_shard_11.bin": [
+     33947648,
+     "2c986be0bdc6a635f7bc91ab3daa2106b151b80185722bf5fa1a9cf5ea9d6a4c"
+    ],
+    "params_shard_12.bin": [
+     67895296,
+     "2c417e5105c0a50ed3913463518f297f1e816e6c6cb5cc89c36db738cb700267"
+    ],
+    "params_shard_13.bin": [
+     29268992,
+     "b15dba70329ef2e84d61d65b4cebe50a52abdd578696decfbfb27a36f5d21fa3"
+    ],
+    "params_shard_14.bin": [
+     33947648,
+     "5dcd0a3340e88e4d36baaeb8bc1f47bf0ed69343db30249a7e1363065feb6947"
+    ],
+    "params_shard_15.bin": [
+     67895296,
+     "c9b02bc4ffc8fafdf14d48808b4d4ccd961bdc855307fee8b22fe6218d69f2d7"
+    ],
+    "params_shard_16.bin": [
+     29268992,
+     "1639d4872ea227031911b669c6246c343e4215ebe669a050e0ccd9d429b47ed0"
+    ],
+    "params_shard_17.bin": [
+     272498688,
+     "c82e4bcfa6b3dc869331a1b4b43580a8bf0ca037d92a152dbe77b6131109ffe0"
+    ],
+    "params_shard_18.bin": [
+     34062336,
+     "1e4a79242ceadb71b5c96657e8a753907280c9c660d50771171b83553e5e72ea"
+    ],
+    "params_shard_19.bin": [
+     33947648,
+     "452ce99c5c0719aee32af43dc7f23fdff2504d0e09457f4b38cca4ce3c3dab3c"
+    ],
+    "params_shard_20.bin": [
+     67895296,
+     "8684c70a71b526d49d6c517b971bf001d897961fc0decd0e0a16f7085e3c5282"
+    ],
+    "params_shard_21.bin": [
+     29276160,
+     "c93cfbf88d2a09c7152e8b3199ba0a5ed8f7db1010413bbc43a365d9fb677a1c"
+    ],
+    "params_shard_22.bin": [
+     33947648,
+     "80ed77811c555ee8a39da1abf7cb5b9c371dd89f30d211912739849f09a08f32"
+    ],
+    "params_shard_23.bin": [
+     67895296,
+     "cdb6bd5deb016665f7e2fc6a8645de297714cfc69fd2f9247a067771db6a467a"
+    ],
+    "params_shard_24.bin": [
+     29268992,
+     "6a8409d2cb8ad4d2440c7084e6f9164721dcdbf085b1b3bac2018f9f44362366"
+    ],
+    "params_shard_25.bin": [
+     33947648,
+     "2b068faf4a0c75a30218f90da6f3f6b68986a243f79d15d02d30761758954c30"
+    ],
+    "params_shard_26.bin": [
+     67895296,
+     "34da11fd01a0d6b6ce546a72c2ffa517dc12c03607363d12e9190cae1f010da6"
+    ],
+    "params_shard_27.bin": [
+     29268992,
+     "99a1602514e2ec482cddb8cd0508b045896311e43c2dda8d23d3d4bc77f9890c"
+    ],
+    "params_shard_28.bin": [
+     33947648,
+     "31487b451185e6f4fb2b5d66c58fae9e33babd576899f6157ac4b2dcff208a8c"
+    ],
+    "params_shard_29.bin": [
+     67895296,
+     "96ca14db7b3790fcf867160f6886ee931c30657cf72ae277ed38e55256a85037"
+    ],
+    "params_shard_30.bin": [
+     29268992,
+     "06ffb23a80785e199731ecb817e209055368dd8509253f78f8099628e88ffc1d"
+    ],
+    "params_shard_31.bin": [
+     33947648,
+     "0097c049b210e955b055e2c3b7e2f6a8b45980867a778d7ea5cc3c592998cd9f"
+    ],
+    "params_shard_32.bin": [
+     67895296,
+     "542827a04a196335779f503fee33e31766f0303519a1a4ace777e99848c01d5e"
+    ],
+    "params_shard_33.bin": [
+     29268992,
+     "6842d3a34b8fd5ed2597f6da3ccff2dce5918b215fb4b93c2ac5b756fdab623e"
+    ],
+    "params_shard_34.bin": [
+     33947648,
+     "378f6b0f44cad16042d0b3a21308af8b6637e0aec7415464f98810e820e71e0f"
+    ],
+    "params_shard_35.bin": [
+     67895296,
+     "d629deaf284b8b48eb660fcb40f9ac60d86cb18f41d4cbff90871a555ac45c95"
+    ],
+    "params_shard_36.bin": [
+     29268992,
+     "ff58a8873531c198c9bc591eb35ddf597a5f4a55d0adab8fa0fed4719a9737b8"
+    ],
+    "params_shard_37.bin": [
+     33299456,
+     "4813226cfd22ec5d08af57eb2495d5bae789b9b770e1bf43f35c6bb492646ddb"
+    ],
+    "params_shard_38.bin": [
+     33947648,
+     "d686ba6c6cd61b0c2342bb163e214b92e7f31c0029bc98f78356d4075124a5b4"
+    ],
+    "params_shard_39.bin": [
+     67895296,
+     "e3847e5a784876395bc97a708dcb8c78b13c1b563b57da087911aa057e8b86fc"
+    ],
+    "params_shard_40.bin": [
+     30301184,
+     "31263a9431198b7d1912a6b3feddfd6d9e0c7fe79f86b23ae17460db7623fe80"
+    ],
+    "params_shard_41.bin": [
+     33947648,
+     "dc490e932f1fbfe19229a52ab4ce4e8c0d0ccadad4f4b84cf0b0d86e26a82104"
+    ],
+    "params_shard_42.bin": [
+     67895296,
+     "ea0dedd5a5de98f9369c02f8256f1d7373d90fe3702cfb1bc7fb302ebb0f3f69"
+    ],
+    "params_shard_43.bin": [
+     29268992,
+     "13ac445e27d6a8855bf0f30048b2a50a9bb6abc5fb03b481eb3c80e796396bb9"
+    ],
+    "params_shard_44.bin": [
+     33947648,
+     "f2389c2f74e2166f917b449e30b42f6d72fa3a00a03b4faa63f6f71bad968d20"
+    ],
+    "params_shard_45.bin": [
+     67895296,
+     "237a58be95645ae5173662477f5e3f40c0e48dd044d5a7e137cebf1a8b7049a4"
+    ],
+    "params_shard_46.bin": [
+     29268992,
+     "aae7cd9a18c87e0122c4f461ab108a20f1a5692d9e7030112da5a669ca0db1ea"
+    ],
+    "params_shard_47.bin": [
+     33947648,
+     "9a1146a640aa7199646338d9a98dd79ce0462495707fb3d28fb8fe950f69bffa"
+    ],
+    "params_shard_48.bin": [
+     67895296,
+     "451970dc2c24e1d3f7476917f8c5c42f7529166995f65ed3e6dbfc9363166666"
+    ],
+    "params_shard_49.bin": [
+     29268992,
+     "0d317b97744d2caaf44f003c1f78479c9a3907c32479d3baf4b40bc44785fd47"
+    ],
+    "params_shard_50.bin": [
+     67895296,
+     "9559a727a5bdba8b3869333471a438a7b8aa70f9ec270836272db21930d7abd7"
+    ],
+    "params_shard_51.bin": [
+     33947648,
+     "111a4d62299e17ccef044d49862d423644a0f7726f8eae843dd740f673177a58"
+    ],
+    "params_shard_52.bin": [
+     32250880,
+     "d4ee61cecf5ff0ef4a4427e5f97e43f1af1ee5b07d2f00cd472085ab6ed2216a"
+    ],
+    "params_shard_53.bin": [
+     67895296,
+     "0184e271244f48b72d08857f2403f8fcdc3f078fee0950b1b7ce3c7b02a5ecf6"
+    ],
+    "params_shard_54.bin": [
+     33947648,
+     "07fdf34b0dd6665e0dddc26126a5e58cfddb9c5c32a7c90ae9c1014c65e85ad7"
+    ],
+    "params_shard_55.bin": [
+     67895296,
+     "ba41d6a47c976b2a2ea60c2862919a1af18bcc5e9ae18acf0384db93ffc7f322"
+    ],
+    "params_shard_56.bin": [
+     25484288,
+     "d13dc6443f4bc6f82e29403be1b95b7b025ff682bf256ddba52a70808bd21f85"
+    ],
+    "params_shard_57.bin": [
+     33947648,
+     "14bbbf7b8f5c6b64f859e79fb875d0102ef6d4d10f3bd059b28bca194efb1feb"
+    ],
+    "params_shard_58.bin": [
+     67895296,
+     "b71998e8fdf55977b845c4f19cf43d1b77f456f341e1356b6add28f0dcf7d66d"
+    ],
+    "params_shard_59.bin": [
+     29268992,
+     "daffa9764e5f013b8d066d140f8c15ef19833d73d628ebabf7f10fbd91e1d6e4"
+    ],
+    "params_shard_60.bin": [
+     33947648,
+     "4b878a6dfbd031d36dbdb0ce18c4e28a7f3b617c914399cb91c8618a1e0e7223"
+    ],
+    "params_shard_61.bin": [
+     67895296,
+     "076e8462ccfa0b7ae05d5e28e360c801f18a527fc0d79c4606ea499f7ea1f1d6"
+    ],
+    "params_shard_62.bin": [
+     29268992,
+     "1da8ed0d115957901c3a08a7bdc89a06a22be54c5c78913b80fe0f925ed9adf9"
+    ],
+    "params_shard_63.bin": [
+     33947648,
+     "dc517f109bf4d31b81bb40a63ce444ee0c5989609bdc4f3073f362271b32bd17"
+    ],
+    "params_shard_64.bin": [
+     33947648,
+     "48cb66f41e54c5a7a901c9f45ea88932675525916b9c87c6d5f89280b11d6f3f"
+    ],
+    "params_shard_65.bin": [
+     67895296,
+     "e9b00f01a4f76a84d2ca6852a53b6c4d4ebf28c07310bf9693d250c67f6b5a9b"
+    ],
+    "params_shard_66.bin": [
+     33512448,
+     "682c21f193a56fa8494182a905f5a690e6bb4506817f2fb8bd5cd5766df9972d"
+    ],
+    "params_shard_67.bin": [
+     33947648,
+     "44c3ddbc46e62805222847f37e0f9646473bc0d71e0c7afbf7d107c5b44e5091"
+    ],
+    "params_shard_68.bin": [
+     67895296,
+     "49d2e8233694022c24b96fbcf79e37ba30144fdd2a6aa02e29c935327ffc13ed"
+    ],
+    "params_shard_69.bin": [
+     29268992,
+     "a1a58a845a2c5b553a829e8b69b44d04feff916e0f2a637f80712331d7b6f3b2"
+    ],
+    "params_shard_70.bin": [
+     33947648,
+     "0f473d2030f306d4882688f2607ce6def058d99c3ed5a7f80bd6c6fbd69370cf"
+    ],
+    "params_shard_71.bin": [
+     67895296,
+     "15538c6e715f523740f4b48e161126a92ea474c9eb38e6c165d2f1aa0e29b113"
+    ],
+    "params_shard_72.bin": [
+     29268992,
+     "d3a19a7a4451e81e1200e32c046dce5298427314889db308aef3e3b41a3706b8"
+    ],
+    "params_shard_73.bin": [
+     33947648,
+     "8d107259e36f2c1399d275ede7ac1bd3c870ee638cf10ab4aad9115f170b942c"
+    ],
+    "params_shard_74.bin": [
+     67895296,
+     "b9d14b04a752254b6ef47a91b9c148c9298f81104d4ee27b390b89e951816a27"
+    ],
+    "params_shard_75.bin": [
+     29268992,
+     "982a8a449adbfd3b9b26fc624e684e6af8907fc8bcdbf2b7707a0732921c9f1a"
+    ],
+    "params_shard_76.bin": [
+     33947648,
+     "a308b6dd28691fe962516230799832fcb16f8c02c1c09a118be3e2f68ac7970e"
+    ],
+    "params_shard_77.bin": [
+     67895296,
+     "906bd8f335b7dd39df1b22ead78c5987fbe034282ea31bf50a41b269746df745"
+    ],
+    "params_shard_78.bin": [
+     29268992,
+     "1ed4abf158aa0a9290fb24f26aa63678754865d98f7f9f34351e4a8876d173bd"
+    ],
+    "params_shard_79.bin": [
+     33947648,
+     "3d5881f1939903576585322eca4c13cc2dab5360027a496cb8aa7577716d75e0"
+    ],
+    "params_shard_80.bin": [
+     67895296,
+     "f3ba9c631da6a56354031d4fbd891030e935c1db344c1e48c4a488e7095408a1"
+    ],
+    "params_shard_81.bin": [
+     29268992,
+     "a5d34f67c166ae54b817d6d3aff6e046b25823e1b1f31063e0378c9406ff1033"
+    ],
+    "params_shard_82.bin": [
+     33947648,
+     "cbee3fdd30afdf7e3a532a0e7d4d8f61e3a5b65e52ab0a922290d8ed6a5dc32d"
+    ],
+    "params_shard_83.bin": [
+     67895296,
+     "ecdd6877cb10d5027bef3ca2f93fd3e6a892a70e6b71c5236a79799c557ae956"
+    ],
+    "params_shard_84.bin": [
+     29268992,
+     "fa5b04bcbd0ac11b1a2998f7b6d225427b1e8cc0afcca0fcbd4b2fc3051b539b"
+    ],
+    "params_shard_85.bin": [
+     67895296,
+     "4d88664a041159d76088def32a391035ed681f8f95357265fc5da8806875549e"
+    ],
+    "params_shard_86.bin": [
+     33283072,
+     "b75577d01904ce3048957c97e6f19729fb0ba4b7e3fd06059993ac3c23c6890e"
+    ],
+    "params_shard_87.bin": [
+     8257536,
+     "a51a3175a74f136e23f899a4cf25b00d39a4730950a9fe2ee7a77d1bd836c453"
+    ]
+   },
+   "licence": "apache-2.0",
+   "base": "Qwen/Qwen2.5-7B-Instruct"
+  },
+  {
+   "id": "Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC",
+   "label": "Qwen2.5 Coder 7B Instruct",
+   "repo": "mlc-ai/Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC",
+   "revision": "56dea5411b44b2a45cf0ceb16ead4c1f30141f49",
+   "model": "https://huggingface.co/mlc-ai/Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC/resolve/56dea5411b44b2a45cf0ceb16ead4c1f30141f49/",
+   "lib": {
+    "url": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/146ed9cd4b4062e967b017fd2291f7106b50599f/web-llm-models/v0_2_87/base/Qwen2-7B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+    "bytes": 6358681,
+    "sha256": "ef1e03de04aa7bd0486ee9b5391d9021b0f230d7a6c4ef96a6cd822eebecdd28"
+   },
+   "vram_required_MB": 5106.67,
+   "context": 4096,
+   "bytes": 4291435425,
+   "files": {
+    "mlc-chat-config.json": [
+     2045,
+     "563f6976ea9d0733894bab96baf7af24ae3dfe630c67d94011dd9a603b9d9662"
+    ],
+    "tensor-cache.json": [
+     138311,
+     "ebc3a37894e42bcbd87fe73d0881096f36a6f18a4367acd4681813379598e65b"
+    ],
+    "tokenizer.json": [
+     7031645,
+     "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+    ],
+    "params_shard_0.bin": [
+     272498688,
+     "a74eff723f730cc71abfb86742f80cabea222253adb2560b026afd51a0fec799"
+    ],
+    "params_shard_1.bin": [
+     34062336,
+     "4b4ca0f24625a867e6889be9050fb75e2ca699f0130bb942924309023fddffea"
+    ],
+    "params_shard_2.bin": [
+     272498688,
+     "08d10960b43fef666cb598930bd377015aad49006b0ac8af97490609a1eb598e"
+    ],
+    "params_shard_3.bin": [
+     34062336,
+     "d5883dfbb144b5e4687c5862fb2e2787e3ea20a21d681a4eb05fad71daa0194a"
+    ],
+    "params_shard_4.bin": [
+     33947648,
+     "2be035418bf6199dc50430e6ca9ff556b145daab2d74dffb70d74a525546c094"
+    ],
+    "params_shard_5.bin": [
+     67895296,
+     "cdaeef2d17055f76251c277e81b963918bc30179176276a5cd88aecbc157b840"
+    ],
+    "params_shard_6.bin": [
+     33947648,
+     "82e8d742671db0931ca42ee271d7761f3340bdeaa82a892bff6c4f34ec845dff"
+    ],
+    "params_shard_7.bin": [
+     67895296,
+     "e9ac029c6e57fbc6cb568e32ee575a30463ca6248c89c6164ad19a2f0b9a54d1"
+    ],
+    "params_shard_8.bin": [
+     33519616,
+     "ca448ee5db3767ab6b4f3283d74d5ab99651a680230f8c41070eed831d0bcba5"
+    ],
+    "params_shard_9.bin": [
+     33947648,
+     "f013f35178889a65e218fdf5ce9474c2544ec5dcb519b6add7bbf7fa063f75a4"
+    ],
+    "params_shard_10.bin": [
+     67895296,
+     "b44c0ca2808fecfd2c62be9985d4e9b9eb238d296d6c10477dddd16378f5df83"
+    ],
+    "params_shard_11.bin": [
+     29268992,
+     "dc0ec0154290557f8d0aad3cdd8c8708602cec91b02aa21d15e0126eb1e0f0a6"
+    ],
+    "params_shard_12.bin": [
+     33947648,
+     "cdc22c6885b6436c27080d8063afa178363ff00f45d393e6414c7bf9fbf4d852"
+    ],
+    "params_shard_13.bin": [
+     67895296,
+     "4a7ef1271961c76caa208820e7b17e14f5fdc9982bcf23ed2fdcfec4f3c45c77"
+    ],
+    "params_shard_14.bin": [
+     29268992,
+     "93be007d9b35eb9410b4297f1de93f465297239721a8b68fdf676bc43d596456"
+    ],
+    "params_shard_15.bin": [
+     33947648,
+     "b88a7800d112a08f4113e3f1b4a3e6cea0599b286b48a76fe8007cd5b8338826"
+    ],
+    "params_shard_16.bin": [
+     67895296,
+     "75069407ef88d208af451937cb3a8ac84dae3a1cee68ccccb9869ea0454f6a74"
+    ],
+    "params_shard_17.bin": [
+     29268992,
+     "4ee035717123b24d076242a1866341dc15f2c435b87174183a124065223f715b"
+    ],
+    "params_shard_18.bin": [
+     33947648,
+     "5b1d446d04849f9b1867eaf318118f1f6936fe68fca4e191eff8df585eacd8d4"
+    ],
+    "params_shard_19.bin": [
+     67895296,
+     "8c4b061f58bfab61a1b20004b9288d0f504537adb295391d6f80ce0985415477"
+    ],
+    "params_shard_20.bin": [
+     29268992,
+     "124c15d8794abc87e6b627660d5c855686fd287ac4269a37c6e918a641608a02"
+    ],
+    "params_shard_21.bin": [
+     33947648,
+     "3fef2fc9851451e9af2143871cff4ec537755b80439239ffbaa8ab2b12d95218"
+    ],
+    "params_shard_22.bin": [
+     67895296,
+     "4210ed7f0c05be0857a2f61c94e25f6e1f67723f913a4726f533304f2795fc56"
+    ],
+    "params_shard_23.bin": [
+     29268992,
+     "52094edd7f2b8c46fb9bbc748e23e2190f02e38863411eb8925fff0d7b3945a6"
+    ],
+    "params_shard_24.bin": [
+     33947648,
+     "36aa327ac62b710325794b729dbc6a2fd4039579e095835990de66608ef21335"
+    ],
+    "params_shard_25.bin": [
+     67895296,
+     "a27f8cae4fef5e0cbfc7bbea87198416deb96d0fa80dbb912a4b779e05e68908"
+    ],
+    "params_shard_26.bin": [
+     29268992,
+     "5cd384e2896482f8b695f3298e5c668508688aacf9f214d250667f3761c7407e"
+    ],
+    "params_shard_27.bin": [
+     33285120,
+     "71711bf03548249ea6da40a30267941551aac36de6f6170a51d4ce29df214ed5"
+    ],
+    "params_shard_28.bin": [
+     33947648,
+     "536d6705ef18bc437c3eb1aefcb50405312b4a8c6bed28c38e56bc0c7327c990"
+    ],
+    "params_shard_29.bin": [
+     67895296,
+     "e507997d851cbdbeb15b2251d83f7b113680654e9692b322022f05e04deb59e2"
+    ],
+    "params_shard_30.bin": [
+     30301184,
+     "b2186e8601fcce8c030874ef38ee0cce602c73590eaee4ada89f575581a7793f"
+    ],
+    "params_shard_31.bin": [
+     33947648,
+     "06bd775604b21d1f53565503b1f622c6a370e2fd6d0b0c5f3bfa7db5b959529b"
+    ],
+    "params_shard_32.bin": [
+     67895296,
+     "89c167f44d4fb25a44be664b7479399806b06ff3f9cf682587a4fafcbe19c8c0"
+    ],
+    "params_shard_33.bin": [
+     29268992,
+     "620b3fee8e3f504fa12c875061dbaf0cad8429332d88b7fc1b10a72547048603"
+    ],
+    "params_shard_34.bin": [
+     33947648,
+     "25a053360d2f28f3034c15f6026a360935054978bc110b057c5a3a5533aad6bc"
+    ],
+    "params_shard_35.bin": [
+     67895296,
+     "a447c9243c0e2e60548a3a58f19b87a39106101e84ee3a0e06e702252e0a5c31"
+    ],
+    "params_shard_36.bin": [
+     29268992,
+     "fd9c1d3c762cac1102e50967ec22c8d3f09829b4613ef490deda8d5e9a374c5e"
+    ],
+    "params_shard_37.bin": [
+     33947648,
+     "c4a31bd2b3a3599d97a4ec004b21dc1588e321e53fa714eb4cf7881b02545567"
+    ],
+    "params_shard_38.bin": [
+     67895296,
+     "fa72c7fa0f9caf16912118aba3533ab675f3ce2e8dee1dd4df9501e8e8fe6e9f"
+    ],
+    "params_shard_39.bin": [
+     29268992,
+     "c0a88c429f0c59cf7da20ab74ec9a3d885f6b29f00ed9cf5b350b0bd43545313"
+    ],
+    "params_shard_40.bin": [
+     33947648,
+     "9cb3d741573788b34057d7613010d04b49612712c4482e908a23c09e89989e35"
+    ],
+    "params_shard_41.bin": [
+     67895296,
+     "bd3b02cb124529c8103472116f38ee0088dc8c50ab10d36f83ec35f45005fba3"
+    ],
+    "params_shard_42.bin": [
+     29268992,
+     "705c7334853cea6da5c30749f59161c665d69d6d9ffc724190314b769278ba0c"
+    ],
+    "params_shard_43.bin": [
+     33947648,
+     "bbf443436403db26ca2fccb06c29349ee7a6fc06e5104fb4f61e30a57f055a2d"
+    ],
+    "params_shard_44.bin": [
+     67895296,
+     "563771956f6c0007f39967bc5edeabc02604ef12c63179341dce31669e28fd8a"
+    ],
+    "params_shard_45.bin": [
+     29268992,
+     "ae94072134a2bd4138bb865d680dc8e18e18ab28be515d4ed551185eef72474d"
+    ],
+    "params_shard_46.bin": [
+     33947648,
+     "427714e7509910c06ab677aa90528f29522d7c61fc35bb0ae8f8453b8c70dc1c"
+    ],
+    "params_shard_47.bin": [
+     67895296,
+     "bda387bee7f05058d32f23ac7e4c3d2a4b2cbc93c8db46641749a82fac504320"
+    ],
+    "params_shard_48.bin": [
+     29268992,
+     "d86d71ca65a913fc31d34964cad9e6680530e5611bf3e7705b189930d36fb146"
+    ],
+    "params_shard_49.bin": [
+     33947648,
+     "2235f6b8e8efbbd1475f2cee8a8f2efc20d9848c92dd7b4e2cfb923d2213ac47"
+    ],
+    "params_shard_50.bin": [
+     67895296,
+     "8b9dec2018539220f902364c92cd41478ee2cb421a53725ab3634ea0b57a6be1"
+    ],
+    "params_shard_51.bin": [
+     29268992,
+     "d9c67bf0b10b9de3aca4cde356668e79a7ca49e319660ebe1a6ee26b287b8c57"
+    ],
+    "params_shard_52.bin": [
+     67895296,
+     "928a6ecd903e1e72334f3f5c368a531c7e5ebbc1dba9c8dcc214d71208e3b967"
+    ],
+    "params_shard_53.bin": [
+     33947648,
+     "02e7124527875d8135faba09af4ce29f43aaaabb1e0354d9adaa035856df1abe"
+    ],
+    "params_shard_54.bin": [
+     32243712,
+     "2075bbc21786b8b1661631402642ac3184d5e999d8b30650d22bb2db751f36f2"
+    ],
+    "params_shard_55.bin": [
+     67895296,
+     "5d7b92ae15784ee0cbb819641a592576b5e429bf5af2fc650ff4a51650d68eed"
+    ],
+    "params_shard_56.bin": [
+     33947648,
+     "7fc5b7a580fe0950f5c1891ee59a410e5a5cca74d696112e04f2c55e6c6b5d73"
+    ],
+    "params_shard_57.bin": [
+     67895296,
+     "6cf4f32e04944ab22e7da9a8bb688ea6c2b825bb8ace1e12fc5f34beb5e86571"
+    ],
+    "params_shard_58.bin": [
+     25491456,
+     "994ac5ee151075c627e8b60b1b10c4d55bcd1d7a93280698336bc4e7d5e52380"
+    ],
+    "params_shard_59.bin": [
+     33947648,
+     "b2a87af0a0b5388aac96a54b954c265b650f68efad898db7d2344e014b080c06"
+    ],
+    "params_shard_60.bin": [
+     33947648,
+     "dd0b91d3955fa816e297c1b8a5df6a721f319dd46e4a3b3f83579f7a06808a23"
+    ],
+    "params_shard_61.bin": [
+     67895296,
+     "51cdd550cb435821984e432a20be488511c79278ffc3d0672cfa78fd0553b141"
+    ],
+    "params_shard_62.bin": [
+     33526784,
+     "5e184492cad5ac371e63ab455ed3854fa4e19a82f98947aabe525b5a7d94e800"
+    ],
+    "params_shard_63.bin": [
+     33947648,
+     "97fdb9630507b25c4a819f395fe0378e56a55f42b0af2fcf1f28d5600d82ffcb"
+    ],
+    "params_shard_64.bin": [
+     67895296,
+     "ae6046739b559904eaf4e47a47967b1535ea2e27b0e466c61885b7b03b2379b9"
+    ],
+    "params_shard_65.bin": [
+     29268992,
+     "7d1220e5f6034fc302ed704f9f51522c079c99521732d193274793255447d8a5"
+    ],
+    "params_shard_66.bin": [
+     33947648,
+     "1b93507ff8c1e4cc1345fb4f9a3a4404a3a801f7aee10eab4097b1c35fedbedf"
+    ],
+    "params_shard_67.bin": [
+     67895296,
+     "53640688a5aab968c7bf46f85d9970cf41a8fa96d731486000a014cce92e702a"
+    ],
+    "params_shard_68.bin": [
+     29268992,
+     "4b5373c0bd5aec3b2f1a4077f655cc6ab97d91690bb5deb63b537dbfd79576b6"
+    ],
+    "params_shard_69.bin": [
+     33947648,
+     "9f26027bfeb31d572c4cdf08ca6855b60440811628752d3c7652dbb2a927daef"
+    ],
+    "params_shard_70.bin": [
+     67895296,
+     "fba08782fe9962515af42348c22b39fc92ca6c715a28b8b000f609e3a257e87f"
+    ],
+    "params_shard_71.bin": [
+     29268992,
+     "549c245e9e8342d38bc52ed98f18e658fe7796efb4f1ab59d1ad500ac3fb18cf"
+    ],
+    "params_shard_72.bin": [
+     33947648,
+     "6cfda1560f18d1b9a21b45f4604640749db4355d096528833aee38d418136f53"
+    ],
+    "params_shard_73.bin": [
+     67895296,
+     "0211ab9e737471e421a322371219effddea68f0693f15d43ccdfbb783803cf1d"
+    ],
+    "params_shard_74.bin": [
+     29268992,
+     "3161d3e00ca88df681d1a4f10dd941c7417ff3c8f725cf3c82d6b3060d8687e1"
+    ],
+    "params_shard_75.bin": [
+     33947648,
+     "61c03f7a58fbe6d4ebef5e8cf67c6c3c23dcb7652bcadf7c58dbec790ddf35ac"
+    ],
+    "params_shard_76.bin": [
+     67895296,
+     "ef10ec8d96899e3c65da7d63c0dedec2a5311d33047314269631a34921d0f6d2"
+    ],
+    "params_shard_77.bin": [
+     29268992,
+     "bc63cefc306aac973e99e2e3a0c5ee90ee84a9a38e2e887de0288fbaf9bfc569"
+    ],
+    "params_shard_78.bin": [
+     33947648,
+     "247ef62d4c85e92aff373efe3efa0b9835ffdb7661f89e3e68bb5eaa33c1bc36"
+    ],
+    "params_shard_79.bin": [
+     67895296,
+     "3747393e4f610438fc9e366bf6046809c4174986b667669877b78864200a7a0e"
+    ],
+    "params_shard_80.bin": [
+     29268992,
+     "2e38976bf5ebffe94e1fd752ffc383f8730b2bd936a4c249dbfbbf56d18f066a"
+    ],
+    "params_shard_81.bin": [
+     33947648,
+     "bae4e95cc6072fbdeb41aa696956dada93142d1b80f34b95399de42781b9e255"
+    ],
+    "params_shard_82.bin": [
+     67895296,
+     "de32558f4cb8c00011bf820a5499f2f5083e4079c01a446da78432a8c90faa1e"
+    ],
+    "params_shard_83.bin": [
+     29268992,
+     "34f6f74da61693911dfa38b632fbe1421c2d662db21f929924f159279abaecd4"
+    ],
+    "params_shard_84.bin": [
+     33947648,
+     "f9134f39b6c74460702307963ef4956948a5223aefc586109bd6f46e6521d8cf"
+    ],
+    "params_shard_85.bin": [
+     67895296,
+     "8a50597da889038739db62fded9a904bf23ee1bfcb62fcec0fa6ee7ca7052d4c"
+    ],
+    "params_shard_86.bin": [
+     29268992,
+     "530303313e602e4b07f828ef75c5455903cc6a210e38e6b272c8ff55b638a820"
+    ],
+    "params_shard_87.bin": [
+     16522240,
+     "6199bc3c8eebf1d36c79100f031baf138a335c8bb18a8b0c31f3ed67b8626a5d"
+    ]
+   },
+   "licence": "apache-2.0",
+   "base": "Qwen/Qwen2.5-Coder-7B-Instruct"
+  }
+ ]
+}

@@ -28,10 +28,13 @@
 //
 // Errors are SyncErrors with fixed messages; the E2E core's own code goes in `detail.reason`.
 
-import { SyncError } from "../sync-protocol/protocol.ts";
+import { SyncError, same } from "../sync-protocol/protocol.ts";
 import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
-import { KEY_ID_RE, VOLUME_RE, WRAPPED_VOLUME_KEY, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
+import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
+import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
+import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
+import { CLI_ACCESS, cliAccessHash } from "../workspace/e2e/cli-join.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
 export const E2E = Object.freeze({
@@ -72,11 +75,24 @@ export const E2E = Object.freeze({
    * against the current recovery key, before its package is checked; an invalid signature costs one Ed25519 check
    * and draws on nothing, so no other device can spend this */
   resetWorkPerMinute: 30,
-  /** wrapped volume keys an account keeps (one row per volume and key id), and key ids per volume */
+  /** volumes an account keeps wrapped keys for. Rows per volume aren't bounded: there's one for each epoch, and a bound
+   * there would one day refuse the row that lets the person's devices open the volume */
   volumeKeys: 4096,
-  volumeKeyIds: 16,
   /** volume-key writes a minute, per account: each one replays the chain (cached) and checks a signature */
   volumeKeyPutsPerMinute: 60,
+  /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
+  cloudProofsPerMinute: 120,
+  /** a command-line device's tokens in cliUsedMs, per device: counted once its signature is good, so nobody else can use
+   * them up */
+  cliTokens: 20,
+  /** how long a used challenge is kept: its two minutes (cloud-route.ts, CLOUD.challengeMs), and one for clocks that
+   * differ */
+  cliUsedMs: 3 * 60_000,
+  /** one-time codes for a command-line device open at once, per account (used ones that haven't ended count) */
+  cliCodes: 4,
+  /** a joining command-line device's requests a minute, for each code: never drawn from the account's own bucket, so
+   * whoever has a stolen code can't use up the browser's */
+  cliJoinPerMinute: 120,
 });
 
 export const E2E_SCHEMA = [
@@ -88,16 +104,26 @@ export const E2E_SCHEMA = [
   // (after a reset: the anchor the store loads the compacted chain under, and the hash of the checkpoint state it derived)
   "CREATE TABLE IF NOT EXISTS e2e_checkpoint (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL, hash TEXT NOT NULL, generation TEXT NOT NULL, state_hash TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS e2e_mailbox (session TEXT NOT NULL, phase INTEGER NOT NULL, msg TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY (session, phase))",
-  // (a storage volume's wrapped master keys (volume-key.mjs): the latest wrap per volume and key id, with the epoch and
-  // chain generation it is under, the device that signed its PUT, and the chain position it was stored at; and the wrap
-  // it replaced, kept (prev_*): a rewrap the server can't open, from a buggy client or a compromised device, never loses
-  // the only copy)
-  "CREATE TABLE IF NOT EXISTS e2e_volume_keys (volume TEXT NOT NULL, key_id TEXT NOT NULL, commit_hash TEXT NOT NULL, epoch INTEGER NOT NULL, generation TEXT NOT NULL, wrapped BLOB NOT NULL, signer TEXT NOT NULL, seq INTEGER NOT NULL, prev_epoch INTEGER, prev_generation TEXT, prev_wrapped BLOB, prev_signer TEXT, prev_seq INTEGER, PRIMARY KEY (volume, key_id))",
+  // (a storage volume's wrapped master keys (volume-key.mjs): a row for each volume, key generation and recipient,
+  // inserted once and never replaced, so a wrap the server can't open, from a buggy client or a compromised device, never
+  // takes the place of a good one. With each: the chain generation and position it was stored at, the device that signed
+  // it and its signature, so a device can check who stored a row (and one not kept now could never be added). The table before this one, e2e_volume_keys, replaced wraps in place; no client used it and nothing reads
+  // or makes it now)
+  "CREATE TABLE IF NOT EXISTS e2e_volume_wraps (vid TEXT NOT NULL, key_gen INTEGER NOT NULL, recipient_kind TEXT NOT NULL, recipient_id TEXT NOT NULL, alg INTEGER NOT NULL, commitment TEXT NOT NULL, sealed BLOB NOT NULL, signer TEXT NOT NULL, sig TEXT NOT NULL, generation TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (vid, key_gen, recipient_kind, recipient_id))",
+  // (command-line devices' challenges that were used, until they would have lapsed anyway: each gives one token)
+  "CREATE TABLE IF NOT EXISTS e2e_cli_used (challenge TEXT PRIMARY KEY, device TEXT NOT NULL, until INTEGER NOT NULL)",
+  // (one-time codes for a command-line device to join with (cli-join.mjs): the mailbox's id, the SHA-256 of what opens it,
+  // when it lapses, whether it was used or cancelled, and once used the hash of message 1. A row stays a day after it
+  // lapsed, so its id is never opened again. Not kept by a purge: "Delete my synced data" ends every open code)
+  "CREATE TABLE IF NOT EXISTS e2e_cli_joins (session TEXT PRIMARY KEY, access TEXT NOT NULL, until INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'used', 'cancelled')), first TEXT)",
+  // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
+  "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
 ];
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_keys"]);
-/** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept. */
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone"]);
+/** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
+ * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
 
 // (the fleet core's one crypto backend, installed once per isolate through the page's one way into the fleet core:
@@ -119,6 +145,8 @@ export function e2eAccount(hash: string): string {
   }
   return out + B32[(acc << (5 - bits)) & 31];
 }
+/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
+export const FRESH_AUTH = "fresh_auth";
 /** The audience a deployment's chain is for. */
 export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
 
@@ -144,6 +172,13 @@ const unb64 = (s: string): Uint8Array => {
   return Uint8Array.from(t, (c) => c.charCodeAt(0));
 };
 const utf8 = (s: string) => new TextEncoder().encode(s);
+/** A text's SHA-256, in hex. */
+const textHash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** The refusal of a joining device whose code has ended (lapsed, or cancelled in the browser). */
+export const CLI_ENDED = "ended";
+export function ended(): never {
+  throw new SyncError("missing", "this code has ended", { reason: CLI_ENDED });
+}
 /** A core refusal as a SyncError: its code in detail.reason; anything else is not ours to name. */
 function refused(e: unknown, code: "invalid" | "conflict" = "invalid"): never {
   const reason = (e as { code?: unknown })?.code;
@@ -161,7 +196,7 @@ export class E2EStore {
   /** how many claimed resets passed the preflight, and how many full transitions (with their packages) were checked */
   counters = { preflights: 0, transitions: 0, replays: 0 };
   /** the bounds this store applies (tests lower them through the object's seam) */
-  bounds = { entries: E2E.entries, reserve: E2E.reserve, pageBytes: E2E.pageBytes };
+  bounds = { entries: E2E.entries, reserve: E2E.reserve, pageBytes: E2E.pageBytes, volumeKeys: E2E.volumeKeys as number };
   /** `pause` runs between an append's checks and its transaction: a test seam that lets another append in between. */
   constructor(private sql: Sql, private transaction: <T>(f: () => T) => T, private ctx: Ctx, private pause: () => Promise<void> = async () => {}) {}
 
@@ -217,8 +252,10 @@ export class E2EStore {
    * one checked against, and the entry, its keyring and its wrappers are written together. A reset is admitted at any
    * length; it is charged to `chargeReset` only once it has verified, and its transaction replaces every chain row and
    * wrapper with the reset and its package, keeps every keyring row, and records the checkpoint anchor.
+   * `fresh`: whether the person confirmed their sign-in recently (the caller's answer). An add needs it, whatever kind of
+   * device it adds: decided here, from the entry as it verified, so no caller can take one entry for another.
    */
-  async append(a: { entry: unknown; keyring?: unknown; wrappers?: unknown }, charge: { work?: () => void; verified?: () => void; genesis?: () => void } = {}): Promise<{ seq: number; head: string }> {
+  async append(a: { entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }, charge: { work?: () => void; verified?: () => void; genesis?: () => void } = {}): Promise<{ seq: number; head: string }> {
     if (typeof a.entry !== "string" || a.entry.length === 0 || utf8(a.entry).length > E2E.entryBytes) throw new SyncError("invalid", "an entry is canonical JSON text, at most 64 KiB");
     const wrappers = a.wrappers ?? [];
     if (!Array.isArray(wrappers) || wrappers.length > E2E.wrappers || wrappers.some((w) => typeof w !== "string" || utf8(w).length > E2E.wrapperBytes)) throw new SyncError("invalid", "wrappers are at most 64 texts of 8 KiB");
@@ -260,6 +297,7 @@ export class E2EStore {
       if ((e as { code?: unknown })?.code === "chain_fork") this.stale();
       refused(e);
     }
+    if (op === "add" && a.fresh !== true) throw new SyncError("forbidden", "adding a device needs a recent sign-in", { reason: FRESH_AUTH });
     if (op === "reset") charge.verified?.();
     // (past the ordinary bound, only a verified removal or recovery goes on, into the reserve; a reset at any length)
     else if (this.kept() + 1 > this.bounds.entries && op !== "remove" && op !== "recover") throw new SyncError("limit", "the key chain is at its length bound: only removing a device, recovering or a reset goes on", { max: this.bounds.entries });
@@ -385,13 +423,19 @@ export class E2EStore {
       for (const s of E2E_SCHEMA) this.sql.exec(s);
       // (an expired session's rows stay a day, so its id can't be opened again, then are swept)
       this.sql.exec("DELETE FROM e2e_mailbox WHERE expires <= ?", now - TOMBSTONE_MS);
+      // (a command-line device's: this way the browser posts its own two messages, and opens nothing)
+      const join = this.joinRow(session);
+      if (join) {
+        if (phase === 1) throw new SyncError("exists", "that session was opened already");
+        if (phase !== 2 && phase !== 4) throw new SyncError("forbidden", "that message is the new device's");
+        if (join.state === "cancelled") throw new SyncError("missing", "that session was cancelled");
+      }
       const first = this.sql.exec("SELECT expires FROM e2e_mailbox WHERE session = ? AND phase = 1", session).toArray()[0] as Row | undefined;
       if (first && Number(first.expires) <= now) throw new SyncError("missing", "that session has expired");
       if (this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ? AND phase = ?", session, phase).toArray().length) throw new SyncError("exists", "that phase was posted already");
       let expires: number;
       if (phase === 1) {
-        const live = Number((this.sql.exec("SELECT COUNT(DISTINCT session) AS n FROM e2e_mailbox WHERE expires > ?", now).toArray()[0] as Row).n);
-        if (live >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
+        if (this.sessions(now) >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
         expires = now + E2E.sessionMs;
       } else {
         if (!first) throw new SyncError("missing", "no such session");
@@ -412,37 +456,119 @@ export class E2EStore {
     return r ? { msg: r.msg as string, expires: Number(r.expires) } : null;
   }
 
+  /** The enrollments going on: each session with a message, and each code for a command-line device not used yet. A code
+   * has its place from when it is made, so using it never adds one. */
+  private sessions(now: number): number {
+    return Number((this.sql.exec("SELECT COUNT(*) AS n FROM (SELECT session FROM e2e_mailbox WHERE expires > ? UNION SELECT session FROM e2e_cli_joins WHERE until > ? AND state != 'cancelled')", now, now).toArray()[0] as Row).n);
+  }
+
+  // ---- a command-line device's one-time code (cli-join.mjs): made by a browser, used once, with message 1
+
+  private joinRow(session: string): { access: string; until: number; state: "open" | "used" | "cancelled"; first: string | null } | null {
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_cli_joins'").toArray().length === 0) return null;
+    const r = this.sql.exec("SELECT access, until, state, first FROM e2e_cli_joins WHERE session = ?", session).toArray()[0] as Row | undefined;
+    return r ? { access: r.access as string, until: Number(r.until), state: r.state as "open" | "used" | "cancelled", first: r.first as string | null } : null;
+  }
+  /** Open a code: its mailbox id, new to this account, and the hash of what will open it. */
+  cliOpen(session: unknown, access: unknown, now = Date.now()): { expires: number } {
+    if (typeof session !== "string" || !ID.test(session) || typeof access !== "string" || !CLI_ACCESS.test(access)) throw new SyncError("invalid", "send {session, access_hash}");
+    return this.transaction(() => {
+      for (const s of E2E_SCHEMA) this.sql.exec(s);
+      if (this.storedSeq() < 0) throw new SyncError("missing", "this account has no key chain");
+      this.sql.exec("DELETE FROM e2e_cli_joins WHERE until <= ?", now - TOMBSTONE_MS);
+      this.sql.exec("DELETE FROM e2e_mailbox WHERE expires <= ?", now - TOMBSTONE_MS);
+      if (this.joinRow(session) || this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ?", session).toArray().length) throw new SyncError("exists", "that session was opened already");
+      const live = Number((this.sql.exec("SELECT COUNT(*) AS n FROM e2e_cli_joins WHERE until > ? AND state != 'cancelled'", now).toArray()[0] as Row).n);
+      if (live >= E2E.cliCodes) throw new SyncError("limit", "too many open codes: cancel one, or wait", { max: E2E.cliCodes });
+      if (this.sessions(now) >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
+      const expires = now + E2E.sessionMs;
+      this.sql.exec("INSERT INTO e2e_cli_joins (session, access, until, state) VALUES (?, ?, ?, 'open')", session, access, expires);
+      return { expires };
+    });
+  }
+  /** Cancel a code, used or not: from here on it, its token and its messages are nothing. */
+  cliCancel(session: unknown): { cancelled: true } {
+    if (typeof session !== "string" || !ID.test(session)) throw new SyncError("invalid", "not a session id");
+    return this.transaction(() => {
+      if (!this.joinRow(session)) throw new SyncError("missing", "no such code");
+      this.sql.exec("UPDATE e2e_cli_joins SET state = 'cancelled' WHERE session = ?", session);
+      this.sql.exec("DELETE FROM e2e_mailbox WHERE session = ?", session);
+      return { cancelled: true as const };
+    });
+  }
+  /**
+   * Use a code: with `access`, and message 1 in the same step, once. The very same request again is answered as the first
+   * was (its answer may have been lost). Null for any other: no such code, another `access`, lapsed, cancelled or used.
+   */
+  async cliJoin(session: unknown, access: unknown, msg: unknown, now = Date.now()): Promise<{ first: string; until: number } | null> {
+    if (typeof session !== "string" || !ID.test(session) || typeof access !== "string" || !CLI_ACCESS.test(access)) throw new SyncError("invalid", "session and access");
+    if (typeof msg !== "string" || msg.length === 0 || utf8(msg).length > E2E.messageBytes) throw new SyncError("invalid", "a message is text, at most 16 KiB");
+    ready();
+    const hash = await cliAccessHash(access), first = await textHash(msg);
+    return this.transaction(() => {
+      const j = this.joinRow(session);
+      if (!j || !same(j.access, hash) || j.until <= now || j.state === "cancelled") return null;
+      if (j.state === "used") return same(j.first ?? "", first) ? { first, until: j.until } : null;
+      this.sql.exec("UPDATE e2e_cli_joins SET state = 'used', first = ? WHERE session = ?", first, session);
+      this.sql.exec("INSERT INTO e2e_mailbox (session, phase, msg, expires) VALUES (?, 1, ?, ?)", session, msg, j.until);
+      return { first, until: j.until };
+    });
+  }
+  /** Whether a used code is still what a join token was made for: not lapsed, not cancelled, and by that message 1. */
+  cliJoined(session: string, first: string, now = Date.now()): boolean {
+    const j = this.joinRow(session);
+    return !!j && j.state === "used" && j.until > now && same(j.first ?? "", first);
+  }
+  /** A joining device's message: 3 or 5, after the browser's before it. The same again is answered as the first was. */
+  cliPost(session: string, first: string, phase: 3 | 5, msg: unknown, now = Date.now()): { expires: number } {
+    if (typeof msg !== "string" || msg.length === 0 || utf8(msg).length > E2E.messageBytes) throw new SyncError("invalid", "a message is text, at most 16 KiB");
+    return this.transaction(() => {
+      if (!this.cliJoined(session, first, now)) ended();
+      const [there, before] = [phase, phase - 1].map((n) => this.sql.exec("SELECT msg, expires FROM e2e_mailbox WHERE session = ? AND phase = ?", session, n).toArray()[0] as Row | undefined);
+      if (there) {
+        if (there.msg !== msg) throw new SyncError("exists", "that message was sent already, and it was another");
+        return { expires: Number(there.expires) };
+      }
+      if (!before) throw new SyncError("order", "the message before hasn't been sent");
+      this.sql.exec("INSERT INTO e2e_mailbox (session, phase, msg, expires) VALUES (?, ?, ?, ?)", session, phase, msg, Number(before.expires));
+      return { expires: Number(before.expires) };
+    });
+  }
+
   /** The stored head, for what is sealed under it (sealed ops, e2e PR 5b): null before the chain's genesis. */
   current(): { seq: number; hash: string; generation: string } | null {
     const h = this.headRow();
     return h ? { seq: h.seq, hash: h.head, generation: h.generation } : null;
   }
   /**
-   * Store a storage volume's wrapped master key (volume-key.mjs). The server can't open the wrap; what it checks is the
-   * PUT's signature, by a device current in the chain at the stored head, over the account, the chain generation, the
-   * volume, the key id, the epoch, the wrap's SHA-256 and the signer. The epoch is one the chain has started (0 to the
-   * current one). The first wrap for a volume and key id is kept; the same PUT again is answered as stored; another wrap
-   * replaces it only under a newer epoch (epochs go on across a reset, so a new generation's wrap is always newer).
+   * Store one row of a storage volume's wrapped keys (volume-key.mjs). The server can't open the wrap; what it checks is
+   * the PUT's signature, by a device current in the chain at the stored head, over the account, the chain generation and
+   * every column the device sends (the chain position kept with a row, `seq`, is this server's own note, unsigned). A
+   * row is inserted once: the same PUT again, its signer and signature too, is answered as stored, another for the same
+   * recipient is refused, and so is one committing to another key than the volume's rows do. A new row is for the
+   * chain's current epoch; the rows of the epochs before it stay as they are.
    */
-  async volumeKeyPut(volume: unknown, b: Record<string, unknown>): Promise<{ volume: string; key_id: string; epoch: number; generation: string; seq: number; stored: "new" | "same" | "rewrap" }> {
-    if (typeof volume !== "string" || !VOLUME_RE.test(volume)) throw new SyncError("invalid", "a volume name is 1 to 128 of A-Z a-z 0-9 _ . -");
-    const keyId = b.key_id, epoch = b.epoch, signer = b.signer;
-    if (typeof keyId !== "string" || !KEY_ID_RE.test(keyId)) throw new SyncError("invalid", "a key id is 1 to 64 of A-Z a-z 0-9 _ . -");
-    if (!Number.isSafeInteger(epoch) || (epoch as number) < 0) throw new SyncError("invalid", "an epoch from 0 on");
+  async volumeKeyPut(vid: unknown, b: Record<string, unknown>): Promise<{ vid: string; key_gen: number; recipient_kind: string; recipient_id: string; generation: string; seq: number; stored: "new" | "same" }> {
+    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
+    const { key_gen: keyGen, recipient_kind: recipientKind, recipient_id: recipientId, alg, commitment, signer } = b;
+    if (keyGen !== VOLUME_KEY_GENERATION) throw new SyncError("invalid", `the only key generation is ${VOLUME_KEY_GENERATION}`);
+    if (recipientKind !== "account-epoch") throw new SyncError("invalid", "the only recipient kind is account-epoch");
+    if (typeof recipientId !== "string" || !EPOCH_ID.test(recipientId)) throw new SyncError("invalid", "an account-epoch's id is its number in decimal");
+    if (alg !== VOLUME_KEY_ALG) throw new SyncError("invalid", `the only wrap format is ${VOLUME_KEY_ALG}`);
     if (typeof signer !== "string" || !ID.test(signer)) throw new SyncError("invalid", "the signer is a device id");
-    if (typeof b.wrapped !== "string" || typeof b.sig !== "string") throw new SyncError("invalid", "wrapped and sig are base64url");
-    // (the key's commitment, SHA-256 (volume-key.mjs): fixed by the first PUT, the same in every rewrap)
-    if (typeof b.commit !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(b.commit) || b64(unb64(b.commit)) !== b.commit) throw new SyncError("invalid", "a commitment is 32 bytes, base64url");
-    const commit = b.commit;
-    const wrapped = unb64(b.wrapped), sig = unb64(b.sig);
-    if (wrapped.length !== WRAPPED_VOLUME_KEY || b64(wrapped) !== b.wrapped) throw new SyncError("invalid", `a wrapped volume key is ${WRAPPED_VOLUME_KEY} bytes, base64url`);
+    if (typeof b.sealed !== "string" || typeof b.sig !== "string") throw new SyncError("invalid", "sealed and sig are base64url");
+    if (typeof commitment !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(commitment) || b64(unb64(commitment)) !== commitment) throw new SyncError("invalid", "a commitment is 32 bytes, base64url");
+    const sealed = unb64(b.sealed), sig = unb64(b.sig);
+    // (the format byte leads the sealed bytes too; the encoding before this one was 92 bytes and had none)
+    if (sealed.length !== SEALED_VOLUME_KEY || b64(sealed) !== b.sealed || sealed[0] !== alg) throw new SyncError("invalid", `a sealed volume key is ${SEALED_VOLUME_KEY} bytes, base64url, the first its format`);
     if (sig.length !== 64 || b64(sig) !== b.sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
     ready();
     const st = await this.state();
     if (!st) throw new SyncError("missing", "this account has no key chain");
-    if ((epoch as number) > st.epoch.n) throw new SyncError("invalid", "an epoch the key chain hasn't started", { epoch: st.epoch.n });
+    const epoch = Number(recipientId);
+    if (epoch > st.epoch.n) throw new SyncError("invalid", "an epoch the key chain hasn't started", { epoch: st.epoch.n });
     const key = await this.currentSigner(signer);
-    const msg = await volumeKeyPutMessage({ account: this.ctx.account, chainGeneration: st.generation, volume, keyId, epoch, wrapped, commit, signer });
+    const msg = await volumeKeyPutMessage({ account: this.ctx.account, chainGeneration: st.generation, vid, keyGen, recipientKind, recipientId, alg, sealed, commitment, signer });
     if (!key || !(await verifyStrict(key, msg, sig))) throw new SyncError("forbidden", "a volume key not signed by a current device of this account's key chain", { signer });
     await this.pause();
     return this.transaction(() => {
@@ -450,37 +576,95 @@ export class E2EStore {
       // (what was checked is still the stored head: a removal of the signer, or a new epoch or generation, in between
       // makes this PUT stale)
       if (this.storedSeq() !== st.seq) this.stale();
-      const out = { volume, key_id: keyId, epoch: epoch as number, generation: st.generation, seq: st.seq };
-      const r = this.sql.exec("SELECT commit_hash, epoch, generation, wrapped, seq FROM e2e_volume_keys WHERE volume = ? AND key_id = ?", volume, keyId).toArray()[0] as Row | undefined;
+      if (this.sql.exec("SELECT 1 AS x FROM e2e_volumes_gone WHERE vid = ?", vid).toArray().length) throw new SyncError("missing", "this volume was deleted", { reason: "deleted" });
+      const out = { vid, key_gen: keyGen, recipient_kind: recipientKind, recipient_id: recipientId };
+      // (one key generation is one key: a row committing to another is refused, whoever it is for)
+      const known = this.sql.exec("SELECT DISTINCT commitment FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ?", vid, keyGen).toArray()[0] as Row | undefined;
+      if (known && known.commitment !== commitment) throw new SyncError("conflict", "this volume's key was stored with another commitment", { reason: "commit_mismatch" });
+      const r = this.sql.exec("SELECT sealed, signer, sig, generation, seq FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ? AND recipient_kind = ? AND recipient_id = ?", vid, keyGen, recipientKind, recipientId).toArray()[0] as Row | undefined;
       if (r) {
-        // (a volume's key is one key: a wrap committing to another is refused, whatever its epoch)
-        if (r.commit_hash !== commit) throw new SyncError("conflict", "this volume's key was stored with another commitment", { reason: "commit_mismatch" });
-        const same = Number(r.epoch) === epoch && r.generation === st.generation && b64(new Uint8Array(r.wrapped as ArrayBuffer)) === b.wrapped;
+        if (b64(new Uint8Array(r.sealed as ArrayBuffer)) !== b.sealed || r.signer !== signer || r.sig !== b.sig) throw new SyncError("conflict", "this volume's key is already stored for this recipient, and a stored row is never replaced", { reason: "key_exists" });
         // (the stored record, as GET gives it: its own chain position, not the head's now)
-        if (same) return { ...out, seq: Number(r.seq), stored: "same" as const };
-        if ((epoch as number) <= Number(r.epoch)) throw new SyncError("conflict", "this volume's key is already stored; only a newer epoch replaces it", { reason: "key_exists", epoch: Number(r.epoch) });
-        // (the replaced wrap is kept as the previous one, and only the one before it goes: two copies, the newest two)
-        this.sql.exec("UPDATE e2e_volume_keys SET prev_epoch = epoch, prev_generation = generation, prev_wrapped = wrapped, prev_signer = signer, prev_seq = seq, epoch = ?, generation = ?, wrapped = ?, signer = ?, seq = ? WHERE volume = ? AND key_id = ?", epoch, st.generation, wrapped, signer, st.seq, volume, keyId);
-        return { ...out, stored: "rewrap" as const };
+        return { ...out, generation: r.generation as string, seq: Number(r.seq), stored: "same" as const };
       }
-      const n = (this.sql.exec("SELECT COUNT(*) AS n FROM e2e_volume_keys").toArray()[0] as Row).n;
-      if (Number(n) >= E2E.volumeKeys) throw new SyncError("limit", "too many volume keys", { limit: "volume_keys", max: E2E.volumeKeys });
-      const k = (this.sql.exec("SELECT COUNT(*) AS n FROM e2e_volume_keys WHERE volume = ?", volume).toArray()[0] as Row).n;
-      if (Number(k) >= E2E.volumeKeyIds) throw new SyncError("limit", "too many key ids for this volume", { limit: "volume_key_ids", max: E2E.volumeKeyIds });
-      this.sql.exec("INSERT INTO e2e_volume_keys (volume, key_id, commit_hash, epoch, generation, wrapped, signer, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", volume, keyId, commit, epoch, st.generation, wrapped, signer, st.seq);
-      return { ...out, stored: "new" as const };
+      // (an epoch that is over may be known to a removed device: nothing new is sealed under it)
+      if (epoch < st.epoch.n) throw new SyncError("conflict", "a new row is for the key chain's current epoch", { reason: "epoch_over", epoch: st.epoch.n });
+      if (!known) {
+        const n = (this.sql.exec("SELECT COUNT(DISTINCT vid) AS n FROM e2e_volume_wraps").toArray()[0] as Row).n;
+        if (Number(n) >= this.bounds.volumeKeys) throw new SyncError("limit", "too many volumes with keys", { limit: "volume_keys", max: this.bounds.volumeKeys });
+      }
+      this.sql.exec("INSERT INTO e2e_volume_wraps (vid, key_gen, recipient_kind, recipient_id, alg, commitment, sealed, signer, sig, generation, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vid, keyGen, recipientKind, recipientId, alg, commitment, sealed, signer, b.sig, st.generation, st.seq);
+      return { ...out, generation: st.generation, seq: st.seq, stored: "new" as const };
     });
   }
 
-  /** A volume's wrapped keys, by key id (none: an empty list). */
-  volumeKeys(volume: unknown): { volume: string; keys: { key_id: string; commit: string; epoch: number; generation: string; wrapped: string; signer: string; seq: number; previous: { epoch: number; generation: string; wrapped: string; signer: string; seq: number } | null }[] } {
-    if (typeof volume !== "string" || !VOLUME_RE.test(volume)) throw new SyncError("invalid", "a volume name is 1 to 128 of A-Z a-z 0-9 _ . -");
-    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_keys'").toArray().length === 0) return { volume, keys: [] };
-    const rows = this.sql.exec("SELECT key_id, commit_hash, epoch, generation, wrapped, signer, seq, prev_epoch, prev_generation, prev_wrapped, prev_signer, prev_seq FROM e2e_volume_keys WHERE volume = ? ORDER BY key_id", volume).toArray() as Row[];
-    return { volume, keys: rows.map((r) => ({
-      key_id: r.key_id as string, commit: r.commit_hash as string, epoch: Number(r.epoch), generation: r.generation as string, wrapped: b64(new Uint8Array(r.wrapped as ArrayBuffer)), signer: r.signer as string, seq: Number(r.seq),
-      previous: r.prev_wrapped === null ? null : { epoch: Number(r.prev_epoch), generation: r.prev_generation as string, wrapped: b64(new Uint8Array(r.prev_wrapped as ArrayBuffer)), signer: r.prev_signer as string, seq: Number(r.prev_seq) },
+  /** A volume was deleted with everything in it: its keys go, and one still being stored is refused. The caller's
+   * transaction holds both, and the PUT's own is before it or after it. An account with no chain has no keys. */
+  static volumeGone(sql: Sql, vid: string, now: number): void {
+    for (const s of E2E_SCHEMA) sql.exec(s);
+    sql.exec("DELETE FROM e2e_volumes_gone WHERE at <= ?", now - TOMBSTONE_MS);
+    sql.exec("INSERT INTO e2e_volumes_gone (vid, at) VALUES (?, ?) ON CONFLICT(vid) DO UPDATE SET at = excluded.at", vid, now);
+    sql.exec("DELETE FROM e2e_volume_wraps WHERE vid = ?", vid);
+  }
+
+  /** A volume's wrapped keys, in the order they were stored (none: an empty list). */
+  volumeKeys(vid: unknown): { vid: string; keys: { key_gen: number; recipient_kind: string; recipient_id: string; alg: number; commitment: string; sealed: string; signer: string; sig: string; generation: string; seq: number }[] } {
+    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_wraps'").toArray().length === 0) return { vid, keys: [] };
+    const rows = this.sql.exec("SELECT key_gen, recipient_kind, recipient_id, alg, commitment, sealed, signer, sig, generation, seq FROM e2e_volume_wraps WHERE vid = ? ORDER BY key_gen, seq, recipient_kind, recipient_id", vid).toArray() as Row[];
+    return { vid, keys: rows.map((r) => ({
+      key_gen: Number(r.key_gen), recipient_kind: r.recipient_kind as string, recipient_id: r.recipient_id as string, alg: Number(r.alg), commitment: r.commitment as string,
+      sealed: b64(new Uint8Array(r.sealed as ArrayBuffer)), signer: r.signer as string, sig: r.sig as string, generation: r.generation as string, seq: Number(r.seq),
     })) };
+  }
+
+  /** Whether `sig` is device `id`'s signature of a cloud challenge (cloud-token.mjs), and `id` a current device at the
+   * stored head when it was checked. Whose the challenge is and when it lapses are the caller's to check. */
+  async cloudProof(id: unknown, challenge: unknown, sig: unknown): Promise<boolean> {
+    if (typeof id !== "string" || !ID.test(id) || typeof challenge !== "string" || !CLOUD_CHALLENGE.test(challenge) || typeof sig !== "string") throw new SyncError("invalid", "send {device, challenge, sig}");
+    const s = unb64(sig);
+    if (s.length !== 64 || b64(s) !== sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    ready();
+    const key = await this.currentSigner(id);
+    return !!key && (await verifyStrict(key, cloudTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s));
+  }
+
+  /** A current device of kind "cli" at the stored head: its key, and what binds a token to that key and the chain's
+   * generation. Null for any other. */
+  private async cli(id: string): Promise<{ key: Uint8Array; bind: string; seq: number } | null> {
+    ready();
+    const st = await this.state();
+    const d = st?.devices.get(id) as { removed: number | null; kind?: unknown; sign?: unknown } | undefined;
+    if (!st || !d || d.removed !== null || d.kind !== "cli" || !(d.sign instanceof Uint8Array)) return null;
+    const h = await crypto.subtle.digest("SHA-256", utf8(["sagebrush.e2e.cli-bind.v1", this.ctx.aud, this.ctx.account, st.generation, id, b64(d.sign)].join("\n")));
+    return { key: d.sign, bind: [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join(""), seq: st.seq };
+  }
+  /** What a command-line device's token must be bound to now, or null if `id` isn't one of this account's. */
+  async cliBind(id: unknown): Promise<string | null> {
+    return typeof id === "string" && ID.test(id) ? ((await this.cli(id))?.bind ?? null) : null;
+  }
+  /**
+   * A command-line device's proof (cli-token.mjs): what its token is bound to, or null if the signature isn't a current
+   * one's or the challenge was used. Whose the challenge is and when it lapses are the caller's to check.
+   */
+  async cliProof(id: unknown, challenge: unknown, sig: unknown, now: number): Promise<string | null> {
+    if (typeof id !== "string" || !ID.test(id) || typeof challenge !== "string" || !CLI_CHALLENGE.test(challenge) || typeof sig !== "string") throw new SyncError("invalid", "send {device, challenge, sig}");
+    const s = unb64(sig);
+    if (s.length !== 64 || b64(s) !== sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    const c = await this.cli(id);
+    if (!c || !(await verifyStrict(c.key, cliTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s))) return null;
+    await this.pause();
+    return this.transaction(() => {
+      for (const q of E2E_SCHEMA) this.sql.exec(q);
+      // (the chain moved during the check: this device may be the one that was removed)
+      if (this.storedSeq() !== c.seq) throw new SyncError("busy", "the key chain moved; try again");
+      this.sql.exec("DELETE FROM e2e_cli_used WHERE until <= ?", now);
+      if (this.sql.exec("SELECT 1 AS x FROM e2e_cli_used WHERE challenge = ?", challenge).toArray().length) return null;
+      const n = Number((this.sql.exec("SELECT COUNT(*) AS n FROM e2e_cli_used WHERE device = ?", id).toArray()[0] as Row).n);
+      if (n >= E2E.cliTokens) throw new SyncError("rate", "too many tokens; wait");
+      this.sql.exec("INSERT INTO e2e_cli_used (challenge, device, until) VALUES (?, ?, ?)", challenge, id, now + E2E.cliUsedMs);
+      return c.bind;
+    });
   }
 
   /** The E2E account id these are made for. */

@@ -1,0 +1,23 @@
+LLL, delta = 1 | True
+polylog on the cut | True
+dilog on the cut | True
+[a == y] | 1
+[(x, 'integer')] | []
+[(x, 'integer')] | [x == 5]
+[(x, 'even')] | []
+0^x at 0 | ERR NotImplementedError
+0^x at -1 | ERR NotImplementedError
+taylor, order 0 in two variables | (3, 0)
+taylor, order 0, one variable of two | y + 1
+taylor, order -1 in two variables | 0
+taylor, dependent points | ERR TypeError
+matrix(GF(5), [[2]]).row_space(base_ring=Zmod(6)) | ERR NotImplementedError
+RDF, check=False, no solution | ERR NotImplementedError
+2 x + 3 y = 1 mod 12 | (2, 3)
+row spaces over Zmod(6) with a basis | [[(1)], [(1, 2)], [(1, 0), (0, 1)]]
+eta = 0.6, a double below 3/5 | False
+mu just above 3/5 | [False, False, False]
+mu just below sqrt(3)/3 | [True, True]
+eta = sqrt(delta) | ERR TypeError
+delta = pi/4 | ERR NotImplementedError
+taylor, a zero of order above n | [0, 0, 0, 0]

@@ -81,28 +81,32 @@ const installed = new WeakMap();
  * to that interpreter or leave names behind for a person's Run. */
 type RunOptions = {
   update?: (r: any) => void; start?: () => void; signal?: AbortSignal; kernel?: any; texture?: boolean;
-  budgetMs?: number;
+  /** The wall clock in ms (30 s unless given). null: none, for a run with a Stop beside it. */
+  budgetMs?: number | null;
   surface?: { setup: string; first: number; target: number; show: (points: number, scene: string) => Promise<void> };
   preview?: { code: string; show: (png: string) => Promise<unknown> };
 };
 
 // One wall clock for startup, setup, preview and execution. A program can catch an
-// interrupt, so at the deadline terminate its worker, even if it hasn't yielded.
+// interrupt, so at the deadline terminate its worker, even if it hasn't yielded. A run
+// without a deadline ends at Stop: the kernel's interrupt, which itself restarts a
+// worker that ignores it for 2 s.
 const RUN_MS = 30000;
 export async function run(code, mode, on: RunOptions = {}): Promise<any> {
   let kernel, timer, cancel;
-  const ms = on.budgetMs ?? RUN_MS;
+  const ms = on.budgetMs === undefined ? RUN_MS : on.budgetMs;
   const deadline = new AbortController();
   const signal = on.signal ? AbortSignal.any([on.signal, deadline.signal]) : deadline.signal;
   const interruption = new Promise((resolve) => {
     // An import cannot be interrupted. Release the caller now, and let
     // newKernel's signal check prevent a late import from starting a worker.
-    if (on.surface && on.signal) {
-      cancel = () => resolve({ stopped: "stopped", error: true, displays: [], out: "" });
+    // The same goes for Stop during startup: there is no worker to interrupt yet.
+    if (on.signal) {
+      cancel = () => (on.surface || !kernel) && resolve({ stopped: "stopped", error: true, displays: [], out: "" });
       if (on.signal.aborted) cancel();
       else on.signal.addEventListener("abort", cancel, { once: true });
     }
-    timer = setTimeout(() => {
+    if (ms !== null) timer = setTimeout(() => {
       const stopped = `Time limit (${ms / 1000} s) · interpreter restarted`;
       resolve({ stopped, timedOut: true, error: true, displays: [], out: "" });
       deadline.abort();

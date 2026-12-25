@@ -20,6 +20,7 @@
 //   - a LaTeX document: its committed preview.html (`latex render`), with the corpus's one KaTeX stylesheet put back
 //     where its marker is (after checking the marker names that stylesheet's sha256: r4.1), in an <iframe sandbox>
 //     with nothing allowed.
+import { decodeHTMLAttribute } from "entities/decode";
 import { Marked, type Tokens } from "marked";
 import { deflateRawSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
@@ -27,7 +28,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mathExtensions, tex } from "./markdown-math";
-import { safeHtml, safeLink } from "./safe-html";
+import { textRenderer } from "./markdown-text";
+import { markdownLink, safeHtml } from "./safe-html";
 import { boardFromText } from "./board/mermaid";
 import { boardSvg } from "./board/svg";
 import { formatError, pageCount } from "./board/doc";
@@ -54,12 +56,14 @@ const md = new Marked({ gfm: true });
 md.use({
   extensions: mathExtensions,
   renderer: {
+    ...textRenderer,
     html({ text: h }: Tokens.HTML | Tokens.Tag) {
       return safeHtml(h, { remote: false });
     },
     link({ href, title, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens);
-      const h = safeLink(href);
+      // (its character references read once, as the browser reads an attribute, then checked: web/markdown.ts)
+      const h = markdownLink(decodeHTMLAttribute(href));
       return h === null ? inner : `<a href="${esc(h)}"${title ? ` title="${esc(title)}"` : ""} rel="nofollow noopener">${inner}</a>`;
     },
     // (a picture in a cell's Markdown is a fetch from wherever it names: its alt text instead)

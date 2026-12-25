@@ -165,9 +165,9 @@ export class InPlace {
       // (▶ and { } stay where they are, so the title and the code do not
       // move: here they run and hide the code as it is written)
       const run = head.querySelector<HTMLElement>(".board-code-run"), toggle = head.querySelector<HTMLElement>(".board-code-toggle");
-      if (run) run.onclick = (e) => { e.stopPropagation(); this.run(); };
+      if (run) this.runs(run);
       if (toggle) toggle.onclick = (e) => { e.stopPropagation(); this.toggleCode(); };
-      for (const b of [run, toggle]) b?.addEventListener("mousedown", (e) => e.preventDefault());
+      toggle?.addEventListener("mousedown", (e) => e.preventDefault());
     } else if (!n.title && !this.fresh && (n.text || n.detail || n.ref || this.pic)) {
       // (an item with no title shows none: its field only once + Title asks
       // for it, what it shows staying where it was: its text, picture,
@@ -197,6 +197,21 @@ export class InPlace {
     if (this.codePart) this.codePart.hidden = !this.hasCode || this.hideCode;
   }
 
+  // its head's ▶: runs the code as it is written, the focus staying in it
+  private runButton: HTMLElement | null = null;
+  private runs(run: HTMLElement) {
+    if (run === this.runButton) return;
+    this.runButton = run;
+    run.onclick = (e) => { e.stopPropagation(); this.run(); };
+    run.addEventListener("mousedown", (e) => e.preventDefault());
+  }
+  // (the board shows something new beside the fields: ▶ once there is an engine, the code's language and colors)
+  private shown(engine: boolean) {
+    const run = this.el.querySelector<HTMLElement>(":scope > .board-code-head > .board-code-run");
+    if (run) this.runs(run);
+    this.relabel?.(engine);
+  }
+
   private picture(): HTMLElement {
     const box = document.createElement("div");
     box.className = "be-pic";
@@ -220,6 +235,7 @@ export class InPlace {
   }
 
   // the code: highlighted under a clear textarea (the board's language once the notebook is loaded)
+  private relabel: ((engine: boolean) => void) | null = null;
   private codeField(src: string): HTMLElement {
     const part = document.createElement("div");
     part.className = "be-codepart";
@@ -228,8 +244,9 @@ export class InPlace {
     const pre = document.createElement("pre");
     pre.setAttribute("aria-hidden", "true");
     // (its language: the item's own, else the board's; named in the placeholder)
-    const lang = this.language();
-    const ta = area("be-code", src, `${LANGUAGES[lang] ?? "Python"} (Shift+Enter runs it, and what depends on it)`);
+    let lang = this.language();
+    const says = () => `${LANGUAGES[lang] ?? "Python"} (Shift+Enter runs it, and what depends on it)`;
+    const ta = area("be-code", src, says());
     ta.spellcheck = false;
     ta.setAttribute("autocapitalize", "off");
     ta.setAttribute("autocomplete", "off");
@@ -255,6 +272,15 @@ export class InPlace {
       }
     });
     paint();
+    // (its language changed meanwhile, by an agent say, or its interpreter ready: named and colored as it is now)
+    // (not at every layout: long code is not colored again for nothing)
+    this.relabel = (engine) => {
+      const now = this.language();
+      if (!engine && now === lang) return;
+      lang = now;
+      ta.placeholder = says();
+      paint();
+    };
     box.append(pre, ta);
     part.append(box);
     this.code = ta;
@@ -693,6 +719,9 @@ export class InPlace {
       t.addEventListener(type, f, capture);
       this.off.push(() => t.removeEventListener(type, f, capture));
     };
+    const { board } = this.host, shown = (engine: boolean) => this.shown(engine);
+    board.onEditedShown = shown;
+    this.off.push(() => { if (board.onEditedShown === shown) board.onEditedShown = null; });
     // leaving: a press anywhere else (or Esc)
     on(document, "pointerdown", (e: PointerEvent) => {
       const t = e.target as Element;

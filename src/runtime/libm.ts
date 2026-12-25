@@ -87,7 +87,7 @@ function fma(a: number, b: number, c: number): number {
   const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
   return s + (t + e);
 }
-const fmaExact = fma;
+export const fmaExact = fma;
 import { EXP_POLY, EXP_TAB } from "./exp_data";
 const INVLN2N = 1.4426950408889634 * 128, NEGLN2HIN = -0.005415212348111709, NEGLN2LON = -1.2864023111638346e-14;
 const SHIFT = 6755399441055744; // 0x1.8p52
@@ -416,8 +416,52 @@ function checkint(y: number): number {
   if (Math.abs(y) >= 9007199254740992) return 2;
   return y % 2 !== 0 ? 1 : 2;
 }
+// x ** n for n = 2, 3, ..., 16, or 0 where glibc's own steps have to answer. The power is found to about twice the digits
+// of a float (each product with its error, split by hand), so the distance e of the nearest float r from the exact value
+// is known. glibc's result is off by at most 0.54 units in the last place (its source gives this bound; ours has the same
+// bits), and every float but r by at least one unit less e. So where e is at most 0.45 of a unit, r is glibc's result too.
+function wholePow(x: number, n: number): number {
+  const size = Math.abs(x);
+  if (!(size > 1e-135 && size < 1e135)) return 0;
+  if (n === 2) {
+    const p = x * x, c = 134217729 * x, a = c - (c - x), b = x - a, err = b * b - (p - a * a - 2 * a * b);
+    return Math.abs(err) <= 0.45 * (p + p * 1.1102230246251568e-16 - p) ? p : 0;
+  }
+  let h = 1, l = 0, bh = x, bl = 0;
+  for (;;) {
+    if (n & 1) {
+      if (h === 1 && l === 0) { h = bh; l = bl; } else {
+        const p = h * bh, c = 134217729 * h, a = c - (c - h), b = h - a, d = 134217729 * bh, e = d - (d - bh), f = bh - e;
+        const err = b * f - (p - a * e - b * e - a * f) + (h * bl + l * bh);
+        h = p + err;
+        l = err - (h - p);
+      }
+    }
+    n >>= 1;
+    if (n === 0) break;
+    const p = bh * bh, c = 134217729 * bh, a = c - (c - bh), b = bh - a;
+    // (past this range a product's error is not a float)
+    if (!(p > 1e-140 && p < 1e140)) return 0;
+    const err = b * b - (p - a * a - 2 * a * b) + 2 * bh * bl;
+    bh = p + err;
+    bl = err - (bh - p);
+  }
+  const r = Math.abs(h);
+  if (!(r > 1e-270 && r < 1e270)) return 0;
+  const unit = r + r * 1.1102230246251568e-16 - r;
+  return Math.abs(l) <= 0.45 * unit ? h : 0;
+}
+
 /** x^y as glibc's pow (C semantics: pow(0, -1) = inf, pow(-8, 1/3) = NaN) */
 export function glibcPow(x: number, y: number): number {
+  if (y >= 2 && y <= 16 && y === Math.floor(y)) {
+    const r = wholePow(x, y);
+    if (r !== 0) return r;
+  }
+  return longPow(x, y);
+}
+/** By glibc's own steps, for every x and y. */
+export function longPow(x: number, y: number): number {
   let neg = false;
   const topx = phi(x) >>> 20, topy = phi(y) >>> 20;
   if (((topx - 0x001) >>> 0) >= 0x7ff - 0x001 || (((topy & 0x7ff) - 0x3be) >>> 0) >= 0x43e - 0x3be) {
@@ -457,6 +501,77 @@ export function glibcPow(x: number, y: number): number {
   const ehi = y * hi;
   const elo = y * lo + fma(y, hi, -ehi);
   return powExp(ehi, elo, neg);
+}
+
+// For the zeta sums (zeta.ts): v^y to about 0.02 ulp as the returned
+// double plus zetaLow[0], v > 0. pow's extended logarithm and exp's table
+// and polynomial, with products split by hand where glibcPow emulates an
+// fma. yh is y's high part (Veltkamp), found once per sum. Both results
+// are scaled by 2^up, which keeps a sum of tiny terms clear of the
+// subnormals.
+export const zetaLow = new Float64Array(1);
+const logLow = new Float64Array(1);
+function zetaLog(v: number): number {
+  ef[0] = v;
+  const tmp = (eu[1] - 0x3fe69555) | 0;
+  const i = (tmp >>> 13) & 127, kd = tmp >> 20;
+  const z = v * POW2[1100 - kd];
+  // POW_INVC has 9 bits, so both products and r are exact.
+  const zh = z + 1572864 - 1572864, invc = POW_INVC[i];
+  const r = zh * invc - 1 + (z - zh) * invc;
+  const a = kd * POW_LN2HI + POW_LOGC[i]; // exact
+  const hi = a + r, r2 = r * r;
+  logLow[0] = a - hi + r + (kd * POW_LN2LO + POW_LOGCTAIL[i] + r2 * (-0.5 + r * (LA1 + r * LA2 + r2 * (LA3 + r * LA4 + r2 * (LA5 + r * LA6)))));
+  return hi;
+}
+// (powLog's polynomial, there in powers of r and ar = -r/2, in powers of r)
+const LA1 = POW_A[1] * -0.5, LA2 = POW_A[2] * -0.5, LA3 = POW_A[3] * 0.25, LA4 = POW_A[4] * 0.25, LA5 = POW_A[5] * -0.125, LA6 = POW_A[6] * -0.125;
+
+export function zetaPow(v: number, y: number, yh: number, up: number): number {
+  const h = zetaLog(v), e = y * h;
+  // (a subnormal v, or a result near the ends of the range)
+  if (!(e < 700 && e > -700 - up) || v < 1e-300) {
+    zetaLow[0] = 0;
+    return glibcPow(v, y);
+  }
+  const c = 134217729 * h, hh = c - (c - h), hl = h - hh, yl = y - yh;
+  const low = yh * hh - e + yh * hl + yl * hh + yl * hl + y * logLow[0];
+  const k = INVLN2N * (e + low) + SHIFT - SHIFT, j = k | 0, i = j & 127;
+  const r = e + k * NEGLN2HIN + (k * NEGLN2LON + low), r2 = r * r;
+  const scale = BASE[i] * POW2[(j >> 7) + 1100 + up];
+  zetaLow[0] = scale * (TAIL[i] + r + r2 * (C2 + r * C3 + r2 * (C4 + r * C5)));
+  return scale;
+}
+
+// v^-m (1/m + 1/(2v) + t) likewise, for v >= 1, m > 0 and 0 <= t: the
+// tail of the sum, with im = 1/m and iv = 1/v. Both quotients keep their
+// residuals.
+export function zetaTail(v: number, m: number, im: number, iv: number, t: number, up: number): number {
+  const h = zetaLog(v), e = -m * h;
+  zetaLow[0] = 0;
+  if (e < -750) return 0;
+  let c = 134217729 * h;
+  const hh = c - (c - h), hl = h - hh;
+  c = 134217729 * m;
+  const mh = c - (c - m), ml = m - mh;
+  if (v > 1e300) v = 1e300, iv = 1e-300; // 1/(2v) is as negligible, and the split finite
+  c = 134217729 * v;
+  const vh = c - (c - v), vl = v - vh;
+  const low = -(mh * hh + e + mh * hl + ml * hh + ml * hl + m * logLow[0]);
+  const k = INVLN2N * (e + low) + SHIFT - SHIFT, j = k | 0, i = j & 127;
+  const r = e + k * NEGLN2HIN + (k * NEGLN2LON + low), r2 = r * r;
+  const p = TAIL[i] + r + r2 * (C2 + r * C3 + r2 * (C4 + r * C5));
+  const base = BASE[i], a = base * im, b = 0.5 * base * iv;
+  c = 134217729 * a;
+  const ah = c - (c - a), al = a - ah;
+  c = 134217729 * b;
+  const bh = c - (c - b), bl = b - bh;
+  const errors = (base - ah * mh - ah * ml - al * mh - al * ml) * im + (0.5 * base - bh * vh - bh * vl - bl * vh - bl * vl) * iv;
+  const s = a + b, d = s - a, f = base * t;
+  const w = a - (s - d) + (b - d) + (errors + f + (s + f) * p);
+  const sum = s + w, power = POW2[(j >> 7) + 1100 + up];
+  zetaLow[0] = (s - sum + w) * power;
+  return sum * power;
 }
 
 // glibc's powf (ARM optimized-routines math/powf.c, MIT OR Apache-2.0 WITH

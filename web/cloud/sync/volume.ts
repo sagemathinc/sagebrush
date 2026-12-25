@@ -4,13 +4,19 @@
 // object's SHA-256, copies them all to keys not yet there, and then moves HEAD by a conditional PUT (compare-and-swap),
 // at generation base + 1.  A stale base, or a commit that lost the race, is answered 409 with HEAD as it is.
 //
-// DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the feed WebSocket and its
-// replay, locator objects and their compaction, the prune lease, purge, and billing beyond recording declared_bytes.
+// DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the prune lease, the calls to sweep and
+// purge, and billing beyond recording declared_bytes.
 import { DurableObject } from "cloudflare:workers";
+import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
+import { LOC_SHARD, R2_AUTH, r2Config } from "./r2-auth.mjs";
+import { pastEnd, sessionEnd, SESSION_CHECK_DUE } from "./session-end.ts";
+import { wireText } from "./wire.ts";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
-/** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
-type VolumeHeadNotice = { volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
+/** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
+/** what a volume asks of its account's object: what a device is to it now (and, for the feed, its session; with
+ *  `feed`, the account calls feedCheck here when either may have ended), to know a volume is gone, and to tell its sockets of a new HEAD */
+type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean>; volumeGone(a: { vid: string }): Promise<void>; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
 
 export const VOLUME = {
   /** a push's lease, renewed while it uploads */
@@ -25,22 +31,63 @@ export const VOLUME = {
   indexMax: 1000,
   /** a key file's bytes at most (restic's are about 450) */
   keyMax: 16 * 1024,
+  /** the orphan sweep: a volume never committed to is swept only once it is this old... */
+  sweepAgeMs: 24 * 3600_000,
+  /** ...and no push to it started in this long (staging's lifecycle, §6) */
+  sweepPushMs: 48 * 3600_000,
+  /**
+   * a purge's wait beyond an upload URL's whole life.  R2 checks a URL when its PUT begins, so one begun at the last
+   * second lands as late as its sender is slow: this covers the largest object (64 MiB) at 150 kbit/s.  (Slower still,
+   * and staging's 2-day lifecycle rule removes it.)  The Worker's own PUT ends well within it (CLOUD.putMs)
+   */
+  settleMs: 3600_000,
   /** key ids listed at most */
   keysListMax: 100,
   /** a commit's packs at most: the packs this push adds (each checked staged or stored; the base's are not relisted) */
   packsMax: 1000,
-  /** a HEAD's locator, kept as given (no locator objects in this subset) */
-  locatorMax: 64 * 1024,
+  /** locator shards one call stores at most */
+  shardsMax: 200,
+  /** a locator shard's bytes at most (about 256 entries, some 30 KB) */
+  shardMax: 1 << 20,
+  /** objects checked or copied at once (a Worker's R2 calls beyond six wait for one another) */
+  atOnce: 5,
+  /** feed sockets open at once on a volume: past it the oldest is closed */
+  feedSockets: 64,
 };
+/** The feed's subprotocol (a browser's WebSocket sends no Authorization: its token is the second protocol it offers,
+ *  never in the address, which is logged) */
+export const FEED_PROTOCOL = "sagebrush-cloud";
+/** Why the server closed a feed socket, beside SESSION_CHECK_DUE (connect again, with a fresh token) */
+export const FEED_CLOSED = {
+  /** the client sent something: the feed takes only "ping" */
+  bad: 4400,
+  /** the session ended, or the device was removed */
+  ended: 4401,
+  /** too many sockets on this volume: the oldest goes */
+  many: 4408,
+  /** the volume was deleted */
+  deleted: 4410,
+};
+/** What a feed socket carries across hibernation: whose it is, when its token lapses, the generation it was last told
+ *  (`told`: by this socket, not the one the client connected with), its place in the order they connected in, and
+ *  whether the server closed it (the runtime still lists one whose client hasn't answered the close) */
+type Feed = { account: string; owner: string; device: string; session: string; until: number; generation: number; told: boolean; n: number; ended?: true };
+type FeedHead = Pick<Head, "generation" | "snapshot" | "device" | "time_ms">;
 export const HEX64 = /^[0-9a-f]{64}$/;
 /** a volume id: 26 lowercase base32 characters, random, never derived from a name (§1) */
 export const VID = /^[a-z2-7]{26}$/;
+
+/** A locator object: an index file's delta (its id), or a set, which a compaction makes of many (§3) */
+const LOC_OBJECT = /^(?:[0-9a-f]{64}|set-[0-9a-f]{32})$/, LOC_SET = /^set-[0-9a-f]{32}$/;
+/** HEAD's locator: the set, its shards' name length, and the index files whose blobs it holds */
+export type Locator = { set: string; p: number; covers: string[] };
 
 /** The R2 surface used here (the Workers binding's, narrowed). */
 export interface R2Obj {
   key: string;
   etag: string;
   size: number;
+  uploaded: Date;
   checksums?: { sha256?: ArrayBuffer };
 }
 export interface R2Body extends R2Obj {
@@ -53,22 +100,55 @@ export interface CloudBucket {
   head(key: string): Promise<R2Obj | null>;
   get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number } }): Promise<R2Body | null>;
   put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: Headers | { etagMatches?: string } }): Promise<R2Obj | null>;
+  delete(keys: string | string[]): Promise<void>;
   list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
+  delete(keys: string | string[]): Promise<void>;
 }
 export interface VolumeEnv extends SyncEnv {
   CLOUD_BUCKET?: CloudBucket;
   CLOUD_VOLUMES?: string;
+  SYNC_VOLUME?: Namespace<SyncVolume>;
+  R2_ACCOUNT_ID?: string;
+  R2_PARENT_ACCESS_KEY_ID?: string;
+  R2_PARENT_SECRET_ACCESS_KEY?: string;
 }
 
-type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
+type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string; leave?: unknown };
 /** HEAD's JSON (§3); generation 0 has no snapshot yet */
-export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: unknown; sealed_meta: string };
+export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: Locator | null; sealed_meta: string };
 export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 503; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
 export type VolResult<T> = { ok: T } | VolErr;
+/** a delete's progress: every object listed gone, or call again (stuck: a batch left an object; status: R2's answer to it) */
+export type Deleted = { state: "deleted" } | { state: "deleting"; stuck: boolean; status?: number };
+/** a sweep's answer: the volume kept, and why (forget: the caller's registry row names a volume that isn't its own) */
+export type Swept = Deleted | { state: "kept"; why: "owner" | "creating" | "young" | "push" | "staged" | "committed" | "unreadable"; forget?: true };
 
 const err = (status: VolErr["error"]["status"], code: string, message: string, head?: VolErr["error"]["head"]): VolErr => ({ error: { status, code, message, ...(head ? { head } : {}) } });
 const b32 = "abcdefghijklmnopqrstuvwxyz234567";
 export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(26)), (x) => b32[x & 31]).join("");
+/** whether `v` is a list of at most `max` object ids, each once */
+const ids = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string" && HEX64.test(x)) && new Set(v).size === v.length;
+/**
+ * `f` of each of `items`, some at once: the first refusal in their order, or null.  After a refusal or a throw no more
+ * are begun, and it answers only when those begun have ended, so that nothing still runs once its caller's turn is over.
+ */
+export async function firstRefused<T, R>(items: T[], f: (x: T) => Promise<R | null>): Promise<R | null> {
+  let next = 0, end = items.length, bad: R | null = null, threw: { e: unknown } | null = null;
+  const run = async () => {
+    while (next < end && !threw) {
+      const i = next++;
+      try {
+        const r = await f(items[i]);
+        if (r !== null && i < end) [end, bad] = [i, r];
+      } catch (e) {
+        threw ??= { e };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: VOLUME.atOnce }, run));
+  if (threw) throw (threw as { e: unknown }).e;
+  return bad;
+}
 const hexOf = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 export const keys = {
   head: (vid: string) => `v/${vid}/HEAD`,
@@ -79,6 +159,7 @@ export const keys = {
   staging: (vid: string, push: string) => `up/${vid}/${push}/`,
   key: (vid: string, id: string) => `v/${vid}/keys/${id}`,
   keys: (vid: string) => `v/${vid}/keys/`,
+  locator: (vid: string) => `v/${vid}/sbx/loc/`,
 };
 
 export class SyncVolume extends DurableObject<VolumeEnv> {
@@ -88,6 +169,11 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS pushes (push_id TEXT PRIMARY KEY, device TEXT NOT NULL, base_generation INTEGER NOT NULL, started INTEGER NOT NULL, expires INTEGER NOT NULL)");
+    // (the one locator set a push may write, named by its first shards)
+    // (p: the length of its shards' names, once one is stored; closed: a HEAD naming it was written, or tried)
+    this.sql.exec("CREATE TABLE IF NOT EXISTS push_sets (push_id TEXT PRIMARY KEY, object TEXT NOT NULL, p INTEGER, closed INTEGER NOT NULL DEFAULT 0)");
+    // (a sweep that was still deciding when this object last stopped decided nothing: the volume works again)
+    this.sql.exec("DELETE FROM meta WHERE k = 'deleting' AND v = 'deciding'");
   }
   private get(k: string): string | null {
     const r = this.sql.exec("SELECT v FROM meta WHERE k = ?", k).toArray()[0] as { v: string } | undefined;
@@ -106,7 +192,25 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const o = this.get("owner"), vid = this.get("vid");
     if (!o || !vid) return err(404, "missing", "no such volume");
     if (o !== owner) return err(403, "forbidden", "not this account's volume");
+    const d = this.get("deleting");
+    // (its own code: "gone" is a lease or a staged object, and a device recreates a missing volume, never its files)
+    if (d && d !== "deciding") return err(410, "deleted", "this volume was deleted");
     return { ok: vid };
+  }
+  /** Whether this volume is that account's, and not deleted: a key is stored for no other (server.ts). */
+  async owned(a: { owner: string }): Promise<VolResult<true>> {
+    const o = this.own(a.owner);
+    return "error" in o ? o : { ok: true };
+  }
+  /** own(), for a call that writes: refused as well while a sweep decides. */
+  private ownToWrite(owner: string): VolResult<string> {
+    const o = this.own(owner);
+    return "ok" in o && this.get("deleting") ? err(410, "gone", "this volume is being checked: try again") : o;
+  }
+  // (tests only, off outside test mode: the clock deletes go by, moved ahead)
+  private ahead = 0;
+  async testAhead(a: { ms: number }): Promise<void> {
+    if (testMode(this.env)) this.ahead = a.ms;
   }
   // (tests only, off outside test mode: a named gate a commit waits at, just before its swap, so a test can move HEAD
   // under it and see the swap refuse)
@@ -145,7 +249,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   /** A new volume: its config (written here: config isn't content-addressed, so no device writes it, §3) and HEAD at generation 0. */
   async create(a: { owner: string; vid: string; device: string; sealed_meta: string; config: string; key_commitment: string; key?: string }): Promise<VolResult<{ vid: string; generation: number; key?: string }>> {
     if (!VID.test(a.vid)) return err(400, "invalid", "a volume id");
-    if (this.get("owner")) return err(409, "conflict", "this volume exists");
+    if (this.get("owner") || this.get("deleting")) return err(409, "conflict", "this volume exists");
     if (typeof a.sealed_meta !== "string" || a.sealed_meta.length > VOLUME.metaMax) return err(400, "invalid", "sealed_meta");
     if (typeof a.key_commitment !== "string" || a.key_commitment.length > 256) return err(400, "invalid", "key_commitment");
     const config = b64bytes(a.config);
@@ -165,15 +269,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       // (HEAD last: it is what makes the volume exist. A write that fails before it removes what this create wrote, so
       // nothing is left unreachable and a retry of the same id starts clean)
       const keyId = keyFile ? hexOf(await crypto.subtle.digest("SHA-256", keyFile)) : undefined;
+      // (each key named before its write: a write whose answer is lost may still have landed)
       const written: string[] = [];
       try {
-        await b.put(keys.config(a.vid), config);
         written.push(keys.config(a.vid));
+        await b.put(keys.config(a.vid), config);
         if (keyFile && keyId) {
           written.push(keys.key(a.vid, keyId));
           await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
         }
         const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
+        written.unshift(keys.head(a.vid));
         const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
         if (!put) return err(409, "conflict", "this volume exists");
       } catch (e) {
@@ -190,6 +296,35 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     }
   }
   private creating = false;
+
+  // ---- an account's volumes (§1b), kept by the object named "own:<owner>" as its own volume is: a row for each volume
+  // ever started, written before anything of it is stored, so one whose creation died partway is found by its id and no
+  // scan of the bucket is ever needed. Ids and times only: no names, no paths. Here and not in the account's sync
+  // object, whose data "Delete my synced data" drops: a volume outlives that. The ids are the server's own
+  // (cloud-route.ts makes them); no request names one here.
+  private volumesTable() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS volumes (vid TEXT PRIMARY KEY, owner TEXT NOT NULL, created_ms INTEGER NOT NULL, state TEXT NOT NULL)");
+  }
+  /** A volume about to be made: its row, "creating", before its first write. */
+  async volumeIntent(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("INSERT INTO volumes (vid, owner, created_ms, state) VALUES (?, ?, ?, 'creating')", a.vid, a.owner, Date.now());
+  }
+  /** It exists now. */
+  async volumeLive(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("UPDATE volumes SET state = 'live' WHERE vid = ? AND owner = ?", a.vid, a.owner);
+  }
+  /** It was refused before anything was written (a malformed request): no row is kept. */
+  async volumeRefused(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("DELETE FROM volumes WHERE vid = ? AND owner = ? AND state = 'creating'", a.vid, a.owner);
+  }
+  /** The account's volumes, oldest first. */
+  async volumeRows(a: { owner: string }): Promise<{ vid: string; created_ms: number; state: "creating" | "live" }[]> {
+    this.volumesTable();
+    return (this.sql.exec("SELECT vid, created_ms, state FROM volumes WHERE owner = ? ORDER BY created_ms, vid", a.owner).toArray() as { vid: string; created_ms: number; state: "creating" | "live" }[]).map((r) => ({ vid: r.vid, created_ms: Number(r.created_ms), state: r.state }));
+  }
 
   // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
   // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
@@ -234,21 +369,22 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if ("error" in o) return o;
     const h = await this.readHead(o.ok);
     if (!h) return err(404, "missing", "no such volume");
-    return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: h.head.locator, sealed_meta: h.head.sealed_meta } };
+    return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: locatorOf(h.head), sealed_meta: h.head.sealed_meta } };
   }
 
   /** A push in progress (§3): its staging prefix is writable while its lease lives, at most leaseCapMs in all. */
   async push(a: { owner: string; device: string; base_generation: number }): Promise<VolResult<{ push_id: string; lease_ms: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
     const now = Date.now(), id = randomId();
     this.sql.exec("DELETE FROM pushes WHERE expires < ?", now);
+    this.sql.exec("DELETE FROM push_sets WHERE push_id NOT IN (SELECT push_id FROM pushes)");
     this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, a.device, a.base_generation, now, now + VOLUME.leaseMs);
     return { ok: { push_id: id, lease_ms: VOLUME.leaseMs } };
   }
   async renew(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ lease_ms: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     const p = this.livePush(a.push_id, a.device);
     if (!p) return err(410, "gone", "this push's lease has ended");
@@ -259,7 +395,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   /** Whether `push_id` is a live lease of this device's on this account's volume (the proxy's PUT asks it first). */
   async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string; until_ms: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     const p = this.livePush(a.push_id, a.device);
     if (!p) return err(410, "gone", "this push's lease has ended");
@@ -288,17 +424,20 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   async commit(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
     // (one commit at a time per volume: the object's R2 awaits don't hold its input gate, so two would otherwise
     // interleave, each copying packs of up to 64 MiB; one at a time also bounds the R2 calls in flight)
-    const run = this.commitTail.then(() => this.commitNow(a));
+    return this.inTurn(() => this.commitNow(a));
+  }
+  /** Commits and deletes, one at a time: a delete never runs beside a commit. */
+  private inTurn<T>(f: () => Promise<T>): Promise<T> {
+    const run = this.commitTail.then(f);
     this.commitTail = run.then(() => {}, () => {});
     return run;
   }
   private commitTail: Promise<void> = Promise.resolve();
   private async commitNow(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     const vid = o.ok;
     if (typeof a.snapshot !== "string" || !HEX64.test(a.snapshot)) return err(400, "invalid", "snapshot");
-    const ids = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string" && HEX64.test(x)) && new Set(v).size === v.length;
     if (!ids(a.index, VOLUME.indexMax)) return err(400, "invalid", "index");
     if (!ids(a.packs, VOLUME.packsMax)) return err(400, "invalid", "packs");
     // (one object, one role: its canonical key is chosen by the role, so a name in two roles would be readable in one only)
@@ -308,16 +447,30 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
     // (force needs the person's confirm or an agent grant, A1's; this subset rejects only)
     if ((a.on_conflict ?? "reject") !== "reject") return err(400, "invalid", "on_conflict: only reject here");
-    const locator = a.locator ?? null;
-    if (JSON.stringify(locator).length > VOLUME.locatorMax) return err(400, "invalid", "locator");
+    // (the locator: this push's own set; null, none; "keep", HEAD's, below, as when nothing is said, so that a client
+    // which knows nothing of locators doesn't drop one)
+    const keep = a.locator === undefined || a.locator === "keep", own = keep || a.locator === null ? null : asLocator(a.locator);
+    if (!keep && a.locator !== null && !own) return err(400, "invalid", "locator: {set, p, covers}");
+    if (own && !own.covers.every((id) => a.index.includes(id))) return err(400, "invalid", "locator: covers an index file the commit doesn't name");
     const push = this.livePush(a.push_id, a.device);
     if (!push) return err(410, "gone", "this push's lease has ended: nothing was committed");
+    const notIts = own && this.notItsSet(a.push_id, own);
+    if (notIts) return notIts;
     const cur = await this.readHead(vid);
     if (!cur) return err(404, "missing", "no such volume");
     const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
     if (a.base_generation !== cur.head.generation) return err(409, "conflict", "HEAD has moved", now(cur.head));
+    // (a push's base is the generation its snapshot was made from, said when it was opened, and it can't be renamed to
+    // the newest one: the same objects sent again under HEAD's number after a 409 would replace the other device's
+    // change with nothing said, #22836's loss for a whole volume. 409, as a stale base: pull, merge, open a push on HEAD)
+    if (push.base_generation !== a.base_generation) return err(409, "conflict", "this push was opened on another generation", now(cur.head));
+    // ("keep": HEAD's set as it is now, which a compaction may have replaced since this push was opened, for the index
+    // files this commit still names)
+    const had = keep ? locatorOf(cur.head) : null, covers = (had?.covers ?? []).filter((id) => a.index.includes(id));
+    const locator = own ?? (had && covers.length ? { ...had, covers } : null);
 
-    // (the staging, all of it: each name 64 hex, its stored SHA-256 its name (R2 checked it at the PUT; checked again here))
+    // (what the commit names, and nothing else that is staged: a locator shard never stored is no pack, and is left for
+    // staging's lifecycle. Each one's stored SHA-256 is its name: R2 checked it at the PUT, and it is checked again here)
     const b = this.bucket(), prefix = keys.staging(vid, a.push_id);
     const staged = new Map<string, R2Obj>();
     for (let cursor: string | undefined; ; ) {
@@ -327,50 +480,476 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       cursor = page.cursor;
     }
     await this.gate("listed");
-    for (const [name] of staged) {
-      if (!HEX64.test(name)) return err(400, "invalid", "a staged object's name");
+    const names = roles.filter((n) => staged.has(n));
+    const wrong = await firstRefused(names, async (name) => {
       const h = await b.head(prefix + name);
       if (!h) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
       const sha = h.checksums?.sha256 ? hexOf(h.checksums.sha256) : null;
-      if (sha !== name) return err(400, "invalid", "a staged object isn't the object its name says");
-    }
+      return sha === name ? null : err(400, "invalid", "a staged object isn't the object its name says");
+    });
+    if (wrong) return wrong;
     // (what the commit names: staged now, or already canonical)
-    const where = async (id: string, canonical: string) => (staged.has(id) ? "staged" : (await b.head(canonical)) ? "canonical" : null);
-    if (!(await where(a.snapshot, keys.snapshot(vid, a.snapshot)))) return err(410, "gone", "the snapshot isn't staged or stored: its staging may have expired; nothing was committed");
-    for (const id of a.index) if (!(await where(id, keys.index(vid, id)))) return err(410, "gone", "an index file isn't staged or stored: its staging may have expired; nothing was committed");
     // (every pack the snapshot's index files name: the commit lists them, since the server can't read the sealed index)
-    for (const id of a.packs) if (!(await where(id, keys.data(vid, id)))) return err(410, "gone", "a pack isn't staged or stored: its staging may have expired; nothing was committed");
+    const named = [{ what: "the snapshot", id: a.snapshot, key: keys.snapshot(vid, a.snapshot) }, ...a.index.map((id) => ({ what: "an index file", id, key: keys.index(vid, id) })), ...a.packs.map((id) => ({ what: "a pack", id, key: keys.data(vid, id) }))];
+    const absent = await firstRefused(named.filter((x) => !staged.has(x.id)), async (x) => ((await b.head(x.key)) ? null : err(410, "gone", `${x.what} isn't staged or stored: its staging may have expired; nothing was committed`)));
+    if (absent) return absent;
+    // (a pack the client forgot to name would be lost with staging, and HEAD would name an index file whose pack is gone.
+    // What is left can't be told from a shard here, so it is refused, unless the client says it means to: the push goes on)
+    const left = staged.size - names.length;
+    if (left && a.leave !== true) return err(400, "unnamed", `${left} staged object${left === 1 ? " isn't" : "s aren't"} named by this commit: name every pack, or send leave: true; nothing was committed`);
 
-    // (every staged object to its canonical key, where none is yet: the same name is the same bytes; one at a time, each
+    // (each of those staged to its canonical key, where none is yet: the same name is the same bytes; a few at a time, each
     // streamed)
     const index = new Set(a.index);
-    for (const [name] of staged) {
-      const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
-      try {
-        if (!(await copyStaged(b, prefix + name, to, name))) return err(410, "gone", "a staged object expired during the commit; nothing was committed");
-      } catch {
-        return err(503, "unavailable", "an object could not be copied; nothing was committed");
-      }
+    try {
+      const lost = await firstRefused(names, async (name) => {
+        const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
+        return (await copyStaged(b, prefix + name, to, name)) ? null : err(410, "gone", "a staged object expired during the commit; nothing was committed");
+      });
+      if (lost) return lost;
+    } catch {
+      return err(503, "unavailable", "an object could not be copied; nothing was committed");
     }
 
     // (the swap: HEAD as read, or nothing)
     await this.gate("swap");
+    // (the device again, at the swap: one removed while its commit was copying publishes nothing. Asked before the lease,
+    // so that nothing is awaited between the lease's check and the swap)
+    const still = await this.stillDevice(a.owner, a.device);
+    if (still) return still;
     // (the lease again, at the swap: a commit slower than its lease publishes nothing)
     if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease ended during the commit: nothing was committed");
     const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta };
-    const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } });
+    if (own) this.closeSet(a.push_id);
+    const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } }).catch((e) => { this.feedLost(); throw e; });
     if (!put) {
       const again = await this.readHead(vid);
       return err(409, "conflict", "HEAD has moved", again ? now(again.head) : undefined);
     }
-    this.sql.exec("DELETE FROM pushes WHERE push_id = ?", a.push_id);
+    this.endPush(a.push_id);
     this.set("declared_bytes", String(a.declared_bytes));
+    this.feedTell(next);
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
     try {
-      const ns = this.env.SYNC_ACCOUNT as Namespace<VolumeHeadNotice> | undefined;
+      const ns = this.accounts();
       if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
     } catch {}
     return { ok: { generation: next.generation } };
+  }
+
+  private endPush(id: string) {
+    this.sql.exec("DELETE FROM pushes WHERE push_id = ?", id);
+    this.sql.exec("DELETE FROM push_sets WHERE push_id = ?", id);
+  }
+
+  // ---- the locator (§3): which pack holds a blob, so that a reader needn't load the index files. A cache: readers
+  // check every blob they read, and fall back to the index file, so a missing or wrong shard costs time, never bytes.
+  //
+  // A shard is staged under its SHA-256 like any object, then stored here under its own name, sbx/loc/<object>/<shard>:
+  // some hundreds at a time, since a large volume's set has tens of thousands, too many for one commit. A push stores
+  // only what is its own: the deltas of index files it has staged and HEAD doesn't have, and one new set. Never over a
+  // shard already there: a delta's is as good as the one sent (the same index file's blobs, sealed another time), and is
+  // kept; a set's is refused, since a set made again may hold other blobs.
+
+  /** Store `shards`, staged by this push, as locator object `object`'s; `kept`: the names another shard had already.
+   *  Safe to send again if the answer was lost. */
+  async locatorShards(a: { owner: string; device: string; push_id: string; object: unknown; shards: unknown }): Promise<VolResult<{ stored: number; kept: string[] }>> {
+    return this.inTurn(() => this.locatorShardsNow(a));
+  }
+  private async locatorShardsNow(a: { owner: string; device: string; push_id: string; object: unknown; shards: unknown }): Promise<VolResult<{ stored: number; kept: string[] }>> {
+    const o = this.ownToWrite(a.owner);
+    if ("error" in o) return o;
+    const { object } = a, list = a.shards as { shard: string; sha256: string }[];
+    if (typeof object !== "string" || !LOC_OBJECT.test(object)) return err(400, "invalid", "object: an index file's id, or set-<32 hex>");
+    const good = (x: { shard?: unknown; sha256?: unknown } | null) => !!x && typeof x === "object" && typeof x.shard === "string" && LOC_SHARD.test(`${object}/${x.shard}`) && typeof x.sha256 === "string" && HEX64.test(x.sha256);
+    if (!Array.isArray(list) || list.length < 1 || list.length > VOLUME.shardsMax || !list.every(good) || new Set(list.map((x) => x.shard)).size !== list.length) return err(400, "invalid", `shards: 1 to ${VOLUME.shardsMax} of {shard, sha256}, each shard once`);
+    if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
+    const b = this.bucket(), staging = keys.staging(o.ok, a.push_id), to = `${keys.locator(o.ok)}${object}/`;
+    if (LOC_SET.test(object)) {
+      const its = this.pushSet(a.push_id);
+      if (its && its.object !== object) return err(409, "conflict", "a push writes one set");
+      if (its?.closed) return err(409, "conflict", "HEAD may name this set already: nothing more is added to it");
+      // (a reader finds a blob's shard by its first p digits, so a shard of another width would never be read)
+      const p = its?.p ?? list[0].shard.length;
+      if (!list.every((x) => x.shard.length === p)) return err(400, "invalid", `a set's shards have names of one length, here ${p}`);
+      // (new: nothing is there yet. One that is another push's, or was HEAD's, can't be added to)
+      if (!its) {
+        if ((await b.list({ prefix: to, limit: 1 })).objects.length || this.sql.exec("SELECT 1 FROM push_sets WHERE object = ?", object).toArray().length) return err(409, "conflict", "this set exists");
+        this.sql.exec("INSERT INTO push_sets (push_id, object) VALUES (?, ?)", a.push_id, object);
+      }
+    } else {
+      const cur = await this.readHead(o.ok);
+      if (!cur) return err(404, "missing", "no such volume");
+      if (cur.head.index.includes(object)) return err(409, "conflict", "HEAD has this index file already");
+      if (!(await b.head(staging + object))) return err(410, "gone", "stage the index file before its locator's shards");
+    }
+    const kept: string[] = [];
+    const store = async ({ shard, sha256 }: { shard: string; sha256: string }): Promise<VolErr | null> => {
+      const sha = (x: R2Obj) => (x.checksums?.sha256 ? hexOf(x.checksums.sha256) : null);
+      const there = await b.head(to + shard);
+      if (there && sha(there) !== sha256) {
+        if (LOC_SET.test(object)) return err(409, "conflict", `another shard has this name: ${shard}`);
+        kept.push(shard);
+      }
+      if (there) return stored(shard);
+      const from = await b.head(staging + sha256);
+      if (!from) return err(410, "gone", "a shard isn't staged: its staging may have expired");
+      if (sha(from) !== sha256) return err(400, "invalid", "a staged object isn't the object its name says");
+      if (from.size > VOLUME.shardMax) return err(400, "invalid", "a shard is at most 1 MiB");
+      return (await copyStaged(b, staging + sha256, to + shard, sha256)) ? stored(shard) : err(410, "gone", "a shard's staging expired");
+    };
+    // (a set has something in it, and shards of this width, only once one is there)
+    const stored = (shard: string) => {
+      if (LOC_SET.test(object)) this.sql.exec("UPDATE push_sets SET p = ? WHERE push_id = ? AND p IS NULL", shard.length, a.push_id);
+      return null;
+    };
+    try {
+      const bad = await firstRefused(list, store);
+      if (bad) return bad;
+      // (out of staging. Not the index file, should a client name it as a shard)
+      await b.delete(list.map((x) => x.sha256).filter((id) => id !== object).map((id) => staging + id));
+    } catch {
+      return err(503, "unavailable", "a shard could not be stored: send these again");
+    }
+    return { ok: { stored: list.length - kept.length, kept: kept.sort() } };
+  }
+  private pushSet(push: string): { object: string; p: number | null; closed: number } | null {
+    return (this.sql.exec("SELECT object, p, closed FROM push_sets WHERE push_id = ?", push).toArray()[0] as { object: string; p: number | null; closed: number } | undefined) ?? null;
+  }
+  /** Nothing more is added to the push's set: a HEAD that names it is about to be written, and that write may land with
+   *  its answer lost. */
+  private closeSet(push: string) {
+    this.sql.exec("UPDATE push_sets SET closed = 1 WHERE push_id = ?", push);
+  }
+  /** The refusal of a locator that isn't the set this push has stored shards of, named by as many digits as it says.
+   *  Asked once the push is known to be live: an ended push's set is forgotten with it. */
+  private notItsSet(push: string, l: Locator): VolErr | null {
+    const its = this.pushSet(push);
+    if (its?.object !== l.set || its.p === null) return err(400, "invalid", "locator: a set this push has stored");
+    return its.p === l.p ? null : err(400, "invalid", `locator: p is ${its.p}, the length of the set's shards' names`);
+  }
+
+  /**
+   * A compaction (§3): HEAD's locator becomes this push's set, by compare-and-swap, and nothing else in HEAD changes.
+   * Its generation neither: that numbers the volume's contents, and a push made from the same snapshot is still based
+   * on it.  HEAD may have moved since the set was begun: a set stays right for every index file it covers, so it is
+   * taken for those HEAD still names.  409 if that is none, or fewer than HEAD's present set covers.
+   */
+  async setLocator(a: { owner: string; device: string; push_id: string; locator: unknown }): Promise<VolResult<{ generation: number }>> {
+    return this.inTurn(async () => {
+      const o = this.ownToWrite(a.owner);
+      if ("error" in o) return o;
+      if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
+      const l = asLocator(a.locator);
+      if (!l) return err(400, "invalid", "locator: {set, p, covers}");
+      const notIts = this.notItsSet(a.push_id, l);
+      if (notIts) return notIts;
+      const cur = await this.readHead(o.ok);
+      if (!cur) return err(404, "missing", "no such volume");
+      const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
+      const has = new Set(cur.head.index), covers = l.covers.filter((id) => has.has(id));
+      if (!covers.length || covers.length < (locatorOf(cur.head)?.covers.length ?? 0)) return err(409, "conflict", "HEAD's locator covers as much without this set", now(cur.head));
+      await this.gate("swap");
+      // (the device, then the lease, at the swap: as a commit's)
+      const still = await this.stillDevice(a.owner, a.device);
+      if (still) return still;
+      if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease has ended");
+      // (commits wait their turn, so nothing here moves HEAD meanwhile. Should it have moved all the same, the push and
+      // its set are still good, and the client sends this again)
+      this.closeSet(a.push_id);
+      const put = await this.bucket().put(keys.head(o.ok), JSON.stringify({ ...cur.head, locator: { ...l, covers } } satisfies Head), { onlyIf: { etagMatches: cur.etag } });
+      if (!put) return err(503, "unavailable", "HEAD moved during the compaction: send it again");
+      this.endPush(a.push_id);
+      return { ok: { generation: cur.head.generation } };
+    });
+  }
+
+  private accounts() {
+    return this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+  }
+
+  // ---- the change feed (§3): a socket is told each new HEAD, {type: "head", generation, snapshot, device, time_ms},
+  // each generation at most once and never an older one after a newer. A client connects with the generation it has
+  // (`since`); if HEAD is another, HEAD is the first thing it is told. HEAD alone, not the generations between: each is
+  // the whole volume, so the newest is all there is to pull (and its snapshot's parents say what came before).
+  //
+  // What a socket is told, it is told in turn (feedTurn), in the order the commits made it: its first HEAD, read after it
+  // was open, and each commit since. So a slow answer to one delays that socket's next, and never overtakes or loses one.
+  // A first HEAD read only after a commit isn't told: it would pass over the commits still to be told, which say it all.
+  //
+  // Nothing is sent before asking that the device is still the account's and its session still live. Both are also asked
+  // when the account says either may have ended (feedCheck). A socket ends with the token it came with (15 minutes): the
+  // alarm closes a quiet one. A client pings when it connects, and to find a connection that died.
+
+  /** The feed's upgrade, from the Worker, which checked the origin, the session, the token and the device. */
+  async fetch(req: Request): Promise<Response> {
+    const h = (k: string) => req.headers.get("x-cloud-" + k) ?? "";
+    const no = (status: number, code: string) => Response.json({ error: { code, message: code } }, { status });
+    const att: Feed = { account: h("account"), owner: h("owner"), device: h("device"), session: h("session"), until: Number(h("until")), generation: Number(h("since")), told: false, n: 0 };
+    if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return no(426, "invalid");
+    const o = this.own(att.owner);
+    if ("error" in o) return no(o.error.status, o.error.code);
+    // (the account keeps that this volume has a socket open until then: what may end one is told here at once)
+    const ns = this.accounts();
+    const live = ns ? await ns.get(ns.idFromName("acct:" + att.owner)).cloudFeed({ device: att.device, session: att.session, feed: { vid: o.ok, until: att.until } }).catch(() => null) : null;
+    if (live === null) return no(503, "unavailable");
+    if (!live) return no(403, "removed");
+    const again = this.own(att.owner);
+    if ("error" in again) return no(again.error.status, again.error.code);
+    // ---- from here to acceptWebSocket, nothing awaits
+    if (pastEnd(att.until)) return no(401, "forbidden");
+    const open = this.feedOpen();
+    if (open.length >= VOLUME.feedSockets) this.feedEnd(open[0], FEED_CLOSED.many, "too many sockets on this volume");
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    server.serializeAttachment({ ...att, n: open.length ? this.feedOf(open.at(-1)!).n + 1 : 1 } satisfies Feed);
+    this.feedAlarm();
+    // (asked again now that the socket is among those feedCheck looks at: an end told before that is not missed)
+    this.ctx.waitUntil(this.feedTurn(server, async () => {
+      const head = (await this.readHead(o.ok))?.head ?? null, first = this.firstTell.get(server);
+      return head && first !== undefined && head.generation >= first ? "told by its commits" : head;
+    }));
+    return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": FEED_PROTOCOL } });
+  }
+  async webSocketMessage(ws: WebSocket) {
+    this.feedEnd(ws, FEED_CLOSED.bad, "the feed takes only ping");
+  }
+  async webSocketClose(ws: WebSocket) {
+    try { ws.close(); } catch {}
+  }
+  /** The first socket to end has: it and any other past its token's end are closed. */
+  async alarm(): Promise<void> {
+    for (const ws of this.feedOpen()) if (pastEnd(this.feedOf(ws).until)) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+    this.feedAlarm();
+  }
+  private feedAlarm() {
+    const ends = this.feedOpen().map((ws) => this.feedOf(ws).until);
+    if (ends.length) void this.ctx.storage.setAlarm(Math.min(...ends));
+  }
+
+  private feedOf(ws: WebSocket): Feed {
+    return ws.deserializeAttachment() as Feed;
+  }
+  /** The sockets the server hasn't closed, the oldest first. */
+  private feedOpen(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === 1 && !this.feedOf(ws).ended).sort((a, b) => this.feedOf(a).n - this.feedOf(b).n);
+  }
+  private feedEnd(ws: WebSocket, code: number, why: string) {
+    try {
+      ws.serializeAttachment({ ...this.feedOf(ws), ended: true } satisfies Feed);
+      ws.close(code, why);
+    } catch {
+      // (closed meanwhile)
+    }
+  }
+  /** Whether a socket may be told something now; if not, it is closed. */
+  private async feedLive(ws: WebSocket): Promise<boolean> {
+    const f = this.feedOf(ws), ns = this.accounts();
+    let is: "live" | "ended" | "unknown" = "unknown";
+    if (!pastEnd(f.until) && ns)
+      try {
+        const [device, session] = await Promise.all([ns.get(ns.idFromName("acct:" + f.owner)).cloudFeed({ device: f.device, session: f.session }), sessionEnd(this.env, f.session, f.account, false)]);
+        is = !device || session === "gone" ? "ended" : session === "unknown" ? "unknown" : "live";
+      } catch {}
+    if (is === "live" && !pastEnd(f.until)) return true;
+    // (one that can't be asked about is told nothing: it connects again, and is asked about afresh)
+    if (is === "ended") this.feedEnd(ws, FEED_CLOSED.ended, "this device or its session ended");
+    else this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+    return false;
+  }
+  private turns = new WeakMap<WebSocket, Promise<void>>();
+  /** the first commit's generation a socket was to be told since it opened */
+  private firstTell = new WeakMap<WebSocket, number>();
+  /** One thing told to one socket, after everything it is being told already.  `head`: what, read in its turn. */
+  private feedTurn(ws: WebSocket, head: () => FeedHead | Promise<FeedHead | "told by its commits" | null>): Promise<void> {
+    const turn = (this.turns.get(ws) ?? Promise.resolve()).then(async () => {
+      if (this.feedOf(ws).ended || !(await this.feedLive(ws))) return;
+      const h = await Promise.resolve().then(head).catch(() => null);
+      const f = this.feedOf(ws);
+      if (f.ended) return;
+      // (HEAD couldn't be read, so the client connects again rather than wait for the next commit to learn of this one;
+      // or the token lapsed during the read)
+      if (!h || pastEnd(f.until)) return this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+      // (told already: HEAD, read in an earlier turn, had it. A client's own `since` is only what it says: one ahead of
+      // HEAD is told HEAD as well)
+      if (h === "told by its commits") return;
+      if (f.told ? h.generation <= f.generation : h.generation === f.generation) return;
+      try {
+        wireText(ws, JSON.stringify({ type: "head", generation: h.generation, snapshot: h.snapshot, device: h.device, time_ms: h.time_ms }));
+        ws.serializeAttachment({ ...f, generation: h.generation, told: true } satisfies Feed);
+      } catch {
+        // (closed meanwhile)
+      }
+    });
+    this.turns.set(ws, turn);
+    return turn;
+  }
+  /** Every socket is told of a new HEAD, in its turn. */
+  private feedTell(h: FeedHead) {
+    for (const ws of this.feedOpen()) {
+      if (!this.firstTell.has(ws)) this.firstTell.set(ws, h.generation);
+      this.ctx.waitUntil(this.feedTurn(ws, () => h));
+    }
+  }
+  /** What HEAD is now isn't known (its write's answer was lost): each client connects again and is told what it finds. */
+  private feedLost() {
+    for (const ws of this.feedOpen()) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+  }
+  /** A device or a session of the account may have ended: the sockets it had here are closed. */
+  async feedCheck(): Promise<void> {
+    await Promise.all(this.feedOpen().map((ws) => this.feedLive(ws)));
+  }
+
+  /** Null if `device` is still one of account `owner`'s; else the refusal (also when its account can't say). */
+  private async stillDevice(owner: string, device: string): Promise<VolErr | null> {
+    const ns = this.accounts();
+    const is = ns ? await ns.get(ns.idFromName("acct:" + owner)).cloudDevice({ device }).catch(() => null) : null;
+    if (is === null) return err(503, "unavailable", "this device's membership couldn't be checked; nothing was committed");
+    return is === "none" ? err(403, "removed", "this device isn't one of the account's now: nothing was committed") : null;
+  }
+
+  /**
+   * The orphan sweep (§6): delete volume `vid` if nothing was ever committed to it.  Called for a row of account
+   * `owner`'s registry, made at `created_ms`.  The row is only a hint: it can make this keep a volume, never delete one.
+   * Kept unless the volume is that account's (or has no owner: a create that never finished), is a day old, has had no
+   * push for two days, has nothing in staging, has HEAD as its create wrote it, and holds nothing a create doesn't write
+   * (so what a failed first commit had copied keeps it: only a purge deletes that).  While it decides, no push, renewal
+   * or commit starts.
+   */
+  async sweep(a: { vid: string; owner: string; created_ms: number }): Promise<VolResult<Swept>> {
+    if (!Number.isSafeInteger(a.created_ms)) return err(400, "invalid", "created_ms");
+    const bad = this.notThis(a);
+    return bad ?? this.inTurn(() => this.sweepNow(a));
+  }
+  private async sweepNow(a: { vid: string; owner: string; created_ms: number }): Promise<VolResult<Swept>> {
+    const kept = (why: Extract<Swept, { state: "kept" }>["why"], forget?: true): VolResult<Swept> => ({ ok: { state: "kept", why, ...(forget ? { forget } : {}) } });
+    const owner = this.get("owner");
+    if (owner && owner !== a.owner) return kept("owner", true);
+    if (this.creating) return kept("creating");
+    if (this.get("deleting")) return this.deleteNow(a.vid);
+    const c = r2Config(this.env);
+    if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    this.set("deleting", "deciding");
+    try {
+      const now = Date.now() + this.ahead;
+      // (the row's age too: its create may not have reached this object yet)
+      if (now - Math.max(a.created_ms, owner ? Number(this.get("created")) : 0) < VOLUME.sweepAgeMs) return kept("young");
+      const last = this.sql.exec("SELECT MAX(started) AS t FROM pushes").toArray()[0] as { t: number | null };
+      if (last.t !== null && now - Number(last.t) < VOLUME.sweepPushMs) return kept("push");
+      const never = await this.neverCommitted(a.vid).catch(() => "unreadable" as const);
+      if (never !== true) return kept(never);
+      if (await this.staged(a.vid)) return kept("staged");
+      const made = await this.asCreated(a.vid);
+      if (made === null) return kept("unreadable");
+      if (now - made < VOLUME.sweepAgeMs) return kept("young");
+      await this.gate("sweep");
+      this.set("deleting", String(now));
+    } finally {
+      this.sql.exec("DELETE FROM meta WHERE k = 'deleting' AND v = 'deciding'");
+    }
+    return this.deleteNow(a.vid);
+  }
+
+  /** Whether HEAD says nothing was ever committed: only generation 0 with nothing in it does, or no HEAD where no create
+   *  finished.  Throws if R2 didn't answer (a HEAD that isn't JSON, or contradicts itself, is "unreadable"). */
+  private async neverCommitted(vid: string): Promise<true | "committed" | "unreadable"> {
+    const h = await this.readHead(vid).catch((e) => { if (e instanceof SyntaxError) return undefined; throw e; });
+    // (a finished volume always has a HEAD: without one it is broken, not empty, and isn't touched)
+    if (h === null) return this.get("owner") ? "unreadable" : true;
+    const x: Partial<Head> | null | undefined = h?.head;
+    if (typeof x?.generation !== "number") return "unreadable";
+    if (x.generation !== 0) return "committed";
+    // (what create() writes in every field a commit changes, but device and time)
+    return x.v === 1 && x.snapshot === null && Array.isArray(x.index) && x.index.length === 0 && x.declared_bytes === 0 && x.locator === null ? true : "unreadable";
+  }
+  /**
+   * The volume's objects, if a create, finished or cut short, explains every one: config, key files (each named by a
+   * SHA-256), HEAD.  Locator shards as well, which a first push may store before its commit: they say only where blobs
+   * are, and none was committed.  When the youngest was stored (0: there is none), or null if anything else is there.
+   */
+  private async asCreated(vid: string): Promise<number | null> {
+    const loc = keys.locator(vid);
+    const its = (k: string) => k === keys.head(vid) || k === keys.config(vid) || (k.startsWith(keys.keys(vid)) && HEX64.test(k.slice(keys.keys(vid).length))) || (k.startsWith(loc) && LOC_SHARD.test(k.slice(loc.length)));
+    let youngest = 0;
+    for (let cursor: string | undefined; ; ) {
+      const l = await this.bucket().list({ prefix: `v/${vid}/`, cursor, limit: 1000 });
+      if (!l.objects.every((o) => its(o.key))) return null;
+      for (const o of l.objects) youngest = Math.max(youngest, o.uploaded.getTime());
+      if (!l.truncated) return youngest;
+      cursor = l.cursor;
+    }
+  }
+  /** Whether anything is in the volume's staging (a page may be empty and not the last). */
+  private async staged(vid: string): Promise<boolean> {
+    const l = await this.bucket().list({ prefix: `up/${vid}/`, limit: 1 });
+    return l.objects.length > 0 || l.truncated;
+  }
+
+  /**
+   * Delete the volume with everything in it, whatever its generation: for an account's purge, or a person's own
+   * confirmed delete, which the caller has checked.  Refused for another account's volume.  Call until it answers
+   * "deleted"; once it has begun deleting, every other call on the volume answers 410.  Its objects go at once, but it
+   * is "deleted" only when nothing more should land in staging (settleMs says how slow a PUT that allows for).  Of a
+   * create that never finished it deletes what that wrote, and refuses if anything else is there, staging included; an
+   * id with nothing at all is "deleted", and can't be created afterwards.
+   */
+  async purge(a: { vid: string; owner: string }): Promise<VolResult<Deleted>> {
+    const bad = this.notThis(a);
+    return bad ?? this.inTurn(async () => {
+      const owner = this.get("owner");
+      if (owner && owner !== a.owner) return err(403, "forbidden", "not this account's volume");
+      let ours = true;
+      if (!owner && !this.get("deleting"))
+        try {
+          ours = (await this.neverCommitted(a.vid)) === true && (await this.asCreated(a.vid)) !== null && !(await this.staged(a.vid));
+        } catch {
+          return err(503, "unavailable", "the volume could not be read: call again");
+        }
+      // (its create is writing now, or finished during those checks, and must not outlive the purge: the next call finds
+      // it finished, or cut short)
+      if (this.creating || this.get("owner") !== owner) return { ok: { state: "deleting", stuck: false } };
+      if (!ours) return err(409, "conflict", "objects here belong to no recorded account: nothing was deleted");
+      const c = r2Config(this.env);
+      if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+      // (no upload URL is issued from here on, but one issued a moment ago can still fill staging for the rest of its
+      // life, even after its push committed: the purge isn't done before then)
+      if (!this.get("deleting")) this.set("deleting", String(Date.now() + this.ahead + R2_AUTH.putS * 1000 + VOLUME.settleMs));
+      return this.deleteNow(a.vid);
+    });
+  }
+
+  /** `vid` is this object's volume, and `owner` names an account: the caller is this Worker, but a delete checks. */
+  private notThis(a: { vid: string; owner: string }): VolErr | null {
+    const ns = this.env.SYNC_VOLUME;
+    if (!ns || typeof a.vid !== "string" || !VID.test(a.vid) || typeof a.owner !== "string" || !a.owner) return err(400, "invalid", "a volume and its account");
+    return String(ns.idFromName("vol:" + a.vid)) === String(this.ctx.id) ? null : err(400, "invalid", "not this volume");
+  }
+
+  /** The delete itself, decided already ("deleting" holds the time before which it isn't called done, see settleMs). */
+  private async deleteNow(vid: string): Promise<VolResult<Deleted>> {
+    for (const ws of this.feedOpen()) this.feedEnd(ws, FEED_CLOSED.deleted, "this volume was deleted");
+    const c = r2Config(this.env);
+    if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    const quiet = Date.now() + this.ahead >= Number(this.get("deleting"));
+    const b = this.bucket();
+    try {
+      const r = await deleteVolume(vid, (o) => b.list(o), (ks) => deleteBatch(c.ok, vid, ks));
+      if (!r.done) return { ok: { state: "deleting", stuck: r.stuck, ...(r.stuck ? { status: r.status } : {}) } };
+    } catch {
+      return err(503, "unavailable", "the delete was cut short: call again");
+    }
+    if (!quiet) return { ok: { state: "deleting", stuck: false } };
+    // (its wrapped keys last, and a key's PUT that found the volume before this began: nothing of it is left once this
+    // says "deleted". A volume with no owner was never one a key could be stored for)
+    const owner = this.get("owner"), accounts = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+    if (owner && accounts)
+      try {
+        await accounts.get(accounts.idFromName("acct:" + owner)).volumeGone({ vid });
+      } catch {
+        return err(503, "unavailable", "the volume's keys couldn't be deleted: call again");
+      }
+    return { ok: { state: "deleted" } };
   }
 }
 
@@ -392,6 +971,14 @@ export async function copyStaged(b: CloudBucket, from: string, to: string, sha25
   await piping;
   return true;
 }
+
+/** `v` as a locator, or null if it isn't one. */
+function asLocator(v: unknown): Locator | null {
+  const l = v as Partial<Locator> | null;
+  return typeof l === "object" && l !== null && typeof l.set === "string" && LOC_SET.test(l.set) && [2, 3, 4].includes(l.p as number) && ids(l.covers, VOLUME.indexMax) && l.covers.length ? { set: l.set, p: l.p as number, covers: l.covers } : null;
+}
+/** HEAD's locator. One written before there were sets was kept as the client gave it, whatever it was: that is none. */
+const locatorOf = (h: Head) => asLocator(h.locator);
 
 /** base64 to bytes, or null */
 export function b64bytes(s: unknown): Uint8Array | null {

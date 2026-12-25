@@ -1,0 +1,36 @@
+() Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Trivial principal fractional ideal class
+IndexError
+IndexError
+(Fractional ideal class (2, a + 1),) Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Fractional ideal class (2, a + 1)
+Fractional ideal class (2, a + 1) Fractional ideal (2, a + 1) 2 Trivial principal fractional ideal class Trivial principal fractional ideal class True
+IndexError
+IndexError
+(Fractional ideal class (2, 1/2*a - 1/2),) Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Fractional ideal class (2, 1/2*a - 1/2)
+Fractional ideal class (2, 1/2*a - 1/2) Fractional ideal (2, 1/2*a - 1/2) 3 Fractional ideal class (2, 1/2*a + 1/2) Trivial principal fractional ideal class True
+IndexError
+IndexError
+(Fractional ideal class (5, a + 2), Fractional ideal class (2, a + 1)) Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Fractional ideal class (2, a + 1)
+Fractional ideal class (5, a + 2) Fractional ideal (5, a + 2) 2 Trivial principal fractional ideal class Trivial principal fractional ideal class True
+Fractional ideal class (2, a + 1) Fractional ideal (2, a + 1) 2 Trivial principal fractional ideal class Trivial principal fractional ideal class True
+IndexError
+IndexError
+() Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Trivial principal fractional ideal class
+IndexError
+IndexError
+(Fractional ideal class (3, a + 2),) Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Fractional ideal class (2, a)
+Fractional ideal class (3, a + 2) Fractional ideal (3, a + 2) 2 Trivial principal fractional ideal class Trivial principal fractional ideal class True
+IndexError
+IndexError
+(Fractional ideal class (2, a + 1),) Trivial principal fractional ideal class Fractional ideal (1) 1
+Trivial principal fractional ideal class Fractional ideal (2) Fractional ideal class (2, a + 1)
+Fractional ideal class (2, a + 1) Fractional ideal (2, a + 1) 2 Trivial principal fractional ideal class Trivial principal fractional ideal class True
+IndexError
+IndexError
+[Fractional ideal (2, 1/2*a - 1/2), Fractional ideal (2, 1/2*a + 1/2)]
+Fractional ideal class (2, 1/2*a + 1/2) True Trivial principal fractional ideal class False

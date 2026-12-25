@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOOL = "https://lti.vmtest";
 const toolKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const TOOL_KEY = JSON.stringify({ ...toolKeys.privateKey.export({ format: "jwk" }), kid: "tool1" });
-const script = execFileSync("bun", ["build", join(lti, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(lti, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{

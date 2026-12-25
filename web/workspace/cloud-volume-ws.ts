@@ -1,9 +1,20 @@
 // VolumeSync's Files over one folder of the workspace (cloud-volume.ts): paths relative to the folder, data files only
-// (a notebook or board in the folder is left out of the volume this week: it has no bytes of its own to sync).
+// (a notebook or board in the folder is left out of the volume this week: it has no bytes of its own to sync; one made
+// from a file of the volume is that file's no more, and the volume keeps the file).
 // Removals go to Trash (Workspace.remove), so nothing a remote change removes is gone for good.
 import type { Workspace, Entry } from "./api.ts";
 import type { Files } from "./cloud-volume.ts";
 import { sha256 } from "./cloud-volume.ts";
+import { kindOf } from "./paths.ts";
+
+const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+
+/** A file's bytes as the workspace takes them for its name: a notebook's or a board's, the document they are, or null if
+ *  they aren't one. */
+const contentOf = (path: string, bytes: Uint8Array): unknown => {
+  if (kindOf(path) === "file") return bytes;
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+};
 
 const join = (folder: string, rel: string) => (folder === "/" ? "/" : folder + "/") + rel;
 
@@ -24,15 +35,38 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     throw new Error(`${e.path}: its bytes aren't here`);
   };
   const shaOf = async (e: Entry) => e.sha256 ?? (await sha256(await bytesOf(e)));
-  // (the folders a file's path needs, made first: a remote file may be the first in its folder here)
-  const parents = async (rel: string) => {
-    const segs = rel.split("/").slice(0, -1);
-    for (let i = 1; i <= segs.length; i++) {
-      const p = join(root, segs.slice(0, i).join("/"));
-      const e = await ws.stat(p);
-      if (!e) await ws.mkdir(p);
-      else if (e.kind !== "folder") throw new Error(`${p} is a ${e.kind}, not a folder`);
+  // (a folder left with nothing in it goes to Trash, to make room; looked into as it goes, holding the lock. False if
+  // there is something in it)
+  const dropEmpty = async (e: Entry) => {
+    const still = async () => (await ws.list(e.path, { recursive: true })).every((x) => x.kind === "folder");
+    return ws.remove(e.path, asRead(e), undefined, { still }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
+  };
+  // (`make`, which the workspace refuses where a name that looks the same is taken: an empty folder of that name makes
+  // way, anything else is false. An error if the name isn't taken by anything seen here)
+  const makeAt = async (p: string, make: () => Promise<unknown>): Promise<boolean> => {
+    for (let again = true; ; again = false) {
+      try {
+        await make();
+        return true;
+      } catch (x) {
+        if (codeOf(x) !== "exists") throw x;
+        if (await ws.stat(p)) return false;
+        const cut = p.lastIndexOf("/");
+        const like = (await ws.list(p.slice(0, cut) || "/")).find((e) => e.path !== p && e.path.lastIndexOf("/") === cut && e.path.normalize("NFC") === p.normalize("NFC"));
+        if (!like) throw x;
+        if (!again || like.kind !== "folder" || !(await dropEmpty(like))) return false;
+      }
     }
+  };
+  // (the folders a file's path needs, made first: a remote file may be the first in its folder here. False if something
+  // else has the name of one)
+  const parents = async (rel: string) => {
+    for (let i = rel.indexOf("/"); i > 0; i = rel.indexOf("/", i + 1)) {
+      const p = join(root, rel.slice(0, i));
+      const e = await ws.stat(p);
+      if (e ? e.kind !== "folder" : !(await makeAt(p, () => ws.mkdir(p)))) return false;
+    }
+    return true;
   };
   // (before every read and write: a missing folder reads as "no files", which a sync would push as deletions, and a
   // write would make it again; only the workspace root is always there)
@@ -43,15 +77,30 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     const dir = await ws.stat(root);
     if (!dir || dir.kind !== "folder" || dir.fid !== fid) throw new Error(`the drive's folder is missing or has been replaced: ${root}`);
   };
+  // (the entry at rel, if it's a file with these bytes. The change that follows names this very entry and revision, which
+  // the workspace checks holding its lock: no edit, from here or another tab, fits in between)
+  const still = async (rel: string, sha: string): Promise<Entry | null> => {
+    const e = await ws.stat(join(root, rel));
+    await here();
+    return e && e.kind === "file" && (await shaOf(e)) === sha ? e : null;
+  };
+  const asRead = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+  const changed = (e: unknown) => codeOf(e) === "conflict" || codeOf(e) === "missing";
   return {
     scope: JSON.stringify([workspace, generation, root, fid]),
-    async list(skipped) {
+    lookalikes: true,
+    unsynced: (rel) => kindOf(rel) !== "file",
+    async list(skipped, others) {
       const out = new Map<string, string>();
       const entries = await ws.list(root, { recursive: true });
       await here();
       for (const e of entries) {
         const rel = relOf(e.path);
-        if (rel === null || e.kind !== "file") continue;
+        if (rel === null || e.kind === "folder") continue;
+        if (e.kind !== "file") {
+          others?.add(rel);
+          continue;
+        }
         if (e.remote && !e.sha256) {
           skipped?.add(rel);
           continue;
@@ -71,20 +120,58 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
       if (!e || e.kind !== "file") throw new Error(`${rel}: no such file`);
       return bytesOf(e);
     },
-    async write(rel, bytes) {
+    async write(rel, bytes, expect) {
+      const p = join(root, rel);
+      if (typeof expect === "string") {
+        const e = await still(rel, expect);
+        if (!e) return false;
+        return ws.write(p, bytes, { base: e.rev ?? 0, expect: asRead(e) }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
+      }
       await here();
-      await parents(rel);
-      await ws.putFile(join(root, rel), bytes);
+      if (!(await parents(rel))) {
+        if (expect === undefined) throw new Error(`a folder of ${p} is something else`);
+        return false;
+      }
+      if (expect === undefined) await ws.putFile(p, bytes);
+      else {
+        const e = await ws.stat(p);
+        if (e && (e.kind !== "folder" || !(await dropEmpty(e)))) return false;
+        const content = contentOf(p, bytes);
+        if (content === null) return false;
+        try {
+          return await makeAt(p, () => ws.create(p, { content }));
+        } catch (x) {
+          // (not the notebook or board their name says: only the volume keeps them)
+          if (codeOf(x) === "invalid" && kindOf(p) !== "file") return false;
+          throw x;
+        }
+      }
+      return true;
     },
-    async remove(rel) {
-      await here();
-      const p = join(root, rel), e = await ws.stat(p);
-      if (e) await ws.remove(p, { kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+    async remove(rel, expect) {
+      const p = join(root, rel);
+      if (expect === undefined) {
+        await here();
+        const e = await ws.stat(p);
+        if (e) await ws.remove(p, asRead(e));
+        return true;
+      }
+      const e = await still(rel, expect);
+      if (!e) return false;
+      return ws.remove(p, { ...asRead(e), rev: e.rev ?? 0 }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
     },
-    async rename(from, to) {
-      await here();
-      await parents(to);
-      await ws.rename(join(root, from), join(root, to));
+    async rename(from, to, expect) {
+      const e = await still(from, expect);
+      if (!e) return "changed";
+      if (!(await parents(to))) return "taken";
+      try {
+        await ws.rename(join(root, from), join(root, to), { expect: { ...asRead(e), rev: e.rev ?? 0 } });
+      } catch (x) {
+        if (changed(x)) return "changed";
+        if (codeOf(x) === "exists") return "taken";
+        throw x;
+      }
+      return "done";
     },
     watch(f) {
       return ws.watch((c) => {

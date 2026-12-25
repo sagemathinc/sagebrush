@@ -99,9 +99,8 @@ def _solve(solver, nargout, args):
     opts = args[3] if len(args) == 4 and not _ode._is_empty(args[3]) else None
     if opts is not None and (type(opts) is not _m.Struct or _m._numel(opts) != 1):
         raise _err("%s: options must be a structure made by odeset." % solver)
-    if opts is not None:
-        for k in opts.a[0]:
-            _ode._field(_m.Char(k))
+    _ode._checked_options(solver, opts)
+    _ode._finite_start(solver, y0)
     o = lambda name: _ode._opt(opts, name)  # noqa: E731
     for name in ("NonNegative", "MvPattern", "InitialSlope", "OutputFcn", "Vectorized", "JPattern"):
         if o(name) is not None:
@@ -219,13 +218,14 @@ def _solve(solver, nargout, args):
                     found.append((ts, j))
             found.sort()
             for ts, j in found:
+                if stop_at is not None and ts > stop_at[0] + 8 * _EPS:
+                    break  # (events at the time of the terminal one are reported with it)
                 yv = interp(solver, data, [ts])[0][:, 0]
                 te.append(t + ts * hs)
                 ye.append(yv)
                 ie.append(j + 1)
-                if term[j] and len(steps_data) > 1:
+                if term[j] and len(steps_data) > 1 and stop_at is None:
                     stop_at = (ts, yv)
-                    break
             ev_prev = ev_new
         s_end, y_end, t_end = (stop_at[0], stop_at[1], t + stop_at[0] * hs) if stop_at else (1.0, ynew, tn)
         if k_out is not None:

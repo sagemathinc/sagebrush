@@ -253,6 +253,7 @@ bytearray -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Cons
 memoryview -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value=1))])
 bytes BOM -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='é'))])
 latin-1 cookie -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='é'))])
+cp1252 cookie -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='€'))])
 cookie on line 2 -> Module(body=[Assign(targets=[Name(id='x', ctx=Store())], value=Constant(value='é'))])
 cookie after code !! SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 3, but no encoding declared; see https://peps.python.org/pep-0263/ for details" <unknown> 3 6 "y = '�'" 3 6
 non-UTF-8 !! SyntaxError "Non-UTF-8 code starting with '\\xe9' on line 2, but no encoding declared; see https://peps.python.org/pep-0263/ for details" <unknown> 2 6 "y = '�'" 2 6

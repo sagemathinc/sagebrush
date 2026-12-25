@@ -1,0 +1,87 @@
+[
+  {
+    "name": "scipy.datasets.ascent",
+    "kind": "function",
+    "signature": "()",
+    "summary": "Load the ascent image.",
+    "examples": [
+      {
+        "code": "from scipy import datasets\ntry:\n    datasets.ascent()\nexcept ImportError as exc:\n    print(exc)",
+        "expected": "Missing optional dependency 'pooch' required for scipy.datasets module. Please use pip or conda to install 'pooch'.\n"
+      }
+    ],
+    "differs": [
+      "The optional pooch dependency is unavailable. All dataset operations raise ImportError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.datasets.clear_cache",
+    "kind": "function",
+    "signature": "(datasets=None)",
+    "summary": "Clear cached datasets.",
+    "examples": [
+      {
+        "code": "from scipy import datasets\ntry:\n    datasets.clear_cache()\nexcept ImportError as exc:\n    print(exc)",
+        "expected": "Missing optional dependency 'pooch' required for scipy.datasets module. Please use pip or conda to install 'pooch'.\n"
+      }
+    ],
+    "differs": [
+      "The optional pooch dependency is unavailable. All dataset operations raise ImportError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.datasets.download_all",
+    "kind": "function",
+    "signature": "(path=None)",
+    "summary": "Download the example datasets.",
+    "examples": [
+      {
+        "code": "from scipy import datasets\ntry:\n    datasets.download_all()\nexcept ImportError as exc:\n    print(exc)",
+        "expected": "Missing optional dependency 'pooch' required for scipy.datasets module. Please use pip or conda to install 'pooch'.\n"
+      }
+    ],
+    "differs": [
+      "The optional pooch dependency is unavailable. All dataset operations raise ImportError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.datasets.electrocardiogram",
+    "kind": "function",
+    "signature": "()",
+    "summary": "Load the electrocardiogram recording.",
+    "examples": [
+      {
+        "code": "from scipy import datasets\ntry:\n    datasets.electrocardiogram()\nexcept ImportError as exc:\n    print(exc)",
+        "expected": "Missing optional dependency 'pooch' required for scipy.datasets module. Please use pip or conda to install 'pooch'.\n"
+      }
+    ],
+    "differs": [
+      "The optional pooch dependency is unavailable. All dataset operations raise ImportError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.datasets.face",
+    "kind": "function",
+    "signature": "(gray=False)",
+    "summary": "Load the raccoon face image.",
+    "examples": [
+      {
+        "code": "from scipy import datasets\ntry:\n    datasets.face()\nexcept ImportError as exc:\n    print(exc)",
+        "expected": "Missing optional dependency 'pooch' required for scipy.datasets module. Please use pip or conda to install 'pooch'.\n"
+      }
+    ],
+    "differs": [
+      "The optional pooch dependency is unavailable. All dataset operations raise ImportError."
+    ],
+    "status": "stub-error",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

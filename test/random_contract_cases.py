@@ -1,8 +1,6 @@
 # numpy.random.Generator's argument contracts (test/stats_oracle_gen.py records NumPy's results into
 # test/stats-oracle.json): integers' dtype and its bounds, uniform's interval, and the axis of shuffle,
-# permutation, permuted and choice.  A narrower dtype than int64 draws its own stream in NumPy (32-bit
-# buffered draws), which Sagebrush's integers does not reproduce, so those cases record the type, dtype
-# and range of the result, not its values.
+# permutation, permuted and choice.
 DATA = ""
 PRELUDE = """import numpy as np
 g = lambda: np.random.default_rng(0)
@@ -43,6 +41,53 @@ CASES = [
     ("int-empty-2d", "r = g().integers(0, 300, size=(2, 0), dtype=np.uint8); out = [str(r.dtype), list(r.shape)]"),
     ("int-empty-reversed", "r = g().integers(5, 1, size=0); out = [str(r.dtype), list(r.shape)]"),
     ("int-stream", "r = g(); out = r.integers(0, 1000, size=5).tolist() + [int(r.integers(10**6))]"),
+    ("int-uint8-stream", "out = np.random.default_rng(42).integers(0, 100, 5, dtype=np.uint8).tolist()"),
+    ("int-legacy-stream", "out = np.random.RandomState(42).randint(0, 100, 5, dtype=np.uint8).tolist()"),
+    ("int-interleaved", """
+r = np.random.default_rng(42)
+out = [int(r.integers(100, dtype=np.uint8)), int(r.integers(100, dtype=np.uint8)),
+       r.integers(-100, 100, 3, dtype=np.int16).tolist(), r.random(),
+       r.integers(2, size=7, dtype=bool).tolist(), r.integers(2**32, size=3, dtype=np.uint32).tolist()]
+"""),
+    ("int-legacy-interleaved", """
+r = np.random.RandomState(42)
+out = [int(r.randint(100, dtype=np.uint8)), int(r.randint(100, dtype=np.uint8)),
+       r.randint(-100, 100, 3, dtype=np.int16).tolist(), r.random_sample(),
+       r.randint(2, size=7, dtype=bool).tolist(), r.randint(2**32, size=3, dtype=np.uint32).tolist()]
+"""),
+    ("int-array-bounds", """
+r = g()
+out = [r.integers(np.array([0, 127, 255])[::-1], dtype=np.uint8, endpoint=True).tolist(),
+       r.integers([0.2, 1, 0], [0.9, 2, 256], dtype=np.uint8).tolist(),
+       r.integers(np.array(0), np.array(1), size=(), dtype=bool, endpoint=True).tolist()]
+"""),
+    ("int-broadcast-invalid", """
+r = g()
+try:
+    r.integers([0, 1], [100, 1], dtype=np.uint8)
+except ValueError:
+    out = r.bit_generator.state == g().bit_generator.state
+"""),
+    ("int-wide-scalar", """
+r = g()
+s = np.random.RandomState(0)
+out = [[str(f(-2**63, 2**63)), str(f(2**64, dtype=np.uint64)), str(f(2**60 + 1, 2**60 + 99))]
+       for f in (r.integers, s.randint)]
+"""),
+    ("int-dtypes", """
+out = []
+for dt, lo, hi in ((np.bool_, 0, 1), (np.int8, -128, 32), (np.uint8, 0, 128),
+                   (np.int16, -32768, 1), (np.uint16, 0, 32768), (np.int32, -2**31, 0),
+                   (np.uint32, 0, 2**32-1), (np.int64, -2**39, 0), (np.uint64, 0, 2**40)):
+    r = np.random.default_rng(7)
+    s = np.random.RandomState(7)
+    for f in (r.integers, s.randint):
+        a = f(lo, hi+1, (2, 3), dt)
+        x = f(lo, hi+1, dtype=dt)
+        b = f([[lo], [0]], [1, hi+1], dtype=dt)
+        out.append([str(a.dtype), a.tolist(), type(x).__name__, int(x), b.tolist()])
+    out.append(r.integers([[lo], [0]], [0, hi], (2, 2, 2), dt, endpoint=True).tolist())
+"""),
     ("uni-reversed", "out = g().uniform(2, 1, 3)"),
     ("uni-reversed-scalar", "out = g().uniform(2, 1)"),
     ("uni-reversed-empty", "out = g().uniform(2, 1, size=0)"),
