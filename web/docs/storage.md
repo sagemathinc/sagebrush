@@ -61,7 +61,7 @@ With sync on, your notebooks and data files sync between your own browsers and d
 
 **Turn on sync…** in the Storage panel sets it up. On your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. Where a site doesn't offer sync yet, the panel says so.
 
-- **Data files**, such as CSV tables and images, sync with their contents. 
+- **Data files**, such as CSV tables and images, sync with their contents.
 - **Notebooks:** cells' code and text, and pictures attached to text cells, sync; their outputs don't. Outputs aren't kept in TimeTravel or included in a push to GitHub either.
 - If the same cell is edited on two devices before they sync, the edits are merged. Both are kept.
 - If a data file is changed on two devices before they sync, the version that reaches the server first keeps the name on every device. The other device's version is kept beside it, as a copy with "conflict" in its name.
