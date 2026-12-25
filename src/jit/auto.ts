@@ -72,7 +72,7 @@ export class Hot {
   private start = 0;
   private misses = 0;
   private saved = 0;
-  /** The compiled calls since the last check, and their time. */
+  /** The compiled calls and their time, halved at each check. */
   private calls = 0;
   private spent = 0;
   /** The body repeats a compiled call, to be timed against it (wide.ts). */
@@ -160,7 +160,10 @@ export class Hot {
     if (why !== null) this.wrong(why, args);
     else {
       const average = this.spent / this.calls;
-      this.saved = this.spent = this.calls = 0;
+      this.saved = 0;
+      // (the last checks' calls count half as much each time: two checks can come between two large calls)
+      this.spent /= 2;
+      this.calls /= 2;
       // (one step of a coarse clock can be a very short call)
       if (held.pure && tuning.check !== Infinity && Math.max(t, held.ms) < Math.max(SHORT, 2 * clockStep())) {
         const both = this.bothTimes(args);
