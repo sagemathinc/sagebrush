@@ -6067,7 +6067,7 @@ def _held_factorial(n):
 
 
 def _factorial_rounded(x, p, out):
-    """x! = Gamma(x + 1) for a real x with p bits, not a negative integer,
+    """x! = Gamma(x + 1) for a rational x with p bits, not a negative integer,
     given to out (a conversion that rounds to nearest), correctly rounded:
     bounds of the value, closer and closer, until out gives one answer."""
     if abs(x) < QQ(1) / (1 << p + 4):
@@ -6110,20 +6110,25 @@ def _interval_factorial(x):
 def _real_factorial(x):
     """The factorial of x in RR, RealField(p), RDF or float, there."""
     kind = _real_kind(x) or "rr"
-    if x != x:
-        return x if kind == "rdf" else _held_factorial(SR(float("nan")))
-    if x in (float("inf"), float("-inf")):
+    # (the number that x is: a field of more bits would read the digits of a
+    # typed decimal again, and 4.3 isn't 43/10 in RR)
+    try:
+        q = (x if kind == "rr" else RR(float(x))).exact_rational()
+    except ValueError:
+        if x != x:
+            return x if kind == "rdf" else _held_factorial(SR(float("nan")))
         if x > 0:
             return x
         if kind == "rr":
             return SR(float("nan"))
         # (0.0 in Sage; there are poles at all of -1, -2, ...: no limit)
-        raise ValueError("factorial has no value at -infinity")
-    if x < 0 and x == _math.floor(x):
+        raise ValueError("factorial has no value at -infinity") from None
+    if q < 0 and q.denominator() == 1:
+        # (-1 like the others: Sage's +infinity there is the limit from the right only)
         return x.parent()(float("nan")) if kind == "rdf" else SR(float("nan"))
     if kind == "rr":
-        return _factorial_rounded(x, x.parent().prec(), x.parent())
-    v = _factorial_rounded(RR(x), 53, float)
+        return _factorial_rounded(q, x.parent().prec(), x.parent())
+    v = _factorial_rounded(q, 53, float)
     if kind == "rdf":
         return x.parent()(v)
     if v in (float("inf"), float("-inf")):
@@ -6201,11 +6206,14 @@ def factorial(n, algorithm=None, hold=False):
         return _int_factorial(n, "factorial -- must be nonnegative")
     if hold:
         return _held_factorial(n)
-    if _parents._numpy_kind(type(n)):
+    if type(n).__module__ == "numpy":
+        # (arrays too)
         raise NotImplementedError("The Function factorial does not support numpy arrays as arguments")
-    if type(n).__name__ in ("Polynomial", "NumberFieldElement"):
-        # (a constant is the number it is, as Sage: an integer of a number field in ZZ, of a polynomial ring in QQ)
-        c = n.constant_coefficient() if type(n).__name__ == "Polynomial" and n.degree() <= 0 else n
+    if type(n).__name__ in ("Polynomial", "MPolynomial", "NumberFieldElement"):
+        # (a constant is the number it is, as Sage: an integer of a number field in ZZ, of a polynomial ring in its
+        # coefficients' ring)
+        poly = type(n).__name__ != "NumberFieldElement"
+        c = n.constant_coefficient() if poly and n.degree() <= 0 else n
         try:
             c = QQ(c)
         except (TypeError, ValueError):
@@ -6213,7 +6221,10 @@ def factorial(n, algorithm=None, hold=False):
         else:
             # (Sage: a negative integer is a pole of Gamma in a cyclotomic field and in Q(i) with i^2 = -1,
             # not defined in the other fields)
-            if type(n).__name__ == "NumberFieldElement" and c.denominator() == 1:
+            if poly:
+                if n.parent().base_ring() is ZZ:
+                    c = int(c)
+            elif c.denominator() == 1:
                 K = n._K
                 if c >= 0 or getattr(K, "_cyclotomic_order", None) is None and not (K.degree() == 2 and K.gen()**2 == -1):
                     c = int(c)

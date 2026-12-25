@@ -11207,12 +11207,16 @@ def IsProbablePrime(n, *, Bases=None):
 
 
 def NextPrime(n, *, Proof=None):
+    if not _int(n):
+        raise _bad_types("NextPrime", (n,))
     if n < 0:
         raise _arg_error("NextPrime", "Argument 1 (%d) should be >= 0" % n)
     return _sa.next_prime(n, proof=Proof)
 
 
 def PreviousPrime(n, *, Proof=None):
+    if not _int(n):
+        raise _bad_types("PreviousPrime", (n,))
     if n < 3:
         raise _arg_error("PreviousPrime", "Argument 1 (%d) should be >= 3" % n)
     return _sa.previous_prime(n, proof=Proof)
@@ -11696,6 +11700,10 @@ def Binomial(n, k):
 
 
 def Factorial(n):
+    if not _int(n):
+        raise _bad_types("Factorial", (n,))
+    if n >= 1 << 30:
+        raise _arg_error("Factorial", "Argument 1 (%d) is too large" % n)
     if n < 0:
         raise _arg_error("Factorial", "Argument 1 (%d) should be >= 0" % n)
     return _sa.factorial(n)
@@ -13046,6 +13054,8 @@ def _poly_valuation(f, g):
 
 
 def Valuation(n, p):
+    if isinstance(n, MReal) or isinstance(p, (MReal, _Fraction)):
+        raise _bad_types("Valuation", (n, p))
     if isinstance(n, _sp.Polynomial) and isinstance(p, _sp.Polynomial) and _zq_poly(n) and _zq_poly(p):
         return _poly_valuation(n, p)
     if isinstance(n, _sp.Polynomial) and _zq_poly(n) and not isinstance(p, _sp.Polynomial):

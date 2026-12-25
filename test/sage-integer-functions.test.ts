@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 
 const DIR = join(__dirname, "..", "..", "test", "sage-integer-functions");
 const CLI = join(__dirname, "..", "src", "cli.js");
-const PARTS = ["documented", "identities", "proofs", "signature", "residues", "no_cut", "inexact", "cost", "next_prime", "previous_prime", "factorial", "valuation", "(", "integers"];
+const PARTS = ["documented", "identities", "proofs", "signature", "literals", "residues", "no_cut", "inexact", "cost", "next_prime", "previous_prime", "factorial", "valuation", "(", "integers"];
 
 describe("integer functions of other numbers", { concurrency: 4 }, () => {
  for (const part of PARTS) {
