@@ -31,7 +31,7 @@
 //   or state, or the person's resume().
 import { COPIES, LEGACY_MAX, type Workspace } from "./api";
 import { inTx, req } from "./db";
-import { Outbox, Fenced, switchTo, renewLease, sender, obligate, noteRefused, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Stays, type Unsent, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
+import { Outbox, Fenced, switchTo, renewLease, sender, obligate, REFUSALS_KEPT, rebuildKey, wireOf, ownedSeq, SealedMismatch, type Stays, type Unsent, type Lease, type OutboxRecord, type ReleaseResend, type WireOp } from "./sync-outbox";
 import type * as SealMod from "./sync-seal";
 import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
@@ -336,6 +336,8 @@ type Conn = {
   have: Set<string>;
   missing: Set<string>;
   final: Set<string>;
+  /** a download whose address isn't here yet: the queue is run again once the log is read to its end */
+  fetchAtEnd?: true;
   gone: Set<string>;
   /** the messages handled one at a time, in order */
   chain: Promise<void>;
@@ -783,7 +785,14 @@ export class SyncClient {
     const ob = new Outbox(this.w, lease);
     ob.sealing = !!this.opts.e2e;
     // (a sealed file goes in one PUT, its frame a little larger than the file: never in pieces (plan rule 7))
-    if (this.opts.e2e) ob.over = (n) => (this.opts.e2e!.kit.sealedSize(n) > CLIENT.maxPut ? CLIENT.maxPut : undefined);
+    // (said as the largest file that fits, not the largest PUT)
+    if (this.opts.e2e) ob.over = (n) => {
+      const size = this.opts.e2e!.kit.sealedSize;
+      if (size(n) <= CLIENT.maxPut) return undefined;
+      let fits = 0;
+      for (let step = 2 ** 40; step >= 1; step /= 2) if (size(fits + step) <= CLIENT.maxPut) fits += step;
+      return fits;
+    };
     ob.behind = () => { const c = this.conn; return !!c && (!!c.reading || this.cursor < c.target); };
     if (this.aheadNs === ns || (await this.metaGet(key(ns, "ahead"))) !== undefined) return this.aheadStop(ns, ob);
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
@@ -1316,6 +1325,10 @@ export class SyncClient {
     if (!m.more && c.target > last) c.target = last;
     // (nor is there more to wait for, whatever head the welcome named)
     if (!m.more) c.unread = undefined;
+    if (!m.more && c.fetchAtEnd) {
+      c.fetchAtEnd = undefined;
+      this.fetchKick(c);
+    }
     // (what this device's next change follows, asked for after the server didn't place one.  A log without a change of this
     // device's that the server accepted is no log to go on from: halted, as a rebuild is, and nothing goes up after a gap)
     if (!m.more && c.follow !== undefined && this.opts.e2e) {
@@ -1476,11 +1489,13 @@ export class SyncClient {
       if (op === RELEASE || op === DOC_KEY_OP) continue;
       if (at === undefined || c.have.delete(at)) again.add(dseq);
       if (at !== undefined && (op === "create" || op === "write" || op === "adopt")) unsent.set(dseq, c.final.has(at) ? "large" : "gone");
+      // (asked for again with a later version of the same bytes, or a limit raised since)
       c.gone.delete(at);
+      c.final.delete(at);
     }
     let stay: Map<number, "stays" | "newer" | "again">;
     try {
-      stay = await c.ob.acked(results, unsent, again);
+      stay = await c.ob.acked(results, unsent, again, this.clock.now());
     } catch (e) {
       if (!(e instanceof SealedMismatch)) throw e;
       return this.otherOp(c, e.message);
@@ -1508,17 +1523,8 @@ export class SyncClient {
     if (un !== 0) await this.timerOk(c.ns, "ops");
     const byDseq = new Map(recs.map((r) => [r.dseq, r]));
     const refused = results.filter((d): d is { dseq: number; code: string } => "code" in d);
-    if (refused.length) {
-      // (a refusal is final: the record is gone; the index is rebuilt from the server's log and what is queued, step 4)
-      const at = this.clock.now();
-      // (an earlier version's bytes gone, a newer one, or itself once more, going up: nothing for the person to do)
-      const add = refused.filter((d) => stay.get(d.dseq) !== "newer" && stay.get(d.dseq) !== "again").map((d) => {
-        const r = byDseq.get(d.dseq), why = unsent.get(d.dseq), limit = c.ob.over(r?.op.size ?? 0);
-        return { dseq: d.dseq, path: r?.op.path ?? "", at, ...(why && r ? { ...(stay.has(d.dseq) ? { id: r.id } : {}), ...(why === "large" ? { code: "too_large", ...(limit !== undefined ? { limit } : {}) } : { code: "not_sent" }) } : { code: String(d.code).slice(0, 64) }) };
-      });
-      await inTx(this.w.ws, "meta", "readwrite", (tx) => noteRefused(tx.objectStore("meta"), c.ns, add));
-      // (the rebuild's obligation was recorded with the refusal itself, in Outbox.acked's transaction: D7)
-    }
+    // (a refusal is final: the record is gone, noted for the panel; the index is rebuilt from the server's log and what is queued
+    // (step 4): its obligation recorded with the refusal itself, in Outbox.acked's transaction: D7)
     // (accepted ones wait for their echo: the log is read on, to the newest of them, and no further)
     for (const d of results) if ("seq" in d && isNat(d.seq)) c.target = Math.max(c.target, d.seq);
     // (a release refused (e2e PR 5d): the log read to its end, where its check runs (releases))
@@ -1611,10 +1617,12 @@ export class SyncClient {
       return;
     }
     if (this.opts.e2e) {
-      // (sealed: the key chain moved (or the server has none yet) for the whole message, so nothing was decided: every
-      // record not yet accepted is sealed again under the chain as it is now, with its dseq)
+      // (sealed: the key chain moved (or the server has none yet) for the whole message, so nothing new was decided: every
+      // record the server hasn't decided is sealed again under the chain as it is now, with its dseq.  Those before the
+      // server's next_dseq it decided earlier (their answers lost): they keep the sealed form it holds, and are sent
+      // again as they were.  A server that doesn't say: all of them)
       if (code === "conflict" && (detail.reason === "stale_head" || detail.reason === "no_chain")) {
-        await c.ob.dropSealed();
+        await c.ob.dropSealed(isNat(detail.next_dseq) ? detail.next_dseq : 1);
         await this.opts.e2e.keys.chain(true);
       }
       // (the sealed log is full: no resend can fit, so it stops and says so, rather than trying again)
@@ -2251,7 +2259,19 @@ export class SyncClient {
     if (this.opts.e2e) {
       // (a build before this one kept them under the namespace alone)
       const kept = (at: string) => this.metaGet<{ address?: unknown; epoch?: unknown }>(addrKey(at, it.sha256));
-      const at = (await kept(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0))) ?? (await kept(c.ns));
+      const find = async () => (await kept(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0))) ?? (await kept(c.ns));
+      let at = await find();
+      // (an address not here yet, while a rebuild is under way or the log isn't read to its end: a page that came during the
+      // rebuild is in the index it replaced, and is read again after it.  Asked for again at the log's end)
+      if (!at) {
+        const rebuild = await this.metaGet(rebuildKey(c.ns));
+        if (rebuild || c.rebuilding || c.discover || this.unread(c) || this.cursor < c.target) {
+          c.fetchAtEnd = true;
+          return "wait";
+        }
+        // (all read: it may have come between that look and this one)
+        at = await find();
+      }
       if (!at || typeof at.address !== "string" || !A1.test(at.address) || !Number.isSafeInteger(at.epoch)) {
         // (`at` there, and not one a verified op gives: set apart all the same)
         await finalize(this.w, c.ns, it, AWAY, at ? [] : [addrKey(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0), it.sha256), addrKey(c.ns, it.sha256)]);
@@ -2650,6 +2670,7 @@ export class SyncClient {
     this.stats.rebuildResumedAt = this.clock.now();
     if (r === "resumed") {
       c.rebuilding = false;
+      if (this.opts.e2e) c.discover = true;
       c.halted = undefined;
       c.resync = true;
       c.next = undefined;
@@ -2663,7 +2684,6 @@ export class SyncClient {
         // (what it verified, with it; and the log read to its end once more: the releases to make again, a refresh asked
         // for meanwhile and the declarations it holds wait for that)
         this.pullState = state;
-        c.discover = true;
       }
       // (then it isn't all read until it is there again)
       if (was > at) {

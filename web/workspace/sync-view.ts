@@ -18,7 +18,7 @@ import { PartialIndex, entryIn, runOp, Halt, type Store } from "./sync-overlay";
 import { breather } from "./sync-confirmed";
 import { entriesOf, fenceCheck, busyError, type EntriesView } from "./sync-rewrite";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
-import type { OutboxRecord } from "./sync-outbox";
+import { unnoteRefused, type OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
@@ -605,6 +605,7 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     if (it.unsent && (!it.content || it.stays) && it.v.kind === "entry" && it.v.e.sha256 === it.unsent) {
       const p = await pendingOf(tx, it.id), { unsent: _u, stays: _s, ...state } = stateOf(p, ns);
       putPending(tx, p, ns, state, (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined);
+      if (_s) await unnoteRefused(meta, ns, it.id);
     }
     if (!it.e || (it.intent && (it.content || it.v.kind !== "entry")) || deferred.has(it.id)) continue;
     // (by identity: a moved or carried one's path has changed; one not moved is as read)

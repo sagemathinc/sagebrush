@@ -1324,6 +1324,28 @@ try {
     const d5 = await sideDoc(), texts = d5.threads.filter((t) => !t.deleted.value).map((t) => t.messages[0].text.value);
     const racedOnce = await ev(`window.__raced`);
     check(racedOnce === 1 && texts.includes("Agent: which Lemma 2?") && texts.includes("Which definitions?") && d5.threads.length === 5, "comments: a page comment racing an agent's write: one conflict, merged, both kept", { racedOnce, texts });
+    // (…and racing another file put at its path, as a sync does, at the same revision: that one isn't written over)
+    const other = C.addThread(d5, { anchor: C.makeAnchor(TEX2, TEX2.indexOf("Lemma 2"), TEX2.indexOf("Lemma 2") + 7, undefined), text: "From another device", author: "agent:claude" });
+    await ev(`(() => { window.__raced = 0; window.__sbTexCommentsWrite = async () => { if (window.__raced) return; window.__raced = 1;
+      const w = ${W}, bytes = new TextEncoder().encode(${J(C.serialize(other.doc))}), was = await w.stat(${J(SIDE)});
+      await w.remove(${J(SIDE)}); let e = await w.create(${J(SIDE)}, { content: bytes });
+      const real = (e) => e.realRev ?? e.rev ?? 0; // (a second file at a revision already given has a number of its own)
+      while (real(e) < real(was)) e = (await w.write(${J(SIDE)}, bytes, { base: e.rev ?? 0 })).entry;
+      window.__replaced = { rev: [real(was), real(e)], other: was.fid !== e.fid }; }; return true; })()`);
+    await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("definitions"); t.focus(); t.setSelectionRange(i, i + "definitions".length); return true; })()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "m", code: "KeyM", modifiers: 1 | 2, windowsVirtualKeyCode: 77 });
+    await post("Written over another file?");
+    await sleep(2000);
+    const replaced = await ev(`window.__replaced`), both = (await sideDoc()).threads.map((t) => t.messages[0].text.value);
+    check(replaced?.other && replaced.rev[0] === replaced.rev[1] && both.includes("From another device") && both.includes("Written over another file?"), "comments: a page comment racing another file put at the comments' path, at the same revision: both kept", { replaced, both });
+    // (the page shown again with nothing changed in the file: nothing is drawn again, a reply being typed least of all)
+    await ev(`(delete window.__sbTexCommentsWrite, window.dispatchEvent(new Event("focus")), true)`);
+    await sleep(1000);
+    const drawn = `performance.getEntriesByName("tex-comments-drawn").length`, drawnBefore = await ev(drawn);
+    await ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await sleep(1000);
+    const drawnAfter = await ev(drawn);
+    check(drawnBefore > 0 && drawnAfter === drawnBefore, "comments: the page shown again, its comments file unchanged: not drawn again", { drawnBefore, drawnAfter });
     // (5) the person's edits: anchors follow them, and Save writes them back for the saved text
     const before = C.list(d5, TEX2, { all: true }).threads.find((t) => t.id === t3.id);
     await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("\\\\begin{document}") + 17; t.setRangeText("Inserted line.\\n\\n", i, i, "end"); t.dispatchEvent(new Event("input")); return true; })()`);

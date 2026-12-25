@@ -20,7 +20,7 @@ export interface TurnHooks {
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
-  /** the same for a message of the person's own inside a turn; without it, md */
+  /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
    *  chip isn't drawn, and the turn's speeds and cost are said. Absent: the view exactly as before. */

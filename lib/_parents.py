@@ -204,6 +204,7 @@ _ALGEBRAIC = (("_sage_qqbar", "AlgebraicNumber"),)
 _INTERVAL = (("_sage_real", "RealIntervalElement"),)
 _BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
 _POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
+_OF_POLYNOMIALS = _POLYNOMIALS + _FRACTIONS
 
 _KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
 

@@ -31,7 +31,7 @@ import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, 
 import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
 import { historyUnder } from "./sync-refs";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, notOver, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 import { keptOut } from "./sync-kept";
 import type { PullState } from "./sync-seal";
@@ -212,9 +212,9 @@ export async function stage(w: Workspace, ns: string, serverNext: number): Promi
 /** What a pull has verified, and whose op it ended at (`by`: none in one kept by a build before this). */
 export type Verified = PullState & { by?: string };
 /** Whether `now`, the state after a log's op `had.seq`, is the one `had` that this device had verified there: the same op, after
- * the same envelopes of each device (each names the one before it, so the newest say all). */
+ * the same ones in the same order (`log`; a state kept by a build before that says each device's newest only). */
 function samePlace(now: Verified | undefined, had: Verified): boolean {
-  if (!now || now.seq !== had.seq || now.floor !== had.floor || now.chainGen !== had.chainGen || (had.by !== undefined && now.by !== had.by)) return false;
+  if (!now || now.seq !== had.seq || now.floor !== had.floor || now.chainGen !== had.chainGen || (had.by !== undefined && now.by !== had.by) || (had.log !== undefined && now.log !== undefined && now.log !== had.log)) return false;
   const a = Object.keys(now.devices), b = Object.keys(had.devices);
   return a.length === b.length && b.every((d) => Object.hasOwn(now.devices, d) && now.devices[d].dseq === had.devices[d].dseq && now.devices[d].hash === had.devices[d].hash);
 }
@@ -624,6 +624,7 @@ export async function viewStep(w: Workspace, ns: string, gen: number): Promise<{
   return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), p = await passIn(meta, ns, gen, "view");
     if (!p) return { done: true, ops: [], listed: [] };
+    await notOver(tx, ns);
     const gp = genPrefix(ns, p.gen);
     // (one past the page, to know whether this page is the last: so the walk takes exactly ⌈union / page⌉ pages)
     const peek = await nextIds(tx, gp, p.at?.key ?? "", REBUILD.page + 1);

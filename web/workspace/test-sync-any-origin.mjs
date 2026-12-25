@@ -188,6 +188,9 @@ try {
   await bothWays(A, B, "/after-notebook-a.txt", "after opening a notebook");
   await bothWays(B, A, "/after-notebook-b.txt", "after opening a notebook");
   // ---- 3. A's account socket refused: a file made there is said not sent, never "Synced"; then let through
+  // (A's edit just now confirmed first: B has it before A reads that it is on the server, and until then it waits too)
+  check(await A.until(`(async () => { const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    try { return (await new Promise((ok, no) => { const r = db.transaction("outbox").objectStore("outbox").count(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })) === 0; } finally { db.close(); } })()`, 20_000), "A: its edit of /after-notebook-b.txt is confirmed");
   refused.add(A.session);
   for (const ws of sockets) if (ws.data.session === A.session) ws.close(1001, "refused (a test)");
   await sleep(1000);

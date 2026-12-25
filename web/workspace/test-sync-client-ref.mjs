@@ -455,6 +455,7 @@ async function control(body) {
     }
     case "takePlain": ref.controls.takePlain(body.on); return { ok: true };
     case "sealedCap": ref.controls.setSealedCap(body.n); return { ok: true };
+    case "sealedFirst": ref.controls.sealedFirst(body.on); return { ok: true };
     case "refuseSealed": ref.controls.refuseSealed(body.dseq, body.code); return { ok: true };
     case "sealedRefs": return { refs: ref.controls.refs(body.account, body.address) };
     // (e2e PR 5d: the index's references, each add `address:add_seq` with the seq that released it or null)
@@ -678,7 +679,7 @@ async function serveOp(req, server, u, p) {
     const isPut = req.method === "PUT";
     const entry = { method: req.method, path: p, bytes: body?.length ?? 0, ...(p.endsWith("/blobs/check") ? { check: JSON.parse(body.toString()).blobs.length } : {}) };
     log.http.push(entry);
-    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && f.times > 0);
+    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && (body?.length ?? 0) >= (f.over ?? 0) && f.times > 0);
     if (fake) {
       fake.times--;
       entry.status = fake.status;
@@ -1638,7 +1639,7 @@ try {
     // (e2e PR 5c: the sealing module and an epoch's keys, a bundle of their own that only the sealed cases load, so the
     // workspace's bundle carries none of it, as a page without end-to-end encryption doesn't)
     const kitEntry = join(site, "sealkit-entry.ts");
-    writeFileSync(kitEntry, `export * from ${J(join(here, "sync-seal.ts"))};\nexport { deriveEpochKeys } from ${J(join(here, "e2e", "keys.ts"))};\nexport { openIndexOp } from ${J(join(here, "e2e", "index-op.ts"))};\nexport { mintDocCek } from ${J(join(here, "e2e", "doc-cek.ts"))};\n`);
+    writeFileSync(kitEntry, `export * from ${J(join(here, "sync-seal.ts"))};\nexport { deriveEpochKeys } from ${J(join(here, "e2e", "keys.ts"))};\nexport { openIndexOp, signIndexOp } from ${J(join(here, "e2e", "index-op.ts"))};\nexport { mintDocCek } from ${J(join(here, "e2e", "doc-cek.ts"))};\n`);
     const kb = await bounded(Bun.build({ entrypoints: [kitEntry], outdir: site, naming: "sealkit.js", target: "browser", format: "esm" }), "the sealed cases' kit", 120_000);
     if (!kb.success) throw new Error("the sealed cases' kit: " + kb.logs.map(String).join("\n"));
     copyFileSync(join(here, "sync-client-cases.js"), join(site, "cases.js"));

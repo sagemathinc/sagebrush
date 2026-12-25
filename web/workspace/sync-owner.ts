@@ -31,7 +31,7 @@ import { inTx, req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
-import { syncOffIf } from "./sync-pins";
+import { changedOff, syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, syncedAs, PROTO, PROTO_KEY, PROTO_UNSEALED, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
@@ -513,20 +513,9 @@ export class SyncOwner {
       cancel();
     }
   }
-  /** Whether anything was changed here after what namespace `ns` has looked at. */
+  /** Whether sync is off here and anything was changed after what namespace `ns` has looked at. */
   private changedSince(ns: string): Promise<boolean> {
-    return inTx(this.w.ws, ["meta", "ops"], "readonly", async (tx) => {
-      const scanned = ((await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined) ?? 0;
-      return new Promise<boolean>((ok, no) => {
-        const c = tx.objectStore("ops").openCursor(IDBKeyRange.lowerBound(scanned, true), "prev");
-        c.onerror = () => no(c.error);
-        c.onsuccess = () => {
-          if (!c.result) return ok(false);
-          if ((c.result.value as { origin?: string }).origin !== "server") return ok(true);
-          c.result.continue();
-        };
-      });
-    });
+    return inTx(this.w.ws, ["meta", "ops"], "readonly", (tx) => changedOff(tx, ns));
   }
   private current(): Promise<{ ns?: unknown; off?: boolean } | undefined> {
     return inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current")));
@@ -538,9 +527,9 @@ export class SyncOwner {
   private async applyRead(): Promise<void> {
     const cur = await this.current();
     if (typeof cur?.ns !== "string") return;
-    const { ns, off } = cur;
+    const { ns } = cur;
     try {
-      if (off && (await this.changedSince(ns))) return;
+      if (await this.changedSince(ns)) return;
       await confirmedIndex(this.w)({ ns: cur.ns, ops: [] });
     } catch (e) {
       console.warn("sync owner: a change read before couldn't be applied:", e);
