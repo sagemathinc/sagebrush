@@ -536,9 +536,13 @@ export class ReferenceServer {
   private markPlain(a: Account) {
     const seq = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
     if (seq === 0 && a.docs.size === 0) return;
-    const ix = new SyncIndex();
-    for (const o of a.ops) if (o.env === undefined) reduce(ix, o as unknown as SyncOp);
-    a.plain = { seq, docs: new Map([...a.docs.keys()].map((d) => [d, ix.gone.has(d) && !ix.byId.has(d)])) };
+    // (as the cloud's server: those the log only names, of which nothing was sent yet, too)
+    const ix = new SyncIndex(), docs = new Set(a.docs.keys());
+    for (const o of a.ops) if (o.env === undefined) {
+      if ((o.kind === "notebook" || o.kind === "board") && isDocId(o.ref)) docs.add(o.ref);
+      reduce(ix, o as unknown as SyncOp);
+    }
+    a.plain = { seq, docs: new Map([...docs].map((d) => [d, ix.gone.has(d) && !ix.byId.has(d)])) };
   }
   /** A document synced in the clear before the key chain is refused for good: as a deleted one if it was, else for its
    * notebook to sync on as a new document (`plain_doc`), with how far it goes: its last seq, 0 for one only listed. */

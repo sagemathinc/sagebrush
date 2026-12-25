@@ -95,8 +95,10 @@ export async function detectOldSync(w: Workspace): Promise<OldSync> {
 export async function syncedAs(w: Workspace, keys: (account: string) => Promise<boolean>): Promise<{ readable: string[]; sealed: string[] }> {
   OLD_SYNC_HOOK.fault?.("synced-as");
   const tx = w.ws.transaction(["meta", "outbox"], "readonly"), meta = tx.objectStore("meta");
-  const cur = (await req(meta.get("sync:current"))) as { ns?: unknown } | undefined;
-  if (cur !== undefined && !(typeof cur?.ns === "string" && NS.test(cur.ns))) throw new SchemaError("meta: the lease");
+  const cur = (await req(meta.get("sync:current"))) as { ns?: unknown; gen?: unknown; off?: unknown } | undefined;
+  const nat = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0, epoch = (await req(meta.get("sync:epoch"))) as unknown;
+  if (cur !== undefined && !(typeof cur?.ns === "string" && NS.test(cur.ns) && nat(cur.gen) && (cur.off === undefined || typeof cur.off === "boolean"))) throw new SchemaError("meta: the lease");
+  if (epoch !== undefined && !nat(epoch)) throw new SchemaError("meta: the epoch");
   const used = new Set<string>(), sealed = new Set<string>(), begun = new Set<string>();
   for (const k of (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))) as string[]) {
     const m = OF_NS.exec(k);
@@ -106,15 +108,20 @@ export async function syncedAs(w: Workspace, keys: (account: string) => Promise<
       const v = (await req(meta.get(k))) as Record<string, unknown> | undefined;
       // (a pull's state of a log with nothing encrypted read yet says nothing)
       if (v === undefined) continue;
-      const nat = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
       if (!v || typeof v !== "object" || !(what === "sealedPrev" ? nat(v.dseq) && typeof v.hash === "string" : nat(v.seq) && !!v.devices && typeof v.devices === "object")) throw new SchemaError(`meta: ${what}`);
       sealed.add(ns);
     } else if (/^(sealed:|addr:)/.test(what)) sealed.add(ns);
-    else if (/^(scanned|cursor|adopt|journal|outbox)$/.test(what)) used.add(ns);
+    else if (/^(scanned|cursor|dseq|adopt|journal|outbox)$/.test(what)) {
+      const v = (await req(meta.get(k))) as Record<string, unknown> | undefined;
+      if (!(what === "journal" ? typeof v === "string" : what === "adopt" ? typeof v?.step === "string" : what === "outbox" ? nat(v?.count) : nat(v))) throw new SchemaError(`meta: ${what}`);
+      // (a number alone is what a start over keeps)
+      if (what !== "dseq") used.add(ns);
+    }
   }
   for (const ns of used) {
     if (sealed.has(ns) || (await req(meta.get(`sync:${ns}:cursor`)))) continue;
-    const recs = (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns], [ns, []])))) as { accepted?: number }[];
+    const recs = (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns], [ns, []])))) as { op?: unknown; accepted?: unknown }[];
+    if (!recs.every((r) => !!r.op && typeof r.op === "object" && (r.accepted === undefined || nat(r.accepted)))) throw new SchemaError("outbox: a record");
     if (!recs.some((r) => r.accepted !== undefined)) begun.add(ns);
   }
   for (const ns of begun) if (await keys(ns.split(":")[0])) sealed.add(ns);

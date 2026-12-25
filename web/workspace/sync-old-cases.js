@@ -66,7 +66,7 @@ function fakeServer(status, chain = 200) {
     const path = String(url).replace(/^https?:\/\/[^/]+/, "");
     if (path === "/api/share/me") return Response.json({ account_id: "acct-old" });
     if (path === "/api/sync/v1/status") return Response.json({ ...status, account: await hashOf("acct-old") });
-    if (path.startsWith("/api/sync/v1/e2e/chain")) return Response.json({ entries: [] }, { status: s.chain });
+    if (path.startsWith("/api/sync/v1/e2e/chain")) return s.page ? new Response("<!doctype html><title>Sagebrush</title>", { headers: { "content-type": "text/html" } }) : Response.json({ account: "e2e-a", entries: [] }, { status: s.chain });
     if (init.method === "POST") {
       s.posts.push(path);
       const a = s.next.shift() ?? { status: 200, body: { generation: 1 } };
@@ -956,6 +956,13 @@ async function unsealed5() {
     "the last envelope's hash damaged": (w) => putMeta(w, `sync:${NS(w)}:sealedPrev`, { dseq: "x" }),
     "the verified state damaged": (w) => putMeta(w, `sync:${NS(w)}:sealedPull`, "x"),
     "the lease damaged": (w) => putMeta(w, "sync:current", { ns: "x", gen: 1 }),
+    "a place in the log that isn't a number": (w) => putMeta(w, `sync:${NS(w)}:cursor`, "unknown"),
+    "a watermark that isn't one": (w) => putMeta(w, `sync:${NS(w)}:scanned`, -1),
+    "a next number that isn't one": (w) => putMeta(w, `sync:${NS(w)}:dseq`, "5"),
+    "the lease's generation damaged": async (w) => putMeta(w, "sync:current", { ...(await meta(w, "sync:current")), gen: "1" }),
+    "the lease neither on nor off": async (w) => putMeta(w, "sync:current", { ...(await meta(w, "sync:current")), off: "no" }),
+    "the lifecycle's number damaged": (w) => putMeta(w, "sync:epoch", null),
+    "a change's answer damaged": async (w) => { await putMeta(w, `sync:${NS(w)}:cursor`, 0); await putStore(w, "outbox", { ns: NS(w), dseq: 4, id: "f", op: { op: "mkdir" }, accepted: "yes" }); },
     "the account's keys unreadable": (w) => putMeta(w, `sync:${NS(w)}:cursor`, 0),
   };
   for (const [what, make] of Object.entries(damage)) {
@@ -1001,21 +1008,23 @@ async function unsealed7() {
   const w = await fresh(), srv = fakeServer({ available: true, state: "active", generation: 1 }, 404);
   await usedUnsealed(w);
   const before = await linkOf(w), says = [];
-  for (const status of [404, 503, 401]) {
-    srv.chain = status;
+  for (const status of [404, 503, 401, "a page of the site"]) {
+    srv.page = typeof status !== "number";
+    srv.chain = srv.page ? 200 : status;
     const o = ownerOf(w, srv), d = await o.checkOld();
     await o.reconcile();
     says.push([status, d.old, o.view().s.reason ?? "", !!o.client]);
     check(d.old && !o.client && (await linkOf(w)) === before && (await meta(w, W.PROTO_KEY)) === W.PROTO_UNSEALED && (await o.blocked()) === null, `UNSEALED7 the site answers ${status}: nothing started over, no client: ` + J([d, o.view().s]));
     o.destroy();
   }
-  check(says[0][2] === "not available on this site" && /try again/.test(says[1][2]) && says[2][2] === "", "UNSEALED7 said: " + J(says));
+  check(says[0][2] === "not available on this site" && /try again/.test(says[1][2]) && says[2][2] === "" && says[3][2] === says[1][2], "UNSEALED7 said: " + J(says));
+  srv.page = false;
   srv.chain = 200;
   const d = await ownerOf(w, srv).checkOld();
   check(!d.old && d.unsealed && (await isForgotten(w)), "UNSEALED7 then the site offers it: started over: " + J(d));
 }
 /** UNSEALED8: after a start over by itself why sync is off is said on every load, in the sidebar and the panel, with what
- * may come back before anything is agreed to, until sync is turned on; then that line once. Not where sync was off already. */
+ * may come back before anything is agreed to, until sync is turned on; then that line once. Where sync was off already, only what may come back. */
 async function unsealed8() {
   const visible = (el, t) => [...el.querySelectorAll("p")].some((p) => p.textContent.includes(t) && p.getClientRects().length > 0 && p.getBoundingClientRect().height > 0);
   for (const live of [true, false]) {
@@ -1028,16 +1037,16 @@ async function unsealed8() {
       const s = o.view().s, sec = W.syncSection(w, el, host, { fetch: srv.fetch });
       await until(() => buttons(el).includes("Turn on sync…"), 3000);
       const why = visible(el, W.STARTED_OVER), back = visible(el, W.MAY_BE_BACK);
-      check(live ? W.sidebarLine(s) === W.STARTED_OVER && why && back : W.sidebarLine(s) === "Sync off" && !why && !back, `UNSEALED8 ${live ? "on" : "off"} before, ${load} load: ${live ? "why, and what may come back, both seen" : "nothing of it"}: ` + J([s, el.innerText]));
+      check(live ? W.sidebarLine(s) === W.STARTED_OVER && why && back : W.sidebarLine(s) === "Sync off" && !why && back, `UNSEALED8 ${live ? "on" : "off"} before, ${load} load: ${live ? "why, and" : "only"} what may come back seen: ` + J([s, el.innerText]));
       if (load !== "first") {
         [...el.querySelectorAll("button")].find((b) => b.textContent === "Turn on sync…").click();
         await until(() => asked.length > 0, 3000);
-        check(asked.length === 1 && asked[0].includes(W.MAY_BE_BACK) === live, `UNSEALED8 ${live ? "on" : "off"} before, ${load} load: ${live ? "the question says it too" : "nor in the question"}: ` + J(asked));
+        check(asked.length === 1 && asked[0].includes(W.MAY_BE_BACK), `UNSEALED8 ${live ? "on" : "off"} before, ${load} load: the question says it too: ` + J(asked));
       }
       if (load === "third") {
         const on = await until(async () => { const c = await meta(w, "sync:current"); return c && !c.off; }, 3000);
         await until(() => !visible(el, W.STARTED_OVER), 3000);
-        check(on && (await meta(w, "sync:current")).why === undefined && !visible(el, W.STARTED_OVER) && visible(el, W.MAY_BE_BACK) === live, `UNSEALED8 ${live ? "on" : "off"} before, turned on: ${live ? "that line once more" : "no such line"}: ` + J(el.innerText));
+        check(on && (await meta(w, "sync:current")).why === undefined && !visible(el, W.STARTED_OVER) && visible(el, W.MAY_BE_BACK), `UNSEALED8 ${live ? "on" : "off"} before, turned on: that line once more: ` + J(el.innerText));
       }
       sec.dispose();
       el.remove();

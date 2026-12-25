@@ -68,13 +68,16 @@ export async function trashedHere(tx: IDBTransaction, ns: string, device: string
   });
 }
 
+/** What the files edited here and not synced yet were made from, as this browser's sync was started over (sync-reset.ts): by
+ * identity, the SHA-256 each had when it last was as the server had it.  Kept until the first sync after it has drained. */
+export const MADE_FROM = "sync:madeFrom";
 /** A journal record of `e`'s present state (its folder's identity, or "" for the root, or for Trash itself). A file whose
- * bytes never came here wasn't edited here (`bases` empty): the account's version of it is taken. */
-async function recordOf(ev: EntriesView, jp: string, e: Entry): Promise<JournalRecord> {
+ * bytes never came here wasn't edited here (`bases` empty): the account's version of it is taken.  `from`: MADE_FROM. */
+async function recordOf(ev: EntriesView, jp: string, e: Entry, from: Record<string, string>): Promise<JournalRecord> {
   let parent = "";
   const folder = parentOf(e.path);
   if (!e.trashed && folder !== "/" && folder !== TRASH) parent = (await ev.get(folder))?.fid ?? "";
-  return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size, ...(e.remote ? { bases: [] } : {}) } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
+  return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size, ...(e.remote ? { bases: [] } : Object.hasOwn(from, e.ident!) && from[e.ident!] !== e.sha256 ? { bases: [from[e.ident!]] } : {}) } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
 }
 
 /** Whether `ns` has begun syncing (its watermark is set) and its adoption, if any, is captured. */
@@ -109,7 +112,7 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
       await inTx(w.ws, [META, "entries", "adoptJournal", "pins"], "readwrite", async (tx) => {
         const meta = tx.objectStore(META), st = tx.objectStore("entries"), j = tx.objectStore("adoptJournal");
         // (through the read model: the tree as it is after a large move being applied (D11))
-        const ev = await entriesOf(tx), kept = new Set(await keptIn(meta));
+        const ev = await entriesOf(tx), kept = new Set(await keptIn(meta)), from = ((await req(meta.get(MADE_FROM))) as Record<string, string> | undefined) ?? {};
         // (by identity: a rename or a move during the walk doesn't change an identity's place in this order, so
         // nothing is hidden or seen twice)
         const list = await new Promise<Entry[]>((ok, no) => {
@@ -125,7 +128,7 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
         });
         for (const e of list) {
           if (!e.ident || kept.has(e.ident)) continue;
-          j.put(await recordOf(ev, jp, e));
+          j.put(await recordOf(ev, jp, e, from));
           // (its bytes pinned for the journal until it drains: the pin on them now, else a new one)
           if (e.kind === "file" && e.migrated && e.sha256 && e.fid && !e.remote) {
             const cur = await pinOfCurrent(tx, e.fid, e.sha256);

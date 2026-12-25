@@ -32,7 +32,7 @@ export { SYNC_E2E_HOOK } from "./sync-e2e";
 export { STARTED_OVER, SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, type StatusMsg } from "./sync-owner";
 export { syncReady, readyOf, readyToken, SYNC_READY, type Ready, type ReadyOwner } from "./sync-ready";
 export { AWAY, install as installFetched, queued as fetchQueue } from "./sync-fetch";
-export { readLife, syncOffIf, sameLife, type LifeMark } from "./sync-pins";
+export { SINCE, readLife, syncOffIf, sameLife, type LifeMark } from "./sync-pins";
 export { switchToIf, refusalsOf, type Refusal as SyncRefusal } from "./sync-outbox";
 export { detectOldSync, classificationProblems, OLD_SYNC_HOOK, OldSyncError, OLD_SYNC_MESSAGE, OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, PROTO, PROTO_UNSEALED, PROTO_KEY, SIGNAL_FAMILIES, LOCAL_FAMILIES, RETIRED_FAMILIES, SIGNAL_META, LOCAL_META, SYNC_ONLY_STORES, HISTORY_DBS, type OldSync } from "./sync-old";
 export { resetSyncHere, SYNC_RESET_HOOK, RESET as SYNC_RESET, RESET_BUTTON, RESET_CONFIRM, RESET_DONE, MAY_BE_BACK, RENAMED_NOTE, BLOCKED_LINE, type SyncBlocked, type SyncBlockedWhy } from "./sync-reset";

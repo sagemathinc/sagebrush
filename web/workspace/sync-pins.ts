@@ -230,6 +230,36 @@ export const again = (st: NsState | undefined, o: { sha256?: string }) => st?.un
  * record's bytes stand for. */
 export const sendsText = (st: NsState, o: Op) => ["create", "write", "adopt"].includes(o.op) && (!sameAgain(o) || again(st, o)) && o.seq! > Math.max(st.collapsed ?? -1, st.cutoff ?? -1);
 
+/** `cur` with the local op `rec` as its identity's latest. */
+function latestOf(cur: Pending, rec: Op): Pending {
+  const movedAt = PLACING.has(rec.op) ? rec.seq! : cur.latest?.movedAt;
+  const { folder, ...was } = cur;
+  return { ...was, latest: { seq: rec.seq!, by: rec.by, after: rec.after, ...(movedAt !== undefined ? { movedAt } : {}) }, ...(folder !== undefined && !PLACING.has(rec.op) ? { folder } : {}) } satisfies Pending;
+}
+/** The local ops one transaction of noteSince reads at most; and (tests) what runs between two of them. */
+export const SINCE: { page: number; between?: () => Promise<void> } = { page: 500 };
+/** What was changed here and isn't noted (while namespace `ns` had no live lease, say), noted as a save under one notes its
+ * own (noteChange): the ops after `from`, or after what `ns` has looked at, by their numbers in this browser's log and by no
+ * clock, a page of them (with meta, ops and pending).  Asked by whatever takes or renews a lease, its last page with it.  Until each is noted,
+ * nothing of the server's may be applied: its version would be put in the place of a change nothing here says is one.
+ * Returns where the page ended, or null once no op is left. */
+export async function noteSince(tx: IDBTransaction, ns: string, from?: number): Promise<number | null> {
+  const scanned = (await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined;
+  // (never synced here: its first sync takes the files as they are)
+  if (scanned === undefined) return null;
+  const ops = (await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(Math.max(scanned, from ?? 0), true), SINCE.page))) as Op[];
+  const ps = tx.objectStore("pending"), notes = new Map<string, Pending>();
+  for (const o of ops) {
+    const id = o.after?.id ?? o.fid ?? o.ref;
+    if (o.origin === "server" || !id) continue;
+    const cur = notes.get(id) ?? (((await req(ps.get(id))) as Pending | undefined) ?? { id });
+    if ((cur.latest && cur.latest.seq >= o.seq!) || (sameAgain(o) && !again(cur.byNs?.[ns], o))) continue;
+    notes.set(id, latestOf(cur, o));
+  }
+  for (const p of notes.values()) ps.put(p);
+  return ops.length < SINCE.page ? null : ops[ops.length - 1].seq!;
+}
+
 /** The op `rec` (just added, its seq known) noted as its identity's latest, in its change's transaction, and,
  * for a data file's new bytes (`pin`), those bytes pinned, tagged with the epoch.  Nothing if sync is off. */
 export async function noteChange(tx: IDBTransaction, rec: Op, pin: boolean) {
@@ -251,9 +281,7 @@ export async function noteChange(tx: IDBTransaction, rec: Op, pin: boolean) {
     if (!again(cur.byNs?.[lease.ns], rec)) return;
     pin = !(await pinOfCurrent(tx, rec.fid!, rec.sha256));
   }
-  const movedAt = PLACING.has(rec.op) ? rec.seq! : cur.latest?.movedAt;
-  const { folder, ...was } = cur;
-  ps.put({ ...was, latest: { seq: rec.seq!, by: rec.by, after: rec.after, ...(movedAt !== undefined ? { movedAt } : {}) }, ...(folder !== undefined && !PLACING.has(rec.op) ? { folder } : {}) } satisfies Pending);
+  ps.put(latestOf(cur, rec));
   if (pin && rec.sha256 && rec.size !== undefined && rec.fid) await pinPresent(tx, id, rec.seq!, rec.path, rec.sha256, rec.size, rec.fid);
   // (tests: a save failing after its pin, as one meeting the quota would: the whole change refused)
   if (PINS.failAfterPin) throw new DOMException("the quota (a test's)", "QuotaExceededError");

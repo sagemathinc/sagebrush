@@ -31,11 +31,11 @@ import { inTx, req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
 import { keptNow, watchKept } from "./sync-kept";
-import { changedOff, syncOffIf } from "./sync-pins";
+import { syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, syncedAs, PROTO, PROTO_KEY, PROTO_UNSEALED, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
-import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
-import { e2eStart, CONTENT_SEALED, NOT_HERE as NO_KEYS_HERE, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+import { BLOCKED_LINE, moveUnderWay, resetSyncHere, type SyncBlocked } from "./sync-reset";
+import { e2eStart, CONTENT_SEALED, NOT_HERE as NO_KEYS_HERE, SETUP_NEEDED, SYNC_E2E_HOOK, UNREADABLE as E2E_UNREADABLE, isChain, type E2EStart } from "./sync-e2e";
 import { here as e2eHere, type Here } from "./e2e-here";
 
 /** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
@@ -74,14 +74,12 @@ export function startSync(w: Workspace, opts: ClientOptions): SyncClient {
 }
 
 /** What the foot shows: the holder's snapshot, or this page's own client's status. */
-export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: SyncStatus["stays"]; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean };
+export type Snapshot = { state: SyncStatus["state"]; waiting?: number; unsent?: number; unsentMore?: boolean; reason?: string; message?: string; used?: boolean; lastSynced?: number; stays?: SyncStatus["stays"]; resumesAt?: number; full?: boolean; limit?: { limit_bytes: number | null; used_bytes: number }; ready?: string[]; stuck?: boolean; rejoins?: boolean };
 export type StatusMsg = { t: "status"; ns: string; epoch: number; gen: number; rev: number; snapshot: Snapshot };
 type HolderMsg = { t: "holder"; ns: string; epoch: number; gen: number };
 // (`fresh`: syncReady's token, the holder's client reads the server's log to its end for it: refresh)
 /** The notebooks the holder's document sync stopped, each with why: said by itself, beside its status, which has no room. */
 type StoppedMsg = { t: "stopped"; ns: string; epoch: number; gen: number; docs: [id: string, code: string][] };
-/** …at most so many of them. */
-const STOPPED_MAX = 500;
 type AskMsg = { t: "status?"; ns: string; epoch: number; fresh?: string };
 export type LifeKind = "on" | "off" | "deleting" | "signout";
 
@@ -329,10 +327,14 @@ export class SyncOwner {
   /** Why notebook `id` is stopped, if it is. */
   stoppedOf(id: string): { code: string } | null { return this.stoppedMap().get(id) ?? null; }
   private elsewhere: ReadonlyMap<string, { code: string }> = new Map();
+  private sayingStopped?: ReturnType<typeof setTimeout>;
   /** The holder's stopped notebooks, for the other tabs. */
   private sayStopped() {
-    if (!this.isHolder() || !this.life) return;
-    this.post({ t: "stopped", ns: this.life.ns, epoch: this.life.epoch, gen: this.gen, docs: [...this.stoppedMap()].slice(0, STOPPED_MAX).map(([id, s]) => [id, s.code]) });
+    // (all of them each time: many that stop at once are said together)
+    this.sayingStopped ??= setTimeout(() => {
+      this.sayingStopped = undefined;
+      if (this.isHolder() && this.life) this.post({ t: "stopped", ns: this.life.ns, epoch: this.life.epoch, gen: this.gen, docs: [...this.stoppedMap()].map(([id, s]) => [id, s.code]) });
+    }, 50);
   }
   /** Of its notebooks with edits waiting, those the server had no room for (doc-sync.ts `full`). */
   fullDocs(): string[] { return [...((this.opts.docs as { full?: ReadonlySet<string> } | undefined)?.full ?? [])]; }
@@ -384,14 +386,14 @@ export class SyncOwner {
   }
   /** Sync off here: whether it was used here (turned off, its lease kept), and why, for the sidebar's line. */
   private async offView(): Promise<Snapshot> {
-    const cur = await new Promise<{ off?: boolean; why?: string } | undefined>((ok) => {
+    const cur = await new Promise<{ off?: boolean; why?: string; rejoins?: boolean } | undefined>((ok) => {
       const r = this.w.ws.transaction("meta", "readonly").objectStore("meta").get("sync:current");
-      r.onsuccess = () => ok(r.result as { off?: boolean; why?: string } | undefined);
+      r.onsuccess = () => ok(r.result as { off?: boolean; why?: string; rejoins?: boolean } | undefined);
       r.onerror = () => ok(undefined);
     }).catch(() => undefined);
     if (!cur?.off) return { state: "off" };
-    if (cur.why === "encrypted") return { state: "off", used: true, message: STARTED_OVER };
-    return { state: "off", used: true, ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : cur.why === "site" ? { reason: NOT_HERE } : {}) };
+    if (cur.why === "encrypted") return { state: "off", used: true, message: STARTED_OVER, rejoins: true };
+    return { state: "off", used: true, ...(cur.rejoins ? { rejoins: true } : {}), ...(cur.why === "deleted" ? { reason: "your synced data was deleted" } : cur.why === "site" ? { reason: NOT_HERE } : {}) };
   }
   /** Whether `l` is still the durable lifecycle (the client's fence). */
   private async holds(l: Life): Promise<boolean> {
@@ -441,6 +443,8 @@ export class SyncOwner {
     if (!b) return;
     if (!b.canReset) throw new Error(b.line);
     await this.stopClient();
+    // (files on their way in a large move are brought there first: what moves them is forgotten)
+    if (await moveUnderWay(this.w)) await this.applyRead();
     await resetSyncHere(this.w);
     this.old = null;
     this.nudge("off");
@@ -505,17 +509,15 @@ export class SyncOwner {
     try {
       const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis);
       const r = await f((this.opts.origin ?? location.origin) + "/api/sync/v1/e2e/chain?from=0", { credentials: "same-origin", signal: ac.signal });
+      // (the account's key chain itself, as starting reads it: a site's page in its place, or a proxy's, says nothing)
+      if (r.status === 200) return isChain(await r.json().catch(() => null)) ? undefined : { reason: E2E_UNREADABLE, retry: true };
       void r.body?.cancel().catch(() => {});
-      return r.status === 200 ? undefined : r.status === 404 ? { reason: NO_KEYS_HERE, retry: false } : r.status === 401 || r.status === 403 ? { retry: false } : { reason: E2E_UNREADABLE, retry: true };
+      return r.status === 404 ? { reason: NO_KEYS_HERE, retry: false } : r.status === 401 || r.status === 403 ? { retry: false } : { reason: E2E_UNREADABLE, retry: true };
     } catch {
       return { reason: E2E_UNREADABLE, retry: true };
     } finally {
       cancel();
     }
-  }
-  /** Whether sync is off here and anything was changed after what namespace `ns` has looked at. */
-  private changedSince(ns: string): Promise<boolean> {
-    return inTx(this.w.ws, ["meta", "ops"], "readonly", (tx) => changedOff(tx, ns));
   }
   private current(): Promise<{ ns?: unknown; off?: boolean } | undefined> {
     return inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get("sync:current")));
@@ -523,13 +525,12 @@ export class SyncOwner {
   /** What this browser had read of the synced log and not finished applying (a large folder's move, its move to Trash or its
    * deletion, applied in steps) finished before its index is forgotten: else what another device deleted would be live
    * here still, and sent as this browser's own. One that can't be finished is left as it is. Nor is it once sync was turned
-   * off here and something changed since: those changes aren't known to sync, and one may be in what would go. */
+   * off here and something changed since: those changes aren't known to sync, and one may be in what would go (notOver, asked
+   * by each step but the one that brings files on their way to their place). */
   private async applyRead(): Promise<void> {
     const cur = await this.current();
     if (typeof cur?.ns !== "string") return;
-    const { ns } = cur;
     try {
-      if (await this.changedSince(ns)) return;
       await confirmedIndex(this.w)({ ns: cur.ns, ops: [] });
     } catch (e) {
       console.warn("sync owner: a change read before couldn't be applied:", e);
@@ -787,7 +788,7 @@ export class SyncOwner {
     }
     if (m.t === "stopped") {
       if (this.isHolder() || m.gen < (this.holder?.gen ?? 0) || !Array.isArray(m.docs)) return;
-      this.elsewhere = new Map(m.docs.slice(0, STOPPED_MAX).map(([id, code]) => [String(id), { code: String(code) }]));
+      this.elsewhere = new Map(m.docs.map(([id, code]) => [String(id), { code: String(code) }]));
       this.changed();
       return;
     }
@@ -808,6 +809,8 @@ export class SyncOwner {
       if (h && (m.gen < h.gen || (m.gen === h.gen && m.rev <= h.rev))) return;
       this.holder = { gen: m.gen, rev: m.rev, snapshot: m.snapshot };
       void this.checkLock();
+      // (the other tab's client moves the outbox and the scan watermark, and logs nothing by it: counted again)
+      void this.recount();
       this.changed();
     }
   }

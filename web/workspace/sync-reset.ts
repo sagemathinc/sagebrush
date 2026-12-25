@@ -28,6 +28,10 @@
 import type { Workspace } from "./api";
 import { inTx, req } from "./db";
 import { PROTO, PROTO_KEY, SYNC_ONLY_STORES } from "./sync-old";
+import type { Entry } from "./api";
+import { MADE_FROM } from "./sync-adopt";
+import { genKey, genPrefix } from "./sync-confirmed";
+import { MAPS, RW, queueKey, type ERecord } from "./sync-rewrite";
 import { PINS, RELEASE_COST, RELEASE_STORES, afterReleases, liveLease, newEpoch, release, scheduleClean, syncOffIf, type OffWhy, type Pending, type Pin } from "./sync-pins";
 
 /** Why sync can't be turned on in this browser: its sync data is from an older version (a reset clears it), or
@@ -53,6 +57,40 @@ export const SYNC_RESET_HOOK: { fault?: (step: string) => void } = {};
 /** The leftovers' release (step 3): IndexedDB requests one slice's transaction makes at most, as the cleanup's slices
  * (PINS.slice.requests) */
 export const RESET = { requests: PINS.slice.requests };
+
+/** Whether a large move that sync applies has begun to move files here (its plan published). */
+export const moveUnderWay = (w: Workspace): Promise<boolean> => inTx(w.ws, "entries", "readonly", async (tx) => {
+  const r = (await req(tx.objectStore("entries").get(RW))) as ERecord | undefined;
+  return !!r && r.kind !== "local" && r.published;
+});
+/** What a reset leaves of a large move that sync was to apply here: nothing of its plan, which is seen only once it is
+ * published (left, it would keep every later large move waiting for it).  With files on their way it can't be forgotten
+ * yet: refused, nothing written; the next page finishes it first (sync-owner.ts applyRead). */
+async function dropPlan(tx: IDBTransaction) {
+  const st = tx.objectStore("entries"), r = (await req(st.get(RW))) as ERecord | undefined;
+  if (!r || r.kind === "local") return;
+  if (r.published) throw new Error("a large move is still being applied here: reload, and try again");
+  st.delete(RW);
+  st.delete(IDBKeyRange.bound(`${MAPS}${r.rid}/`, `${MAPS}${r.rid}0`, false, true));
+  st.delete(queueKey(r.rid));
+}
+/** What each data file edited here since it was last as the server had it was made from, by namespace `ns`'s index: said
+ * to the next first sync (sync-adopt.ts MADE_FROM), which else could only keep both texts.  Never guessed from the versions
+ * kept here: a text that was here once may be another device's newest.  One known from a start over before that isn't
+ * finished stays known. */
+async function madeFrom(tx: IDBTransaction, ns: string): Promise<Record<string, string>> {
+  const meta = tx.objectStore("meta"), out = { ...((await req(meta.get(MADE_FROM))) as Record<string, string> | undefined) };
+  const gp = genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
+  const rows = (await req(tx.objectStore("syncIndex").getAll(IDBKeyRange.bound([gp], [gp, []])))) as { id: string; kind?: string; sha256?: string; gone?: true }[];
+  const there = new Map(rows.filter((r) => r.kind === "file" && !r.gone && r.sha256).map((r) => [r.id, r.sha256!]));
+  if (there.size) for (const e of (await req(tx.objectStore("entries").getAll())) as Entry[]) {
+    const was = e.kind === "file" && e.ident && !e.remote && e.sha256 ? there.get(e.ident) : undefined;
+    if (was === undefined) continue;
+    if (was === e.sha256) delete out[e.ident!];
+    else out[e.ident!] = was;
+  }
+  return out;
+}
 
 // (a bytes-kept-for-sync marker: sync-pins' ORPHAN; and what sweeping one costs: its entry count, its bytes' delete,
 // its own delete)
@@ -85,12 +123,16 @@ export async function resetSyncHere(w: Workspace, why?: OffWhy, only?: string[])
     await releaseLeftovers(w);
     // (4) the link forgotten and the marker written, in one transaction, once nothing is left to release (else (3)
     // again: nothing pins without a live lease, so this ends)
-    const done = await inTx(w.ws, ["meta", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
+    const done = await inTx(w.ws, ["meta", "entries", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta");
       if (((await req(tx.objectStore("pins").count())) as number) > 0 || ((await req(meta.count(IDBKeyRange.bound(ORPHAN, ORPHAN + "\uffff")))) as number) > 0) return false;
       // (what fences must never go back (a lease taken before, a lifecycle, a dseq, a rebuild's or the ledger's
       // revision): read before the clear and written after it, moved on)
-      const kept = await fences(meta);
+      await dropPlan(tx);
+      const cur = (await req(meta.get("sync:current"))) as { ns?: unknown } | undefined;
+      const from = typeof cur?.ns === "string" ? await madeFrom(tx, cur.ns) : {};
+      const kept = await fences(meta, why === "encrypted");
+      if (Object.keys(from).length) kept.push([MADE_FROM, from]);
       await req(meta.delete(IDBKeyRange.bound("sync:", "sync;", false, true)));
       for (const [k, v] of kept) meta.put(v, k);
       for (const s of SYNC_ONLY_STORES) await req(tx.objectStore(s).clear());
@@ -116,8 +158,14 @@ async function forget(w: Workspace, only: string[], why?: OffWhy): Promise<void>
     await releaseLeftovers(w);
   }
   SYNC_RESET_HOOK.fault?.("forget-before");
-  await inTx(w.ws, ["meta", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
-    const meta = tx.objectStore("meta");
+  await inTx(w.ws, ["meta", "entries", ...SYNC_ONLY_STORES], "readwrite", async (tx) => {
+    const meta = tx.objectStore("meta"), now = (await req(meta.get("sync:current"))) as { ns: string; off?: boolean } | undefined;
+    if (now && only.includes(now.ns)) {
+      await dropPlan(tx);
+      const from = await madeFrom(tx, now.ns);
+      if (Object.keys(from).length) meta.put(from, MADE_FROM);
+      if (why === "encrypted" && now.off) meta.put({ ...now, rejoins: true }, "sync:current");
+    }
     let top = 0;
     for (const ns of only) {
       const kept = [] as [string, unknown][];
@@ -155,7 +203,8 @@ async function forget(w: Workspace, only: string[], why?: OffWhy): Promise<void>
 }
 
 /** The counters that fence, kept across a reset (as turning sync off never deletes the lease, so none comes back):
- * the lease, as a lease turned off at the next generation (every lease taken before fenced; the next enable takes
+ * the lease, as a lease turned off at the next generation (`rejoins`: with a note that this browser had synced before, for
+ * what is said until sync is on again) (every lease taken before fenced; the next enable takes
  * the one after it); the lifecycle epoch, moved on (every owner's lifecycle before it fenced); and, for the lease's
  * namespace and those queued for their ledgers' deletion (at most OBSOLETE.max), the dseq allocator (a dseq is never
  * reused in its namespace, so a re-enable of the same namespace sends after what the server has from this device),
@@ -164,14 +213,14 @@ async function forget(w: Workspace, only: string[], why?: OffWhy): Promise<void>
  * connection still does for a rebuild of before never meets another of the same number).  The namespaces above have it
  * as their own last one too, for a tab of an earlier version, which doesn't read the shared one. */
 export const KEPT_COUNTERS = ["dseq", "rebuildN", "intentRev", "ledgerRev"] as const;
-async function fences(meta: IDBObjectStore): Promise<[string, unknown][]> {
+async function fences(meta: IDBObjectStore, rejoins: boolean): Promise<[string, unknown][]> {
   const out: [string, unknown][] = [];
   const cur = (await req(meta.get("sync:current"))) as { ns?: unknown; gen?: unknown; why?: OffWhy } | undefined;
   const epoch = (await req(meta.get("sync:epoch"))) as unknown;
   out.push(["sync:epoch", (Number.isSafeInteger(epoch) && (epoch as number) >= 0 ? (epoch as number) : 0) + 1]);
   const names = new Set<string>();
   if (cur && typeof cur.ns === "string") {
-    out.push(["sync:current", { ns: cur.ns, gen: (Number.isSafeInteger(cur.gen) && (cur.gen as number) >= 0 ? (cur.gen as number) : 0) + 1, off: true, ...(cur.why === "encrypted" ? { why: cur.why } : {}) }]);
+    out.push(["sync:current", { ns: cur.ns, gen: (Number.isSafeInteger(cur.gen) && (cur.gen as number) >= 0 ? (cur.gen as number) : 0) + 1, off: true, ...(cur.why === "encrypted" ? { why: cur.why } : {}), ...(rejoins ? { rejoins: true } : {}) }]);
     names.add(cur.ns);
   }
   const queued = (await req(meta.get("sync:obsolete"))) as unknown;

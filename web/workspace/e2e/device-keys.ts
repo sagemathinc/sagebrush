@@ -803,6 +803,11 @@ export class DeviceKeys implements OpKeys {
     return keys;
   }
 
+  /** Whether epoch n's keys were refused: what the server gave for them doesn't verify (epochKeys answered null, and asking
+   * again won't help).  Those that couldn't be read just now aren't. */
+  refused(n: number): boolean { return this.#refused.has(n); }
+  readonly #refused = new Set<number>();
+
   private async secret(n: number): Promise<Uint8Array | null> {
     if (n > this.state.epoch.n) return null;
     // (again if the chain moved on to a next epoch while a wrapper was fetched)
@@ -825,12 +830,16 @@ export class DeviceKeys implements OpKeys {
           // (exactly the row's metadata and its bytes: the server's answer also carries the bytes as `keyring`, and
           //  the core refuses a row with any other key)
           const j = r.json as Record<string, unknown>;
-          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(String(j.keyring)) };
+          if (typeof j?.keyring !== "string") throw new DeviceKeysError("server", "a keyring couldn't be read");
+          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(j.keyring) };
         },
         commit: (k: number) => commits.get(k),
       });
+      this.#refused.delete(n);
       return S;
-    } catch {
+    } catch (e) {
+      // (the core's own refusals, by code; anything else, no answer among them, may pass)
+      if (!(e instanceof DeviceKeysError) && typeof (e as { code?: unknown })?.code === "string") this.#refused.add(n);
       return null;
     } finally {
       own.fill(0);

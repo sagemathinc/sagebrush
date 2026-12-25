@@ -27,13 +27,13 @@ import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
 import { RELEASE_OP, REFS, historyUnder, type RefPair } from "./sync-refs";
 import { DOC_KEY_OP } from "./sync-dockeys";
-import { adoptPrefix, trashedHere } from "./sync-adopt";
+import { MADE_FROM, adoptPrefix, trashedHere } from "./sync-adopt";
 import { noCopyFrom } from "./sync-nocopy";
 
 export const OUTBOX = {
@@ -252,14 +252,19 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
   const old = await detectOldSync(w);
   if (old.old) throw new OldSyncError(old.why ?? "", !!old.unreadable);
   await OLD_SYNC_HOOK.between?.();
+  let noted: number | undefined;
   for (;;) {
-    const r = await inTx(w.ws, "meta", "readwrite", async (tx) => {
+    const r = await inTx(w.ws, ["meta", "ops", "pending"], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
       // (step 5: the lifecycle the action saw, checked first in this transaction: a late enable writes nothing, not
       // even the ledger's queue)
       if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { stale: true as const };
       // (EXACT-ONLY: without the marker, any sync meta written since the detection read is old sync state: refused)
       if ((await req(meta.get(PROTO_KEY))) !== PROTO && ((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true as const };
+      // (what was changed here and isn't noted is noted first, a page a transaction, the last of it with the lease: from
+      // then on each save notes its own.  The server's log may be read as soon as the lease is there)
+      const to = await noteSince(tx, ns, noted);
+      if (to !== null) return { noted: to };
       // (task #14: the namespace left queued for its ledger's deletion, the one taken out of the queue; a full queue:
       // nothing done, one cleanup step, and again (the compare-and-set read again in the next transaction))
       if (!(await queueObsolete(meta, cur?.ns, ns))) return null;
@@ -281,6 +286,11 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
       await cleanObsoleteStep(w);
       continue;
     }
+    if ("noted" in r) {
+      noted = r.noted;
+      await SINCE.between?.();
+      continue;
+    }
     if ("stale" in r) return null;
     if ("old" in r) throw new OldSyncError("meta");
     // (the waits of the namespace left told their epoch ended, by type (task #14))
@@ -296,14 +306,20 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
  * moves the epoch: only the enable flow (switchTo) does that. */
 export async function renewLease(w: Workspace, ns: string, epoch: number): Promise<Lease> {
   checkNs(ns);
-  return inTx(w.ws, "meta", "readwrite", async (tx) => {
-    const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
-    const e = ((await req(meta.get("sync:epoch"))) as number | undefined) ?? 0;
-    if (!cur || cur.off || cur.ns !== ns || e !== epoch) throw new Fenced({ ns, gen: cur?.gen ?? 0 });
-    const lease = { ns, gen: cur.gen + 1 };
-    metaWrite(meta, CURRENT, lease);
-    return lease;
-  });
+  for (let noted: number | undefined; ; await SINCE.between?.()) {
+    const r = await inTx(w.ws, ["meta", "ops", "pending"], "readwrite", async (tx) => {
+      const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
+      const e = ((await req(meta.get("sync:epoch"))) as number | undefined) ?? 0;
+      if (!cur || cur.off || cur.ns !== ns || e !== epoch) throw new Fenced({ ns, gen: cur?.gen ?? 0 });
+      const to = await noteSince(tx, ns, noted);
+      if (to !== null) return to;
+      const lease = { ns, gen: cur.gen + 1 };
+      metaWrite(meta, CURRENT, lease);
+      return lease;
+    });
+    if (typeof r !== "number") return r;
+    noted = r;
+  }
 }
 /** The current lease, if any. */
 export async function currentLease(w: Workspace): Promise<Lease | undefined> {
@@ -314,10 +330,6 @@ async function notHere(tx: IDBTransaction, jr: JRec, jp: string): Promise<boolea
   if (!(await (await entriesOf(tx)).byIdent(jr.id))?.remote) return false;
   const pins = (await req(tx.objectStore("pins").getAll(IDBKeyRange.bound([jr.id, -Infinity], [jr.id, Infinity])))) as Pin[];
   return !pins.some((x) => x.owner?.ns === jp && x.sha256 === jr.sha256) && !(await pinOfCurrent(tx, jr.id, jr.sha256));
-}
-/** Whether data file `fid` had `sha256` here before what it is now: one of its older versions kept here. */
-async function hadVersion(tx: IDBTransaction, fid: string, sha256: string): Promise<boolean> {
-  return ((await req(tx.objectStore("versions").index("byFile").getAll(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity])))) as { sha256?: string }[]).some((v) => v.sha256 === sha256);
 }
 // (the lease checked in `meta`'s transaction: a Fenced error, which aborts it, if it isn't the current one)
 async function fence(meta: IDBObjectStore, lease: Lease) {
@@ -978,9 +990,7 @@ export class Outbox {
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !((jr.trashed || under !== undefined) && !jr.bases)) {
               // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
               // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
-              // (a first sync knows only which versions this browser has had of it: made after the server's, if that is one)
-              const after = live.sha256 && (jr.bases ? jr.bases.includes(live.sha256) : jp === adoptPrefix(this.ns) && (await hadVersion(tx, jr.id, live.sha256)));
-              const base = before?.sha256 ?? (after ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
+              const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
               ops.push(mk("write", jr.trashed || under !== undefined ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
             // (after its write, which would bring it back out)
@@ -1091,6 +1101,7 @@ export class Outbox {
           // dropped with the journal; the journal's prefix to the cleanup list; the scanner goes on)
           meta.delete(JOURNAL(this.ns));
           meta.delete(posKey);
+          if (jp === adoptPrefix(this.ns)) meta.delete(MADE_FROM);
           const clean = ((await req(meta.get(`sync:${this.ns}:clean`))) as string[] | undefined) ?? [];
           meta.put([...clean, "j:" + jp], `sync:${this.ns}:clean`);
           more = false;

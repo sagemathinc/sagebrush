@@ -60,6 +60,9 @@ export type StartDeps = {
   contentSealed?: boolean;
 };
 
+/** Whether a 200 answer to the chain's route is one: a page of the site served for a route it lacks isn't. */
+export const isChain = (b: unknown): b is { account: string; entries: unknown[] } => !!b && Array.isArray((b as { entries?: unknown }).entries) && typeof (b as { account?: unknown }).account === "string";
+
 /** Decide how this page's sync starts. */
 export async function e2eStart({
   hash,
@@ -84,8 +87,8 @@ export async function e2eStart({
   // (with keys here, one that had encrypted sync has withdrawn it: said as such)
   if (r.status === 404) return { kind: "blocked", reason: sealedHere ? DOWNGRADED : NOT_HERE, retry: false };
   if (r.status !== 200) return unreadable;
-  const body = (await r.json().catch(() => null)) as { account?: unknown; entries?: unknown } | null;
-  if (!body || !Array.isArray(body.entries) || typeof body.account !== "string") return unreadable;
+  const body = await r.json().catch(() => null);
+  if (!isChain(body)) return unreadable;
   // (the chain answer's E2E account is the one this page derives for the signed-in account (the account binding): another would
   // put a device where this browser's own check (e2e-here.ts) never looks)
   let expect: string;
