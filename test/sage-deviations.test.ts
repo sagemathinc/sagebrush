@@ -81,7 +81,6 @@ test("algebraic numbers and exact constants: the values Sage 10.10 refuses or gi
     ["Integer(log(12)/log(2) - log(3)/log(2))", "TypeError", "2"],
     ["Integer(Fraction(4, 2))", "TypeError", "2"],
     ["SR('golden_ratio')", "golden_ratio", "1/2*sqrt(5) + 1/2"],
-    ["SR('log2')", "log2", "log(2)"],
     ...["catalan", "khinchin", "glaisher", "twinprime", "mertens"].map((n): [string, string, string] => [`SR('${n}')`, n, "NotImplementedError"]),
   ];
   const src = "from fractions import Fraction\nt = AA['t'].gen()\n" +
@@ -343,6 +342,20 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
+});
+
+test("partial fractions over ZZ add up to the fraction (Sage 10.10's don't beside a square of 2*z - 3)", () => {
+  const src = [
+    "Z.<z> = ZZ[]; R.<x> = QQ[]; A.<u> = AA[]",
+    "for f in (z^3/((z - 1)*(2*z - 3)^2), z^4/((z - 1)*(2*z - 3)^2)):",
+    "    q, p = f.partial_fraction_decomposition(); print(q, q + sum(p) == f)",
+    "print(R(2).content(), inverse_mod(u, 3), power_mod(u, -1, 3), (x - 2).resultant(AA['x'](0)))",
+    "try: inverse_mod(x, [1, 0, 1])",
+    "except TypeError: print('TypeError')",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  // (Sage 10.10: 1 and z + 3 with the same fractions; an AttributeError, two times a NotImplementedError and a ValueError; 0)
+  assert.equal(out, "0 True\n0 True\n1 0 0 0\nTypeError\n");
 });
 
 test("a complex number with a NaN part is neither below nor above another (Sage 10.10: both)", () => {

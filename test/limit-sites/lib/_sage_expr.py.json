@@ -29,11 +29,6 @@
   "owner": "Sage compatibility",
   "reason": "Sage's own TypeError for a format spec on a symbolic expression"
  },
- "lib/_sage_expr.py :: Expression._constant_integer :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "an expression that has no numerical value or no proof is not an integer: a TypeError, as Sage; not a limit"
- },
  "lib/_sage_expr.py :: Expression._fast_callable :: if \"F4:@max\" in self._s: #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -385,7 +380,7 @@
   "owner": "symbolic engine",
   "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
  },
- "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_expr.py :: _integer_if_constant.refined :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"

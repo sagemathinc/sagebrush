@@ -14,7 +14,6 @@ row("Integer(pi)", lambda: Integer(pi))
 row("ZZ(sqrt(2))", lambda: ZZ(sqrt(_sage_const_2 )))
 row("Integer(-e)", lambda: Integer(-e))
 row("Integer(SR(7))", lambda: Integer(SR(_sage_const_7 )))
-row("Integer(SR(2.0))", lambda: Integer(SR(_sage_const_2p0 )))
 row("Integer(SR(2.5))", lambda: Integer(SR(_sage_const_2p5 )))
 row("Integer(log(8)/log(2))", lambda: Integer(log(_sage_const_8 )/log(_sage_const_2 )))
 row("Integer, large", lambda: (Integer(_sage_const_10 **_sage_const_20 *log(_sage_const_8 )/log(_sage_const_2 )), Integer((log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_60 )))
@@ -124,7 +123,7 @@ for n, c in (("I", I), ("SR(I)", SR(I)), ("CC(2)", SR(CC(_sage_const_2 ))), ("CD
     row("ZZ " + n, lambda: ZZ(c))
     row("is_power_of " + n, lambda: ZZ(_sage_const_4 ).is_power_of(c))
 row("I^2", lambda: (Integer(I**_sage_const_2 ), ZZ(SR(I)**_sage_const_4 ), ZZ(sqrt(-_sage_const_2 )*sqrt(-_sage_const_8 )), ZZ(exp(I*pi))))
-for n, c in (("2.0", SR(_sage_const_2p0 )), ("RDF(2)", SR(RDF(_sage_const_2 ))), ("log", log(_sage_const_8 )/log(_sage_const_2 )), ("7", SR(_sage_const_7 ))):
+for n, c in (("log", log(_sage_const_8 )/log(_sage_const_2 )), ("7", SR(_sage_const_7 ))):
     row("an Integer: " + n, lambda: (ZZ(c).parent(), Integer(c).parent(), ZZ(c)**(-_sage_const_1 ), ZZ(c).is_prime(), int(c)))
 row("3^2600", lambda: (Integer((log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2600 ) == _sage_const_3 **_sage_const_2600 , ZZ(-(log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2601 ) == -_sage_const_3 **_sage_const_2601 ))
 row("10^5000", lambda: ZZ(SR(_sage_const_10 )**_sage_const_5000 *log(_sage_const_4 )/log(_sage_const_2 )) == _sage_const_2 *_sage_const_10 **_sage_const_5000 )

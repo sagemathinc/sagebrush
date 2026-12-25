@@ -9,6 +9,11 @@
   "owner": "number fields",
   "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
  },
+ "lib/_sage_nf.py :: CyclotomicField :: raise NotImplementedError(\"a cyclotomic field with another embedding, or with none\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Cyclotomic fields carry the standard complex embedding; another embedding, or none, needs embeddings on cyclotomic fields."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__ne__ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "number fields",
@@ -24,6 +29,10 @@
   "owner": "number fields",
   "reason": "An unsupported exponent type, independent of input size."
  },
+ "lib/_sage_nf.py :: NumberFieldElement.conjugate :: raise NotImplementedError(\"conjugate requires a quadratic number field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_nf.py :: NumberFieldElement.galois_conjugates :: raise NotImplementedError(\"conjugates in this target field are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -38,10 +47,6 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Trace to an intermediate field needs a relative field map."
- },
- "lib/_sage_nf.py :: NumberFieldElement.conjugate :: raise NotImplementedError(\"conjugate requires a quadratic number field\") #0": {
-  "class": "coverage",
-  "owner": "Sage polynomials"
  },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
@@ -109,6 +114,16 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.maximal_order :: O = self.__dict__.get(\"_maximal_order\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical term maximal order in a docstring, a name or a map."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.maximal_order :: O = self._maximal_order = Order(self) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical term maximal order in a docstring, a name or a map."
  },
  "lib/_sage_nf.py :: NumberField_absolute.regulator :: raise NotImplementedError(\"regulator with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % \"; \".join(order)) #0": {
   "class": "coverage",

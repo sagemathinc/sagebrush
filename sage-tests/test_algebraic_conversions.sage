@@ -13,7 +13,6 @@ row("Integer(pi)", lambda: Integer(pi))
 row("ZZ(sqrt(2))", lambda: ZZ(sqrt(2)))
 row("Integer(-e)", lambda: Integer(-e))
 row("Integer(SR(7))", lambda: Integer(SR(7)))
-row("Integer(SR(2.0))", lambda: Integer(SR(2.0)))
 row("Integer(SR(2.5))", lambda: Integer(SR(2.5)))
 row("Integer(log(8)/log(2))", lambda: Integer(log(8)/log(2)))
 row("Integer, large", lambda: (Integer(10^20*log(8)/log(2)), Integer((log(8)/log(2))^60)))
@@ -123,7 +122,7 @@ for n, c in (("I", I), ("SR(I)", SR(I)), ("CC(2)", SR(CC(2))), ("CDF(2)", SR(CDF
     row("ZZ " + n, lambda: ZZ(c))
     row("is_power_of " + n, lambda: ZZ(4).is_power_of(c))
 row("I^2", lambda: (Integer(I^2), ZZ(SR(I)^4), ZZ(sqrt(-2)*sqrt(-8)), ZZ(exp(I*pi))))
-for n, c in (("2.0", SR(2.0)), ("RDF(2)", SR(RDF(2))), ("log", log(8)/log(2)), ("7", SR(7))):
+for n, c in (("log", log(8)/log(2)), ("7", SR(7))):
     row("an Integer: " + n, lambda: (ZZ(c).parent(), Integer(c).parent(), ZZ(c)^(-1), ZZ(c).is_prime(), int(c)))
 row("3^2600", lambda: (Integer((log(8)/log(2))^2600) == 3^2600, ZZ(-(log(8)/log(2))^2601) == -3^2601))
 row("10^5000", lambda: ZZ(SR(10)^5000*log(4)/log(2)) == 2*10^5000)

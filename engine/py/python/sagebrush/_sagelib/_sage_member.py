@@ -385,6 +385,8 @@ def fraction_member(F, x):
         (True, False)
         sage: x = SR.var('x'); 1/x in F, 1/x in G, (1/x == 2) in F, 1/SR.var('y') in F
         (True, False, False, False)
+        sage: pi in RR['x,y'].fraction_field(), sqrt(2) in AA['x,y'].fraction_field(), pi in QQ['x,y'].fraction_field()
+        (True, True, False)
     """
     R = F.ring()
     if type(x) is int:
@@ -428,7 +430,7 @@ def fraction_member(F, x):
             F(x)  # (the symbolic 1/x is in QQ(x))
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-            return False
+            pass  # (or a number of the ring: pi in Frac(RR['x,y']))
     return polynomial_member(R, x, B)
 
 
