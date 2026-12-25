@@ -6,10 +6,11 @@
 // workflow (.github/workflows/host-release.yml): who holds which secret, and what runs beside it.
 //   bun host/test/test-release-tools.mjs
 // ci: checks.1 order=72 runner=bun
-import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildKeys } from "../build.ts";
+import { sourceOf } from "../../scripts/wasm-modules.mjs";
+import { buildKeys, checkCore } from "../build.ts";
 import { installScript } from "../release/install-sh.ts";
 import { checkNewer, unsignedManifest } from "../release/manifest.ts";
 import { PROTOTYPE_KEY, releaseKeysProblem } from "../src/release/key.ts";
@@ -30,6 +31,31 @@ const k = buildKeys(undefined, { active: A.raw, recovery: R.raw });
 ok(k.active === A.raw && k.recovery === R.raw, "production keys that are set and aren't the prototype's: embedded");
 ok(buildKeys({ active: A.raw, recovery: "" }).active === A.raw, "a test or developer build may pass its own keys");
 ok(/--keys/.test(throws(() => buildKeys({ active: "x", recovery: "" }))), "…but they must be keys");
+
+// ---- the core a build carries: a release only the pinned one; a build with keys of its own also the one built here, while
+// the pin is another source's (a stand-in checkout with no scripts, so nothing is fetched)
+{
+  const root = tempHome("sbcore-"), name = "sagebrush-cloud-core.wasm", at = (f) => join(root, "wasm", f), put = (f, v) => writeFileSync(at(f), typeof v === "string" ? v : JSON.stringify(v));
+  const id = (t) => ({ sha256: createHash("sha256").update(t).digest("hex"), bytes: t.length }), git = (...a) => Bun.spawnSync(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a]);
+  const real = JSON.parse(readFileSync(new URL("../../wasm/pins.json", import.meta.url), "utf8"));
+  const pins = (source) => put("pins.json", { ...real, source, modules: { ...real.modules, [name]: { ...real.modules[name], ...id("the pinned core") } } });
+  const takes = (own) => throws(() => checkCore(root, own)) === "";
+  mkdirSync(join(root, "wasm")); git("init", "-q"); git("commit", "-q", "--allow-empty", "-m", "a");
+  const mine = sourceOf(root), another = "0".repeat(64);
+  pins(another); put(name, "the pinned core");
+  ok(takes(false) && takes(true), "the pinned core: any build carries it");
+  put(name, "the core built here");
+  ok(!takes(false), "a release refuses a core built here, also while the pin is another source's");
+  ok(takes(true), "…a test's own build carries it then");
+  pins(mine);
+  ok(typeof mine === "string" && !takes(true), "…and not once the pin is this source's: those bytes are something else");
+  put(`${name}.local.json`, id("the core built here"));
+  ok(takes(true) && !takes(false), "one its builder's sidecar names: a test's own build only");
+  put(`${name}.local.json`, id("another one")); pins(another); put(".installed.json", { [name]: id("the core built here") });
+  ok(!takes(true), "one fetched for an earlier pin isn't one built here: refused");
+  rmSync(at(name));
+  ok(!takes(true) && !takes(false), "no core at all: refused");
+}
 
 // ---- the release's install.sh
 const src = readFileSync(new URL("../install.sh", import.meta.url), "utf8");

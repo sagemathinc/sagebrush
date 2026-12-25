@@ -98,7 +98,8 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { if (!sessionStorage.getItem("__late")) return; const r = LockManager.prototype.request; window.__opening = true; setTimeout(() => (window.__opening = false), 3000); LockManager.prototype.request = async function (...a) { while (window.__opening) await new Promise((f) => setTimeout(f, 50)); return r.apply(this, a); }; })()` });
   const slow = (ms) => ev(`(window.__slow = ${ms}, true)`);
   const type = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); };
-  const empty = async () => { await box(); await ev(`(document.querySelector("#editor textarea").select(), true)`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); };
+  // (paragraph by paragraph, from the last: what came back is above the one being written)
+  const empty = async () => { await box(); do { await ev(`(document.querySelector("#editor textarea").select(), true)`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); } while (await ev(`!!${inBox}.trim()`)); };
   const inBox = text("#editor"), chatNow = () => ev(`new URLSearchParams(location.search).get("chat")`);
   // (its row waited for: a host just paired again says it's connected before its chats are listed, and click() on a row
   //  that isn't there does nothing)
@@ -117,7 +118,7 @@ try {
   const menu = async (id, label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`); };
   const pinned = (id) => ev(`!!document.querySelector('#threads .thread[data-thread="${id}"]')?.closest(".trow").querySelector(".tpin")`);
   const dlg = `document.querySelector("dialog.host-chat-dlg[open]")`, select = (label) => `[...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select")`;
-  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Done").click(), true)`);
+  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Save").click(), true)`);
   await go(`${origin}/agents/?speed=20&setup=1`);
   await gone();
   exceptions = [];
@@ -134,10 +135,10 @@ try {
   await say(long);
   ok("HM-too-long", await seen(`/This message has 70,009 characters; at most 64,000 can be sent\\./.test(${toastSays})`, 5000) && said(A).length === 1 && /start/.test(await ev(`document.querySelector("#editor textarea")?.value ?? ${inBox}`)), "a message too long: how long it is and may be is said, and it stays in its box", { toast: await ev(toastSays), said: said(A).length });
   await click("#toast .toast-act");
-  ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
+  ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md\`?$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
   await empty();
   // (blanks at its end: the same)
-  const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md$/;
+  const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md`?$/;
   await say(blanks); await seen(`/64,004 characters/.test(${toastSays})`, 5000); await click("#toast .toast-act");
   ok("HM-too-long-blanks", await seen(`${fileLine}.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message (2).md"), "utf8") === blanks, "…also one that ends in blanks, all of it", (await ev(inBox)).slice(0, 200));
   await empty();
@@ -276,6 +277,7 @@ try {
   // ---- the host's own page: who is paired with it, and its chats as they work
   at["device.list"] = async (raw) => { const r = await call0.call(line.table, "device.list", raw, line.ctx); r.result.devices.push({ name: "Firefox on Linux", lastUsed: Date.UTC(2026, 10, 3, 12) }); return r; };
   await click(`#threads .thost[data-key="host:${ID}"] .thost-name`);
+  await ev(`(document.querySelector("dialog.host-page-dlg[open] details.hp-details").open = true)`);
   const page = text("dialog.host-page-dlg[open]");
   ok("HM-paired-with", await seen(`/\\(this browser\\)/.test(${page}) && /Firefox on Linux, last used/.test(${page})`, 5000), "the host's page names the browsers paired with it", await ev(page));
   delete at["device.list"];

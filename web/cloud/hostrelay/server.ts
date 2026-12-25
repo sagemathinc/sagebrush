@@ -10,10 +10,12 @@
 // The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
-// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB (migration 0023) and HOST_RELAY_ACCOUNTS. Sockets
-// are limited per IP by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
+// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB and HOST_RELAY_ACCOUNTS; bound without migration
+// 0023, the token routes answer 503 and no socket is admitted. Sockets
+// are limited per IP (an IPv6 address by its /64) by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
+import { sourceOf } from "../share/source.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { accountAllowed, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
@@ -47,7 +49,10 @@ export async function handleHostRelay(req: Request, env: HostRelayServerEnv, ctx
   if (!p.startsWith("/relay/v1/") && !p.startsWith("/api/relay/v1/")) return null;
   if (!bound(env)) return null;
   if (p.startsWith("/relay/v1/")) return socket(req, env, ctx, url);
-  return tokens(req, env, ctx, url);
+  try { return await tokens(req, env, ctx, url); }
+  // (the relay is bound, but its tables aren't there yet: migration 0023 not applied to this site's database.  The
+  // sockets need no such line: relay.ts admits nobody when a token can't be looked up)
+  catch (e) { if (/no such table: relay_/i.test(String((e as Error)?.message))) return err(503, "the relay isn't ready on this site yet"); throw e; }
 }
 
 async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {
@@ -56,7 +61,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   const id = url.searchParams.get("host") ?? "";
   if (!["host", "accept", "connect"].includes(leg) || !ID_RE.test(id)) return err(404, "not found");
   if (leg === "accept" && !PIPE_RE.test(url.searchParams.get("pipe") ?? "")) return err(404, "not found");
-  const ip = req.headers.get("cf-connecting-ip") ?? "?";
+  // (an IPv6 client by its /64, as one connection is given: it can use any address in it)
+  const ip = sourceOf(req.headers.get("cf-connecting-ip"));
   if (env.HOST_RELAY_PREAUTH && !(await env.HOST_RELAY_PREAUTH.limit({ key: ip })).success) return err(429, "too many connections");
   if (leg === "host" && env.HOST_RELAY_REG && !(await env.HOST_RELAY_REG.limit({ key: ip })).success) return err(429, "too many registrations");
   // (only headers set here reach the object: a client's own x-hr-* are never copied)

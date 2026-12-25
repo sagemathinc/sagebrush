@@ -1022,6 +1022,8 @@ class Line2D:
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
             p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
                                                        [_step_vertex(v) for v in _flat(p._ygiven)])
+        elif where is None and getattr(p, "_markevery", None) is not None:
+            p.marker_xs, p.marker_ys = _markevery_pick(p, p.xs, p.ys)
 
     def get_visible(self):
         return not self._prim.options.get("hidden", False)
@@ -1040,6 +1042,17 @@ class Line2D:
     def set_linewidth(self, w):
         self._prim.options["thickness"] = w * PT
         self._spec()["linewidth"] = w
+
+    def get_drawstyle(self):
+        """'default', or 'steps-pre', 'steps-mid' or 'steps-post' ('steps' as given), as matplotlib's"""
+        where = getattr(self._prim, "_step_where", None)
+        return "default" if where is None else self._spec().get("drawstyle", "steps-" + where)
+
+    def set_drawstyle(self, drawstyle):
+        from matplotlib._steps import set_drawstyle
+        set_drawstyle(self, drawstyle)
+
+    get_ds, set_ds = get_drawstyle, set_drawstyle
 
     def __repr__(self):
         return "<matplotlib.lines.Line2D object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -1245,6 +1258,7 @@ class _LineCollection:
 
 # (matplotlib's class name, which pyplot itself does not export)
 _LineCollection.__name__ = _LineCollection.__qualname__ = "LineCollection"
+_LS_NAMES = {"-", "--", "-.", ":", "None", "none", " ", "", "solid", "dashed", "dashdot", "dotted"}
 _LS_LONG = {"--": "dashed", ":": "dotted", "-.": "dashdot"}
 # LineCollection's properties (matplotlib's Collection.set): those that change nothing drawn here, and the rest, which
 # are not supported unless a setter above takes them
@@ -3935,12 +3949,22 @@ class Axes:
         # (an alias given with its name is matplotlib's TypeError, before anything is made)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        style = None
+        if "drawstyle" in kw or "ds" in kw:
+            from matplotlib._steps import drawstyle
+            style = drawstyle(kw)
         groups, none_x = _plot_groups(args)
         self._check_plot_groups(groups, none_x, kw)
+        for k in ("linestyle", "ls"):
+            if groups and isinstance(kw.get(k), str) and kw[k] not in _LS_NAMES:
+                raise ValueError("%r is not a valid value for ls." % kw[k])
         if any(isinstance(v, bytes) for x, y, _ in groups for v in (x, y)):
             # (one category to matplotlib, b"34" itself; refused, never read as its byte values)
             raise NotImplementedError("plot: bytes as x or y (matplotlib's categories) is not supported by Sagebrush's "
                                       "matplotlib")
+        if style is not None:
+            from matplotlib._steps import plot
+            return plot(self, groups, style, kw)
         # (scalex/scaley False: that axis not asked to autoscale for these lines, its view kept until something asks; one
         # still to autoscale takes these in too, as matplotlib's)
         scalex, scaley = kw.pop("scalex", True), kw.pop("scaley", True)
@@ -3976,7 +4000,9 @@ class Axes:
                 from matplotlib.patches import _check_alpha
                 _check_alpha(kw["alpha"])
                 color = _opaque(color)
-            ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
+            ls = kw.get("linestyle", kw.get("ls", fl))
+            if ls is None:
+                ls = rcParams["lines.linestyle"]
             marker = kw.get("marker", _fmt_marker(fmt))
             if marker is None:
                 # (rcParams' marker the default, as matplotlib's)
@@ -5471,6 +5497,10 @@ class Axes:
         # passes them all to plot; more groups each stepped, an x not given the indices)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        # (where is the draw style, one given ignored, as matplotlib's)
+        if "ds" in kw:
+            raise TypeError("Got both 'ds' and 'drawstyle', which are aliases of one another")
+        kw.pop("drawstyle", None)
         # (step's x and y are always data, a string y too; its format and any more groups follow)
         has_fmt = bool(args) and isinstance(args[0], str)
         fmt0 = args[0] if has_fmt else None
@@ -6377,6 +6407,8 @@ class Axes:
                 levels = args[1]
         Zin = np.asarray(Z)
         Z = np.asarray(Z, dtype=float)
+        from matplotlib._live import contour_grid
+        X, Y = contour_grid(X, Y, Z.shape, kw.pop("origin", None), kw.pop("extent", None))
         ny, nx = Z.shape
         norm, locator = kw.pop("norm", None), kw.pop("locator", None)
         from matplotlib.colors import LogNorm, Normalize
@@ -6419,22 +6451,24 @@ class Axes:
         corner_mask = kw.pop("corner_mask", None)
         if corner_mask is None:
             corner_mask = rcParams.get("contour.corner_mask", True)
-        Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask))
-        if Zs is None:
-            # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
-            sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
-            Zs = Z[::sy, ::sx]
-        # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level, in
-        # the first band)
-        idx = np.digitize(Zs, np.array(L), right=True)
         valid_z = Z[~np.isnan(Z)]  # (the data left after masking: its minimum at the first level is in the first band)
-        if valid_z.size and float(valid_z.min()) == L[0]:
-            idx[Zs == L[0]] = 1
-        # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
-        idx[np.isnan(Zs)] = len(cs._lut)
-        if logscale:
-            idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
-        idx = (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
+
+        def bands(x0, y0, xlog, ylog):
+            Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask), xlog=xlog, ylog=ylog)
+            if Zs is None:
+                # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
+                sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
+                Zs = Z[::sy, ::sx]
+            # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level,
+            # in the first band)
+            idx = np.digitize(Zs, np.array(L), right=True)
+            if valid_z.size and float(valid_z.min()) == L[0]:
+                idx[Zs == L[0]] = 1
+            # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
+            idx[np.isnan(Zs)] = len(cs._lut)
+            if logscale:
+                idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
+            return (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
 
         def url():
             palette = cs._lut + [(0, 0, 0, 0)]
@@ -6444,13 +6478,34 @@ class Axes:
             # (more colors than a palette holds: each sample's color)
             return _png_url(np.array(palette, dtype=np.uint8)[idx])
 
+        place = (x0, y0, False, False)
+        idx = bands(*place)
         prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
                          request=False)
 
+        def lower(a, lo, hi):
+            # (where the picture starts on an axis, and whether it is a log one: from the view's start if not positive)
+            if self._opts.get(a + "scale") != "log" or hi <= 0:
+                return lo, False
+            if lo <= 0:
+                lo = min(self._xlim() if a == "x" else self._ylim())
+            return lo, 0 < lo < hi
+
         def recolored():
+            nonlocal place, idx
+            (xs, xlog), (ys, ylog) = lower("x", x0, x1), lower("y", y0, y1)
+            now = (xs, ys, xlog, ylog)
+            if now != place:
+                # (a log axis: the bands found where its pixels are, as matplotlib's outlines go through its scale)
+                if not (xlog and ylog):
+                    now = (xs if xlog else x0, ys if ylog else y0, xlog, ylog)
+                place, idx = now, bands(*now)
+                prim.x0, prim.y0 = prim.options["first_col_x"], _ = now[:2]
+                cs._stale = True
             if cs._stale:
                 prim.href, cs._stale = url(), False
+        prim.bbox = lambda box=prim.bbox(): box
         prim._refresh = prim._on_draw = recolored
         # (the grid's edges sticky, then the view autoscaled at once, as matplotlib's ContourSet does)
         self._opts.setdefault("_xsticky", []).extend((x0, x1))
@@ -6926,7 +6981,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds", "_spec", "_spec_box", "_subplot_at"):
+        for a in ("_grid", "_bounds", "_grid_cell", "_spec", "_spec_box", "_subplot_at"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -8146,6 +8201,9 @@ class Figure:
         if facecolor is not None:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
+        if not isinstance(self._facecolor, str):
+            from matplotlib.colors import to_rgba
+            self._facecolor = to_rgba(self._facecolor)  # (numbers read now, as floats)
         # (the edge color as the figure is made: edgecolor= or rcParams' figure.edgecolor, Figure.patch's)
         from matplotlib.colors import to_rgba as _to_rgba_
         # (read now: an invalid one matplotlib's ValueError, a list changed later not followed)
@@ -8161,13 +8219,16 @@ class Figure:
         self._suptitle = self._suptitle_text = None
         self._grid = (1, 1)
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
-        self.number, self._label = None, ""  # (pyplot's number of it, and its label)
+        self.number = None  # (pyplot's number of it)
+        self.set_label(kw.get("label", ""))
+        if kw.get("frameon") is not None and not kw["frameon"]:
+            self.patch.set_visible(False)  # (no background drawn, its color kept)
 
     def get_label(self):
         return self._label
 
     def set_label(self, s):
-        self._label = "" if s is None else str(s)
+        self._label = None if s is None else str(s)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -8219,6 +8280,7 @@ class Figure:
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
         from matplotlib.gridspec import GridSpec
+        kw.pop("figure", None)  # (this one, as matplotlib's)
         return GridSpec(nrows, ncols, figure=self, **kw)
 
     def colorbar(self, mappable=None, cax=None, ax=None, **kw):
@@ -8288,6 +8350,8 @@ class Figure:
                 if k in spec:
                     raise ValueError("'%s' must not be defined both as parameter and as key in 'gridspec_kw'" % k)
                 spec[k] = v
+        if "figure" in spec:
+            raise TypeError("matplotlib.figure.FigureBase.add_gridspec() got multiple values for keyword argument 'figure'")
         from matplotlib.gridspec import _even_grid
         gs = self.add_gridspec(nrows, ncols, **spec) if spec else _even_grid(self, nrows, ncols)
         return self._subplots(gs, nrows, ncols, sharex, sharey, squeeze, subplot_kw)
@@ -8310,8 +8374,12 @@ class Figure:
                 ax = rows[r][c]
                 if sharex in ("all", "col") and r < nrows - 1:
                     ax._opts["xtick_labels"] = False
+                    if ax.get_xlabel():
+                        ax.set_xlabel("")  # (the axis labels too)
                 if sharey in ("all", "row") and c > 0:
                     ax._opts["ytick_labels"] = False
+                    if ax.get_ylabel():
+                        ax.set_ylabel("")
         if squeeze and nrows == 1 and ncols == 1:
             return rows[0][0]
         return _AxesArray(rows, bool(squeeze and (nrows == 1 or ncols == 1)))
@@ -8417,7 +8485,7 @@ class Figure:
         # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
         # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
         # parameters and positions as they were)
-        from matplotlib._axes_geometry import position, _uses_grid
+        from matplotlib._axes_geometry import moved, position, _uses_grid
         old = self._subplotpars
         kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
         self._subplotpars = pars
@@ -8425,9 +8493,8 @@ class Figure:
             for ax in self.axes:
                 # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
                 # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
-                for g in getattr(ax, "_cbs", None) or []:
-                    if g.get("frozen") is not None:
-                        g["released"] = True
+                if getattr(ax, "_spec", None) is None:
+                    moved(ax)
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
@@ -9580,7 +9647,7 @@ def figure(num=None, figsize=None, dpi=None, facecolor=None, *, clear=False, **k
         if label == "all":
             warnings.warn("close('all') closes all existing figures.", UserWarning, stacklevel=2)
         n = max(get_fignums(), default=0) + 1 if num is None or label or num == "" else int(num)
-        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
+        f = _figure_named(n) or Figure(figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "frameon", "label") if k in kw})
         f.number = n
         if label:
             f.set_label(label)
@@ -9623,7 +9690,7 @@ def get_figlabels():
 
 def fignum_exists(num):
     """Whether a figure of this number (or label) is open."""
-    return num in get_fignums() if isinstance(num, int) else num in get_figlabels()
+    return num in (get_fignums() if isinstance(num, int) and type(num).__module__ != "numpy" else get_figlabels())
 
 
 def gcf():
@@ -9713,6 +9780,10 @@ def _axes_options(ax, kw):
         if any(v is not None for v in view):
             ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
             ax.view_init()
+        ax.computed_zorder = rest.pop("computed_zorder", ax.computed_zorder)
+        for k in ("focal_length", "shareview"):
+            if rest.pop(k, None) is not None:
+                raise NotImplementedError("%s= of a 3-D Axes is not in Sagebrush's matplotlib yet" % k)
     ax.set(**rest)
 
 
@@ -9772,8 +9843,12 @@ def sca(ax):
 
 
 def close(fig=None):
-    if fig is not None and not isinstance(fig, (Figure, int, str)):
-        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s" % type(fig).__name__)
+    if fig is not None and not isinstance(fig, (Figure, str)) and (
+            not isinstance(fig, int) or type(fig).__module__ == "numpy"):
+        # (NumPy's integers aren't ints)
+        name = type(fig).__name__
+        raise TypeError("'fig' must be an instance of matplotlib.figure.Figure, int, str or None, not a %s"
+                        % ("numpy." + name if type(fig).__module__ == "numpy" else name))
     if fig is not None and not isinstance(fig, Figure) and fig != "all":
         fig = _figure_named(fig)
         if fig is None:
@@ -10048,10 +10123,11 @@ def _short(v):
     return ("%.4g" % v).replace("-", "\u2212")
 
 
-def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
+def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True, xlog=False, ylog=False):
     """Z on a fine W x H raster of [x0, x1] x [y0, y1] (rows from y0 up), interpolated
     bilinearly within the grid's cells, as matplotlib's filled contours follow the
-    levels' linear crossings; None when the grid is not rectangular"""
+    levels' linear crossings (xlog, ylog: a raster even in the logarithm of x or y); None when the grid is not
+    rectangular"""
     import numpy as np
     ny, nx = Z.shape
     if ny < 2 or nx < 2:
@@ -10079,8 +10155,10 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
     if not (bool(np.all(np.diff(xs) > 0)) and bool(np.all(np.diff(ys) > 0))):
         return None
     W, H = max(W, nx), max(H, ny)
-    fx = np.interp(np.linspace(x0, x1, W), xs, np.arange(float(nx)))
-    fy = np.interp(np.linspace(y0, y1, H), ys, np.arange(float(ny)))
+    def even(lo, hi, n, log):
+        return np.exp(np.linspace(math.log(lo), math.log(hi), n)) if log else np.linspace(lo, hi, n)
+    fx = np.interp(even(x0, x1, W, xlog), xs, np.arange(float(nx)))
+    fy = np.interp(even(y0, y1, H, ylog), ys, np.arange(float(ny)))
     j0 = np.clip(np.floor(fx), 0, nx - 2).astype(int)
     i0 = np.clip(np.floor(fy), 0, ny - 2).astype(int)
     tx = (fx - j0).reshape((1, W))

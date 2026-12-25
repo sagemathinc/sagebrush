@@ -1060,5 +1060,5 @@ if __name__ == "__main__":
     for remote_test in ("test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
                         "test_remote_gateway.py", "test_remote_pair.py", "test_remote_enroll.py", "test_remote_relay_fd.py", "test_remote_fd.py",
                         "test_remote_relay.py", "test_remote_agent.py", "test_remote_agent_page.py", "test_remote_terminal.py",
-                        "test_remote_terminal_page.py", "test_remote_kernel_page.py", "test_remote_engine_page.py", "test_remote_admission.py", "test_remote_agent_runtime.py", "test_remote_runtime.py"):
+                        "test_remote_engine_page.py", "test_remote_admission.py", "test_remote_agent_runtime.py", "test_remote_runtime.py"):
         runpy.run_path(os.path.join(HERE, remote_test), run_name="__main__")

@@ -1,9 +1,11 @@
 // The host as a service of this user (systemd --user on Linux, a LaunchAgent on macOS), and its upgrades from the
 // command line. Nothing here needs root: everything goes in the user's own folders.
-//   sagebrush-host install [--dir D] [--name N] [--update-url URL] [--no-start] [--now] [--wait SECONDS]
-//                          [--allow-downgrade] [--new-path] [host options: --relay URL, --site URL, --origin O..., --port P, --work W, --name-host N]
+//   sagebrush-host install [--dir D] [--name N] [--update-url URL] [--channel dev|stable] [--no-start]
+//                          [--now] [--wait SECONDS] [--allow-downgrade] [--new-path]
+//                          [host options: --relay URL, --site URL, --origin O..., --port P, --work W, --name-host N]
 //       This executable copied to <dir>/versions/<version>/sagebrush-host, <dir>/bin/current pointing at it, the update
-//       URL and the service's options kept in <dir>/config.json, a relay sign-in token (SB_RELAY_TOKEN, if set) kept in
+//       URL, the release channel (install.sh gives the one its signed manifest names; only an install changes it) and the
+//       service's options kept in <dir>/config.json, a relay sign-in token (SB_RELAY_TOKEN, if set) kept in
 //       <dir>/state/relay-token (0600; never in the unit, which other processes can read), the unit (or plist) written,
 //       and the service started: it says so only once the host itself answers, and then prints a pairing link.
 //       Again over an installed host: the options it had stay unless given again (an empty one, --relay=, drops it), and
@@ -29,13 +31,15 @@ import { accessSync, chmodSync, constants, copyFileSync, existsSync, linkSync, l
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { keptPort, portFile, portHelp, portTaken, portWhy } from "../link/port.ts";
-import { originOf, runOptions, siteNotAllowed } from "../options.ts";
+import { channelOf, originOf, runOptions, siteNotAllowed } from "../options.ts";
+import { OWN_FOLDER } from "../agents/folder.ts";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { DELEGATED_ENV } from "../share.ts";
 import { SERVICE_ENV } from "./admin.ts";
 import { awayFrom, command, inContainer, lines, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, userName } from "./advice.ts";
 import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts";
 import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
+import { DEFAULT_CHANNEL, isChannel, type Channel } from "./key.ts";
 import { compareVersions, defaultDir, DOWNLOAD_MS, exeOf, isInstalled, layout, linkVersion, switchTo, writePending } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
@@ -188,7 +192,7 @@ const run = (cmd: string[]) => {
 };
 // (config.json is a host state file (state-file.ts): one that isn't, or one a newer host wrote, is refused and left as
 //  it is, never overwritten)
-export type HostConfig = { update_url?: string; service?: {
+export type HostConfig = { update_url?: string; /** the release channel it follows; none: DEFAULT_CHANNEL */ channel?: Channel; service?: {
   name: string; args: string[]; installed: string; version: string;
   /** PASS_ENV's variables as they were given (never a secret), for an install again without them */
   env?: Record<string, string>;
@@ -204,6 +208,7 @@ export const CONFIG: StateFormat<HostConfig> = {
   check: (d) => {
     if (!isMap(d)) throw new Error("not an object");
     if (d.update_url !== undefined && typeof d.update_url !== "string") throw new Error("update_url isn't a string");
+    if (d.channel !== undefined && !isChannel(d.channel)) throw new Error("channel isn't a release channel");
     if (d.service !== undefined && (!isMap(d.service) || typeof d.service.name !== "string" || !Array.isArray(d.service.args))) throw new Error("service isn't one");
     return d as HostConfig;
   },
@@ -398,7 +403,7 @@ function load(s: Service): string | null {
 }
 
 export async function install(argv: string[]) {
-  const { got, multi, rest } = takeOpts(argv, ["--dir", "--name", "--update-url", "--wait", ...HOST_VALUE_OPTS], ["--no-start", "--now", "--allow-downgrade", "--new-path"]);
+  const { got, multi, rest } = takeOpts(argv, ["--dir", "--name", "--update-url", "--channel", "--wait", ...HOST_VALUE_OPTS], ["--no-start", "--now", "--allow-downgrade", "--new-path"]);
   if (rest.length) throw new Error(`install doesn't know ${rest.join(" ")}`);
   if (platform !== "linux" && platform !== "darwin") throw new Error("install is for Linux (systemd) and macOS (launchd)");
   if (!compiled()) throw new Error("run install from the sagebrush-host executable: it copies itself into the host's folder");
@@ -422,7 +427,9 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   if (relay && !/^wss?:\/\//.test(relay)) throw new Error(`--relay: a ws:// or wss:// URL (not ${relay})`);
   const url = got["--update-url"] === undefined ? undefined : String(got["--update-url"]).replace(/\/+$/, "");
   if (url && !/^https:\/\/[^\s]+$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) throw new Error(`the update URL must be https (or http on this computer): ${url}`);
+  const channel = got["--channel"] === undefined ? undefined : channelOf(String(got["--channel"]));
   const cfg = readConfig(dir), was = cfg.service?.name;
+  const follows = cfg.channel ?? DEFAULT_CHANNEL, channelChanged = channel !== undefined && channel !== follows;
   const name = String(got["--name"] ?? was ?? DEFAULT_NAME);
   if (!NAME_RE.test(name)) throw new Error(`a service name of letters, digits, _ . @ - (not ${name})`);
   const f = linux ? unitPath(name) : plistPath(name), svc: Service = { name, file: f, log: join(dir, "logs", "host.log"), dir };
@@ -465,7 +472,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   // (an older version, a release folder served again as it was, say, is never gone back to without saying so)
   // (older than what runs, or than what's in place for the next start: --no-start leaves the two different)
   const here = [s0?.version, linkVersion(L.current)].filter((v): v is string => !!v).sort(compareVersions).at(-1);
-  if (here && compareVersions(VERSION, here) < 0 && !got["--allow-downgrade"]) throw new Error(`this is sagebrush-host ${VERSION}, older than the ${here} installed in ${dir}. Nothing was changed. To go back to it anyway, run the same command again with --allow-downgrade at its end`);
+  if (here && compareVersions(VERSION, here) < 0 && !got["--allow-downgrade"]) throw new Error(`this is sagebrush-host ${VERSION}, older than the ${here} installed in ${dir}. Nothing was changed${channelChanged ? `: the host still follows the ${follows} channel. Run the same command again once ${channel} has ${here} or newer. To go back to ${VERSION} now anyway, add --allow-downgrade at its end` : ". To go back to it anyway, run the same command again with --allow-downgrade at its end"}`);
   // (the port: listened on for a moment, unless this folder's own host has it now)
   let keptNow: number | null = null;
   try { keptNow = keptPort(dir); } catch (e: any) { if (opts.port === null) throw new Error(`the port this host keeps can't be read: ${e?.message ?? e}. Nothing was changed\n${portHelp(dir, 0, "")}`); }
@@ -500,11 +507,14 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     const placed = placeSelf(dir, old1), newToken = token !== null && token !== prev.token;
     if (newToken) staged.push(stage(tokenFile, token));
     if (url !== undefined) { if (url) cfg.update_url = url; else delete cfg.update_url; }
+    if (channel) cfg.channel = channel;
     cfg.service = { name, args, installed: new Date().toISOString(), version: VERSION, env, changed: placed || newToken || newUnit ? Date.now() : cfg.service?.changed ?? 0, ...(cfg.service?.loaded ? { loaded: cfg.service.loaded } : {}) };
     staged.push(stage(configFile(dir), configText(cfg)));
     if (newUnit) staged.push(stage(f, text));
     if (!linux) mkdirSync(join(dir, "logs"), { recursive: true, mode: 0o700 });
     for (const x of staged) x.commit();
+    // (config.json names this version from here on, so the running host's checks leave it; one just before may not have)
+    if (!existsSync(exeOf(dir, VERSION))) placeSelf(dir);
     // (under a host that restarts itself, bin/current is switched by it, once its turns ended: admin.ts. Otherwise here,
     //  the version before recorded, as an upgrade records it, so one that doesn't come up is rolled back)
     if (!canAsk) {
@@ -520,9 +530,10 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   say(`sagebrush-host ${VERSION} is in ${dir}, its service in ${f}`);
   if (kept.length) say(`Options kept from the last install: ${kept.map(shellWord).join(" ")} (give one again to change it; an empty one, like --relay=, drops it)`);
   if (!got["--new-path"] && process.env.PATH && had.PATH && had.PATH !== process.env.PATH) say(`The host keeps the PATH of its first install, which isn't this shell's. To give it this shell's:${lines(command(dir, "install", "--new-path"))}`);
-  if (cfg.update_url) say(`New versions download from ${cfg.update_url} (checked hourly; each signature checked against the key built in). To install one:${lines(command(dir, "upgrade"))}`);
+  if (cfg.update_url) say(`New versions download from ${cfg.update_url} (the ${cfg.channel ?? DEFAULT_CHANNEL} channel, checked hourly; each signature checked against the key built in). To install one:${lines(command(dir, "upgrade"))}`);
   else say("No update URL: nothing downloads by itself (install again with --update-url URL).");
-  if (urlChanged && s0) say("The running host uses that address from its next check on, with no restart.");
+  if (channelChanged) say(`The host follows the ${channel} channel from now on (it was ${follows}).`);
+  if ((urlChanged || channelChanged) && s0) say(`The running host uses that ${urlChanged ? "address" : "channel"} from its next check on, with no restart.`);
   const noOrigin = siteNotAllowed(opts);
   if (noOrigin) say(`WARNING: ${noOrigin} (--site) isn't one of the pages that may connect to the host over loopback (${opts.origins.join(" ")}), so its page is refused there. To allow it:${lines(command(dir, "install", `--origin=${noOrigin}`))}`);
 
@@ -654,6 +665,8 @@ export function leftText(dir: string, home = homedir()): string {
     if (!others.length) rm.push(priv);
   }
   if (existsSync(open)) out.push(`- ${open}: files open models worked on. Look through it: they may be yours to keep`);
+  const held = join(home, OWN_FOLDER);
+  if (existsSync(held)) out.push(`- ${held}: files agents made in chats where you limited what they may do. Look through it: they may be yours to keep`);
   if (out.length === 1) return "No files of the host's are left.";
   return [...out, ...(rm.length ? [`To delete the host's own for good:${lines(`rm -rf ${rm.map(shellWord).join(" ")}`)}`] : [])].join("\n");
 }
@@ -725,8 +738,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const waitsFor = (s: HostStatus) => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
 const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${waitsFor(s)})` : ""}${s.note ? `\n${s.note.text}` : ""}`;
 
-const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
-const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
+export const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
+export const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
 
 /** How long `pair` waits for a host that's just being started. */
 const PAIR_WAIT_MS = 60_000;

@@ -116,12 +116,17 @@ export const E2E_SCHEMA = [
   // when it lapses, whether it was used or cancelled, and once used the hash of message 1. A row stays a day after it
   // lapsed, so its id is never opened again. Not kept by a purge: "Delete my synced data" ends every open code)
   "CREATE TABLE IF NOT EXISTS e2e_cli_joins (session TEXT PRIMARY KEY, access TEXT NOT NULL, until INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'used', 'cancelled')), first TEXT)",
+  // (when each entry was stored, by this server's clock: for the person to look at, never for a check)
+  "CREATE TABLE IF NOT EXISTS e2e_times (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL)",
   // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
   "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
 ];
 
+/** The entries that need a sign-in confirmed recently: the first, and each that changes who opens the account's files. */
+const FRESH_OPS = new Set(["genesis", "add", "remove", "replace-recovery", "recover", "reset"]);
+
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone"]);
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone", "e2e_times"]);
 /** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
  * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
@@ -203,7 +208,7 @@ export class E2EStore {
   private has(): boolean {
     return this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_chain'").toArray().length > 0;
   }
-  private storedSeq(): number {
+  storedSeq(): number {
     if (!this.has()) return -1;
     const r = this.sql.exec("SELECT MAX(seq) AS s FROM e2e_chain").toArray()[0] as Row;
     return r.s === null ? -1 : Number(r.s);
@@ -297,7 +302,7 @@ export class E2EStore {
       if ((e as { code?: unknown })?.code === "chain_fork") this.stale();
       refused(e);
     }
-    if (op === "add" && a.fresh !== true) throw new SyncError("forbidden", "adding a device needs a recent sign-in", { reason: FRESH_AUTH });
+    if (FRESH_OPS.has(op) && a.fresh !== true) throw new SyncError("forbidden", "changing the account's devices or its recovery code needs a recent sign-in", { reason: FRESH_AUTH });
     if (op === "reset") charge.verified?.();
     // (past the ordinary bound, only a verified removal or recovery goes on, into the reserve; a reset at any length)
     else if (this.kept() + 1 > this.bounds.entries && op !== "remove" && op !== "recover") throw new SyncError("limit", "the key chain is at its length bound: only removing a device, recovering or a reset goes on", { max: this.bounds.entries });
@@ -318,8 +323,10 @@ export class E2EStore {
       if (op === "reset") {
         this.sql.exec("DELETE FROM e2e_chain");
         this.sql.exec("DELETE FROM e2e_wrappers");
+        this.sql.exec("DELETE FROM e2e_times");
       }
       this.sql.exec("INSERT INTO e2e_chain (seq, entry, head) VALUES (?, ?, ?)", next.seq, a.entry, next.head);
+      this.sql.exec("INSERT INTO e2e_times (seq, at) VALUES (?, ?)", next.seq, Date.now());
       // (every keyring row is kept, whatever the epoch or generation: chained keyrings reach every earlier secret, and
       // only a signed coverage manifest may ever drop one; its prev_ring must be the stored last row's hash)
       // (the stored link: epoch 1 has no predecessor; every later keyring's prev_ring is the stored hash of the row
@@ -372,10 +379,10 @@ export class E2EStore {
   }
 
   /** A page of the chain from `from`, and the head. */
-  chain(from: number): { account: string; aud: string; from: number; base: number; entries: string[]; head: { seq: number; hash: string } | null } {
+  chain(from: number): { account: string; aud: string; from: number; base: number; entries: string[]; times?: (number | null)[]; head: { seq: number; hash: string } | null } {
     if (!Number.isSafeInteger(from) || from < 0) throw new SyncError("invalid", "from is a non-negative integer");
     if (!this.has()) return { account: this.ctx.account, aud: this.ctx.aud, from, base: 0, entries: [], head: null };
-    const all = this.sql.exec("SELECT entry FROM e2e_chain WHERE seq >= ? ORDER BY seq LIMIT ?", from, E2E.page).toArray() as Row[];
+    const all = this.sql.exec("SELECT seq, entry FROM e2e_chain WHERE seq >= ? ORDER BY seq LIMIT ?", from, E2E.page).toArray() as Row[];
     // (a page ends before the entry that would take it past its bytes; one entry always fits, at most 64 KiB)
     const rows: Row[] = [];
     let bytes = 0;
@@ -384,10 +391,13 @@ export class E2EStore {
       if (rows.length && bytes > this.bounds.pageBytes) break;
       rows.push(r);
     }
+    // (times: when each was stored; null for one from before that was kept)
+    const kept = this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_times'").toArray().length > 0;
+    const at = new Map(kept ? (this.sql.exec("SELECT seq, at FROM e2e_times WHERE seq >= ? ORDER BY seq LIMIT ?", from, E2E.page).toArray() as Row[]).map((r) => [Number(r.seq), Number(r.at)]) : []);
     const h = this.headRow();
     // (base: where the kept chain starts, the last reset or genesis; a client loads a chain starting at a reset only under
     // an anchor of its own, never this server's word)
-    return { account: this.ctx.account, aud: this.ctx.aud, from, base: h?.base ?? 0, entries: rows.map((r) => r.entry as string), head: h ? { seq: h.seq, hash: h.head } : null };
+    return { account: this.ctx.account, aud: this.ctx.aud, from, base: h?.base ?? 0, entries: rows.map((r) => r.entry as string), times: rows.map((r) => at.get(Number(r.seq)) ?? null), head: h ? { seq: h.seq, hash: h.head } : null };
   }
 
   /** The latest wrapper to a recipient for the current epoch: a current device by its id, or the recovery key (by the
@@ -454,6 +464,20 @@ export class E2EStore {
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_mailbox'").toArray().length === 0) return null;
     const r = this.sql.exec("SELECT msg, expires FROM e2e_mailbox WHERE session = ? AND phase = ? AND expires > ?", session, phase, now).toArray()[0] as Row | undefined;
     return r ? { msg: r.msg as string, expires: Number(r.expires) } : null;
+  }
+
+  /** Everything of the key chain's dropped, for good: the account was deleted. */
+  static drop(sql: Sql) {
+    for (const t of E2E_SCHEMA.map((s) => /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(s)?.[1])) if (t) sql.exec(`DROP TABLE IF EXISTS "${t}"`);
+  }
+
+  /** The new browsers waiting for one of the account's devices to answer: each live session with its first message and no
+   * second, the one that ends first first. Never a command-line device's, which only the browser that made its code
+   * answers. Says nothing of who waits: that is in the messages, and the code both sides show is what tells. */
+  waiting(now = Date.now()): { session: string; expires: number }[] {
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_mailbox'").toArray().length === 0) return [];
+    const rows = this.sql.exec("SELECT session, expires FROM e2e_mailbox m WHERE phase = 1 AND expires > ? AND NOT EXISTS (SELECT 1 FROM e2e_mailbox n WHERE n.session = m.session AND n.phase = 2) ORDER BY expires, session", now).toArray() as Row[];
+    return rows.filter((r) => !this.joinRow(String(r.session))).map((r) => ({ session: String(r.session), expires: Number(r.expires) }));
   }
 
   /** The enrollments going on: each session with a message, and each code for a command-line device not used yet. A code
@@ -616,6 +640,14 @@ export class E2EStore {
       key_gen: Number(r.key_gen), recipient_kind: r.recipient_kind as string, recipient_id: r.recipient_id as string, alg: Number(r.alg), commitment: r.commitment as string,
       sealed: b64(new Uint8Array(r.sealed as ArrayBuffer)), signer: r.signer as string, sig: r.sig as string, generation: r.generation as string, seq: Number(r.seq),
     })) };
+  }
+
+  /** The volumes with wrapped keys, and the newest epoch each is sealed for: behind the chain's, one of the account's devices
+   * has yet to seal it again (volume-keys.ts). */
+  volumesSealed(): { volumes: { vid: string; epoch: number }[] } {
+    if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_wraps'").toArray().length === 0) return { volumes: [] };
+    const rows = this.sql.exec("SELECT vid, MAX(CAST(recipient_id AS INTEGER)) AS epoch FROM e2e_volume_wraps WHERE recipient_kind = 'account-epoch' GROUP BY vid ORDER BY vid").toArray() as Row[];
+    return { volumes: rows.map((r) => ({ vid: String(r.vid), epoch: Number(r.epoch) })) };
   }
 
   /** Whether `sig` is device `id`'s signature of a cloud challenge (cloud-token.mjs), and `id` a current device at the

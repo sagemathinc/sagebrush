@@ -122,6 +122,9 @@ def run_all(cli, scripts, jobs, node, timeout=TIMEOUT):
         os.makedirs(home)
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "TMPDIR": tmp, "TMP": tmp, "TEMP": tmp,
                "LANG": "C.UTF-8", "TERM": "dumb"}
+        # (SAGEBRUSH_MATLAB_JIT=force compiles every function of every script: the corpus must pass unchanged)
+        if os.environ.get("SAGEBRUSH_MATLAB_JIT"):
+            env["SAGEBRUSH_MATLAB_JIT"] = os.environ["SAGEBRUSH_MATLAB_JIT"]
 
         def one(rel):
             path = os.path.join(tree, rel)
