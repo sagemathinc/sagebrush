@@ -5727,7 +5727,7 @@ class Polynomial_ff:
             b = self._ring._base(b)  # (// converts the divisor into AA, as Sage's)
         elif not _is_ff_base(self._ring._base):
             import _sage_poly
-            if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b)) and b.parent() is not self._ring:
+            if (isinstance(b, Polynomial_ff) or _sage_poly._is_polynomial(b) or type(b).__name__ == "Polynomial_nf") and b.parent() is not self._ring:
                 # (nor has it a common ring for two polynomials, as Sage's; a constant one is converted into the base ring)
                 if b.degree() <= 0:
                     return self.quo_rem(self._ring._base(b[0]))[0]
