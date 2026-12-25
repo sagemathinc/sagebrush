@@ -574,5 +574,7 @@ mountLayout();
   renderAll();
   if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
 }
-if (!editor.field || document.activeElement !== editor.field) editor.focus();
+// (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
+//  come in the message box, and Enter send them)
+if (!document.activeElement || document.activeElement === document.body) editor.focus();
 void firstDone(offered, () => { renderHeader(); renderComposer(); });

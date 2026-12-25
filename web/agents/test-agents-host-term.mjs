@@ -95,6 +95,8 @@ try {
   const btn = (words, at = "document") => `[...${at}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)} && b.offsetParent !== null)`;
   const key = async (k, code, n) => { for (const t of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type: t, key: k, code, windowsVirtualKeyCode: n, ...(t === "keyDown" && k === "Enter" ? { text: "\r" } : {}) }); };
   const ctrl = async (k, n) => { for (const t of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type: t, key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: n, modifiers: 2 }); };
+  // (Ctrl+C at the shell's prompt, and its next one there: bash drops what's typed before that, with any terminal)
+  const stop = async () => { const n = `(${text}.split("^C").length)`, had = await ev(n); await ctrl("c", 67); await seen(`${n} > ${had} && /(^|\\n)\\$\\s*$/.test(${text})`, 3000); };
   const type = async (s) => { await send("Input.insertText", { text: s }); };
   const line = async (s) => { await type(s); await key("Enter", "Enter", 13); };
   const more = async (words) => { await press(`${D}.querySelector('.ht-more')`); await until(`!!${btn(words, D)}`, 3000); await press(btn(words, D)); };
@@ -176,7 +178,7 @@ try {
   ok("HT-once", typed.startsWith("one two three\n" + Array.from({ length: 12 }, (_, i) => `<${i}>`).join("") + "\n"), "typed while it was down, and as it broke: all of it, once, in order", typed);
 
   // ---- a reload: the same shell, its screen as it was; what a program asked long ago isn't answered into it
-  await ctrl("c", 67);
+  await stop();
   await line("clear; printf '\\033[6n\\033[c'; sleep 1; echo; echo as''ked");
   await until(`/asked/.test(${text})`);
   await key("Enter", "Enter", 13);
@@ -256,7 +258,12 @@ try {
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
   await line("echo st=$KEPT.");
   ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
+  // (someone at the terminal's button before the page has quite started: the message box doesn't take the focus from there)
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const t = setInterval(() => { const b = document.querySelector(".ht-open"); if (b && !b.hidden && b.checkVisibility()) { clearInterval(t); b.focus(); } }, 0); }` });
   await reload();
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  await sleep(1000);
+  ok("HT-load-focus", await ev(`document.activeElement?.classList.contains("ht-open")`), "the page's start leaves the focus where the person put it", await ev(`[document.activeElement?.tagName, document.activeElement?.className]`));
   const terminalHere = async () => {
     // (offered once the host is connected again)
     for (let i = 0; i < 30 && !(await ev(`!!${here1}`)); i++) {
@@ -366,7 +373,7 @@ try {
     await key("Enter", "Enter", 13);
     await sleep(1000);
     ok("HT-full-held", /^Not typed: too much/.test(await ev(said)) && !/^begun|TA''IL|^TAIL/m.test(await ev(text)), "connected again: what came before it is there, nothing after it, and it isn't run", [await ev(said), await ev(text)]);
-    await ctrl("c", 67);
+    await stop();
     await line("echo af''ter");
     ok("HT-full-ctrl-c", await has(/^after$/m) && !/^begun|^TAIL/m.test(await ev(text)) && (await ev(said)) === "", "Ctrl+C gives that line up, and typing goes on", [await ev(said), await ev(text)]);
 
@@ -564,7 +571,7 @@ try {
     await sleep(1500);
     link.down = false;
     ok("HT-asked", await has(/^\s*answered/m, 20000) && /^\x1b\[\d+;\d*R?/.test(readFileSync(join(home, "ans"), "latin1")), "asked with no page connected: answered when it's back", [await ev(text), readFileSync(join(home, "ans"), "latin1")]);
-    await ctrl("c", 67);
+    await stop();
     // (…and something else came first, too long ago to be answered)
     await line(`(sleep 0.8; stty raw -echo; printf 'old'; sleep 5.5; printf '\\033[6n'; timeout --foreground 5 dd bs=1 count=6 of=${join(home, "ans2")} 2>/dev/null; stty sane; echo again''answered)`);
     await sleep(300);
@@ -572,7 +579,7 @@ try {
     await sleep(6800);
     link.down = false;
     ok("HT-asked-late", await has(/againanswered/m, 20000) && /^\x1b\[\d+;\d*R?/.test(readFileSync(join(home, "ans2"), "latin1")), "asked just now, after older output that comes with it: answered", [await ev(text), readFileSync(join(home, "ans2"), "latin1")]);
-    await ctrl("c", 67);
+    await stop();
 
     // (the connection breaks before the first of the output; more than is kept comes meanwhile)
     H.terms.endOne({ key: "" }, "main");
