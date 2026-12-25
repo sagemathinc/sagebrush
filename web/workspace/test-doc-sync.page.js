@@ -64,6 +64,8 @@ T.useDocKeys = async (account, fills) => {
     account,
     chain: async () => ({ ...T.chain }),
     epochKeys: async (n) => {
+      // (T.unread: the next so many reads get no answer, as with the network gone)
+      if (T.unread > 0) { T.unread--; if (T.unread % 2) throw new TypeError("Failed to fetch"); return null; }
       if (!(String(n) in fills)) return null;
       if (!held.has(n)) held.set(n, await E.deriveEpochKeys(new Uint8Array(32).fill(fills[n]), account, n));
       return held.get(n);
@@ -85,6 +87,8 @@ T.useDocKeys = async (account, fills) => {
   });
   return true;
 };
+T.unreadNext = (n) => { T.unread = n; return true; };
+T.unreadLeft = () => T.unread ?? 0;
 /** The chain this device last verified moved: its head, and the account's current epoch at it. */
 T.setChain = (head, currentEpoch) => { T.chain = { head, currentEpoch }; return true; };
 /** The account socket (the front adds this device's session), hello, welcome, then DocSync connected on it. */

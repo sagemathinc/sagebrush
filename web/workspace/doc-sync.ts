@@ -33,7 +33,7 @@ import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../noteboo
 import { makeClientId } from "patchflow";
 import { chainStartAt, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
 import { toB64, fromB64, isPatchId, LIMITS } from "../sync-protocol/protocol";
-import { openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
+import { KEYS_UNREAD, openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
 
 /** What the account connection gives document sync: a request and its answer (an `ack`, a `batches`, or an `error`). */
 export interface DocLink {
@@ -110,6 +110,8 @@ export const AT_ONCE = 4;
  * request lost on a socket gone dead is retried this soon, while the account socket's liveness check replaces the
  * socket (sync-client.ts CLIENT.liveMs). */
 export const DOC_ASK_MS = 10_000;
+/** How often in a row a notebook is held for keys that can't be read now, and asked again, before it stops and says so. */
+export const KEY_TRIES = 5;
 
 export class DocSync {
   private link: DocLink | null = null;
@@ -126,6 +128,8 @@ export class DocSync {
    * (that same hold's: an older timer never lifts a newer hold) or, for `readonly`, the next connection */
   readonly held = new Map<string, number>();
   private holds = 0;
+  /** how often in a row a notebook's keys couldn't be read (KEY_TRIES) */
+  private unread = new Map<string, number>();
   /** the notebooks to be pulled though their synced history hasn't started here (`changed`), until that is done: one held,
    * or whose kept list wasn't read, is pulled when it is asked again, or at the account's next connection */
   private pulls = new Set<string>();
@@ -273,6 +277,17 @@ export class DocSync {
     this.onStop?.();
     return false;
   }
+  // (a patch that can't be sealed or opened stops the notebook; but not for keys that couldn't be read just now, which a
+  // moment without a network does: held, and asked again as after a refusal that passes, KEY_TRIES times in a row)
+  private noKey(id: string, e: unknown, conn: number): false {
+    const code = (e as { code?: string })?.code, n = (this.unread.get(id) ?? 0) + 1;
+    if (code === KEYS_UNREAD && n <= KEY_TRIES) {
+      if (conn === this.conn) this.unread.set(id, n);
+      this.refused(id, { code: "busy" }, conn);
+      return false;
+    }
+    return this.stop(id, code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+  }
   // (the notebooks whose synced history has started here)
   private async started(): Promise<string[]> {
     const hdb = await this.db();
@@ -332,8 +347,9 @@ export class DocSync {
         if (this.opts.keys) {
           try {
             b = await sealSlice(this.opts.keys, { doc: id, epoch, client: slot.client, cseq: rows[i].cseq, id: rows[i].time, parents: parents ?? [] }, plain);
+            this.unread.delete(id);
           } catch (e) {
-            return this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+            return this.noKey(id, e, conn);
           }
         }
         if (bytes + b.length > LIMITS.batchBytes && envs.length) break;
@@ -450,10 +466,11 @@ export class DocSync {
           const k = envs.length + ws.length, w = { cseq: at.next + k, id: `${(ms + k).toString(36).padStart(11, "0")}_${client}`, parents: [] as string[] };
           try {
             const b = await sealSlice(this.opts.keys!, { doc, epoch, client, ...w }, p);
+            this.unread.delete(id);
             ws.push({ ...w, size: b.length });
             bs.push(b);
           } catch (e) {
-            return void this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+            return void this.noKey(id, e, conn);
           }
         }
         const size = bs.reduce((n, b) => n + b.length, 0);
@@ -593,8 +610,9 @@ export class DocSync {
             if (!Number.isSafeInteger(e.cseq)) return this.stop(id, "e2e", "a sealed patch's envelope has no cseq", conn);
             try {
               bytes = await openSlice(this.opts.keys, whereOf(doc, epoch, e), bytes);
+              this.unread.delete(id);
             } catch (err) {
-              return this.stop(id, "e2e", (err as Error)?.message ?? String(err), conn);
+              return this.noKey(id, err, conn);
             }
           }
           // (a piece of a carried patch: all of them in this batch, one after another)

@@ -385,6 +385,17 @@ try {
       const k4 = await K.DeviceKeys.load(acct, async (m, p, b) => { if (fail && p.includes("/wrapper?")) { fail = false; return { status: 503, json: {} }; } return K.sameOrigin(m, p, b); });
       out.failed = await k4.epochKeys(n + 2);
       out.after = await soon(k4.epochKeys(n + 2));
+      // a read that gets no answer is given up, its request ended, and holds up nobody after it
+      const real = window.fetch, was5 = K.KEY_READ.ms;
+      K.KEY_READ.ms = 300;
+      out.ended = 0;
+      window.fetch = (u, o) => (String(u).includes("/wrapper?") ? new Promise((ok, no) => o.signal?.addEventListener("abort", () => { out.ended++; no(o.signal.reason); })) : real(u, o));
+      try {
+        const k5 = await K.DeviceKeys.load(acct);
+        out.silent = await Promise.race([k5.epochKeys(n + 2).then(() => "keys", (e) => e?.name), new Promise((r) => setTimeout(r, 4000, "waits"))]);
+        window.fetch = real;
+        out.answered = await soon(k5.epochKeys(n + 2));
+      } finally { window.fetch = real; K.KEY_READ.ms = was5; }
       return out;
     })`);
     const o = r.ok ?? {};
@@ -394,6 +405,7 @@ try {
     ok(o.five && o.wrappers === 1, "five asking at the same moment: all have their keys, from one read of the wrapper", r);
     ok(o.held3 && o.moved && o.was === true && o.then === true, "a wrapper on its way while another device's removal begins the next epoch: both epochs' keys are had", r);
     ok(o.failed === null && o.after === true, "a wrapper that couldn't be read: the next who asks has it", r);
+    ok(o.silent === "TimeoutError" && o.ended === 1 && o.answered === true, "a wrapper's read that gets no answer: given up, its request ended, and the next who asks has it", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
