@@ -5,6 +5,7 @@
 //   bun web/cloud/hostdrive/test-drive.mjs
 //   SB_CLOUD_BIN=/path/to/sb-cloud bun web/cloud/hostdrive/test-drive.mjs
 // ci: checks.1 order=60 runner=bun
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import { loadCore } from "../../../host/src/drive/core-module.ts";
 import { mergeIndexes, poly1305, RepoKey } from "../../../host/src/drive/repo-key.ts";
 import { Pace, sign, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { save } from "../../../host/src/drive/save.ts";
+import { settings } from "../../../host/src/drive/settings.ts";
 import { skipRule, walk } from "../../../host/src/drive/walk.ts";
 import { startSite, startStore } from "./drive-kit.mjs";
 import { check, spawnTracked, until } from "../../../host/test/kit.mjs";
@@ -24,7 +26,7 @@ const store = await startStore(join(root, "store"));
 const core = await loadCore();
 const old = (p, s = 60) => { const t = Date.now() / 1000 - s; utimesSync(p, t, t); };
 const put = (dir, path, bytes, s) => { const p = join(dir, path); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, bytes); old(p, s); return p; };
-const RULES = { git: false, skip: [], never: [], home: false };
+const RULES = { git: false, skip: [], never: [], homes: [] };
 const PASS = "p".repeat(43);
 const counted = () => ({ sent: 0, got: 0 });
 async function volumeStore(v, mode = "rw", n = counted()) {
@@ -91,8 +93,18 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   ok(w.left.big === 1 && w.left.other === 2 && w.left.names.some((n) => n.path === "huge.dat" && n.why === "big") && w.left.names.some((n) => n.path === "link" && n.why === "other"), "and what's left out is said: a file over 64 MB, links", w.left);
   const g = []; await walk(F, { ...RULES, git: true }, { file: (f) => g.push(f.path) });
   ok(g.includes(".git/HEAD") && g.includes("data/raw/r.csv"), ".git is there when asked for");
-  const h = []; await walk(F, { ...RULES, home: true }, { file: (f) => h.push(f.path) });
+  const h = []; await walk(F, { ...RULES, homes: [F] }, { file: (f) => h.push(f.path) });
   ok(!h.includes(".gitignore") && h.includes("notes/a.md"), "in the home folder itself, dot files are left out");
+  const U = join(root, "users");
+  for (const p of ["me/.ssh/id", "me/.claude/.credentials.json", "me/.sagebrush-host-private/c/mcp.json", "me/.profile", "me/work/.keep", "me/work/a.md", "you/b.md"]) put(U, p, "x");
+  const u = [], uw = await walk(U, { ...RULES, homes: [join(U, "me")] }, { file: (f) => u.push(f.path) });
+  ok(u.sort().join() === "me/work/.keep,me/work/a.md,you/b.md" && uw.left.folders === 3, "a folder above the home folder: the home folder's settings are left out all the same", [u, uw.left]);
+  const at = (p, os) => settings(p, ["/Users/ann"], os);
+  ok(at("/Users/ann/Library/Keychains/k", "darwin") && at("/Users/ann/library", "darwin") && at("/Users/ann/AppData/Roaming", "win32") && at("/Users/ann/.ssh", "linux") && !at("/Users/ann/Library", "linux") && !at("/Users/ann", "darwin") && !at("/Users/ann/work/.x", "darwin") && !at("/Users/anna/.ssh", "darwin"), "a home folder's settings, as each system has them");
+  // (in a program of its own: waiting for the pipe would never end)
+  const P = join(root, "piped"); put(P, "in/a.md", "a"); execFileSync("mkfifo", [join(P, "in", "CACHEDIR.TAG")]);
+  const waits = spawnSync(process.execPath, ["-e", `const { walk } = await import(${JSON.stringify(new URL("../../../host/src/drive/walk.ts", import.meta.url).pathname)}); const w = await walk(${JSON.stringify(P)}, ${JSON.stringify(RULES)}); console.log(w.files, w.left.other)`], { encoding: "utf8", timeout: 15_000 });
+  ok(waits.stdout?.trim() === "1 1", "a pipe with a cache mark's name: not waited for", [waits.stdout, waits.stderr?.slice(-300), waits.signal]);
   ok((await walk(F, RULES, { max: 3 })).stopped === "files", "too many files: said, not half a list");
 }
 
@@ -154,6 +166,15 @@ let state;
   WANT["tick.txt"] = "one";
 }
 
+// ---- a folder of very many files: each step writes its list again, and what's kept here of them stays bounded
+{
+  const M = join(root, "very-many"), v5 = await store.volume(), st = join(root, "s5"), most = 100_000;
+  for (let i = 0; i < 600; i++) put(M, randomBytes(60).toString("hex"), "x");
+  const kept = [], cached = () => { try { return readdirSync(join(st, "cache")).reduce((n, x) => n + statSync(join(st, "cache", x)).size, 0); } catch { return 0; } };
+  const r = await saveIn(v5, M, { state: st, step: { files: 30, cache: most }, progress: () => kept.push(cached()) });
+  ok(!r.error && r.steps === 20 && Math.max(...kept) < most + 2 * (r.sent / r.steps) + 150_000 && r.sent > 5 * most && cached() <= most, "many steps in one folder: what's kept here is trimmed after each", [r.error?.message, r.steps, r.sent, kept]);
+}
+
 // ---- what goes wrong
 {
   const before = (await copyOf(v)).head;
@@ -172,8 +193,24 @@ let state;
     const r = await saveIn(v, F, { ...R, state }), c = await copyOf(v);
     chmodSync(join(F, "notes"), 0o755); chmodSync(join(F, "run.sh"), 0o755);
     ok(!r.error && r.left.unreadable === 2 && c.files["notes/a.md"] && c.files["run.sh"], "a folder and a file that can't be read now: said, and their saved versions stay", [r.error?.message, r.left]);
+    put(F, "notes/c.md", "gamma\n"); await saveIn(v, F, { ...R, state });
+    // (a folder that may be listed, but not entered: its files' names are seen, and nothing else of them)
+    chmodSync(join(F, "notes"), 0o444);
+    const n = await saveIn(v, F, { ...R, state }), nc = await copyOf(v);
+    chmodSync(join(F, "notes"), 0o755);
+    ok(!n.error && n.left.unreadable === 2 && nc.files["notes/a.md"] && nc.files["notes/c.md"], "a folder that can be listed but not entered: its files are counted, and stay", [n.error?.message, n.left]);
+    const T = join(root, "top"), tv = await store.volume(), ts = join(root, "ts");
+    put(T, "a.txt", "a"); put(T, "b.txt", "b"); await saveIn(tv, T, { state: ts });
+    chmodSync(T, 0o444);
+    const t = await saveIn(tv, T, { state: ts }), tc = await copyOf(tv);
+    chmodSync(T, 0o755);
+    ok(!t.error && t.left.unreadable === 2 && Object.keys(tc.files).length === 2, "…the saved folder itself too", [t.error?.message, t.left]);
+    rmSync(join(F, "notes/c.md"));
     await saveIn(v, F, { ...R, state });
   }
+  // (a folder's name that has come to lead among a home folder's settings)
+  const hm = join(root, "hm"); put(hm, ".ssh/id", "KEY"); symlinkSync(join(hm, ".ssh"), join(root, "leads"));
+  ok((await saveIn(await store.volume(), join(root, "leads"), { rules: { homes: [hm] } })).error?.code === "gone", "a folder that leads into a home folder's settings by now: not saved");
   // (a saved file that grew too big keeps the version that was saved)
   put(F, "grows.log", "small"); await saveIn(v, F, { ...R, state }); truncateSync(join(F, "grows.log"), (64 << 20) + 5); old(join(F, "grows.log"));
   const g = await saveIn(v, F, { ...R, state });
@@ -303,6 +340,9 @@ import { newDevice, pairedClient } from "../../../host/test/client.mjs";
   const on = { folder: W, site: site.url, volume: vol.volume, grant };
   ok((await call("drive.on", { ...on, folder: dir })).error?.data?.reason === "denied" && (await call("drive.on", { ...on, folder: "/" })).error && (await call("drive.on", { ...on, folder: join(W, "one.txt") })).error?.data?.reason === "not_a_folder", "the host's own folder, the whole disk, a file: refused");
   symlinkSync(dir, join(home, "sneaky"));
+  put(home, ".ssh/id", "KEY"); symlinkSync(join(home, ".ssh"), join(home, "keys"));
+  const denied = await Promise.all([".ssh", ".sagebrush-host-private", "keys"].map((n) => call("drive.on", { ...on, folder: join(home, n) })));
+  ok(denied.every((x) => x.error?.data?.reason === "denied"), "a home folder's settings, by their name or a link: refused", denied);
   ok((await call("drive.on", { ...on, folder: join(home, "sneaky") })).error?.data?.reason === "denied" && (await call("drive.on", { ...on, site: "http://example.com" })).error?.code === ERR.BAD_PARAMS && (await call("drive.on", { ...on, grant: "x" })).error?.code === ERR.BAD_PARAMS, "a link into it, a site that isn't https, a grant that isn't one: refused");
   // (the site's address may mean nothing to the host, or something else: asked before anything, and nothing half on)
   const other = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const p = new URL(r.url).pathname; return p.startsWith("/slow") ? Bun.sleep(30_000).then(() => new Response()) : p.startsWith("/moved") ? Response.redirect(site.url + "/api/drive/v1/token", 307) : new Response("no", { status: 401 }); } });
@@ -311,6 +351,11 @@ import { newDevice, pairedClient } from "../../../host/test/client.mjs";
   {
     const { Drive } = await import("../../../host/src/drive/drive.ts"), d = new Drive({ dir: join(root, "reach-host"), host: "hostR", home, log: () => {}, times: { reach: 400 } }), from = Date.now();
     ok((await d.reach(`http://127.0.0.1:${other.port}/slow`)) === false && Date.now() - from < 3000 && (await d.reach(`http://127.0.0.1:${other.port}/moved`)) === false, "…one that doesn't answer is given a few seconds, and one that sends it elsewhere isn't the site");
+    // (a site's answer that would have the host send to this computer's own ports)
+    const real = globalThis.fetch, answer = (endpoint) => { globalThis.fetch = async () => Response.json({ accessKeyId: "a", secretAccessKey: "s", bucket: "b", region: "auto", expires: Date.now() + 1e6, endpoint }); };
+    const taken = async (site, endpoint) => { answer(endpoint); try { return "creds" in (await d.credsFrom(site, grant)); } finally { globalThis.fetch = real; } };
+    const got = []; for (const e of ["http://localhost:9000", "https://localhost./x", "https://127.0.0.2", "http://[::1]:9000", "https://[::ffff:127.0.0.1]"]) got.push(await taken("https://site.example", e));
+    ok(got.every((x) => x === false) && await taken("https://site.example", "https://store.example") && await taken("http://localhost:8080", "http://127.0.0.1:9000"), "a site elsewhere can't name this computer as its store; one on this computer can", got);
     d.close();
   }
   const dead = await call("drive.on", { ...on, site: "http://127.0.0.1:1" }), ungiven = await call("drive.on", { ...on, grant: "hd_" + "z".repeat(43) });

@@ -59,16 +59,19 @@ show an older one; it can't change a file. The browser refuses a version older t
 The files of one folder: names, bytes, modification times and permission bits. Left out, and said:
 
 - folders that programs make again: `node_modules`, `__pycache__`, virtual environments, `.cache`, tool caches and any
-  folder marked with a `CACHEDIR.TAG`; what the person adds to the list; and in the home folder itself, its dot files
-  (sign-ins and keys live there).
+  folder marked with a `CACHEDIR.TAG`; what the person adds to the list.
+- a home folder's own settings, where sign-ins and keys are: the names right in it that start with a dot, and `Library`
+  (macOS) or `AppData` (Windows), also when the folder that's saved is one above the home folder. None of them can be
+  chosen as the folder itself. Putting a copy back goes by the same rule (`host/src/drive/settings.ts`).
 - `.git`: the person's choice, off at first: a repository's packs are rewritten often, are often big, and are usually
   somewhere else already. What isn't pushed anywhere else is only on the host then; the page says so where it asks.
 - links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
   them named.
-- always, whatever the list says: the host's own state folder.
+- always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
+- what can't be read now: counted, and the version that was saved before stays.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
-that is a step of its own), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
+that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
 last change, at least five minutes after the save before it, and once every six hours in any case, since a watch can miss
 changes. Only changed files are read. Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.

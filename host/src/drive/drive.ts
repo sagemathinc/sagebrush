@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { absOf, FsError, realish, under } from "../files/place.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
@@ -15,6 +15,7 @@ import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
 import type { SaveCode, Saved } from "./save.ts";
 import type { Order, Refusal } from "./saver.ts";
+import { settings } from "./settings.ts";
 import { skipRule, SKIP_MAX, type Left, type Rules, type Walked } from "./walk.ts";
 
 export const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/, GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/;
@@ -66,11 +67,13 @@ function ownSaver() {
   const packaged = Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
   return { command: process.execPath, args: packaged ? ["drive-saver"] : [join(import.meta.dir, "saver.ts")] };
 }
+/** Whether an address is this computer itself. */
+const isLocal = (host: string) => /^(.+\.)?localhost\.?$|^127\.|^0\.0\.0\.0$|^\[::1?\]$|^\[::ffff:(7f|0:0\])/.test(host);
 /** A site's address as kept: https, or this computer itself. */
 export function siteOrigin(s: unknown): string | null {
   if (typeof s !== "string" || s.length > 300 || !URL.canParse(s)) return null;
-  const u = new URL(s), local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) || u.hostname.endsWith(".localhost");
-  return (u.protocol === "https:" || (u.protocol === "http:" && local)) && !u.username && !u.password ? u.origin : null;
+  const u = new URL(s);
+  return (u.protocol === "https:" || (u.protocol === "http:" && isLocal(u.hostname))) && !u.username && !u.password ? u.origin : null;
 }
 
 export class Drive {
@@ -126,20 +129,23 @@ export class Drive {
     const abs = absOf(p), real = realish(abs);
     if (real === "/") throw new FsError("the whole disk can't be saved: choose a folder");
     if (this.never().some((n) => under(real, n))) throw new FsError("that's the host's own folder: it's never saved", "denied");
+    if (settings(real, this.homes())) throw new FsError("that's among a home folder's settings, where sign-ins and keys are: choose another folder", "denied");
     let dir = false;
     try { dir = statSync(abs).isDirectory(); if (dir) readdirSync(abs); } catch (e) { throw new FsError((e as NodeJS.ErrnoException).code === "ENOENT" ? "no such folder" : "that folder can't be read", (e as NodeJS.ErrnoException).code === "ENOENT" ? "not_found" : "denied"); }
     if (!dir) throw new FsError("not a folder", "not_a_folder");
     return abs;
   }
   private never(): string[] {
-    const out = [this.o.dir];
-    try { out.push(realpathSync(this.o.dir)); } catch {}
+    // (its state, and what it hands its agents)
+    return [...new Set([this.o.dir, ...this.homes().map((h) => join(h, ".sagebrush-host-private"))].flatMap((d) => [d, realpathSafe(d)]))];
+  }
+  /** The person's home folder; the system's own word for it too, which is what other programs go by. */
+  private homes(): string[] {
+    const out = [realpathSafe(this.o.home ?? homedir())];
+    try { out.push(realpathSafe(userInfo().homedir)); } catch {}
     return [...new Set(out)];
   }
-  private rules(folder: string, git: boolean, skip: string[]): Rules {
-    const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
-    return { git, skip, never: this.never(), home: real(folder) === real(this.o.home ?? homedir()) };
-  }
+  private rules(git: boolean, skip: string[]): Rules { return { git, skip, never: this.never(), homes: this.homes() }; }
   static skipList(v: unknown): string[] | null {
     if (!Array.isArray(v) || v.length > SKIP_MAX) return null;
     const r = v.map(skipRule);
@@ -170,7 +176,7 @@ export class Drive {
     this.looker?.kill("SIGTERM");
     let mine: ChildProcess | null = null;
     try {
-      const r = await this.run({ look: { folder, rules: this.rules(folder, o.git, o.skip), ms: this.t.look } }, (c) => { mine = this.looker = c; });
+      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look } }, (c) => { mine = this.looker = c; });
       if (this.looker !== mine) throw new FsError("another folder was asked for since", "conflict");
       if ("failed" in r) throw new FsError("that folder can't be read");
       return { ...(r.done as Omit<Walked, "unknown" | "big">), folder };
@@ -255,7 +261,7 @@ export class Drive {
     const emptied = this.emptied;
     this.tell();
     let mine: ChildProcess | null = null;
-    const r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.folder, k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, (c) => { mine = this.child = c; });
+    const r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, (c) => { mine = this.child = c; });
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();
@@ -335,6 +341,8 @@ export class Drive {
     } catch { return no("site", "the site can't be reached", 0); }
     const text = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length < 4000 && !/[\u0000-\u0020\u007f]/.test(s);
     if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one this host understands", 502);
+    // (a site elsewhere never has this host send to its own computer's ports)
+    if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one this host understands", 502);
     return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires! } };
   }
 }

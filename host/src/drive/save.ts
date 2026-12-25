@@ -13,6 +13,7 @@ import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-
 import { under } from "../files/place.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
+import { settings } from "./settings.ts";
 import { FILE_MAX, walk, type Found, type Left, type Rules } from "./walk.ts";
 
 export const STEP_BYTES = 32 << 20, STEP_FILES = 2000;
@@ -44,7 +45,7 @@ export type SaveJob = {
   emptied?: boolean;
 };
 export type Saved = { snapshot: string | null; generation: number; time: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
-export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; index?: number }; now?: () => number };
+export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; index?: number; cache?: number }; now?: () => number };
 
 type Row = { size: number; mtime: number; ctime: number; ino: number; mode: number };
 const SAME = (a: Row, f: Found) => a.size === f.size && a.mtime === Math.floor(f.mtimeMs) && a.mode === f.mode && (a.ctime === f.ctimeMs && a.ino === f.ino);
@@ -69,10 +70,10 @@ class Cache {
   get(key: string): Uint8Array | null { try { const p = this.at(key), b = readFileSync(p); const t = new Date(); utimesSync(p, t, t); return new Uint8Array(b); } catch { return null; } }
   put(key: string, bytes: Uint8Array) { const p = this.at(key); try { writeFileSync(p + ".part", bytes, { mode: 0o600 }); renameSync(p + ".part", p); } catch { rmSync(p + ".part", { force: true }); } }
   drop(key: string) { rmSync(this.at(key), { force: true }); }
-  trim() {
+  trim(most = CACHE_MAX) {
     const all = readdirSync(this.dir).flatMap((n) => { try { const s = statSync(join(this.dir, n)); return [{ p: join(this.dir, n), size: s.size, t: s.mtimeMs }]; } catch { return []; } }).sort((a, b) => b.t - a.t);
     let sum = 0;
-    for (const f of all) if ((sum += f.size) > CACHE_MAX) rmSync(f.p, { force: true });
+    for (const f of all) if ((sum += f.size) > most) rmSync(f.p, { force: true });
   }
 }
 
@@ -111,12 +112,12 @@ async function openRepo(store: VolumeStore, core: Core, password: string, state:
 }
 
 /** The file's bytes and what it was, as read; null when it can't be read (or isn't the file that was seen). */
-function readFile(root: string, realRoot: string, never: string[], f: Found): { bytes: Uint8Array; row: Row; sure: boolean } | "gone" | "unreadable" | "big" {
+function readFile(root: string, realRoot: string, rules: Rules, f: Found): { bytes: Uint8Array; row: Row; sure: boolean } | "gone" | "unreadable" | "big" {
   const abs = join(root, f.path);
   try {
     // (the walk saw real folders all the way; one that became a link since leads nowhere this save goes)
     const real = realpathSync(dirname(abs));
-    if (!under(real, realRoot) || never.some((n) => under(real, n))) return "unreadable";
+    if (!under(real, realRoot) || rules.never.some((n) => under(real, n)) || settings(real, rules.homes)) return "unreadable";
     for (let i = 0; ; i++) {
       const fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
@@ -136,10 +137,12 @@ function readFile(root: string, realRoot: string, never: string[], f: Found): { 
 }
 
 export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
-  const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, stepFiles = o.step?.files ?? STEP_FILES, now = o.now ?? Date.now;
+  const { store } = o, stepBytes = o.step?.bytes ?? STEP_BYTES, now = o.now ?? Date.now;
   // ---- what's there: the folder first (it costs nothing when it's gone)
   let realRoot: string;
   try { realRoot = realpathSync(job.folder); if (!statSync(realRoot).isDirectory()) throw 0; } catch { throw new SaveError("gone", "the folder isn't there"); }
+  // (its name may lead elsewhere than when it was chosen)
+  if (settings(realRoot, job.rules.homes) || job.rules.never.some((n) => under(realRoot, n))) throw new SaveError("gone", "that folder is never saved");
   const found: Found[] = [];
   const folders: string[] = [];
   const w = await walk(realRoot, job.rules, { file: (f) => found.push(f), folder: (d) => { if (folders.length <= FOLDERS_TOLD) folders.push(d); } });
@@ -188,9 +191,9 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     const saved = new Map<string, Row>((db.query("SELECT * FROM files").all() as (Row & { path: string })[]).map((r) => [r.path, r]));
 
     // ---- what to do
-    if (saved.size && !found.length && !job.emptied) throw new SaveError("empty", "the folder is empty now");
+    if (saved.size && !found.length && !w.unknown.length && !job.emptied) throw new SaveError("empty", "the folder is empty now");
     const here = new Set(found.map((f) => f.path));
-    const kept = (p: string) => w.unknown.some((d) => p.startsWith(d + "/"));
+    const kept = (p: string) => w.unknown.some((d) => !d || p.startsWith(d + "/"));
     // (a file that's too big now keeps the version that was saved)
     const big = new Set(w.big);
     const gone = [...saved.keys()].filter((p) => !here.has(p) && !big.has(p) && !kept(p));
@@ -204,6 +207,8 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     }
     if (touch.length) db.transaction(() => { for (const [p, r] of touch) put.run(p, r.size, r.mtime, r.ctime, r.ino, r.mode); })();
 
+    // (each step writes the lists of the folders it's in again: with very many small files, at most ten or so of them)
+    const stepFiles = o.step?.files ?? Math.max(STEP_FILES, Math.ceil(change.length / 10));
     let again = false, steps = 0, doneFiles = 0, doneBytes = 0;
     const tell = () => o.progress?.({ files: doneFiles, bytes: doneBytes, ofFiles: change.length, ofBytes });
     tell();
@@ -261,13 +266,14 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
       tell();
       await fewer();
       if (head) at.run(head.snapshot);
+      cache.trim(o.step?.cache);
     };
 
     for (let i = 0; i < gone.length; i += STEP_FILES * 5) await step(gone.slice(i, i + STEP_FILES * 5), []);
     let part: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[] = [], size = 0;
     for (const f of change) {
       if (part.length && (size + f.size > stepBytes || part.length >= stepFiles)) { await step([], part); part = []; size = 0; }
-      const r = readFile(realRoot, realRoot, job.rules.never, f);
+      const r = readFile(realRoot, realRoot, job.rules, f);
       if (typeof r === "string") {
         if (r === "unreadable") { w.left.unreadable++; if (w.left.names.length < 20) w.left.names.push({ path: f.path, why: "unreadable" }); } else again = true;
         continue;

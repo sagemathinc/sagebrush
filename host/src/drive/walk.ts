@@ -1,9 +1,10 @@
 // What of a folder is saved (host/docs/drive.md, "What is saved"): a walk of it, by names and stats alone, never
 // opening a file. Links are never followed. What's left out is counted, and the first of it named, so the person is
 // told and never finds out when they need a file.
-import { closeSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { under } from "../files/place.ts";
+import { settings } from "./settings.ts";
 
 /** The core's limit for one file (web/workspace/cloud-core.ts MAX_FILE_BYTES), and the browser's for reading one. */
 export const FILE_MAX = 64 << 20;
@@ -24,8 +25,9 @@ export type Rules = {
   skip: string[];
   /** folders never read, by their real paths: the host's own */
   never: string[];
-  /** the folder is the person's home: its dot files are left out */
-  home: boolean;
+  /** the person's home folder, by its real path (more than one where the system and the environment say different ones):
+   *  its settings (settings.ts) are left out, wherever it's reached from */
+  homes: string[];
 };
 export const SKIP_MAX = 100;
 
@@ -67,7 +69,8 @@ export type Walked = {
   stopped: "files" | "time" | null;
   /** folders walked (for the watch) */
   folders: number;
-  /** a folder's listing failed, so what was in it isn't known: nothing under these is taken as deleted */
+  /** folders of which something couldn't be read, so what's in them isn't known: nothing under these is taken as deleted
+   *  ("": the whole folder's own files) */
   unknown: string[];
   /** every file over FILE_MAX */
   big: string[];
@@ -77,8 +80,9 @@ export const noneLeft = (): Left => ({ big: 0, bigBytes: 0, other: 0, unreadable
 /** Is this folder marked as a cache by its program (CACHEDIR.TAG)? */
 function marked(dir: string): boolean {
   let fd: number;
-  try { fd = openSync(join(dir, "CACHEDIR.TAG"), "r"); } catch { return false; }
-  try { const b = Buffer.alloc(CACHEDIR.length); return readSync(fd, b, 0, b.length, 0) === b.length && b.toString("latin1") === CACHEDIR; }
+  // (a pipe or a link of that name isn't one, and is never waited for)
+  try { fd = openSync(join(dir, "CACHEDIR.TAG"), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return false; }
+  try { if (!fstatSync(fd).isFile()) return false; const b = Buffer.alloc(CACHEDIR.length); return readSync(fd, b, 0, b.length, 0) === b.length && b.toString("latin1") === CACHEDIR; }
   catch { return false; } finally { closeSync(fd); }
 }
 
@@ -105,11 +109,12 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
     if (rel && names.some((e) => e.name === "pyvenv.cfg")) { out.left.folders++; continue; }
     out.folders++;
     o.folder?.(abs);
+    const inHome = rules.homes.some((h) => under(real, h) && under(h, real));
     names.sort((a, b) => (a.name < b.name ? 1 : -1));
     for (const e of names) {
       const path = rel ? `${rel}/${e.name}` : e.name;
       if (Date.now() - since > 20) { await new Promise<void>((r) => setImmediate(r)); since = Date.now(); if (o.signal?.aborted) throw new Error("stopped"); if (since > end) { out.stopped = "time"; return out; } }
-      if (rules.home && !rel && e.name.startsWith(".")) { if (e.isDirectory()) out.left.folders++; continue; }
+      if (inHome && settings(join(real, e.name), rules.homes)) { if (e.isDirectory()) out.left.folders++; continue; }
       if (JUNK.test(e.name) || skip(path, e.name)) { if (e.isDirectory()) out.left.folders++; continue; }
       if (e.name === ".git" && !rules.git) { out.left.folders++; continue; }
       // (a name that isn't UTF-8 reads back with the replacement character: it can't be told from another)
@@ -122,7 +127,13 @@ export async function walk(root: string, rules: Rules, o: { file?: (f: Found) =>
       }
       if (!e.isFile()) { out.left.other++; note(path, "other"); continue; }
       let st;
-      try { st = lstatSync(join(root, path)); } catch { continue; }
+      // (gone since the listing, or in a folder that may be listed but not entered: that isn't gone)
+      try { st = lstatSync(join(root, path)); } catch (x) {
+        if ((x as NodeJS.ErrnoException).code === "ENOENT") continue;
+        out.left.unreadable++; note(path, "unreadable");
+        if (out.unknown.at(-1) !== rel) out.unknown.push(rel);
+        continue;
+      }
       if (!st.isFile()) continue;
       if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.push(path); note(path, "big"); continue; }
       if (out.files >= max) { out.stopped = "files"; return out; }
