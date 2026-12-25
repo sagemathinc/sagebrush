@@ -576,7 +576,8 @@ class NumberField_absolute(_ParentMethods):
         if _is_unit(x):
             return x.parent().number_field() is self
         if _is_tower_element(x):
-            return x.parent().base_field() == self and x._p.degree() <= 0
+            # (an element of this very field held in its extension is in it, unlike Sage, where only a rational is)
+            return (x.parent().base_field() == self and x._p.degree() <= 0) or _sys.modules["_sage_nf_relative"]._rational_above(x, self)
         if isinstance(x, NumberFieldElement):
             return (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
                     or x._K != self and _nf_embedded(self) and _more()._embedded_image(x, self) is not None)
@@ -2310,8 +2311,8 @@ class NumberFieldElement(_RationalValue):
     def __divmod__(self, other):
         # Unlike // and %, divmod converts: power-basis coordinates, or a
         # polynomial read in the generator.
-        if _is_tower_element(other):
-            return NotImplemented
+        if _is_tower_element(other) or hasattr(other, "constant_coefficient") and hasattr(other, "monomials"):
+            return NotImplemented  # (their __rdivmod__)
         return self / self._K(other), self._K(0)
 
     def __rdivmod__(self, other):
@@ -2488,7 +2489,7 @@ class NumberFieldElement(_RationalValue):
         if K._emb is not None:
             import _sage_qqbar as q
             z = q._embed_nf(K._to_user(self._c), K._chosen_root())
-            if K._real_embedding():
+            if K._real_embedding() and self.parent() is K:
                 return -self if z < 0 else self
             return abs(z.n(53))
         return abs(K.embeddings(_sa().CC)[0](self))

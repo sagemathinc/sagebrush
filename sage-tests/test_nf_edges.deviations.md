@@ -10,6 +10,7 @@ With `x = polygen(QQ)`, `K.<a> = NumberField(x^2+5)`, `F` a residue field of `K`
 | `abs(QuadraticField(-7).gen()/7 + 1)` | `2*sqrt(2/7)` | `2*sqrt(2)/sqrt(7)` | The same positive real number; Sagebrush's symbolic `sqrt` of a rational prints it this way (`sqrt(8/7)` too). |
 | `F.reduction_map() == F.reduction_map()` | `False` | `True` | The same map: equal domain, codomain and values. |
 | `abs(p+q)`, `p, q` from `NumberField([x^2-2, x^2-3])` | `0.317837245195778` | `0.317837245195782` | The value is sqrt(3) - sqrt(2) = 0.31783724519578224..., so Sage's last digits are rounding error. |
+| `NumberField([2*x^2+1, x^2-5], 'a,b').absolute_polynomial()` | `x^4 + 6*x^2 + 4` | `x^4 - 6*x^2 + 49` | The top equation isn't monic, and the two pick different generators of the same field. |
 | `CyclotomicField(0)` | the universal cyclotomic field | `NotImplementedError` | That object is not implemented. Order 0 used to give a wrong field silently. |
 
 ## Comparing a Python int with an element of a field without a real embedding
@@ -27,4 +28,5 @@ test_nf_edges.out holds only Sage's output, so Sagebrush's own answers are docte
 | Answer | Doctest |
 |---|---|
 | `abs(a+1)`, `abs(NumberField(x^2+4,'f')(2))`, `abs(p+q)` | the class docstring of `NumberFieldElement` in lib/_sage_nf.py, with an embedded quadratic field and cubic fields (embedded or not), where Sage gives the same answer |
+| the absolute polynomial | `absolute_polynomial` in lib/_sage_nf_relative.py, which also checks that the two fields are isomorphic |
 | `F.reduction_map() == F.reduction_map()` | `residue_field` in lib/_sage_nf_ideal.py, with the maps of two different residue fields, which are unequal |

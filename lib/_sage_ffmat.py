@@ -394,6 +394,12 @@ def _rel_base(base):
     return rel is not None and isinstance(base, rel.NumberField_relative)
 
 
+def _tower_over(L, K):
+    """Whether K is a base field of L, at any depth."""
+    rel = _sys.modules.get("_sage_nf_relative")
+    return rel is not None and rel._below(L, K)
+
+
 def _nf_ring(base):
     return _nf_base(base) or _rel_base(base)
 
@@ -2369,7 +2375,7 @@ class FFVector:
     def _in_tower(self, o):
         """This vector over the relative field of o, an extension of its base field, else None."""
         import _sage_nf
-        if not _sage_nf._is_tower_element(o) or o.parent().base_field() is not self._base:
+        if not _sage_nf._is_tower_element(o) or not _tower_over(o.parent(), self._base):
             return None
         T = o.parent()
         return FFVector(T, [T(a) for a in self._e])

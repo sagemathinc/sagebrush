@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import (_NumberFieldMap, NumberField_absolute, _ParentMethods, _RationalValue, _inexact_number, _is_expression,
+from _sage_nf import (_NumberFieldMap, NumberField_absolute, NumberFieldElement, _ParentMethods, _RationalValue, _inexact_number, _is_expression,
                       _is_nf_polynomial, _more, _sa)
 
 
@@ -24,7 +24,7 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
 
     def __contains__(self, x):
         if isinstance(x, _RelativeElement):
-            return x.parent() == self
+            return x.parent() == self or _rational_above(x, self)
         if isinstance(x, str) and x == self._name:
             return False
         return x in self.base_field()
@@ -128,7 +128,7 @@ def _relative_op(method, reflected):
         if isinstance(other, _RelativeElement) and _below(other._S, self._S):
             # (same element type, so no reflected call: lift self up the tower)
             return method(other._S(self), other)
-        return method(self, other)
+        return method(self, _lifted(self._S, other))
     return op
 
 
@@ -139,6 +139,23 @@ def _below(L, F):
         if L is F:
             return True
     return False
+
+
+def _lifted(S, x):
+    """x in S when it is an element of a base field of S, at any depth; else x itself."""
+    F = x._S if isinstance(x, _RelativeElement) else x._K if type(x) is NumberFieldElement else None
+    return S(x) if F is not None and _below(S, F) else x
+
+
+def _rational_above(x, F):
+    """Whether x is a rational number held in a field above F: only those lie in F, as Sage."""
+    if not _below(x._S, F):
+        return False
+    try:
+        x._rational_()
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _exact_floor(division):
@@ -163,9 +180,16 @@ class _RelativeElement(_RationalValue, QuotientElement):
     __rfloordiv__ = _relative_op(_exact_floor(QuotientElement.__rtruediv__), "__floordiv__")
 
     def __divmod__(self, other):
+        if isinstance(other, _RelativeElement) and _below(other._S, self._S):
+            other = other._rational_()  # (Sage converts other into self's field)
         return self / self._S(other), self._S(0)
 
     def __rdivmod__(self, other):
+        if isinstance(other, _F) or type(other) is NumberFieldElement and _below(self._S, other._K):
+            q = self._rational_()
+            if not q:
+                raise ZeroDivisionError("division by zero in %s" % (self._S,))
+            return other / _sa().QQ(q), 0
         if not isinstance(other, int) or isinstance(other, bool):
             return NotImplemented
         return self._S(other) / self, self._S(0)
@@ -184,9 +208,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
             return other.is_constant() and self == other.constant_coefficient()
         if isinstance(other, _RelativeElement) and _below(other._S, self._S):
             return other._S(self) == other
-        if isinstance(other, _RelativeElement) and _below(self._S, other._S):
-            other = self._S(other)
-        return super().__eq__(other)
+        return super().__eq__(_lifted(self._S, other))
 
     def __hash__(self):
         # The reduced polynomial hashes a constant as its coefficient.
@@ -388,6 +410,15 @@ class _TowerField(NumberField_relative):
         return self._basis
 
     def absolute_polynomial(self):
+        """The minimal polynomial of the generator of absolute_field.  Where the top equation is not monic,
+        that is another generator than Sage's, so another polynomial of the same field::
+
+            sage: x = polygen(QQ, 'x'); L.<a,b> = NumberField([2*x^2 + 1, x^2 - 5])
+            sage: L.absolute_polynomial()  # sagebrush only (Sage: x^4 + 6*x^2 + 4)
+            x^4 - 6*x^2 + 49
+            sage: NumberField(L.absolute_polynomial(), 'c').is_isomorphic(NumberField(x^4 + 6*x^2 + 4, 'e'))
+            True
+        """
         from _sage_nf import _sa
         return _sa().QQ["x"](self._absolute_basis()[0])
 
@@ -617,7 +648,7 @@ class _TowerOverTower(_TowerField):
         return self._top_scale() * self.gen() - self(self.base_field()._primitive())
 
     def __contains__(self, x):
-        if isinstance(x, _RelativeElement) and x.parent() is not self:
+        if isinstance(x, _RelativeElement) and _below(self, x.parent()):
             return x in self.base_field()
         return super().__contains__(x)
 

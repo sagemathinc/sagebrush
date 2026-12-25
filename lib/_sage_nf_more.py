@@ -879,13 +879,14 @@ class ElementMethods:
             (2.44948974278318, 2.4494897427831780981973)
         """
         K = self._K
+        p = 53 if prec is None else prec
         if i is None:
-            if prec is None and K._emb is not None and K._real_embedding():
+            if prec is None and K._emb is not None and self.parent() is K and K._real_embedding():
                 return abs(self)
             if K._emb is not None:
-                return abs(self.n(prec or 53))
+                return abs(self.n(p))
             i = 0
-        return abs(self.complex_embeddings(prec or 53)[i])
+        return abs(self.complex_embeddings(p)[i])
 
     def _symbolic_(self):
         """The element in SR, by the field's embedding (Sage has none without one).

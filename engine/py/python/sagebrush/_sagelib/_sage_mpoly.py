@@ -1549,6 +1549,20 @@ def _remainder(f, g):
     return f.quo_rem(g)[1]
 
 
+def _no_divmod(f, g):
+    return TypeError("unsupported operand parent(s) for divmod: '%s' and '%s'" % (_parent_text(f), _parent_text(g)))
+
+
+def _divmod(f, g, o):
+    """divmod in the common ring of polynomials, o being the operand as given: Sage has none over SR, nor
+    between a number and a polynomial over an inexact ring."""
+    if isinstance(f, MPolynomial):
+        A, polynomials = f._ring._base, isinstance(o, MPolynomial) or _univariate_ring(o) is not None
+        if A is _sa().SR or type(o).__name__ == "Expression" or not (polynomials or A.is_exact()):
+            raise _no_divmod(f, g)
+    return _floor(f, g), _remainder(f, g)
+
+
 def _ordered(f, op, g):
     """f op g (one of <, <=, >, >=) in their common parent; fractions by the
     products of numerator and denominator, as in Sage.
@@ -2677,11 +2691,36 @@ class MPolynomial:
 
     def __divmod__(self, o):
         t = self._pair(o, "//")
-        return NotImplemented if t is None else (_floor(t[0], t[1]), _remainder(t[0], t[1]))
+        return NotImplemented if t is None else _divmod(t[0], t[1], o)
 
     def __rdivmod__(self, o):
+        """divmod(o, self): as Sage, only an integer and a polynomial divide with remainder here.  A real number and
+        an element of a finite ring give the quotient, and other numbers divide by a constant alone.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; divmod(3, x), divmod(1/2, R(2))
+            ((0, 3), (1/4, 0))
+            sage: divmod(GF(5)(1), GF(5)['x,y'].gen()), divmod(RR(1), x)
+            ((1/x, 0), (1.00000000000000/x, 0.000000000000000))
+            sage: divmod(1/2, x)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for divmod: 'Rational Field' and 'Multivariate Polynomial Ring in x, y over Rational Field'
+        """
+        P = _parent_of(o)
+        remainder = isinstance(o, int) or _univariate_ring(o) is not None
+        quotient = P is not None and (P is _sa().RR or type(P).__name__ == "RealField_" or _ring_kind(P) in ("mod", "ff"))
+        if not (remainder or quotient) and P is not None and type(o) is not float and type(o).__name__ != "Expression" and self.is_constant():
+            return o / P(self.constant_coefficient()), 0
         t = self._pair(o, "//", True)
-        return NotImplemented if t is None else (_floor(t[1], t[0]), _remainder(t[1], t[0]))
+        if t is None:
+            return NotImplemented
+        if remainder:
+            return _divmod(t[1], t[0], o)
+        if quotient:
+            return t[1] / t[0], P(0)
+        raise _no_divmod(o, self)
 
     def __mod__(self, o):
         if isinstance(o, MPolynomialIdeal):

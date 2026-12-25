@@ -1,0 +1,310 @@
+a + bb  =>  a + b
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb + a  =>  a + b
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a - bb  =>  a - b
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb - a  =>  -a + b
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a * bb  =>  b*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb * a  =>  b*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a / bb  =>  1/2*b*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb / a  =>  -b*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a // bb  =>  1/2*b*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb // a  =>  -b*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a == bb  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb == a  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a != bb  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb != a  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a + cc  =>  a + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc + a  =>  a + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a - cc  =>  a - c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc - a  =>  -a + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a * cc  =>  c*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc * a  =>  c*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a / cc  =>  1/3*c*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc / a  =>  -c*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a // cc  =>  1/3*c*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc // a  =>  -c*a
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a == cc  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc == a  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a != cc  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+cc != a  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 + bb+cc  =>  a + b + c + 1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc + a+1  =>  a + b + c + 1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 - bb+cc  =>  a - b - c + 1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc - a+1  =>  -a + b + c - 1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 * bb+cc  =>  (b + c)*a + b + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc * a+1  =>  (b + c)*a + b + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 / bb+cc  =>  (-b + c)*a - b + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc / a+1  =>  (-1/2*b - 1/2*c)*a + 1/2*b + 1/2*c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 // bb+cc  =>  (-b + c)*a - b + c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc // a+1  =>  (-1/2*b - 1/2*c)*a + 1/2*b + 1/2*c
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 == bb+cc  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc == a+1  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+a+1 != bb+cc  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb+cc != a+1  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) + bb  =>  2*b
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb + L(bb)  =>  2*b
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) - bb  =>  0
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb - L(bb)  =>  0
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) * bb  =>  2
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb * L(bb)  =>  2
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) / bb  =>  1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb / L(bb)  =>  1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) // bb  =>  1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb // L(bb)  =>  1
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) == bb  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb == L(bb)  =>  True
+  in the upper field, and equal to the lifted one  =>  (True, True)
+L(bb) != bb  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+bb != L(bb)  =>  False
+  in the upper field, and equal to the lifted one  =>  (True, True)
+r + q  =>  r + q
+q + r  =>  r + q
+r - q  =>  r - q
+q - r  =>  -r + q
+r * q  =>  q*r
+q * r  =>  q*r
+r / q  =>  1/2*q*r
+q / r  =>  1/3*q*r
+r // q  =>  1/2*q*r
+q // r  =>  1/3*q*r
+r == q  =>  False
+q == r  =>  False
+r != q  =>  True
+q != r  =>  True
+r + k  =>  r + k
+k + r  =>  r + k
+r - k  =>  r - k
+k - r  =>  -r + k
+r * k  =>  k*r
+k * r  =>  k*r
+r / k  =>  -1/5*k*r
+k / r  =>  1/3*k*r
+r // k  =>  -1/5*k*r
+k // r  =>  1/3*k*r
+r == k  =>  False
+k == r  =>  False
+r != k  =>  True
+k != r  =>  True
+s + q  =>  s + q
+q + s  =>  s + q
+s - q  =>  s - q
+q - s  =>  -s + q
+s * q  =>  q*s
+q * s  =>  q*s
+s / q  =>  1/2*q*s
+q / s  =>  1/7*q*s
+s // q  =>  1/2*q*s
+q // s  =>  1/7*q*s
+s == q  =>  False
+q == s  =>  False
+s != q  =>  True
+q != s  =>  True
+s+r + q+k  =>  s + r + q + k
+q+k + s+r  =>  s + r + q + k
+s+r - q+k  =>  s + r - q - k
+q+k - s+r  =>  -s - r + q + k
+s+r * q+k  =>  (q + k)*s + (q + k)*r
+q+k * s+r  =>  (q + k)*s + (q + k)*r
+s+r / q+k  =>  (1/7*q - 1/7*k)*s + (1/7*q - 1/7*k)*r
+q+k / s+r  =>  (1/4*q + 1/4*k)*s + (-1/4*q - 1/4*k)*r
+s+r // q+k  =>  (1/7*q - 1/7*k)*s + (1/7*q - 1/7*k)*r
+q+k // s+r  =>  (1/4*q + 1/4*k)*s + (-1/4*q - 1/4*k)*r
+s+r == q+k  =>  False
+q+k == s+r  =>  False
+s+r != q+k  =>  True
+q+k != s+r  =>  True
+divmod(a, bb)  =>  (1/2*b*a, 0)
+a / B(0)  =>  ZeroDivisionError
+sum([a, bb, cc])  =>  a + b + c
+prod([a, bb, cc])  =>  c*b*a
+sum([cc, bb, a])  =>  a + b + c
+prod([cc, bb, a])  =>  c*b*a
+(a+1)^2*(bb+1)  =>  (2*b + 2)*a
+matrix(L,1,2,[a,1])*bb  =>  [b*a   b]
+bb*matrix(L,1,2,[a,1])  =>  [b*a   b]
+vector(L,[a,1])*bb  =>  (b*a, b)
+bb*vector(L,[a,1])  =>  (b*a, b)
+vector(L,[a,1])/bb  =>  (1/2*b*a, 1/2*b)
+vector(L,[a,1])*cc  =>  (c*a, c)
+L(2) in L  =>  True
+L(2) in B  =>  True
+L(2) in C  =>  True
+L(2) in QQ  =>  True
+L(2) in ZZ  =>  True
+L(1/2) in L  =>  True
+L(1/2) in B  =>  True
+L(1/2) in C  =>  True
+L(1/2) in QQ  =>  True
+L(1/2) in ZZ  =>  False
+L(0) in L  =>  True
+L(0) in B  =>  True
+L(0) in C  =>  True
+L(0) in QQ  =>  True
+L(0) in ZZ  =>  True
+a in L  =>  True
+a in B  =>  False
+a in C  =>  False
+a in QQ  =>  False
+a in ZZ  =>  False
+L(bb) in L  =>  True
+L(bb) in B  =>  False
+L(bb) in C  =>  False
+L(bb) in QQ  =>  False
+L(bb) in ZZ  =>  False
+L(cc) in L  =>  True
+L(cc) in B  =>  False
+L(cc) in C  =>  False
+L(cc) in QQ  =>  False
+L(cc) in ZZ  =>  False
+L(bb+cc) in L  =>  True
+L(bb+cc) in B  =>  False
+L(bb+cc) in C  =>  False
+L(bb+cc) in QQ  =>  False
+L(bb+cc) in ZZ  =>  False
+a+bb in L  =>  True
+a+bb in B  =>  False
+a+bb in C  =>  False
+a+bb in QQ  =>  False
+a+bb in ZZ  =>  False
+bb in L  =>  True
+bb in B  =>  True
+bb in C  =>  False
+bb in QQ  =>  False
+bb in ZZ  =>  False
+cc in L  =>  True
+cc in B  =>  True
+cc in C  =>  True
+cc in QQ  =>  False
+cc in ZZ  =>  False
+B(2) in L  =>  True
+B(2) in B  =>  True
+B(2) in C  =>  True
+B(2) in QQ  =>  True
+B(2) in ZZ  =>  True
+B(1/2) in L  =>  True
+B(1/2) in B  =>  True
+B(1/2) in C  =>  True
+B(1/2) in QQ  =>  True
+B(1/2) in ZZ  =>  False
+C(2) in L  =>  True
+C(2) in B  =>  True
+C(2) in C  =>  True
+C(2) in QQ  =>  True
+C(2) in ZZ  =>  True
+2 in L  =>  True
+2 in B  =>  True
+2 in C  =>  True
+2 in QQ  =>  True
+2 in ZZ  =>  True
+1/2 in L  =>  True
+1/2 in B  =>  True
+1/2 in C  =>  True
+1/2 in QQ  =>  True
+1/2 in ZZ  =>  False
+B(cc) in L  =>  True
+B(cc) in B  =>  True
+B(cc) in QQ  =>  False
+P(2) in P  =>  True
+P(2) in D  =>  True
+P(2) in QQ  =>  True
+u in P  =>  True
+u in D  =>  False
+u in QQ  =>  False
+D.gen() in P  =>  True
+D.gen() in D  =>  True
+D.gen() in QQ  =>  False
+u*v in P  =>  True
+u*v in D  =>  False
+u*v in QQ  =>  False
+v in P  =>  True
+v in QQ  =>  False
+S(2) in S  =>  True
+S(2) in R  =>  True
+S(2) in Q  =>  True
+S(2) in K  =>  True
+S(q) in S  =>  True
+S(q) in R  =>  False
+S(q) in Q  =>  False
+S(q) in K  =>  False
+S(k) in S  =>  True
+S(k) in R  =>  False
+S(k) in Q  =>  False
+S(k) in K  =>  False
+R(q) in S  =>  True
+R(q) in R  =>  True
+R(q) in Q  =>  False
+R(q) in K  =>  False
+S(r) in S  =>  True
+S(r) in R  =>  False
+S(r) in Q  =>  False
+S(r) in K  =>  False
+s in S  =>  True
+s in R  =>  False
+s in Q  =>  False
+s in K  =>  False
+r in S  =>  True
+r in R  =>  True
+r in Q  =>  False
+r in K  =>  False
+k in S  =>  True
+k in R  =>  True
+k in Q  =>  True
+k in K  =>  True
+u in L  =>  False
+q in L  =>  False
+a + q  =>  TypeError
+P(2) in L  =>  False
+P(2) == L(2)  =>  False
