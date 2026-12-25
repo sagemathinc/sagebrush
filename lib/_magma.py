@@ -6653,6 +6653,10 @@ def _card(s, pos=None):
 # result (8 bytes a slot on Node), with room for list growth and GC.
 _FIELD_REF_BYTES = 8
 _CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
+# V8 ends the process a few MB before its heap's limit (seen with 94.5 of
+# 96 MB live). A loop of cat:= whose results are saved goes on filling the
+# heap after the reading, so it leaves these last megabytes free.
+_CAT_RESERVE = 4 << 20
 _cat_credit = None
 
 
@@ -6680,8 +6684,10 @@ def _admit_field_cat(n, replacing=0):
         if need <= twice and charge <= left:
             _cat_credit = twice, left - charge, n if replacing else 0, saved if growth else None
             return
-    free = _heap_admit(need, what)
+    reserve = _CAT_RESERVE if replacing else 0
+    free = _heap_admit(need + reserve, what)
     if free is not None:
+        free -= reserve
         # A replacing cat keeps the result itself. Its peak includes
         # one set of slots for a copy, charged by _own only if saved.
         left = free - need + (n * _FIELD_REF_BYTES if replacing else 0)
