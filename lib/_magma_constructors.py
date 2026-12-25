@@ -734,7 +734,7 @@ def _group_built(kind, first, gens, pos, params):
         if len(gens) == 1 and _int(gens[0]):
             d = gens[0]
         elif gens and all(_is_ff(g) and g.parent() is first.K for g in gens):
-            d = _math.lcm(*(Degree(MinimalPolynomial(g)) for g in gens))
+            d = _math.lcm(*(Degree(MinimalPolynomial(g, GF(first.p))) for g in gens))
         else:
             return _m._unsupported(kind, pos)
         if d <= 0 or first.n % d:

@@ -170,6 +170,30 @@ $.1 + 2*s
 `);
 });
 
+test("with one argument, the minimal and characteristic polynomials are over the tower's base, as Norm and Trace (Magma 2.18-5)", () => {
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>; E := ext<F|2>; C := ext<F|3>; T := ext<E|2>;
+MinimalPolynomial(E!w); CharacteristicPolynomial(E!w); CharacteristicPolynomial(C!w); MinimalPolynomial(E!1); CharacteristicPolynomial(E!0);
+MinimalPolynomial(E!w, GF(3)); CharacteristicPolynomial(E!w, GF(3)); MinimalPolynomial(w); CharacteristicPolynomial(w+1);
+MinimalPolynomial(E!(w+1)) eq MinimalPolynomial(E!(w+1), F), CharacteristicPolynomial(E!w) eq CharacteristicPolynomial(E!w, F);
+Degree(MinimalPolynomial(T!w)), Degree(CharacteristicPolynomial(T!w)), Degree(MinimalPolynomial(T!w, F)), Degree(CharacteristicPolynomial(T!w, F));
+G<g> := GF(4); H<h> := ext<G|2>; MinimalPolynomial(h); CharacteristicPolynomial(H!g); MinimalPolynomial(H!g, G);
+`), `$.1 + 2*w
+$.1^2 + w*$.1 + 2
+$.1^3 + w
+$.1 + 2
+$.1^2
+x^2 + 1
+x^4 + 2*x^2 + 1
+x^2 + 1
+x^2 + x + 2
+true true
+1 2 1 4
+$.1^4 + $.1 + 1
+$.1^4 + $.1^2 + 1
+$.1 + g
+`);
+});
+
 test("every element of an explicit quadratic base has the same image for arithmetic and descent", () => {
   // Enumerate in the polynomial basis, including zero and nonprimitive roots.
   assert.equal(run(`procedure CheckTower(F, w, p)

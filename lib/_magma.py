@@ -12744,10 +12744,10 @@ def RootsInSplittingField(*args):
 
 
 def _ff_absolute(what, x):
-    """One-argument field invariants. Norm and trace default to the
-    immediate base of an explicit tower."""
+    """One-argument field invariants, over the immediate base of an
+    explicit tower (as Magma's), else over the prime field."""
     U = _ffwrap(x.parent())
-    if what in ("Trace", "Norm") and U.tower_base is not None:
+    if U.tower_base is not None and (what in ("Trace", "Norm") or U.tower_base.n > 1):
         return _ff_relative(what, x, U.tower_base)
     P = _sff.GF(U.p)
     refuse = _ff_work(what, x)
@@ -12825,7 +12825,7 @@ def DefiningPolynomial(F, sub=None):
     F._require_basis("'DefiningPolynomial'")
     if sub is None or sub.n == 1:
         if F.tower_gen is not None:
-            return _ff_absolute("MinimalPolynomial", F.tower_gen)
+            return _ff_relative("MinimalPolynomial", F.tower_gen, _ffwrap(P), "DefiningPolynomial")
         return _ff_poly(P if sub is None else sub.K, F.K._f)
     return _ff_relative("MinimalPolynomial", F._magma_gen(1), sub, "DefiningPolynomial")
 
