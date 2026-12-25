@@ -426,6 +426,8 @@ function admitOf(a: unknown): ((c: AdmitCheck) => void) | undefined {
 const ROOT_REFUSED = Symbol("the grant changed"), PUBLISH_REFUSED = Symbol("the grant changed"), REVIEW_REFUSED = Symbol("the grant changed"), RUN_NOTE_REFUSED = Symbol("the grant changed");
 /** The longest the workspace's lock is held for an agent's edit (holdChange) before it is let go regardless. */
 const HOLD_MS = 5_000;
+/** How many of the files given to agents are remembered (forAgent). */
+const GIVEN_MAX = 10_000;
 /** (tests) dropVersions: run just before its request is logged, the deletion done (e2e PR 5d: a namespace switch then
  * must not rebind the request) */
 export const DROP_HOOK: { beforeLog?: () => Promise<void> | void } = {};
@@ -597,6 +599,10 @@ export class Workspace {
   private nbWrites = new Map<string, { run: Promise<{ entry: Entry; rev: number }> }>();
   private channel: BroadcastChannel | null = null;
   private tab = hex(8);
+  /** The entries agents here were given, by path and revision, the latest last (forAgent): a revision counts one file's
+   * writes only, and another at its path (made again, or brought by a sync) counts from the start too. */
+  private given = new Map<string, Pick<Entry, "kind" | "fid" | "created" | "ref">>();
+  private readonly since = Date.now();
   /** Who makes the changes from here: "person", or "agent:<name>" (§8.3); in the operation log and on versions. */
   actor = "person";
   /** Where this workspace's witnesses are kept, and its identity as this page knows it. */
@@ -3083,16 +3089,42 @@ export class Workspace {
     const bound: Record<string, unknown> = Object.fromEntries(verbs.map((v) => [v, (as as any)[v].bind(as)]));
     // (an agent writes with base only: a board's tag says which page session wrote it, and isn't an agent's to claim)
     const authored = () => { const a = host.author?.() ?? null; return a ? { author: a } : {}; };
-    bound.write = (p: string, content: unknown, opts: { base?: number } = {}) => as.write(p, content, { ...(opts?.base !== undefined ? { base: opts.base } : {}), admit, ...authored() });
+    // (what an agent was given at a path and a revision: its write at that revision is of that very file, or refused. One
+    //  this page never gave (it was loaded since, or the agent knows it another way) is of the file there now, unless that
+    //  is newer than the page and another was there before it)
+    const { given } = this, key = (p: string, rev: number) => `${rev} ${path(p)}`;
+    const gave = (e: Entry, rev: number) => {
+      const k = key(e.path, rev);
+      given.delete(k);
+      given.set(k, { kind: e.kind, fid: e.fid, created: e.created, ref: e.ref });
+      if (given.size > GIVEN_MAX) given.delete(given.keys().next().value!);
+    };
+    const gaveFile = (e: Entry | undefined) => { if (e?.kind === "file") gave(e, e.rev ?? 0); };
+    const asGiven = async (p: string, base: number): Promise<Pick<Entry, "kind" | "fid" | "created" | "ref"> | undefined> => {
+      const was = given.get(key(p, base));
+      if (was) return was;
+      const e = await as.stat(p);
+      if (!e) return undefined; // (nothing there: the write says so, or is of the file made there before its turn came)
+      // (no file's: the write is refused as of another, once the agent is known to be allowed there)
+      if (e.created >= this.since && (await this.replacedAt(e))) return { kind: e.kind, created: -1, ref: "" };
+      return { kind: e.kind, fid: e.fid, created: e.created, ref: e.ref };
+    };
+    bound.write = async (p: string, content: unknown, opts: { base?: number } = {}) => {
+      const c = owned(content, as.limits.maxFileBytes), base = opts?.base; // (as given at the call)
+      const out = await as.write(p, c, { ...(base !== undefined ? { base, expect: await asGiven(p, base) } : {}), admit, ...authored() });
+      gave(out.entry, out.rev);
+      return out;
+    };
     // (a call's collector is the host's (task #14): never an agent's)
     // (nor its admit, the host's check at use: plan-bash-shell r3 §2.3)
     const bare = <O,>(o: O): O => { if (o && typeof o === "object" && ("collect" in o || "admit" in o)) { const { collect: _c, admit: _a, ...rest } = o as Record<string, unknown>; return rest as O; } return o; };
-    bound.list = (folder?: string, opts?: { recursive?: boolean }) => as.list(folder, opts?.recursive ? { recursive: true } : {});
-    bound.read = (p: string) => as.read(p);
-    bound.stat = (p: string) => as.stat(p);
+    bound.list = async (folder?: string, opts?: { recursive?: boolean }) => { const l = await as.list(folder, opts?.recursive ? { recursive: true } : {}); l.slice(0, GIVEN_MAX / 2).forEach(gaveFile); return l; };
+    bound.read = async (p: string) => { const r = await as.read(p); if (r.entry.kind !== "folder") gave(r.entry, r.rev); return r; };
+    bound.stat = async (p: string) => { const e = await as.stat(p); gaveFile(e); return e; };
     bound.mkdir = (p: string) => as.mkdir(p, { admit });
-    bound.create = (p: string, opts?: Parameters<Workspace["create"]>[1]) => as.create(p, { ...bare(opts), admit });
-    bound.rename = (from: string, to: string, opts?: Parameters<Workspace["rename"]>[2]) => as.rename(from, to, { ...bare(opts), admit } as any);
+    // (a document just made, at its first revision)
+    bound.create = async (p: string, opts?: Parameters<Workspace["create"]>[1]) => { const e = await as.create(p, { ...bare(opts), admit }); gave(e, e.kind === "file" ? e.rev ?? 0 : 1); return e; };
+    bound.rename = async (from: string, to: string, opts?: Parameters<Workspace["rename"]>[2]) => { const e = await as.rename(from, to, { ...bare(opts), admit } as any); gaveFile(e); return e; };
     bound.duplicate = (p: string, to?: string) => as.duplicate(p, to, { admit });
     bound.remove = (p: string, expect?: Parameters<Workspace["remove"]>[1], signal?: AbortSignal) => as.remove(p, expect, signal, { admit });
     bound.restore = (p: string, expect?: Entry) => as.restore(p, expect, { admit });
@@ -3477,6 +3509,22 @@ export class Workspace {
       };
       r.onerror = () => ok("unknown");
     });
+  }
+  /** Whether another entry than `e` was at its path before it, and left (moved, or into Trash; itself or with a folder), as
+   *  the latest LAST_WRITER_SCAN operations say. */
+  private replacedAt(e: Entry): Promise<boolean> {
+    const id = identOf(e);
+    return inTx(this.ws, "ops", "readonly", (tx) => new Promise((ok, no) => {
+      let n = 0;
+      const r = tx.objectStore("ops").openCursor(null, "prev");
+      r.onsuccess = () => {
+        const c = r.result, o = c?.value as Op | undefined;
+        if (!c || !o || ++n > LAST_WRITER_SCAN) return ok(false);
+        if ((o.to !== undefined || o.after === null) && within(e.path, o.path) && (o.kind === "folder" || (o.fid ?? o.ref) !== id)) return ok(true);
+        c.continue();
+      };
+      r.onerror = () => no(r.error);
+    }));
   }
   /** The version `v` (its `bytes`) kept in `tx` (with VERSION_STORES), and the oldest dropped past the bounds:
    * a bounded few, the rest left to the cleanup (versionsSlice). */

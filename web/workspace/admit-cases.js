@@ -269,5 +269,36 @@ async function cases(check) {
     try { await w.stat("/A", { admit: "yes" }); } catch (e) { bad = e; }
     check(bad instanceof W.WorkspaceError && bad.code === "invalid", `a non-function admit is invalid: ${bad?.code}`);
   }
+
+  // ---- an agent's write at a revision is of the very file it was given, never of another at its path (made again, or
+  //      brought by a sync): a revision counts one file's writes only, so both are at 0 here
+  {
+    const ag = w.forAgent("agent:test"), p = "/B/note.txt", code = (f) => f().then(() => null, (e) => e?.code);
+    const again = async (text) => { await w.remove(p); return w.create(p, { content: enc(text) }); };
+    const first = await w.create(p, { content: enc("the first") }), read = await ag.read(p), second = await again("another file");
+    check(first.fid !== second.fid && read.rev === (second.rev ?? 0), "the file made again is another, at the revision the agent read");
+    check((await code(() => ag.write(p, enc("the agent's"), { base: read.rev }))) === "conflict" && dec((await w.read(p)).content) === "another file", "an agent's write of a file replaced since it read it: refused, the new one as it was");
+    const now = await ag.read(p), wrote = await ag.write(p, enc("another file, edited"), { base: now.rev });
+    check((await ag.write(p, enc("and again"), { base: wrote.rev })).rev > wrote.rev && dec((await w.read(p)).content) === "and again", "read again, it writes; and on from its own write without reading");
+    // (known from a listing, a stat or its own create, as from a read)
+    for (const [how, f] of [["list", async () => (await ag.list("/B")).find((e) => e.path === p)], ["stat", () => ag.stat(p)], ["create", async () => { await w.remove(p); return ag.create(p, { content: enc("made by it") }); }]]) {
+      await again("one"); const e = await f(); await again("two");
+      check((await code(() => ag.write(p, enc("x"), { base: e.rev ?? 0 }))) === "conflict" && dec((await w.read(p)).content) === "two", `the same, for a file known from ${how}`);
+    }
+    // (a page loaded since, which never gave the agent this file: one from before the page is written; one newer is not)
+    const w2 = await W.Workspace.open({ name: "admit-cases", mainName: "admit-cases-main" }), ag2 = w2.forAgent("agent:test");
+    const old = await w2.stat(p);
+    check((await code(() => ag2.write(p, enc("on"), { base: old.rev ?? 0 }))) === null, "after a reload, an agent goes on with a file from before it");
+    await new Promise((r) => setTimeout(r, 5));
+    const newer = await again("made after the reload");
+    check((await code(() => ag2.write(p, enc("x"), { base: newer.rev ?? 0 }))) === "conflict" && dec((await w.read(p)).content) === "made after the reload", "after a reload, a file newer than the page has to be read first");
+    // (…but only where another was there before: a new file's revision may be known another way, as a branch's copies are)
+    const fresh = await w.create("/B/fresh.txt", { content: enc("new") });
+    check((await code(() => ag2.write("/B/fresh.txt", enc("on"), { base: fresh.rev ?? 0 }))) === null, "a file newer than the page, the first at its path: written");
+    // (the page's own save of a file it read, by its identity: the LaTeX editor's comments)
+    const c = await w.stat(p); await again("a third");
+    check((await code(() => w.write(p, enc("x"), { base: c.rev ?? 0, fid: c.fid }))) !== null && dec((await w.read(p)).content) === "a third", "a save bound to the file read: refused for another at its path");
+    w2.close();
+  }
   w.close();
 }
