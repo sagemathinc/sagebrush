@@ -14,7 +14,7 @@ import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
-import { forgetKept, HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -90,7 +90,7 @@ function hostsList(d: HTMLDialogElement) {
     const known = knowOwner();
     if (ownerAsked()) {
       box.textContent = "Looking…";
-      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure") box.textContent = UNSURE; else hostsList(d); });
+      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure" && hostRecords().length) box.textContent = UNSURE; else hostsList(d); });
       return;
     }
   }
@@ -113,9 +113,21 @@ function hostsList(d: HTMLDialogElement) {
   }
 }
 
-// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that)
+/** Another tab changed the hosts: those it forgot go from the list, the others' rows stay as they are (a Forget under
+ *  way, the focus, a version line). One added there shows when the list is opened again, or at once if this one is empty. */
+function dropGone(d: HTMLDialogElement) {
+  const box = d.querySelector(".sb-hosts-list") as HTMLElement | null, here = new Set(hostRecords().map((h) => h.id));
+  for (const row of box?.querySelectorAll<HTMLElement>("[data-id]") ?? []) if (!here.has(row.dataset.id!)) row.remove();
+  // (being asked whose they are: drawn when that's answered)
+  if (box && !box.querySelector("[data-id]") && !(here.size && ownerAsked())) hostsList(d);
+}
+
+// (a sign-out, in this tab or another, forgot every host: an open Hosts list shows that. And when another tab changed the
+//  hosts: this tab may hear of its sign-out before its own view of the storage has it, and have drawn the old list)
 if (typeof window !== "undefined") {
-  window.addEventListener(HOSTS_FORGOTTEN, () => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) hostsList(d); });
+  const each = (f: (d: HTMLDialogElement) => void) => { for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sb-hosts-dlg")) f(d); };
+  window.addEventListener(HOSTS_FORGOTTEN, () => each(hostsList));
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) each(dropGone); });
 }
 
 /** The relay a host added here is to be reached through: the one on this page's own origin, where the build or the site

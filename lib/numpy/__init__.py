@@ -3001,6 +3001,8 @@ class ufunc:
         # whose boolean inputs need conversion.
         self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
                                        "floor_divide", "remainder")
+        # (a plain function of one operand: its kernel, looked up once)
+        self._one = getattr(_np, "u_" + self._op, None) if nin == 1 and self._plain else None
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
@@ -3012,7 +3014,7 @@ class ufunc:
         if bare and self._plain and len(args) == self.nin:
             # (the plain call: straight to the loop, whose kernel answers NotImplemented where an operand overrides,
             # NEP 13, so that its __array_ufunc__ answers)
-            r = self._apply(args, True)
+            r = self._apply(args, True) if self._one is None else self._one(args[0], False, True, "K")
             if r is NotImplemented:
                 r = _call_override(self, args, _omitted, _omitted, _omitted, _omitted, _omitted, kw)
                 if r is not _NOOVR:
