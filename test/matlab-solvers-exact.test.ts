@@ -234,6 +234,10 @@ test("linprog: each constraint is checked by itself, the bounds are part of cons
     ]),
     // (3e-9 outside the bounds, within ConstraintTolerance)
     ["[x,f,k,u] = linprog([1 1 1], [], [], [1 1 1], 3, [1 1 1]+1e-9, [], o);", "k == 1 && abs(u.constrviolation - max([1+1e-9-x; abs(sum(x)-3)])) < 1e-15 && u.constrviolation > 1e-9"],
+    // (rows of very different sizes, tried again divided by their sizes: that answer must keep the bounds, 2 for x(2), and
+    // not take a step of 5e-13 past one, times 2e23, for 1e11)
+    ["[x,f,k] = linprog([4 -5 5 -2], [-3e-10 -4e-16 4e-14 -5e-10;0 3e5 0 4e15], [6e-10;-2e5], [], [], [0 2 0 0], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([-4 2 -3 -2], [2e23 5e11 2e23 1e11], 6e11, [], [], [0 2 0 -3], [], o);", "k == -2"],
   ]);
 });
 

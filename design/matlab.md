@@ -1123,9 +1123,11 @@ The rest:
 - linprog finds no feasible point (exitflag -2) when a constraint is off by
   more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and no point is found with each row divided by a power of 2 near its
-  largest coefficient that satisfies the rows as given by the same rule. A
-  limit on the iterations that the user sets is for both attempts;
+  size, and a second attempt, each row divided by a power of 2 near its
+  largest coefficient, finds none either. That attempt's point, and its
+  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
+  the size of their terms, after a move into the bounds. A limit on the
+  iterations that the user sets is for both attempts;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance

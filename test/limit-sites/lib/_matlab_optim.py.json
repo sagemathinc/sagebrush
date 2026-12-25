@@ -89,12 +89,22 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py :: _satisfies :: near = np.minimum(np.maximum(x, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "numerical method: the point moved into the user's bounds lb and ub before linprog checks its rows; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _satisfies :: return bool(np.all(np.abs(near - x) <= 1e-12 * np.maximum(1.0, size)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "numerical method: the rounding allowed in a bound, against the variable's size or 1, when linprog checks the answer of its second attempt; not a limit on a computation"
+ },
  "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded, 3 stopped at MaxIterations pivots. Each variable becomes nonnegative #0": {
+ "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
