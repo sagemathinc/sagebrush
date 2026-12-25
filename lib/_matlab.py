@@ -1654,6 +1654,7 @@ def mpower(a, b):
         if cls in _INTS:
             raise _err("Complex %s values are not supported in Sagebrush." % cls)
         _matprod_finite(A)
+        from _matlab_matfun import _frac_power
         return _finish(_farr(_unmat(_frac_power(A, complex(p)))), cls)
     p = float(p.real)
     if p == 1:
@@ -1704,6 +1705,7 @@ def mpower(a, b):
         return _finish(_farr(_unmat(R)), cls)
     # (a fractional power is a product of A's eigenvectors, so it is refused as products are)
     _matprod_finite(A)
+    from _matlab_matfun import _frac_power
     return _finish(_farr(_unmat(_frac_power(A, p))), cls)
 
 
@@ -1727,91 +1729,6 @@ def _eig_basis(A):
         if np.sum(near) > 1 and _svals(V[:, near])[-1] < 1e-3:
             return None
     return w, V, W
-
-
-def _cut_turn(A, w, V, W):
-    """(w, t) for A^p's branch cut, the negative real axis: rounding moves an eigenvalue by about eps |inv(V)| |A| |V| (on
-    its diagonal), so that a negative one may come out just under the axis, and a double one at -4 as a pair about it,
-    whose logarithms are 2 pi i apart. Those that can't be told from negative ones have the angle pi, as negative
-    numbers do: w with them on the axis, and the angle t to turn the cut by so that it passes under all of them (0
-    where none is under it). A triangular A's eigenvalues are its diagonal, as given"""
-    import _matlab_matfun as mn
-    w = np.array(w, dtype=np.complex128)
-    n = w.shape[0]
-    if mn._tri_perm(A) is not None:
-        return w, 0.0
-    size = np.abs(w)
-    if W is None or not np.all(np.isfinite(W)):
-        move = (n * 2.220446049250313e-16) ** (1.0 / n) * size
-    else:
-        move = 20 * n * 2.220446049250313e-16 * np.sum(np.abs(W) * ((np.abs(A) @ np.abs(V)).T), axis=1)
-    near = 0.0
-    rest = _math.pi
-    turned = False
-    for k in range(n):
-        z = complex(w[k])
-        if not z.real < 0:
-            if z.imag < 0:
-                rest = min(rest, _cmath.phase(z) + _math.pi)
-            continue
-        off = abs(z.imag) / size[k]
-        if off <= 0.1 and abs(z.imag) <= move[k]:
-            w[k] = z.real
-            near = max(near, off, min(2 * move[k] / size[k], 0.1))
-            turned = True
-        elif z.imag < 0:
-            rest = min(rest, off)
-    if not turned:
-        return w, 0.0
-    if near >= rest:
-        raise _err("The power of a matrix with eigenvalues this near the negative real axis is not supported in Sagebrush.")
-    return w, near + min((rest - near) / 2, 0.1)
-
-
-def _frac_power(A, p):
-    """A^p for a p that is not a real integer: V diag(w.^p) inv(V), as mpower's page has it, where the eigenvectors
-    are clearly independent; else, as rounding would decide that product, A^floor(p) times the rest of the power as
-    exp(r log(A)), or sqrtm(A) for r = 1/2 (the same matrix, with no eigenvectors needed). A singular A without
-    such eigenvectors has no power defined this way: refused, but for square roots that check"""
-    import _matlab_matfun as mn
-    if A.dtype.name in ("float32", "complex64"):
-        A = A.astype(np.complex128 if A.dtype.kind == "c" else np.float64)
-    basis = _eig_basis(A)
-    if basis is not None:
-        w, V, W = basis
-        if w.shape[0]:
-            w, _ = _cut_turn(A, w, V, W)
-        with np.errstate(all="ignore"):
-            d = w ** p
-        if not np.all(np.isfinite(d)):
-            raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
-        return V @ np.diag(d) @ W
-    k = _math.floor(p.real)
-    r = p - k
-    sv = _svals(A)
-    singular = not sv[-1] > A.shape[0] * 2.220446049250313e-16 * sv[0]
-    if singular and (r != 0.5 or k < 0):
-        raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
-    w, V = np.linalg.eig(A)
-    W = _held(_solve, V, np.eye(V.shape[0]))[0] if _lu_factors(V) is not None else None
-    _, t = _cut_turn(A, w, V, W)
-    # (B = exp(-i t) A: its principal logarithm is log(A) - i t)
-    B = A * _cmath.exp(-1j * t) if t else A
-    if r == 0.5:
-        S, residual = mn.sqrtm(2, _unmat(B))
-        R = _mat(S)
-        ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * sv[0]
-        if t:
-            R = R * _cmath.exp(0.5j * t)
-    else:
-        L, ok, _ = mn._logm(B)
-        if t:
-            L = L + 1j * t * np.eye(A.shape[0])
-        R = _mat(expm_(_unmat(r * L)))
-        ok = ok and np.all(np.isfinite(R))
-    if not ok:
-        raise _err("This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.")
-    return R if k == 0 else _mat(mpower(_unmat(A), float(k))) @ R
 
 
 def _scalar_to_matrix(a, b):

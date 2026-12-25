@@ -47,6 +47,9 @@ const putAgentGrant = ws.putAgentGrant.bind(ws);
 //  for real, the run itself refused before anything is read: chat plan PR 4a)
 const runs = { load: async () => runVerbs, host: () => ({ ws, WorkerKernel: class {}, RunnerWorker: class {}, runnerSrc: "runner/", sandbox: "none", docTrees: () => [] }) } as any;
 const ui = mountAgentPairing(ws as any, { branches: gitBranches, runVerbs: runVerbsFor(runs), ...(new URLSearchParams(location.search).has("r") ? { reload: { scope: { workspace: "e2e", page: "/" } } } : {}) });
+// (?closed=1: the workspace's database closed just as the page starts, as a newer version of the page in another tab does)
+window.addEventListener("unhandledrejection", (e) => { ((window as any).__lost ??= []).push(String(e.reason)); });
+if (new URLSearchParams(location.search).has("closed")) (ws as any).ws.close();
 // (a second page's attempt, made the same way the dialog makes one)
 const tryPair = async (code: string, port: number) => {
   const p = new AgentPairing(port, { code }, { verbsFor: (a) => ws.forAgent(a) as any, store: ws as any, trashEntry: async () => null, page: { origin: location.origin, path: "/" } });
@@ -783,6 +786,15 @@ try {
     const keptZ = await ev(`T.ws.agentGrants().then((a) => Object.keys(a).join(","))`);
     ok(mineZ && at(hz, PORT) === 1 && at(hz, port2) === 0 && keptZ === "zzzzzzzzzzzz", `unusable session (superseded at its cleanup): the adopted connection stays the page's, the stale record forgotten, the second remembered agent never asked (mine ${mineZ}, ${at(hz, PORT)} and ${at(hz, port2)} hellos, kept ${keptZ})`);
     await ev(`(async () => { for (const id of Object.keys(await T.ws.agentGrants())) await T.ws.putAgentGrant(id, null); return true; })()`);
+  }
+
+  // ---- the workspace closed as the page starts: nothing remembered to connect with, no error, and Connect still there
+  {
+    ok(await open("?closed=1"), "closed workspace: a page whose workspace closes as it starts");
+    await sleep(500);
+    const r = await ev(`(async () => ({ read: await T.ws.agentGrants().then(() => "read", (e) => String(e)), again: await T.ui.useRemembered().then((g) => g, (e) => String(e)), lost: window.__lost ?? [] }))()`);
+    ok(/closing/.test(r.read) && r.again === null && r.lost.length === 0, `closed workspace: nothing is connected, and no error is left over (${JSON.stringify(r)})`);
+    ok(await openConnect(CODE, PORT) && await ev(`!!document.querySelector(".sbag-box input")`), "closed workspace: Connect still opens");
   }
 
   // ---- a spent code (A5): the agent refuses it, and the dialog says so, with no local-network advice; Connect shows

@@ -8,7 +8,7 @@
 //   board.search {query, max?}            -> {hits: [{thread, post}], more}
 //   board.mine {after?}                   -> {posts, more, trouble, limit}   (the person's: which hold, which are in doubt and why;
 //                                            limit: what the page says where they post)
-//   board.post {text, thread?, title?, scope?, to?, until?, wake?}  -> {thread, post, wakes?, had?}   (thread: a reply; title: a
+//   board.post {text, thread?, title?, scope?, to?, until?, wake?}  -> {thread, post, wakes?, had?, warn?}   (thread: a reply; title: a
 //                                            new one; wake: true: as board.wake, at once)
 //   board.reach {thread?, scope?, to?}, {post} -> {agents, wakes}  (how many conversations a post there would be for, or one
 //                                            of theirs is, and how many of those would be woken: said before the person
@@ -20,7 +20,7 @@
 //   board.decide {post, keep, text?, seen?}      -> {thread, post, note?, warn?, stands?}  (keep: a decision of the person's in memory,
 //                                            in their words if text has any; false: dropped, and the note it was kept as is
 //                                            archived; stands: a newer one of theirs that replaced that note, left as it is)
-//   board.edit {post, text?, to?, until?, seen?}  -> {post}    (until null: no end date)
+//   board.edit {post, text?, to?, until?, seen?}  -> {post, warn?}    (until null: no end date)
 //   board.withdraw {post}, board.keep {post, again?, seen?}  -> {post}  (keep: one in doubt is theirs after all; one marked as
 //                                            ended stays ended, unless again: true, for a button of its own)
 //   board.done {thread, done}             -> {thread}   (done: its instructions end; false: open again, without them)
@@ -41,6 +41,7 @@ import type { Device, PersonPost } from "../board/person.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
+import { MASKED } from "../secrets.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { PAGE_BYTES } from "./memory.ts";
 
@@ -94,13 +95,13 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     for (const chat of w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread} and asks you to act on it now. It comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
     return n;
   }
-  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: x.scope, n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to, version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
+  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */
   const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(w.memory, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k?.holds && !w.memory.given(k.now) ? { noRoom: true } : {}), ...(k ? { now: k.now.id, words: k.words } : {}) } } : {}) }; };
   const shown = (th: Thread, p: Post) => { if (p.kind === "proposal") return offered(p); if (!isPerson(p.by)) return p; const x = board.theirs(th, p); return x ? mine(x) : { ...p, doubt: true, holds: false }; };
   /** of the conversations one of the person's posts is for, how many were given it, as it is now */
   const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; return { n: of.filter((c) => gave.has(c)).length, of: of.length }; };
-  const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: x.scope, created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, waiting: board.waiting(x), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
+  const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: board.called(x.scope), created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, waiting: board.waiting(x), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
   t.register({
     name: "board.list",
     params: (raw) => {
@@ -132,6 +133,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     params: (raw) => { const o = only(raw, ["query", "max"]); return { query: str(o, "query", { max: 2000 }), max: count(o, 50, 500) }; },
     handler: (p) => { const { got, more } = page(board.search(p.query).map((h) => ({ thread: head(h.thread), post: shown(h.thread, h.post) })), p.max); return { hits: got, more }; },
   });
+  const also = (r: { warn?: string }) => (r.warn ? { warn: r.warn } : {});
   const taken = <T>(r: { ok: true } & T | { ok: false; why: string }): T => (r.ok ? r : refused(r.why));
   t.register({
     name: "board.mine",
@@ -151,12 +153,12 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       if (o.wake !== undefined && typeof o.wake !== "boolean") refused("wake: true or false");
       return given({ text: str(o, "text", { max: 100_000 }), thread: o.thread === undefined ? undefined : threadId(o, "thread"), title: o.title === undefined ? undefined : str(o, "title", { max: 2000 }), scope: o.scope === undefined ? undefined : str(o, "scope", { max: 60 }), to: to(o), until: time(o), wake: o.wake as boolean | undefined });
     },
-    handler: ({ wake, ...p }, ctx) => { const r = taken(board.personPost(p, deviceOf(ctx))); return { thread: head(r.thread), post: mine(r.post), ...(wake ? wakeFor(r.post) : {}) }; },
+    handler: ({ wake, ...p }, ctx) => { const r = taken(board.personPost(p, deviceOf(ctx))); return { thread: head(r.thread), post: mine(r.post), ...(wake ? wakeFor(r.post) : {}), ...also(r) }; },
   });
   t.register({
     name: "board.edit",
     params: (raw) => { const o = only(raw, ["post", "text", "to", "until", "seen"]); return { post: postId(o), seen: seen(o), what: given({ text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }), to: to(o), until: o.until === null ? null : time(o) }) }; },
-    handler: (p, ctx) => { const by = deviceOf(ctx); same(p.seen, board.person?.get(p.post)?.text); return { post: mine(taken(board.personChange(p.post, p.what, by)).post) }; },
+    handler: (p, ctx) => { const by = deviceOf(ctx); same(p.seen, board.person?.get(p.post)?.text); const r = taken(board.personChange(p.post, p.what, by)); return { post: mine(r.post), ...also(r) }; },
   });
   t.register({ name: "board.withdraw", params: (raw) => postId(only(raw, ["post"])), handler: (id, ctx) => ({ post: mine(taken(board.personWithdraw(id, deviceOf(ctx))).post) }) });
   t.register({ name: "board.keep", params: (raw) => { const o = only(raw, ["post", "again", "seen"]); if (o.again !== undefined && typeof o.again !== "boolean") refused("again: true or false"); return { id: postId(o), again: o.again === true, seen: seen(o) }; }, handler: (p, ctx) => { const by = deviceOf(ctx); { const x = board.person?.get(p.id)?.text; if (x === undefined || p.seen !== keepable(x)) same(p.seen, x); } return { post: mine(taken(board.personKeep(p.id, by, p.again)).post) }; } });
@@ -224,7 +226,10 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       if (note?.archived) note = taken(w.memory.change(note.id, { archived: false }, { by: "person" })).note;
       let warn: string | undefined;
       if (!note) {
-        const text = keepable(p.text ?? post.text);
+        // (masked before its first words are cut off: no part of a key is left there)
+        const own = p.text === undefined ? undefined : board.mask(p.text), text = keepable(own ?? post.text);
+        if (own !== p.text) warn = MASKED;
+        if (board.called(thread.scope) !== thread.scope) refused("its group's name has a key this host knows in it, and notes never hold one");
         if (!text) refused("a decision needs a text");
         if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
         // (its line is the first words; all of it, and where it's from, are the note's text)
@@ -234,7 +239,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
           const id = /^that's already kept as ([^\s;]+);/.exec(made.why)?.[1], n = id === undefined ? undefined : w.memory.get(id);
           return refused(!n ? made.why : n.provenance === "confirmed" ? `a decision of yours, ${n.id}, starts with the same words: change that one in memory, or keep this in other words` : `an agent has written the same words to memory as ${n.id}, but you haven't confirmed them, so they hold for no one: confirm that note in memory, or keep this in other words`);
         }
-        note = made.note; warn = made.warn;
+        note = made.note; warn = [warn, made.warn].filter(Boolean).join("; ") || undefined;
       }
       const r = was?.how === "kept" && was.note === note.id ? { thread, post } : taken(board.decide(post.id, "kept", by, note.id));
       return { thread: head(r.thread), post: offered(r.post), note, ...(warn ? { warn } : {}) };

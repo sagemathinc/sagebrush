@@ -14,7 +14,7 @@ export default {
   surfaces: ["mcp"],
   // (two tabs, a run, and both reloaded: more than the default 120 s)
   ms: 240_000,
-  why: "on chat the notebook is the pane's own; its second-tab case (the pane and a notebook tab, sync on) is test-agents-artifacts' journal-live J4",
+  why: "on chat the notebook is the pane's own; its second-tab case (the pane and a notebook tab, sync on) is test-agents-artifacts-agent's journal-live J4",
   given: { [PATH]: { json: { cells: [{ code: "x = 1" }, { code: "y = 1" }] } } },
   agent: [{ tool: "workspace_read", args: { path: PATH } }],
   async expect(h) {

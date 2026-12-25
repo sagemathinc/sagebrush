@@ -28,5 +28,20 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_groups.py :: _images :: return _m._unsupported(\"hom\", pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "A permutation homomorphism needs an image for each generator."
+ },
+ "lib/_magma_groups.py :: quotient :: return _m._unsupported(\"quo\", pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The divisor must be a normal subgroup of the permutation group."
+ },
+ "lib/_magma_groups.py :: quotient :: return _m._unsupported(\"quo\", pos) #1": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The divisor must be a normal subgroup of the permutation group."
  }
 }
