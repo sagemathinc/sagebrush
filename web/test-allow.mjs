@@ -6,11 +6,18 @@
 // (an expression's value, promises awaited).
 export async function allowFiles(send, ev) {
   if (await ev("window.sagebrush?.permissions?.()?.files === true")) return;
+  // (each is clicked once it's there, in its place, with nothing over it: what the click before it opened)
   const click = async (sel) => {
-    const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
-    if (!r) throw new Error("allowFiles: no " + sel);
+    let r = null, was = "";
+    for (const end = Date.now() + 5000; ; ) {
+      r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return b.width && at && (e.contains(at) || at.contains(e) || !!e.labels && [...e.labels].some((l) => l.contains(at))) ? { x, y } : null; })()`);
+      const now = JSON.stringify(r);
+      if (r && now === was) break;
+      if (Date.now() > end) throw new Error("allowFiles: no " + sel);
+      was = now;
+      await new Promise((ok) => setTimeout(ok, 15));
+    }
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
-    await new Promise((ok) => setTimeout(ok, 200));
   };
   // (a write the notebook already tried, refused, has its prompt open: a modal over the page, File behind it. The person
   // closes it first (Escape), unanswered, then goes to File > Permissions…)
@@ -19,6 +26,7 @@ export async function allowFiles(send, ev) {
   await click("#filebtn");
   await click("#permsmenu");
   await click("#filesperm");
+  for (const end = Date.now() + 2000; Date.now() < end && !(await ev("window.sagebrush?.permissions?.()?.files === true")); ) await new Promise((ok) => setTimeout(ok, 15));
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   if (!(await ev("window.sagebrush?.permissions?.()?.files === true"))) throw new Error("allowFiles: the notebook's file changes are still off");
 }
