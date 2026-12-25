@@ -67,6 +67,8 @@ export function steerReads() {
     step() { next.push(...given); given = []; },
     next() { if (!next.length) next.push(...given.splice(0, 1)); },
     request() { now.push(...next); next = []; },
+    /** some that the agent isn't known to have yet */
+    waits: () => given.length + next.length + now.length > 0,
     work() { const r = now; now = []; for (const e of early) e.worked = true; for (const x of r) x.read(); },
   };
 }
