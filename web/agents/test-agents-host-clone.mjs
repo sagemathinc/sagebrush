@@ -259,6 +259,14 @@ try {
   await press(yes("c5555eeee"));
   ok("HC-freer-yes", await seen(`/Not approved: not now/.test(${text(card("c5555eeee"))})`) && decided().length === 1 && decided()[0][1].freer === true && await ev(`!document.querySelector('${yes("c5555eeee")}').disabled`), "ticked: approved, and the approval says it", decided());
   refuse = null;
+  // (two folders whose names differ only in what a page doesn't show)
+  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"']].entries()) {
+    const id = `cfeed000${i}`;
+    reqs = [reqOf(id, {}, { freer: true, requester: { ...lead, mode: "plan", folder: a }, source: { ...builder, agent: "claude", mode: "plan", model: null, effort: null, folder: b, open: null }, tags: ["proj"], summary: false, sensors: null })]; reqs[0].wider = []; changed();
+    await until(`!!document.querySelector('${card(id)}')`);
+    const w = await ev(`(() => { const c = document.querySelector('${card(id)}'); c.querySelector("details").open = true; return [c.querySelector(".clq-tick small").innerText, c.querySelector("dl").innerText, c.querySelector(".clq-facts").innerText]; })()`);
+    ok(`HC-folder-${i}`, w[0].includes(`in ${sb}. @lead: may do: Plan, in ${sa}. `) && w[1].includes(`in ${sa}\n`) && w[1].includes(sb) && w[2].includes(sb), "two folders that look the same: told apart, in the box's words, the facts and Details", w);
+  }
   reqs = [reqOf("c6666eeee", {}, { source: { ...builder, agent: "codex", mode: "read-only/never", held: true, model: null, effort: null, folder: "/w", open: null } })]; changed();
   ok("HC-modes", await seen(`/may do: read only, approvals never/i.test(document.querySelector('${card("c6666eeee")}')?.textContent) && /Held back/.test(document.querySelector('${card("c6666eeee")}').textContent)`), "a mode in the program's own words, and that it's held back", await ev(`document.querySelector('${card("c6666eeee")}')?.textContent`));
   reqs = [reqOf("c7777eeee", {}, { freer: undefined })]; changed();

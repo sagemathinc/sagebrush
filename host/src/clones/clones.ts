@@ -48,7 +48,8 @@ const KEY_RE = /^clone-[0-9a-f]{24}$/;
 const BRIEF_RE = /^brief-([a-z2-7]{16})\.txt$/, BRIEF_PART_RE = /^\.brief-[a-z2-7]{16}\.txt\.[0-9a-f]{12}\.tmp$/;
 
 export type Facts = {
-  /** (with its mode, if not the default, whether it's held back on an agent without modes, and its folder: agents/modes.ts) */
+  /** (with its mode, if not the default, whether it's held back on an agent without modes, and its folder: agents/modes.ts;
+   *  while its turn runs, those the turn has: that's the agent that asks) */
   requester: Party & May;
   /** the clone gets these too */
   source: Party & May & { model: string | null; effort: string | null; open: Record<string, unknown> | null };
@@ -73,7 +74,9 @@ const isTags = (x: unknown): x is string[] => Array.isArray(x) && x.length <= MA
 const isHandle = (x: unknown) => x === null || (typeof x === "string" && HANDLE_RE.test(x));
 const isParty = (x: any) => isObj(x) && typeof x.conversation === "string" && CHAT_ID_RE.test(x.conversation) && typeof x.title === "string" && isHandle(x.handle) && isTags(x.tags);
 const isMay = (x: any) => CHAT_AGENTS.includes(x.agent) && (x.mode === undefined || typeof x.mode === "string") && (x.held === undefined || x.held === true) && typeof x.folder === "string";
-const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isMay(f.requester) && isParty(f.source) && isMay(f.source) && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && typeof f.freer === "boolean"
+/** a request from before it said what the agent that asks may do (settle: such a one still waiting is void) */
+const isOld = (f: any) => f.freer === undefined && f.requester.agent === undefined;
+const isFacts = (f: any): f is Facts => isObj(f) && isParty(f.requester) && isParty(f.source) && isMay(f.source) && [f.source.model, f.source.effort].every((x) => x === null || typeof x === "string") && (isOld(f) || (isMay(f.requester) && typeof f.freer === "boolean"))
   && (f.source.open === null || isObj(f.source.open)) && isHandle(f.handle) && isTags(f.tags) && typeof f.summary === "boolean"
   && (f.sensors === null || (Array.isArray(f.sensors) && f.sensors.every((x: any) => isObj(x) && [x.title, x.kind, x.sha].every((y) => typeof y === "string"))));
 const isKept = (r: any): r is Kept => isObj(r) && typeof r.id === "string" && CLONE_ID_RE.test(r.id) && Number.isFinite(r.at) && typeof r.reason === "string" && isFacts(r.facts) && STATES.includes(r.state)
@@ -109,7 +112,7 @@ function hadIt(events: readonly LogEvent[]): boolean {
 
 export type ClonesOptions = {
   dir: string;
-  chats: Pick<Chats, "create" | "remove" | "set" | "get" | "exists" | "list" | "notice" | "openModelsOf" | "paused">;
+  chats: Pick<Chats, "create" | "remove" | "set" | "get" | "asRuns" | "exists" | "list" | "notice" | "openModelsOf" | "paused">;
   messages: Pick<Messages, "handleOf" | "tagsOf" | "directory" | "reachable" | "handleFree" | "setAgent">;
   sensors: Pick<Sensors, "specs" | "propose">;
   xchat: Pick<Xchat, "digest">;
@@ -159,7 +162,7 @@ export function openClones(o: ClonesOptions) {
   const mayOf = (m: ChatMeta, folder: string): May => ({ agent: m.agent, ...(m.mode ? { mode: m.mode } : {}), ...(m.held ? { held: true as const } : {}), folder });
   type Asked = Pick<Facts, "handle" | "tags" | "summary"> & { sensors: boolean };
   function factsNow(requester: string, source: string, a: Asked): Outcome<{ facts: Facts }> {
-    const by = metaOf(requester);
+    const by = metaOf(requester) && o.chats.asRuns(requester);
     if (!by) return { ok: false, why: "the conversation that asked is gone" };
     // (an open model must not ask for a wider agent than itself: nor may one that was something else as it asked)
     if (o.chats.openModelsOf(requester) !== null) return { ok: false, why: "an open model can't ask for a clone" };
@@ -181,6 +184,7 @@ export function openClones(o: ClonesOptions) {
     if (r.state !== "waiting") return r;
     let why = "";
     if (now() - r.at > CLONE_LIMITS.ttlMs) why = "nobody decided it within a day";
+    else if (isOld(r.facts)) why = "this host was upgraded since it was asked";
     else {
       const f = factsNow(r.facts.requester.conversation, r.facts.source.conversation, { ...r.facts, sensors: r.facts.sensors !== null });
       if (!f.ok) why = f.why;

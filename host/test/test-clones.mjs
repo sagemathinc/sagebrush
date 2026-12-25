@@ -3,6 +3,7 @@
 // saw: any change since voids it, they can only narrow it, and it's decided once, a restart in the middle included.
 //   bun host/test/test-clones.mjs
 // ci: checks.1 order=77 runner=bun
+import { createHmac } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mayDoMore, MODES } from "../src/agents/modes.ts";
@@ -260,6 +261,23 @@ H.stop();
   ok((await call("clone.decline", { id: r.id })).declined === true && (await call("clone.decline", { id: r.id })).declined === false && /decided already/.test((await call("clone.approve", { id: r.id, sha: q.sha })).error), "declined: decided, and it stays so");
 }
 ok(client.notes.some((x) => x.method === "clone.changed" && JSON.stringify(x.params) === "{}"), "clients are told that something changed, and nothing else");
+H.stop();
+({ H, client } = await open("state-turn"));
+// (what the agent that asks may do is its running turn's, whatever was chosen for the next one; a clone of it gets
+//  what's chosen)
+{
+  const g = await mk("Turning"), [one, two] = ["one", "two"].map((x) => join(home, "work", x));
+  for (const x of [one, two]) mkdirSync(x, { recursive: true });
+  await call("chat.set", { conversation: g, mode: "default", folder: one });
+  await call("chat.send", { conversation: g, id: "g1", text: "slower one" });
+  await until(() => H.chats.isRunning(g));
+  await call("chat.set", { conversation: g, mode: "acceptEdits", folder: two });
+  const r = await ask(g, { reason: "as I run" }), q = await get(r.id), running = H.chats.isRunning(g);
+  ok(running && q.state === "waiting" && q.facts.requester.mode === "default" && q.facts.requester.folder === realpathSync(one) && q.facts.source.mode === "acceptEdits" && q.facts.source.folder === realpathSync(two) && q.facts.freer === true, "asked in a turn: the turn's own mode and folder are the asking agent's, not those chosen since for the next", q);
+  await finished(g, 1); await until(() => !H.chats.isRunning(g));
+  ok((await get(r.id)).state === "void", "…and once that turn is over, it's another agent than the one that asked: void");
+  await call("chat.remove", { conversation: g });
+}
 {
   const f = join(home, "state", "clones", "clones.json");
   ok((statSync(f).mode & 0o777) === 0o600 && readdirSync(join(home, "state", "clones")).every((n) => /^(clones\.json|brief-[a-z2-7]{16}\.txt)$/.test(n)), "the requests are kept in the host's folder, private");
@@ -312,7 +330,7 @@ H.stop();
     const add = (id, handle, tags) => { chats.set(id, { id, title: id, agent: "claude", model: "m" }); if (handle) agents.set(id, { handle, tags }); };
     w.open = (d = dir, more = {}) => openClones({
       dir: d, now: () => t, macKey: new Uint8Array(32).fill(7), log: () => {},
-      chats: w.host = { paused: null, exists: (c) => chats.has(c), list: () => [...chats.values()], notice() {}, openModelsOf: () => null, set() {}, get: (id) => (chats.has(id) ? { after: () => events.get(id) ?? [] } : null), create: (agent, title, key) => { const id = "n".repeat(14) + "abcdefghijklmnopqrstuvwxyz"[n % 26] + "abcdefghijklmnopqrstuvwxyz"[Math.floor(n++ / 26)]; w.onSet?.(id, "uncreated"); chats.set(id, { id, title, agent, key }); w.onSet?.(id, "created"); return { id }; }, remove: (id) => { removed.push(id); agents.delete(id); return chats.delete(id); } },
+      chats: w.host = { paused: null, exists: (c) => chats.has(c), list: () => [...chats.values()], asRuns: (c) => chats.get(c), notice() {}, openModelsOf: () => null, set() {}, get: (id) => (chats.has(id) ? { after: () => events.get(id) ?? [] } : null), create: (agent, title, key) => { const id = "n".repeat(14) + "abcdefghijklmnopqrstuvwxyz"[n % 26] + "abcdefghijklmnopqrstuvwxyz"[Math.floor(n++ / 26)]; w.onSet?.(id, "uncreated"); chats.set(id, { id, title, agent, key }); w.onSet?.(id, "created"); return { id }; }, remove: (id) => { removed.push(id); agents.delete(id); return chats.delete(id); } },
       messages: { handleOf: (c) => agents.get(c)?.handle, tagsOf: (c) => agents.get(c)?.tags ?? [], directory: () => [...agents].map(([conversation, e]) => ({ conversation, ...e })), reachable: () => [...agents.values()], handleFree: (h) => ![...agents.values()].some((e) => e.handle === h), setAgent: (c, p) => { w.onSet?.(c, "before"); if (w.failSet) return { ok: false, why: "the disk is full" }; agents.set(c, p); w.onSet?.(c, "after"); return { ok: true }; } },
       sensors: { specs: () => [SPEC, SPEC], propose: () => (k++ % 2 ? { ok: false, why: "no" } : { ok: true }) },
       xchat: { digest: () => "> hello" }, reach: () => ({ folder: "/work", open: null }), tell: (c, line, key) => { w.onTell?.(); if (w.hears) told.push({ c, line, key }); return w.hears; }, ...more,
@@ -447,6 +465,17 @@ H.stop();
     const of = (authority) => { const r = D.ask(A, { reason: "x", source: "agent-b", ...(authority ? { authority } : {}) }), g = D.get(r.id); D.decline(r.id); return `${g.facts.tags}|${g.wider}`; };
     const got = [undefined, "shared", "mine", "source", ["other"], []].map(of);
     ok(got.join(" ") === "proj| proj| own,proj| other,proj|other other|other |", "shared (the default), mine, the source's, or a list: each with what's wider than the asking agent's marked", got);
+  }
+  // (requests an earlier version of the host wrote, which said nothing of what the agent that asks may do)
+  {
+    const d = join(home, "u-old"), v = setup(d); v.open();
+    const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x);
+    const party = { conversation: A, title: A, handle: "agent-a", tags: ["proj"] }, facts = { requester: party, source: { ...party, agent: "claude", model: "m", effort: null, folder: "/work", open: null }, handle: "agent-a-2", tags: ["proj"], summary: false, sensors: null };
+    const requests = [{ id: "c00000001", at: t, reason: "x", facts, state: "waiting" }, { id: "c00000002", at: t, reason: "y", facts, state: "declined", decided: t }].map((r) => ({ ...r, mac: createHmac("sha256", Buffer.alloc(32, 7)).update(`sagebrush clone request v1\0${JSON.stringify(canon(r))}`).digest("hex") }));
+    writeFileSync(join(d, "clones.json"), JSON.stringify({ v: 1, data: { requests, asked: [], making: [] } }));
+    const D = v.open(), got = D.list().map((r) => `${r.id} ${r.state} ${r.why ?? ""}`), n = D.ask(A, { reason: "again" });
+    ok(got.join() === "c00000001 void this host was upgraded since it was asked,c00000002 declined " && v.told.length === 1 && v.told[0].key === "clone-c00000001", "requests from before an upgrade are read: one still waiting is void, and its agent told; a decided one stays", { got, told: v.told });
+    ok(n.ok && D.approve(n.id, D.get(n.id).sha).ok && v.open().list().length === 3, "…and cloning goes on");
   }
   // (a request edited on disk)
   {

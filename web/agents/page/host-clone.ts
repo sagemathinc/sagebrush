@@ -51,6 +51,8 @@ const CALL_MS = 30_000, UNKNOWN_METHOD = -32601;
 /** the most of one fact that's shown: a request with a longer one isn't shown, rather than shown cut */
 const FACT_MAX = 4000;
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}+/gu, " ").trim().slice(0, max) : "");
+/** A folder's name so that no two look the same: with anything in it that can't be seen as it is, in quotes and escaped */
+const folderName = (v: unknown) => { const f = typeof v === "string" ? v : ""; return /^ | $| {2}|[^\S ]|[\p{C}"]/u.test(f) ? `"${f.replace(/["\\]/g, "\\$&").replace(/[^\S ]|\p{C}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"` : f; };
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 200), text(JSON.stringify(o[k]), FACT_MAX + 1)]);
@@ -59,12 +61,12 @@ export function requestOf(v: unknown): Request | null {
   if (!isObj(v) || v.state !== "waiting" || typeof v.id !== "string" || !/^[0-9a-f]{64}$/.test(String(v.sha)) || !isObj(v.facts)) return null;
   const f = v.facts, party = (p: Record<string, any>): Party => ({ conversation: String(p.conversation), title: text(p.title, 200), handle: text(p.handle, 40), tags: list(p.tags) });
   if (!isObj(f.requester) || !isObj(f.source) || !Array.isArray(f.tags) || ![f.requester, f.source].every((x) => Object.hasOwn(AGENT_NAMES, String(x.agent))) || typeof f.freer !== "boolean" || (f.sensors !== null && !(Array.isArray(f.sensors) && f.sensors.every(isObj)))) return null;
-  const may = (p: Record<string, any>): May => ({ agent: p.agent, mode: text(p.mode, 64), held: p.held === true, folder: text(p.folder, 1024) });
+  const may = (p: Record<string, any>): May => ({ agent: p.agent, mode: text(p.mode, 64), held: p.held === true, folder: folderName(p.folder) });
   const requester = { ...party(f.requester), ...may(f.requester) }, tags = list(f.tags), P = ["conversation", "title", "handle", "tags", "agent", "mode", "held", "folder"];
   const open = isObj(f.source.open) ? f.source.open : null, sensors = f.sensors as Record<string, unknown>[] | null;
   const more = [...left(f, ["requester", "source", "freer", "handle", "tags", "summary", "sensors"]), ...left(f.source, [...P, "model", "effort", "open"], "clones: "), ...left(f.requester, P, "asked by: "),
     ...(sensors ?? []).flatMap((x) => left(x, ["title", "kind", "sha"], `sensor ${text(x.title, 100)}: `))];
-  if ([...more, ...left(open ?? {}, [])].some(([, x]) => x.length > FACT_MAX)) return null;
+  if ([...more, ...left(open ?? {}, [])].some(([, x]) => x.length > FACT_MAX) || [f.requester, f.source].some((x) => folderName(x.folder).length > FACT_MAX)) return null;
   return {
     id: v.id, sha: v.sha, reason: typeof v.reason === "string" ? v.reason.replace(/[^\P{C}\n]/gu, " ").trim().slice(0, 1000) : "", expires: Number(v.expires) || 0, requester,
     source: { ...party(f.source), ...may(f.source), model: text(f.source.model, 100), effort: text(f.source.effort, 40), open }, freer: f.freer,
