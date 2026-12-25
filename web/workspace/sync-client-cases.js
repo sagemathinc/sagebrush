@@ -3206,13 +3206,15 @@ async function readoptedWhose() {
 /** (#22868) Two devices that synced a small tree, stopped, the synced data deleted; then at random: files written, moved and
  * put in Trash on both, folders too, before they sync again and (A) once it has; one after the other or at once.  At rest
  * both have the same files, in place and in Trash, and each text that was in place on a device as it started again is on
- * both: in place, or in Trash if anyone put something there.  (Folders in folders aren't put in Trash by themselves: one put there before the
+ * both: in place, or in Trash if anyone put something there; but a text a device wrote over may give way to what it wrote.  (Folders in folders aren't put in Trash by themselves: one put there before the
  * folder it was in can come back in another place on one device, #22957.) */
 async function readoptedAtRandom(from, count) {
   for (let seed = from; seed < from + count; seed++) {
     let r = (seed + 1) * 0x9e3779b1 >>> 0;
     const rnd = (n) => { r = (r + 0x6d2b79f5) >>> 0; let t = Math.imul(r ^ (r >>> 15), 1 | r); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
     let { a, b, ca, cb } = await twoDevices(), texts = 0, trashed = false;
+    // (texts someone wrote over on the device that had them: older versions of what is there now, by that device's word)
+    const over = new Set();
     const log = [];
     try {
       for (const d of rnd(2) ? ["/d", "/d/s", "/e"] : ["/e", "/d", "/d/s"]) await a.mkdir(d);
@@ -3229,6 +3231,7 @@ async function readoptedAtRandom(from, count) {
         const step = k < 5 && e ? ["write", e.path, `${name} ${++texts}`] : k < 6 && e ? ["remove", e.path] : k < 8 && tops.length ? ["remove", tops[rnd(tops.length)].path] : k < 9 && e ? ["rename", e.path, (dirs.length ? dirs[rnd(dirs.length)].path : "") + "/m" + ++texts + ".txt"] : ["create", `/n${++texts}.txt`];
         log.push(name + " " + step.join(" "));
         if (step[0] === "remove") trashed = true;
+        if (step[0] === "write") over.add(new TextDecoder().decode(await w.contents(e)));
         if (step[0] === "create") await w.create(step[1], { content: `${name} new ${texts}` });
         else await w[step[0]](step[1], step[2]);
       };
@@ -3246,7 +3249,7 @@ async function readoptedAtRandom(from, count) {
         await until(() => settled(a, ca), 20_000);
         cb = viewClient(b);
       }
-      const last = {}, fine = (o) => { const all = Object.values(o), live = liveOf(o); return before.every((t) => (trashed ? all : live).includes(t) || dropped.has(t)); };
+      const last = {}, fine = (o) => { const all = Object.values(o), live = liveOf(o); return before.every((t) => (trashed ? all : live).includes(t) || dropped.has(t) || over.has(t)); };
       check(await until(agreeing(a, b, last, fine), 12_000), `readopted at random, seed ${seed}: ` + J([log, before, last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4), o.base?.slice(0, 4)])]));
     } finally {
       await stop(ca);
