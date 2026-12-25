@@ -33,14 +33,14 @@ export interface MessageBox {
   setPlaceholder(text: string): void;
   /** the text with words added at its end, the caret left where it is; without it, setting `value` does */
   add?(text: string): void;
-  /** all of the text, with words put in (or taken out) before or after what the person is writing: their caret stays at
-   *  their words; without it, setting `value` does */
-  putBeside?(text: string, at?: "before" | "after"): void;
+  /** Takes `gone` characters out of the text at `at`, or puts `words` there: what the person writes in stays, with its caret
+   *  or selection and what an input method is composing. */
+  putBeside(at: number, gone: number, words: string): void;
   /** takes files where the caret is, each shown in the text; not there in a box that can't */
   addFiles?(files: File[]): void;
 }
 /** What an editor that takes the box over is given. */
-export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), if the person is writing there */ caret: { a: number; f: number } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
+export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), if the person is writing there */ caret: { a: number; f: number } | null; /** an empty paragraph to write in that is no part of the text: where, and whether the caret is there */ room: { at: number; on: boolean } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
 
 // (whether the thread shown has a turn running, as last rendered: then the primary action steers it where its agent
 //  takes steers, and queues otherwise; it never interrupts)
@@ -56,7 +56,7 @@ let asked: { turn: string; close(): void } | null = null;
 /** The editor in #editor (Shift+Enter sends, or while a turn runs steers it (queues where the agent can't be steered);
  *  Alt+Enter queues; Ctrl/Cmd+Enter adds a note) and the buttons' wiring. Only Send now and Stop interrupt the agent.
  *  With `smartPaste`, a block of text pasted into it offers Markdown, a code block or its language guessed. */
-export function mountComposer(h: ComposerHooks): MessageBox & Required<Pick<MessageBox, "putBeside">> & { swap(make: (p: BoxParts) => MessageBox): void } {
+export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: BoxParts) => MessageBox): void } {
   let paste: SmartPaste | null = null;
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
   // (the text as the page set it: the plain box reads it back without its blank lines at the ends. `ends`: those, still
@@ -86,20 +86,25 @@ export function mountComposer(h: ComposerHooks): MessageBox & Required<Pick<Mess
   // (the keys row under the prompt shows once there's something to send, #1806: also when the page sets the text, a
   //  draft brought back or the box cleared after a send)
   let now: MessageBox = editor;
-  // (the text as the page sets it, by `put`)
-  const paged = (v: string, put: () => void) => {
-    paste?.dismiss(); put(); as = v; keysShown(v);
-    const plain = now === editor ? editor.value : v, at = plain.trim() === v.trim() && plain ? v.indexOf(plain) : -1;
-    wrote = false;
-    ends = at < 0 ? ["", ""] : [v.slice(0, at), v.slice(at + plain.length)];
-    h.changed?.(v, true);
-  };
   const box = {
     get value() { return now.value; },
-    set value(v: string) { paged(v, () => { now.value = v; }); },
-    putBeside(v: string, at?: "before" | "after") { paged(v, () => { if (now.field && now.putBeside) now.putBeside(v, at); else now.value = v; }); },
+    set value(v: string) {
+      paste?.dismiss(); now.value = as = v; keysShown(v);
+      const plain = now === editor ? editor.value : v, at = plain.trim() === v.trim() && plain ? v.indexOf(plain) : -1;
+      wrote = false;
+      ends = at < 0 ? ["", ""] : [v.slice(0, at), v.slice(at + plain.length)];
+      h.changed?.(v, true);
+    },
     get field() { return now.field; },
     add(v: string) { if (now.add) { now.add(v); keysShown(v); h.changed?.(now.value, true); } else box.value = v; },
+    putBeside(at: number, gone: number, words: string) {
+      paste?.dismiss();
+      now.putBeside(at, gone, words);
+      const v = now.value;
+      if (now === editor) { if (!v.trim()) ends = ["", ""]; as = ends[0] + v + ends[1]; wrote = false; }
+      keysShown(v);
+      h.changed?.(v, true);
+    },
     get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
     focus: () => now.focus(),
     focusAt(a: number, f = a) {
@@ -113,7 +118,8 @@ export function mountComposer(h: ComposerHooks): MessageBox & Required<Pick<Mess
     swap(make: (p: BoxParts) => MessageBox) {
       const ta = editor.field, was = editor.value, at = as?.trim() === was.trim() ? as.indexOf(was) : -1, value = at < 0 ? was : as!, writing = !!ta && document.activeElement === ta;
       const [a, f] = writing ? [ta.selectionStart, ta.selectionEnd].map((x) => Math.max(0, at) + editor.fieldOffset + x) : [0, 0];
-      now = make({ value, caret: !writing ? null : ta.selectionDirection === "backward" ? { a: f, f: a } : { a, f }, placeholder, typed, key });
+      const room = editor.room && { at: editor.room.at + Math.max(0, at), on: writing && editor.room.on };
+      now = make({ value, caret: !writing ? null : ta.selectionDirection === "backward" ? { a: f, f: a } : { a, f }, room, placeholder, typed, key });
       paste?.dismiss();
       paste = null;
       editor.el.remove();

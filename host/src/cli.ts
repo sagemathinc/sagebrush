@@ -14,7 +14,7 @@ import { VERSION } from "./release/version.ts";
 const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host [run] [--dir D] [--name N] [--work W] [--relay URL] [--site URL] [--origin O]... [--port P]
                        [--direct on|local|off]
-  sagebrush-host install [--dir D] [--name N] [--update-url URL] [--no-start] [--now] [--wait SECONDS]
+  sagebrush-host install [--dir D] [--name N] [--update-url URL] [--channel dev|stable] [--no-start] [--now] [--wait SECONDS]
                          [--allow-downgrade] [--new-path] [host options]
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]

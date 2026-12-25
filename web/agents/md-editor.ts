@@ -17,6 +17,8 @@ const PAGE_CSS = `
 `;
 export type Parts = {
   value: string; caret: { a: number; f: number } | null; placeholder: string;
+  /** an empty paragraph there is to write in, no part of the text: where it is, and whether the caret is in it */
+  room?: { at: number; on: boolean } | null;
   /** the chat whose text this is, and what a chat is called now (one made on a computer meanwhile has another name) */
   chat(): string; nowId(chat: string): string;
   /** the person changed the text (never what the page set) */
@@ -85,13 +87,12 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
     put(start, end, text) { const c = ed.caret(); if (!c) return; const base = c.at - c.before.length; ed.replace(base + start, base + end, text); ed.focus(); },
   };
   // (words added while an input method is at work are held until it's done: they're the text's already)
-  const value = () => ed.later ?? ed.value;
+  const value = () => ed.next;
   let chat = o.chat(), asFile = o.asFile();
   /** The text as the page sets it: not typed, so nothing is told of it. Another text (an empty box after a send), or
    *  another chat's though it reads the same, has none of the last one's to undo, nor its files still on their way.
-   *  `more`: this chat's, with words added at its end (heard, a file's line): the caret and undo stay as they are.
-   *  `beside`: …with words of others' beside what is being written, which the caret stays in (in an empty box: below them). */
-  const set = (v: string, more = false, beside?: "before" | "after") => {
+   *  `more`: this chat's, with words added at its end (heard, a file's line): the caret and undo stay as they are. */
+  const set = (v: string, more = false) => {
     const same = o.nowId(chat) === o.chat();
     chat = o.chat();
     // (a code block's own buttons, by what this chat takes)
@@ -99,27 +100,31 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
     if (same && v === value()) return;
     setting = true;
     try {
-      const { a, f, lo, T } = ed.m, atEnd = !ed.comp && a === f && f === T.length && !(beside && T.trim());
+      const atEnd = !ed.comp && ed.m.a === ed.m.f && ed.m.f === ed.m.T.length;
       if (!same || !more) ed.load(v);
-      else {
-        ed.setFromOutside(v);
-        const n = ed.m.T.length, back = n - T.length, put = atEnd ? [n, n] : beside === "before" && !ed.comp && n + lo >= T.length && ed.m.T.endsWith(T.slice(lo)) ? [a + back, f + back] : null;
-        if (put) { ed.m.set(put[0], put[1]); if (ed.ta ? document.activeElement === ed.ta : ed.focused) ed.focus(); }
-      }
+      else { ed.setFromOutside(v); if (atEnd) { ed.m.set(ed.m.T.length); if (ed.ta ? document.activeElement === ed.ta : ed.focused) ed.focus(); } }
     } finally { setting = false; }
     mark();
     macros();
   };
   ed.load(o.value);
   mark();
+  // (a press in the strip above or below the text is in the box too: the caret stays, or comes back)
+  ed.el.addEventListener("mousedown", (e) => { if (e.target === ed.el) { e.preventDefault(); ed.focus(); } });
   if (o.source) ed.setRaw(true);
   const focusAt = (a: number, f = a) => { const n = ed.m.T.length; ed.m.set(Math.max(0, Math.min(a, n)), Math.max(0, Math.min(f, n))); ed.focus(); };
   if (o.caret) focusAt(o.caret.a, o.caret.f);
+  if (o.room) ed.makeRoom(o.room.at, o.room.on);
   return {
     get value() { return value(); },
     set value(v: string) { set(v); },
     add: (v: string) => set(v, true),
-    putBeside: (v: string, at: "before" | "after" = "after") => set(v, true, at),
+    putBeside(at: number, gone: number, words: string) {
+      setting = true;
+      try { ed.beside(at, gone, words); } finally { setting = false; }
+      mark();
+      macros();
+    },
     get field() { return ed.ta ?? (ed.focused ? ed.c : null); },
     focus: () => ed.focus("end"), focusAt,
     setPlaceholder(t: string) { ed.o.placeholder = t; ed.c.dataset.ph = t; if (ed.ta) ed.ta.placeholder = t; },

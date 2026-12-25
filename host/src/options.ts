@@ -6,12 +6,13 @@ import { parseArgs } from "node:util";
 import type { DirectMode } from "./link/direct-offer.ts";
 import { pairingUrl } from "./link/pair-link.ts";
 import { relayBase } from "./relay/address.ts";
+import { CHANNELS, isChannel, type Channel } from "./release/key.ts";
 import { defaultDir } from "./release/upgrade.ts";
 
 export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrush.space"];
 const RUN_OPTIONS = {
   dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
-  origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" },
+  origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" }, channel: { type: "string" },
   "open-models-strict": { type: "boolean" }, direct: { type: "string" },
 } as const;
 
@@ -29,6 +30,8 @@ export function dirOf(argv: string[]): string {
 export function originOf(s: string): string | null {
   try { const u = new URL(s); return /^https?:$/.test(u.protocol) && !u.username && !u.password && u.pathname === "/" && !u.search && !u.hash ? u.origin : null; } catch { return null; }
 }
+/** A release channel given as --channel, or an Error. */
+export const channelOf = (s: string): Channel => { if (isChannel(s)) return s; throw new Error(`--channel: ${CHANNELS.join(" or ")} (not ${JSON.stringify(s)})`); };
 /** The options, or an Error saying which one is wrong. */
 export function runOptions(argv: string[]) {
   const v = parseArgs({ args: argv, options: RUN_OPTIONS }).values;
@@ -46,7 +49,7 @@ export function runOptions(argv: string[]) {
     dir: dirOf(argv), name: v.name, work: resolve(v.work ?? homedir()), port, site,
     // (one that isn't an origin matches no page's: kept as given here, refused by install)
     origins: v.origin?.length ? v.origin.map((o) => originOf(o) ?? o) : DEFAULT_ORIGINS,
-    relay: v.relay || undefined, updateUrl: v["update-url"], strict: v["open-models-strict"] === true,
+    relay: v.relay || undefined, updateUrl: v["update-url"], channel: v.channel === undefined ? undefined : channelOf(v.channel), strict: v["open-models-strict"] === true,
     // (direct connections with a browser, link/direct.ts; local: only over a network both are on, no STUN server asked)
     direct: direct === "off" ? undefined : direct as DirectMode,
   };
