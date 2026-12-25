@@ -744,6 +744,15 @@ for i in range(40000):
         failed = failed or repr(e)
 check(f"40,000 calls: {failed}", failed is None)
 
+group("second reading")
+observed("a data frame with NaN, na.rm", frame(dbl([1., NAN, 3., 8., 20.])), "5.1891", na_rm=True)
+observed("date-times, the least distance 60 seconds", of_class([60., 120., 240.], "POSIXct", "POSIXt"),
+         "2 units=mins class=difftime", center=of_class([0.], "POSIXct", "POSIXt"), constant=1.)
+observed("date-times, the least distance below 60 seconds", of_class([math.nextafter(60., 0.), 120., 240.], "POSIXct", "POSIXt"),
+         "120 units=secs class=difftime", center=of_class([0.], "POSIXct", "POSIXt"), constant=1.)
+observed("a difference of 2^31, one beyond an integer", [-2147483647] * 3, "NA", 1, center=1)
+observed("a difference of 2^31 - 1", [-2147483647] * 3, "3.183859e+09", center=0)
+
 group("nearest double")
 
 

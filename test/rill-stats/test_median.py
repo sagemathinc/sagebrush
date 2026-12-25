@@ -535,6 +535,24 @@ for label, keys in shapes.items():
     s, n = sorted(keys), len(keys)
     check(O, "selection, " + label, unit.at_middle_ranks(keys), (s[(n - 1) // 2], s[n // 2]))
 
+R = "second reading"
+stops(R, "list with NA and a number, na.rm", RList([dbl([None]), dbl([1.0])]), RError, na_rm=T)
+# the selection of 8,000 numbers looks at every second one: the 2,101st smallest of those and the 1,901st are its bounds.
+# Orders of 0 to 7999 in which the bounds miss the middle, or end just beside it
+def in_order(looked_at):
+    """0 to 7999, these 4,000 at the places the selection looks at."""
+    rest = sorted(set(range(8000)) - set(looked_at))
+    return [float(v) for pair in zip(looked_at, rest) for v in pair]
+
+
+for label, looked_at in (
+        ("the smaller half looked at", range(4000)), ("the larger half looked at", range(4000, 8000)),
+        ("the upper bound at rank 3999", [*range(2100), 3999, *range(6101, 8000)]),
+        ("the upper bound at rank 4000", [*range(2100), 4000, *range(6101, 8000)]),
+        ("the lower bound at rank 4000", [*range(1900), 4000, *range(5901, 8000)]),
+        ("the lower bound at rank 3999", [*range(1900), 3999, *range(5901, 8000)])):
+    value(R, "8,000 numbers, " + label, dbl(in_order(looked_at)), "double", 3999.5)
+
 for group, (good, total, bad) in tally.items():
     print(f"{group}: {good} of {total} pass")
     for line in bad:

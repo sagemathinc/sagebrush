@@ -15,16 +15,16 @@ const DIR = join(ROOT, "test", "rill-stats");
 for (const [file, lines] of [
   ["test_mad.py", ["CASES.md: 19 of 19 pass", "help page examples: 8 of 8 pass", "observed: plain results: 73 of 73 pass",
     "round 14: 99 of 99 pass", "round 15: 69 of 69 pass",
-    "round 16: 197 of 197 pass", "nearest double: 600 of 600 pass", "all: 1146 of 1146 pass"]],
+    "round 16: 197 of 197 pass", "second reading: 5 of 5 pass", "nearest double: 600 of 600 pass", "all: 1151 of 1151 pass"]],
   ["test_median.py", ["CASES.md: 54 of 54 pass", "case 20, modelled: 2 of 2 pass", "help page: 7 of 7 pass", "own choices: 38 of 38 pass",
     "second version: 37 of 37 pass", "round 11: 10 of 10 pass", "round 12: 35 of 35 pass", "round 13: 32 of 32 pass", "round 14: 164 of 164 pass",
-    "round 15: 75 of 75 pass"]],
-  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 146 of 146 pass"]],
+    "round 15: 75 of 75 pass", "second reading: 7 of 7 pass"]],
+  ["test_quantile.py", ["CASES.md: 28 of 28 checked cases pass", "Our own checks: 164 of 164 pass"]],
   ["test_spread.py", ["Recorded cases: 70. Pass 65, differ 0, to be run with Rill's own data 5.", "the rest of the program: 3 pass out of 3",
     "ANSWERS.md: 12 pass out of 12", "help pages: 15 pass out of 15", "own choices: 67 pass out of 67", "lists a to x: 33 pass out of 33",
     "types first: 23 pass out of 23", "round 13, list ra: 45 pass out of 45", "round 14, lists zd and ze: 114 pass out of 114",
     "round 15, lists zg to zj: 100 pass out of 100", "round 16, points 1 to 9: 1102 pass out of 1102",
-    "round 17, rows 166 to 169: 646 pass out of 646", "round 18, row 170: 97 pass out of 97", "odd values: 1 pass out of 1"]],
+    "round 17, rows 166 to 169: 646 pass out of 646", "round 18, row 170: 97 pass out of 97", "second reading: 32 pass out of 32", "odd values: 1 pass out of 1"]],
 ] as const) {
   test(`the authors' tests: ${file}`, { timeout: 400000 }, () => {
     const r = spawnSync(process.execPath, [CLI, join(DIR, file)], { encoding: "utf8", timeout: 380000, maxBuffer: 16 << 20 });
@@ -147,6 +147,21 @@ jobs += [("var", dict(x=two)), ("var", dict(x=two, y=columns([factor(3, 9)], 2))
 jobs += [("mad", {"x": empty, "na.rm": T}), ("mad", dict(x=empty)), ("mad", {"x": single, "na.rm": T}), ("mad", {"x": columns([V.cplx([z]) for z in far.data], 1), "na.rm": T})]
 jobs += [("median", dict(x=alike)), ("quantile", {"x": alike, "type": V.int_([1])}), ("mad", dict(x=far)), ("mad", dict(x=far, center=gauss)),
          ("mad", dict(x=gauss, constant=V.cplx([V.cplx_of(None, 0.0)] * N)))]
+# (few long strings; many centres beside two numbers; many complex numbers; many columns beside one; missing values beside
+# a constant column; columns of strings only; two series; a factor itself, and what else median() ends in an error for)
+jobs += [("median", dict(x=V.chr_(["".join(rnd.choice("abcdefgh") for _ in range(rnd.randint(950, 1050))) for _ in range(401)])))]
+jobs += [("mad", dict(x=V.dbl([1.5, 2.5]), center=gauss)), ("mad", dict(x=V.dbl([wide_(), wide_()]), center=wide))]
+jobs += [("quantile", dict(x=V.cplx([complex(rnd.gauss(0, 1), rnd.gauss(0, 1)) for _ in range(20000)])))]
+broad, beside = V.RVector("double", fill(rnd.random, 200000), {"dim": V.int_([100, 2000])}), V.dbl(fill(rnd.random, 100))
+jobs += [("var", dict(x=broad, y=beside)), ("var", dict(x=beside, y=broad))]
+holes = V.RVector("double", fill(lambda: None if rnd.random() < 0.1 else rnd.gauss(0, 1), 3000) + [2.5] * 1000, {"dim": V.int_([1000, 4])})
+jobs += [(f, dict(x=holes, use=one(u))) for f in ("var", "cor") for u in ("everything", "complete", "pairwise")]
+jobs += [("var", dict(x=columns([V.chr_(["%.6g" % rnd.gauss(0, 1) for _ in range(rows)]) for _ in range(k)], rows))) for rows, k in ((1000, 5), (2, 500))]
+def series(start): return V.RVector("double", fill(rnd.random), {"tsp": V.dbl([start, start + N - 1.0, 1.0]), "class": V.chr_(["ts"])})
+jobs += [("var", dict(x=series(1.0), y=series(1.0))), ("var", dict(x=series(1.0), y=series(3.0)))]
+jobs += [(f, dict(x=factor(1, 2, 3))) for f in ("median", "var", "sd")] + [("var", dict(x=factor(1, 2, 3), y=V.dbl([1.0, 2.0, 4.0]))), ("var", dict(x=V.dbl([1.0, 2.0, 4.0]), y=factor(1, 2, 3)))]
+jobs += [("median", dict(x=x)) for x in (frame, V.RVector("raw", [1, 2]), V.dbl([1.0]), V.dbl([]), V.chr_(["a", "b"]), V.RVector("double", [1.0], {"class": one("foo")}))]
+jobs += [("median", {"x": V.dbl([1.0]), "na.rm": V.lgl([True, True])}), ("median", {})]
 class Session:
     options = {"scipen": 0}
     def warn(self, message, call=None): pass
@@ -180,7 +195,7 @@ print(json.dumps(out))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
-  assert.equal(got.length, 94);
+  assert.equal(got.length, 123);
   for (const [name, how, peak, need, short, shortPeak, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);
@@ -192,7 +207,42 @@ print(json.dumps(out))
   }
 });
 
-// The inputs of the review of the pull request, each in a program of its own; the values are R 4.5.3's unless the title
+// (collate.Sorting: strings whose keys don't fit are compared without keys, each checked first for characters the order
+// doesn't know; where the keys fit, making them is the check)
+test("strings sorted without keys, for little memory: a character the order doesn't know is refused", { timeout: 60000 }, () => {
+  const r = spawnSync("python3", ["-I", "-c", `
+import json, sys
+sys.path.append("lib")
+from _rill import collate, mem, stats, values as V
+from _rill.eval import NotSupported
+mem.SMALL_BYTES = 0
+class Session:
+    options = {"scipen": 0}
+    def warn(self, message, call=None): pass
+def middle(strings, room):
+    mem._allowance = lambda: (room - mem.open_bytes(), None)
+    kinds, enter = [], collate.Sorting.__enter__
+    def spy(self):
+        kinds.append(enter(self))
+        return kinds[-1]
+    collate.Sorting.__enter__ = spy
+    try:
+        got = stats.ENTRIES["quantile"](Session(), None, [("x", V.chr_(strings)), ("probs", V.dbl([0.5])), ("type", V.int_([1]))]).data[0][:3]
+    except NotSupported as e:
+        got = str(e)
+    finally:
+        collate.Sorting.__enter__ = enter
+    return [got, [k is collate.key for k in kinds]]
+long = [c + "a" * 5000 for c in "cba"]
+other = long[:2] + ["a" * 5000 + chr(0x6f22)]
+print(json.dumps([middle(x, room) for x in (long, other) for room in (1 << 30, 120000)]))
+`], { cwd: ROOT, encoding: "utf8", timeout: 50000 });
+  assert.equal(r.status, 0, r.stderr);
+  const no = "ordering strings with characters other than printable ASCII and Latin letters";
+  assert.deepEqual(JSON.parse(r.stdout), [["baa", [true]], ["baa", [false]], [no, [true]], [no, [false]]]);
+});
+
+// The inputs of the reviews of the pull request, each in a program of its own; the values are R 4.5.3's unless the title
 // says refused or kept (rill-tests/basis/<function>/DIFFERENCES.md names those)
 const NO = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
 const ROUNDS = (type: number, p: string, n: number) => NO(`quantile() of type ${type} for the probability ${p} and ${n} observations (whether it meets an observation's own probability depends on rounding, and the result differs)`);
@@ -213,13 +263,36 @@ const REVIEW: [name: string, programs: [src: string, stdout: string, stderr?: st
   ["quantile(): a complex number with an infinite part is refused", [
     ["quantile(complex(real=c(1,Inf),imaginary=c(1,2)),.5)", "", NO("quantiles of complex numbers with an infinite part")]]],
   ["quantile() and median(): strings the order doesn't tell apart stay as they came", [
-    ['x <- c("a","a\\001","a"); nchar(quantile(x,.5,type=1,names=FALSE)); nchar(median(x))', "[1] 2\n[1] 2\n"]]],
-  ["var(): a factor with 30,000 levels", [["var(data.frame(x=factor(c(1,2),levels=1:30000)))", "    x\nx 0.5\n"]]],
-  ["mad(): a data frame with 10,000 empty columns", [["mad(data.frame(x=numeric(0))[rep(1,10000)],na.rm=TRUE)", "[1] NA\n"]]],
+    ['x <- c("a","a\\001","a"); nchar(quantile(x,.5,type=1,names=FALSE)); nchar(median(x))', "[1] 2\n[1] 2\n"],
+    // (not the same backwards)
+    ['x <- c("a\\001","a","a"); nchar(quantile(x,.5,type=1,names=FALSE)); nchar(median(x))', "[1] 1\n[1] 1\n"]]],
+  // (what these two hold is measured in the test "§8.5: the measured peak ...": 'two', 'many', 'empty' and 'single' there)
+  ["var(): a factor with 30,000 levels (its memory: the test of §8.5 above)", [["var(data.frame(x=factor(c(1,2),levels=1:30000)))", "    x\nx 0.5\n"]]],
+  ["mad(): a data frame with 10,000 empty columns (its memory: the test of §8.5 above)", [["mad(data.frame(x=numeric(0))[rep(1,10000)],na.rm=TRUE)", "[1] NA\n"]]],
   ["quantile(): type 3 at an even rank reached only by rounding is refused, from below and from above", [
     ["quantile(1:50, 0.29, type = 3)", "", ROUNDS(3, "0.29", 50)],
     ["quantile(1:15, 0:10 * 0.1, type = 3)", "", ROUNDS(3, "0.30000000000000004", 15)],
     ["quantile(1:15, c(0.3, 0.7), type = 3, names = FALSE)", "[1]  4 10\n"]]],
+  ["quantile(): type 7 where rounding decides beside an infinite or a huge value is refused", [
+    ["quantile(c(1:16, rep(Inf, 10)), seq(0, 1, 0.1))", "", ROUNDS(7, "0.6000000000000001", 26)],
+    ["quantile(c(1:16, rep(1e18, 10)), seq(0, 1, 0.1))", "", ROUNDS(7, "0.6000000000000001", 26)],
+    ["quantile(c(1:16, rep(Inf, 10)), 0.6)", "60% \n 16 \n"],
+    ["x <- c(1:16, rep(Inf, 10)); IQR(x); summary(x)", "[1] Inf\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    7.25   13.50     Inf     Inf     Inf \n"]]],
+  ["quantile(): beside an observation of exactly 0 the exact interpolation is given, kept", [
+    ["x <- quantile(-6:4, seq(0, 1, 0.1), names = FALSE); x[7]; x[-7] == c(-6:-1, 1:4)", "[1] 8.881784e-16\n [1] TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE\n"],
+    ["quantile(c(rep(0, 7), rep(1e18, 4)), seq(0, 1, 0.1), names = FALSE)[6:8]", "[1] 0.000000e+00 8.881784e+02 1.000000e+18\n"],
+    ["quantile(c(rep(0, 7), rep(Inf, 4)), seq(0, 1, 0.1))", "", ROUNDS(7, "0.6000000000000001", 11)],
+    ["x <- rep(c(0, 1, 2), c(16, 20, 15)); quantile(x, seq(0, 1, 0.1), names = FALSE)[4]", "[1] 2.220446e-15\n"],
+    ["quantile(-15:10, seq(0, 1, 0.1), names = FALSE)[7]", "[1] 2.220446e-15\n"],
+    ["x <- rep(c(0, 1), c(11, 10)); quantile(x, 0.5, type = 8)", "50% \n  0 \n"]]],
+  ["mad() and sd(): the exact value where R's rounding or squares lose it, kept", [
+    ["mad(c(100000000.81474401, 100000000.3668774, 100000000.23473506, 100000000.30513395))", "[1] 0.09795712\n"],
+    ["sd(c(0.3, 1e300)); sd(c(1e-200, 2e-200))", "[1] 7.071068e+299\n[1] 7.071068e-201\n"]]],
+  ["mad(), median(), cov(): NaN in a data frame, the largest whole number, a list with NA, very many columns", [
+    ["mad(data.frame(a = c(1, NaN, 3, 8, 20)), na.rm = TRUE)", "[1] 5.1891\n"],
+    ["mad(rep(-2147483647L, 3), center = 1L)", "[1] NA\n", "Warning message:\nIn mad(rep(-2147483647L, 3), center = 1L) :\n  a difference is too large for an integer and becomes NA\n"],
+    ["median(list(NA_real_, 1), na.rm = TRUE)", "", "Error in median(list(NA_real_, 1), na.rm = TRUE) : \n  a list has no median; median() needs a vector\n"],
+    ["cov(matrix(0, 1, 12000))", "", NO("so many columns (the result would not fit into memory)")]]],
 ];
 for (const [name, programs] of REVIEW) {
   test(`review: ${name}`, { timeout: 100000 }, () => {

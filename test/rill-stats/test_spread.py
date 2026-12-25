@@ -1097,6 +1097,33 @@ def zoo_calls():
 
 
 USES_ = ("e", "a", "c", "n", "p")
+def second_reading():
+    """The roots just above the midpoint of two doubles, where the lower one is even; the limit on columns."""
+    G = "second reading"
+    for low in (1.0, 1.5, 2.0 ** 52, 2.0 ** -300, 4 / 3):
+        high = math.nextafter(low, Inf)
+        if F(low) / F(math.ulp(low)) % 2:
+            low, high = high, math.nextafter(high, Inf)
+        middle = (F(low) + F(high)) / 2
+        # (how far beyond: the first leaves a rest in the division, the second in the root alone)
+        for beyond in (F(math.ulp(low)) ** 2 / 2 ** 196, F(math.ulp(low)) ** 2 / 2 ** 26):
+            for name, square, want in (("above", middle ** 2 + beyond, high), ("at", middle ** 2, low),
+                                       ("below", middle ** 2 - beyond, low)):
+                check(G, "the root %s the midpoint after %r" % (name, low), V.nearest_root(square.numerator, square.denominator), want)
+    # (little memory, so that a result this large is never begun)
+    from _rill import mem
+    real, mem._allowance = mem._allowance, lambda: (1 << 30, None)
+    try:
+        for f, a in (("cov", [matrix([0] * 12000, 1, 12000)]), ("cor", [matrix([0] * 12000, 1, 12000)])):
+            try:
+                said = repr(run(f, *a)[0])
+            except Exception as e:
+                said = type(e).__name__ + ": " + str(e)
+            check(G, f + " of 12,000 columns", said.split(" (")[0], "NotSupported: so many columns")
+    finally:
+        mem._allowance = real
+
+
 count, broken = 0, []
 for f, a, k in zoo_calls():
     count += 1
@@ -1124,6 +1151,7 @@ round_15()
 round_16()
 round_17()
 round_18()
+second_reading()
 assert seen | set(WAIT) == set(range(1, 71))
 good = len(passed.get("recorded cases", ()))
 print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d." % (
@@ -1131,7 +1159,7 @@ print("Recorded cases: 70. Pass %d, differ %d, to be run with Rill's own data %d
 for number, data in WAIT.items():
     print("   to be run with Rill's own data: case %d, %s" % (number, data))
 for group in ("cases that wait for data, the rest of the program", "ANSWERS.md", "help pages",
-              "own choices", "asked, lists a to x", "types first", "round 13, list ra", "round 14, lists zd and ze", "round 15, lists zg to zj", "round 16, points 1 to 9", "round 17, rows 166 to 169", "round 18, row 170", "odd values"):
+              "own choices", "asked, lists a to x", "types first", "round 13, list ra", "round 14, lists zd and ze", "round 15, lists zg to zj", "round 16, points 1 to 9", "round 17, rows 166 to 169", "round 18, row 170", "second reading", "odd values"):
     good, bad = len(passed.get(group, ())), len(failed.get(group, ()))
     print("%s: %d pass out of %d" % (group, good, good + bad))
 if "--times" in sys.argv:
