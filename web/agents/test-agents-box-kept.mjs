@@ -267,6 +267,9 @@ try {
   ok((await value()) === "- a\n- b\n- c", "…and a list's items stay right under each other", await value());
   await start("-\nab", 4); await H.key("Enter"); await H.type("X");
   ok((await value()) === "-\nab\n- X", "…and one whose words begin on its second line has a next one too", await value());
+  await start("> q\na", 5); const looked = await blur();
+  await start("> q\na", 5); await H.type("X");
+  ok(looked === "> q\na" && (await value()) === "> q\n\naX" && (await blur()) === "> q\n\naX", "a block only looked at changes nothing; typed in, it's apart from the one above it, as it shows", [looked, await value()]);
   for (const [first, want] of [["gone.", "X\n\nmine"], ["mine", "gone.\n\nX"]]) {
     await start("", 0); await put(0, 0, "mine"); await put(0, 0, "gone.\n\n"); await P.ev(`(ed.activate(ed.blocks.findIndex((b) => b.src === ${J(first)}), 1e9), true)`);
     await put(first === "gone." ? 0 : 5, first === "gone." ? 7 : 6, ""); await H.type("X");

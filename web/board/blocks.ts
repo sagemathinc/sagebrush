@@ -432,6 +432,7 @@ export class BlockEditor {
   }
   /** The empty block there to write in, and the space that is in its place in the text. */
   private empty: { own: Block; sep: string } | null = null;
+  private wrote = false; // the block being written has been changed by the person
   private kept = false; // words came or went beside the block being written: every blank of it stays as it's shown again
 
   /** An empty block made where the one being written was taken out elsewhere, and the space there without it. */
@@ -494,6 +495,7 @@ export class BlockEditor {
     if (this.active !== i) {
       i = Math.max(0, Math.min(this.deactivate(i), this.blocks.length - 1));
       this.active = i;
+      this.wrote = false;
       this.offset = undefined;
       this.ta.value = this.blocks[i].src;
       this.views[i].replaceWith(this.box);
@@ -532,8 +534,8 @@ export class BlockEditor {
     const views = now.map((p) => this.view(p));
     this.views[i].replaceWith(...views);
     this.views.splice(i, 1, ...views);
-    this.part(i - 1); // (blank lines at its ends may have been all there was between them)
-    this.part(i + now.length - 1);
+    // (blank lines at its ends may have been all there was between them; only looked at, it changes nothing)
+    if (this.wrote) { this.part(i - 1); this.part(i + now.length - 1); }
     if (now.length !== 1) this.o.onChange?.(this.value);
     return keep > i ? keep + now.length - 1 : keep;
   }
@@ -566,8 +568,10 @@ export class BlockEditor {
   }
 
   // The words above and below where blocks k and k+1 meet show as two blocks, so they are two in the text as well: a
-  // paragraph written right under a list item, say, is no part of it.
+  // paragraph written right under a list item, say, is no part of it. (Only in a message box: a file's lines stay as they
+  // are, and follow() shows one paragraph as two where only some of its lines are written in.)
   private part(k: number) {
+    if (!this.o.keepEmpty) return;
     const bs = this.blocks, e = this.empty, r = e && !e.own.src ? bs.indexOf(e.own) : -1;
     let i = k, j = k + 1;
     while (i >= 0 && !bs[i].src.trim()) i--;
@@ -585,6 +589,7 @@ export class BlockEditor {
   private input() {
     const i = this.active;
     this.blocks[i].src = this.ta.value;
+    this.wrote = true;
     this.part(i - 1);
     this.part(i);
     this.came = false;
@@ -725,6 +730,7 @@ export class BlockEditor {
     this.part(j);
     this.renderAll();
     this.activate(j, at);
+    this.wrote = true;
     this.o.onChange?.(this.value);
   }
 
