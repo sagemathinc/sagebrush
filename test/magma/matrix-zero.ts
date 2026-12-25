@@ -75,5 +75,19 @@ test("a matrix over another ring is in a collection by the values of its entries
     [`0 in [${M("GF(3)", 1, 2, "0, 0")}]; 0 in {${M(Z, 1, 2, "0, 1")}}; 0 notin [${M(Q, 1, 2, "0, 1")}, ${M(Q, 1, 2, "0, 0")}];`, "true\nfalse\nfalse"],
     [`1 in [${M(Z, 1, 2, "0, 0")}];`, no()],
     [`Rationals()!0 in [${M(Z, 1, 2, "0, 0")}];`, no()],
+    [`X := ${M(Z, 1, 2, "0, 0")}; 0 in [Parent(X) | X]; 0 in [Parent(X) | ]; X in [X];`, "true\nfalse\ntrue"],
+    [`1 in [Parent(X) | X];`, no()],
+    // a set that grew
+    [`A := ${M("GF(3)", 1, 1, "1")}; T := {}; Include(~T, A); Include(~T, ${M("GF(3)", 1, 1, "2")}); A in T; ${M("GF(3)", 1, 1, "0")} in T;`, "true\nfalse"],
+    [`A := ${M(Z, 1, 2, "1, 0")}; T := {}; Include(~T, A); Include(~T, ${M(Z, 1, 2, "2, 0")}); A in T; ${M("GF(3)", 1, 2, "5, 0")} in T; ${M(Q, 1, 2, "3, 0")} in T;`, "true\ntrue\nfalse"],
+    // a field in a larger one, up and down; neither in the other
+    [`${M("GF(4)", 1, 2, "1, 0")} in [${M("GF(16)", 1, 2, "0, 0")}]; ${M("GF(4)", 1, 2, "1, 0")} in [${M("GF(16)", 1, 2, "1, 0")}]; ${M("GF(4)", 1, 1, "1")} in [${M("GF(16)", 1, 1, "1")}];`, "false\ntrue\ntrue"],
+    [`K := GF(16); k := GF(4); ${M("k", 1, 2, "k.1, 0")} in [${M("K", 1, 2, "K!k.1, 0")}]; ${M("K", 1, 2, "K!k.1, 0")} in [${M("k", 1, 2, "k.1, 0")}]; ${M("K", 1, 2, "K.1, 0")} in [${M("k", 1, 2, "k.1, 0")}];`, "true\ntrue\nfalse"],
+    [`${M("GF(8)", 1, 2, "1, 0")} in [${M("GF(16)", 1, 2, "1, 0")}]; ${M("GF(8)", 1, 2, "1, 0")} in [${M("GF(4)", 1, 2, "1, 0")}];`, "false\nfalse"],
   ]);
+});
+
+test("a collection of matrices of two rings, which Magma doesn't make, holds its own elements", () => {
+  same(["[X, Y]", "[Y, X]", "{X, Y}", "{@ X, Y @}", "{* Y, X *}"].map((c) => [
+    `X := Matrix(Integers(), 1, 2, [0, 0]); Y := Matrix(Rationals(), 1, 2, [1/2, 0]); S := ${c}; X in S; Y in S;`, "true\ntrue"]));
 });

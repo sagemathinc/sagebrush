@@ -6055,11 +6055,7 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if U is None and not _is_ff(x):
-            y = _first_defined(s)
-            if isinstance(y, (_smat.Matrix, _MFFMat)):  # (matrices that aren't square)
-                if type(x) is int and x == 0:
-                    return any(z is not _UNDEF and not any(map(any, z.M._rows if isinstance(z, _MFFMat) else z._rows)) for z in s)
-                U = Parent(y)
+            U = _matalg().space_of(x, s)  # (matrices that aren't square)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
             r = _matalg().contains(x, s, U, op, pos)
             if r is not None:

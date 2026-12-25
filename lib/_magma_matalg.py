@@ -190,6 +190,26 @@ def order(a, b):
     return (u > v) - (u < v)
 
 
+def _shape_ring(y):
+    return y.nrows(), y.ncols(), y.F if isinstance(y, _MFFMat) else y.base_ring()
+
+
+def space_of(x, s):
+    """The matrix space of the elements of s, a sequence or set without a fixed universe, for x in s; None where x is
+    compared as it is: x is of the first element's space, or the elements are of several (Magma makes no such
+    collection, but for finite fields of one characteristic) or no matrices."""
+    items = s.items if isinstance(s, MSet) else s  # (a set's elements in no order)
+    y = next((z for z in items if z is not _UNDEF), None)
+    if not isinstance(y, (_smat.Matrix, _MFFMat)):
+        return None
+    k = _shape_ring(y)
+    if not _int(x) and type(x) is type(y) and _shape_ring(x) == k:
+        return None
+    if any(z is not _UNDEF and (type(z) is not type(y) or _shape_ring(z) != k) for z in items):
+        return None
+    return Parent(y)
+
+
 def _by_value(x, U):
     """The matrix x over the ring of U's matrices, where one of the two rings is a finite field or x is rational and
     U's matrices are integral: each entry goes over by value (one of GF(p) becomes an integer 0 .. p - 1, so 2 over
@@ -227,6 +247,9 @@ def contains(x, s, U, op="in", pos=None):
         if m == n and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
             x = _matrix_coerce(U, x)
             return x in s if isinstance(s, MSet) else any(_cmpeq(x, y) for y in s)
+        if type(x) is int and x == 0:  # (the zero matrix; no other number is one that isn't square)
+            return any(z is not _UNDEF and not any(map(any, z.M._rows if isinstance(z, _MFFMat) else z._rows))
+                       for z in (s.items if isinstance(s, MSet) else s))
     elif not (_is_matrix_algebra(U) and isinstance(x, _MModMat)):
         y = _by_value(x, U)
         if y is _NOINF:
@@ -241,7 +264,7 @@ def contains(x, s, U, op="in", pos=None):
         if (x.nrows(), x.ncols()) != (m, n) or x.F.p != F.p:
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
         if x.F is not F:
-            rows, paid = [], [0]
+            rows, paid = [], []  # (paid from the first entry on that needs an embedding)
             for row in x.M._rows:
                 rows.append([_ff_into(F, v, paid) for v in row])
                 if any(v is None for v in rows[-1]):
