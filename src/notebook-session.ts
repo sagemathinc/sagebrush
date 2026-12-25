@@ -78,7 +78,7 @@ import { restoreDefNames, RENAME_HELPER, takeInitLines } from "./rename";
 import { unbox } from "./runtime/object";
 import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
-import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
+import { consumeCtrlC, INTR_GRADING, rearmCtrlC } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { DISPLAY_ENVELOPE, displayCost, UPDATE_MAX_BYTES } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
@@ -673,6 +673,25 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
   }
 
+  /** What the session itself runs before a cell's own code. A Stop taken there is the cell's: the step is done again
+   * (each may be), so the next cells find it done, and the Stop is set again for the cell, which ends as one stopped in
+   * its first line does. Nothing of the step is shown. */
+  function prepare(host: any, src: string, filename: string): boolean {
+    let stopped = false;
+    for (let i = 0; i < 5; i++) {
+      try {
+        R.loader.exec(src, host, "exec", filename);
+        break;
+      } catch (e) {
+        // (any other error: shown, as a run's is)
+        if (!R.typeOf(R.toPyExc(e)).$mro.includes(R.T.KeyboardInterrupt)) return run(src, host, "exec", filename);
+        stopped = true;
+      }
+    }
+    if (stopped) rearmCtrlC();
+    return true;
+  }
+
   // Figures a cell made with matplotlib.pyplot and did not show: show them now, as Jupyter does.
   // And files the cell wrote without closing them: write them now.
   // (and %autoreload's record of the modules the cell imported)
@@ -793,9 +812,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     const seed = typeof m.seed === "string" && /^[0-9a-f]{64}$/i.test(m.seed) ? m.seed : null;
     if (seed || seededBefore) {
       const words = seed ? Array.from({ length: 8 }, (_, i) => parseInt(seed.slice(8 * i, 8 * i + 8), 16)) : [];
-      run(seed
+      prepare(host, seed
         ? `import builtins as _b, sys as _s\n_b.__pyjs_seed__ = (0x${seed}, ${JSON.stringify(words)}, [0])\n_g = _s.modules.get('random')\nif _g is not None: _g.seed(0x${seed})\n_g = _s.modules.get('numpy.random')\nif _g is not None: _g.seed(${JSON.stringify(words)})\ndel _b, _s, _g\n`
-        : `import builtins as _b\n_b.__pyjs_seed__ = None\ndel _b\n`, host, "exec", "<seed>");
+        : `import builtins as _b\n_b.__pyjs_seed__ = None\ndel _b\n`, "<seed>");
       seededBefore = !!seed;
     }
     if (Array.isArray(m.forget) && m.forget.length) {
@@ -807,7 +826,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // (comprehensions: no name is left bound, even when there is nothing to delete)
       // (and from a Magma session's own names, lib/_magma.py _session, so that a name the library binds too is the
       // library's again in the next cell)
-      run(`import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in ${JSON.stringify(names)}]\n_s = _m.__dict__.get("_magma_session")\nif isinstance(_s, dict): [_s.pop(_k, None) for _k in ${JSON.stringify(names)}]\ndel _m, _s\n`, host, "exec", "<forget>");
+      prepare(host, `import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in ${JSON.stringify(names)}]\n_s = _m.__dict__.get("_magma_session")\nif isinstance(_s, dict): [_s.pop(_k, None) for _k in ${JSON.stringify(names)}]\ndel _m, _s\n`, "<forget>");
     }
     if (m.interact === undefined && (m.code !== undefined || m.evaluate !== undefined)) ipythonDisplay = !(m.sage || m.magma || m.matlab);
     if (m.interact !== undefined) {
@@ -874,10 +893,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       } else {
         // "cell" mode: the value of a final expression is displayed, as in Jupyter.
         const mangle = typeof m.mangle === "string" && /^[A-Za-z0-9]+$/.test(m.mangle) ? m.mangle : null;
-        if (mangle) run(`import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in [k for k in _m.__dict__ if k.startswith(${JSON.stringify(localPrefix(mangle))})]]\ndel _m\n`, host, "exec", "<forget>");
+        if (mangle) prepare(host, `import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in [k for k in _m.__dict__ if k.startswith(${JSON.stringify(localPrefix(mangle))})]]\ndel _m\n`, "<forget>");
         // (page-order scoping's renamed definitions get their names back: restoreDefNames)
         const scoped = Object.fromEntries(scopedNames);
-        if (scopedNames.length && !renameHelper) { run(RENAME_HELPER, host, "exec", "<rename>"); renameHelper = true; }
+        if (scopedNames.length && !renameHelper) { prepare(host, RENAME_HELPER, "<rename>"); renameHelper = true; }
         // (page-order scoping's initialization lines, `xʹ2 = x  # page-order
         // scoping`: taken out of the text and run as the first statements, on
         // the first statement's line, so the cell's line numbers are as written)
@@ -917,11 +936,11 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (the code of %time and %timeit in the cell's tree first, so the rest applies to it too)
         const magics = magicTransform(!!m.sage, cellSrc);
         const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
-        run(MAGIC_PRE, host, "exec", "<autoreload>");
-        if (m.repl && !quitters) quitters = run(QUITTERS, host, "exec", "<site>");
+        prepare(host, MAGIC_PRE, "<autoreload>");
+        if (m.repl && !quitters) quitters = prepare(host, QUITTERS, "<site>");
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
-        if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
+        if (mangle) prepare(host, `try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, "<outputs>");
         ok = run(ipythonSyntax(cellSrc, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(cellSrc) ?? undefined }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
         if (mangle) shown = ranShown(mangle);
       }
