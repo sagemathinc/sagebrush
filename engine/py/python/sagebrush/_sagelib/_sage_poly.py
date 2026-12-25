@@ -977,7 +977,7 @@ def _coefficient(B, c):
     if ff is not None and isinstance(c, ff.IntegerMod) and B.characteristic() == 0:
         return B(c.lift())
     if name == "pAdicCappedRelativeElement" and B.characteristic() == 0:
-        return B(QQ(c))
+        return ZZ(c) if B is ZZ else B(QQ(c))
     return _ring_coefficient(B, c) if B is ZZ or B is QQ else c
 
 
