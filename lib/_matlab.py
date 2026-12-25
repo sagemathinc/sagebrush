@@ -4601,6 +4601,12 @@ def _assign_paren_any(cur, args, v, brace=False):
         cur.a.append(v.a[0])
         cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
         return cur
+    if tc is Struct and tv is Struct and len(v.a) == 1 and len(args) == 1 and type(args[0]) is float and args[0] == len(cur.a) + 1.0 \
+            and len(dims) == 2 and (dims[0] == 1 or dims == (0, 0) or dims[1] == 1 and dims[0]) and set(v.fields) == set(cur.fields):
+        # (s(end+1).f = x and s(end+1) = t: appended, as a cell array's)
+        cur.a.append(v.a[0])
+        cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
+        return cur
     if tc is StrArr and tv is Str and len(args) == 1 and type(args[0]) is float and args[0] == len(cur.a) + 1.0 \
             and len(dims) == 2 and (dims[0] == 1 or dims == (0, 0) or dims[1] == 1):
         # (x(end+1) = "a": appended, as a cell array's)
