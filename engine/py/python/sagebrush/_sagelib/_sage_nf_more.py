@@ -554,7 +554,7 @@ class RationalValueMethods:
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
         if self._K._n > 2:
-            return _algebraic(self).floor()
+            return _sa().AA(self).floor()
         if self._K._emb is None:
             # (u + v*a = (n + m*sqrt(D))/d, a the larger root of x^2 + p*x + q as in the order)
             q, p = _F(self._K._f[0]), _F(self._K._f[1])
