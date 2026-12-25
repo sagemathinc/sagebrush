@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, pushout
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
 import sys as _sys
 
 
@@ -286,14 +286,24 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
-            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
-            return x._is_rational() and (self._field or x.is_integer())
-        try:
-            return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
-        except Exception:
-            # (a constant polynomial, as a prime in a factorization over ZZ[x])
-            return _is_polynomial(x) and len(x._c) < 2 and (not x._c or x[0] in self)
+        if type(x) is int:
+            return True
+        if isinstance(x, _F):
+            return self._field or x.denominator == 1 if type(x) is _F else self._field or x.denominator() == 1
+        if self._field:
+            if _is_real(x):
+                return _finite(x)  # (it is rational, whatever simple fraction QQ(x) is)
+            P = _parents.parent_of(x)
+            if not isinstance(P, type) and _parents._layer(x)[0] is None and not getattr(P, "is_exact", lambda: True)():
+                return _value_member(self, x)
+        elif type(x).__name__ in ("FiniteFieldElement", "RealIntervalElement"):
+            # (an element of the prime field is an integer's residue; an interval that is one integer)
+            if type(x).__name__ == "RealIntervalElement":
+                v = x.lower()
+                return bool(v == x.upper()) and v in self
+            import _sage_ffsub
+            return _sage_ffsub.prime_value(x) is not None
+        return _member(self, x)
 
     def is_field(self):
         """Whether the ring is a field.
@@ -3520,7 +3530,10 @@ class Polynomial:
         if (R is _sage_qqbar.QQbar or R is _sage_qqbar.AA) and self._ring._base in (ZZ, QQ):
             # QQbar / AA: exact roots, real ones first (increasing), then the
             # others by real and imaginary part, as Sage lists them
-            import _sage_qqbar
+            if not self:
+                if R is _sage_qqbar.AA:
+                    return []
+                raise ValueError("square-free decomposition not defined for zero polynomial")
             T = _sage_qqbar.AlgebraicReal if R is _sage_qqbar.AA else _sage_qqbar.AlgebraicNumber
             out = []
             factors = self.factor()
@@ -3542,15 +3555,8 @@ class Polynomial:
                             out.append((root, e))
                         elif T is _sage_qqbar.AlgebraicNumber:
                             out.append((r, e))
-            # A double cannot order roots separated by less than one
-            # ulp. Compare the algebraic values themselves to break ties.
-            def root_key(pair):
-                r = pair[0]
-                if r._is_real_gen():
-                    return (0, float(r._approx(20)[0]), r)
-                re, im = r._approx(20)[:2]
-                return (1, float(re), float(im), r)
-            out.sort(key=root_key)
+            from functools import cmp_to_key
+            out.sort(key=cmp_to_key(lambda s, t: _sage_qqbar._root_cmp(s[0], t[0])))
             if R is _sage_qqbar.AA:
                 # Splitting a quadratic into linear factors loses the
                 # precision of the joint real-root isolation.
@@ -3639,6 +3645,8 @@ class PolyFactorization(_parents.FactorizationOrder, list):
         2 * (x - 1) * (x + 1)
         sage: list(F), F.unit(), F[0][0].parent()
         ([(2, 1), (x - 1, 1), (x + 1, 1)], 1, Univariate Polynomial Ring in x over Integer Ring)
+        sage: F = R(-12).factor(); F, list(F), latex(F)
+        (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1 \\cdot 2^{2} \\cdot 3)
     """
 
     def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
@@ -3651,6 +3659,9 @@ class PolyFactorization(_parents.FactorizationOrder, list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (an integer's prime factors, as its own factorization)
+                return f
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e if polynomials else 0, [_F(f)])  # (a constant's: by the prime alone, as an integer's)
@@ -3758,9 +3769,9 @@ class _FractionFactorization(PolyFactorization):
         super().__init__([], unit, field=True)
         self._parent = field
         if field is QQ:
-            self.extend(sorted(items))
+            list.extend(self, sorted(items))
         else:
-            self.extend(sorted(items, key=lambda t: (t[0].degree(), t[1])))
+            list.extend(self, sorted(items, key=lambda t: (t[0].degree(), t[1])))
 
     def __repr__(self):
         if self._parent is QQ and self:

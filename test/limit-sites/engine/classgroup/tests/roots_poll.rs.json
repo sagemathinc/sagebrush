@@ -1,0 +1,7 @@
+{
+ "engine/classgroup/tests/roots_poll.rs :: root_isolation_polls_the_host_at_every_root :: let gap = hooks::max_poll_gap_ns(); #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the poll-gap test reads the longest traced gap to assert it; it limits nothing"
+ }
+}
