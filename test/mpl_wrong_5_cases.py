@@ -213,6 +213,31 @@ for kw in ({}, dict(frameon=False), dict(frameon=True), dict(frameon=None), dict
         b.seek(0)
         return [round(float(v), 2) for v in plt.imread(b)[2, 2]]
     t("corner %s" % kw, f)
+def corner(g, **kw):
+    b = io.BytesIO()
+    g.savefig(b, format="png", dpi=50, **kw)
+    b.seek(0)
+    return [round(float(v), 2) for v in plt.imread(b)[2, 2]]
+
+
+for kw in ({}, dict(facecolor="red"), dict(facecolor=(0, 0, 1, .5)), dict(facecolor="none")):
+    def f():
+        g = plt.figure(figsize=(1, 1), frameon=False, **kw)
+        first = g.get_facecolor(), g.patch.get_visible(), corner(g), corner(g, facecolor="blue")
+        g.patch.set_visible(True)
+        return first, g.get_facecolor(), corner(g), corner(g, facecolor="blue")
+    t("hidden, then shown %s" % kw, f)
+
+
+def f():
+    g = plt.figure(figsize=(1, 1), frameon=False)
+    g.set_facecolor("green")
+    first = corner(g)
+    g.patch.set_visible(True)
+    return first, corner(g)
+
+
+t("hidden, colored, then shown", f)
 for kw in (dict(label="A"), dict(num="n", label="A"), dict(label=None), dict(label=3), dict(num=7, label="s")):
     t("label %s" % kw, lambda: (plt.figure(**kw).get_label(), plt.get_figlabels()))
 

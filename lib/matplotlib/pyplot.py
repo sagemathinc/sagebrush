@@ -8197,8 +8197,6 @@ class Figure:
         # (the facecolor as it is when the figure is made, as matplotlib's;
         # given, it also colors the figure's SVG)
         # (or set in rcParams to other than white: the theme's otherwise)
-        if kw.get("frameon") is not None and not kw["frameon"]:
-            facecolor = "none"  # (no background drawn)
         self._facecolor_given = facecolor is not None or rcParams._given("figure.facecolor") is not None
         if facecolor is not None:
             _css_color(facecolor)  # (an invalid one is matplotlib's ValueError here)
@@ -8220,6 +8218,8 @@ class Figure:
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
         self.number = None  # (pyplot's number of it)
         self.set_label(kw.get("label", ""))
+        if kw.get("frameon") is not None and not kw["frameon"]:
+            self.patch.set_visible(False)  # (no background drawn, its color kept)
 
     def get_label(self):
         return self._label
