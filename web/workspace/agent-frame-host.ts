@@ -32,6 +32,7 @@
 // was given it, and isn't if the frame goes first; a frame that doesn't say is sent none (the message waits its turn).
 // The answers themselves come from the page's own tools (`call`): the address-based file tools and the run verbs.
 
+import { modelsOf, paidOf } from "./agent-chat/usage";
 import { cleanPictures, leftNote, olderNote, SHORT_NOTE, type MessagePictures, type Picture } from "./message-pictures";
 
 export const FRAME_PROTOCOL = 1;
@@ -144,8 +145,8 @@ export function cleanDraft(d: unknown): Draft | null {
     case "turn_usage": {
       const u = d.usage;
       const ks = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"];
-      return keysAre(d, ["type", "usage"]) && keysAre(u, ["input_tokens", "output_tokens"], ["cache_read_tokens", "cache_write_tokens"]) && ks.every((k) => u[k] === undefined || n(u[k]))
-        ? { type: "turn_usage", usage: Object.fromEntries(ks.filter((k) => u[k] !== undefined).map((k) => [k, u[k]])) } : null;
+      return keysAre(d, ["type", "usage"], ["models", "paid", "duration_ms"]) && keysAre(u, ["input_tokens", "output_tokens"], ["cache_read_tokens", "cache_write_tokens"]) && ks.every((k) => u[k] === undefined || n(u[k]))
+        ? { type: "turn_usage", usage: Object.fromEntries(ks.filter((k) => u[k] !== undefined).map((k) => [k, u[k]])), ...(d.models !== undefined ? { models: modelsOf(d.models) } : {}), ...(paidOf(d.paid) ? { paid: paidOf(d.paid) } : {}), ...(n(d.duration_ms) ? { duration_ms: d.duration_ms } : {}) } : null;
     }
     case "turn_error": return keysAre(d, ["type", "code", "message"]) && okArg(d.code) && str(d.message, 2000) ? { type: "turn_error", code: d.code, message: d.message } : null;
     case "turn_finished": return keysAre(d, ["type", "outcome"]) && (d.outcome === "completed" || d.outcome === "interrupted" || d.outcome === "error") ? { type: "turn_finished", outcome: d.outcome } : null;

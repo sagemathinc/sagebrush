@@ -123,7 +123,7 @@ const isSteer = (p: Part) => p.kind === "steer";
 /** Whether a turn has ended as its agent, or its log, says: not only by a page that found it left running (`left`). */
 const ended = (t: Turn) => !!t.outcome && !t.left;
 /** What a turn holds, apart from what is merged by its own rule below. */
-const content = (t: Turn) => ({ parts: t.parts.filter((p) => !isSteer(p)), info: t.info, meta: t.meta, prep_ms: t.prep_ms, error: t.error, usage: t.usage });
+const content = (t: Turn) => ({ parts: t.parts.filter((p) => !isSteer(p)), info: t.info, meta: t.meta, prep_ms: t.prep_ms, error: t.error, usage: t.usage, models: t.models, paid: t.paid });
 /** How far on a copy of a turn's words is: by its agent's numbers, where both have one; its messages' revisions (a
  *  revision starts a message over, often shorter: "OK" after "long answer" is further on), then the number of its parts,
  *  then how much it holds. */

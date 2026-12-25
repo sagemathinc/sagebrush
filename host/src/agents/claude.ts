@@ -20,6 +20,7 @@ import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
+import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
@@ -27,6 +28,8 @@ const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab
 const STEER_IDLE_MS = 15_000, STEER_UNREAD_MS = 10 * 60_000;
 // (the streamed text not yet sent goes out at most this often)
 const FLUSH_MS = 200;
+// (what a long turn used so far is logged this often, so a host killed outright loses no more than that of it)
+const USED_MS = 60_000;
 // (a file the agent wrote is shown beside the chat with its text up to this size)
 const ARTIFACT_MAX = 256 << 10;
 
@@ -94,7 +97,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -104,7 +107,10 @@ type Proc = {
   switched: boolean;
   /** what it asked the person and waits for (a mode that asks) */
   asks: Asks;
-  /** it has said anything yet: before that, nothing of the turn has been done */
+  /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
+   *  we asked it (a control request, by its id) */
+  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
@@ -267,11 +273,13 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, live: null, asks: new Asks(this.o.approve, chat) };
+    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, live: null, asks: new Asks(this.o.approve, chat), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
     this.procs.set(chat, me);
     this.all.add(me);
     this.o.onProcess?.(p.pid, true);
     void p.exited.then(() => this.o.onProcess?.(p.pid, false));
+    // (a session going on: how much it had used already, before anything more is)
+    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => me.meter.totals(r?.session?.model_usage));
     let errTail = "";
     const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
@@ -283,7 +291,7 @@ export class ClaudeDriver {
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           if (!line.trim()) continue;
           let m: any; try { m = JSON.parse(line); } catch { continue; }
-          me.said = true;
+          if (m.type !== "control_response") me.said = true;
           // (one line's handling never stops the reading: a throw is logged as the turn's, and the next line is read)
           try { if (!me.dead) this.line(chat, me, m); }
           catch (e: any) {
@@ -313,23 +321,51 @@ export class ClaudeDriver {
     return me;
   }
 
+  private queries = 0;
+  /** Ask Claude Code something of itself: no turn of its own, and nothing waits for it (one too old to know it says so). */
+  private query(me: Proc, request: Record<string, unknown>, then: (r: any) => void) {
+    const id = `host-${++this.queries}`;
+    me.asked.set(id, then);
+    try { me.p.stdin.write(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n"); me.p.stdin.flush(); } catch {}
+  }
+  /** What the turn runs on, said when it's known and when it changes. */
+  private runsOn(me: Proc, t: TurnState | null) {
+    if (!t || t.ended || !me.model) return;
+    const e = { type: "turn_info", model: me.model, ...(me.effort ? { effort: me.effort } : {}) }, s = JSON.stringify(e);
+    if (t.info !== s) { t.info = s; t.emit(e); }
+  }
+  /** What the turn used, so far or (`over`) in all. */
+  private used(me: Proc, t: TurnState, over = false) {
+    const list = over ? me.meter.end(me.model, me.effort) : me.meter.soFar(me.model, me.effort), e = usageEvent(list, { duration_ms: Date.now() - t.at, paid: me.paid });
+    t.usedAt = Date.now();
+    if (e) t.emit(e);
+  }
+
   private line(chat: string, me: Proc, m: any) {
+    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
+    me.meter.note(m);
     if (m.type === "rate_limit_event") {
+      me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
       safely(() => this.o.onRateLimit?.(me.account.id, m.rate_limit_info));
       if (m.rate_limit_info?.status === "rejected" && me.owner) me.owner.limited = true;
       return;
     }
     if (m.type === "system" && m.subtype === "compact_boundary") { safely(() => this.o.onCompact?.(chat)); return; }
     if (m.type === "system" && m.subtype === "init") {
-      if (typeof m.model === "string") { me.model = m.model.slice(0, 64); me.owner?.emit({ type: "turn_info", model: me.model }); }
+      if (typeof m.model === "string") { me.model = m.model.slice(0, 64); this.runsOn(me, me.owner); }
+      // (a key of the person's pays for each request; none: their subscription, unless this host is set to go elsewhere)
+      if (typeof m.apiKeySource === "string") me.paid = m.apiKeySource !== "none" && m.apiKeySource !== "oauth" ? "key" : me.paid ?? (Object.keys(agentEnv()).some((k) => /^(ANTHROPIC_(BASE_URL|AUTH_TOKEN)|CLAUDE_CODE_USE_)/.test(k)) ? null : "plan");
       const bad = safely(() => this.o.started(chat));
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
+    // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
+    if (m.type === "result") me.meter.result(m, me.model, me.effort);
     const t = me.owner;
     if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
     if (m.type === "control_request") return this.asked(chat, me, m);
     if (!t || t.ended) return;
     clearTimeout(me.idle);
+    if (Date.now() - t.usedAt > USED_MS) this.used(me, t);
     // (the reply's words as they're written: partial messages, sent in batches; the whole message, when it comes,
     //  replaces them as revision 2, so nothing is shown twice)
     if (m.type === "stream_event" && m.event) {
@@ -367,7 +403,6 @@ export class ClaudeDriver {
       if (!m.parent_tool_use_id && m.message.content.some((c: any) => c.type === "text" && String(c.text).startsWith("[Request interrupted by user"))) t.cut = true;
     } else if (m.type === "result") {
       t.reads.next();
-      if (m.usage) t.emit({ type: "turn_usage", usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0, cache_read_tokens: m.usage.cache_read_input_tokens ?? 0, cache_write_tokens: m.usage.cache_creation_input_tokens ?? 0 } });
       me.pending = Math.max(0, me.pending - 1);
       // (the session's transcript, kept by the host, before the turn ends: a failure to keep it is said, never a hang)
       if (this.o.onTranscript) {
@@ -484,9 +519,11 @@ export class ClaudeDriver {
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
     const t: TurnState = {
-      emit, cwd: this.o.cwd, reads: steerReads(), ended: false, limited: false, calls: new Map(),
-      end(outcome, message, ended) {
+      emit, cwd: this.o.cwd, reads: steerReads(), ended: false, limited: false, calls: new Map(), info: "", at: 0, usedAt: 0,
+      end(outcome, message) {
         if (t.ended) return;
+        // (its own process's, also one just ended for it: never what another turn's used)
+        if (me && began) self.used(me, t, true);
         t.ended = true;
         self.waiting.delete(t);
         if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
@@ -500,7 +537,7 @@ export class ClaudeDriver {
       self.waiting.delete(t);
       if (self.stopped) return t.end("interrupted");
       began = true;
-      since = Date.now();
+      since = t.at = t.usedAt = Date.now();
       emit({ type: "turn_started" });
       run();
     };
@@ -524,7 +561,15 @@ export class ClaudeDriver {
         return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
       }
       me.owner = t; t.cwd = me.cwd;
-      if (me.model) emit({ type: "turn_info", model: me.model });
+      self.runsOn(me, t);
+      const p = me;
+      self.query(p, { subtype: "get_settings" }, (r) => {
+        const a = r?.applied;
+        if (!a) return;
+        if (typeof a.model === "string") p.model ??= a.model.slice(0, 64);
+        p.effort = typeof a.effort === "string" ? a.effort.slice(0, 16) : null;
+        self.runsOn(p, p.owner);
+      });
       me.pending += lines.length;
       try { if (!handed) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const l of lines) self.write(me, l); } catch (e: any) {
         // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)

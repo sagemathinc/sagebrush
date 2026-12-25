@@ -12,6 +12,12 @@
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
 //              "patchlate P" with one that grows while it waits,
 //              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
+//   "sub …"    a subagent works in the turn, in a thread of its own, on another model
+//   "moved …"  Codex moves the turn to another model
+//   "tellcut"  it says what the thread used so far again, as Codex does for a turn that's stopped, then nothing till it is
+//   "onlylast …"  it says what the request used, but no total (an older Codex)
+//   What a turn used is said as Codex says it: the thread's total, and its last request's; a thread that's resumed says
+//   the same again, and so does a compaction, before what it used itself.
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
@@ -52,6 +58,10 @@ const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
 let thread = null, turnN = 0;
+// (what each thread used in all; what this conversation's runs on: kept in its rollout)
+const REQ = { inputTokens: 10, cachedInputTokens: 4, cacheWriteInputTokens: 1, outputTokens: 3, reasoningOutputTokens: 2 };
+let used = {}, lastUse = null, lastTurn = null, on = { model: "gpt-stub", effort: null };
+const uses = (threadId, turnId, x) => { const t = (used[threadId] ??= {}); if (x) for (const k of Object.keys(x)) t[k] = (t[k] ?? 0) + x[k]; if (x) lastUse = x; note("thread/tokenUsage/updated", { threadId, turnId, tokenUsage: { total: { ...t }, last: { ...(x ?? lastUse) }, modelContextWindow: 1000 } }); };
 // (what the thread remembers: "remember <word>" adds a word, kept in the rollout; "what fruit" answers from it, so a
 //  thread resumed from its rollout remembers, and a new one doesn't)
 let history = [];
@@ -68,7 +78,7 @@ function rollout() {
   try {
     const d = join(process.env.CODEX_HOME, "sessions", "2026", "12", "21");
     mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history }) + "\n");
+    writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history, used: used[thread], lastUse, lastTurn, on }) + "\n");
   } catch {}
 }
 // (what it says it holds to: as Codex has it from its config overrides; STUB_LOOSE: something added to it all the same)
@@ -103,6 +113,9 @@ async function want(turnId, itemId, what, x) {
 const held = [];
 async function runTurn(id, text) {
   const t = turns.get(id);
+  lastTurn = id;
+  note("turn/started", { threadId: thread, turn: { id, status: "inProgress" } });
+  if (text === "tellcut") { if (used[thread]) uses(thread, id, null); return; }
   if (text.startsWith("cmd")) {
     note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
     note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
@@ -156,8 +169,18 @@ async function runTurn(id, text) {
     t.done = true; return;
   }
   for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
-  note("thread/tokenUsage/updated", { turnId: id, tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 3 } } });
+  if (text.startsWith("sub")) {
+    const kid = `${thread}-kid`;
+    note("item/completed", { threadId: thread, turnId: id, item: { type: "collabAgentToolCall", id: `${id}-k`, tool: "spawnAgent", status: "completed", senderThreadId: thread, receiverThreadIds: [kid], model: "gpt-stub-mini", reasoningEffort: "low" } });
+    note("turn/started", { threadId: kid, turn: { id: `${id}-kt`, status: "inProgress" } });
+    uses(kid, `${id}-kt`, { inputTokens: 100, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 20, reasoningOutputTokens: 0 });
+  }
+  if (text.startsWith("moved")) note("model/rerouted", { threadId: thread, turnId: id, fromModel: on.model, toModel: "gpt-stub-safe", reason: "x" });
+  if (text.startsWith("onlylast")) note("thread/tokenUsage/updated", { threadId: thread, turnId: id, tokenUsage: { last: { inputTokens: 10, cachedInputTokens: 4, outputTokens: 3 } } });
+  else if (text.startsWith("long prompt")) uses(thread, id, { ...REQ, inputTokens: 300_000 });
+  else uses(thread, id, REQ);
   note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 42, resetsAt: 1800000000 }, secondary: { usedPercent: 7, resetsAt: 1800500000 } } });
+  if (text.includes("please compact")) { uses(thread, id, null); uses(thread, id, REQ); }
   if (text.includes("please compact")) note("item/completed", { turnId: id, item: { type: "contextCompaction", id: `${id}-c` } });
   if (text.startsWith("remember ")) history.push(text.slice(9).trim());
   // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
@@ -184,13 +207,24 @@ for await (const chunk of process.stdin) {
     const p = m.params ?? {};
     if (process.env.STUB_EAT_AT && readAt() === m.method) for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
     if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
-    else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p) } }); }
+    else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } }); }
     else if (m.method === "thread/resume") { may = p;
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
       else if (process.env.STUB_STRICT_RESUME === "1" && !rolloutFile(p.threadId)) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
-      else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p) } }); }
+      else {
+        thread = p.threadId; history = readHistory(thread);
+        try { const k = JSON.parse(readFileSync(rolloutFile(thread), "utf8").trim().split("\n").at(-1)); if (k.on) on = k.on; if (k.used) { used[thread] = k.used; lastUse = k.lastUse; lastTurn = k.lastTurn; } } catch {}
+        send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } });
+        if (used[thread]) uses(thread, lastTurn, null);
+      }
+    } else if (m.method === "model/list") {
+      send({ id: m.id, result: { data: [["gpt-stub", "Stub", "medium", true], ["gpt-stub-mini", "Stub Mini", "low", false], ["gpt-stub-safe", "Stub Safe", "high", false]].map(([model, displayName, defaultReasoningEffort, isDefault]) => ({ id: model, model, displayName, hidden: false, supportedReasoningEfforts: [], defaultReasoningEffort, isDefault })), nextCursor: null } });
+    } else if (m.method === "account/read") {
+      send({ id: m.id, result: { account: process.env.STUB_KEY ? { type: "apiKey" } : { type: "chatgpt", email: "person@example.com", planType: "pro" }, requiresOpenaiAuth: true } });
     } else if (m.method === "turn/start") {
+      if (p.model) on.model = p.model;
+      if (p.effort) on.effort = p.effort;
       const id = `tu${++turnN}`;
       const text = String(p.input?.[0]?.text ?? "");
       log({ turnStart: { text, model: p.model ?? null, effort: p.effort ?? null } });

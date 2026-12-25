@@ -46,6 +46,8 @@ import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import { OPEN_MODEL_ID_RE } from "../agents/openmodel/models.ts";
 import { preparedTurn, type Prepare, type Waiting } from "../agents/prepare.ts";
 import { agentName, type ChatAgent } from "../agents/programs.ts";
+import { priced } from "../../../web/workspace/agent-chat/prices.ts";
+import type { ModelUse } from "../../../web/workspace/agent-chat/usage.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
 import type { Account, Emit, Ended, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
@@ -874,6 +876,7 @@ export class Chats {
       }
       if (WORK.has(String(event.type))) worked = true;
       if (event.type === "model_prep" && event.state === "failed") ungiven = true;
+      if (event.type === "turn_usage") event = priced(event as { models?: ModelUse[] }) as Record<string, unknown>;
       if (!live()) return false;
       // (cut off by the host's stop: said, never as the person's own Stop, nor that as this)
       if ((this.stopping || t && this.cut.has(t)) && event.type === "turn_finished" && event.outcome === "interrupted" && (event.ended as Ended).by !== "person") { emit(CUT_OFF); event = { ...event, outcome: "error" }; }

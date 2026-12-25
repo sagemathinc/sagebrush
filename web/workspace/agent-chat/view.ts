@@ -2,7 +2,8 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
@@ -188,7 +189,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : turn.outcome && cutWords(turn)
       ? `<div class="status">${esc(cutWords(turn))}</div>`
       : turn.outcome === "interrupted"
-      ? `<div class="status">Interrupted</div>`
+      ? `<div class="status">Interrupted</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
       : !turn.outcome
@@ -222,6 +223,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       h.answer(card.dataset.attention!, v === "turn" ? "turn" : v === "1", turn.turn_id, card.dataset.instance ?? "");
     };
   }
+  // (the box opened under the last message: in view, not under the message box)
+  for (const s of div.querySelectorAll<HTMLElement>("details[data-k='meta:tokens'] > summary")) s.addEventListener("click", () => setTimeout(() => s.nextElementSibling?.scrollIntoView({ block: "nearest" })));
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-artifact]")) {
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
@@ -350,7 +353,7 @@ export function diffHtml(before: string, after: string): string {
   return `<div class="diff">${rows.join("")}</div>`;
 }
 // (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
-//  tokens by kind: new input, read from the cache, written to the cache, output)
+//  tokens by kind: new input, read from the cache, written to the cache, output; in the next UI, the box of use-box.ts)
 function turnMeta(turn: Turn, next = false): string {
   // (each count as a number, 0 when missing or malformed: a usage without, say, its input count still shows, as before)
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0);
@@ -372,7 +375,7 @@ function turnMeta(turn: Turn, next = false): string {
   const pt = next ? num(raw.prefill_tps) : 0, dt = next ? num(raw.decode_tps) : 0;
   // (each its own piece, so a narrow chat wraps between them rather than cutting the second off)
   const speed = [pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).map((x) => ` · <span class="speed" title="How fast the model read its input and wrote its output">${x}</span>`).join("");
-  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details>${speed}${cost}</div>`;
+  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary>${next ? useBox(turn, secs > 0 ? `${secs.toFixed(1)} s` : "") : `<span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span>`}</details>${speed}${cost}</div>`;
 }
 
 /** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,

@@ -3,6 +3,7 @@
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
 import { messageKey, splitPreface, withPreface } from "./preface";
 import { apply, awayTurn, chatAgent, dropWithheldInputs, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
+import { priced } from "./prices";
 import { putRuns, runsOf } from "./thread-merge";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -724,7 +725,8 @@ export class ChatSession {
 
   /** An event, applied to its thread and kept. */
   emit(thread: Thread, turn_id: string, d: Draft, replayed = false, seq?: number | "page") {
-    const e = { ...d, seq: thread.applied_seq + 1, turn_id } as TurnEvent;
+    // (what a turn used is kept with what it came to by the prices of the day)
+    const e = { ...(d.type === "turn_usage" ? priced(d) : d), seq: thread.applied_seq + 1, turn_id } as TurnEvent;
     // (what the agent goes on to say in a turn the page ended by itself goes in, and the turn stays ended)
     const left = thread.entries.findLast((x): x is Turn => x.kind === "turn" && x.turn_id === turn_id && !!x.left && !!x.outcome), end = left && { state: left.state, outcome: left.outcome, finished: left.finished };
     if (left) delete left.outcome;

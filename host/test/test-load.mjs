@@ -105,12 +105,19 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
     ok((await F.turn("c1", "t4", "hello", emit).done) === "error" && events.some((e) => /isn't here/.test(e.message ?? "")), "…any other failure is said at once");
   }
   // (no room once it's there: it stops before it says anything, as for want of threads, or as its file is being written)
-  const late = (name) => { const n = join(home, `tries-${name}`); writeFileSync(n, ""); return script(`late-${name}`, `echo x >> ${n}; [ $(wc -l < ${n}) -gt 2 ] || { echo "thread 'main' panicked: Resource temporarily unavailable (os error 11)" >&2; exit 1; }; exec ${process.execPath} ${join(STUBS, name)} "$@"`); };
+  const late = (name, first = "") => { const n = join(home, `tries-${name}`); writeFileSync(n, ""); return script(`late-${name}`, `echo x >> ${n}; [ $(wc -l < ${n}) -gt 2 ] || { ${first} echo "thread 'main' panicked: Resource temporarily unavailable (os error 11)" >&2; exit 1; }; exec ${process.execPath} ${join(STUBS, name)} "$@"`); };
   for (const [name, make] of [["claude", claude], ["codex", codex]]) {
     events.length = 0;
     const bin = late(name), D = make(() => bin), t = D.turn("c5", "t5", "hello", emit, { id: "default", configDir: join(home, `${name}-late`) });
     ok(await t.done === "completed" && !events.some((e) => e.type === "turn_error") && events.filter((e) => e.type === "text_delta").length > 0, `${name}: no room for its threads at first: started again, and completes`, events.filter((e) => e.type === "turn_error"));
     D.stopAll();
+    if (name === "claude") {
+      // (it said what it runs on, as the host asks it at once, and nothing of the turn)
+      events.length = 0;
+      const told = late(name, `read -r l; echo '{"type":"control_response","response":{"subtype":"success","request_id":"host-1","response":{"applied":{"model":"m","effort":"low"}}}}';`), G = make(() => told), w = G.turn("c8", "t8", "hello", emit, { id: "default", configDir: join(home, "claude-told") });
+      ok(await w.done === "completed" && !events.some((e) => e.type === "turn_error"), "…also when all it had said was what it runs on", events.filter((e) => e.type === "turn_error"));
+      G.stopAll();
+    }
     events.length = 0;
     const text = script(`text-${name}`, `exec ${process.execPath} ${join(STUBS, name)} "$@"`), fd = openSync(text, "r+");
     setTimeout(() => closeSync(fd), 400);

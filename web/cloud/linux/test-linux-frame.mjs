@@ -115,7 +115,13 @@ function fakeClaude(args, idx) {
     for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
     send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
   }
-  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
+  // (what the frame asks of the program itself: what it runs on, and what its session used)
+  const effort = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : "medium";
+  const onLine = (m) => {
+    if (m.type !== "control_request") return onUser(m.message.content);
+    send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
+  };
+  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
   return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
@@ -501,7 +507,7 @@ try {
   ok(await until(() => finished(50, "completed")), "a turn asking for thinking level minimal: completed");
   const info50 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 50 && m.event.draft.type === 'turn_info').map((m) => m.event.draft))"));
   const a50 = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)"));
-  ok(info50.length === 1 && !("effort" in info50[0]) && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn doesn't report it", { info50, effort: a50.includes("--effort") });
+  ok(!("effort" in info50[0]) && info50.length === 2 && info50[1].effort === "medium" && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn reports the level Claude Code says it runs at", { info50, effort: a50.includes("--effort") });
 
   // ---- Clear while a resumed Claude Code is still starting: the next message goes to a fresh session
   await turn(51, "k1", "high", "hello");

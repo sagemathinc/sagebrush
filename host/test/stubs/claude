@@ -23,6 +23,12 @@
 //               waiting for the answer after 0.5 s, and its turn goes on; "asklater C": it asks once its turn is over; "askbehind C":
 //               it asks, and answers without waiting; the message after it waits for that answer; "asklong": a command
 //               of 120,000 characters; "askhold C": three times, all at once. What was answered goes to $STUB_LOG.
+//   "sub …"     a subagent on another model (stub-small) works in the turn too
+//   "cutoff"    the reply begins (what its request had read is said) and never ends
+//   "behind …"  …and a second after the turn's end it does something more by itself, with a result of its own
+//               Its counts are the real program's: each result has the main agent's own (usage) and what the SESSION has
+//               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
+//               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
@@ -53,7 +59,17 @@ if (process.env.CLAUDE_CONFIG_DIR && session) {
   if (opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
   mkdirSync(dirname(transcript), { recursive: true });
 }
-out({ type: "system", subtype: "init", session_id: session, model });
+out({ type: "system", subtype: "init", session_id: session, model, apiKeySource: process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : "none" });
+// (what the session used, by model; kept in its transcript when it ends by itself)
+let totals = {};
+if (opt("--resume") && transcript) { try { totals = readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.totals).at(-1)?.totals ?? {}; } catch {} }
+const PRICE = { input: 5, output: 25 };
+const use = (m, i, o, r, w, w1, th) => {
+  const t = (totals[m] ??= { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, cacheCreationEphemeral1hInputTokens: 0, thinkingTokens: 0, webSearchRequests: 0, costUSD: 0, costBasis: "list" });
+  t.inputTokens += i; t.outputTokens += o; t.cacheReadInputTokens += r; t.cacheCreationInputTokens += w; t.cacheCreationEphemeral1hInputTokens += w1; t.thinkingTokens += th; t.costUSD += (i * PRICE.input + o * PRICE.output) / 1e6;
+};
+const session_ = () => ({ modelUsage: structuredClone(totals), total_cost_usd: Object.values(totals).reduce((n, t) => n + t.costUSD, 0) });
+const usageOf = (o) => ({ input_tokens: 11, output_tokens: o, cache_read_input_tokens: 3, cache_creation_input_tokens: 2, cache_creation: { ephemeral_5m_input_tokens: 1, ephemeral_1h_input_tokens: 1 }, ...(o > 1 ? { output_tokens_details: { thinking_tokens: 4 } } : {}) });
 const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringify({ type: "result", is_error: m.is_error }) + "\n"); out(m); };
 
 // (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
@@ -150,14 +166,22 @@ async function handle(given) {
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
   const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
-  out({ type: "stream_event", event: { type: "message_start", message: { id } } });
+  if (text.startsWith("sub")) {
+    out({ type: "assistant", parent_tool_use_id: `call${n}`, message: { id: `${id}s`, model: "stub-small", content: [], usage: { input_tokens: 40, output_tokens: 1 } } });
+    use("stub-small", 40, 9, 0, 0, 0, 0);
+  }
+  out({ type: "stream_event", event: { type: "message_start", message: { id, model, usage: usageOf(1) } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
+  if (text === "cutoff") await sleep(60_000);
   while (held(text)) await sleep(20);
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
+  out({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: usageOf(7) } });
   out({ type: "stream_event", event: { type: "message_stop" } });
+  use(model, 11, 7, 3, 2, 1, 4);
   const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
-  out({ type: "assistant", message: { id, content } });
-  result({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
+  out({ type: "assistant", message: { id, model, content, usage: usageOf(1) } });
+  result({ type: "result", subtype: "success", is_error: false, result: reply, usage: usageOf(7), ...session_() });
+  if (text.startsWith("behind")) setTimeout(() => { use(model, 100, 50, 0, 0, 0, 0); result({ type: "result", subtype: "success", is_error: false, result: "more", usage: { input_tokens: 100, output_tokens: 50 }, ...session_() }); }, 300);
 }
 async function pump() {
   if (busy) return;
@@ -173,7 +197,14 @@ for await (const chunk of process.stdin) {
     if (!line.trim()) continue;
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.type === "control_response") answers.get(m.response?.request_id)?.(m.response?.response);
+    if (m.type === "control_request") {
+      const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+      if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? "medium" } });
+      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: null });
+      else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
+    }
     if (m.type === "user") { queue.push(String(m.message?.content ?? "")); void pump(); }
   }
 }
 while (busy) await sleep(20);
+if (transcript && existsSync(transcript)) appendFileSync(transcript, JSON.stringify({ totals }) + "\n");

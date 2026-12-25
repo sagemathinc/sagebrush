@@ -946,4 +946,14 @@ C.stopAll();
   C2.stopAll();
   T.stop();
 }
+{
+  // (what a turn used is kept with what it came to, where the program didn't say)
+  const D = make(), last = (l) => l.after(0, 1e9).filter((e) => e.params.event?.type === "turn_usage").at(-1)?.params.event.models[0];
+  const run = async (agent, model) => { const c = D.create(agent, "priced"); D.set(c.id, { model }); D.send(c.id, { id: `p-${agent}`, text: "hello" }); await until(() => finishedTurns(D.get(c.id)).length === 1); return last(D.get(c.id)); };
+  const u = await run("codex", "gpt-6.2-sol"), usd = u && (u.input_tokens * 2 + (u.cache_read_tokens ?? 0) * 0.1 + (u.cache_write_tokens ?? 0) * 2.5 + u.output_tokens * 10) / 1e6;
+  ok(u?.model === "gpt-6.2-sol" && usd > 0 && Math.abs(u.est_usd - usd) < 1e-8 && /^\d{4}-\d\d-\d\d$/.test(u.prices), "a Codex turn's record: its tokens, and their cost by the price table, with which table", u);
+  const c = await run("claude", "claude-sonnet-5-6");
+  ok(c?.cost_usd > 0 && c.est_usd === undefined, "…Claude Code's own cost: kept as it said it", c);
+  D.stopAll();
+}
 done();
