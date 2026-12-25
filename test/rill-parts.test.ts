@@ -73,6 +73,8 @@ const CASES: [string, string][] = [
   ["sapply(1:3, clamp, lo = 2); g <- clamp; g(1, 4); 2 |> clamp(3)", "[1] 2 2 3\n[1] 4\n[1] 3\n"],
   ["clamp <- function(x) 'mine'; clamp(1); rm(clamp); clamp(1, 3)", "[1] \"mine\"\n[1] 3\n"],
   ["with(list(q = 3), clamp(q, 5))", "[1] 5\n"],
+  // (beside a package, whose tables stand in front of base's)
+  ["suppressPackageStartupMessages(library(dplyr)); clamp(5, hi = 2); golden; x <- 1; mark(x) <- 'a'; x; nrow(filter(data.frame(a = 1:3), clamp(a, 2) > 2))", "[1] 2\n[1] 1.618034\n<a: 1>\n[1] 1\n"],
 ];
 
 test("a part's functions, replacement functions, methods and values behave as Rill's own", { timeout: 240000 }, () => {

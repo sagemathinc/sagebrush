@@ -3,7 +3,7 @@ run.  A part imports from here what its author had from the stand-in, and nothin
 Nothing here computes a statistic.
 
 - The registration a part's joined.py makes: Function, with Closure or Primitive.
-- run() and run_matched(): a part's function called by the evaluator (eval.py, parts/__init__.py).
+- enter(), run() and run_matched(): a part's function called by the evaluator (eval.py, parts/__init__.py).
 - The helpers.  Those that have no session among their arguments take the running call's.
 - What Rill has no equal of refuses, by name (LATER): a helper another part writes comes from that part, as soon as
   its joined.py gives it (helper(name)); until then, and for what no part writes, the call is NotSupported.
@@ -11,10 +11,12 @@ Nothing here computes a statistic.
 
 import math
 
-from . import mem
-from .args import DOTS, Closure, Primitive, match
-from .eval import (UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Literal, _Promise, force_arg)
+from .args import DOTS, Closure, Primitive, check_required, match
+from .eval import (UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _alias_frames, _AliasCall, _as_method,
+                   _Literal, _named, _Promise, force_arg)
 from .mem import reserve
+from .statjoin import as_double, has_class, sort_strings
+from .parts import FUNCTIONS, PARTS
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
                      RVector, SpecialFrame, Sym, sym)
 
@@ -41,6 +43,73 @@ class Function:
 
 
 # ---------------------------------------------------------------- a call of a part's function
+
+def _fetched(name, load):
+    """load()'s value; where the browser couldn't fetch the part's group (web/lib-lazy.ts), an R error with its
+    sentence, naming the function."""
+    try:
+        return load()
+    except ImportError as e:
+        err = RError(str(e).replace("This function", name + "()", 1))
+        err.contextualized = True
+        raise err
+
+
+def _module(part, name):
+    """A part's joined.py, asked for because of `name`."""
+    return _fetched(name, PARTS[part])
+
+
+def spec(joined):
+    """joined.py's Function for a part's function or method."""
+    return _module(joined.part, joined.name).JOINED[joined.name]
+
+
+def found(joined):
+    """The function itself, its module imported at the first call."""
+    if joined.function is None:
+        module = _module(joined.part, joined.name)
+        joined.function = _fetched(joined.name, lambda: module.load(joined.name))
+    return joined.function
+
+
+def entry(joined):
+    """What base's tables hold for a name of a part (parts.Table): a function's signature, or the value."""
+    return spec(joined).signature if FUNCTIONS.get(joined.name) is joined else found(joined)
+
+
+def enter(sess, name, written, e, f, konts):
+    """Start a call of a part's function (parts/): its own registration, joined.py, says what eval.py's sets of
+    names say for base's."""
+    how = spec(f)
+    sig = how.signature
+    try:
+        plan = [None] * len(e.args) if sig is None else match(e, sig, name)
+        if isinstance(sig, Closure) and not how.empty:
+            # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
+            if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
+                raise NotSupported("an empty argument")
+            given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
+            if len(given) < len(plan):
+                e = Lang(e.fn, [e.args[j] for j in given]) if not isinstance(e, _AliasCall) else \
+                    _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown)
+                plan = [plan[j] for j in given]
+        elif not how.empty and any(v is MISSING for _, v in e.args):
+            raise NotSupported("an empty argument")
+        if sig is not None:
+            check_required(e, sig, plan)
+    except RError as err:
+        _as_method(e, err)
+        _alias_frames(e, err)
+        raise
+    if not e.args:
+        return sess._apply_now(f, e, [], konts)
+    if not how.evaluated:
+        return sess._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
+    order = list(range(len(e.args)))
+    konts.append(("args", e, f, [], 1, plan, order))
+    return "eval", sess._arg(e, 0), None
+
 
 # (the calls that run now, innermost last: each a View of its session, and the call)
 _RUNNING = []
@@ -153,31 +222,37 @@ def _ordered(args, sig):
 
 def run(joined, sess, call, args):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator."""
-    spec, function = joined.spec, joined.found()
+    how, function = spec(joined), found(joined)
     seen = view(sess)
-    args = _ordered(args, spec.signature)
-    if spec.expressions:
+    args = _ordered(args, how.signature)
+    if how.expressions:
         args = [(name, _expression(v)) for name, v in args]
-    elif not spec.evaluated:
+    elif not how.evaluated:
         args = [(name, _promised(seen.rill, v)) for name, v in args]
     else:
         args = [(name, force_arg(seen.rill, v)) for name, v in args]
-    extra = (_env_of(seen.rill),) if spec.env else ()
+    extra = (_env_of(seen.rill),) if how.env else ()
     _RUNNING.append((seen, call))
     try:
         result = function(seen, call, args, *extra)
     finally:
         _RUNNING.pop()
     if hasattr(result, "send"):
-        shown = getattr(call, "written", call) if isinstance(spec.signature, Closure) else None
+        shown = getattr(call, "written", call) if isinstance(how.signature, Closure) else None
         return Callback(_driven(result, seen, call), preserve_visibility=True, frame_call=shown)
     return _given(seen.rill, result)
+
+
+def run_method(joined, sess, call, args):
+    """A part's S3 method called with the arguments its generic's call was given, their names as that call has them."""
+    given = call.args if len(call.args) == len(args) else args
+    return run_matched(joined, sess, call, [(name, v) for (name, _), (_, v) in zip(given, args)])
 
 
 def run_matched(joined, sess, call, args):
     """The value of a part's function or method for arguments as a call gives them (a replacement's, a method's), which
     it matches first."""
-    sig = joined.spec.signature
+    sig = spec(joined).signature
     if sig is not None:
         plan = match(Lang(call.fn, args), sig, joined.name)
         given = {name for name in plan if name is not None}
@@ -185,7 +260,7 @@ def run_matched(joined, sess, call, args):
             if name not in given:
                 raise RError('argument "%s" is missing, with no default' % name, call)
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
-    if not joined.spec.evaluated:
+    if not spec(joined).evaluated:
         args = [(name, v if isinstance(v, LazyArg) else LazyArg(_Literal(v))) for name, v in args]
     result = run(joined, sess, call, args)
     return settled(view(sess).rill, result) if isinstance(result, Callback) else result
@@ -552,12 +627,6 @@ def names_of(value):
     return None if held is None else held.data
 
 
-def has_class(value, name):
-    """Whether value (a vector, a list, any R value) has this class."""
-    held = attr(value, "class")
-    return held is not None and name in held.data
-
-
 def is_factor(value):
     return isinstance(value, RVector) and has_class(value, "factor")
 
@@ -611,26 +680,6 @@ def is_shared(value):
 
 
 shared = is_shared
-
-
-class _Heard:
-    """A session's ear for a conversion's warnings: whether one said that a string isn't a number."""
-    lost = False
-
-    def warn(self, message, call=None):
-        self.lost = True
-
-
-def as_double(value):
-    """(data, lost): as.double(value)'s elements, None for NA, and whether a string that isn't NA became NA.  The
-    caller reserves them."""
-    if value is NULL:
-        return [], False
-    if not isinstance(value, RVector):
-        raise NotSupported("as.double() of this kind of value")
-    from .access import _to
-    heard = _Heard()
-    return _to(value, "double", None, heard), heard.lost
 
 
 def convert(value, type):
@@ -806,15 +855,6 @@ def sorted_unique(value):
 
 
 # ---------------------------------------------------------------- order
-
-def sort_strings(strings):
-    """Strings (no NA) in sort()'s order, those the order doesn't tell apart as they came; their keys reserved while it
-    runs."""
-    from .collate import Sorting
-    n = len(strings)
-    with Sorting(lambda extra: mem.reserve(n, "list", (n, "character"), extra_bytes=extra), strings) as key:
-        return sorted(strings, key=key)
-
 
 class collate:
     """R's order of strings."""
@@ -1308,12 +1348,10 @@ class _Later:
         self.name, self.part = name, part
 
     def _found(self):
-        from .parts import PARTS
-        source = None if self.part is None else PARTS.get(self.part)
-        helper = None if source is None else getattr(source.joined(self.name), "helper", None)
+        helper = getattr(_module(self.part, self.name), "helper", None) if self.part in PARTS else None
         if helper is None:
             raise _refusal(self.name, self.part)
-        return source.fetched(self.name, lambda: helper(self.name))
+        return _fetched(self.name, lambda: helper(self.name))
 
     def __call__(self, *args, **more):
         return self._found()(*args, **more)

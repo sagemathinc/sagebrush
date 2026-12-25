@@ -229,13 +229,13 @@ ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"
   const recs = (paths) => ({ py: rec({ "py|core": mod("core.py") }), rill: rec(Object.fromEntries(["core.py", ...paths].map((p) => ["py|" + p, mod(p)]))) });
   const { manifest } = libChunks(files, recs(start), "b"), f = manifest.files;
   ok(["__init__.py", "joined.py", "tails/deep.py"].every((p) => f["_rill/parts/dist_t/" + p] === "rill-dist-t") && f["_rill/parts/optim/joined.py"] === "rill-optim", "each part's folder: rill-<part>");
-  ok(start.every((p) => f[p] === "rill") && f["_rill/adapt.py"] === "rill-more", "the parts' names: rill, the start's; adapt.py: rill-more");
+  ok(start.every((p) => f[p] === "rill") && f["_rill/adapt.py"] === "rill-adapt", "the parts' names: rill, the start's; adapt.py: rill-adapt");
   ok(!manifest.modes.rill.some((g) => /^rill-/.test(g)), "R's start fetches no part: " + JSON.stringify(manifest.modes.rill));
-  ok(["rill-dist-t", "rill-optim"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every part's group");
-  ok(Object.keys(files).filter((p) => /^_rill\/parts\/(?!names\/)[^/]+\//.test(p)).every((p) => familyOf(p) === f[p]) && start.every((p) => familyOf(p) === "rill") && familyOf("_rill/adapt.py") === "rill",
-    "the CLI's families: each part's own, named as its group; names and adapt.py Rill's");
+  ok(["rill-dist-t", "rill-optim", "rill-adapt"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every part's group");
+  ok(Object.keys(files).filter((p) => /^_rill\/parts\/(?!names\/)[^/]+\//.test(p)).every((p) => familyOf(p) === f[p]) && start.every((p) => familyOf(p) === "rill") && familyOf("_rill/adapt.py") === "rill-adapt",
+    "the CLI's families: each part's own, named as its group; the names Rill's, adapt.py rill-adapt");
   const refused = (more, paths = start) => { try { libChunks({ ...files, ...more }, recs(paths), "b"); return ""; } catch (e) { return String(e.message); } };
-  for (const folder of ["stats", "more", "data", "dplyr", "ggplot2", "a-b", "A", "a__b", "a_"])
+  for (const folder of ["stats", "more", "data", "dplyr", "ggplot2", "adapt", "a-b", "A", "a__b", "a_"])
     ok(/can't be a part's folder/.test(refused({ [`_rill/parts/${folder}/joined.py`]: "" })), `a part's folder ${folder} is refused`);
   ok(/a mode's start imports _rill\/parts\/dist_t\/joined\.py/.test(refused({}, [...start, "_rill/parts/dist_t/joined.py"])), "a part R's start imports is refused");
 }

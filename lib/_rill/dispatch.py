@@ -53,6 +53,16 @@ def part_method(sess, generic, value):
     return f if getattr(f, "joined", False) else None
 
 
+def replacing(sess, f, name, e, args):
+    """One step of a replacement (eval.Session._replacing): a part's method for it, or f, whose arguments a part's
+    function matches to its formals itself; else f as any builtin."""
+    f = part_method(sess, name, args[0][1]) or f
+    if getattr(f, "joined", False):
+        from .adapt import run_matched
+        return run_matched(f, sess, e, args)
+    return sess._apply(f, e, args)
+
+
 def print_call(sess, call, args):
     """print(x, ...) by a package's print method for x's class, given the call's arguments (print.tbl_df's width):
     (its value,), or None if x has none."""

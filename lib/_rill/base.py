@@ -2544,6 +2544,6 @@ VALUES[".GlobalEnv"] = GLOBAL_ENV
 from . import parts
 from .parts import names
 
-FORMALS = parts.signatures(FORMALS)
+FORMALS = parts.table(FORMALS, parts.FUNCTIONS)
 for _op, _f in parts.FUNCTIONS.items():
     BUILTINS[_op] = _f

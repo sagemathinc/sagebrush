@@ -245,7 +245,7 @@ class Session:
         from . import base, parts
         self.globals = {}
         self.builtins = base.BUILTINS
-        self.values = parts.values(base.VALUES)
+        self.values = parts.table(base.VALUES, parts.OBJECTS)
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
         # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods and
@@ -1146,14 +1146,10 @@ class Session:
             st["args"] = []
 
     def _replacing(self, f, name, e, args):
-        """One step of a replacement: f, the function `name`, applied to the arguments as they are written.  A part's
-        function or method (parts/) matches them to its formals itself."""
-        method = None
-        if self.s3_methods:
-            from .dispatch import part_method
-            method = part_method(self, name, args[0][1])
-        if method is not None or getattr(f, "joined", False):
-            return (method or f).matched(self, e, args)
+        """One step of a replacement: f, the function `name`, applied to the arguments as they are written."""
+        if getattr(f, "joined", False) or self.s3_methods:
+            from .dispatch import replacing
+            return replacing(self, f, name, e, args)
         return self._apply(f, e, args)
 
     def _repl_next(self, st):
@@ -1302,7 +1298,8 @@ class Session:
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
         if getattr(f, "joined", False):
-            return self._enter_joined(name, written, e, f, konts)
+            from .adapt import enter
+            return enter(self, name, written, e, f, konts)
         if name == "$":
             if len(args) != 2:
                 raise NotSupported("$ with these arguments")
@@ -1351,38 +1348,6 @@ class Session:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
-
-    def _enter_joined(self, name, written, e, f, konts):
-        """Start a call of a part's function (parts/): its own registration, joined.py, says what base's sets of names
-        above say for the others."""
-        from .args import Closure, check_required, match
-        spec = f.spec
-        sig = spec.signature
-        try:
-            plan = match(e, sig, name)
-            if isinstance(sig, Closure) and not spec.empty:
-                # (an empty argument is a missing one, R Language Definition, 4.3.3; one for `...` is refused)
-                if any(v is MISSING and plan[j] is None for j, (_, v) in enumerate(e.args)):
-                    raise NotSupported("an empty argument")
-                given = [j for j, (_, v) in enumerate(e.args) if v is not MISSING]
-                if len(given) < len(plan):
-                    e = Lang(e.fn, [e.args[j] for j in given]) if not isinstance(e, _AliasCall) else \
-                        _AliasCall(name, [e.args[j] for j in given], e.alias, e.shown)
-                    plan = [plan[j] for j in given]
-            elif not spec.empty and any(v is MISSING for _, v in e.args):
-                raise NotSupported("an empty argument")
-            check_required(e, sig, plan)
-        except RError as err:
-            _as_method(e, err)
-            _alias_frames(e, err)
-            raise
-        if not e.args:
-            return self._apply_now(f, e, [], konts)
-        if not spec.evaluated:
-            return self._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
-        order = list(range(len(e.args)))
-        konts.append(("args", e, f, [], 1, plan, order))
-        return "eval", self._arg(e, 0), None
 
     def _loop_step(self, frame, konts):
         kind, e = frame[:2]
