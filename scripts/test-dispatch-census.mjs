@@ -136,7 +136,7 @@ const fake = (r) => ({ dispatchFetch: async (url, init) => ((fake.last = { url, 
 // (a request the runtime never read, by the failure undici gives and the time since the call: sent once more, or not)
 {
   const real = performance.now, say = console.error;
-  const closed = (over = {}) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(over.message ?? "other side closed"), { code: over.code ?? "UND_ERR_SOCKET", socket: { bytesRead: over.bytesRead ?? 0 } }) });
+  const closed = (over = {}) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(over.message ?? "other side closed"), { code: over.code ?? "UND_ERR_SOCKET", socket: { bytesRead: over.bytesRead ?? 0, bytesWritten: 1871 } }) });
   const run = async (ms, fails, url = "http://x/a", init = { method: "POST", body: "b" }) => {
     let now = 0, sent = 0;
     const said = [], m = { dispatchFetch: async (u, i) => { if (u !== url || i !== init) throw new Error("another request"); now += ms; const e = fails[sent++]; if (e) throw e; return new Response("ok"); } };
@@ -144,14 +144,14 @@ const fake = (r) => ({ dispatchFetch: async (url, init) => ((fake.last = { url, 
     console.error = (l) => said.push(l);
     try {
       const got = await dispatch(m, url, init).then((r) => r.text(), (e) => e);
-      return { got, sent, said: said.length };
+      return { got, sent, said: said.length, line: said[0] };
     } finally {
       performance.now = real;
       console.error = say;
     }
   };
   const e = closed(), again = await run(15000, [e]);
-  ok(again.got === "ok" && again.sent === 2 && again.said === 1, "a new connection closed unread after 15 s: the request is sent once more, and that is said");
+  ok(again.got === "ok" && again.sent === 2 && again.said === 1 && /15 s after the call, 1871 bytes written/.test(again.line), "a new connection closed unread after 15 s: the request is sent once more, and that is said, with the bytes written");
   const second = closed(), twice = await run(15000, [e, second]);
   ok(twice.got === second && twice.sent === 2, "…once: the second failure is thrown");
   for (const [what, ms, err, url, init] of [
