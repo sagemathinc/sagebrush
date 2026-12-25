@@ -2,6 +2,7 @@
 // signed by its separate signing job (sign.sh, with OpenSSL; no Bun or npm code runs next to the key):
 //   bun host/release/manifest.ts --version 0.1.N --channel dev|stable [--valid-days 45] --published URL --out DIR
 //        PLATFORM=FILE...
+// (The workflow builds for dev alone; stable's manifest is made by promote.mjs, from the release dev has.)
 // --published is the channel's release folder: the version published there must be older than this one. Only "nothing
 // published yet" (404) counts as none: any other answer that doesn't say which version is published (an HTTP error,
 // a manifest that isn't one, another channel's) refuses, so a release is never made over one it can't see.

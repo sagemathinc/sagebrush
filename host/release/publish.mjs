@@ -5,11 +5,14 @@
 // https://get.sagebrush.space/host/<channel>/.
 // - Checked before any request: DIR holds exactly a release's files; the manifest passes the host's own check
 //   (upgrade.ts: signature, channel, validity) and is VERSION's; each executable's sha256 and size are the manifest's;
-//   install.sh is this commit's, with its signature and sha256.
+//   install.sh is this commit's (in stable, dev's: below), with its signature and sha256.
 // - Checked before any write: the version published there is older (or this very release: a run being finished); no
 //   object of this version's executables is there with other bytes; and the hosts installed from there accept this
 //   release's key (the published install.sh says which keys they have: a new active key needs a key statement, and a new
 //   recovery key is refused: there's no path for that yet).
+// - Stable takes only what dev has: each executable of VERSION is in host/dev/, the same bytes, and while dev's manifest is
+//   VERSION's, install.sh and the files that manifest names are dev's too (release/promote.mjs makes such a release). So
+//   no program gets into stable that wasn't published in dev, whatever the job before this one was given.
 // - Executables are named by version (sagebrush-host-<version>-<platform>), written only where nothing is, and never
 //   replaced or deleted: an earlier manifest's stay, and a reader holding that manifest still gets its bytes.
 // - The order: executables, a key statement if one is given, install.sh and what checks it, then manifest.sig and
@@ -24,6 +27,7 @@ import { createHash, verify } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { makeS3 } from "../../scripts/engine-s3.mjs";
 import { CHANNELS, PRODUCTION } from "../src/release/key.ts";
 import { FORMAT, VERSION_RE, compareVersions, publicKeyOf, verifyKeyStatement, verifyManifest } from "../src/release/upgrade.ts";
@@ -37,6 +41,21 @@ const SMALL = ["install.sh", "install.sh.sha256", "install.sh.sig", "manifest.js
 const typeOf = (name) => (name.startsWith("sagebrush-host-") ? "application/octet-stream" : name.endsWith(".json") ? "application/json" : "text/plain; charset=utf-8");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const same = (a, b) => !!a && !!b && Buffer.compare(a, b) === 0;
+
+/** The keys an install.sh of a release has filled in, or null: not one. */
+export function keysIn(script) {
+  const of = (name) => new RegExp(`^${name}="([A-Za-z0-9+/]{43}=)"$`, "m").exec(script.toString("utf8"))?.[1];
+  const k = { active: of("ACTIVE_KEY"), recovery: of("RECOVERY_KEY") };
+  return k.active && k.recovery ? k : null;
+}
+/** Why a release's install.sh can't go to stable, or null. (One from before hosts took their channel from their install
+ *  has a program that follows dev whatever installs it: such a host would refuse every stable release after it.) */
+export function notForStable(script, keys) {
+  const k = keysIn(script);
+  if (k?.active !== keys.active || k?.recovery !== keys.recovery) return "install.sh doesn't have this commit's release keys";
+  if (!/^ [^#\n]*"\.\/\$E" install [^#\n]*--channel "\$channel"/m.test(script.toString("utf8"))) return "install.sh doesn't say which channel the host follows: this release is from before one could go to stable";
+  return null;
+}
 
 /** The manifest and install.sh are signed by one of `accepted`, and the manifest is one a host takes; returns it. */
 function checkSigned(files, { channel, accepted, now }) {
@@ -59,7 +78,8 @@ export function readRelease(dir, { channel, version, accepted, keys = PRODUCTION
     files.set(n, readFileSync(join(dir, n)));
   }
   const script = files.get("install.sh");
-  if (!same(script, Buffer.from(installScript(keys)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
+  if (channel === "stable") { const no = notForStable(script, keys); if (no) throw new Error(no); }
+  else if (!same(script, Buffer.from(installScript(keys)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
   if (files.get("install.sh.sha256").toString("utf8") !== `${sha(script)}  install.sh\n`) throw new Error("install.sh.sha256 isn't install.sh's");
   const m = checkSigned(files, { channel, accepted, now });
   if (m.version !== version) throw new Error(`the manifest is ${m.version}'s, not ${version}'s`);
@@ -82,12 +102,27 @@ export function givenStatement(dir) {
   return { json: readFileSync(f[0]), sig: readFileSync(f[1]) };
 }
 
-/** The keys built into the hosts a published install.sh installs. */
-function keysIn(script) {
-  const of = (name) => new RegExp(`^${name}="([A-Za-z0-9+/]{43}=)"$`, "m").exec(script.toString("utf8"))?.[1];
-  const k = { active: of("ACTIVE_KEY"), recovery: of("RECOVERY_KEY") };
-  if (!k.active || !k.recovery) throw new Error("the published install.sh doesn't say which keys its hosts have");
-  return k;
+/** Refuses unless `files`, a stable release of `version`, are what dev has: `read` gives an object of host/dev/, or null. */
+async function checkInDev(read, files, { version, accepted, now, keys, script }) {
+  for (const p of PLATFORMS) {
+    const n = exeName(version, p);
+    if (!same(await read(n), files.get(n))) throw new Error(`${n} isn't in host/dev/ with these bytes: stable takes only a release published in dev, as it is`);
+  }
+  const bytes = await read("manifest.json"), sig = await read("manifest.sig");
+  // (its date too: a release dev itself no longer offers isn't promoted)
+  const v = bytes && sig ? verifyManifest(bytes, sig.toString("utf8"), accepted, "0.0.0", { channel: "dev", now }) : { ok: false, why: "there's none" };
+  if (!v.ok) throw new Error(`the manifest in host/dev/: ${v.why}`);
+  const c = compareVersions(v.manifest.version, version);
+  if (c < 0) throw new Error(`host/dev/ has ${v.manifest.version}: ${version} was never published there`);
+  // (a newer one there since: this is a run being finished. Its executables above are dev's own, never replaced; dev's
+  //  install.sh may be a later one, so this one is also taken if stable has it already, or it's this commit's)
+  if (c > 0) {
+    if (![await read("install.sh"), script, Buffer.from(installScript(keys))].some((b) => same(b, files.get("install.sh")))) throw new Error(`host/dev/ has ${v.manifest.version} by now, and install.sh is neither its own, stable's nor this commit's: promote that version instead`);
+    return;
+  }
+  const ours = JSON.parse(files.get("manifest.json").toString("utf8")).files;
+  if (!isDeepStrictEqual(ours, v.manifest.files)) throw new Error("the manifest doesn't name the files dev's does");
+  if (!same(await read("install.sh"), files.get("install.sh"))) throw new Error("install.sh isn't the one in host/dev/");
 }
 
 export async function publish({ dir, channel, version, s3, statement = null, keys = PRODUCTION, now = Date.now(), log = console.log }) {
@@ -103,17 +138,19 @@ export async function publish({ dir, channel, version, s3, statement = null, key
   const files = readRelease(dir, { channel, version, accepted: [keys.active, ...(given?.active ?? [])], keys, now });
 
   // the bucket, read before any write
-  const read = async (n) => {
-    const g = await s3.get(key(n));
+  const readIn = (ch) => async (n) => {
+    const k = `host/${ch}/${n}`, g = await s3.get(k);
     if (g.status === 404) return null;
-    if (g.status !== 200) throw new Error(`couldn't tell whether ${key(n)} is there (GET ${g.status})`);
+    if (g.status !== 200) throw new Error(`couldn't tell whether ${k} is there (GET ${g.status})`);
     return g.body;
   };
+  const read = readIn(channel);
   const there = new Map();
   for (const n of ["keys.json", "keys.sig", ...SMALL, ...PLATFORMS.map((p) => exeName(version, p))]) there.set(n, await read(n));
   // (the hosts installed from there have the keys of the install.sh there. They stop at a key statement their own recovery
   //  key didn't sign, before they look at the manifest: one signed by another would end their updates for good)
   const theirs = there.get("manifest.json") && there.get("install.sh") ? keysIn(there.get("install.sh")) : null;
+  if (!theirs && there.get("manifest.json") && there.get("install.sh")) throw new Error("the published install.sh doesn't say which keys its hosts have");
   if (theirs && theirs.recovery !== keys.recovery) throw new Error(`the hosts installed from ${key("")} have another recovery key than this release: changing the recovery key has no path yet`);
   // (the statement hosts will see: the given one, unless the published one is as new)
   let effective = given && { ...statement, active: given.active }, putKeys = !!given;
@@ -136,6 +173,7 @@ export async function publish({ dir, channel, version, s3, statement = null, key
     }
   }
   checkSigned(files, { channel, accepted: effective ? effective.active : [keys.active], now });
+  if (channel === "stable") await checkInDev(readIn("dev"), files, { version, accepted: effective ? effective.active : [keys.active], now, keys, script: there.get("install.sh") });
   if (there.get("manifest.json")) {
     let m = null;
     try { m = JSON.parse(there.get("manifest.json").toString("utf8")); } catch {}
