@@ -1758,8 +1758,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # (the groups a change selects, scripts/ci-paths.mjs webGroups: all of notebook, preload, latex, board-a, board-b, board-c,
-        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into a
+        # (the groups a change selects, scripts/ci-paths.mjs webGroups: all of notebook, reactive, preload, latex, board-a, board-b,
+        # board-c, board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into a
         # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
         # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
@@ -1769,7 +1769,7 @@ jobs:
     #  It failed its Q7 canary on r18.9, run 46456216150; the variable is the canary's switch, William, Dec 14 2026.
     #  A fork's pull request always gets GitHub's label, never CI_RUNNER: #13154)
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_SPOT == 'on' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_Q7_PR_SPOT == 'on' && vars.SB_CI_RUNNER_PR == 'sagebrush-spot-pr' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'sagebrush-spot-pr' || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
+    # (each job's groups since Dec 25 2026: notebook about 13 min, the reactive notebook with remote compute's preview about 14,
     # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
     steps:
@@ -1836,6 +1836,11 @@ jobs:
               # (the bash shell's loader and its worker's own policy: plan-bash-shell r3 step 1)
               # (ShellHost, the mediator, over a real workspace: step 2)
               node scripts/web-tests.mjs run web-browser/notebook
+              ;;
+            reactive)
+              # (the reactive notebook, web/test-reactive*.mjs: its own group, about 11 min, since notebook's reached the
+              # job's limit with them; selected exactly as notebook is, scripts/ci-paths.mjs webGroups)
+              node scripts/web-tests.mjs run web-browser/reactive
               ;;
             preload)
               # (background loading on the notebook page, web/preload.ts: its own group, about 2 min, so notebook's
