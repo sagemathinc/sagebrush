@@ -675,7 +675,7 @@ test("a train that changes the Agents page, its link to a host, its terminal or 
     "web/agents/page/host-term.ts", "web/agents/page/host-may.ts", "web/agents/page/host-accounts.ts", "host/src/main.ts",
     "host/src/term/terms.ts", "web/agents/page.ts", "web/agents/index.html", "web/agents/window/window.ts", "web/agents/board/view.ts",
     "web/workspace/hostlink/hidden.ts", "web/workspace/hostlink/test-hostlink-page-entry.ts", "web/notebook/remote-terminal-view.ts",
-    "web/notebook/remote-terminal.js", "host/test/stubs/claude", "host/test/kit.mjs",
+    "host/test/stubs/claude", "host/test/kit.mjs",
   ]) {
     assert.ok(existsSync(join(__dirname, "..", "..", f)), `${f} is in the checkout`);
     assert.ok(runs(classify([f], "", TRAIN)), `a train of ${f} alone`);
