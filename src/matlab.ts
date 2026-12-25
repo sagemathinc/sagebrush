@@ -1090,25 +1090,20 @@ class Parser {
       this.release(n);
     }
   }
-  /** the exponent of a ^: unary signs, then an operand with its indexes (2^-x(1)) */
+  /** the exponent of a ^: unary signs, then an operand with its indexes (2^-x(1)). A quote after it transposes the
+   * whole power, as ^ and ' have one precedence, from left to right: a.^2' is (a.^2)' */
   powerOperand(): Expr {
     const ops: string[] = [];
-    let posts = 0;
     try {
       while (this.at("-") || this.at("+") || this.at("~")) {
         this.charge();
         ops.push(this.next().v);
       }
       let e = this.postfixExpr();
-      while (this.at("'") || this.at(".'")) {
-        this.charge();
-        posts++;
-        e = { k: "post", op: this.next().v, e };
-      }
       for (let i = ops.length - 1; i >= 0; i--) e = { k: "un", op: ops[i], e };
       return e;
     } finally {
-      this.release(ops.length + posts);
+      this.release(ops.length);
     }
   }
 
@@ -2765,7 +2760,7 @@ export function unparse(e: Expr, prec = 0): string {
       return s;
     }
     case "un": return wrap(`${e.op}${unparse(e.e, 9)}`, 9);
-    case "post": return `${unparse(e.e, 11)}${e.op}`;
+    case "post": return wrap(`${unparse(e.e, 10)}${e.op}`, 10);
     case "range": return wrap(`${unparse(e.a, 7)}:${e.step ? unparse(e.step, 7) + ":" : ""}${unparse(e.b, 7)}`, 6);
     case "index": return `${unparse(e.e, 11)}${e.brace ? "{" : "("}${e.args.map((a) => unparse(a)).join(",")}${e.brace ? "}" : ")"}`;
     case "field": return `${unparse(e.e, 11)}.${e.name}`;
