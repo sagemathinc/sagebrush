@@ -35,7 +35,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 {
   const logs = new Map();
   const mkChat = (id, title, events) => logs.set(id, { meta: { id, title, agent: "claude" }, events });
-  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => c.events.filter((e) => e.seq > n).slice(0, max) } : null; }, list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
+  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => c.events.filter((e) => e.seq > n).slice(0, max) } : null; }, titleOf: (id) => logs.get(id)?.meta.title ?? "", list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
   let seq = 0;
   const ev = (method, params) => ({ seq: ++seq, t: 1_800_000_000_000 + seq, method, params });
   const td = (msg, rev, text) => ev("turn.event", { turn_id: "t1", event: { type: "text_delta", message: msg, revision: rev, text } });
@@ -76,7 +76,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   const logs = new Map();
   let onAfter = null;
   const mk = (id, events, title = id) => logs.set(id, { meta: { id, title, agent: "claude" }, events });
-  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => { onAfter?.(n); return c.events.filter((e) => e.seq > n).slice(0, max); } } : null; }, list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
+  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => { onAfter?.(n); return c.events.filter((e) => e.seq > n).slice(0, max); } } : null; }, titleOf: (id) => logs.get(id)?.meta.title ?? "", list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
   let seq = 0;
   const msg = (text, at = t + ++seq) => ({ seq: ++seq, t: at, method: "chat.message", params: { author: "person", text } });
   const tev = (event) => ({ seq: ++seq, t: t + seq, method: "turn.event", params: { turn_id: "t1", event } });

@@ -111,7 +111,7 @@ export function openXchat(o: { dir: string; chats: Chats; index?: () => ChatInde
     for (const [k, c] of [...caches.entries()].sort((a, b) => a[1].used - b[1].used)) { if (total <= CACHE_CHARS) break; total -= c.chars; caches.delete(k); }
   }
 
-  const title = (chat: string) => oneLine(o.chats.get(chat)?.meta.title ?? "", 80);
+  const title = (chat: string) => oneLine(o.chats.titleOf(chat), 80);
   const label = (chat: string) => { const h = o.handleOf?.(chat); const m = o.chats.get(chat)?.meta; return `${JSON.stringify(title(chat))} (${m?.agent ?? "agent"}${h ? `, @${h}` : ""}, id ${chat})`; };
   /** The chats an agent may read from `me`: the setting on, every other one on this host. */
   function readable(me: string): { ok: true; chats: string[] } | { ok: false; why: string } {

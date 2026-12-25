@@ -384,7 +384,7 @@ try {
   { const port = H.transport.loopbackPort; let down = false;
     at["chat.set"] = () => { if (down) return; down = true; H.stop(); return { error: { code: -32000, message: "stopping" } }; };
     await sendBox(); await until(`document.querySelector("#editor .mb").innerText.trim() === "over a restart" && !document.querySelector("#threads .thost .conn.on")`, 15000);
-    delete at["chat.set"]; H = startHost({ ...hostOpts, port }); const c0 = H.chats.list().find((c) => c.title === "over a restart");
+    delete at["chat.set"]; H = startHost({ ...hostOpts, port }); const c0 = H.chats.list().find((c) => !c.last);
     await sleep(500); await sendBox(); const id = await onHost(); await idle(id); const m = H.chats.get(id).meta;
     await agent("claude");
     ok("HM-new-open-restart", c0?.id === id && !c0.mode && sentTo(id) === 1 && m.agent === "open" && modeOf(id) === "plan", "the host starts anew between the chat made and its mode: sent again, the same chat, its mode kept", [c0, m, modeOf(id)]); }

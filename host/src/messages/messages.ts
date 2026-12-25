@@ -167,7 +167,7 @@ export function openMessages(o: MessagesOptions) {
   function reachable(conversation: string) {
     const me = entry(conversation);
     if (!me) return [];
-    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: o.chats.get(c)?.meta.title ?? "" }));
+    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: o.chats.titleOf(c) }));
   }
 
   /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */

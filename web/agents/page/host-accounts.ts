@@ -8,7 +8,8 @@
 //     added since under the same name is another (`key`), here and to the host.
 //   - What's said is said in this part of the page: a toast would be behind the host's page, which is a modal dialog.
 //   - One question at a time on a connection: what changes there meanwhile (a turn begins or ends) is asked once that one is
-//     answered, so on a slow line too an answer is always shown. No answer for long is said, with a way to ask again.
+//     answered, so on a slow line too an answer is always shown. No answer for long, or one with no sign-in in it to show,
+//     is said, with a way to ask again; and stays said, whatever is asked meanwhile, till a better answer comes.
 //   - A host from before these verbs: said, with what to do about it; the rest of its page is as it was.
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
@@ -19,7 +20,7 @@ type Program = { agent: "claude" | "codex"; name: string; installed: boolean; ma
 const UNKNOWN_METHOD = -32601;
 /** (the host asks each program, which may take a while) */
 const ASK_MS = 45_000;
-/** With nothing to show yet, and no answer for this long: said, with a way to ask again (one that comes after all is shown). */
+/** No answer for this long: said, with a way to ask again (one that comes after all is shown). */
 const LATE_MS = 20_000;
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\p{C}/gu, "").trim().slice(0, max) : "");
@@ -43,18 +44,28 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
   const host = o.record.name, list = el("div", { className: "si-list" }), note = el("p", { className: "si-note" }), late = el("p", { className: "si-note" });
   const box = el("section", { className: "si" }, el("h4", { textContent: "Sign-ins" }), list, note, late);
   for (const p of [note, late]) p.setAttribute("role", "status");
-  let programs: Program[] = [], asked = 0, /** answers to those asked before this one aren't shown any more */ from = 0, under: { c: HostClient; more: boolean } | null = null, /** nothing came of it so far, and that's said */ none = false, wait = 0, busy = false, adding = false, timer = 0, running: string | null = null; // (null: no list of its chats heard yet)
+  let programs: Program[] = [], asked = 0, /** answers to those asked before this one aren't shown any more */ from = 0, under: { c: HostClient; more: boolean } | null = null, /** nothing came of it so far, and that's said */ none = false, wait = 0, retried = false, busy = false, adding = false, timer = 0, running: string | null = null; // (null: no list of its chats heard yet)
   /** the open menu: whose it is, and how to close it */
   let shown: { row: string; key: string; signedIn: boolean; close: (back: boolean) => void } | null = null;
-  const again = el("button", { type: "button", textContent: "Try again", onclick: () => { none = false; void load(true); } });
+  // (pressed again before anything came of it: that one is still being asked)
+  const again = el("button", { type: "button", textContent: "Try again", onclick: () => { if (retried) return; none = false; if (programs.length) say(late, "Asking…"); void load(true); retried = wait !== 0; } });
   again.dataset.key = "again";
   /** Said in the list's place. (Pressed, Try again stays where it is, with the keyboard, till it's known what came of it.) */
-  const words = (t: string, more = again.isConnected) => {
-    if (more && again.isConnected) again.previousElementSibling!.textContent = t;
+  const words = (t: string, more = list.contains(again)) => {
+    if (more && list.contains(again)) again.previousElementSibling!.textContent = t;
     else list.replaceChildren(el("p", { className: "muted small", textContent: t }), ...(more ? [again] : []));
   };
   /** What came of something done here, till the next thing is done; `late`: the list couldn't be asked for again. */
   const say = (p: HTMLElement, t: string) => { p.textContent = t; if (t) p.scrollIntoView({ block: "nearest" }); };
+  /** Said under a list that's shown: why it may not be so any more ("": it is). */
+  const old = (t: string) => {
+    say(late, t && `This list may be out of date: ${t}.`);
+    if (t) { if (late.nextElementSibling !== again) late.after(again); return; }
+    if (late.nextElementSibling !== again) return;
+    const on = document.activeElement === again;
+    again.remove();
+    if (on) (byKey("add") ?? list.querySelector<HTMLElement>("[data-key]"))?.focus();
+  };
   const why = (r: Reply) => (r.error ? text(r.error.message, 300) || "the host refused" : r.timeout ? `${host} didn't answer in time` : `${host} isn't connected`);
 
   /** One change: asked, said if it wasn't done, and the list asked for again. */
@@ -187,26 +198,36 @@ export function signIns(o: { record: HostRecord; client: () => HostClient | null
     const c = o.client();
     if (!now && c && under?.c === c) { under.more = true; return; }
     const n = ++asked;
-    if (!c) { still(); none = false; if (!programs.length) words(`Shown when ${host} is connected.`, false); return; }
+    if (now) still();
+    if (!c) { still(); none = false; if (!programs.length) words(`Shown when ${host} is connected.`, false); else if (late.textContent) old(`${host} isn't connected`); return; }
     const me = (under = { c, more: false });
-    if (!programs.length && !none) {
-      words("Asking…");
-      wait ||= window.setTimeout(() => { wait = 0; none = true; if (box.isConnected && !programs.length) words(`${host} hasn't answered yet.`, true); }, LATE_MS);
-    }
+    if (!programs.length && !none) words("Asking…");
+    wait ||= window.setTimeout(() => {
+      still();
+      if (!box.isConnected) return;
+      if (programs.length) old(`${host} hasn't answered yet`); else if (!none) { none = true; words(`${host} hasn't answered yet.`, true); }
+    }, LATE_MS);
     await asks(c, n);
     if (under === me) { under = null; if (me.more && box.isConnected) void load(); }
   }
   async function asks(c: HostClient, n: number) {
     const r = await c.call("accounts.list", {}, ASK_MS);
     if (n < from || !box.isConnected) return;
-    if (r.result || r.error?.code === UNKNOWN_METHOD) { from = n; still(); none = false; say(late, ""); }
-    if (r.result) { programs = programsOf(r.result); draw(); if (!programs.length) words(`Couldn't be shown: ${host} answered in a way this page doesn't know.`, true); return; }
-    if (r.error?.code === UNKNOWN_METHOD) { shown?.close(false); programs = []; words(`Update the host on ${host} to see and change its sign-ins here.`, false); return; }
+    const got = r.result ? programsOf(r.result) : [];
+    if (r.result || r.error?.code === UNKNOWN_METHOD) {
+      from = n; still();
+      // (a line for one of them at least)
+      if (got.some((p) => !p.installed || p.accounts.length)) { none = false; programs = got; draw(); old(""); return; }
+      old(""); shown?.close(false); programs = []; adding = false; form = null; none = true;
+      if (r.result) words(`Couldn't be shown: ${host} answered in a way this page doesn't know.`, true); else words(`Update the host on ${host} to see and change its sign-ins here.`, false);
+      return;
+    }
     // (asked again since: that one may be answered)
     if (n !== asked) return;
-    if (programs.length) say(late, `This list may be out of date: ${why(r)}.`); else { still(); none = true; words(`Couldn't be shown: ${why(r)}.`, true); }
+    still();
+    if (programs.length) old(why(r)); else { none = true; words(`Couldn't be shown: ${why(r)}.`, true); }
   }
-  const still = () => { clearTimeout(wait); wait = 0; };
+  const still = () => { clearTimeout(wait); wait = 0; retried = false; };
   /** Which chats work now (a chat's start and end change what's in use): asked again only when that changes. */
   function chatsNow(p: unknown) {
     const chats = (p as { chats?: unknown } | null)?.chats, now = Array.isArray(chats) ? chats.filter((x) => x?.running === true).map((x) => x.id).sort().join() : running;

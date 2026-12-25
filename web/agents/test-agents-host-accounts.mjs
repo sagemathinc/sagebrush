@@ -332,6 +332,48 @@ try {
     await close();
   }
 
+  // ---- an answer with nothing to show in it: said, and it stays said while what changes on the host has it asked again
+  {
+    const plain = at["accounts.list"], again = `[...document.querySelectorAll("${page} .si-list button")].find((b) => b.textContent === "Try again")`;
+    const none = `/Couldn't be shown: lab box answered in a way this page doesn't know/.test(${list}) && !!${again}`;
+    for (const [id, says, reply, what] of [
+      ["empty", none, { result: { agents: [] } }, "a list with nothing in it"],
+      ["old", `/Update the host on lab box/.test(${list})`, { error: { code: -32601, message: "no such method" } }, "a host from before these verbs"],
+    ]) {
+      let on = true;
+      at["accounts.list"] = async () => { await sleep(400); return reply; };
+      void (async () => { while (on) { H.transport.notify("accounts.changed", {}); await sleep(150); } })();
+      await open();
+      const said = await seen(says, 4000);
+      await ev(`(() => { const l = document.querySelector("${page} .si-list"); window.__asking = 0; new MutationObserver(() => { if (/Asking…/.test(l.innerText)) window.__asking++; }).observe(l, { childList: true, characterData: true, subtree: true }); return true; })()`);
+      await sleep(1500);
+      ok(`HA-useless-${id}`, said && await ev(says) && (await ev("window.__asking")) === 0, `${what}, the host asked again and again: said all the same, and it stays`, [said, await ev(list), await ev("window.__asking")]);
+      on = false; await close(); await sleep(500);
+    }
+    // (a program, but no sign-in of it: a line for nothing)
+    at["accounts.list"] = () => ({ result: { agents: [{ agent: "claude", installed: true, managed: false }] } }); await open();
+    ok("HA-useless-row", await seen(none, 4000), "a list no line comes of: said too, with Try again", await ev(list));
+    at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
+    ok("HA-useless-then", await seen(`/ChatGPT/.test(${list}) && !${again}`, 4000), "…and then the list", await rows());
+    await close();
+  }
+
+  // ---- signed out, and no answer after it: said under the list, with a way to ask again
+  {
+    const plain = at["accounts.list"], again = `[...document.querySelectorAll("${page} .si button")].find((b) => b.textContent === "Try again")`; let calls = 0;
+    await open(); await seen(`/ChatGPT/.test(${list})`, 4000);
+    at["accounts.list"] = () => { calls++; return new Promise(() => {}); };
+    await menuOf("codex/default"); await choose("Sign out…");
+    ok("HA-old-list", await seen(`/may be out of date: lab box hasn't answered yet/.test(${notes}) && !!${again}`, 5000) && await ev(`/ChatGPT/.test(${list})`), "signed out, and the list not heard since: said after a while, with Try again", await ev(notes));
+    const was = calls;
+    await ev(`(${again}.focus(), ${again}.click(), ${again}.click(), true)`); await sleep(200);
+    ok("HA-old-again", calls === was + 1 && await ev(`document.activeElement === ${again}`) && await seen(`/hasn't answered yet/.test(${notes})`, 4000), "pressed twice: asked once more, and said again if nothing comes", [calls - was, await ev(notes)]);
+    at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
+    ok("HA-old-then", await seen(`/own · not signed in/.test(${list}) && !${again} && !/out of date|Asking/.test(${notes})`, 4000) && await ev(`document.querySelector("${page} .si").contains(document.activeElement)`), "…and then the list, the keyboard still in it", [await rows(), await ev(notes)]);
+    Object.assign(acc.codex[0], { signedIn: true, who: "ChatGPT" });
+    await close();
+  }
+
   // ---- a chat made without a title, by something else than this page: named by what's written in it
   {
     const c = H.chats.create("claude"), row = `document.querySelector('#threads .thread[data-thread="${c.id}"]')?.innerText ?? ""`;
@@ -339,9 +381,13 @@ try {
     H.chats.send(c.id, { id: "u1", text: "\n hello from a script\nand more" });
     ok("HA-untitled", before && await seen(`/hello from a script/.test(${row})`, 5000), "a chat without a title is called by its first words once there are any", await ev(row));
     // (a host from before it named them)
-    H.chats.set(c.id, { title: "" }); const bare = await seen(`/New chat/.test(${row})`, 5000);
+    for (let i = 0; i < 100 && H.chats.isRunning(c.id); i++) await sleep(100);
+    const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((x) => (x.id === c.id ? { ...x, title: "" } : x)); };
+    H.transport.notify("chat.list", { chats: H.chats.list() }); const bare = await seen(`/New chat/.test(${row})`, 5000);
     await ev(`(document.querySelector('#threads .thread[data-thread="${c.id}"]').click(), true)`);
     ok("HA-untitled-old", bare && await seen(`/hello from a script/.test(${row})`, 8000), "…also where its host doesn't name it, once it's been opened here", await ev(row));
+    ok("HA-untitled-tab", await seen(`document.title === "hello from a script · Sagebrush"`, 3000), "…and the browser's tab with it", await ev("document.title"));
+    H.chats.list = list0;
   }
 
   // ---- a host from before these verbs
