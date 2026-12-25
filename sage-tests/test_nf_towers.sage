@@ -80,3 +80,7 @@ exception(lambda: M(v))
 P = M['x,y']
 print(K(1) == P(1), P(1) == K(1), K(1) != P(1), P(1) in [K(1)], len({K(1), P(1)}))
 print(K(1/2) == P(1/2), P(1/2) == K(1/2), a == P(d), K(1) == P.gen(0), K.maximal_order()(1) == P(1))
+# The same beside another field's polynomials: they have no common parent, in either order.
+A = NumberField(x^4-10*x^2+1, 'h')
+R = A['x,y']
+print(K(1) == R(1), R(1) == K(1), K(1) != R(1), R(1) != K(1), len({K(1), R(1)}), A(1) == R(1), R(1) == A(1))

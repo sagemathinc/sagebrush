@@ -2173,6 +2173,8 @@ class NumberFieldElement(_RationalValue):
             other = other.constant_coefficient()
             if type(other).__name__ in ("_RelativeElement", "_TowerElement") or not isinstance(other, NumberFieldElement) and _is_quotient_element(other):
                 return NotImplemented  # (compare in the extension)
+            if isinstance(other, NumberFieldElement) and other._K is not self._K and other._K != self._K:
+                return NotImplemented  # (another field's: the polynomial compares, the same answer in both orders)
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
