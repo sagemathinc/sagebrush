@@ -3,6 +3,7 @@
 import { BlockEditor } from "../../board/blocks";
 import type { UserEntry } from "./events";
 import { mountSmartPaste, type SmartPaste } from "./smart-paste";
+import { untilLetGo } from "./held-key";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
@@ -15,8 +16,8 @@ export interface ComposerHooks {
   /** the text being written, highlighted (escaped HTML): Markdown's by default */
   highlight?(src: string): string;
   typeset(el: Element): void;
-  /** after every change of the text the person makes (not one set by the page) */
-  changed?(value: string): void;
+  /** After typing or a page assignment. The page handles persistence itself for assignments. */
+  changed?(value: string, byPage: boolean): void;
   /** the next UI: a block of text pasted offers Markdown, a code block or its language guessed (smart-paste.ts) */
   smartPaste?: boolean;
 }
@@ -27,14 +28,19 @@ export interface MessageBox {
   /** what the person is writing in now, if they are */
   readonly field: HTMLElement | null;
   focus(): void;
+  /** writes in it, the caret at a place of the text (or that much selected) */
+  focusAt?(a: number, f?: number): void;
   setPlaceholder(text: string): void;
   /** the text with words added at its end, the caret left where it is; without it, setting `value` does */
   add?(text: string, /** they are a block of their own, not words that go on */ block?: boolean): void;
+  /** Takes `gone` characters out of the text at `at`, or puts `words` there: what the person writes in stays, with its caret
+   *  or selection and what an input method is composing. */
+  putBeside(at: number, gone: number, words: string): void;
   /** takes files where the caret is, each shown in the text; not there in a box that can't */
   addFiles?(files: File[]): void;
 }
 /** What an editor that takes the box over is given. */
-export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), if the person is writing there */ caret: { a: number; f: number } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
+export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), if the person is writing there */ caret: { a: number; f: number } | null; /** an empty paragraph to write in that is no part of the text: where, and whether the caret is there */ room: { at: number; on: boolean } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
 
 // (whether the thread shown has a turn running, as last rendered: then the primary action steers it where its agent
 //  takes steers, and queues otherwise; it never interrupts)
@@ -56,7 +62,7 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
   // (the text as the page set it: the plain box reads it back without its blank lines at the ends. `ends`: those, still
   //  the draft's when the person types in the plain box, which another editor then takes over)
   let as: string | null = null, ends = ["", ""], wrote = false;
-  const typed = (v: string) => { wrote = true; if (!v.trim()) ends = ["", ""]; as = now === editor ? ends[0] + v + ends[1] : null; keysShown(v); paste?.changed(); h.changed?.(v); };
+  const typed = (v: string) => { wrote = true; if (!v.trim()) ends = ["", ""]; as = now === editor ? ends[0] + v + ends[1] : null; keysShown(v); paste?.changed(); h.changed?.(v, false); };
   let placeholder = "Message Claude…";
   const key = (e: KeyboardEvent): boolean => {
     if (e.key !== "Enter") return false;
@@ -89,6 +95,7 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
       const plain = now === editor ? editor.value : v, at = plain.trim() === v.trim() && plain ? v.indexOf(plain) : -1;
       wrote = false;
       ends = at < 0 ? ["", ""] : [v.slice(0, at), v.slice(at + plain.length)];
+      h.changed?.(v, true);
     },
     get field() { return now.field; },
     add(v: string, block?: boolean) {
@@ -96,20 +103,36 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
       if (now === editor) { paste?.dismiss(); as = v; ends = ["", ""]; wrote = false; }
       now.add(v, block);
       keysShown(v);
+      h.changed?.(now.value, true);
+    },
+    putBeside(at: number, gone: number, words: string) {
+      paste?.dismiss();
+      now.putBeside(at, gone, words);
+      const v = now.value;
+      if (now === editor) { if (!v.trim()) ends = ["", ""]; as = ends[0] + v + ends[1]; wrote = false; }
+      keysShown(v);
+      h.changed?.(v, true);
     },
     get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
     focus: () => now.focus(),
+    focusAt(a: number, f = a) {
+      if (now !== editor) { if (now.focusAt) now.focusAt(a, f); else now.focus(); return; }
+      editor.focusAt(a);
+      const ta = editor.field;
+      if (ta && f > a) ta.setSelectionRange(ta.selectionStart, Math.min(ta.value.length, ta.selectionStart + f - a));
+    },
     setPlaceholder(t: string) { placeholder = t; now.setPlaceholder(t); },
     // (another editor in the box's place, with its text, caret and focus. This one goes only once the other is there)
     swap(make: (p: BoxParts) => MessageBox) {
       const ta = editor.field, was = editor.value, at = as?.trim() === was.trim() ? as.indexOf(was) : -1, value = at < 0 ? was : as!, writing = !!ta && document.activeElement === ta;
       const [a, f] = writing ? [ta.selectionStart, ta.selectionEnd].map((x) => Math.max(0, at) + editor.fieldOffset + x) : [0, 0];
-      now = make({ value, caret: !writing ? null : ta.selectionDirection === "backward" ? { a: f, f: a } : { a, f }, placeholder, typed, key });
+      const room = editor.room && { at: editor.room.at + Math.max(0, at), on: writing && editor.room.on };
+      now = make({ value, caret: !writing ? null : ta.selectionDirection === "backward" ? { a: f, f: a } : { a, f }, room, placeholder, typed, key });
       paste?.dismiss();
       paste = null;
       editor.el.remove();
       // (what was typed meanwhile was kept without them)
-      if (wrote && value !== was) h.changed?.(value);
+      if (wrote && value !== was) h.changed?.(value, false);
     },
   };
   keysShown(box.value);
@@ -117,8 +140,23 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
   // (the send mode's menu: Send now or Queue, Note, and the keys; it closes on a choice, Escape or a click outside)
   const menu = $("#send-menu"), mode = $("#send-mode");
-  const showMenu = (on: boolean) => { menu.hidden = !on; mode.setAttribute("aria-expanded", String(on)); };
-  mode.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); };
+  // (the entry the keyboard is on: one that goes as the turn ends, say, leaves it to the first there is)
+  let at: HTMLElement | null = null;
+  menu.addEventListener("focusin", (e) => { at = e.target as HTMLElement; });
+  menu.addEventListener("focusout", (e) => { if (e.relatedTarget) at = null; });
+  new MutationObserver(() => { const on = document.activeElement; if (!menu.hidden && at?.hidden && (on === at || on === document.body)) menu.querySelector<HTMLElement>("button:not([hidden])")?.focus(); }).observe(menu, { subtree: true, attributeFilter: ["hidden"] });
+  // (closed with the keyboard in it: back on its button)
+  const showMenu = (on: boolean) => { if (!on && menu.contains(document.activeElement)) { mode.focus(); untilLetGo(); } if (!on) at = null; menu.hidden = !on; mode.setAttribute("aria-expanded", String(on)); };
+  // (opened with a key: its first entry has the focus, and ↑ and ↓ move, as in a chat's ⋯ menu)
+  mode.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); if (e.detail === 0 && document.activeElement === mode && !menu.hidden) menu.querySelector<HTMLElement>("button:not([hidden])")?.focus(); };
+  menu.addEventListener("keydown", (e) => {
+    // (the key that opened it, still held down, sends nothing)
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const bs = [...menu.querySelectorAll<HTMLElement>("button:not([hidden])")], i = bs.indexOf(document.activeElement as HTMLElement);
+    bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus();
+  });
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) showMenu(false); });
   // (first, and taken: an Escape that closes the menu doesn't also stop a running turn, as the status's popover does it)
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); showMenu(false); } }, true);

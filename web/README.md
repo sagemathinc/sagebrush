@@ -46,9 +46,6 @@ Node APIs are replaced by `web/shims/` (no file system; stdout/stderr are
 posted to the page). The Unicode name table for `\N{...}` escapes is left
 out of the browser build (it is 1.1 MB).
 
-**Deploy** (`web/site`, a static-assets Worker on the custom domain
-sagebrush.space, using Cloudflare's `cf` CLI while logged in):
-
-    bun web/build.ts && cd web/site && npm install && npx cf build && npx cf deploy --prebuilt
+**Deploy:** the hosted site is deployed only by its GitHub workflows (cloud-dev, cloud-prod).
 
 Local preview: `python3 web/serve.py` (a module Worker needs http://, not file://; it sends the COOP/COEP headers that `time.sleep` and interrupts need).

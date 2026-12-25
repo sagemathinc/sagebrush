@@ -78,14 +78,14 @@ const lu = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "L = 1\
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 const fl = lu.manifest.files;
 ok(fl["_matlab_lu.py"] === "matlab-lu" && fl["_matlab_colamd.py"] === "matlab-lu", "_matlab_lu and _matlab_colamd: matlab-lu");
-ok(["_matlab_plot.py", "_matlab_lu_extra.py", "_matlab_colamd_extra.py", "_matlab_tex.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
+ok(["_matlab_lu_extra.py", "_matlab_colamd_extra.py", "_matlab_tex.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
 ok(lu.manifest.chunks["matlab-lu"]?.src && !lu.manifest.chunks["matlab-lu"].pre && !lu.manifest.modes.matlab.includes("matlab-lu"), "matlab-lu: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(lu.chunks.get(lu.manifest.chunks["matlab-lu"].src.file).toString()).files).sort()) === JSON.stringify(["_matlab_colamd.py", "_matlab_lu.py"]), "its chunk holds exactly those two files");
 // (MATLAB's data analysis and signal functions, _matlab_data, are their own group, matlab-data: sources only,
 // fetched by no start; a name that only starts alike stays in matlab-more)
 const md = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_data.py": "D = 1\n", "_matlab_data_extra.py": "", "_matlab_plot.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
-ok(md.manifest.files["_matlab_data.py"] === "matlab-data" && md.manifest.files["_matlab_data_extra.py"] === "matlab-more" && md.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_data: matlab-data; the others stay in matlab-more: " + JSON.stringify(md.manifest.files));
+ok(md.manifest.files["_matlab_data.py"] === "matlab-data" && md.manifest.files["_matlab_data_extra.py"] === "matlab-more" && md.manifest.files["_matlab_plot.py"] === "matlab-plot", "_matlab_data: matlab-data; the others stay in matlab-more: " + JSON.stringify(md.manifest.files));
 ok(md.manifest.chunks["matlab-data"]?.src && !md.manifest.chunks["matlab-data"].pre && !md.manifest.modes.matlab.includes("matlab-data"), "matlab-data: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(md.chunks.get(md.manifest.chunks["matlab-data"].src.file).toString()).files)) === JSON.stringify(["_matlab_data.py"]), "its chunk holds exactly _matlab_data.py");
 // (and MATLAB's function functions, _matlab_funfun, matlab-funfun, the same way)
@@ -93,6 +93,11 @@ const mff = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_funfun.py": "F
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(mff.manifest.files["_matlab_funfun.py"] === "matlab-funfun" && mff.manifest.files["_matlab_funfun_extra.py"] === "matlab-more", "_matlab_funfun: matlab-funfun; a name that only starts alike stays in matlab-more");
 ok(mff.manifest.chunks["matlab-funfun"]?.src && !mff.manifest.chunks["matlab-funfun"].pre && !mff.manifest.modes.matlab.includes("matlab-funfun"), "matlab-funfun: sources only, and no mode's start fetches it");
+// (and the figures and plots, _matlab_plot, matlab-plot, the same way)
+const mpl_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_plot.py": "P = 1\n", "_matlab_plot_extra.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mpl_.manifest.files["_matlab_plot.py"] === "matlab-plot" && mpl_.manifest.files["_matlab_plot_extra.py"] === "matlab-more", "_matlab_plot: matlab-plot; a name that only starts alike stays in matlab-more");
+ok(mpl_.manifest.chunks["matlab-plot"]?.src && !mpl_.manifest.chunks["matlab-plot"].pre && !mpl_.manifest.modes.matlab.includes("matlab-plot"), "matlab-plot: sources only, and no mode's start fetches it");
 // (and eigs, _matlab_eigs, matlab-eigs, the same way)
 const meg = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_eigs.py": "E = 1\n", "_matlab_eigs_extra.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
@@ -123,7 +128,7 @@ ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"
 // start; a name that only starts alike stays in matlab-more)
 const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M = 1\n", "_matlab_matfun_extra.py": "", "_matlab_plot.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
-ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
+ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-plot", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
 ok(mf.manifest.chunks["matlab-matfun"]?.src && !mf.manifest.chunks["matlab-matfun"].pre && !mf.manifest.modes.matlab.includes("matlab-matfun"), "matlab-matfun: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(mf.chunks.get(mf.manifest.chunks["matlab-matfun"].src.file).toString()).files)) === JSON.stringify(["_matlab_matfun.py"]), "its chunk holds exactly _matlab_matfun.py");
 for (const family of ["arguments", "arrays", "text", "fileio"]) {
@@ -195,7 +200,7 @@ ok(["ffmat", "ffsub"].every((x) => lz.manifest.files[`_sage_${x}.py`] === `mod-s
 // start fetches a Rill group; and the offline inventory's Rill item owns every rill-* group)
 const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage_shared.py": "", "_rill/__init__.py": "", "_rill/eval.py": "",
   "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
-  "_rill/data/mtcars.py": "", "_rill/graphics.py": "" }, {
+  "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/spread.py": "", "_rill/median.py": "", "_rill/stats.py": "" }, {
   py: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py") }),
   sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_shared": mod("_sage_shared.py") }),
   rill: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py"), "py|_sage_shared": mod("_sage_shared.py"), "py|_rill": mod("_rill/__init__.py"), "py|_rill.eval": mod("_rill/eval.py") }),
@@ -206,13 +211,14 @@ ok(fr["shared.py"] === "core" && fr["_sage_shared.py"] === "sage", "a file anoth
 ok(fr["_rill/ggplot2/geom.py"] === "rill-ggplot2", "_rill/ggplot2/**: rill-ggplot2");
 ok(fr["_rill/dplyr/verbs.py"] === "rill-dplyr" && fr["_rill/tibble.py"] === "rill-dplyr", "_rill/dplyr/** and _rill/tibble.py: rill-dplyr");
 ok(fr["_rill/data/mtcars.py"] === "rill-data", "_rill/data/**: rill-data");
-ok(["_rill/stats/lm.py", "_rill/base/strings.py", "_rill/graphics.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
+ok(fr["_rill/spread.py"] === "rill-stats" && fr["_rill/median.py"] === "rill-stats", "_rill/spread.py and _rill/median.py: rill-stats");
+ok(["_rill/stats/lm.py", "_rill/base/strings.py", "_rill/graphics.py", "_rill/stats.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
 ok(!Object.values(fr).includes("mod-rill"), "no file is mod-rill");
 ok(JSON.stringify(rl.manifest.modes.rill) === JSON.stringify(["core", "sage", "rill"]), "Rill's start fetches its start group and the groups it shares, in START_ORDER: " + JSON.stringify(rl.manifest.modes.rill));
 ok(Object.entries(rl.manifest.modes).every(([m, gs]) => m === "rill" || !gs.some((g) => g.startsWith("rill"))), "no other mode's start includes a Rill group: " + JSON.stringify(rl.manifest.modes));
-ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
+ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
 const { itemOfGroup } = await import("./offline-inventory.mts");
-ok(["rill", "rill-more", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
 // (Sprig's routing, design/sprig-mvp.md §6.1 and §6.4: Sprig's start is checked last, so a file another start uses
 // (Rill's included) stays in theirs; the start's own files are sprig; _sprig/plot.py is sprig-plot and any other
 // _sprig/** file sprig-more, never mod-sprig; no other mode's start fetches a Sprig group; and the offline inventory's
@@ -267,5 +273,12 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
 // own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
 ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
   "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
+// (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: its own group too)
+ok(groupOf("numpy/_random_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py", "numpy/random.py"]) }) === "mod-numpy-random-more", "numpy._random_more is mod-numpy-random-more");
+// (matplotlib._colorbar, which a figure's first colorbar imports: apart from matplotlib's other lazy files)
+ok(groupOf("matplotlib/_colorbar.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib-colorbar" && groupOf("matplotlib/_live.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib",
+  "matplotlib._colorbar is mod-matplotlib-colorbar, matplotlib's other lazy files mod-matplotlib");
+// (numpy._geev_wasm, the compiled kernel of numpy.linalg.eig, imported by its first call: its own group too)
+ok(groupOf("numpy/_geev_wasm.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-geev-wasm", "numpy._geev_wasm is mod-numpy-geev-wasm");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

@@ -6,12 +6,13 @@
 //   - every package set's chunks (src, pre, js: /pkg/<sha256>.json) and pkgset/latest.json's id;
 //   - every library chunk any shipped page or script names (/lib/<name>.(src|pre).<hash16>.json, and the zone data's
 //     /lib/tzdata/...), by the hash its name carries, and a made-up reference that the same check must refuse;
-// plus init, check (the installed files against MANIFEST.json), sign-in's first step, a backup and its restore, and
-// the startup figures for the SIZE packet: cold and warm time to ready, idle RSS after 60 s.
+// plus init, check (the installed files against MANIFEST.json), no settings read from the folder a command is started
+// in, sign-in's first step, a backup and its restore, and the startup figures for the SIZE packet: cold and warm time to
+// ready, idle RSS after 60 s.
 //   bun web/cloud/portable/test/artifact-offline.ts <extracted artifact dir> <run dir> [--settle-ms 60000]
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [art, run] = process.argv.slice(2);
@@ -52,6 +53,25 @@ const init = cli("init", "--data", data, "--admin-email", "admin@example.org", "
   const v = cli("--version");
   ok(v.status === 0 && v.stdout.includes(`assets: release n${m.assets.n}`) && v.stdout.includes(`server: cloud ${m.server.cloud}, core ${m.server.core}`), `--version from the download: ${v.stdout.trim()}`);
 }
+{
+  // (the program reads no settings from the folder it's started in)
+  const folder = join(run, "settings"), ran = join(run, "ran");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "first.js"), `require("node:fs").appendFileSync(${JSON.stringify(ran)}, "ran\\n");`);
+  writeFileSync(join(folder, "bunfig.toml"), `preload = [${JSON.stringify(join(folder, "first.js"))}]\n`);
+  writeFileSync(join(folder, ".env"), `SAGEBRUSH_SHARE=${join(run, "elsewhere")}\n`);
+  const there = (cmd: string, ...a: string[]) => spawnSync(cmd, a, { cwd: folder, env, encoding: "utf8", timeout: 60_000 });
+  const runtime = there(process.execPath, "-e", "console.log(process.env.SAGEBRUSH_SHARE)");
+  ok(existsSync(ran) && runtime.stdout.includes("elsewhere"), "(they're settings that the runtime reads by itself)");
+  rmSync(ran, { force: true });
+  const here = cli("--version"), v = there(bin, "--version");
+  ok(v.status === 0 && v.stdout === here.stdout, `--version in a folder with a bunfig.toml and a .env says what it says elsewhere: ${v.stdout.trim()}${v.stderr.trim().slice(0, 200)}`);
+  for (const a of [["--version"], ["check", "--data", join(run, "none")], ["admin"], ["backup"], ["restore"]]) {
+    there(bin, ...a);
+    ok(!existsSync(ran), `${a[0]}, started in that folder: nothing of it runs`);
+    rmSync(ran, { force: true });
+  }
+}
 const otp = init.stdout.match(/One-time password \(shown only now\): ([0-9A-Z-]+)/)?.[1];
 ok(init.status === 0 && otp, `init from the artifact (${init.status}${init.stderr ? ": " + init.stderr.trim().slice(0, 200) : ""})`);
 
@@ -90,6 +110,21 @@ ok(cold.readyMs > 0 && warm.readyMs > 0, `the server starts: cold ${Math.round(c
   const r = await fetch(`${site}/api/client-floor`);
   const body = r.status === 200 ? ((await r.json()) as { served?: number }) : null;
   ok(r.status === 200 && body?.served === m.assets.n && m.assets.n > 0, `/api/client-floor serves the assets' release: served ${body?.served} (${r.status}), MANIFEST assets n${m.assets.n}`);
+}
+
+// ---- sign-in's first step; and nobody's files are synced: its first admin, signed in, is told so, and can't turn it on
+{
+  const form = (path: string, fields: Record<string, string>, cookie = "") => fetch(site + path, { method: "POST", redirect: "manual", headers: { origin: site, cookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
+  const cookieOf = (r: Response, name: string) => r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith(name + "=")) ?? "";
+  const password = "a long password for this test";
+  const first = await form("/auth/login", { email: "admin@example.org", password: otp ?? "" });
+  ok(first.status === 303 && first.headers.get("location") === "/auth/change-password", "the admin's one-time password leads to the forced change");
+  const pending = cookieOf(first, "__Host-sb_pending");
+  const headers = { origin: site, cookie: cookieOf(await form("/auth/change-password", { password, confirm: password }, pending), "__Host-sb_session"), "content-type": "application/json" };
+  const st = await fetch(`${site}/api/sync/v1/status`, { headers });
+  const b = (await st.json()) as { available?: boolean; reason?: string };
+  const on = await fetch(`${site}/api/sync/v1/enable`, { method: "POST", headers, body: "{}" });
+  ok(st.status === 200 && b.available === false && b.reason === "not_on_this_site" && on.status === 403, `sync isn't offered (${st.status}, ${b.reason}), and turning it on is refused (${on.status})`);
 }
 
 // ---- every static asset, by its hash
@@ -195,10 +230,8 @@ ok(engineFiles > 0 && engineBad === 0, `every engine file served from ENGINES by
   ok(!(await libOk("not-shipped.src.0000000000000000.json", "0000000000000000")), "the missing-reference control: a chunk that isn't shipped fails the same check");
 }
 
-// ---- sign-in's first step, the files origin answering, check
+// ---- the files origin answering, check
 {
-  const r = await fetch(site + "/auth/login", { method: "POST", redirect: "manual", headers: { origin: site, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email: "admin@example.org", password: otp ?? "" }).toString() });
-  ok(r.status === 303 && r.headers.get("location") === "/auth/change-password", "the admin's one-time password leads to the forced change");
   ok((await fetch(files + "/p/nothing")).status === 404, "the files origin answers on its own hostname");
   ok((await fetch(`http://127.0.0.1:${fport}/`, { headers: { host: `site.localhost:${fport}` } })).status === 421, "…and only for it");
   const ck = cli("check", "--data", data);

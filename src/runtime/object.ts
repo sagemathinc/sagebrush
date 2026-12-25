@@ -159,8 +159,17 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     Ctor = class extends layout {};
     Object.defineProperty(Ctor.prototype, "$cls", { value: cls, writable: true, configurable: true });
   } else {
-    const proto = Object.create(null);
-    proto.$cls = cls;
+    // (an exception's class: over its base's prototype, which has the accessors of the C fields, types.ts excFields)
+    const up = bases.find((b: any) => b.$excFields === true) as any;
+    const proto = Object.create(up === undefined ? null : up.$ctor.prototype);
+    if (up !== undefined) (cls as any).$excFields = true;
+    // (another base's fields too, class E(ValueError, OSError): one prototype, so its accessors copied)
+    for (const b of bases as any[]) {
+      if (b === up || b.$excFields !== true) continue;
+      for (let q = b.$ctor.prototype; q !== null; q = Object.getPrototypeOf(q))
+        for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(q))) if ((d as any).get !== undefined && !(k in proto)) Object.defineProperty(proto, k, d as any);
+    }
+    Object.defineProperty(proto, "$cls", { value: cls, writable: true, enumerable: true, configurable: true });
     Ctor = function () {} as any;
     Ctor.prototype = proto;
     // V8 keeps a new prototype in slow dictionary mode until a named store
@@ -285,6 +294,25 @@ export function bumpVersion(cls: PyType) {
   for (const s of cls.$subclasses) bumpVersion(s);
 }
 
+// The first name of each class's dict that was added after the class was made: the class's __dict__ view shows its slot
+// for the instances' __dict__ before it, where CPython's type_new puts it (types.ts's ClassMap)
+const firstAdded = new WeakMap<PyType, string>();
+export const firstAddedName = (cls: PyType): string | undefined => firstAdded.get(cls);
+export function classSet(cls: PyType, name: string, value: any): void {
+  if (!cls.$dict.has(name) && firstAdded.get(cls) === undefined) firstAdded.set(cls, name);
+  cls.$dict.set(name, value);
+}
+export function classDelete(cls: PyType, name: string): boolean {
+  if (firstAdded.get(cls) === name) {
+    // (the one added after it, if any, is now the first)
+    const names = [...cls.$dict.keys()];
+    const next = names[names.indexOf(name) + 1];
+    if (next === undefined) firstAdded.delete(cls);
+    else firstAdded.set(cls, next);
+  }
+  return cls.$dict.delete(name);
+}
+
 export function setTypeAttr(cls: PyType, name: string, value: any) {
   if (cls.$ctor === null && cls.$module === "builtins") raise(T.TypeError, `cannot set '${name}' attribute of immutable type '${cls.$name}'`);
   // a data descriptor of the metaclass takes it (type's __name__,
@@ -300,7 +328,7 @@ export function setTypeAttr(cls: PyType, name: string, value: any) {
     // (a data descriptor with no __set__, a delete-only one: CPython's AttributeError, never the class's dict)
     if (lookupType(typeOf(d), "__delete__") !== undefined) raise(T.AttributeError, "__set__");
   }
-  cls.$dict.set(name, value);
+  classSet(cls, name, value);
   bumpVersion(cls);
 }
 
@@ -322,7 +350,7 @@ export function delTypeAttr(cls: PyType, name: string) {
     }
     if (lookupType(typeOf(d), "__set__") !== undefined) raise(T.AttributeError, "__delete__");
   }
-  if (!cls.$dict.delete(name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
+  if (!classDelete(cls, name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
   bumpVersion(cls);
 }
 
@@ -564,6 +592,25 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
   return out;
 }
 
+// A call with keywords bound to f's signature: a compiled function's by bindArgs alone; a builtin's with its counts and
+// its required arguments checked as CPython's _PyArg_UnpackKeywords checks them, since the bound arguments go to the
+// raw function, past the positional count's check
+export function bindCall(f: any, pos: any[], names: string[], values: any[]): any[] {
+  const s = f.$sig, range = f.$argRange;
+  if (f.$defn || range === undefined) return bindArgs(f.__name__, s, pos, names, values, f.$defn ? f : undefined);
+  const self = s.args[0] === "self" ? 1 : 0, total = s.args.length;
+  const plural = (n: number) => (n === 1 ? "" : "s");
+  if (self === 1 && f.$owner !== undefined && s.vararg === null && s.kwarg === null) {
+    const given = pos.length - self + names.length, most = total - self + s.kwonly.length;
+    if (given > most) raise(T.TypeError, `${f.__name__}() takes ${range[0] === most + self ? "exactly" : "at most"} ${most} ${pos.length === self ? "keyword " : ""}argument${plural(most)} (${given} given)`);
+    const need = Math.min(s.posonly, range[0]) - self;
+    if (pos.length - self < need) raise(T.TypeError, `${f.__name__}() takes ${need === total - self ? "exactly" : "at least"} ${need} positional argument${plural(need)} (${pos.length - self} given)`);
+  }
+  const out = bindArgs(f.__name__, s, pos, names, values);
+  for (let i = self; i < range[0] && i < total; i++) if (out[i] === undefined) raise(T.TypeError, `${f.__name__}() missing required argument '${s.args[i]}' (pos ${i + 1 - self})`);
+  return out;
+}
+
 export function tooManyArgs(f: any, given: number): never {
   tooManyPositional(String(f.__qualname__), f.$sig ? f.$sig.args.length : f.length, defaultsOf(f), given);
 }
@@ -669,7 +716,7 @@ export function callKw(f: any, pos: any[], names: string[], values: any[]): any 
       return f(...pos);
     }
     if (f.$kw !== undefined) return f.$kw(pos, names, values);
-    if (f.$sig !== undefined) return (f.$raw ?? f)(...bindArgs(f.__name__, f.$sig, pos, names, values, f.$defn ? f : undefined));
+    if (f.$sig !== undefined) return (f.$raw ?? f)(...bindCall(f, pos, names, values));
     // (a builtin method by its qualified name, str.ljust(), as CPython 3.14's)
     raise(T.TypeError, `${f.$builtinMethod && f.__qualname__ ? f.__qualname__ : (f.__name__ ?? f.$name ?? f.name)}() takes no keyword arguments`);
   }
@@ -1243,7 +1290,8 @@ export function selfChecked(f: any): any {
     };
   } else if (f.$sig !== undefined) {
     c.$kw = (pos: any[], names: string[], values: any[]) => {
-      const a = bindArgs(f.__name__, f.$sig, pos, names, values);
+      if (pos.length === 0) check(undefined); // (the receiver is never a keyword)
+      const a = bindCall(f, pos, names, values);
       check(a[0]);
       if (prim && a[0] instanceof PrimBox) a[0] = a[0].$v;
       if (valueArgs) for (let i = 1; i < a.length; i++) a[i] = arg(a[i], i);
@@ -1428,6 +1476,8 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    // (an exception's is a C descriptor's, which refuses)
+    if (t.$mro.includes(T.BaseException as any)) raise(T.TypeError, "cannot delete __dict__");
     if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
@@ -2178,6 +2228,7 @@ const instanceDicts = new WeakMap<object, PyDict>();
 function forgetKeyObject(o: any, name: string): void {
   instanceDicts.get(o)?.$orig?.delete(name);
 }
+export const instanceDictMade = (o: any): boolean => instanceDicts.get(o) !== undefined;
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {

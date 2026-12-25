@@ -1,4 +1,9 @@
 {
+ "lib/_sage_series_coerce.py :: _common_series_ring :: raise NotImplementedError(\"the fraction field of %s is not available in sagebrush yet\" % (T,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "a common ring that is a fraction field not available here: a missing feature, no size bound"
+ },
  "lib/_sage_series_coerce.py :: _differ :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -39,6 +44,11 @@
   "owner": "sage kernel",
   "reason": "rational coefficients are tried in the other number field, else the error is raised again; refuses nothing for size"
  },
+ "lib/_sage_series_coerce.py :: coerces :: except (Undecided, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no common ring decided here: the ring is taken not to coerce, and the caller answers; refuses nothing for size"
+ },
  "lib/_sage_series_coerce.py :: common_ring :: raise NotImplementedError(\"the fraction field of %s is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -63,6 +73,11 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "no common ring: decided from the coefficients, else the error is raised again; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: equal_interval :: raise TypeError(\"unsupported operand parent(s) for +: '%s' and '%s'\" % (i.parent(), _s._sa().parent(c.pyobject()))) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "Sage's TypeError for operands without a common ring: no limit"
  },
  "lib/_sage_series_coerce.py :: target :: raise NotImplementedError(\"polynomials over %s are not available in sagebrush yet\" % (R,)) #0": {
   "class": "coverage",

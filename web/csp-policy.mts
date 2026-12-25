@@ -13,6 +13,8 @@
 // other site can show it in a frame and steer its clicks (its Allow, and
 // "Remember this agent").  The pages made to be embedded have policies of
 // their own: framePolicy below, and the cloud's LTI pages.
+import { LINUX_ORIGINS } from "./linux-origins.mts";
+
 /**
  * The secure WebSocket origins a page may open a machine's channel to (Dec 12 GPU path): a machine's ways in are
  * host-signed wss URLs, verified against the host's certificate before use, and the channel is Noise to the host key
@@ -24,11 +26,11 @@ export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.
 /**
  * The Linux origins the Agents page may frame: /linux/frame there runs Claude and Codex in the browser in Linux in a tab
  * (launch gate O1, #16718: never on the app origin; web/agents/page/linux-frame.ts, web/workspace/linux-origin.ts).
- * Exact origins, never a pattern. One build serves DEV and PROD, so PROD's /agents/ policy names it too; PROD's page
- * never makes the frame (linux-origin.ts maps only DEV's origin), and the frame's own frame-ancestors admits only DEV's
- * app origin, so it can't render under any other.
+ * Exact origins, never a pattern. One build serves DEV and PROD, so each one's /agents/ policy names both; a page makes
+ * the frame of its own deployment's only (linux-origin.ts), and each frame's own frame-ancestors admits only its own app
+ * origin, so it can't render under the other.
  */
-export const LINUX_FRAME_ORIGINS = Object.freeze(["https://linux-dev.sagebrush.space"]);
+export const LINUX_FRAME_ORIGINS = Object.freeze([LINUX_ORIGINS.dev.linux, LINUX_ORIGINS.prod.linux]);
 export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
 }
@@ -55,12 +57,12 @@ export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(t
  * The site hosts whose Agents page may use the relay on its own origin (the hosted relay, web/cloud/hostrelay, mounted
  * on the site under /relay: wss://<host>/relay). Host names, matched exactly against the page's own location when it
  * runs (pair-url.ts pageRelays), from the build's SAGEBRUSH_RELAY_SELF_HOSTS (comma-separated; set it empty for none),
- * by default DEV's host alone. It is a list of hosts and not a per-mode build constant because one build serves DEV and
- * is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml): production's page
- * (sagebrush.space) never uses a relay on its own origin until its host is named here. The policy needs nothing added:
- * the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
+ * by default DEV's host and production's. It is a list of hosts and not a per-mode build constant because one build
+ * serves DEV and is then promoted to production byte for byte (web/cloud/deploy/build-release.sh, cloud-prod.yml). Each
+ * page allows only the relay on its own origin: DEV's never production's, nor the other way round. The policy needs
+ * nothing added: the page's own origin as wss: is 'self' in connect-src (CSP Level 3).
  */
-export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space";
+export const DEFAULT_RELAY_SELF_HOSTS = "dev.sagebrush.space,sagebrush.space";
 export function relaySelfHostsFrom(v: string | undefined): string[] {
   const out: string[] = [];
   for (const raw of (v ?? DEFAULT_RELAY_SELF_HOSTS).split(",").map((x) => x.trim()).filter(Boolean)) {

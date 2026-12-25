@@ -6,15 +6,18 @@
 // restore, a folder's change told (fs.watch, this connection only), a refusal said in words, and the connection
 // dropping (offline, nothing written) and coming back (the watches made again).
 //   bun web/workspace/hostlink/test-host-location.mjs
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, utimesSync, statSync, truncateSync, chmodSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
-import { hostLocation, HOST_TRASH_DIR, WATCH_MAX } from "./host-location.ts";
+import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
+import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
+import { walk } from "./host-download.ts";
 
 const { ok, done } = check("host-location");
 // (the host's home and a folder outside it, both in one temp folder, removed at the end unless KEEP=1)
@@ -46,6 +49,9 @@ const conn = {
   onNotify(cb) { notifyCbs.add(cb); return () => notifyCbs.delete(cb); },
   onState(cb) { stateCbs.add(cb); return () => stateCbs.delete(cb); },
 };
+/** The connection as if gone, at once, and there again (`on` false). */
+const { online, ensure } = conn;
+const away = (on) => { conn.online = on ? () => false : online; conn.ensure = on ? async () => false : ensure; for (const f of [...stateCbs]) f(); };
 const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
 /** Another connection of this browser to the host (its own watches), with its own notifications. */
 async function otherConn() {
@@ -134,9 +140,43 @@ try {
   told = 0;
   writeFileSync(join(home, "outside.txt"), "x"); // (the top is watched too: listed above)
   ok(await until(() => told > 0, 5000), "…and in the top folder");
+  // (a file open whose folder was never listed: written again on the host, in place or put in its stead)
+  mkdirSync(join(home, "unlisted")); writeFileSync(join(home, "unlisted", "report.md"), "Original report 10");
+  const dU = new LocationDoc(L, "/unlisted/report.md", { text() {}, state() {} }); await dU.ready();
+  writeFileSync(join(home, "unlisted", "report.md"), "Revised report 42");
+  ok(await until(() => dU.text() === "Revised report 42", 5000), "a file open from a folder never listed, written again there: its new text is shown", dU.text());
+  writeFileSync(join(home, "unlisted", "next"), "Third report 7"); renameSync(join(home, "unlisted", "next"), join(home, "unlisted", "report.md"));
+  ok(await until(() => dU.text() === "Third report 7", 5000), "…also when another is put in its place", dU.text());
   // (watches stay bounded: the oldest let go)
   for (let i = 0; i < WATCH_MAX + 5; i++) { mkdirSync(join(home, "many", String(i)), { recursive: true }); await L.list(`/many/${i}`); }
   ok(true, "listing more folders than the watch limit doesn't fail");
+  writeFileSync(join(home, "unlisted", "report.md"), "Fourth report 8");
+  ok(await until(() => dU.text() === "Fourth report 8", 5000), "…and an open file is still followed", dU.text());
+  // (more files open than folders listed are kept for: each still followed, whatever is listed; past what the host takes
+  //  of a connection, looked at every few seconds)
+  {
+    const n = Array(WATCH_ALL + 2).fill(0), offs = [], dir = (i) => join(home, "f", String(i)), write = (i, t) => writeFileSync(join(dir(i), "a.txt"), t);
+    for (let i = 0; i < n.length; i++) { mkdirSync(join(home, "f", String(i)), { recursive: true }); write(i, "one"); }
+    const follow = (i) => { let v = null; const look = async () => { const [x] = await L.versions([`/f/${i}/a.txt`]); if (v !== null && x.version !== v) n[i]++; v = x.version ?? "gone"; }; offs[i] = L.onChange(look, `/f/${i}/a.txt`); return look(); };
+    for (let i = 0; i < WATCH_MAX + 5; i++) await follow(i);
+    for (const i of [0, 1]) await L.list(`/many/${i}`);
+    write(0, "two"); ok(await until(() => n[0] === 1, 3000), `with ${WATCH_MAX + 5} files open, each in a folder of its own, and others listed: the first is still followed`);
+    // (its folder removed, and made again)
+    rmSync(dir(1), { recursive: true }); ok(await until(() => n[1] === 1, 3000), "an open file's folder removed: told"); offs[1]();
+    mkdirSync(join(home, "f", String(1))); write(1, "two"); await follow(1); await new Promise((r) => setTimeout(r, 300)); n[1] = 0; write(1, "three");
+    ok(await until(() => n[1] === 1, 3000), "…made again, and the file opened again: followed as before");
+    rmSync(dir(2), { recursive: true }); await until(() => n[2] === 1, 3000); mkdirSync(join(home, "f", String(2))); write(2, "two");
+    ok(await until(() => n[2] === 2, 8000), "…or left open meanwhile: found again after a few seconds");
+    n[2] = 0; await new Promise((r) => setTimeout(r, 300)); write(2, "three"); ok(await until(() => n[2] === 1, 2000), "…and followed from then on");
+    rmSync(dir(3), { recursive: true }); await until(() => n[3] === 1, 3000); mkdirSync(join(home, "f", String(3))); write(3, "two"); await new Promise((r) => setTimeout(r, 300)); await L.list("/many/2");
+    ok(await until(() => n[3] === 2, 2000), "…and at once when a folder is listed meanwhile, which asks for it again");
+    for (let i = WATCH_MAX + 5; i < n.length; i++) await follow(i);
+    write(n.length - 1, "two"); ok(await until(() => n[n.length - 1] === 1, 9000), "one more than can be watched: seen after a few seconds");
+    // (closed: its folder, never listed, is let go)
+    let any = 0; offs.push(L.onChange(() => any++)); offs[0](); await new Promise((r) => setTimeout(r, 400)); any = 0; write(0, "three"); await new Promise((r) => setTimeout(r, 700));
+    ok(any === 0, "a file closed: its folder, never listed, isn't watched any more", any);
+    for (const f of offs) f();
+  }
 
   // ---- big files
   const big = new Uint8Array(9 << 20).fill(65);
@@ -239,6 +279,18 @@ try {
   told = 0;
   writeFileSync(join(home, "proj", "after-reconnect.txt"), "x");
   ok(await until(() => told > 0, 5000), "after the connection came back its folders are watched again");
+  // (written while the host was away, and once more the moment that is shown)
+  {
+    canReconnect = false; client.close(); await until(() => !conn.online(), 3000); for (const f of stateCbs) f();
+    writeFileSync(join(home, "unlisted", "report.md"), "While it was away");
+    let next = false; const text = () => { if (!next && dU.text() === "While it was away") { next = true; writeFileSync(join(home, "unlisted", "report.md"), "Right after that"); } return dU.text(); };
+    canReconnect = true; void L.list("/proj"); const t0 = Date.now(); while (Date.now() - t0 < 5000 && text() !== "Right after that") await new Promise((r) => setTimeout(r, 1));
+    ok(next && dU.text() === "Right after that", "a file written as the connection came back, and again at once: the last text", dU.text());
+  }
+  writeFileSync(join(home, "unlisted", "report.md"), "Fifth report 9");
+  ok(await until(() => dU.text() === "Fifth report 9", 5000), "…and an open file's");
+  dU.dispose(); await new Promise((r) => setTimeout(r, 400)); told = 0; writeFileSync(join(home, "unlisted", "report.md"), "x"); await new Promise((r) => setTimeout(r, 600));
+  ok(dU.text() === "Fifth report 9" && told === 0, "one that's closed isn't followed, nor its folder", told);
   // (dropped again, with nothing asked of it: tried again by itself, and told when it's back)
   client.close();
   await until(() => !conn.online(), 3000);
@@ -246,6 +298,127 @@ try {
   told = 0;
   ok(L.status() === "offline", "(dropped again)");
   ok(await until(() => L.status() === "online" && told > 0, 9000), "a host that can be reached again is connected again by itself (tried again after a few seconds), and told");
+
+  // ---- for a download: a file of any size in parts, and a folder as a .zip
+  {
+    const big = Buffer.alloc(3_000_001); for (let i = 0; i < big.length; i += 4) big.writeUInt32LE((i * 2654435761) >>> 0, Math.min(i, big.length - 4));
+    writeFileSync(join(home, "big.bin"), big);
+    const got = async (p, o) => { const parts = []; await L.readInParts(p, (b, size) => { parts.push(b); o?.part?.(parts.length, size); }, o); return Buffer.concat(parts); };
+    let sizes = new Set();
+    ok(big.equals(await got("/big.bin", { part: (_, s) => sizes.add(s) })) && [...sizes].join() === String(big.length), "in parts: every byte, in order, with the whole size");
+    writeFileSync(join(home, "none.txt"), "");
+    ok((await got("/none.txt")).length === 0 && (await reason(got("/not-there"))) === "not_found", "an empty file; one that isn't there is an error");
+    ok(big.equals(await got("/big.bin", { part: (n) => { if (n === 5) client.close(); } })), "the connection drops on the way: on from there once it's back, the same bytes");
+    ok((await reason(got("/big.bin", { part: (n) => { if (n === 3) writeFileSync(join(home, "big.bin"), big.subarray(1)); } }))) === "conflict", "changed on the way: an error, never half of each");
+    writeFileSync(join(home, "big.bin"), big);
+    const stop = new AbortController(); let after = 0;
+    ok((await reason(got("/big.bin", { signal: stop.signal, part: (n) => { if (n === 2) stop.abort(); if (n > 2) after++; } }))) === "stopped" && after === 0, "stopped: at once", after);
+    truncateSync(join(home, "big.bin"), READ_MAX + 1);
+    const said = await L.read("/big.bin").catch((e) => e), calls = [], call = conn.call;
+    conn.call = (m, p, ms) => { calls.push(m); return call(m, p, ms); };
+    const twice = await L.read("/big.bin").catch((e) => e);
+    conn.call = call;
+    ok(said.code === "too_large" && said.message === "too large to open here (64 MB)" && twice.code === "too_large" && !calls.includes("fs.read"), "too large to open: said with its size, and its bytes not asked for again", { said: said.message, calls });
+
+    const tree = join(home, "tree");
+    mkdirSync(join(tree, "a", "empty"), { recursive: true });
+    writeFileSync(join(tree, "a", "b.bin"), big);
+    writeFileSync(join(tree, ".hidden"), "h"); writeFileSync(join(tree, "zero"), ""); writeFileSync(join(tree, "caf\u00e9.txt"), "x\n");
+    writeFileSync(join(tree, "..\\up.txt"), "back"); writeFileSync(join(tree, "no.txt"), "secret"); chmodSync(join(tree, "no.txt"), 0);
+    symlinkSync(tree, join(tree, "round")); symlinkSync("/etc/hostname", join(tree, "out"));
+    const seen = [], z = await download(L, "/tree", true, { moved: (m) => seen.push({ ...m }) }), at = join(root, "t.zip");
+    writeFileSync(at, new Uint8Array(await z.data.arrayBuffer()));
+    const inside = JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,sys,json,hashlib\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:[i.file_size,hashlib.sha256(z.read(i)).hexdigest(),i.date_time[0]] for i in z.infolist()}))", at]).toString());
+    const root0 = process.getuid?.() === 0;
+    ok(z.name === "tree.zip" && Object.keys(inside).filter((x) => x !== "tree/no.txt").sort().join() === ["tree/", "tree/.hidden", "tree/.._up.txt", "tree/a/", "tree/a/b.bin", "tree/a/empty/", "tree/caf\u00e9.txt", "tree/zero"].sort().join(), "a folder's .zip: its files, hidden and empty ones too, names no unzip could take for a path elsewhere", Object.keys(inside));
+    ok(inside["tree/a/b.bin"][1] === createHash("sha256").update(big).digest("hex") && inside["tree/a/b.bin"][2] === new Date().getFullYear(), "\u2026with their bytes and times", inside["tree/a/b.bin"]);
+    ok(leftWords(z.left) === (root0 ? "2 links" : "no.txt (can't be read) and 2 links"), "\u2026and says what was left out: the links, and what can't be read, by name", z.left);
+    ok(seen.at(-1).done === seen.at(-1).total - (root0 ? 0 : 1) && seen.at(-1).size >= big.length, "\u2026told how far it is", seen.at(-1));
+    ok((await reason(L.walk("/tree", { files: 3, folders: 100, bytes: 1e9 }))) === "too_large" && (await reason(L.walk("/tree", { files: 100, folders: 1, bytes: 1e9 }))) === "too_large" && (await reason(L.walk("/tree", { files: 100, folders: 100, bytes: 1000 }))) === "too_large", "more files, or bytes, than one download takes: refused before any is read");
+
+    // ---- each file in its own folder, whatever this device can't call it
+    const names = async (z) => { const at = join(root, "n.zip"); writeFileSync(at, new Uint8Array(await z.data.arrayBuffer())); return JSON.parse(execFileSync("python3", ["-I", "-c", "import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({i.filename:z.read(i).decode() for i in z.infolist()}))", at]).toString()); };
+    for (const [d, f] of [["a:b", "first.txt"], ["a_b", "second.txt"], ["a_b/x:y", "third.txt"], ["a_b/x_y", "fourth.txt"]]) { mkdirSync(join(home, "alike", d), { recursive: true }); writeFileSync(join(home, "alike", d, f), f); }
+    const alike = await names(await download(L, "/alike", true));
+    ok(JSON.stringify(Object.keys(alike).sort()) === JSON.stringify(["alike/", "alike/a_b (2)/", "alike/a_b (2)/second.txt", "alike/a_b (2)/x_y (2)/", "alike/a_b (2)/x_y (2)/fourth.txt", "alike/a_b (2)/x_y/", "alike/a_b (2)/x_y/third.txt", "alike/a_b/", "alike/a_b/first.txt"]), "folders whose names come out the same: each apart, with its own files", alike);
+
+    // ---- what changes while it's downloaded: that one left out and said, the others there
+    mkdirSync(join(home, "moving", "gone"), { recursive: true });
+    for (const n of ["1.txt", "2.txt", "3.txt"]) writeFileSync(join(home, "moving", n), n);
+    writeFileSync(join(home, "moving", "gone", "4.txt"), "4");
+    let turned = false;
+    const moving = await download(L, "/moving", true, { moved: (m) => { if (m.done !== 1 || turned) return; turned = true; unlinkSync(join(home, "moving", "2.txt")); mkdirSync(join(home, "moving", "2.txt")); rmSync(join(home, "moving", "gone"), { recursive: true }); writeFileSync(join(home, "moving", "gone"), ""); } }).catch((e) => e);
+    const had = moving.data ? await names(moving) : {};
+    ok(had["moving/1.txt"] === "1.txt" && had["moving/3.txt"] === "3.txt" && !("moving/2.txt" in had) && !("moving/gone/4.txt" in had), "a file that's a folder by the time it's read, and a folder that's a file: the others are saved", moving.data ? had : moving.reason);
+    ok(!!moving.data && /^2\.txt \(changed meanwhile\) and gone\/4\.txt \((changed|gone) meanwhile\)$/.test(leftWords(moving.left)), "\u2026and those two are said to be left out, by name", moving.left);
+    let gap = 0; const twoFiles = await download(L, "/moving", true, { moved: (m) => { if (m.done === 1 && !gap++) { away(true); setTimeout(away, 300, false); } } }).catch((e) => e);
+    ok(gap > 0 && !!twoFiles.data && (await names(twoFiles))["moving/3.txt"] === "3.txt", "the connection drops between two files: the rest once it's back", twoFiles.message);
+    if (!root0) {
+      mkdirSync(join(home, "shut")); writeFileSync(join(home, "shut", "only.txt"), "x"); chmodSync(join(home, "shut", "only.txt"), 0);
+      ok((await reason(download(L, "/shut", true))) === "denied", "none of its files can be read: an error, not a .zip of nothing");
+    }
+
+    // ---- stopped: nothing more is asked for, and nothing waited for
+    const count = (hold) => { const c = { sent: [], conn: { ...conn, call: (m, p, ms) => { c.sent.push(m); return m === hold ? new Promise((go) => { c.go = () => go(conn.call(m, p, ms)); }) : conn.call(m, p, ms); } } }; return c; };
+    writeFileSync(join(home, "big.bin"), big);
+    const c1 = count("fs.home"), L1 = hostLocation(c1.conn, { id: "other", label: "test host", place: "x" }), s1 = new AbortController();
+    const held = reason(L1.readInParts("/big.bin", () => {}, { signal: s1.signal }));
+    await until(() => !!c1.go);
+    s1.abort();
+    const soon = await Promise.race([held, new Promise((r) => setTimeout(r, 1000, "still waiting"))]);
+    c1.go(); await new Promise((r) => setTimeout(r, 100));
+    ok(soon === "stopped" && !c1.sent.includes("fs.read"), "stopped before the host has said where its home is: at once, and nothing read after", { soon, sent: c1.sent });
+    const c2 = count(), L2 = hostLocation(c2.conn, { id: "other2", label: "test host", place: "y" }), s2 = new AbortController();
+    let parts = 0, asked = 0;
+    const r2 = await reason(L2.readInParts("/big.bin", () => { if (++parts === 2) { s2.abort(); asked = c2.sent.length; } }, { signal: s2.signal }));
+    await new Promise((r) => setTimeout(r, 100));
+    ok(r2 === "stopped" && parts === 2 && c2.sent.length === asked, "stopped as a part arrives: no other part is asked for", { r2, parts, after: c2.sent.length - asked });
+    let up; const c3 = { sent: [], online: () => false, ensure: () => new Promise((r) => { up = r; }), call: async (m) => { c3.sent.push(m); return { result: { home: "/h" } }; }, onNotify: () => () => {}, onState: () => () => {} };
+    const L3 = hostLocation(c3, { id: "other3", label: "test host", place: "z" }), s3 = new AbortController(), r3 = reason(L3.readInParts("/x", () => {}, { signal: s3.signal }));
+    await until(() => !!up);
+    s3.abort();
+    const soon3 = await Promise.race([r3, new Promise((r) => setTimeout(r, 1000, "still waiting"))]);
+    ok(soon3 === "stopped", "\u2026and while the host is being reached: at once", soon3);
+    up(false); L1.close(); L2.close(); L3.close();
+  }
+
+  // ---- a folder's listing, by a stand-in for the host: pages of at most 5000, a version that changes with the folder
+  {
+    const file = (name, size = 0) => ({ name, kind: "file", size, mtime: 0 }), dir = (name) => ({ name, kind: "dir" });
+    /** folders by path; `change(path, offset)`: called before each answer */
+    const host = (folders, change = () => {}) => { const v = {}; return async (_m, { path, offset, limit }) => { change(path, offset, () => { v[path] = (v[path] ?? 0) + 1; }); const e = folders[path]; if (e instanceof Error) throw e; return { entries: e.slice(offset, offset + Math.min(limit, 5000)), total: e.length, version: String(v[path] ?? 0) }; }; };
+    const abs = async (p) => p, quick = { wait: async () => {} }, code = (reason) => Object.assign(new Error(reason), { reason, code: reason });
+    const go = (folders, change, max = DOWNLOAD_MAX) => walk(host(folders, change), abs, "/d", max, quick);
+    const many = (n, p = "f") => Array.from({ length: n }, (_, i) => file(p + String(i).padStart(5, "0")));
+
+    const d = many(2006); let cut = 0;
+    const w = await go({ "/d": d }, (_p, offset, changed) => { if (offset && cut < 4) { cut++; d.shift(); changed(); } });
+    ok(w.files.length === 2006 - cut && cut > 0 && d.every((e, i) => w.files[i].path === `/d/${e.name}`), "a folder that changes between two pages of its list: every file that's still there", { files: w.files.length, cut });
+    const never = (path) => (p, offset, changed) => { if (p === path && offset) changed(); };
+    const r = await go({ "/d": many(6000) }, never("/d")).catch((e) => e);
+    ok(r.reason === "conflict" && /kept changing/.test(r.message), "one that never holds still: an error, never some of its files", r.files?.length ?? r.message);
+    const sub = await go({ "/d": [file("a"), dir("busy"), dir("ok")], "/d/busy": many(6000), "/d/ok": [file("b")] }, never("/d/busy"));
+    ok(sub.files.map((f) => f.path).join() === "/d/a,/d/ok/b" && sub.folders.join() === "/d/ok" && sub.left.others === 1 && sub.left.first[0].path === "/d/busy/", "\u2026one inside it: left out and said, the rest there", sub.left);
+    const short = await walk(async (_m, { offset }) => ({ entries: offset ? [] : [file("a")], total: 3, version: "1" }), abs, "/d", DOWNLOAD_MAX, quick).catch((e) => e);
+    ok(short.reason === "conflict", "a list that ends before its own total: an error, never taken for all", short.files ?? short.message);
+    const turned = await go({ "/d": [file("a"), dir("was"), dir("no"), dir("left")], "/d/was": code("not_a_folder"), "/d/no": code("denied"), "/d/left": code("not_found") });
+    ok(turned.files.length === 1 && leftWords(turned.left) === "/d/was/ (changed meanwhile), /d/no/ (can't be read) and /d/left/ (gone meanwhile)", "a folder that's a file by then, closed, or gone: left out, each with why", turned.left);
+    ok((await reason(go({ "/d": [file("a"), dir("s")], "/d/s": code("offline") }))) === "offline", "\u2026the host away: an error, never a folder left out");
+    const odd = await go({ "/d": [file("a"), file(".."), file("x/y"), { name: "pipe", kind: "other" }, { name: "l", kind: "link" }] });
+    ok(odd.files.length === 1 && odd.left.others === 3 && odd.left.links === 1, "names that can't be kept, and what isn't a file: counted as left out", odd.left);
+
+    // ---- the limit: 20,000 files and 20,000 folders, wherever they are
+    const n = DOWNLOAD_MAX.files, tooMany = async (f) => { const e = await go(f).catch((x) => x); return e.reason === "too_large" ? e.message : `${e.files?.length ?? e} files`; };
+    const full = async (f) => { const e = await go(f).catch((x) => x); return e.files?.length === n; };
+    ok(n === 20_000 && (await full({ "/d": many(n) })) && (await full({ "/d": [dir("s")], "/d/s": many(n) })) && (await full({ "/d": [...many(n), { name: "l", kind: "link" }] })) && (await full({ "/d": [dir("s"), dir("t"), ...many(10_000)], "/d/s": many(4000), "/d/t": [dir("u"), ...many(5999)], "/d/t/u": many(1) })), "20,000 files: taken, in one folder or several, links not counted");
+    const said = [await tooMany({ "/d": many(n + 1) }), await tooMany({ "/d": [dir("s")], "/d/s": many(n + 1) }), await tooMany({ "/d": [dir("s"), ...many(n)], "/d/s": many(1) })];
+    ok(said.every((x) => /^more than 20,000 files,/.test(x)), "\u2026one more: refused, wherever it is", said);
+    const dirs = Array.from({ length: n }, (_, i) => dir(`d${i}`)), empty = Object.fromEntries(dirs.map((x) => [`/d/${x.name}`, []]));
+    const both = await go({ ...empty, "/d": [...dirs, ...many(n)] }).catch((e) => e);
+    ok(both.files?.length === n && both.folders.length === n, "20,000 folders beside them: taken too", both.message);
+    const more = await tooMany({ ...empty, "/d": [...dirs, dir("e")], "/d/e": [] });
+    ok(/^more than 20,000 folders,/.test(more), "\u2026one more folder: refused, said as folders", more);
+  }
 } finally {
   clearInterval(pump);
   L.close();

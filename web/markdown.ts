@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
-import { lheading, newLexer } from "./markdown-lexer";
+import { del, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
@@ -24,6 +24,8 @@ export interface Options {
   // true where text isn't a notebook's (a chat's, a board's): \(...\) and \[...\] are math too, as language models and
   // LaTeX write it. In Jupyter's Markdown, and so by default, they are escaped punctuation, and \\(...\\) is math
   texParens?: boolean;
+  // true for a person's message: its lines are kept as written, where Markdown runs a paragraph's together
+  lines?: boolean;
   // a cell's attachments: name -> {mime: base64, or a list of its lines}
   attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
@@ -40,7 +42,7 @@ export interface Options {
   myst?: MystHook;
   depth?: number;
   // for the headings' text as nbconvert's ids have it (web/notebook/heading-links.js), not to be shown: math as it is
-  // written, a picture without its alternative text, ~x~ with its tildes
+  // written, a picture without its alternative text, ~x~ with its tildes, a line break as a line end
   headingIds?: boolean;
   // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
   // SafeOptions.cocalcBlobs)
@@ -91,28 +93,49 @@ function withoutClosing(s: string, ids = false): string {
   return s.slice(0, b);
 }
 
+// The white space around the line ends in a heading's text, not in its code: none, as CommonMark has it. In nbconvert's ids
+// (`ids`) any of Python's white space after a line end or a line break goes, and before one only spaces.
+function trimLines(tokens: Token[], ids = false, after = false): boolean {
+  for (const t of tokens) {
+    if (t.type === "text" && !("tokens" in t && t.tokens)) {
+      const lines = t.text.split("\n");
+      t.text = lines.map((s: string, i: number) => {
+        let a = 0, b = s.length;
+        if (i || after) while (a < b && (ids ? pythonSpace.test(s[a]!) : s[a] === " " || s[a] === "\t")) a++;
+        if (i < lines.length - 1) while (b > a && (s[b - 1] === " " || (!ids && s[b - 1] === "\t"))) b--;
+        return s.slice(a, b);
+      }).join("\n");
+      after = false;
+    } else after = "tokens" in t && t.tokens ? trimLines(t.tokens, ids, after) : t.type === "br";
+  }
+  return after;
+}
+
 export function render(src: string, opts: Options = {}): string {
-  const md = new Marked({ gfm: true, breaks: false });
+  const md = new Marked({ gfm: true, breaks: !!opts.lines });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
   // shown as Markdown, before any check of it, and in the page's HTML at the end)
   const reading = { texParens: opts.texParens, colons: !!opts.myst, dollars: opts.headingIds };
   let math = masked(src, reading);
-  const written = (s: string) => (math ? math.written(s) : s);
+  // (and the marks that keep a line's last no-break space from Marked's trimEnd())
+  let marks = sealed(math?.text ?? src);
+  const written = (s: string) => ((s = marks.open(s)), math ? math.written(s) : s);
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
       heading(src: string) {
         const t = Tokenizer.prototype.heading.call(this, src);
         if (!t) return t;
-        const text = withoutClosing(trimAscii(this.rules.block.heading.exec(src)![2]!), opts.headingIds);
+        const text = withoutClosing(trimAscii(marks.open(this.rules.block.heading.exec(src)![2]!)), opts.headingIds);
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
       lheading(src: string) {
         const t = lheading.call(this, src);
         if (!t) return t;
-        const text = trimAscii(this.rules.block.lheading.exec(src)![1]!);
+        const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
+      del,
       blockquote(src: string) {
         quotes++;
         try {
@@ -131,6 +154,10 @@ export function render(src: string, opts: Options = {}): string {
       },
     },
     renderer: {
+      heading(t: Tokens.Heading) {
+        trimLines(t.tokens, opts.headingIds);
+        return false;
+      },
       blockquote(t: Tokens.Blockquote) {
         return (t as { flat?: boolean }).flat ? this.parser.parse(t.tokens) : false;
       },
@@ -152,6 +179,9 @@ export function render(src: string, opts: Options = {}): string {
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
+      },
+      br() {
+        return opts.headingIds ? "\n" : false;
       },
       del(t: Tokens.Del) {
         return opts.headingIds && !t.raw.startsWith("~~") ? `~${this.parser.parseInline(t.tokens)}~` : false;
@@ -184,9 +214,10 @@ export function render(src: string, opts: Options = {}): string {
     const myst = opts.myst.extension({
       render: (s) => render(s, { ...opts, depth: depth + 1 }),
       inline(s) {
-        const was = math;
+        const was = math, wasMarks = marks;
         math = masked(s, reading);
-        try { return shown(md.parseInline(math?.text ?? s, { async: false }) as string); } finally { math = was; }
+        marks = sealed(math?.text ?? s);
+        try { return shown(md.parseInline(marks.text, { async: false }) as string); } finally { math = was; marks = wasMarks; }
       },
       depth,
     }) as { extensions: any[] };
@@ -195,7 +226,7 @@ export function render(src: string, opts: Options = {}): string {
   // (a stack overflow: RangeError in V8 and JavaScriptCore, InternalError in SpiderMonkey)
   const tooDeep = (e: unknown) => e instanceof RangeError || (e as Error)?.name === "InternalError";
   const refused = () => `<p><em>This Markdown is nested too deeply to show.</em></p>\n<pre><code>${esc(src)}</code></pre>\n`;
-  const shown = (html: string) => (math ? math.page(html) : html), text = math?.text ?? src;
+  const shown = (html: string) => ((html = marks.open(html)), math ? math.page(html) : html), text = marks.text;
   let tokens;
   try {
     tokens = newLexer(md.defaults).lex(text);
@@ -211,6 +242,8 @@ export function render(src: string, opts: Options = {}): string {
     }
   }
   try {
+    // (a line that ends in a <br> of its own is broken once)
+    if (opts.lines) md.walkTokens(tokens, (t) => { const l = (t as { tokens?: Token[] }).tokens; if (l) for (let i = l.length; --i > 0; ) if (l[i]!.type === "br" && l[i - 1]!.type === "html" && /^<br\s*\/?>$/i.test(l[i - 1]!.raw)) l.splice(i, 1); });
     return shown(md.parser(tokens));
   } catch (e) {
     if (!tooDeep(e)) throw e;
@@ -227,7 +260,7 @@ export function render(src: string, opts: Options = {}): string {
  * rename rather than leave an image pointing at the wrong attachment. */
 export function renameAttachmentRefs(src: string, renames: Record<string, string>): string | null {
   const md = new Marked({ gfm: true, breaks: false });
-  md.use({ tokenizer: { lheading } });
+  md.use({ tokenizer: { lheading, del } });
   // (the text as render has Marked read it, its equations hidden; `origin`: a place in it, in `src`)
   const math = masked(src, {}), text = math?.text ?? src;
   const written = (s: string) => (math ? math.written(s) : s), origin = (p: number) => (math ? math.origin(p) : p);

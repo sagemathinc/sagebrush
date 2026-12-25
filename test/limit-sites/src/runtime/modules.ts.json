@@ -91,6 +91,11 @@
   "owner": "python",
   "reason": "the word resource: importlib.resources' reader of the files Sagebrush carries (a file's text, a directory's names), not a limit"
  },
+ "src/runtime/modules.ts :: heldFile :: } else if (heldOpen.size > HELD_MAX / 2 && heldOpen.delete(n)) heldOpen.add(n); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
+ },
  "src/runtime/modules.ts :: importStar :: [\"debug\", \"inspect\", \"interactive\", \"optimize\", \"dont_write_bytecode\", \"no_user_site\", \"no_site\", \"ignore_environment\", \"verbose\", \"bytes_warning\", \"quiet\", \"hash_randomization\", \"isolated\", \"dev_mode\", \"utf8_mode\", \"warn_default_encoding\", \"safe_path\", \"int_max_str_digits\"], #0": {
   "class": "none",
   "owner": "python",
@@ -178,14 +183,19 @@
   "owner": "python",
   "reason": "os.open/chmod/utime/access(dir_fd=): no directory descriptors here (supports_dir_fd is empty), refused with CPython's own message on a platform without dir_fd, before any effect"
  },
- "src/runtime/modules.ts :: noDirFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an os.open form the browser's virtual file system doesn't do (O_DIRECTORY, a folder, O_TRUNC read-only, unknown flags): NotImplementedError saying so, before any effect (P3b-2 design note, SEC cleared)"
- },
  "src/runtime/modules.ts :: norm :: const e = callKw(getattr(importModule(\"_memguard\"), \"memory_guard\"), [what, norm(needBytes), norm(limitBytes), allowanceFor], [\"fixed\"], [fixed]); #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
+ },
+ "src/runtime/modules.ts :: openHeld :: if (heldOpen.size >= HELD_MAX) lendDescriptors(HELD_MAX - 1); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
+ },
+ "src/runtime/modules.ts :: oserr :: const HELD_MAX = 800; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
  },
  "src/runtime/modules.ts :: permCombBig :: const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
@@ -446,5 +456,15 @@
   "class": "1",
   "owner": "runtime file I/O",
   "row": "src-14"
+ },
+ "src/runtime/modules.ts :: cutTo :: if (f > 2147483647n) raise(T.OverflowError, \"fd is greater than maximum\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
+ },
+ "src/runtime/modules.ts :: settleFd :: if (e?.unsupported) raise(T.NotImplementedError, String(e.message)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
  }
 }

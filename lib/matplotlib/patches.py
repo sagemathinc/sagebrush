@@ -122,6 +122,8 @@ class Patch:
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._zorder, self._visible, self._clip_on = zorder, bool(visible), True
+        if "transform" in kw:
+            self._given_transform = {"transform": kw["transform"]}  # (one not the data's: not in the data limits)
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -155,13 +157,10 @@ class Patch:
 
     def get_linestyle(self):
         """The outline's linestyle as given, 'solid' when none was, 'None' for no outline, as matplotlib's."""
-        if self.__dict__.get("_ls_read") is not None:
-            return self._ls_read  # (a histogram's: _bars._hist_linestyle)
         return "solid" if self._ls is None else "None" if isinstance(self._ls, str) and self._ls in (" ", "", "none") else self._ls
 
     def set_linestyle(self, ls):
         self._take_linestyle(ls)
-        self._ls_read = None
         self._restyle()
 
     set_ls = set_linestyle

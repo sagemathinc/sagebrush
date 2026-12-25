@@ -1,14 +1,17 @@
 // The verbs of memory (P6; memory/store.ts): what the person's clients do with the notes. Every call is from a paired
 // device of the person's (the transport checks that first), so these act as the person.
-//   memory.list {archived?, after?, max?}       -> {notes, more}      (by id; a page at most max notes and about
-//                                                                      4 MiB; archived ones only when asked)
+//   memory.list {archived?, after?, max?, since?}  -> {notes, more}   (by id; a page at most max notes and about
+//                                                                      4 MiB; archived ones only when asked; since: those
+//                                                                      made or changed from that time on)
 //   memory.search {query, max?}                 -> {notes}            (the current ones that match, best first)
 //   memory.write {kind, description, body?, scope?, replaces?, name?, triggers?, checks?, pr?, private?, pinned?}
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
-//   memory.edit {id, description?, body?, triggers?, checks?, pr?, private?}
+//   memory.edit {id, version?, description?, body?, triggers?, checks?, pr?, private?}
 //                                               -> {note, entry, warn?}  (in place, recorded in the change log)
-//   memory.change {id, pinned?, confirm?, archived?, approve?}  -> {note}
-//   memory.undo {entry}                         -> {entry}
+//   memory.change {id, version?, pinned?, confirm?, archived?, approve?}  -> {note, warn?}
+//                                                                     (version: the note as the person read it; one that
+//                                                                      changed since is refused, not changed)
+//   memory.undo {entry}                         -> {entry, warn?}
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // Notification to every paired client: memory.note {note} (a note written or changed).
 import { ERR } from "../protocol.ts";
@@ -43,17 +46,21 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
   return v;
 };
 
+const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
+
 export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
+  /** Refused if the note isn't the version the person read any more. */
+  const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); };
   t.register({
     name: "memory.list",
     params: (raw) => {
       const o = obj(raw);
-      only(o, [], ["archived", "after", "max"]);
+      only(o, [], ["archived", "after", "max", "since"]);
       const after = o.after === undefined ? "" : idOf(o, "after");
-      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000) };
+      return { archived: bool(o, "archived") === true, after, max: int0(o, "max", 500, 2000), since: o.since === undefined ? 0 : int0(o, "since", 1, Number.MAX_SAFE_INTEGER) };
     },
     handler: (p) => {
-      const all = mem.all().filter((n) => (p.archived || !n.archived) && n.id > p.after).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const every = mem.all(), all = every.filter((n) => (p.archived || !n.archived) && n.id > p.after && n.updated >= p.since).sort((a, b) => (a.id < b.id ? -1 : 1));
       const notes = [];
       let bytes = 0;
       for (const n of all) {
@@ -61,7 +68,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
         if (notes.length >= p.max || (notes.length && bytes + k > PAGE_BYTES)) break;
         notes.push(n); bytes += k;
       }
-      return { notes, more: notes.length < all.length };
+      return { notes, more: notes.length < all.length, count: every.length, versions: every.reduce((x, n) => x + n.version, 0) };
     },
   });
   t.register({
@@ -76,22 +83,22 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
   });
   t.register({
     name: "memory.edit",
-    params: (raw) => { const o = obj(raw); return { id: idOf(o), patch: only(o, EDITABLE, ["id"]) }; },
-    handler: (p) => { const r = mem.edit(p.id, p.patch); return r.ok ? { note: r.note, entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    params: (raw) => { const o = obj(raw); return { id: idOf(o), version: versionOf(o), patch: only(o, EDITABLE, ["id", "version"]) }; },
+    handler: (p) => { asRead(p.id, p.version); const r = mem.edit(p.id, p.patch); return r.ok ? { note: r.note, entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.change",
     params: (raw) => {
       const o = obj(raw);
-      only(o, ["pinned", "confirm", "archived", "approve"], ["id"]);
-      return { id: idOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
+      only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version"]);
+      return { id: idOf(o), version: versionOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
     },
-    handler: (p) => { const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: r.note, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.undo",
     params: (raw) => { const e = str(obj(raw), "entry", { max: 40 }); if (!/^c-[0-9a-f]{12}$/.test(e)) refused("entry: a change log entry's id"); return { entry: e }; },
-    handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry } : refused(r.why); },
+    handler: (p) => { const r = mem.undo(p.entry); return r.ok ? { entry: r.entry, ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.changes",

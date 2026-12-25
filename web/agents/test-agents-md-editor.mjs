@@ -262,7 +262,7 @@ try {
   await type(P, "\n# Title\n\n"); await sleep(500);
   await P.reload(); await sleep(1300);
   await P.ev(`(document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea")))?.focus(), true`);
-  await P.ev(`(() => { const t = document.querySelector("#editor textarea"); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+  await P.ev(`(() => { const t = document.querySelector("#editor textarea"), k = t.value.trimEnd().length; t.setSelectionRange(k, k); return true; })()`);
   const before = await shown(P);
   await press(P, "x", 0, "KeyX", 88);
   ok(!before && await until(P, `document.querySelector("#editor .me textarea")?.value === "\\n# Titlex\\n\\n"`) && (await draft(P, id)) === "\n# Titlex\n\n", "a saved draft gone on with by typing at once: its blank lines are still there", [await P.ev(`document.querySelector("#editor textarea")?.value`), await draft(P, id)]);
@@ -342,6 +342,13 @@ try {
     const kept = await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JS(png(33, 22))})], "drop.png", { type: "image/png" })); const e = new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }); document.querySelector("#editor .me").dispatchEvent(e); return e.defaultPrevented; })()`);
     await sleep(500);
     ok(kept && pics(await draft(P, id)) === 1, "a file dropped beside the text: attached, never opened in the page's place", [kept, await draft(P, id)]);
+    // (the chat around the box takes files too: each one is attached once, wherever it's dropped)
+    for (const [i, [at, where]] of [["#editor .me-c", "in the text"], ["#log", "on the conversation"]].entries()) {
+      id = await fresh(P);
+      await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JS(png(35 + i, 22))})], "drop.png", { type: "image/png" })); document.querySelector("${at}").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
+      await sleep(700);
+      ok(pics(await draft(P, id)) === 1, `a file dropped ${where}: attached once`, await draft(P, id));
+    }
     // (a file with a text beside it: what Finder and Office put there)
     id = await fresh(P); await slow(700);
     await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(${JS(png(34, 22))})], "both.png", { type: "image/png" })); dt.setData("text/plain", "both.png"); document.querySelector("#editor .me-c").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);

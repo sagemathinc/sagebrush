@@ -46,12 +46,11 @@ try {
   const a = agentsPagePolicy([], ["wss://relay.example"]), machine = machinePagePolicy([], "'none'"), base = machine.replace("frame-src 'self';", `frame-src 'self' ${LINUX_FRAME_ORIGINS.join(" ")};`);
   ok(c(a) === `${c(machine)} wss://relay.example` && a.replace(/connect-src [^;]*/, "") === base.replace(/connect-src [^;]*/, "") && base !== machine, "RL-3: /agents/*'s policy is the machine pages' plus exactly the relays' origins and the Linux frame's, everything else the same", a);
   ok(agentsPagePolicy([], []) === base, "RL-4: with no relay named, no way out is added");
-  // (the hosts whose page may use its own origin's relay: DEV's by default, none when set empty, host names only)
-  ok(JSON.stringify(relaySelfHostsFrom(undefined)) === '["dev.sagebrush.space"]' && DEFAULT_RELAY_SELF_HOSTS === "dev.sagebrush.space", "RL-5: by default, the page may use its own origin's relay on DEV's host alone (not production's)");
+  // (the hosts whose page may use its own origin's relay: DEV's and production's by default, none when set empty, host names only)
+  ok(JSON.stringify(relaySelfHostsFrom(undefined)) === '["dev.sagebrush.space","sagebrush.space"]' && DEFAULT_RELAY_SELF_HOSTS === "dev.sagebrush.space,sagebrush.space", "RL-5: by default, the page may use its own origin's relay on DEV's host and production's, and no other");
   ok(JSON.stringify(relaySelfHostsFrom("")) === "[]" && JSON.stringify(relaySelfHostsFrom(" a.example, b.example ,a.example")) === '["a.example","b.example"]', "RL-6: set empty, no host; a list, each once");
   const badHost = (v) => { try { relaySelfHostsFrom(v); return false; } catch { return true; } };
   ok(["*.example", "wss://a.example", "a.example:8443", "A.Example", "a.example/relay", "sagebrush.space."].every(badHost), "RL-7: a wildcard, a scheme, a port, upper case, a path or a trailing dot is refused");
-  ok(!relaySelfHostsFrom(undefined).includes("sagebrush.space"), "RL-8: production's host isn't named (one artifact serves DEV, then production)");
 }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
