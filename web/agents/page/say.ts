@@ -9,6 +9,7 @@ import { hooks } from "./hooks";
 import { agentName } from "./session";
 
 let log: HTMLElement | null = null;
+let first: string[] | null = null; // (what waits for it to be there, in the order it was said)
 /** Said politely, after what is being read: a line of its own for each, so the same words again are said again. */
 function say(text: string) {
   if (fileMode || boardPlace.on) return;
@@ -19,9 +20,11 @@ function say(text: string) {
     log.setAttribute("aria-label", "What happened");
     document.body.append(log);
     // (lines are read as they come, so it's there before its first)
-    setTimeout(() => say(text), 100);
+    first = [text];
+    setTimeout(() => { const l = first ?? []; first = null; for (const x of l) say(x); }, 100);
     return;
   }
+  if (first) { first.push(text); return; }
   const line = document.createElement("div");
   line.textContent = text;
   log.append(line);
@@ -40,7 +43,7 @@ function drawn(thread: Thread) {
   const was = entries, asked = prompts;
   // (a new chat's own id, once its host has made it: the same chat)
   const same = chat === thread.id, moved = !same && thread.entries.some((e) => e.kind === "user" && was.has(e.id));
-  if (!same && !moved) { log?.replaceChildren(); shownAt = Date.now(); }
+  if (!same && !moved) { log?.replaceChildren(); if (first) first = []; shownAt = Date.now(); }
   chat = thread.id; entries = new Map(); prompts = new Set();
   const quiet = !moved && (!same || reading(thread.id));
   // (after the last one known; a chat that had none, one just begun here: what was since it's shown)

@@ -994,10 +994,10 @@ if (typeof window !== "undefined" && uiNext()) {
   mountClones({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
     model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
-    // (the person went elsewhere while the list was asked for: they stay there. Of two clones, the later one is shown)
-    made(host, id) {
-      const l = live.get(host), at = placeMoves(), n = ++cloned;
-      if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); });
+    // (the person went elsewhere since they asked for it: they stay there. Of two clones, the later one is shown)
+    making(host) {
+      const at = placeMoves(), n = ++cloned;
+      return (id) => { const l = live.get(host); if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); }); };
     },
     dialog, redraw,
   });

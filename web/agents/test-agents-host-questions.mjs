@@ -565,6 +565,19 @@ try {
   await sleep(500);
   ok("HQ-kept", /secret words/.test((await ev(`localStorage.getItem("sb-host-answers-v1")`)) ?? ""), "(its words kept)");
 
+  // ---- two asked at once, the first there is to say since the page was loaded: told in their order
+  const two2 = H.chats.create("claude", "Two questions").id;
+  await reload(`${origin}/agents/?speed=20&chat=${two2}`);
+  await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${two2}"`, 15000); await sleep(1000);
+  const none = await ev(`!document.querySelector("#said")`);
+  await H.tools.call(two2, "ask_person", { questions: [{ question: "First of two?" }, { question: "Second of two?" }] });
+  const two = await seen(`/^[^|]*First of two\\?\\|[^|]*Second of two\\?$/.test(${told})`, 8000);
+  ok("HQ-told-order", none && two, "two questions at once, the first said since the page was loaded: told in their order", { none, now: await ev(told) });
+  await reload(`${origin}/agents/?speed=20&chat=${A}`);
+  await until(`/alpha chat/.test(${log}) && !!document.querySelector("#host-ask button")`, 10000);
+  await click("#host-ask button");
+  await until(drawer, 3000);
+
   // ---- a sign-out in another tab (words for a chat that isn't shown go too)
   await ev(`(() => { const k = "sb-host-answers-v1", v = JSON.parse(localStorage.getItem(k)); v[${JSON.stringify(`${B}/q1`)}] = { ...Object.values(v)[0], text: "secret words of another chat" }; localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);

@@ -296,6 +296,18 @@ try {
   await late("HC-late-home", home_, async () => letGo(await cloneTo(C)), C, "…from Home too");
   await late("HC-own-left", null, async () => { const l = await cloneTo(C); await showChat(B); await letGo(l); }, B, "another chat opened before the clone is shown: that one stays");
   await late("HC-own-back", null, async () => { const l = await cloneTo(C); await showChat(B); await showChat(A); await letGo(l); }, A, "…and the first one, gone back to");
+  // (…while the clone itself is still being made: Back to the chat before)
+  {
+    let make = null; const made1 = at["clone.make"];
+    await showChat(B); await showChat(A); next = C;
+    at["clone.make"] = async (p) => { const r = await made1(p); await new Promise((f) => { make = f; }); return r; };
+    await menuOf(A); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000); await click(`${dlg} .primary`);
+    for (let i = 0; i < 200 && !make; i++) await sleep(25);
+    await ev(`(history.back(), true)`); await until(`document.querySelector('#threads .thread.on')?.dataset.thread === "${B}"`, 8000);
+    make?.(); at["clone.make"] = made1; await sleep(1500);
+    const is = await shown(); ok("HC-own-making", !!make && is === B, "gone back to another chat while the clone is being made: that one stays", { is, B });
+    if (await ev(`!!document.querySelector("${dlg}")`)) await ev(`(document.querySelector("${dlg}").close(), true)`);
+  }
   await late("HC-own-reopened", home_, async () => { const l = await cloneTo(C); await showChat(A); await letGo(l); }, A, "…and from Home, the chat shown before it");
   await late("HC-own-home", null, async () => { const l = await cloneTo(C); await home_(); await letGo(l); }, "Home", "…and Home");
   const board = async () => { await click("#side-board"); await until(`document.body.classList.contains("board-on")`, 8000); };
