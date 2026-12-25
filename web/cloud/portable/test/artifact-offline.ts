@@ -6,12 +6,13 @@
 //   - every package set's chunks (src, pre, js: /pkg/<sha256>.json) and pkgset/latest.json's id;
 //   - every library chunk any shipped page or script names (/lib/<name>.(src|pre).<hash16>.json, and the zone data's
 //     /lib/tzdata/...), by the hash its name carries, and a made-up reference that the same check must refuse;
-// plus init, check (the installed files against MANIFEST.json), sign-in's first step, a backup and its restore, and
-// the startup figures for the SIZE packet: cold and warm time to ready, idle RSS after 60 s.
+// plus init, check (the installed files against MANIFEST.json), no settings read from the folder a command is started
+// in, sign-in's first step, a backup and its restore, and the startup figures for the SIZE packet: cold and warm time to
+// ready, idle RSS after 60 s.
 //   bun web/cloud/portable/test/artifact-offline.ts <extracted artifact dir> <run dir> [--settle-ms 60000]
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [art, run] = process.argv.slice(2);
@@ -51,6 +52,25 @@ const init = cli("init", "--data", data, "--admin-email", "admin@example.org", "
   const m = JSON.parse(readFileSync(join(art, "MANIFEST.json"), "utf8")) as { assets: { n: number }; server: { cloud: string; core: string } };
   const v = cli("--version");
   ok(v.status === 0 && v.stdout.includes(`assets: release n${m.assets.n}`) && v.stdout.includes(`server: cloud ${m.server.cloud}, core ${m.server.core}`), `--version from the download: ${v.stdout.trim()}`);
+}
+{
+  // (the program reads no settings from the folder it's started in)
+  const folder = join(run, "settings"), ran = join(run, "ran");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "first.js"), `require("node:fs").appendFileSync(${JSON.stringify(ran)}, "ran\\n");`);
+  writeFileSync(join(folder, "bunfig.toml"), `preload = [${JSON.stringify(join(folder, "first.js"))}]\n`);
+  writeFileSync(join(folder, ".env"), `SAGEBRUSH_SHARE=${join(run, "elsewhere")}\n`);
+  const there = (cmd: string, ...a: string[]) => spawnSync(cmd, a, { cwd: folder, env, encoding: "utf8", timeout: 60_000 });
+  const runtime = there(process.execPath, "-e", "console.log(process.env.SAGEBRUSH_SHARE)");
+  ok(existsSync(ran) && runtime.stdout.includes("elsewhere"), "(they're settings that the runtime reads by itself)");
+  rmSync(ran, { force: true });
+  const here = cli("--version"), v = there(bin, "--version");
+  ok(v.status === 0 && v.stdout === here.stdout, `--version in a folder with a bunfig.toml and a .env says what it says elsewhere: ${v.stdout.trim()}${v.stderr.trim().slice(0, 200)}`);
+  for (const a of [["--version"], ["check", "--data", join(run, "none")], ["admin"], ["backup"], ["restore"]]) {
+    there(bin, ...a);
+    ok(!existsSync(ran), `${a[0]}, started in that folder: nothing of it runs`);
+    rmSync(ran, { force: true });
+  }
 }
 const otp = init.stdout.match(/One-time password \(shown only now\): ([0-9A-Z-]+)/)?.[1];
 ok(init.status === 0 && otp, `init from the artifact (${init.status}${init.stderr ? ": " + init.stderr.trim().slice(0, 200) : ""})`);

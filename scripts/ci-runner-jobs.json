@@ -33,6 +33,7 @@
     "web-artifacts",
     "web-browser",
     "web-export",
+    "web-hosts",
     "web-lookalike",
     "web-runner",
     "web-runner-sync",

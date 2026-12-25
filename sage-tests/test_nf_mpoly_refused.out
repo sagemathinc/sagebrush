@@ -103,4 +103,6 @@ w: 2/b | 2*w^-1
 1/w: 2*b | 2*w^-1
 1/w: b/2 | 1/2*w^-1
 1/w: 2/b | 2*w
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Rational Field
 2/x (u - 2*v)/v (u + (-a)*v) * (u + a*v)
+(u + a*v)/v

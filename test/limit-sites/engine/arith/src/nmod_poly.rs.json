@@ -88,5 +88,20 @@
   "class": "none",
   "owner": "exact linear algebra (engine/arith)",
   "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: xgcd_euclid :: let mut v = Vec::with_capacity(cap); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The capacity of a cofactor row, its largest length by the degree bounds. No refusal."
+ },
+ "engine/arith/src/nmod_poly.rs :: xgcd_euclid :: let row = |cap: usize, c: Option<u64>| { #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The capacity of a cofactor row, its largest length by the degree bounds. No refusal."
+ },
+ "engine/arith/src/nmod_poly.rs :: xgcd_paths_agree :: for cutoff in [1, 65, 1000, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Test code: force Euclid or the half-gcd at every degree."
  }
 }
