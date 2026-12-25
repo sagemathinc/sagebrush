@@ -370,8 +370,8 @@ test("a chain on a top-level variable clear may remove: the variable's branch re
   const py = matlabToPython(lines("s.a.b = 1; q = 2; clear q", "t = s.a.b + 1;"), "main.m");
   const line = py.split("\n").find((l) => l.trim().startsWith("t = "))!;
   // (one branch runs: the variable's, a plain field read, or the name's, called when it names a function)
-  assert.match(line, /\(_m\.field\(_m\.field_b\(s, "a"\), "b"\) if /);
-  assert.match(line, / else _m\.val\(_m\.field\(_m\.field_b\(_m\.fn\("s", True\), "a"\), "b"\)\)\)/);
+  assert.match(line, /\(_m\.field_one\(_m\.field_b\(s, "a"\), "b"\) if /);
+  assert.match(line, / else _m\.val\(_m\.field_one\(_m\.field_b\(_m\.fn\("s", True\), "a"\), "b"\)\)\)/);
 });
 
 test("immutable properties, a method named at run time, overloaded concatenation, transpose and disp", () => {

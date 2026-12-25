@@ -1844,13 +1844,13 @@ class Emitter {
       }
       case "switch": {
         const v = this.fresh();
-        this.emit(`${v} = _m.switch_value(${this.expr(s.e, scope)})`);
+        this.emit(`${v} = _m.switch_value(${this.one(s.e, scope)})`);
         if (!s.cases.length) {
           if (s.otherwise) this.stmts(s.otherwise, scope);
           return;
         }
         s.cases.forEach(([c, body], k) => {
-          this.emit(`${k === 0 ? "if" : "elif"} _m.case_match(${v}, ${this.expr(c, scope)}):`);
+          this.emit(`${k === 0 ? "if" : "elif"} _m.case_match(${v}, ${this.one(c, scope)}):`);
           this.indent(() => this.stmts(body, scope));
         });
         if (s.otherwise) {
@@ -1918,11 +1918,11 @@ class Emitter {
   }
 
   /** an operand of a condition's operators: an & or | in it short-circuits too, however the operators nest */
-  condValue(e: Expr, scope: Scope, logical = false): string {
+  condValue(e: Expr, scope: Scope): string {
     if (e.k === "bin" && (e.op === "&&" || e.op === "||")) return this.binExpr(e, scope, true);
     if (e.k === "bin" && (e.op === "&" || e.op === "|")) return this.condChain(e, scope, false);
     if (e.k === "un" && (e.op === "~" || e.op === "!")) return `_m.not_(${this.condValue(e.e, scope)})`;
-    return logical ? this.logicalOperand(e, scope) : this.expr(e, scope);
+    return this.one(e, scope);
   }
 
   /** a chain of & (or of |) in a condition, where they short-circuit as && and || do (if's and while's pages): one
@@ -1948,9 +1948,10 @@ class Emitter {
 
   iterable(e: Expr, scope: Scope): string {
     if (e.k === "range") {
-      return e.step ? `_m.frange3(${this.expr(e.a, scope)}, ${this.expr(e.step, scope)}, ${this.expr(e.b, scope)})` : `_m.frange(${this.expr(e.a, scope)}, ${this.expr(e.b, scope)})`;
+      return e.step ? `_m.frange3(${this.one(e.a, scope)}, ${this.one(e.step, scope)}, ${this.one(e.b, scope)})` : `_m.frange(${this.one(e.a, scope)}, ${this.one(e.b, scope)})`;
     }
-    return `_m.columns(${this.valueExpr(e, scope)})`;
+    const code = this.one(e, scope);
+    return `_m.columns(${this.aliases(e) ? `_m.cp(${code})` : code})`;
   }
 
   exprStmt(e: Expr, print: boolean, scope: Scope) {
@@ -2345,14 +2346,14 @@ class Emitter {
     // (inCond: in a condition, whose & and | condValue gives)
     while (x.k === "bin" && !(inCond && (x.op === "&" || x.op === "|"))) { spine.push(x); x = x.l; }
     const logical = (n: BinExpr) => n.op === "&&" || n.op === "||";
-    const operand = (a: Expr) => (inCond ? this.condValue(a, scope, true) : this.logicalOperand(a, scope));
+    const operand = (a: Expr) => (inCond ? this.condValue(a, scope) : this.one(a, scope));
     const step = (n: BinExpr, l: string) => {
-      const r = logical(n) ? operand(n.r) : this.expr(n.r, scope);
+      const r = logical(n) ? operand(n.r) : this.one(n.r, scope);
       if (n.op === "&&") return `(_m.sc(${l}) and _m.sc(${r}))`;
       if (n.op === "||") return `(_m.sc(${l}) or _m.sc(${r}))`;
       return `_m.${OP_FN[n.op]}(${l}, ${r})`;
     };
-    const first = logical(spine[spine.length - 1]) ? operand(x) : this.expr(x, scope);
+    const first = logical(spine[spine.length - 1]) ? operand(x) : this.one(x, scope);
     if (spine.length <= CHAIN_FLAT) {
       let s = first;
       for (let i = spine.length - 1; i >= 0; i--) s = step(spine[i], s);
@@ -2363,7 +2364,16 @@ class Emitter {
     return `(${parts.join(", ")},)[-1]`;
   }
 
-  expr(e: Expr, scope: Scope, isBase = false): string {
+  /** e where only one value is allowed: an operand of an operator or of a colon, a condition, or what for, switch and
+   * case take. MATLAB's comma-separated-lists page: these cannot be lists, so c{...} or s.f with several values is an
+   * error, not its first value; a method of an object array is not a list */
+  one(e: Expr, scope: Scope): string {
+    return this.expr(e, scope, "one");
+  }
+
+  /** isBase: e is the base of a further index; "one": see one() */
+  expr(e: Expr, scope: Scope, isBase: boolean | "one" = false): string {
+    const suffix = isBase === "one" ? "_one" : isBase ? "_b" : "";
     switch (e.k) {
       case "num": return numLit(e.v);
       case "str": return e.dq ? `_m.Str(${JSON.stringify(e.v)})` : `_m.Char(${JSON.stringify(e.v)})`;
@@ -2399,17 +2409,17 @@ class Emitter {
       case "colon": return "_m.COLON";
       case "bin": return this.binExpr(e, scope);
       case "un": {
-        const a = this.expr(e.e, scope);
+        const a = this.one(e.e, scope);
         if (e.op === "-") return e.e.k === "num" ? `(-${a})` : `_m.uminus(${a})`;
         if (e.op === "+") return `_m.uplus(${a})`;
         return `_m.not_(${a})`;
       }
-      case "post": return `_m.${e.op === "'" ? "ctranspose" : "transpose"}(${this.expr(e.e, scope)}${this.ctxArg()})`;
-      case "range": return e.step ? `_m.colon(${this.expr(e.a, scope)}, ${this.expr(e.step, scope)}, ${this.expr(e.b, scope)})` : `_m.colon(${this.expr(e.a, scope)}, ${this.expr(e.b, scope)})`;
+      case "post": return `_m.${e.op === "'" ? "ctranspose" : "transpose"}(${this.one(e.e, scope)}${this.ctxArg()})`;
+      case "range": return e.step ? `_m.colon(${this.one(e.a, scope)}, ${this.one(e.step, scope)}, ${this.one(e.b, scope)})` : `_m.colon(${this.one(e.a, scope)}, ${this.one(e.b, scope)})`;
       case "index":
         if (e.brace) {
           const base = this.onceBase(e.frame, this.expr(e.e, scope, true));
-          return `_m.${isBase ? "brace_b" : "brace"}(${base}, ${this.argList(e.args, scope)})`;
+          return `_m.brace${suffix}(${base}, ${this.argList(e.args, scope)})`;
         }
         return this.indexExpr(e, scope, "1");
       case "field": {
@@ -2426,13 +2436,12 @@ class Emitter {
           this.clearRoot = null;
           return `(${asVar} if ${this.inWs(py, root.name, scope)} else ${asName})`;
         }
-        const b = isBase ? "_b" : "";
-        const f = this.classCtx ? `_m.cfield${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)})` : `_m.field${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)})`;
+        const f = this.classCtx ? `_m.${isBase === "one" ? "" : "c"}field${suffix}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)})` : `_m.field${suffix}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)})`;
         // (a class's static method named alone is called: uint8.empty; and a namespace's function or class, at any depth:
         // aa.bb.Name constructs, as aa.bb.Name() does)
         return this.clearRoot !== "var" && this.chainOnName(e, scope) ? `_m.val(${f})` : f;
       }
-      case "dynfield": return `_m.${isBase ? "field_b" : "field"}(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)}))`;
+      case "dynfield": return `_m.field${suffix}(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)}))`;
       case "matrix": {
         return this.matrix(e, scope);
       }
@@ -2631,21 +2640,6 @@ class Emitter {
       return this.expr(a, scope);
     });
     return `[${parts.join(", ")}]`;
-  }
-
-  /** an operand of && or ||: c{...} or s.f must give exactly one value (MATLAB's
-   * comma-separated-lists page: logical operators' arguments cannot be lists), so
-   * a list of several values (an object or struct array's property) is an error,
-   * not its first value; a method of an object array is not a list */
-  logicalOperand(a: Expr, scope: Scope): string {
-    if (a.k === "index" && a.brace) return `_m.cs_one(${this.csList(a, scope)}, "brace")`;
-    if (a.k === "field" || a.k === "dynfield") {
-      // (a method of an object array is called once with the array, one value: _m.field_one)
-      const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
-      const name = a.k === "field" ? JSON.stringify(a.name) : `_m.fieldname(${this.expr(a.name, scope)})`;
-      return `_m.field_one(${this.fieldBase(a.e, scope)}, ${name}${ctx})`;
-    }
-    return this.expr(a, scope);
   }
 
   /** the values of c{...} or s.f as a list (a comma-separated list) */
