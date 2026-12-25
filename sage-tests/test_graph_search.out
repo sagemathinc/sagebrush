@@ -100,3 +100,12 @@ mixed-predicate 1
 mixed-reverse (True, 1)
 mixed-implicit 1
 mixed-mst [(0, 'root', None), (1, 'root', None)]
+bipartite-edges [(7, True, True, True), (8, True, True, True), (12, True, True, True), (12, True, True, True)]
+odd-edges [(9, True, True, True), (11, True, True, True), (5, True, True, True), (3, True, True, True)]
+even-edges [(19, True, True, True), (5, True, True, True), (7, True, True, True), (3, True, True, True)]
+snark-edges (4, True, True, True)
+search-colours [(50, 270, 5, (True, True, True)), (40, 251, 6, (True, True, True))]
+unlabelled-order [[], [(0, 3)], [(0, 3), (1, 3)], [(0, 3), (1, 3), (2, 3)], [(0, 2), (1, 3)], [(0, 2), (0, 3), (1, 3)], [(0, 2), (0, 3), (2, 3)], [(0, 2), (0, 3), (1, 3), (2, 3)], [(0, 2), (0, 3), (1, 2), (1, 3)], [(0, 2), (0, 3), (1, 2), (1, 3), (2, 3)], [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]]
+unlabelled-first [0, 0, 0]
+unlabelled-loop [0, 0, 0, 0, 1, 1, 1, 3]
+unlabelled-count 1044

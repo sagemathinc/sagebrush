@@ -19,8 +19,9 @@ def simple(g):
         raise ValueError("This operation requires a graph with loops disabled")
 
 
-def cover(rows, count):
+def cover(rows, count, steps):
     """Algorithm X. Break ties by column number, then by row number.
+    Return None without a cover, False if that takes more steps.
 
     A covered column keeps its incidence set so it can be restored in
     reverse order. The live and suspended sets together store at most
@@ -31,7 +32,11 @@ def cover(rows, count):
         for c in row:
             cols[c].add(i)
     path = []
+    work = 0
     while True:
+        work += count // 8
+        if work > steps:
+            return False
         best = None
         for col in cols:
             if col is not None and (best is None or len(col) < len(best)):
@@ -57,6 +62,7 @@ def cover(rows, count):
         removed = []
         for c in rows[r]:
             col = cols[c]
+            work += len(col) * len(rows[r])
             for j in col:
                 for other in rows[j]:
                     if other != c:
@@ -78,25 +84,28 @@ def vertex_classes(g):
     edges = g.edges(labels=False)
     if len(edges) == n * (n - 1) // 2:
         return [[v] for v in vs]
+    # The exact cover only has to choose among the colourings with the
+    # least number of colours. If that takes long, any of them will do.
+    best = _dsatur(g)
+    k = len(best)
     index = {v: i for i, v in enumerate(vs)}
-    for k in range(2, 2 + max(map(len, g._adj.values()))):
-        # One colour per vertex and at most one endpoint per (edge,
-        # colour). A singleton row represents an unused edge colour.
-        guard(2048 * k * (n + len(edges)))
-        rows = [[i] for i in range(n) for _ in range(k)]
-        for j, (u, v) in enumerate(edges):
-            for i in range(k):
-                c = n + j * k + i
-                rows[index[u] * k + i].append(c)
-                rows[index[v] * k + i].append(c)
-                rows.append([c])
-        solution = cover(rows, n + k * len(edges))
-        if solution is not None:
-            groups = [[] for _ in range(k)]
-            for r in solution:
-                if r < n * k:
-                    groups[r % k].append(vs[r // k])
-            return groups
+    # One colour per vertex and at most one endpoint per (edge, colour).
+    # A singleton row represents an unused edge colour.
+    guard(2048 * k * (n + len(edges)))
+    rows = [[i] for i in range(n) for _ in range(k)]
+    for j, (u, v) in enumerate(edges):
+        for i in range(k):
+            c = n + j * k + i
+            rows[index[u] * k + i].append(c)
+            rows[index[v] * k + i].append(c)
+            rows.append([c])
+    solution = cover(rows, n + k * len(edges), 4000000)
+    if solution:
+        best = [[] for _ in range(k)]
+        for r in solution:
+            if r < n * k:
+                best[r % k].append(vs[r // k])
+    return best
 
 
 def edge_classes(g):
@@ -120,22 +129,213 @@ def edge_classes(g):
         return result
     degree = max(map(len, g._adj.values()))
     idx = {v: i for i, v in enumerate(vs)}
-    # Vizing's theorem. Each edge gets a colour and each vertex sees
-    # each colour at most once (exactly once at vertices of degree k).
-    for k in (degree, degree + 1):
-        guard(2048 * k * (n + m))
-        rows = [[j, m + idx[u] * k + i, m + idx[v] * k + i]
-                for j, (u, v) in enumerate(edges) for i in range(k)]
-        for v in vs:
-            if len(g._adj[v]) < k:
-                rows.extend([[m + idx[v] * k + i] for i in range(k)])
-        solution = cover(rows, m + n * k)
-        if solution is not None:
-            groups = [[] for _ in range(k)]
-            for r in sorted(solution):
-                if r < m * k:
-                    groups[r % k].append(edges[r // k])
-            return groups
+    ends = [(idx[u], idx[v]) for u, v in edges]
+    guard(1024 * (degree + 1) * n + 512 * m)
+    colours = _edge_paths(n, ends, degree) or _edge_search(n, ends, degree) or _edge_fans(n, ends, degree + 1)
+    groups = {}
+    for edge, c in zip(edges, colours):
+        groups.setdefault(c, []).append(edge)
+    return list(groups.values())
+
+
+def _flip(at, ends, colours, v, a, b):
+    """Swap the colours a and b on the path that starts at v with a."""
+    path = []
+    x, c = v, a
+    while at[x][c] is not None:
+        j = at[x][c]
+        path.append(j)
+        p, q = ends[j]
+        x = q if x == p else p
+        c = b if c == a else a
+    for j in path:
+        for x in ends[j]:
+            at[x][colours[j]] = None
+    for j in path:
+        colours[j] = b if colours[j] == a else a
+        for x in ends[j]:
+            at[x][colours[j]] = j
+
+
+def _path_end(at, ends, v, a, b):
+    while at[v][a] is not None:
+        p, q = ends[at[v][a]]
+        v = q if v == p else p
+        a, b = b, a
+    return v
+
+
+def _edge_paths(n, ends, k):
+    """Colour by alternating paths, with k = the largest degree.
+
+    A colour a free at u and a colour b free at v can both be made a,
+    unless the a-b path from v ends in u. In a bipartite graph it never
+    does (Koenig). In others, walk to another colouring of the rest and
+    try again, a bounded number of times. None: undecided.
+    """
+    degree = [0] * n
+    for u, v in ends:
+        degree[u] += 1
+        degree[v] += 1
+    # A colour class has at most one edge for two vertices.
+    if len(ends) > k * ((n - degree.count(0)) // 2):
+        return None
+    at = [[None] * k for _ in range(n)]
+    colours = [None] * len(ends)
+    todo = list(range(len(ends)))[::-1]
+    walk = 2000 + 10 * len(ends)
+    seed = 1
+    while todo:
+        j = todo[-1]
+        u, v = ends[j]
+        above = [c for c in range(k) if at[u][c] is None]
+        below = [c for c in range(k) if at[v][c] is None]
+        c = next((c for c in above if at[v][c] is None), None)
+        if c is None:
+            for a in above:
+                b = next((b for b in below if _path_end(at, ends, v, a, b) != u), None)
+                if b is not None:
+                    _flip(at, ends, colours, v, a, b)
+                    c = a
+                    break
+        if c is not None:
+            colours[j] = c
+            at[u][c] = at[v][c] = j
+            todo.pop()
+            continue
+        walk -= 1
+        if walk < 0:
+            return None
+        # A linear congruential generator: the same graph, the same answer.
+        seed = (1103515245 * seed + 12345) % 2147483648
+        a = above[(seed >> 8) % len(above)]
+        c = (seed >> 16) % k
+        if at[u][c] is None:
+            continue
+        if seed >> 30:
+            _flip(at, ends, colours, u, c, a)
+        else:
+            # Give this edge the colour of another one at u.
+            i = at[u][c]
+            for x in ends[i]:
+                at[x][c] = None
+            colours[i] = None
+            todo[-1:] = [j, i]
+            i = at[v][c]
+            if i is not None:
+                for x in ends[i]:
+                    at[x][c] = None
+                colours[i] = None
+                todo[-1:] = [i, todo[-1]]
+            colours[j] = c
+            at[u][c] = at[v][c] = j
+            todo.remove(j)
+    return colours
+
+
+def _edge_search(n, ends, k):
+    """Decide by exhaustion whether k colours are enough.
+
+    Take the edge with the fewest colours left. Unused colours are
+    alike, so try only one of them. A colour that is still free at f
+    vertices colours at most f // 2 more edges.
+    """
+    free = [(1 << k) - 1] * n
+    degree = [0] * n
+    for u, v in ends:
+        degree[u] += 1
+        degree[v] += 1
+    room = [n - degree.count(0)] * k
+    left = [d for d in degree]
+    colours = [None] * len(ends)
+    # (edge, colours to try, number of colours used before)
+    stack = []
+    used = 0
+    done = 0
+    while True:
+        if done == len(ends):
+            return colours
+        best = None
+        if sum(f // 2 for f in room) >= len(ends) - done:
+            fewest = k + 1
+            for j, (u, v) in enumerate(ends):
+                if colours[j] is None:
+                    both = free[u] & free[v]
+                    count = bin(both).count("1")
+                    if count < fewest or count == fewest and left[u] + left[v] < weight:
+                        fewest, best, choices, weight = count, j, both, left[u] + left[v]
+                        if not count:
+                            break
+        if best is not None:
+            stack.append([best, choices & ((2 << used) - 1), used])
+        while stack:
+            j, choices, used = top = stack[-1]
+            u, v = ends[j]
+            c = colours[j]
+            if c is not None:
+                colours[j] = None
+                done -= 1
+                for x in (u, v):
+                    free[x] |= 1 << c
+                    left[x] += 1
+                room[c] += 2
+            if choices:
+                bit = choices & -choices
+                c = bit.bit_length() - 1
+                top[1] = choices ^ bit
+                colours[j] = c
+                done += 1
+                for x in (u, v):
+                    free[x] ^= bit
+                    left[x] -= 1
+                room[c] -= 2
+                used = max(used, c + 1)
+                break
+            stack.pop()
+        else:
+            return None
+
+
+def _edge_fans(n, ends, k):
+    """Vizing's theorem as an algorithm (Misra and Gries, 1992), for k
+    above every degree."""
+    at = [[None] * k for _ in range(n)]
+    colours = [None] * len(ends)
+
+    def other(j, u):
+        p, q = ends[j]
+        return q if u == p else p
+
+    for j, (u, v) in enumerate(ends):
+        # Each edge of the fan has a colour that is free at the end of
+        # the edge before it.
+        fan = [j]
+        while True:
+            tip = at[other(fan[-1], u)]
+            step = next((at[u][c] for c in range(k) if tip[c] is None
+                         and at[u][c] is not None and at[u][c] not in fan), None)
+            if step is None:
+                break
+            fan.append(step)
+        c = at[u].index(None)
+        d = tip.index(None)
+        if at[u][d] is not None:
+            _flip(at, ends, colours, u, d, c)
+        # The flip may have cut the fan short. Up to its first end where d
+        # is free, it is still one.
+        for size, i in enumerate(fan):
+            if size and at[other(fan[size - 1], u)][colours[i]] is not None:
+                raise ArithmeticError("edge colouring")
+            if at[other(i, u)][d] is None:
+                break
+        for i, after in zip(fan[:size], fan[1:size + 1]):
+            c = colours[after]
+            at[other(after, u)][c] = None
+            colours[i] = c
+            at[u][c] = at[other(i, u)][c] = i
+        colours[i := fan[size]] = d
+        at[u][d] = at[other(i, u)][d] = i
+    return colours
 
 
 def independent(g, clique=False):
@@ -562,42 +762,65 @@ def mincut(g):
 
 
 def chromatic(g):
-    """DSATUR branch and bound. Try at most one unused colour since
-    permutations of unused colours give equivalent search subtrees."""
     simple(g)
+    return len(_dsatur(g))
+
+
+def _dsatur(g):
+    """A partition into as few independent sets as possible: DSATUR
+    branch and bound, down to the size of a clique. Try at most one unused
+    colour since permutations of unused colours give equivalent subtrees."""
     if not len(g):
-        return 0
+        return []
     guard(1024 * len(g) + 128 * sum(map(len, g._adj.values())))
-    vs = list(g)
-    assigned = {}
-    best = len(vs)
+    vs = sorted(g, key=lambda v: -len(g._adj[v]))
+    n = len(vs)
+    idx = {v: i for i, v in enumerate(vs)}
+    adj = [[idx[w] for w in g._adj[v]] for v in vs]
+    clique = 0
+    for i in range(n):
+        common = set(adj[i])
+        size = 1
+        while common:
+            common &= set(adj[min(common)])
+            size += 1
+        clique = max(clique, size)
+    # seen[v][c]: how many neighbours of v have the colour c.
+    seen = [{} for _ in vs]
+    colours = [None] * n
+    best, answer = n, list(range(n))
     stack = []
     used = 0
-    while True:
-        if len(assigned) == len(vs):
-            best = used
+    while best > clique:
+        if len(stack) == n:
+            best, answer = used, colours[:]
         elif used < best:
-            score = (-1, -1)
-            for v in vs:
-                if v in assigned:
-                    continue
-                seen = {assigned[w] for w in g._adj[v] if w in assigned}
-                key = (len(seen), len(g._adj[v]))
-                if key > score:
-                    score, vertex, forbidden = key, v, seen
-            stack.append((vertex, used, forbidden, 0))
+            v = max((i for i in range(n) if colours[i] is None), key=lambda i: len(seen[i]))
+            stack.append((v, used, 0))
         while stack:
-            v, used, forbidden, c = stack.pop()
-            assigned.pop(v, None)
-            while c in forbidden:
+            v, used, c = stack.pop()
+            if colours[v] is not None:
+                for w in adj[v]:
+                    row = seen[w]
+                    row[colours[v]] -= 1
+                    if not row[colours[v]]:
+                        del row[colours[v]]
+                colours[v] = None
+            while c in seen[v]:
                 c += 1
             if c <= used and max(used, c + 1) < best:
-                stack.append((v, used, forbidden, c + 1))
-                assigned[v] = c
+                stack.append((v, used, c + 1))
+                colours[v] = c
+                for w in adj[v]:
+                    seen[w][c] = seen[w].get(c, 0) + 1
                 used = max(used, c + 1)
                 break
         else:
-            return best
+            break
+    groups = [[] for _ in range(best)]
+    for v in g:
+        groups[answer[idx[v]]].append(v)
+    return groups
 
 
 def _new_class(h, buckets):
@@ -645,41 +868,179 @@ def _filtered(n, graph, predicate):
         previous = need
 
 
+def _refine(rows, cells):
+    """Split the ordered cells (bit masks) by the numbers of neighbours in
+    each other cell until nothing changes. Renaming the vertices renames
+    the result."""
+    queue = cells[:]
+    for by in queue:
+        if len(cells) == len(rows):
+            break
+        out = []
+        for cell in cells:
+            if not cell & (cell - 1):
+                out.append(cell)
+                continue
+            parts = {}
+            rest = cell
+            while rest:
+                bit = rest & -rest
+                rest ^= bit
+                count = bin(rows[bit.bit_length() - 1] & by).count("1")
+                parts[count] = parts.get(count, 0) | bit
+            if len(parts) == 1:
+                out.append(cell)
+            else:
+                parts = [parts[count] for count in sorted(parts)]
+                out.extend(parts)
+                queue.extend(parts)
+        cells = out
+    return cells
+
+
+def _canonical(rows, cells):
+    """The same tuple for two coloured graphs exactly if one is the other
+    renamed: the least adjacency matrix over the search tree (McKay 1981)
+    that gives a vertex of the first cell with several a cell of its own.
+    """
+    n = len(rows)
+    best = None
+    maps = []
+
+    def leaf(cells):
+        place = {cell: 1 << i for i, cell in enumerate(cells)}
+        code = []
+        for cell in cells:
+            row = rows[cell.bit_length() - 1]
+            value = 0
+            while row:
+                bit = row & -row
+                row ^= bit
+                value |= place[bit]
+            code.append(value)
+        return tuple(code)
+
+    cells = _refine(rows, cells)
+    # (cells, position of the cell, vertices left, vertices tried)
+    stack = []
+    fixed = []
+    while True:
+        i = next((i for i, cell in enumerate(cells) if cell & (cell - 1)), None)
+        if i is not None:
+            stack.append([cells, i, cells[i], []])
+        else:
+            code = leaf(cells)
+            if best is None or code < best[0]:
+                best = code, cells, fixed[:]
+            elif code == best[0]:
+                # Two leaves with one matrix give an automorphism. Below
+                # the vertex where their paths part, all is seen already.
+                maps.append(dict(zip(best[1], cells)))
+                common = 0
+                while common < len(fixed) and fixed[common] == best[2][common]:
+                    common += 1
+                del stack[common + 1:]
+        while stack:
+            cells, i, left, tried = top = stack[-1]
+            depth = len(stack) - 1
+            del fixed[depth:]
+            if tried and left:
+                # Leave out images of the vertices that were tried.
+                keep = [f for f in maps if all(f[v] == v for v in fixed)]
+                orbit = tried[:]
+                for v in orbit:
+                    for f in keep:
+                        if f[v] not in orbit:
+                            orbit.append(f[v])
+                for v in orbit:
+                    left &= ~v
+                row = rows[tried[-1].bit_length() - 1]
+                rest = left
+                while rest:
+                    bit = rest & -rest
+                    rest ^= bit
+                    # Twins: swapping them is an automorphism.
+                    if (row ^ rows[bit.bit_length() - 1]) & ~(bit | tried[-1]) == 0:
+                        left ^= bit
+            if not left:
+                stack.pop()
+                continue
+            bit = left & -left
+            top[2] = left ^ bit
+            tried.append(bit)
+            fixed.append(bit)
+            cells = _refine(rows, cells[:i] + [bit, cells[i] ^ bit] + cells[i + 1:])
+            break
+        else:
+            return best[0]
+
+
 def unlabelled(n, graph, predicate=None):
     """Generate one representative per isomorphism class.
 
-    Delete a minimum-degree vertex to get a smaller graph. Conversely
-    only add a vertex of minimum degree. Bucket by neighbour degrees,
-    then test exact isomorphism within a bucket before accepting.
+    McKay's canonical augmentation (Isomorph-free exhaustive generation,
+    1998), depth first: only one path is stored. A graph on v + 1 vertices
+    is accepted from the graph on v vertices that a certain one of its
+    vertices of largest degree leaves when it is deleted.
     """
     from itertools import combinations
     if predicate is not None:
         yield from _filtered(n, graph, predicate)
         return
     guard(1024 * (n + 1) ** 2)
-    layer = [graph()]
-    previous = 1024
-    for v in range(n):
-        buckets = {}
-        new = []
-        need = 0
-        for g in layer:
-            degrees = [len(g._adj[i]) for i in range(v)]
-            for d in range(min(degrees, default=-1) + 2):
-                for neighbours in combinations(range(v), d):
-                    if any(k < d and i not in neighbours for i, k in enumerate(degrees)):
+
+    def rooted(rows, v):
+        full = (1 << len(rows)) - 1
+        return _canonical(rows, [1 << v, full ^ (1 << v)] if len(rows) > 1 else [1])
+
+    def children(rows):
+        v = len(rows)
+        degrees = [bin(row).count("1") for row in rows]
+        top = max(degrees, default=0)
+        heavy = sum(1 << i for i, d in enumerate(degrees) if d == top)
+        # The candidates that are equivalent under the parent's group.
+        seen = set()
+        rigid = v and len(_refine(rows, [(1 << v) - 1])) == v
+        for d in range(top, v + 1):
+            for chosen in combinations(range(v), d):
+                mask = sum(1 << i for i in chosen)
+                if d == top and mask & heavy:
+                    continue
+                child = [row | (mask >> i & 1) << v for i, row in enumerate(rows)] + [mask]
+                rivals = [i for i in range(v) if degrees[i] + (mask >> i & 1) == d]
+                # Neighbours' degrees decide most cases.
+                if rivals:
+                    size = [e + (mask >> i & 1) for i, e in enumerate(degrees)] + [d]
+                    key = [sorted(size[j] for j in range(v + 1) if child[i] >> j & 1) for i in rivals + [v]]
+                    own = key.pop()
+                    if any(k > own for k in key):
                         continue
-                    h = graph(g)
-                    h.add_vertex(v)
-                    for i in neighbours:
-                        h.add_edge(i, v)
-                    if _new_class(h, buckets):
-                        need += 1024 * (1 + v + sum(map(len, h._adj.values())))
-                        guard(previous + need)
-                        new.append(h)
-        layer = new
-        previous = need
-    yield from layer
+                    rivals = [i for i, k in zip(rivals, key) if k == own]
+                code = None
+                if rivals or not rigid:
+                    code = rooted(child, v)
+                if not rigid:
+                    if code in seen:
+                        continue
+                    seen.add(code)
+                if all(rooted(child, i) <= code for i in rivals):
+                    yield child
+
+    stack = [iter([[]])]
+    while stack:
+        rows = next(stack[-1], None)
+        if rows is None:
+            stack.pop()
+        elif len(rows) < n:
+            stack.append(children(rows))
+        else:
+            h = graph()
+            h.add_vertices(range(n))
+            for i, row in enumerate(rows):
+                for j in range(i + 1, n):
+                    if row >> j & 1:
+                        h.add_edge(i, j)
+            yield h
 
 
 def vertex_cut(g, k):
