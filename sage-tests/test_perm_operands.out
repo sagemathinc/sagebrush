@@ -1,0 +1,32 @@
+(1,2,3) ['(1,3,2)', '(1,3,2)', '(1,3,2)', '()', '(1,2,3)', '(1,2,3)', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError'] ['False', 'False', 'False', 'False'] True 2 2
+(1,2,3,4) ['(1,3)(2,4)', '(1,3)(2,4)', '(1,4,3,2)', '()', '(1,2,3,4)', '()', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError'] ['False', 'False', 'False', 'False'] True 3 3
+(1,2,3,4,5) ['(1,3,5,2,4)', '(1,3,5,2,4)', '(1,5,4,3,2)', '()', '(1,2,3,4,5)', '()', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError'] ['False', 'False', 'False', 'False'] True 4 4
+(1,2,3) ['(1,3,2)', '(1,3,2)', '(1,3,2)', '()', '(1,2,3)', '(1,2,3)', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError'] ['False', 'False', 'False', 'False'] True 2 2
+(3,5)(4,6) ['()', '()', '(3,5)(4,6)', '()', '(3,5)(4,6)', '()', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError'] ['False', 'False', 'False', 'False'] True 2 2
+() ['()', '()', '()', '()', '()', '()', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError'] ['False', 'False', 'False', 'False'] True 2 2
+(1,3,2) (1,3,5,2,4)
+(1,2,3) (1,5,4,3,2)
+(1,3,2) (1,3,5,2,4)
+(1,3,2) (1,3,5,2,4)
+() ()
+(1,3,2) (1,3,5,2,4)
+(1,3,2) (1,3,5,2,4)
+(1,2,3) (1,2,3,4,5)
+(1,3,2) (1,3,5,2,4)
+(1,3,2) (1,3,5,2,4)
+R pow R pow
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+R mul R div ['TypeError', 'TypeError', 'TypeError', 'TypeError']
+['(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)', '(1,3,2)']

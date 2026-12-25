@@ -5,7 +5,7 @@
 // thinking, cards and artifacts aren't.
 //
 // The Turns view (reader.ts) reuses it: filterTurns(thread, query) is the turns (and messages) that match, in order.
-import type { Thread, Turn, UserEntry } from "./events";
+import { codeLine, type Thread, type Turn, type UserEntry } from "./events";
 
 export interface SearchOptions {
   /** exact case (default: case doesn't matter) */
@@ -80,13 +80,16 @@ export function* fieldsOf(thread: Thread): Generator<SearchField> {
 
 function* turnFields(t: Turn, users: Map<string, UserEntry>): Generator<SearchField> {
   const base = { entry: t.turn_id, kind: "turn" as const, time: t.started };
+  // (a call started again has another part: one row, where it first came, as the view draws it)
+  const calls = new Set<string>();
   for (let i = 0; i < t.parts.length; i++) {
     const p = t.parts[i];
     if (p.kind === "message") yield { ...base, part: i, field: "text", key: p.id, text: p.text };
     else if (p.kind === "tool") {
       const c = Object.hasOwn(t.tools, p.call) ? t.tools[p.call] : undefined;
-      if (!c) continue;
-      yield { ...base, part: i, field: "summary", key: p.call, text: toolLine(c) };
+      if (!c || calls.has(p.call)) continue;
+      calls.add(p.call);
+      yield { ...base, part: i, field: "summary", key: p.call, text: toolLine(c.tool === "run_python" && !c.summary?.trim() ? { ...c, summary: codeLine(c.input) } : c) };
       const body = c.diff ? `${c.diff.path}\n${c.diff.after}` : c.output;
       if (body) yield { ...base, part: i, field: "body", key: p.call, text: body };
     } else if (p.kind === "steer") {
@@ -120,6 +123,29 @@ export function matcher(query: string, o: SearchOptions = {}): Matcher | null {
       if (each(a, b) === false) return;
     }
   };
+}
+
+/** The same matches a step at a time, for a caller that can't stay with one long text: each match, and null after every
+ *  `step` characters looked through (at least 3: a letter may be two). */
+export function* matches(text: string, query: string, o: SearchOptions = {}, step = 16_384): Generator<[number, number] | null> {
+  if (!query) return;
+  const re = new RegExp(escapeRe(query), o.matchCase ? "gu" : "giu"), over = 2 * query.length;
+  /** (never between the two halves of one letter) */
+  const whole = (i: number) => (i > 0 && i < text.length && /[\uDC00-\uDFFF]/.test(text[i]) && /[\uD800-\uDBFF]/.test(text[i - 1]) ? i - 1 : i);
+  for (let at = 0; ; ) {
+    const end = whole(Math.min(text.length, at + step + over)), part = text.slice(at, end);
+    let done = at;
+    re.lastIndex = 0;
+    for (let m; (m = re.exec(part)); ) {
+      const a = at + m.index, b = (done = a + m[0].length);
+      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) continue;
+      yield [a, b];
+    }
+    if (end >= text.length) return;
+    yield null;
+    // (a match over the end of this step is found in the next)
+    at = Math.max(done, whole(end - over));
+  }
 }
 
 /** The hits of `query` in the thread, in the order the chat shows them. */

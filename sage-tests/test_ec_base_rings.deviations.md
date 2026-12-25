@@ -11,6 +11,7 @@ Every line of test_ec_base_rings.out is Sage 10.10's. The following inputs are n
 - `E.an(5/2)`, `E.an(5.5)`, `E.an(5.0)` and `E.ap(float(5))` are a TypeError (Sage: PariError; `E.ap(5.0)` is an ArithmeticError). `E.ap(QQ(5))` is a_5, as `E.an(QQ(5))` is in both (Sage: ArithmeticError, "p must be prime").
 - `E.aplist(x)` and `E.anlist(x)` refuse a non-integer x such as 5/2 or pi. Sage truncates it.
 - `analytic_rank('rubinstein', leading_coefficient=True)` gives the leading coefficient (Sage: NotImplementedError). Every algorithm name runs Sagebrush's own computation.
+- `analytic_rank(algorithm='dokchitser')` computes on enclosures (Sage: ValueError, it has no such name).
 - `analytic_rank` has a further argument, `proof`, by keyword only. Sage has no such argument; its two positional arguments are Sage's.
 - `E(S)`, for E over ZZ or Zmod(n) and any other ring S (QQ, RR, GF(p), Zmod(m)), is the group of points of the curve over S: equal to `E.change_ring(S)(0).parent()`, with base ring S, and the points of the curve over S are in it. In Sage it prints the same, but differs from that group, has the base ring of E, and its points have the group over the base ring of E as parent.
 - `S in E` is False for a ring S. Sage raises AttributeError or ValueError.

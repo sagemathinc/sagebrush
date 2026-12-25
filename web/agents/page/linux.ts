@@ -9,7 +9,10 @@ import { handoffMarkdown } from "../../workspace/agent-chat/transcript";
 import { authorOf } from "../../workspace/author";
 import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
+import { messagePictures, type MessagePictures } from "../../workspace/message-pictures";
+import { modelPicture } from "../../workspace/model-picture";
 import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
+import { PAGE_READ_MAX } from "../om/read-format";
 import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "./linux-grant";
 import { locations } from "../../workspace/locations";
 import { agentRuns } from "./agent-pane";
@@ -41,6 +44,8 @@ import type { OMThread } from "../om/label";
 //     place keeps history, each change credited to the agent (S6) and made only on a revision it read;
 //   - the run verbs run_notebook, run_file and latex_build, on this browser's files (a notebook run in the chat's pane,
 //     its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing written);
+//   - the pictures of the person's message, sent with it (message-pictures.ts): this browser's attachments that message
+//     names, and no others, drawn again by this page;
 //   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
 const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
 // (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
@@ -53,12 +58,16 @@ function filesFor(c: FrameCall): FileToolsDeps {
   return {
     // (reads: this browser's files only, unless "also read my computers and Cloud" is on for this chat)
     locations: () => readablePlaces(locations(), readsWide(c.chat)),
+    // (what "My files by default" leaves out, said, so the agent can tell the person instead of guessing)
+    closed: () => ({ labels: readsWide(c.chat) ? [] : locations().filter((l) => l.kind !== "browser").map((l) => l.label), how: "The person can open them to this chat with \"Also read my computers and Cloud\" under the message box." }),
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
     katex,
     writeHosts: () => false,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),
+    // (Claude and Codex see pictures: read gives them one as an image)
+    sees: true,
     // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
     runCells: runCellsHere,
   };
@@ -88,13 +97,26 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
   return { content: [{ type: "text", text: out.text }, ...imgs], ...(out.isError ? { isError: true } : {}) };
 }
 
+/** The pictures the person's message shows, read from this browser's files; one that can't be sent is said to them too. */
+function picturesOf(message: string): Promise<MessagePictures> | null {
+  const got = messagePictures(message, async (path) => {
+    const here = locations().find((l) => l.kind === "browser");
+    if (!here) throw new Error("this browser's files aren't open");
+    const { bytes } = await here.read(path);
+    if (bytes.length > PAGE_READ_MAX) throw new Error("too large");
+    return bytes;
+  }, modelPicture);
+  void got?.then(({ left }) => { if (left.length) toast(`${left.length === 1 ? "A picture" : `${left.length} pictures`} in your message couldn't be shown to the agent: ${left[0].why}.`, 8000); });
+  return got;
+}
+
 /** Claude and Codex in this browser, made once: ready at once (nothing starts until a chat's turn or >_ needs it). */
 export async function offerLinuxClaude(): Promise<void> {
   if (linuxClaude) return;
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, say: (t) => toast(t, 8000) }));
+    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000) }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
@@ -115,7 +137,7 @@ function linuxRun(actor: string, method: string, params: unknown, chat: string, 
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
     const thread = state.threads.find((t) => t.id === chat);
-    const turn = thread ? runningTurn(thread) : null;
+    const turn = thread ? runningTurn(thread, "page") : null;
     if (!thread || !turn || signal.aborted) return resolve({ error: { code: "invalid", message: "no running turn in that chat" } });
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;

@@ -36,5 +36,10 @@
   },
   "owner": "Sage kernel",
   "reason": "the generators of a product of two ideals are admitted against a quarter of the memory figure before the list is made"
+ },
+ "lib/_sage_quotient.py :: lift_quotient :: raise NotImplementedError(\"a quotient in a local term order that is no polynomial, as 1/(1 + x), is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "ideals",
+  "reason": "the inverse or quotient exists in the localization but not among the polynomials; no such elements here yet"
  }
 }

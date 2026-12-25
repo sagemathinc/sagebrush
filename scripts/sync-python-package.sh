@@ -11,6 +11,7 @@ DEST=engine/py/python/sagebrush
 # files named below, one per line and sorted, so two branches that each add one rarely conflict
 SHARED="
 _capacity.py
+_cmap_data.py
 _display_budget.py
 _erh.py
 _graph_spring.py
