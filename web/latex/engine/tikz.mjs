@@ -1291,13 +1291,13 @@ class Picture {
       // (the line stops inside its tip: its end is moved back along its direction there, a curve's other points staying,
       //  however short it is; without one it is moved up, out of the tip. The end's tip first, so the start's direction is
       //  the shortened path's, turned round where that went past the start; as pdflatex's)
-      const way1 = tail.length > 1 ? tangent(ends.slice(last), start) || tangent(tail, start) : null, dir = way1 || [0, 1];
+      const way1 = tail.length > 1 ? tangent(ends.slice(last), start) : null, reach = Math.max(TIP_LINE, b), dir = way1 || [0, 1];
       const put = (j, q) => { ends[j] = Object.assign(q, { smooth: ends[j].smooth, ell: ends[j].ell }); }, back = (by) => [E[0] - dir[0] * by, E[1] - dir[1] * by];
       if (tail.length > 1) put(k, [...ends[k].slice(0, -1), back(way1 ? b : -b)]);
       // (a curve whose first control point is its start: the next one that isn't in its place, as pdflatex's when it has a tip there)
       if (start && tail[1]?.[0] === "C" && same(tail[1][1], E)) { const c = ends[k + 1]; put(k + 1, ["C", same(c[2], E) ? c[3] : c[2], ...c.slice(2)]); }
-      tips.push({ name, start, dir: way1, b });
-      marks[start ? "unshift" : "push"](...(start ? [["M", E], ["L", back(TIP_LINE)]] : [["M", back(TIP_LINE)], ["L", E]]));
+      tips.push({ name, start, dir: way1, b, reach });
+      marks[start ? "unshift" : "push"](...(start ? [["M", E], ["L", back(reach)]] : [["M", back(reach)], ["L", E]]));
       if (!meta) continue;
       const [ux, uy] = dir, len = tipGap(tip, meta, st.lw), h = tipHalf(tip, st.lw) + st.lw / 2;
       // (its box: across at its back, or for a tip of lines a line width before that, and at a doubled one's
@@ -1306,13 +1306,13 @@ class Picture {
       for (const [back, k] of (rev ? [0, (n - 1) * len + w] : [n * len, len - w]).flatMap((v) => [[v, h], [v, -h]]).concat(rev ? [[n * len, w / 2], [n * len, -w / 2]] : [])) { const x = E[0] - ux * back + uy * k, y = E[1] - uy * back - ux * k; bx = [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x), Math.max(bx[3], y)]; }
     }
     // (on: the tips are the painted path's own, each forward of its shortened end; else an unpainted line's at each, where
-    //  that end isn't a line that goes the tip's way and is long enough for its direction to be right to 0.1 degrees when
-    //  its points are rounded)
-    const on = last === 0 && tips.every(({ start, dir }) => {
+    //  that end isn't a line that goes the tip's way and is long enough, for the tip's size, to turn it right when its points
+    //  are rounded)
+    const on = last === 0 && tips.every(({ start, dir, reach }) => {
       const s = ends.at(start ? 1 : -1);
       if (!dir || s?.[0] !== "L") return false;
       const [p, q] = start ? [s[1], ends[0][1]] : [ends.at(-2).at(-1), s[1]];
-      return (q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1] >= TIP_LINE;
+      return (q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1] >= reach;
     });
     const d = dOf(ends);
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
@@ -1340,7 +1340,7 @@ class Picture {
     // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded, as
     //  the document or a package may; so for |)
     const def = st.defaultName, m = /^(r?)([<>]+)$/.exec(name), meta = this.meta;
-    if (!m) { const t = plainTip(name), tip = TIPS[t]; return [tip, !LEGACY_TIPS.has(t) && (meta || t !== "|"), 1, t !== name && !(tip === "bar" && meta)]; }
+    if (!m) { const t = plainTip(name), tip = TIPS[t]; return [tip, !LEGACY_TIPS.has(t) && (meta || t !== "|" && t !== "To"), 1, t !== name && !(tip === "bar" && meta)]; }
     const [tip, wide, n, turned] = !def || def === ">" || def === "<" ? ["to", meta, 1] : this.tipOf(def, { ...st, defaultName: null });
     return [tip, wide, m[2].length > 1 ? m[2].length : n, !!m[1] !== !!turned && !(tip === "bar" && wide)];
   }
@@ -1591,8 +1591,8 @@ const tipRim = (tip, meta, lw) => (meta && RIM[tip] ? Math.min(lw, RIM[tip][0] +
 // arrows.meta's, then the legacy ones
 const SHAFT = { stealth: [2.025, 3.0375, -0.4117, 3, 4.5, -1.674], latex: [3, 4.5, -0.5, 3, 4, -2.0615], tri: [2.338, 3.118, -0.25, 2.338, 3.118, -1.25],
   to: [0, 1, 0, 1.6, 1.2, 0], bar: [0, 0.75, 0, 0, 0.75, 0], bar0: [0, 0.75, 0, 0, 0.25, 0], stealth0: [1.4, 1.5, 0, 0.84, 0.9, 0], latex0: [2.52, 2.7, 0, 0.28, 0.3, 0], to0: [0.21, 0.625, 0, 0.84, 1.3, 0] };
-const shaft = (tip, meta, rev, lw) => { const [a, b, c] = SHAFT[tip + (meta ? "" : "0")].slice(rev ? 3 : 0); return a + b * lw + c * tipRim(tip, meta, lw); };
-const TIP_LINE = 4;   // (pt: the shortest line whose own direction a tip takes, and the length of an unpainted one)
+const shaft = (tip, meta, rev, lw) => { const [a, b, c] = SHAFT[tip + (meta ? "" : "0")].slice(rev ? 3 : 0); lw = Math.trunc(lw * 65536) / 65536; return a + b * lw + c * tipRim(tip, meta, lw); };   // (a width is whole sp: a line just as long as its tip needs has no length left only where TeX's hasn't)
+const TIP_LINE = 4;   // (pt: the shortest line whose own direction a tip takes, or as long as the tip; and an unpainted one's length)
 // (the tips that are only lines)
 const isLine = (tip) => tip === "to" || tip === "bar";
 // the way a path of two segments or more ends (or starts), a unit vector out of its last (or first) one; null if that
