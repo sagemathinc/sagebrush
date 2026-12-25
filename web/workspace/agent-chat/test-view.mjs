@@ -86,6 +86,10 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     check(/Queued for Claude/.test(waits.innerHTML) && all(waits, "button").map((b) => b.textContent).join() === "Send to <b>Other,Remove" && !/<b>/.test(userNode({ ...e, unsent: undefined }, hooks.md, { waitsFor: "<b>x" }).innerHTML), "a message waiting for another agent says for which, and whom Send would give it to", waits.innerHTML);
     check(/Queued: sent when/.test(userNode({ ...e, unsent: undefined }, hooks.md).innerHTML), "one waiting for this agent's turn to end, as before");
     const why = (w) => userNode({ ...e, unsent_why: w }, hooks.md).innerHTML;
+    check(/Not sent: the turn ended before the agent had it/.test(why("turn")), "one for a turn that ended before its agent was given it says so", why("turn"));
+    const way = userNode({ ...e, unsent: undefined, steers: true }, hooks.md).innerHTML, gone = (w, u = true) => userNode({ ...e, unsent: u, unsent_why: w }, hooks.md, { gone: "Claude" }).innerHTML;
+    check(/Steering: the agent reads it at its next step/.test(way) && !/Delivered|Queued/.test(way), "one on its way into the running turn: not said to be delivered", way);
+    check(/Queued: Claude can't be used here now/.test(gone("page")) && /Not sent: the turn ended/.test(gone("turn")) && /can't say whether/.test(gone(undefined)), "where its agent can't be used now, one that waited as the page was closed says that; one that may have gone, or didn't get into its turn, still says so", gone("page"));
     check(/started again/.test(why("run")), "one written for the agent's earlier run says so", why("run"));
     check(/can't say whether/.test(node.innerHTML) && /limit/.test(why("over")) && /waiting/.test(why("full")) && /disconnected/.test(why("disconnected")) && !["over", "full", "disconnected"].some((w) => /can't say whether/.test(why(w))) && /can't say whether/.test(why("<b>")), "and why, where it couldn't go", why("over"));
   }

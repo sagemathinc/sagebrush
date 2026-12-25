@@ -2212,6 +2212,36 @@ const clock = () => {
     check(texts(x.h.pairing.sent).join() === "for the paired agent" && !t.entries.find((e) => e.text === "for the paired agent").agent, "…it goes to the paired agent once that ended", x.h.pairing.sent);
   }
 
+  // a word to the page's own running turn, whose agent is given it a moment later: delivered once it is, and not sent else
+  {
+    const x = inPageHost(), s = new ChatSession(x.host), t = s.current(), told = [], demo = x.h.demo;
+    x.h.demo = (p, e) => Object.assign(demo(p, e), { steer: (text) => new Promise((r, no) => told.push({ text, r, no })) });
+    x.inPage = true;
+    s.submit("P1", "sent");
+    begun(x, 0);
+    const of = (text) => t.entries.find((e) => e.text === text), own = t.entries.find((e) => e.kind === "turn"), into = () => own.parts.filter((p) => p.kind === "steer").length;
+    s.submit("one", "steer"); s.submit("two", "steer"); s.submit("three", "steer");
+    await tick();
+    check(told.length === 3 && ["one", "two", "three"].every((w) => of(w).steers && !of(w).receipt && of(w).mode === "queued" && !of(w).unsent) && !t.queue?.length && !into(), "on its way to the turn: nothing says that it was delivered, and it doesn't wait for the next", t.entries);
+    // (what another page of this browser finds then: nobody knows whether it went)
+    const y = inPageHost();
+    y.inPage = true;
+    y.h.kept = JSON.parse(JSON.stringify(s.state));
+    const s2 = new ChatSession(y.host);
+    s2.endInterrupted(); s2.strays(s2.current());
+    const left = s2.current().entries.filter((e) => e.kind === "user" && e.text !== "P1");
+    check(left.length === 3 && left.every((e) => e.unsent && !e.unsent_why && !e.steers && e.receipt !== "delivered") && !y.h.demos.length, "the page loaded again meanwhile: not delivered, and left to the person", left);
+    told[0].r(true); told[1].r(false); told[2].no(new Error("gone"));
+    await tick();
+    check(of("one").receipt === "delivered" && of("one").mode === "steer" && !of("one").steers && into() === 1, "its agent has it: delivered, in the turn", of("one"));
+    check(["two", "three"].every((w) => of(w).unsent && of(w).unsent_why === "turn" && !of(w).receipt && !of(w).steers) && into() === 1, "its agent wasn't given it: not sent, and it says why", [of("two"), of("three")]);
+    x.h.demos[0].finish();
+    await tick();
+    check(x.h.demos.length === 1, "...nor does it go by itself as the turn ends", x.h.demos.map((d) => d.prompt));
+    s.sendUnsent(t, of("two").id);
+    check(x.h.demos.length === 2 && x.h.demos[1].prompt === "two" && !of("two").unsent_why, "...Send: it goes", x.h.demos.length);
+  }
+
   // a paired agent's receipt that names no turn, and its card, beside a turn of the page's own
   {
     const x = inPageHost(), s = new ChatSession(x.host), t = s.current(), answers = [];
